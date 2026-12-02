@@ -14,6 +14,7 @@ from .. import i18n, settings, teamfolders
 from ..measure.use import SUFFIX
 from ..parts.stock import REGISTRY, _load_all
 from . import edits, library, part_session, recent
+from .. import tomltext
 
 
 def words_key() -> tuple[str, str]:
@@ -179,7 +180,7 @@ def classify(path) -> str:
     except (OSError, UnicodeDecodeError):
         return "robot"
     try:
-        raw = tomllib.loads(text)
+        raw = tomltext.loads(text)
     except tomllib.TOMLDecodeError:
         if _IMPORT_HEADER.search(text):
             return "import"

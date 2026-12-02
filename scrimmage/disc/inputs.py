@@ -48,6 +48,7 @@ from ..launcher.inputs import (
     _coerce,
 )
 from ..motors import MOTORS
+from .. import tomltext
 
 PRESETS: dict[str, dict[str, dict]] = tomllib.loads(
     (Path(__file__).with_name("presets.toml")).read_text(encoding="utf-8")
@@ -584,7 +585,7 @@ def load_setup(source: Path | dict) -> tuple[DiscSetup, dict[str, list], list[di
         raw = copy.deepcopy(source)
     else:
         try:
-            raw = tomllib.loads(Path(source).read_text(encoding="utf-8"))
+            raw = tomltext.loads(Path(source).read_text(encoding="utf-8"))
         except tomllib.TOMLDecodeError as e:
             raise DiscConfigError(f"{source}: {e}") from None
     setup = parse_setup(raw)

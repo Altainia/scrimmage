@@ -37,6 +37,7 @@ from ..launcher.inputs import LauncherConfigError, Setup, _build_section, apply_
 from ..launcher.model import ExitedBall, FedBall, Launcher
 from ..motors import get_motor
 from ..parts.model import quat_from_rpy
+from .. import tomltext
 
 SHOOTER_KINDS = ("ball", "disc", "piece")
 SHOOTER_KEYS = ("kind", "part", "setup", "lanes", "wheels", "hood", "air", "hopper", "stage", "intake",
@@ -139,7 +140,7 @@ def _mount_height(built, part: str, body: str = "base") -> float:
 
 def _setup_file(path: Path) -> dict:
     try:
-        raw = tomllib.loads(path.read_text(encoding="utf-8"))
+        raw = tomltext.loads(path.read_text(encoding="utf-8"))
     except OSError as e:
         raise _err(i18n.t("setup: can't read {path}: {error}", path=path, error=e.strerror)) from None
     except tomllib.TOMLDecodeError as e:

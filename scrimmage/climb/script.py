@@ -30,7 +30,7 @@ import tomllib
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from .. import i18n
+from .. import i18n, tomltext
 
 DEFAULT_TIMEOUT = 10.0       # s: a step's wait gives up after this long unless the step sets `timeout`
 JOINT_TOL = 0.005            # m or rad: joint_at's default tolerance (5 mm, 0.3 deg)
@@ -294,7 +294,7 @@ def parse_script(raw: dict, path: str = "<script>") -> Script:
 def load_script(path) -> Script:
     path = Path(path)
     try:
-        raw = tomllib.loads(path.read_text(encoding="utf-8"))
+        raw = tomltext.loads(path.read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError as e:
         raise ScriptError(i18n.t("{path}: not valid TOML: {error}", path=path, error=e)) from None
     return parse_script(raw, str(path))

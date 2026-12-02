@@ -57,6 +57,7 @@ from .bench_session import SessionError
 # part_files' names, used here and re-exported (the App's mixins, app_files.py, and the tests use them as part_session.<name>)
 from .part_files import (CAD_SUFFIXES, MAX_UPLOAD, MESH_FOLDER, SUFFIX, free_import, import_for_source,  # noqa: F401
                          is_part_target, save_upload, save_uploads, source_text, upload_name, upload_set, upload_stem)
+from .. import tomltext
 
 POLL_PERIOD = 0.25
 POLL_SECONDS = 25.0
@@ -117,7 +118,7 @@ def open_part(path: Path, version: int, parts_dir: Path | None = None,
             from .plugin_session import PluginSession
             return PluginSession(path, version)
         try:
-            rel = tomllib.loads((path / MARKER).read_text(encoding="utf-8"))["import"]
+            rel = tomltext.loads((path / MARKER).read_text(encoding="utf-8"))["import"]
             imp = (path / rel).resolve()
         except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, KeyError, TypeError):
             raise CadError(i18n.t("{name}'s {marker} can't be read: open the CAD file again to remake it.",
@@ -622,7 +623,7 @@ class PartSession(_Session):
             if part not in read:
                 try:
                     f = part_folder(self.imp, part, self.path) / OVERLAY
-                    read[part] = tomllib.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+                    read[part] = tomltext.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
                 except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, CadError):
                     read[part] = {}
             own = read[part].get("body", {}).get(name, {})

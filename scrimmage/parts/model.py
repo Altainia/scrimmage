@@ -15,6 +15,7 @@ from .. import i18n
 from ..motors import MOTORS
 from ..pneumatics.model import CylinderSpec
 from .toml_writer import dumps
+from .. import tomltext
 
 FORMAT = 1
 AXES = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, 0.0, 1.0)}
@@ -721,7 +722,7 @@ def load_part(path: Path) -> Part:
     path = Path(path)
     file = path / "part.toml" if path.is_dir() else path
     try:
-        raw = tomllib.loads(file.read_text(encoding="utf-8"))
+        raw = tomltext.loads(file.read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise PartError(i18n.t("part file not found: {file}", file=file)) from None
     except (OSError, UnicodeDecodeError) as e:
@@ -733,7 +734,7 @@ def load_part(path: Path) -> Part:
     if edits.is_file():
         from .overlay import apply_overlay
         try:
-            text = tomllib.loads(edits.read_text(encoding="utf-8"))
+            text = tomltext.loads(edits.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError) as e:
             raise PartError(i18n.t("can't read {edits}: {error}", edits=edits, error=e)) from None
         except tomllib.TOMLDecodeError as e:

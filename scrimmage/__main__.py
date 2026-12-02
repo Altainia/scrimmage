@@ -27,6 +27,7 @@ from .robot_process import RobotProcess
 from .scenario import ScenarioError, load_scenario, runs_folder, validate
 from .scenario_runner import REAL_DS_REFUSED, UNSET, run_scenario
 from .settings import SYSTEMS, set_language_override, set_override
+from . import tomltext
 
 
 SIM_MODE_HELP = ("fast: set SCRIMMAGE_MODE=fast for the robot program (overrides [robot_program] sim_mode); "
@@ -711,7 +712,7 @@ def _air(args) -> None:
             raise ValueError("--match-seconds wants a time above 0 s")
         path = args.config.resolve()
         try:
-            cfg = tomllib.loads(path.read_text(encoding="utf-8"))
+            cfg = tomltext.loads(path.read_text(encoding="utf-8"))
         except tomllib.TOMLDecodeError as e:
             raise ValueError(f"{path}: {e}") from None
         built = assemble(cfg, path.parent)

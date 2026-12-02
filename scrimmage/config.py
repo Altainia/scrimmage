@@ -13,6 +13,7 @@ from .driverstation import MatchSettings
 from .i18n import N_, t, translated
 from .teamfolders import TeamFolderError, expand
 from .lockstep import DEFAULT_STEP
+from . import tomltext
 
 if TYPE_CHECKING:
     from .world import World
@@ -128,7 +129,7 @@ def load_config_text(text: str, path: str | Path) -> Config:
     """The config parsed from TOML text; ``path`` (need not exist) is where it lives, for relative paths."""
     path = Path(path).resolve()
     try:
-        raw = tomllib.loads(text)
+        raw = tomltext.loads(text)
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{path}: {e}") from None
 

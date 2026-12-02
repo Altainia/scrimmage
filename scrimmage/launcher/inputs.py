@@ -17,6 +17,7 @@ from pathlib import Path
 from .. import i18n
 from ..i18n import N_
 from ..motors import MOTORS
+from .. import tomltext
 
 PRESETS: dict[str, dict[str, dict]] = tomllib.loads(
     (Path(__file__).with_name("presets.toml")).read_text(encoding="utf-8")
@@ -478,7 +479,7 @@ def load_setup(source: Path | dict) -> tuple[Setup, dict[str, list], list[dict]]
     else:
         path = Path(source)
         try:
-            raw = tomllib.loads(path.read_text(encoding="utf-8"))
+            raw = tomltext.loads(path.read_text(encoding="utf-8"))
         except tomllib.TOMLDecodeError as e:
             raise LauncherConfigError(f"{source}: {e}") from None
     setup = parse_setup(raw, path)

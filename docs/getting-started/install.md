@@ -162,5 +162,8 @@ that doesn't ask again for this folder, so the questions don't interrupt the roo
 - **Pictures fail with a GL or "could not create context" error** (usually a computer with no graphics card, or a
   remote server): install Mesa's software renderer (`sudo apt-get install libosmesa6`), then
   `export MUJOCO_GL=osmesa` before running.
+- **A file "isn't a usable path" or "isn't valid TOML" with a Windows path in it** (`C:\Users\...`): in double
+  quotes TOML reads a backslash as the start of an escape. Write the path with forward slashes (`"C:/team/robot.toml"`)
+  or in single quotes (`'C:\team\robot.toml'`). The **Browse…** buttons write paths that work.
 - **`scrimmage java build` can't find Java**: install WPILib, or set `JAVA_HOME` to a Java 17.
 - Anything else: copy the whole error message to the mentor who runs Scrimmage (or paste it into Claude Code).

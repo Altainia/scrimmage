@@ -75,6 +75,7 @@ from ..launcher.single import single_pass
 from .file import MeasureError, MeasureFile, Provenance
 from .units import reading, unit_of
 from .use import apply_ball, apply_wheels, open_file
+from .. import tomltext
 
 STIFFNESS_RANGE = (0.25, 4.0)  # times the setup's stiffness_n
 FRICTION_RANGE = (0.2, 2.0)
@@ -212,7 +213,7 @@ def _load_setup(mf: MeasureFile, table: dict) -> _Inputs:
     if not path.is_file():
         raise MeasureError(i18n.t("{where}: no such file (looked in {path})", where=where, path=path.resolve()))
     try:
-        raw = tomllib.loads(path.read_text(encoding="utf-8"))
+        raw = tomltext.loads(path.read_text(encoding="utf-8"))
     except (tomllib.TOMLDecodeError, OSError) as e:
         raise MeasureError(i18n.t("{where}: {error}", where=where, error=e)) from None
     files = [mf.path.resolve(), path.resolve()]

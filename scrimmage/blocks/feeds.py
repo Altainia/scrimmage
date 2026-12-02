@@ -33,7 +33,6 @@ After the blocks finish, the runner keeps stepping until every piece has settled
 from __future__ import annotations
 
 import math
-import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -42,6 +41,7 @@ import numpy as np
 from .. import i18n
 from ..flexcontact import contact_ids, id_body
 from ..testrange.balls import AT_REST_SPEED, BallState
+from .. import tomltext
 
 STUCK_S = 0.5           # s at rest on the robot to be stuck (the spec's number); also how long a piece rests to settle
 SETTLE_MAX_S = 3.0      # s the run keeps going after the blocks finish, for the pieces to settle (the spec's number)
@@ -57,7 +57,7 @@ def is_standin(config_path) -> bool:
     if p.name.endswith("-standin.toml"):
         return True
     try:
-        raw = tomllib.loads(p.read_text(encoding="utf-8"))
+        raw = tomltext.loads(p.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
     robot = raw.get("robot")

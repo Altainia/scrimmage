@@ -61,6 +61,7 @@ from .frame import to_robot
 from .mass import Inertial, combine, density, mesh_inertial, principal, rpy_deg
 from .settings import ImportFile, _key
 from .source import Source
+from .. import tomltext
 
 PLACEHOLDER_KG = 0.001
 SMALL_INERTIA = 0.4 * 0.05 ** 2     # x mass: a 5 cm solid sphere, as the assembler uses for a mass with no shape
@@ -503,7 +504,7 @@ def _check_target(folder: Path, imp: ImportFile) -> None:
 
 def _read_marker(folder: Path) -> dict | None:
     try:
-        return tomllib.loads((folder / MARKER).read_text(encoding="utf-8"))
+        return tomltext.loads((folder / MARKER).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
         return None
 
@@ -514,7 +515,7 @@ def _shown(folder: Path) -> str:
 
 def _part_name(folder: Path) -> str | None:
     try:
-        name = tomllib.loads((folder / "part.toml").read_text(encoding="utf-8")).get("part", {}).get("name")
+        name = tomltext.loads((folder / "part.toml").read_text(encoding="utf-8")).get("part", {}).get("name")
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, AttributeError):
         return None
     return name if isinstance(name, str) else None

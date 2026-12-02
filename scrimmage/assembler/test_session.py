@@ -50,6 +50,7 @@ from .bench_session import SessionError
 from .edits import add_part, cad_offset
 from .simlock import SimBusy, SimLock
 from .templates import new_config
+from .. import tomltext
 
 log = logging.getLogger("scrimmage.assembler")
 PROGRESS_PERIOD = 0.25    # s of wall time between progress updates while a run goes
@@ -576,7 +577,7 @@ class TestSession:
     def _config_grip(self, part: str) -> dict:
         """The robot config's own `grip` table of [[part]] `part` ({} without one)."""
         try:
-            raw = tomllib.loads(self.robot_path.read_text(encoding="utf-8"))
+            raw = tomltext.loads(self.robot_path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
             return {}
         entry = next((e for e in raw.get("part") or [] if isinstance(e, dict) and e.get("name") == part), {})

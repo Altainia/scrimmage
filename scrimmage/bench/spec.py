@@ -21,6 +21,7 @@ from ..launcher.rigid_aero import DRAG_COEFFICIENT, SPIN_DAMPING
 from ..testrange.pieces import PieceKind
 from ..testrange.spec import BUILTIN_RANGES, Goal
 from .problems import Problem
+from .. import tomltext
 
 IN = 0.0254  # m per inch
 MATERIAL_DEFAULT = "polycarbonate"
@@ -445,7 +446,7 @@ def _units(t: _Table, required: bool) -> str | None:
 
 def _read_toml(path: Path) -> dict:
     try:
-        return tomllib.loads(path.read_text(encoding="utf-8"))
+        return tomltext.loads(path.read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError) as e:
         raise BenchError(i18n.t("{path}: {error}", path=path, error=e)) from None
 
