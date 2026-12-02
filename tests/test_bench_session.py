@@ -8,17 +8,20 @@ import time
 from pathlib import Path
 
 from scrimmage.bench.session import (bump, changed_keys, focus, lock_holder, log_event, read_events, run_lock)
+from fs_helpers import kill_tree
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
 def _hold(folder: Path, seconds: float = 30) -> subprocess.Popen:
-    code = ("import sys,time\nfrom pathlib import Path\nfrom scrimmage.bench.session import run_lock\n"
+    code = ("import os,sys,time\nfrom pathlib import Path\nfrom scrimmage.bench.session import run_lock\n"
             "with run_lock(Path(sys.argv[1]), {'source': 'agent', 'file': 'x.toml'}):\n"
-            "    print('held', flush=True)\n    time.sleep(float(sys.argv[2]))\n")
+            "    print('held', os.getpid(), flush=True)\n    time.sleep(float(sys.argv[2]))\n")
     p = subprocess.Popen([sys.executable, "-c", code, str(folder), str(seconds)], stdout=subprocess.PIPE, text=True,
                          cwd=ROOT)
-    assert p.stdout.readline().strip() == "held"
+    said, pid = p.stdout.readline().split()
+    assert said == "held"
+    p.holder_pid = int(pid)   # not always p.pid: on Windows a venv's python.exe starts the real interpreter as a child
     return p
 
 
@@ -65,7 +68,7 @@ def test_second_process_waits_and_sees_holder(tmp_path):
     p = _hold(tmp_path, 1.5)
     try:
         h = lock_holder(tmp_path)
-        assert h and h["source"] == "agent" and h["pid"] == p.pid
+        assert h and h["source"] == "agent" and h["pid"] == p.holder_pid
         seen = []
         t0 = time.time()
         with run_lock(tmp_path, {"source": "cli", "file": "y.toml"}, wait=seen.append):
@@ -81,7 +84,10 @@ def test_second_process_waits_and_sees_holder(tmp_path):
 def test_lock_from_killed_process_is_free(tmp_path):
     p = _hold(tmp_path)
     assert lock_holder(tmp_path) is not None
-    os.kill(p.pid, signal.SIGKILL)
+    if sys.platform == "win32":
+        kill_tree(p.pid)   # the venv launcher and the interpreter under it that holds the lock
+    else:
+        os.kill(p.pid, signal.SIGKILL)
     p.wait()
     assert (tmp_path / ".scrimmage-bench" / "holder.json").exists()  # stale
     assert lock_holder(tmp_path) is None
@@ -121,16 +127,14 @@ def test_unwritable_folder_runs_without_lock_and_log(tmp_path, capsys):
     import pytest
 
     from scrimmage.bench import session
-    if os.name == "nt" or os.geteuid() == 0:
-        pytest.skip("needs POSIX permissions as a non-root user")
+    from fs_helpers import read_only_dir
     ro = tmp_path / "ro"
     ro.mkdir()
-    ro.chmod(0o555)
-    try:
+    with read_only_dir(ro) as ok:
+        if not ok:
+            pytest.skip("can't make a folder read-only here (root)")
         ran = []
         with session.recorded(ro, "run", [ro / "a.toml"], tmp_path / "r", "cli"):
             ran.append(1)
         assert ran and "not shared with the Bench tab" in capsys.readouterr().err
         assert not (ro / ".scrimmage-bench").exists()
-    finally:
-        ro.chmod(0o755)

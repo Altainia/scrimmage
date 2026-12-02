@@ -25,7 +25,7 @@ the protocol lives below WPILib.
 ## Quick start
 
 ```bash
-# needs Python 3.11 or newer (and MuJoCo 4.0.1 or a newer 4.x, which pip installs)
+# needs Python 3.11 or newer (and MuJoCo 4.0.x, which pip installs: 4.1 removed an option scrimmage uses)
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[robotpy,nt]"          # mujoco, websockets, plus RobotPy for the example
 pip install ./lockstep                  # Linux, Windows x64: lets scrimmage drive the robot's clock; everywhere: RobotPy's REV and LaserCAN helpers

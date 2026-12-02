@@ -15,6 +15,7 @@ import pytest
 
 from test_assembler_browser import REPO, Server, _run, browser, scenario_page  # noqa: F401  (fixtures)
 from browser_harness import close_context
+from fs_helpers import read_only_dir
 
 pytestmark = pytest.mark.browser
 
@@ -140,7 +141,7 @@ def test_stop_is_enabled_and_works_while_the_robot_program_starts(scenario_page,
     page, scn = scenario_page("fake_pass.toml")
     slow, _, marker = slow_robot_scenario(tmp_path)   # writes tmp_path/slow_robot.toml (never connects)
     v = page.evaluate("__scrimmage.scenario.state.version")
-    scn.write_text(scn.read_text().replace(f'"{REPO / "tests" / "fake_robot.toml"}"', '"slow_robot.toml"'))
+    scn.write_text(scn.read_text().replace(f'"{(REPO / "tests" / "fake_robot.toml").as_posix()}"', '"slow_robot.toml"'))
     page.wait_for_function(f"__scrimmage.scenario.state.version > {v} && "
                            "__scrimmage.scenario.state.top.config === 'slow_robot.toml' && "
                            "__scrimmage.scenario.state.errors.length === 0")
@@ -314,7 +315,13 @@ def test_a_refused_trim_keeps_the_typed_boxes(scenario_page, tmp_path):
     shutil.copytree(REPO / "tests" / "scenarios" / "fake_track", track)
     page, _ = scenario_page("fake_track.toml")
     page.wait_for_selector("#track-canvas")
-    track.chmod(0o555)                           # the trimmed copy can't be written beside it
+    with read_only_dir(track) as ok:             # the trimmed copy can't be written beside it
+        if not ok:
+            pytest.skip("can't make a folder read-only here")
+        _refused_trim(page)
+
+
+def _refused_trim(page):
     page.click("#step-row-0")
     page.wait_for_selector("#trim-start")
     page.fill("#trim-start", "0.05")
@@ -325,11 +332,8 @@ def test_a_refused_trim_keeps_the_typed_boxes(scenario_page, tmp_path):
     page.evaluate("document.querySelector('#trim-go').click()")
     page.wait_for_function("__scrimmage.scenario.lastErrors.length > 0")
     page.wait_for_selector("#trim-start:not([data-old])")   # the refusal drew the step editor again
-    try:
-        assert page.input_value("#trim-start") == "0.05" and page.input_value("#trim-end") == "0.08"
-        assert "can't write the trimmed track" in page.inner_text("#step-editor")
-    finally:
-        track.chmod(0o755)
+    assert page.input_value("#trim-start") == "0.05" and page.input_value("#trim-end") == "0.08"
+    assert "can't write the trimmed track" in page.inner_text("#step-editor")
 
 
 def test_sensor_checks_open_as_forms_and_write_the_file(browser, tmp_path):

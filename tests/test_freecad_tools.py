@@ -2,6 +2,7 @@ import ast
 import os
 import subprocess
 import sys
+import time
 import zipfile
 from pathlib import Path
 
@@ -105,26 +106,73 @@ def test_env_var_must_be_executable(monkeypatch):
     monkeypatch.setenv("SCRIMMAGE_FREECAD_CMD", "/nonexistent/x")
     with pytest.raises(freecad_tools.FreeCADError, match="SCRIMMAGE_FREECAD_CMD=/nonexistent/x isn't an executable"):
         freecad_tools.find_freecad()
-    monkeypatch.setenv("SCRIMMAGE_FREECAD_CMD", "/bin/true")
-    assert freecad_tools.find_freecad() == "/bin/true"
+    monkeypatch.setenv("SCRIMMAGE_FREECAD_CMD", sys.executable)
+    assert os.path.samefile(freecad_tools.find_freecad(), sys.executable)
+
+
+def _fake_cad(tmp_path, name, sh, cmd):
+    """A stand-in FreeCAD binary: a shell script, or on Windows a batch file (Windows runs no #! scripts)."""
+    if sys.platform == "win32":
+        fake = tmp_path / f"{name}.cmd"
+        fake.write_text("@echo off\n" + "\n".join(cmd) + "\n")
+    else:
+        fake = tmp_path / name
+        fake.write_text("#!/bin/sh\n" + "\n".join(sh) + "\n")
+        fake.chmod(0o755)
+    return fake
 
 
 def test_script_that_never_ran_is_failure(monkeypatch, tmp_path):
-    fake = tmp_path / "fakecad"
-    fake.write_text("#!/bin/sh\necho banner\nexit 0\n")
-    fake.chmod(0o755)
+    fake = _fake_cad(tmp_path, "fakecad", ["echo banner", "exit 0"], ["echo banner", "exit /b 0"])
     monkeypatch.setenv("SCRIMMAGE_FREECAD_CMD", str(fake))
     with pytest.raises(freecad_tools.FreeCADError, match="never ran"):
         freecad_tools.run_freecad("print(1)", [], 20)
 
 
 def test_timeout_kills_and_reports(monkeypatch, tmp_path):
-    fake = tmp_path / "slowcad"
-    fake.write_text("#!/bin/sh\necho partial\nsleep 30\n")
-    fake.chmod(0o755)
+    # on Windows ping is a child of cmd.exe holding the output pipes: killing cmd.exe alone would leave
+    # communicate() waiting out the 30 s, so this checks the whole tree goes
+    fake = _fake_cad(tmp_path, "slowcad", ["echo partial", "sleep 30"], ["echo partial", "ping -n 31 127.0.0.1 >nul"])
     monkeypatch.setenv("SCRIMMAGE_FREECAD_CMD", str(fake))
+    t0 = time.monotonic()
     with pytest.raises(freecad_tools.FreeCADError, match="(?s)timed out.*partial"):
         freecad_tools.run_freecad("print(1)", [], 1)
+    assert time.monotonic() - t0 < 20
+
+
+def _fake_install(root, folder):
+    exe = root / folder / "bin" / "freecadcmd.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"")
+    return exe
+
+
+def test_windows_finds_the_newest_install_off_path(monkeypatch, tmp_path):
+    # the Windows installer doesn't put FreeCAD on PATH: Program Files, or a just-for-me install's Programs folder
+    monkeypatch.delenv("SCRIMMAGE_FREECAD_CMD", raising=False)
+    monkeypatch.setattr(freecad_tools.shutil, "which", lambda name: None)
+    monkeypatch.setattr(freecad_tools.sys, "platform", "win32")
+    monkeypatch.setenv("ProgramFiles", str(tmp_path / "pf"))
+    monkeypatch.setenv("ProgramW6432", str(tmp_path / "pf"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    assert freecad_tools.find_freecad() is None
+    _fake_install(tmp_path / "pf", "FreeCAD 1.0")
+    _fake_install(tmp_path / "pf", "FreeCAD 0.21")
+    newest = _fake_install(tmp_path / "local" / "Programs", "FreeCAD 1.1")
+    assert freecad_tools.find_freecad() == str(newest)
+
+
+def test_windows_installs_into_the_newest_versioned_mod_folder(monkeypatch, tmp_path):
+    monkeypatch.setattr(freecad_tools.sys, "platform", "win32")
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    base = tmp_path / "FreeCAD"
+    assert freecad_tools._default_mod_dir() == base / "Mod"       # FreeCAD before 1.1, or never started
+    for v in ("v1-1", "v1-10", "v1-2", "vx-1"):
+        (base / v).mkdir(parents=True)
+    assert freecad_tools.mod_dirs() == [base / "v1-10" / "Mod", base / "v1-2" / "Mod", base / "v1-1" / "Mod",
+                                        base / "Mod"]
+    # FreeCAD 1.1+ makes its versioned folder on first start, without a Mod inside
+    assert freecad_tools.install() == base / "v1-10" / "Mod" / "Scrimmage"
 
 
 @needs_freecad

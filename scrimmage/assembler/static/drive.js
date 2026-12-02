@@ -29,6 +29,7 @@
 
 import { $, h, api, notice, registerTab, setTab, showPath, currentTab, store, showMeasure, readMeasure, measureError, convertTyped } from "./app.js";
 import { units } from "./units.js";
+import { lastSep } from "./paths.js";
 import { sharedStream } from "./livestream.js";
 import { LiveView } from "./live3d.js";
 import { InputRouter, KEYBOARD, isEditable, isDrivingKey } from "./gamepad.js";
@@ -683,7 +684,7 @@ function defaultSavePath() {
   const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}`;
   // next to the robot config (its path as the server shows it: relative to where scrimmage edit was started)
   const cfg = store.state ? store.state.display_path || store.state.path || "" : "";
-  const slash = cfg.lastIndexOf("/");
+  const slash = lastSep(cfg);
   return `${slash >= 0 ? cfg.slice(0, slash + 1) : ""}scenarios/drive-${stamp}.toml`;
 }
 

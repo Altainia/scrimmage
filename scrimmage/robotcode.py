@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import signal
 import subprocess
 import sys
 import threading
@@ -20,6 +19,7 @@ from pathlib import Path
 from typing import Callable, Literal
 
 from . import i18n, java_tools, teamfolders
+from .robot_process import kill_tree
 
 JAVA_COMMAND = ["./gradlew", "-I", "{scrimmage_java}/scrimmage.init.gradle", "simulateJava"]
 ROBOTPY_ARGS = ["-m", "robotpy", "sim", "--nogui", "--ws-client", "--scrimmage-lockstep"]
@@ -302,10 +302,13 @@ def _stream(cmd: list[str], cwd: Path | None, env: dict | None, out: Callable[[s
     def stop() -> None:
         stopped.set()
         try:
-            if sys.platform == "win32":
-                p.kill()
-            else:
-                os.killpg(p.pid, signal.SIGKILL)  # the whole group: Gradle starts helper processes
+            # the whole tree: Gradle starts helper processes, and on Windows gradlew.bat's cmd.exe starts Java, which
+            # would keep the output pipe open (and the build running) if only cmd.exe were killed
+            kill_tree(p.pid)
+        except OSError:
+            pass
+        try:
+            p.kill()
         except OSError:
             pass
     timer = threading.Timer(timeout, stop)
@@ -374,7 +377,8 @@ def run_fix(fix: str, info: ProjectInfo, out: Callable[[str], None], cancel: thr
             env["JAVA_HOME"] = str(java_tools.find_jdk())
         except java_tools.JavaToolError:
             pass
-        wrapper = "gradlew.bat" if sys.platform == "win32" else "./gradlew"
+        # by its full path on Windows, which looks for a bare program name in scrimmage's folder, not the project's
+        wrapper = str(Path(info.folder) / "gradlew.bat") if sys.platform == "win32" else "./gradlew"
         code, tail = _stream([wrapper, "build"], info.folder, env, out, GRADLE_TIMEOUT, **kw)
         if code != 0:
             return _failed("gradle_built", lambda: i18n.t("The robot code didn't build."),

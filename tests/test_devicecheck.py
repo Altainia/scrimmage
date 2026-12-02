@@ -85,17 +85,17 @@ def _run_ghost(tmp_path, duration):
     text = (ROOT / "tests" / "fake_robot.toml").read_text()
     text += '\n[[motor]]\nname = "ghost"\nctre = "TalonFX:3"\njoint = "left_center"\nmotor = "CIM"\ngear_ratio = 10.71\n'
     robot = tmp_path / "robot.toml"
-    robot.write_text(text.replace('"models/kitbot.xml"', f'"{ROOT / "tests" / "models" / "kitbot.xml"}"')
-                     .replace('cwd = "."', f'cwd = "{ROOT / "tests"}"'))
+    robot.write_text(text.replace('"models/kitbot.xml"', f'"{(ROOT / "tests" / "models" / "kitbot.xml").as_posix()}"')
+                     .replace('cwd = "."', f'cwd = "{(ROOT / "tests").as_posix()}"'))
     scn = tmp_path / "scn.toml"
-    scn.write_text(f'config = "{robot}"\n[[step]]\nname = "idle"\nmode = "disabled"\nduration = {duration}\n')
+    scn.write_text(f'config = "{robot.as_posix()}"\n[[step]]\nname = "idle"\nmode = "disabled"\nduration = {duration}\n')
     return asyncio.run(run_scenario(load_scenario(scn), tmp_path / "out"))
 
 
 def _assert_in_report(tmp_path, rep, line):
     assert line in rep.notes
-    assert line in json.loads((tmp_path / "out" / "report.json").read_text())["notes"]
-    assert line in (tmp_path / "out" / "report.md").read_text()
+    assert line in json.loads((tmp_path / "out" / "report.json").read_text(encoding="utf-8"))["notes"]
+    assert line in (tmp_path / "out" / "report.md").read_text(encoding="utf-8")
     assert line in rep.summary()
 
 
@@ -139,10 +139,10 @@ def test_scenario_with_no_checks_says_so(tmp_path):
 def test_scenario_with_checks_has_no_such_note(tmp_path):
     robot = (ROOT / "tests" / "fake_robot.toml").read_text()
     cfg = tmp_path / "robot.toml"
-    cfg.write_text(robot.replace('"models/kitbot.xml"', f'"{ROOT / "tests" / "models" / "kitbot.xml"}"')
-                   .replace('cwd = "."', f'cwd = "{ROOT / "tests"}"'))
+    cfg.write_text(robot.replace('"models/kitbot.xml"', f'"{(ROOT / "tests" / "models" / "kitbot.xml").as_posix()}"')
+                   .replace('cwd = "."', f'cwd = "{(ROOT / "tests").as_posix()}"'))
     scn = tmp_path / "scn.toml"
-    scn.write_text(f'config = "{cfg}"\n[[step]]\nname = "idle"\nmode = "disabled"\nduration = 0.5\n'
+    scn.write_text(f'config = "{cfg.as_posix()}"\n[[step]]\nname = "idle"\nmode = "disabled"\nduration = 0.5\n'
                    '  [[step.check]]\n  always = {{ signal = "battery", min = 1.0 }}\n'.replace("{{", "{").replace("}}", "}"))
     rep = asyncio.run(run_scenario(load_scenario(scn), tmp_path / "out"))
     assert NO_CHECKS_NOTE not in rep.notes

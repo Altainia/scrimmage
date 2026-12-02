@@ -20,6 +20,7 @@ import scrimmage.session as session_mod
 from scrimmage.assembler.server import App
 from test_assembler_server import Client
 from test_live import UNSAVED, _marked_pids, config_copy, wait_for
+from fs_helpers import try_symlink
 
 TESTS = Path(__file__).resolve().parent
 HEAD = struct.Struct("<IBdH")
@@ -307,7 +308,7 @@ def test_save_recording_and_open_it(served, robot, work):
 
     code, r = c.call("POST", "/api/live/save_recording", {"path": "drives/rec.toml"})
     assert code == 200 and r["ok"] is True, r
-    assert r["path"] == str(work / "work" / "drives" / "rec.toml") and r["display_path"] == "drives/rec.toml"
+    assert r["path"] == str(work / "work" / "drives" / "rec.toml") and r["display_path"] == str(Path("drives/rec.toml"))
     assert r["steps"] >= 1 and r["pokes"] == 0
     assert (work / "work" / "drives" / "rec.toml").is_file() and (work / "work" / "drives" / "rec").is_dir()
     code, r = c.call("POST", "/api/live/save_recording", {"path": "drives/rec.toml"})
@@ -338,7 +339,7 @@ def test_save_recording_and_open_it(served, robot, work):
     code, r = c.call("POST", "/api/scenario/open", {"path": "drives/rec.toml"})
     assert code == 200 and r == {"ok": True}
     code, st = c.get("/api/scenario/state")
-    assert code == 200 and st["display_path"] == "drives/rec.toml" and st["errors"] == [], st
+    assert code == 200 and st["display_path"] == str(Path("drives/rec.toml")) and st["errors"] == [], st
     assert st["steps"] and st["read_only"] is False
     code, rs = c.get("/api/robot/state")
     assert rs["scenario_open"] is True and rs["path"] == str(robot) and rs["version"] > v
@@ -365,7 +366,7 @@ def welded_robot(folder: Path) -> Path:
     assert '<freejoint name="chassis_free"/>' in xml
     (folder / "welded.xml").write_text(xml.replace('<freejoint name="chassis_free"/>', ""))
     cfg = config_copy(folder)
-    cfg.write_text(cfg.read_text().replace(f'mjcf = "{TESTS / "models" / "kitbot.xml"}"', 'mjcf = "welded.xml"'))
+    cfg.write_text(cfg.read_text().replace(f'mjcf = "{(TESTS / "models" / "kitbot.xml").as_posix()}"', 'mjcf = "welded.xml"'))
     return cfg
 
 
@@ -509,19 +510,20 @@ def test_a_recording_saved_while_live_opens_when_it_drives_the_same_robot(served
     assert rs["scenario_open"] is True and rs["path"] == str(robot)
     assert status(c)["state"] in ("running", "paused")
 
-    # the same robot reached through symlinks: the scenario's own path, and its config
+    # the same robot reached through symlinks: the scenario's own path, and its config (where this account can make
+    # symlinks: not on Windows without Developer Mode)
     rec = work / "work" / "drives" / "rec.toml"
-    (work / "work" / "link.toml").symlink_to(rec)
-    code, r = c.call("POST", "/api/scenario/open", {"path": "link.toml"})
-    assert code == 200 and r == {"ok": True}, r
-    (work / "robot" / "alias.toml").symlink_to(robot)
-    via = work / "work" / "via_alias.toml"
-    via.write_text(f'config = {json.dumps(str(work / "robot" / "alias.toml"))}\n'
-                   + rec.read_text().split("\n", 1)[1].replace("config =", "# config =", 1))
-    assert classify_config(via) == str(work / "robot" / "alias.toml")
-    code, r = c.call("POST", "/api/scenario/open", {"path": "via_alias.toml"})
-    assert code == 200 and r == {"ok": True}, r
-    assert c.get("/api/robot/state")[1]["path"] == str(robot)
+    if try_symlink(work / "work" / "link.toml", rec):
+        code, r = c.call("POST", "/api/scenario/open", {"path": "link.toml"})
+        assert code == 200 and r == {"ok": True}, r
+        (work / "robot" / "alias.toml").symlink_to(robot)
+        via = work / "work" / "via_alias.toml"
+        via.write_text(f'config = {json.dumps(str(work / "robot" / "alias.toml"))}\n'
+                       + rec.read_text().split("\n", 1)[1].replace("config =", "# config =", 1))
+        assert classify_config(via) == str(work / "robot" / "alias.toml")
+        code, r = c.call("POST", "/api/scenario/open", {"path": "via_alias.toml"})
+        assert code == 200 and r == {"ok": True}, r
+        assert c.get("/api/robot/state")[1]["path"] == str(robot)
 
     # a scenario whose robot can't be told while live: refused
     bad = {"toml_error.toml": "config = \"x.toml\"\n[[step]\nname = 1\n",

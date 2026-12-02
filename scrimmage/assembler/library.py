@@ -64,9 +64,11 @@ def stock() -> list[dict]:
 
 
 def _rel(folder: Path, base: Path | None) -> str:
+    """`folder` as the robot file names it: "/"-separated relative to `base` (the page writes it into the robot file,
+    which must work on Linux too), absolute on another drive."""
     if base is not None:
         try:
-            return os.path.relpath(folder, base)
+            return Path(os.path.relpath(folder, base)).as_posix()
         except ValueError:
             pass
     return str(folder.resolve())

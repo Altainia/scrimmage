@@ -27,7 +27,7 @@ def test_no_field_the_parser_lacks():
 
 
 def test_every_field_is_in_the_docs():
-    text = (DOCS / "bench.md").read_text()
+    text = (DOCS / "bench.md").read_text(encoding="utf-8")
     for dotted, f in FIELDS.items():
         assert f"`{f.key}`" in text, dotted
 

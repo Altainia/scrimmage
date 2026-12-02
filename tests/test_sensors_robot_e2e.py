@@ -54,7 +54,7 @@ start_pose = [3.0, 4.0, 0.0]
 
 [robot_program]
 command = ["{{python}}", "-m", "robotpy", "sim", "--nogui", "--ws-client", "--scrimmage-lockstep"]
-cwd = "{PROBE}"
+cwd = "{PROBE.as_posix()}"
 
 [range]
 file = "one_red.toml"
@@ -100,7 +100,7 @@ def run(tmp_path_factory) -> dict:
     (tmp / "one_red.toml").write_text(RANGE)
     cfg = tmp / "sensors_probe_py.toml"
     cfg.write_text(CONFIG)
-    scenario = load_scenario_text(f'config = "{cfg}"\n[[step]]\nname = "wait"\nmode = "disabled"\nduration = 1.0\n',
+    scenario = load_scenario_text(f'config = "{cfg.as_posix()}"\n[[step]]\nname = "wait"\nmode = "disabled"\nduration = 1.0\n',
                                   tmp / "probe_scenario.toml")
     out = tmp / "out"
     report = asyncio.run(run_scenario(scenario, out, watch=lambda s, t: None))

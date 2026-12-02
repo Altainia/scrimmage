@@ -28,6 +28,7 @@
 
 import { $, api, apiFile, notice, serial, registerTab, setTab, showPath } from "./app.js";
 import { units } from "./units.js";
+import { baseName } from "./paths.js";
 import { t, onChange } from "./i18n.js";
 import { kindOf, meters, renderChange } from "./bench_fields.js";
 import { resultWords, changedLine, renderStage, renderStrip } from "./bench_stage.js";
@@ -94,7 +95,7 @@ let ownRun = null;   // {file, from, to}
 // -- helpers ---------------------------------------------------------------------------------------
 export const ideaOf = (file) => (bench.state ? bench.state.ideas.find((i) => i.file === file) || null : null);
 export const shownIdea = () => ideaOf(bench.shown);
-export const base = (p) => String(p || "").replace(/\/+$/, "").split("/").pop();
+export const base = baseName;
 
 export function ideaName(file) {
   const i = ideaOf(base(file));

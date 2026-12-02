@@ -25,8 +25,9 @@ duration = 15.0
   # collected from the NEUTRAL ZONE and fired standing, 2.0 m from the hub on its far side by the path, from 12.12 s; 12 of them
   # score by 14.74 s, a 13th as auto ends, two are still in the air and one misses. Fast mode has no run-to-run
   # variation, but the score is sensitive to position (standing shots only score 1.75 to 2.05 m from the hub), so each
-  # score minimum is one ball under what was measured: 15 by 14.8 s (measured 16 by 14.74 s, margin 1 ball) and 15 at
-  # the end (measured 17, whose 17th lands on the last tick; margin 2).
+  # score minimum is under what was measured: 14 by 14.8 s (measured 16 by 14.74 s on Linux and 14 on Windows, whose
+  # floating point lands the standing shots a little differently; margin 2 balls on Linux) and 15 at the end (measured
+  # 17 on Linux, whose 17th lands on the last tick, and 16 on Windows).
   # Before the range had its BUMPS the auto went over the left one; its checks were fired 8 by 3.0 s, score 6 by
   # 3.8 s and 18 by 12.0 s, score 18 and fired 21 at the end.
   [[step.check]]
@@ -34,7 +35,7 @@ duration = 15.0
   [[step.check]]
   by_time = { signal = "score.hub_blue", min = 4, t = 3.8 }
   [[step.check]]
-  by_time = { signal = "score.hub_blue", min = 15, t = 14.8 }
+  by_time = { signal = "score.hub_blue", min = 14, t = 14.8 }
   [[step.check]]
   at_end = { signal = "score.hub_blue", min = 15 }
   [[step.check]]

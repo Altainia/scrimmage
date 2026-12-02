@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from fs_helpers import gradlew, kill_tree
+
 from scrimmage import java_tools
 from scrimmage.robot_process import kill_by_token
 
@@ -26,7 +28,7 @@ def probe_env(mode: str = "read") -> dict:
 def run_probe(tmp_path: Path, mode: str, agent: bool, extra_jvm: str = "", ceiling: float = 120.0) -> str:
     """Run the probe with plain ./gradlew (no scrimmage); return its output once it has printed enough."""
     init = tmp_path / "agent-only.init.gradle"
-    agent_arg = f't.jvmArgs("-javaagent:{java_tools.agent_jar_path()}")' if agent else ""
+    agent_arg = f't.jvmArgs("-javaagent:{java_tools.agent_jar_path().as_posix()}")' if agent else ""
     extra_arg = f't.jvmArgs("{extra_jvm}")' if extra_jvm else ""
     init.write_text(
         "allprojects { p -> p.plugins.withId('edu.wpi.first.GradleRIO') { p.afterEvaluate {\n"
@@ -37,7 +39,7 @@ def run_probe(tmp_path: Path, mode: str, agent: bool, extra_jvm: str = "", ceili
         "  } } } }\n")
     token = uuid.uuid4().hex
     env = dict(probe_env(mode), SCRIMMAGE_RUN_TOKEN=token)
-    p = subprocess.Popen(["./gradlew", "-I", str(init), "simulateJava"], cwd=PROBE, env=env, text=True,
+    p = subprocess.Popen([gradlew(PROBE), "-I", str(init), "simulateJava"], cwd=PROBE, env=env, text=True,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
     lines: list[str] = []
     threading.Thread(target=lambda: lines.extend(iter(p.stdout.readline, "")), daemon=True).start()
@@ -54,7 +56,7 @@ def run_probe(tmp_path: Path, mode: str, agent: bool, extra_jvm: str = "", ceili
             time.sleep(0.2)
     finally:
         try:
-            os.killpg(p.pid, signal.SIGKILL)
+            kill_tree(p.pid)
         except OSError:
             pass
         kill_by_token(token)
@@ -70,7 +72,7 @@ def built_agent():
 @pytest.fixture(scope="module", autouse=True)
 def warm_gradle(built_agent):
     """Download dependencies and compile once, so the timed runs below don't race a cold Gradle cache."""
-    r = subprocess.run(["./gradlew", "build"], cwd=PROBE, env=probe_env(), capture_output=True, text=True,
+    r = subprocess.run([gradlew(PROBE), "build"], cwd=PROBE, env=probe_env(), capture_output=True, text=True,
                        timeout=900)
     assert r.returncode == 0, "gradlew build failed:\n" + (r.stdout + r.stderr)[-3000:]
 
@@ -103,7 +105,7 @@ def test_agent_can_be_disabled(tmp_path):
 def gradle_init_output(tmp_path: Path, cache: Path, **env_extra) -> str:
     env = {k: v for k, v in probe_env().items() if k not in ("SCRIMMAGE_AGENT_JAR", "SCRIMMAGE_CACHE")}
     env.update(SCRIMMAGE_CACHE=str(cache), **env_extra)
-    r = subprocess.run(["./gradlew", "-I", str(java_tools.init_script_path()), "help"], cwd=PROBE, env=env,
+    r = subprocess.run([gradlew(PROBE), "-I", str(java_tools.init_script_path()), "help"], cwd=PROBE, env=env,
                        capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
     return r.stdout + r.stderr

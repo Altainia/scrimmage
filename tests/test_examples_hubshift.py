@@ -68,7 +68,7 @@ def test_as_blue1_the_shift_starts_fail(tmp_path):
     text = SCENARIO.read_text(encoding="utf-8")
     assert text.count('station = "red1"') == 1 and text.count('config = "hubshift.toml"') == 1
     text = text.replace('station = "red1"', 'station = "blue1"')
-    text = text.replace('config = "hubshift.toml"', f'config = "{EXAMPLE / "hubshift.toml"}"')
+    text = text.replace('config = "hubshift.toml"', f'config = "{(EXAMPLE / "hubshift.toml").as_posix()}"')
     path = tmp_path / "blue1.scenario.toml"
     path.write_text(text, encoding="utf-8")
     run = _run(path, tmp_path / "out")

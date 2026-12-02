@@ -191,5 +191,6 @@ def test_recent_is_remembered_and_drops_missing(tmp_path, monkeypatch):
     assert len(got) == 12 and got[0]["path"] == str(tmp_path / "f19.toml")
     monkeypatch.delenv("SCRIMMAGE_CACHE")
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))    # Windows' Path.home()
     recent.remember(b, "session")
     assert (tmp_path / "home" / ".cache" / "scrimmage" / "recent.json").is_file()

@@ -70,7 +70,7 @@ def test_summary_follows_the_setting_and_the_csvs_stay_si(pinch, units, tmp_path
     for name in ("pieces.csv", "shafts.csv", "loads.csv"):
         assert (imperial / name).read_text() == (metric / name).read_text()
     assert "speed_m_s" in (metric / "pieces.csv").read_text().splitlines()[0]
-    text_i, text_m = (imperial / "summary.txt").read_text(), (metric / "summary.txt").read_text()
+    text_i, text_m = (imperial / "summary.txt").read_text(encoding="utf-8"), (metric / "summary.txt").read_text(encoding="utf-8")
     assert "speed_ft_s" in text_i and "peak_force_lbf" in text_i and "at_x_in" in text_i and "ft/s" in text_i
     assert "speed_m_s" in text_m and "peak_force_n" in text_m and "at_x_mm" in text_m and "m/s" in text_m
     speed = float(next(csv.DictReader((metric / "pieces.csv").open()))["speed_m_s"])
@@ -205,17 +205,17 @@ def test_report_md_follows_the_setting_and_report_json_stays_fixed(units, tmp_pa
 
     units("metric")
     report().write(tmp_path)
-    md = (tmp_path / "report.md").read_text()
+    md = (tmp_path / "report.md").read_text(encoding="utf-8")
     assert "0.3048 m from target" in md and "| x m | y m |" in md and "exit m/s" in md
     assert "rest at (6.00, 2.00) m" in md and "apex 1.50 m vs rim 1.83 m (hub)" in md
-    machine = json.loads((tmp_path / "report.json").read_text())["steps"][0]["checks"][0]["message"]
+    machine = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))["steps"][0]["checks"][0]["message"]
     assert machine == MAIN_POSE
     units("imperial")
     report().write(tmp_path)
-    md = (tmp_path / "report.md").read_text()
+    md = (tmp_path / "report.md").read_text(encoding="utf-8")
     assert "1 ft from target" in md and "| x ft | y ft |" in md and "exit ft/s" in md
     assert "rest at (19.69, 6.56) ft" in md and "| 9.84 | 3.28 |" in md
-    assert json.loads((tmp_path / "report.json").read_text())["steps"][0]["checks"][0]["message"] == machine
+    assert json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))["steps"][0]["checks"][0]["message"] == machine
 
 
 # --------------------------------------------------------------------------------------------------- measure

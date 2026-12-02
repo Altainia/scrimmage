@@ -55,6 +55,7 @@ def _port(text: str) -> int:
     return n
 
 
+WSAEACCES = 10013   # Windows socket error: the port is held exclusively by another program, or reserved
 GLOBAL = ("--units", "--language")
 
 
@@ -1040,6 +1041,9 @@ def _edit(args) -> None:
     except OSError as e:
         if e.errno == errno.EADDRINUSE:
             fail(f"port {args.port} is in use; choose another with --port or leave it out")
+        if getattr(e, "winerror", None) == WSAEACCES:
+            # Windows' answer for a port another program holds exclusively, or one Windows keeps for itself
+            fail(f"port {args.port} is in use (or reserved by Windows); choose another with --port or leave it out")
         fail(str(e))
     except CadError as e:   # an import-made part folder whose import file is gone
         fail(str(e))

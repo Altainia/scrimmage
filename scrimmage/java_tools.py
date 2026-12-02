@@ -216,7 +216,9 @@ def build_fastmode(jdk: Path | None = None) -> Path:
         proj = Path(tmp) / "fastmode"
         shutil.copytree(JAVA_DIR / "fastmode", proj, ignore=shutil.ignore_patterns("build", ".gradle"))
         repo = Path(tmp) / "repo"
-        _run(["sh", str(proj / "gradlew"), "--no-daemon", "-q", "-p", str(proj), "publish",
+        # Windows: gradlew.bat (Git's sh, if there is one, hands Windows' Java a classpath it can't read)
+        wrapper = [str(proj / "gradlew.bat")] if sys.platform == "win32" else ["sh", str(proj / "gradlew")]
+        _run([*wrapper, "--no-daemon", "-q", "-p", str(proj), "publish",
               f"-PlibVersion={FASTMODE_VERSION}", f"-PpublishDir={repo}"],
              env={**os.environ, "JAVA_HOME": str(jdk)})
         if not _fastmode_published(repo).is_dir():

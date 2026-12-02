@@ -280,9 +280,9 @@ at_end = { signal = "points", equals = 0 }
     report = asyncio.run(run_scenario(load_scenario_text(scn.read_text(), scn), tmp_path / "out"))
     assert report.error is None and report.passed, report.summary()
     assert report.points is not None and report.points["points"]["total"] == 0.0
-    data = json.loads((tmp_path / "out" / "report.json").read_text())
+    data = json.loads((tmp_path / "out" / "report.json").read_text(encoding="utf-8"))
     assert data["points"]["total"] == 0 and data["points"]["items"] == []
-    md = (tmp_path / "out" / "report.md").read_text()
+    md = (tmp_path / "out" / "report.md").read_text(encoding="utf-8")
     assert "- 0 points: 0 in auto, 0 in teleop, 0 in endgame" in md
 
 
@@ -296,8 +296,8 @@ duration = 0.3
 ''')
     report = asyncio.run(run_scenario(load_scenario_text(scn.read_text(), scn), tmp_path / "out"))
     assert report.error is None and report.points is None
-    assert "points" not in json.loads((tmp_path / "out" / "report.json").read_text())
-    assert "points" not in (tmp_path / "out" / "report.md").read_text()
+    assert "points" not in json.loads((tmp_path / "out" / "report.json").read_text(encoding="utf-8"))
+    assert "points" not in (tmp_path / "out" / "report.md").read_text(encoding="utf-8")
 
 
 def test_a_points_signal_in_a_scenario_with_no_game_is_reported_as_an_error(tmp_path):

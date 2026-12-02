@@ -159,7 +159,7 @@ def test_errors_name_the_source():
 def test_missing_mesh_names_the_path(tmp_path):
     d = minimal()
     d["body"][0]["geom"] = [{"mesh": "meshes/base.stl"}]
-    with pytest.raises(PartError, match=r"meshes/base\.stl"):
+    with pytest.raises(PartError, match=r"meshes[/\\]base\.stl"):
         part_from_dict(d, "x.toml", tmp_path)
 
 

@@ -78,7 +78,10 @@ network. This is also **to be confirmed on a real Driver Station.**
 | TCP 1740 | Driver Station to robot (the app connects) | the game data, the match info and the joystick names |
 
 The simulation computer must accept UDP 1110 and TCP 1740, and the Driver Station laptop must accept UDP 1150. On
-Linux with `ufw`, that is `sudo ufw allow 1110/udp` and `sudo ufw allow 1740/tcp`.
+Linux with `ufw`, that is `sudo ufw allow 1110/udp` and `sudo ufw allow 1740/tcp`. On Windows, the first time a
+robot program listens for the Driver Station, Windows Defender Firewall asks whether to allow Python (RobotPy) or
+Java (a Java robot) on networks. Allow it on Private networks for a Driver Station on another computer. With the app
+on the same PC it doesn't matter: the firewall doesn't stand between programs on one computer.
 
 ## Starting the robot program yourself
 

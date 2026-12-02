@@ -61,7 +61,7 @@ def test_scrimmage_java_placeholder(tmp_path):
     p = tmp_path / "r.toml"
     p.write_text('[robot_program]\ncommand = ["./gradlew", "-I", "{scrimmage_java}/scrimmage.init.gradle", "simulateJava"]\n')
     cmd = load_config(p).robot_program.command
-    assert cmd[2] == str(java_tools.JAVA_DIR / "scrimmage.init.gradle")
+    assert Path(cmd[2]) == java_tools.JAVA_DIR / "scrimmage.init.gradle"   # "/"-joined: one path on Windows too
 
 
 @pytest.mark.java
@@ -159,6 +159,7 @@ def test_fetch_asm_truncated_download_is_a_tool_error(tmp_path, monkeypatch):
         java_tools._fetch_asm()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
 def test_written_jars_have_normal_permissions(tmp_path):
     dest = tmp_path / "x.jar"
     old = os.umask(0o022)

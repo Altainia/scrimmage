@@ -191,7 +191,7 @@ def color_bridge(tmp_path):
     from scrimmage.bridge import Bridge
     cfg = range_cfg()
     cfg["sensor"] = [copy.deepcopy(EYE)]
-    return Bridge(spares_world(cfg), "localhost", 0, nt=False, speed=None, held=True)
+    return Bridge(spares_world(cfg), "127.0.0.1", 0, nt=False, speed=None, held=True)
 
 
 def test_a_color_sensor_the_robot_never_created_is_reported(caplog, tmp_path):
@@ -236,7 +236,7 @@ def test_the_color_sensors_values_are_resent_when_its_simdevice_appears(tmp_path
         port = next_port()
         cfg = range_cfg()
         cfg["sensor"] = [copy.deepcopy(EYE)]
-        bridge = Bridge(spares_world(cfg), "localhost", port, nt=False, speed=None, held=True)
+        bridge = Bridge(spares_world(cfg), "127.0.0.1", port, nt=False, speed=None, held=True)
         async with running(bridge):
             async with FakeRobot(port, lockstep=True) as robot:
                 await wait_until(lambda: bridge.driver is not None)
@@ -427,7 +427,7 @@ def test_a_lasercans_values_are_resent_when_its_simdevice_appears():
         port = next_port()
         cfg = range_cfg()
         cfg["sensor"] = [copy.deepcopy(LASERCAN)]
-        bridge = Bridge(spares_world(cfg), "localhost", port, nt=False, speed=None, held=True)
+        bridge = Bridge(spares_world(cfg), "127.0.0.1", port, nt=False, speed=None, held=True)
         async with running(bridge):
             async with FakeRobot(port, lockstep=True) as robot:
                 await wait_until(lambda: bridge.driver is not None)
@@ -453,7 +453,7 @@ def test_the_bridge_gives_the_missing_lasercan_warning_its_language_and_helper_s
     caplog.set_level(logging.WARNING, logger="scrimmage")
     cfg = range_cfg()
     cfg["sensor"] = [copy.deepcopy(LASERCAN)]
-    bridge = Bridge(spares_world(cfg), "localhost", 0, nt=False, speed=None, held=True)
+    bridge = Bridge(spares_world(cfg), "127.0.0.1", 0, nt=False, speed=None, held=True)
     bridge.robot_language = "python"
     asyncio.run(bridge._on_tick(2.0))
     (msg,) = [r.getMessage() for r in caplog.records if "LaserCAN 7" in r.getMessage()]

@@ -212,7 +212,7 @@ def test_cli_writes_outputs_and_exit_codes(tmp_path, capsys):
     assert list(rows[0]) == ["t", "event", "level", "swing", "hook_load"]
     assert any(r["event"] == "level MID" for r in rows)
     assert rows[-1]["event"] == "end: reached MID"
-    summary = (tmp_path / "out" / "summary.md").read_text()
+    summary = (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
     assert "**Status: reached MID**" in summary and "Goal: MID (reached)" in summary
     assert "**Status: reached MID**" in capsys.readouterr().out
 
@@ -221,7 +221,7 @@ def test_cli_writes_outputs_and_exit_codes(tmp_path, capsys):
     with pytest.raises(SystemExit) as e:
         main(["climb", "run", str(CONFIG), "--script", str(higher), "--out", str(tmp_path / "out2")])
     assert e.value.code == 1
-    assert "Goal: HIGH (not reached)" in (tmp_path / "out2" / "summary.md").read_text()
+    assert "Goal: HIGH (not reached)" in (tmp_path / "out2" / "summary.md").read_text(encoding="utf-8")
 
     bad = tmp_path / "bad.toml"                         # bad input: exit 2, saying what's wrong
     bad.write_text('[[step]]\ndrive = { joint = "high.nope", to = 0.1 }\n')

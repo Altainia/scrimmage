@@ -38,12 +38,12 @@ duration = 0.3
 
 def write(tmp_path: Path, body: str, name: str = "s.toml") -> Path:
     p = tmp_path / name
-    p.write_text(f'config = "{FAKE}"\n' + body)
+    p.write_text(f'config = "{FAKE.as_posix()}"\n' + body)
     return p
 
 
 def load(body: str):
-    return load_scenario_text(f'config = "{FAKE}"\n' + body, TESTS / "x.toml")
+    return load_scenario_text(f'config = "{FAKE.as_posix()}"\n' + body, TESTS / "x.toml")
 
 
 def test_match_and_game_data_load():
@@ -106,7 +106,7 @@ def test_the_robot_gets_the_station_and_each_steps_game_data(tmp_path, sent):
     assert all(d[">station"] == "red1" for _, d in sent)          # from the robot's first frame
     assert all(d.get(">game_data", "") == "" for d in during(sent, steps[0]))
     assert all(d[">game_data"] == "B" for d in during(sent, steps[1]) + during(sent, steps[2]))
-    md = (tmp_path / "out" / "report.md").read_text()
+    md = (tmp_path / "out" / "report.md").read_text(encoding="utf-8")
     assert "## auto (auto, t=" in md and "game data" not in md.split("## shift")[0]
     assert '## shift (teleop, t=0.30–0.60 s, game data "B")' in md
 

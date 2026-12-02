@@ -9,6 +9,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+import tomlkit
 
 import scrimmage.session as session_mod
 from scrimmage.assembler import scenario_validate, templates
@@ -47,7 +48,7 @@ def served(tmp_path):
 
 def fake_scenario(tmp_path, name="fake_pass.toml") -> Path:
     """A copy of tests/scenarios/<name> in tmp_path whose config is the fake robot (absolute path)."""
-    text = (ROOT / "tests" / "scenarios" / name).read_text().replace('"../fake_robot.toml"', f'"{FAKE_ROBOT}"')
+    text = (ROOT / "tests" / "scenarios" / name).read_text().replace('"../fake_robot.toml"', f'"{FAKE_ROBOT.as_posix()}"')
     p = tmp_path / name
     p.write_text(text)
     return p
@@ -489,7 +490,7 @@ def test_missing_robot_config_on_open(served, tmp_path):
 
 def test_unparsable_scenario_is_read_only(served, tmp_path):
     p = tmp_path / "s.toml"
-    p.write_text(f'config = "{FAKE_ROBOT}"\n[[step]\n')
+    p.write_text(f'config = "{FAKE_ROBOT.as_posix()}"\n[[step]\n')
     c = served(p)
     s = c.get("/api/scenario/state")[1]
     assert s["read_only"] and "not valid TOML" in s["read_only_reason"] and s["steps"] == [] and s["errors"]
@@ -527,7 +528,7 @@ def test_run_stop_runs_and_run_files(served, tmp_path):
     st, rep = c.get(f"/api/scenario/run/{rid}/report.json")
     assert st == 200 and rep["passed"] is True
     st, snap = c.get(f"/api/scenario/run/{rid}/scenario.toml")
-    assert st == 200 and str(FAKE_ROBOT).encode() in snap
+    assert st == 200 and tomlkit.string(str(FAKE_ROBOT)).as_string().encode() in snap   # \ escaped on Windows
     for bad in (f"{rid}/../../x", f"{rid}/%2e%2e/%2e%2e/etc/passwd", f"{rid}/nope.png", "nosuchrun/report.md",
                 f"{rid}/", rid):
         assert c.get(f"/api/scenario/run/{bad}")[0] == 404, bad
@@ -699,7 +700,7 @@ duration = 1.0
 def test_a_new_error_elsewhere_is_refused_even_when_it_is_a_load_error(served, tmp_path):
     """The reviewer's probe: one world error in step 3; a load error in another step must not mask it."""
     p = tmp_path / "s.toml"
-    p.write_text(f'''config = "{FAKE_ROBOT}"
+    p.write_text(f'''config = "{FAKE_ROBOT.as_posix()}"
 [[step]]
 name = "a"
 mode = "disabled"
@@ -777,8 +778,9 @@ def test_deleted_robot_file_makes_the_scenario_read_only_until_it_is_back(served
     c = served(repo_copy / "scenarios" / "kitbot_auto.toml")
     robot.unlink()
     s = c.get("/api/scenario/state?since=0")[1]
-    assert s["read_only"] and s["robot_problem"] == "the robot config configs/kitbot.toml was deleted"
-    assert s["read_only_reason"] == "fix the robot first: the robot config configs/kitbot.toml was deleted"
+    shown = str(Path("configs/kitbot.toml"))
+    assert s["read_only"] and s["robot_problem"] == f"the robot config {shown} was deleted"
+    assert s["read_only_reason"] == f"fix the robot first: the robot config {shown} was deleted"
     r = c.get("/api/robot/state")[1]
     assert r["read_only"] and r["path"] is None and "was deleted" in r["read_only_reason"]
     time.sleep(1.2)   # a few polls: the reason stays put and the version doesn't creep

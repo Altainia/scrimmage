@@ -6,6 +6,7 @@ beam at the mouth, the roller's voltage)."""
 from __future__ import annotations
 
 import math
+import shutil
 import tomllib
 from pathlib import Path
 
@@ -15,6 +16,7 @@ import pytest
 from scrimmage.blocks.palette import problems
 from scrimmage.blocks.program import load, loads
 from scrimmage.blocks.run import TestRun, world_for
+from fs_helpers import try_symlink
 
 BEAM = Path(__file__).resolve().parent.parent / "examples" / "blocks" / "beam"
 TEST = BEAM / "stop.test.toml"
@@ -44,7 +46,8 @@ def _variant(tmp_path: Path, test_text: str, config_text: str | None = None) -> 
     """A changed copy of the example (the test, and the config if given) run from a folder of its own."""
     for f in ("beam-standin.toml", "stop.test.toml"):
         (tmp_path / f).write_text((BEAM / f).read_text(encoding="utf-8"), encoding="utf-8")
-    (tmp_path / "parts").symlink_to(BEAM / "parts")
+    if not try_symlink(tmp_path / "parts", BEAM / "parts"):
+        shutil.copytree(BEAM / "parts", tmp_path / "parts")
     if config_text is not None:
         (tmp_path / "beam-standin.toml").write_text(config_text, encoding="utf-8")
     return _run(loads(test_text, tmp_path / "stop.test.toml"))

@@ -439,7 +439,7 @@ def test_failed_log_setup_still_closes_nt_link(tmp_path, monkeypatch):
 
     async def main():
         cfg = tomllib.loads((ROOT / "configs" / "kitbot.toml").read_text())
-        bridge = Bridge(World(cfg, ROOT / "configs"), "localhost", next_port(), nt=True, nt_port=next_port(),
+        bridge = Bridge(World(cfg, ROOT / "configs"), "127.0.0.1", next_port(), nt=True, nt_port=next_port(),
                         log_path=tmp_path / "missing-dir" / "run.csv")
 
         async def stop_soon():
@@ -1136,7 +1136,7 @@ def rev_bridge(tmp_path, port: int = 0, bindings: str = REV_BINDINGS, **kw):
     from scrimmage.world import World
     (tmp_path / "m.xml").write_text(REV_XML)
     cfg = tomllib.loads('[model]\nmjcf = "m.xml"\ntimestep = 0.001\n[robot]\nbody = "arm"\n' + bindings)
-    return Bridge(World(cfg, tmp_path), "localhost", port, nt=False, **kw)
+    return Bridge(World(cfg, tmp_path), "127.0.0.1", port, nt=False, **kw)
 
 
 def _messages(caplog, text: str) -> list[str]:

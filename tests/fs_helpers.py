@@ -1,0 +1,133 @@
+"""File system and process helpers for tests that must also run on Windows."""
+
+import contextlib
+import os
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+ERROR_PRIVILEGE_NOT_HELD = 1314
+
+
+def try_symlink(link: Path, target: Path) -> bool:
+    """Make `link` point at `target`. False, and nothing made, where this account can't make symlinks: Windows
+    without Developer Mode or an administrator's rights."""
+    try:
+        link.symlink_to(target, target_is_directory=Path(target).is_dir())
+    except OSError as e:
+        if sys.platform == "win32" and getattr(e, "winerror", None) == ERROR_PRIVILEGE_NOT_HELD:
+            return False
+        raise
+    return True
+
+
+def interrupt(p: subprocess.Popen) -> bool:
+    """Ctrl+C for a child process: SIGINT, True. Windows can't send a console child Ctrl+C on its own, so there the
+    child and its children are killed instead (a venv's python.exe is a launcher with the real interpreter as its
+    child) and it returns False: the child didn't get to shut down cleanly."""
+    if sys.platform != "win32":
+        p.send_signal(signal.SIGINT)
+        return True
+    kill_tree(p.pid)
+    p.kill()
+    return False
+
+
+def kill_tree(pid: int) -> None:
+    """Kill a process and its children at once, as a crash would: SIGKILL to its process group (POSIX, where the
+    robot program leads one), taskkill /T on Windows."""
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True)
+    else:
+        os.killpg(pid, signal.SIGKILL)
+
+
+def pid_alive(pid: int) -> bool:
+    """Whether process `pid` (on POSIX: its process group, which the robot program leads) is still running. On
+    Windows os.kill(pid, 0) would end the process, so there it asks OpenProcess and GetExitCodeProcess."""
+    if sys.platform != "win32":
+        try:
+            os.killpg(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        return True
+    import ctypes
+    from ctypes import wintypes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    handle = kernel32.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return False
+    try:
+        code = wintypes.DWORD()
+        return bool(kernel32.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259   # STILL_ACTIVE
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def marked_pids(marker: str) -> list[int]:
+    """The running processes whose command line holds `marker` (zombies left out)."""
+    if sys.platform == "win32":
+        query = ("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($env:MARK) }"
+                 " | ForEach-Object { $_.ProcessId }")
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", query], capture_output=True,
+                           text=True, env={**os.environ, "MARK": marker})
+        return [int(line) for line in r.stdout.split() if line.isdigit()]
+    out = []
+    for name in os.listdir("/proc"):
+        if name.isdigit():
+            try:
+                with open(f"/proc/{name}/cmdline", "rb") as f:
+                    if marker.encode() in f.read():
+                        with open(f"/proc/{name}/stat") as s:
+                            if s.read().rsplit(")", 1)[1].split()[0] != "Z":
+                                out.append(int(name))
+            except (OSError, IndexError):
+                pass
+    return out
+
+
+def fake_gradlew(folder: Path, code: str) -> Path:
+    """A stand-in Gradle wrapper in `folder` that runs the Python `code` (in the folder it's started from): `gradlew`
+    for POSIX and `gradlew.bat` for Windows, where scrimmage runs the .bat. Both start fake_gradle.py with this
+    Python. Returns the `gradlew` path."""
+    folder = Path(folder)
+    (folder / "fake_gradle.py").write_text(code, encoding="utf-8")
+    sh = folder / "gradlew"
+    sh.write_bytes(f'#!/bin/sh\nexec "{sys.executable}" "$(dirname "$0")/fake_gradle.py" "$@"\n'.encode())
+    sh.chmod(sh.stat().st_mode | 0o111)
+    bat = f'@echo off\r\n"{sys.executable}" "%~dp0fake_gradle.py" %*\r\nexit /b %ERRORLEVEL%\r\n'
+    (folder / "gradlew.bat").write_bytes(bat.encode())
+    return sh
+
+
+@contextlib.contextmanager
+def read_only_dir(folder: Path):
+    """No new files in `folder` for this account while the block runs: chmod 555 on POSIX; on Windows, where a
+    folder's read-only bit doesn't stop that, an ACL entry denying this user adding files and folders to it. Yields
+    False where it can't be made so (root on POSIX ignores the mode)."""
+    folder = Path(folder)
+    if sys.platform != "win32":
+        folder.chmod(0o555)
+        try:
+            yield os.geteuid() != 0
+        finally:
+            folder.chmod(0o755)
+        return
+    user = os.environ.get("USERNAME", "")
+    if os.environ.get("USERDOMAIN"):
+        user = os.environ["USERDOMAIN"] + "\\" + user
+    r = subprocess.run(["icacls", str(folder), "/deny", f"{user}:(WD,AD)"], capture_output=True, text=True)
+    try:
+        yield r.returncode == 0
+    finally:
+        subprocess.run(["icacls", str(folder), "/remove:d", user], capture_output=True)
+
+
+def gradlew(project: Path) -> str:
+    """The project's Gradle wrapper to run: gradlew.bat by its full path on Windows (which neither runs the shell
+    script nor looks for a program in the working folder), ./gradlew elsewhere (run with cwd=project)."""
+    return str(Path(project) / "gradlew.bat") if sys.platform == "win32" else "./gradlew"

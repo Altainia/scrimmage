@@ -28,8 +28,8 @@ def cli(*args, timeout=180):
 
 def variant(tmp_path, src: Path, *replacements) -> Path:
     """A copy of a config with absolute paths, so it can live in tmp_path, plus text replacements."""
-    text = src.read_text().replace('"../tests/models/', f'"{ROOT / "tests" / "models"}/')
-    text = text.replace('cwd = "../examples/robotpy_kitbot"', f'cwd = "{ROOT / "examples" / "robotpy_kitbot"}"')
+    text = src.read_text().replace('"../tests/models/', f'"{(ROOT / "tests" / "models").as_posix()}/')
+    text = text.replace('cwd = "../examples/robotpy_kitbot"', f'cwd = "{(ROOT / "examples" / "robotpy_kitbot").as_posix()}"')
     for old, new in replacements:
         text = text.replace(old, new)
     p = tmp_path / src.name
@@ -42,7 +42,7 @@ def test_kitbot_auto_scenario_passes(tmp_path):
     out = tmp_path / "out"
     r = cli("run", ROOT / "scenarios" / "kitbot_auto.toml", "--out", out)
     assert r.returncode == 0, r.stdout + r.stderr[-3000:]
-    data = json.loads((out / "report.json").read_text())
+    data = json.loads((out / "report.json").read_text(encoding="utf-8"))
     assert data["passed"] and data["lockstep"]
     shots = data["steps"][1]["screenshots"]
     assert any("top" in s for s in shots) and any("contact-sheet" in s for s in shots)
@@ -58,7 +58,7 @@ def test_wrong_target_fails_with_measured_values(tmp_path):
     out = tmp_path / "out"
     r = cli("run", ROOT / "tests" / "scenarios" / "kitbot_auto_wrong_target.toml", "--out", out)
     assert r.returncode == 1, r.stdout + r.stderr[-2000:]
-    pose = json.loads((out / "report.json").read_text())["steps"][1]["checks"][0]
+    pose = json.loads((out / "report.json").read_text(encoding="utf-8"))["steps"][1]["checks"][0]
     assert not pose["passed"] and "m from target" in pose["message"] and pose["measured"]["x"] < 5
 
 
@@ -82,10 +82,10 @@ def test_realtime_scenario_without_extension(tmp_path):
     # about the robot keeping up with the wall clock
     shots = text[text.index("  [[step.screenshot]]"):text.index("[[step]]", text.index("  [[step.screenshot]]"))]
     sc.write_text(text.replace(shots, "\n")
-                  .replace('config = "../configs/kitbot.toml"', f'config = "{cfg}"\nspeed = 1\nrequire_lockstep = false'))
+                  .replace('config = "../configs/kitbot.toml"', f'config = "{cfg.as_posix()}"\nspeed = 1\nrequire_lockstep = false'))
     r = cli("run", sc, "--out", tmp_path / "out")
     assert r.returncode == 0, r.stdout + r.stderr[-3000:]
-    assert json.loads((tmp_path / "out" / "report.json").read_text())["lockstep"] is False
+    assert json.loads((tmp_path / "out" / "report.json").read_text(encoding="utf-8"))["lockstep"] is False
     assert "behind real time" not in r.stderr
 
 
@@ -177,7 +177,7 @@ def test_elevator_arm_scenario_passes(tmp_path):
     out = tmp_path / "out"
     r = cli("run", ROOT / "scenarios" / "elevator_arm.toml", "--out", out)
     assert r.returncode == 0, r.stdout + r.stderr[-3000:]
-    data = json.loads((out / "report.json").read_text())
+    data = json.loads((out / "report.json").read_text(encoding="utf-8"))
     assert data["passed"] and data["lockstep"]
     assert all(c["passed"] for c in data["steps"][1]["checks"]) and len(data["steps"][1]["checks"]) == 4
 
@@ -191,7 +191,7 @@ def test_robotpy_maxswerve_auto_scenario(tmp_path):
     out = tmp_path / "out"
     r = cli("run", ROOT / "scenarios" / "maxswerve_py_auto.toml", "--out", out, timeout=300)
     assert r.returncode == 0, r.stdout + r.stderr[-3000:]
-    data = json.loads((out / "report.json").read_text())
+    data = json.loads((out / "report.json").read_text(encoding="utf-8"))
     assert data["passed"] and data["lockstep"], data
     checks = {c["check"]: c["passed"] for c in data["implicit"]}
     assert checks.get("REV simulation available") and checks.get("lockstep stayed engaged"), data["implicit"]

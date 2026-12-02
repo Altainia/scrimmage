@@ -26,6 +26,7 @@ import {
   editOp, redraw, keepTyping, restoreTyping, drawnVersion,
 } from "./bench.js";
 import { browseList } from "./start.js";
+import { splitPath, isWindowsPath } from "./paths.js";
 import { t, live, liveAttr } from "./i18n.js";
 
 const SINGLE = ["bench", "piece", "run", "flight"];
@@ -240,10 +241,12 @@ function override(section, name) {
 // -- the CAD part dialog: a part folder (browsed) or a mesh file (typed: the browse list shows folders) ---------------
 let cadFolder = null;
 function relPath(abs) {
-  const base = String(bench.state.folder).replace(/\/+$/, "").split("/");
-  const to = String(abs).replace(/\/+$/, "").split("/");
+  const base = splitPath(bench.state.folder), to = splitPath(abs);
+  const win = isWindowsPath(bench.state.folder);
+  const same = (a, b) => (win ? a.toLowerCase() === b.toLowerCase() : a === b);
+  if (win && !same(base[0], to[0])) return String(abs);   // another drive: no relative path to it
   let k = 0;
-  while (k < base.length && k < to.length && base[k] === to[k]) k++;
+  while (k < base.length && k < to.length && same(base[k], to[k])) k++;
   const rel = [...base.slice(k).map(() => ".."), ...to.slice(k)].join("/");
   return rel || ".";
 }

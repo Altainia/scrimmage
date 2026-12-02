@@ -15,7 +15,7 @@ start_pose = [2.0, 4.035, 0.0]
 step = 0.005
 [robot_program]
 command = ["{{python}}", "fake_robot_main.py", "--lockstep"]
-cwd = "{TESTS}"
+cwd = "{TESTS.as_posix()}"
 start_timeout = 15
 
 [[part]]
@@ -31,7 +31,7 @@ ids = {{ left = "PWM:0", right = "PWM:1", left_encoder = {{ channel_a = 0, count
 
 [[part]]
 name = "intake"
-path = "{TESTS / "parts" / "intake"}"
+path = "{(TESTS / "parts" / "intake").as_posix()}"
 attach = "drive.top"
 ''')
     return p

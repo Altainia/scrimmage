@@ -30,7 +30,7 @@ start_pose = [3.0, 4.0, 0.0]
 
 [robot_program]
 command = ["{{python}}", "-m", "robotpy", "sim", "--nogui", "--ws-client", "--scrimmage-lockstep"]
-cwd = "{PROBE}"
+cwd = "{PROBE.as_posix()}"
 
 [telemetry]
 nt = false

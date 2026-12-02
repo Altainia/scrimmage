@@ -51,7 +51,7 @@ def test_a_tipped_robot_is_noted_once_in_report_and_markdown(tmp_path):
     tipped = [n for n in rep.notes if n.startswith("the robot tipped over at t=")]
     assert len(tipped) == 1, rep.notes
     assert " s (tilt " in tipped[0] and "°, at x=" in tipped[0]
-    assert tipped[0] in (tmp_path / "out" / "report.md").read_text()
+    assert tipped[0] in (tmp_path / "out" / "report.md").read_text(encoding="utf-8")
 
 
 def test_no_terrain_signal_on_a_plain_range_means_no_notes(tmp_path):

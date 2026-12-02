@@ -40,7 +40,7 @@ def quick_nt_give_up(monkeypatch):
 
 def fake_config(tmp_path, extra: str = "", start_timeout: float = 15) -> Path:
     """tests/fake_robot.toml with absolute paths (so it can live in tmp_path), plus `extra`."""
-    text = FAKE.read_text().replace('"models/', f'"{TESTS / "models"}/').replace('cwd = "."', f'cwd = "{TESTS}"')
+    text = FAKE.read_text().replace('"models/', f'"{(TESTS / "models").as_posix()}/').replace('cwd = "."', f'cwd = "{TESTS.as_posix()}"')
     text = text.replace("start_timeout = 15", f"start_timeout = {start_timeout}")
     p = tmp_path / "robot.toml"
     p.write_text(text + "\n" + extra)
@@ -106,7 +106,7 @@ def test_a_robot_that_disconnected_doesnt_make_the_ds_silent():
 
     from scrimmage.bridge import Bridge
     from scrimmage.world import World
-    b = Bridge(World({"part": [{"name": "drive", "stock": "chassis"}]}, Path(".")), "localhost", 0, nt=False,
+    b = Bridge(World({"part": [{"name": "drive", "stock": "chassis"}]}, Path(".")), "127.0.0.1", 0, nt=False,
                speed=None, held=True)
     b._ds_heard = time.monotonic() - 5.0
     assert b.ws is None and b.ds_quiet() is None
@@ -298,7 +298,7 @@ duration = 0.2
 
 def scenario(tmp_path, cfg: Path) -> Path:
     p = tmp_path / "s.toml"
-    p.write_text(f'config = "{cfg}"\n' + SCENARIO)
+    p.write_text(f'config = "{cfg.as_posix()}"\n' + SCENARIO)
     return p
 
 

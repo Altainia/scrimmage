@@ -19,6 +19,8 @@ from pathlib import Path
 
 import pytest
 
+from fs_helpers import gradlew
+
 from scrimmage import java_tools
 from scrimmage.session import Session
 
@@ -39,14 +41,14 @@ def built_agent():
 @pytest.fixture(scope="module", autouse=True)
 def warm_gradle(built_agent):
     """Download dependencies and compile once, so the timed session starts don't race a cold Gradle cache."""
-    r = subprocess.run(["./gradlew", "build"], cwd=PROBE, env=dict(os.environ, JAVA_HOME=str(java_tools.find_jdk())),
+    r = subprocess.run([gradlew(PROBE), "build"], cwd=PROBE, env=dict(os.environ, JAVA_HOME=str(java_tools.find_jdk())),
                        capture_output=True, text=True, timeout=900)
     assert r.returncode == 0, "gradlew build failed:\n" + (r.stdout + r.stderr)[-3000:]
 
 
 def probe_config(tmp: Path, **env) -> Path:
     """tests/rev_probe.toml, run from `tmp` with extra [robot_program] env."""
-    text = (TESTS / "rev_probe.toml").read_text().replace('cwd = "rev_probe"', f'cwd = "{PROBE}"')
+    text = (TESTS / "rev_probe.toml").read_text().replace('cwd = "rev_probe"', f'cwd = "{PROBE.as_posix()}"')
     if env:
         table = ", ".join(f'{k} = "{v}"' for k, v in env.items())
         text = text.replace("start_timeout = 180\n", f"start_timeout = 180\nenv = {{ {table} }}\n")

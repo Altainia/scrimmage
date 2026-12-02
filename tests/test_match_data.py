@@ -246,7 +246,7 @@ def test_session_set_match_changes_the_state(tmp_path, monkeypatch):
     real_merged = MatchSettings.merged
     monkeypatch.setattr(MatchSettings, "merged", lambda self, *a: merges.append(1) or real_merged(self, *a))
     cfg = tmp_path / "robot.toml"
-    text = FAKE.read_text().replace('"models/', f'"{TESTS / "models"}/').replace('cwd = "."', f'cwd = "{TESTS}"')
+    text = FAKE.read_text().replace('"models/', f'"{(TESTS / "models").as_posix()}/').replace('cwd = "."', f'cwd = "{TESTS.as_posix()}"')
     cfg.write_text(text + '\n[match]\nstation = "red2"\n')
 
     async def main():

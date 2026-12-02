@@ -15,6 +15,7 @@ import scrimmage.session as session_mod
 from scrimmage import java_tools
 from fake_robot import FakeRobot, next_port, wait_until
 from scrimmage.session import Session, SessionError
+from fs_helpers import kill_tree
 
 TESTS = Path(__file__).resolve().parent
 ROOT = TESTS.parent
@@ -23,9 +24,9 @@ FAKE = TESTS / "fake_robot.toml"
 
 def fake_config(tmp_path, command: str, extra: str = "") -> Path:
     """tests/fake_robot.toml with another [robot_program] command (absolute paths, so it can live in tmp_path)."""
-    text = FAKE.read_text().replace('"models/', f'"{TESTS / "models"}/')
+    text = FAKE.read_text().replace('"models/', f'"{(TESTS / "models").as_posix()}/')
     text = text.replace('command = ["{python}", "fake_robot_main.py", "--lockstep", "--drive"]', f"command = {command}")
-    text = text.replace('cwd = "."', f'cwd = "{TESTS}"')
+    text = text.replace('cwd = "."', f'cwd = "{TESTS.as_posix()}"')
     p = tmp_path / "robot.toml"
     p.write_text(text + "\n" + extra)
     return p
@@ -213,7 +214,7 @@ def test_an_attach_mode_reset_sends_the_resets_game_data():
 
 def test_session_without_robot_program_section(tmp_path):
     cfg = tmp_path / "bare.toml"
-    cfg.write_text(FAKE.read_text().split("[robot_program]")[0].replace('"models/', f'"{TESTS / "models"}/'))
+    cfg.write_text(FAKE.read_text().split("[robot_program]")[0].replace('"models/', f'"{(TESTS / "models").as_posix()}/'))
     with pytest.raises(SessionError, match="no \\[robot_program\\]"):
         Session(cfg)
 
@@ -243,7 +244,7 @@ def test_sigkill_during_paced_advance_is_reported():
             await s.start()
             adv = asyncio.create_task(s.advance(5.0))
             await asyncio.sleep(0.5)
-            os.killpg(s.robot.proc.pid, signal.SIGKILL)
+            kill_tree(s.robot.proc.pid)
             with pytest.raises(SessionError, match="exited"):
                 await asyncio.wait_for(adv, 10)
         finally:

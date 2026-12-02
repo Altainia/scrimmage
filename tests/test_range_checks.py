@@ -75,7 +75,7 @@ def write_config(tmp_path: Path, cfg: dict, args=("--lockstep",), name="range_ro
 
 def write_scenario(tmp_path: Path, config: Path, body: str, name="s.toml") -> Path:
     p = tmp_path / name
-    p.write_text(f'config = "{config}"\n' + body)
+    p.write_text(f'config = "{config.as_posix()}"\n' + body)
     return p
 
 
@@ -268,7 +268,7 @@ def test_scenario_range_mismatch_on_passed_session(tmp_path):
             await s.stop()
     rep, settings = asyncio.run(go())
     assert rep.exit_code == 2 and rep.steps == []
-    assert str(other) in rep.error and str(BUILTIN_RANGES["2026"]) in rep.error
+    assert str(other) in rep.error and str(BUILTIN_RANGES["2026"].resolve()) in rep.error
     assert settings["preload"] == 0          # nothing was applied
 
 
@@ -314,13 +314,13 @@ def test_report_has_balls_and_score(tmp_path):
     out = tmp_path / "out"
     rep = asyncio.run(run_scenario(load_scenario(scn), out))
     assert rep.exit_code == 0, rep.to_dict()
-    data = json.loads((out / "report.json").read_text())
+    data = json.loads((out / "report.json").read_text(encoding="utf-8"))
     assert data["range"]["held"] == 2 and data["range"]["goals"] == {"hub_blue": 0, "hub_red": 0}
     assert [b["outcome"] for b in data["balls"]] == ["held", "held"]      # only the balls that took part
     assert data["ball_summary"] == {"untouched": 0, "spare": data["range"]["ledger"]["spare"]}
     assert len(data["ball_states"]) == sum(data["range"]["ledger"].values())
     assert data["ball_states"].count("held") == 2
-    md = (out / "report.md").read_text()
+    md = (out / "report.md").read_text(encoding="utf-8")
     assert "## Score" in md and "## Balls" in md
     score = md.split("## Score", 1)[1].split("##", 1)[0]
     assert "hub_blue" in score and "hub_red" in score and "fired" in score and "held" in score
@@ -349,12 +349,12 @@ def test_log_row_publishes_ball_poses():
 
     w = spares_world(range_cfg())
     drop_in_hub(w)
-    b = Bridge(w, "localhost", 0, nt=False)
+    b = Bridge(w, "127.0.0.1", 0, nt=False)
     b.nt_link = Link()
     b._log_row(0.0, "disabled")
     assert len(b.nt_link.balls) == 1 and b.nt_link.balls[0].shape == (1, 7)
     np.testing.assert_array_equal(b.nt_link.balls[0], w.test_range.ball_poses())
-    rangeless = Bridge(World({"part": KITBOT}, None), "localhost", 0, nt=False)
+    rangeless = Bridge(World({"part": KITBOT}, None), "127.0.0.1", 0, nt=False)
     rangeless.nt_link = Link()
     rangeless._log_row(0.0, "disabled")
     assert rangeless.nt_link.balls == []
@@ -373,7 +373,7 @@ def test_editor_places_range_and_by_time_errors(tmp_path):
     from scrimmage.assembler import scenario_validate as sv
     path = tmp_path / "x.toml"
     step = '\n[[step]]\nmode = "auto"\nduration = 1.0\n'
-    kitbot = f'config = "{TESTS.parent / "configs" / "kitbot.toml"}"\n'
+    kitbot = f'config = "{(TESTS.parent / "configs" / "kitbot.toml").as_posix()}"\n'
     cases = [
         (kitbot + step + '  [[step.check]]\n  by_time = { signal = "battery", min = 1, t = 5 }\n',
          "step0/check0/by_time.t", "beyond"),
@@ -389,7 +389,7 @@ def test_editor_places_range_and_by_time_errors(tmp_path):
         assert why in r.errors[0].message
     cfg = tmp_path / "range.toml"
     cfg.write_text(tomlkit.dumps(range_cfg()))
-    r = sv.check(f'config = "{cfg}"\n' + step + '  [[step.check]]\n  by_time = { signal = "score.hub_red", '
+    r = sv.check(f'config = "{cfg.as_posix()}"\n' + step + '  [[step.check]]\n  by_time = { signal = "score.hub_red", '
                  'min = 1, t = 1 }\n', path)
     assert r.ok, r.errors
 
@@ -402,10 +402,10 @@ def test_report_ball_row_says_where_it_scored(tmp_path):
     rep = Report("s.toml", "")
     rep.range, rep.balls = w.test_range.counts(), w.test_range.ball_log()
     rep.write(tmp_path)
-    rows = [ln for ln in (tmp_path / "report.md").read_text().splitlines() if ln.startswith(f"| {i} |")]
+    rows = [ln for ln in (tmp_path / "report.md").read_text(encoding="utf-8").splitlines() if ln.startswith(f"| {i} |")]
     assert len(rows) == 1 and "| scored |" in rows[0]
     assert f"hub_blue at t={rep.balls[i]['scored_t']:.2f}; first hit hub_blue.funnel_" in rows[0]
-    assert json.loads((tmp_path / "report.json").read_text())["balls"][i]["goal"] == "hub_blue"
+    assert json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))["balls"][i]["goal"] == "hub_blue"
 
 
 @pytest.mark.parametrize("outcome,where", [("on_field", "rest at (6.10, 4.20) m"),
@@ -448,11 +448,11 @@ def test_report_lists_only_balls_that_took_part(tmp_path):
     assert len(rep.ball_states) == n + pool and rep.ball_states[1] == "scored" and rep.ball_states[0] == "on_field"
     assert set(rep.ball_states[n:]) <= {"spare"}
     rep.write(tmp_path)
-    md = (tmp_path / "report.md").read_text()
+    md = (tmp_path / "report.md").read_text(encoding="utf-8")
     assert (f"Not listed: {n - 2} floor balls untouched (still where the range put them); {pool} spare balls"
             in md)
     assert sum(ln.startswith("| ") and "---" not in ln for ln in md.split("## Balls", 1)[1].splitlines()) == 3
-    json.loads((tmp_path / "report.json").read_text())       # valid JSON
+    json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))       # valid JSON
 
 
 # ------------------------------------------------------------------------------------------------ fix round 1
@@ -483,7 +483,7 @@ def test_bad_scenario_range_is_the_scenarios_error_in_the_runner(tmp_path, line,
 def test_bad_scenario_range_is_the_scenarios_error_in_the_editor(tmp_path, line, why):
     from scrimmage.assembler import scenario_validate as sv
     cfg = write_config(tmp_path, shooter_cfg())
-    r = sv.check(f'config = "{cfg}"\n[range]\n{line}\n\n[[step]]\nmode = "auto"\nduration = 1.0\n', tmp_path / "x.toml")
+    r = sv.check(f'config = "{cfg.as_posix()}"\n[range]\n{line}\n\n[[step]]\nmode = "auto"\nduration = 1.0\n', tmp_path / "x.toml")
     assert r.robot_problem is None
     assert [e.field for e in r.errors] == ["scenario/range"], r.errors
     assert why in r.errors[0].message and "fix the robot" not in r.errors[0].message
@@ -492,7 +492,7 @@ def test_bad_scenario_range_is_the_scenarios_error_in_the_editor(tmp_path, line,
 def test_a_broken_robot_range_is_still_the_robots_problem(tmp_path):
     from scrimmage.assembler import scenario_validate as sv
     cfg = write_config(tmp_path, shooter_cfg(range={"start": "nowhere"}))
-    r = sv.check(f'config = "{cfg}"\n[range]\npreload = 1\n\n[[step]]\nmode = "auto"\nduration = 1.0\n',
+    r = sv.check(f'config = "{cfg.as_posix()}"\n[range]\npreload = 1\n\n[[step]]\nmode = "auto"\nduration = 1.0\n',
                  tmp_path / "x.toml")
     assert r.robot_problem is not None and "nowhere" in r.robot_problem
 
@@ -550,7 +550,7 @@ def test_ball_poses_resent_after_restart_clock():
         def reset_balls(self):
             self.resets += 1
 
-    b = Bridge(World(range_cfg(), None), "localhost", 0, nt=False)
+    b = Bridge(World(range_cfg(), None), "127.0.0.1", 0, nt=False)
     b.nt_link = Link()
     b._restart_clock()
     assert b.nt_link.resets == 1

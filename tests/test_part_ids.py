@@ -97,7 +97,7 @@ stock = "chassis"
 ids = {{ gyro = "Pigeon2:13" }}
 [[part]]
 name = "intake"
-path = "{TESTS / "parts" / "intake"}"
+path = "{(TESTS / "parts" / "intake").as_posix()}"
 attach = "drive.top"
 ids = {{ roller = "PWM:0" }}
 '''
@@ -120,7 +120,7 @@ def test_duplicate_ids_across_parts_name_both(tmp_path):
     text += f'''
 [[part]]
 name = "intake2"
-path = "{TESTS / "parts" / "intake"}"
+path = "{(TESTS / "parts" / "intake").as_posix()}"
 attach = "drive.center"
 ids = {{ roller = "TalonFX:13" }}
 '''
