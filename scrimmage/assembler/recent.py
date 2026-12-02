@@ -2,8 +2,8 @@
 newest first. Each entry's kind is "robot", "scenario", "test" (a block test), "measure" (a measurement file),
 "session" (a folder) or "import" (an import file, or a plugin-made part folder).
 
-Kept in `$SCRIMMAGE_CACHE/recent.json`, else `~/.cache/scrimmage/recent.json` (`$SCRIMMAGE_RECENT`, a file path, overrides
-both: the tests use it so they never touch the user's list). A file or folder that no longer exists is
+Kept in recent.json in settings.cache_dir() (`$SCRIMMAGE_RECENT`, a file path, overrides it: the tests use it so they
+never touch the user's list). A file or folder that no longer exists is
 left out when the list is read. The list is a convenience: a store that can't be read or written never stops the
 editor.
 """
@@ -16,14 +16,15 @@ import tempfile
 import time
 from pathlib import Path
 
+from ..settings import cache_dir
+
 MAX = 12
 
 
 def _store() -> Path:
     if os.environ.get("SCRIMMAGE_RECENT"):
         return Path(os.environ["SCRIMMAGE_RECENT"])
-    base = os.environ.get("SCRIMMAGE_CACHE")
-    return (Path(base) if base else Path.home() / ".cache" / "scrimmage") / "recent.json"
+    return cache_dir() / "recent.json"
 
 
 def _read() -> list[dict]:

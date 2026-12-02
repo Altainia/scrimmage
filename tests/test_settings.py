@@ -42,6 +42,30 @@ def test_settings_dir_per_os(monkeypatch, tmp_path):
     assert settings_dir() == tmp_path / "mine"
 
 
+def test_cache_dir_per_os(monkeypatch, tmp_path):
+    from scrimmage.java_tools import _cache_dir
+    from scrimmage.settings import cache_dir
+    monkeypatch.delenv("SCRIMMAGE_CACHE", raising=False)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    for system in ("linux", "darwin"):
+        monkeypatch.setattr(sys, "platform", system)
+        assert cache_dir() == tmp_path / ".cache" / "scrimmage"
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
+    assert cache_dir() == tmp_path / "Local" / "scrimmage"
+    assert _cache_dir() == tmp_path / "Local" / "scrimmage" / "java"
+    monkeypatch.delenv("LOCALAPPDATA")
+    assert cache_dir() == tmp_path / "AppData" / "Local" / "scrimmage"
+    # An earlier Scrimmage's ~/.cache/scrimmage (its team folders) stays in use until a %LOCALAPPDATA% one exists.
+    (tmp_path / ".cache" / "scrimmage").mkdir(parents=True)
+    assert cache_dir() == tmp_path / ".cache" / "scrimmage"
+    (tmp_path / "AppData" / "Local" / "scrimmage").mkdir(parents=True)
+    assert cache_dir() == tmp_path / "AppData" / "Local" / "scrimmage"
+    monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path / "mine"))
+    assert cache_dir() == tmp_path / "mine"
+    assert _cache_dir() == tmp_path / "mine"
+
+
 def test_save_then_load(units):
     save(units="metric")
     assert (settings_dir() / "settings.toml").read_text() == 'units = "metric"\n'

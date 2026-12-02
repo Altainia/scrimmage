@@ -192,5 +192,7 @@ def test_recent_is_remembered_and_drops_missing(tmp_path, monkeypatch):
     monkeypatch.delenv("SCRIMMAGE_CACHE")
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))    # Windows' Path.home()
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "home" / "AppData" / "Local"))   # Windows' cache_dir()
     recent.remember(b, "session")
-    assert (tmp_path / "home" / ".cache" / "scrimmage" / "recent.json").is_file()
+    where = "AppData/Local/scrimmage" if sys.platform == "win32" else ".cache/scrimmage"
+    assert (tmp_path / "home" / where / "recent.json").is_file()

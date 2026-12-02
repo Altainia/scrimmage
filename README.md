@@ -599,7 +599,7 @@ writes the `[robot_program]` section for you; the hand-written version follows.
 1. Install WPILib (the JDK 17 that ships with it is found at `~/wpilib/<year>/jdk`, or on Windows `C:\Users\Public\wpilib\<year>\jdk`; `JAVA_HOME` wins if set).
 2. `pip install ./lockstep` (Linux and Windows x64), as in the quick start.
 3. `scrimmage java build` compiles the sim-write guard agent (see below) into `~/.cache/scrimmage/java`
-   (`SCRIMMAGE_CACHE` changes the directory) and downloads ASM once. Run it again after upgrading scrimmage.
+   (on Windows `%LOCALAPPDATA%\scrimmage\java`; `SCRIMMAGE_CACHE` changes the directory) and downloads ASM once. Run it again after upgrading scrimmage.
 4. The first Gradle run in your robot repo downloads GradleRIO, WPILib and Phoenix, which can take minutes.
    Run `./gradlew build` there once first, or raise `start_timeout` in the config (default 30 s, or 180 s when the command runs `gradlew`).
 
@@ -672,7 +672,7 @@ alone.
 `SCRIMMAGE_LOCKSTEP_SO` (the path `python -m scrimmage_lockstep` prints) and `SCRIMMAGE_AGENT_JAR`; `scrimmage` sets
 both when it launches the robot for you. Without `SCRIMMAGE_AGENT_JAR` the script looks for the agent where
 `scrimmage java build` puts it (`$SCRIMMAGE_CACHE/scrimmage-agent.jar` if `SCRIMMAGE_CACHE` is set, else
-`~/.cache/scrimmage/java/scrimmage-agent.jar`) and prints a `scrimmage: WARNING` line naming
+`~/.cache/scrimmage/java/scrimmage-agent.jar`, or on Windows `%LOCALAPPDATA%\scrimmage\java\scrimmage-agent.jar`) and prints a `scrimmage: WARNING` line naming
 `scrimmage java build` if it isn't there; without `SCRIMMAGE_LOCKSTEP_SO` it skips lockstep.
 
 ### Things your robot code should know

@@ -16,6 +16,7 @@ import zipfile
 from pathlib import Path
 
 from . import i18n
+from .settings import cache_dir
 
 JAVA_DIR = Path(__file__).resolve().parent / "java"
 WPILIB_GLOB = str(Path.home() / "wpilib" / "*" / "jdk")
@@ -42,8 +43,8 @@ class JavaToolError(RuntimeError):
 
 
 def _cache_dir() -> Path:
-    base = os.environ.get("SCRIMMAGE_CACHE")
-    return Path(base) if base else Path.home() / ".cache" / "scrimmage" / "java"
+    """`$SCRIMMAGE_CACHE` itself, else java/ in settings.cache_dir()."""
+    return cache_dir() if os.environ.get("SCRIMMAGE_CACHE") else cache_dir() / "java"
 
 
 def _ensure_cache_dir() -> Path:

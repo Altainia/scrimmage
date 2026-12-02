@@ -15,11 +15,26 @@ def consoleFile = System.getenv("SCRIMMAGE_CONSOLE_FILE")
 def runToken = System.getenv("SCRIMMAGE_RUN_TOKEN")
 final boolean DS_SOCKET = System.getenv("SCRIMMAGE_DS_SOCKET") == "1"
 // The agent jar: scrimmage passes SCRIMMAGE_AGENT_JAR; hand-run, fall back to where `scrimmage java build` puts
-// it (java_tools.agent_jar_path(): $SCRIMMAGE_CACHE, else ~/.cache/scrimmage/java).
+// it (java_tools.agent_jar_path(): $SCRIMMAGE_CACHE, else java/ in settings.cache_dir(), whose choice this repeats:
+// %LOCALAPPDATA%\scrimmage on Windows unless only an earlier ~/.cache/scrimmage exists, ~/.cache/scrimmage elsewhere).
 def agentJar = System.getenv("SCRIMMAGE_AGENT_JAR")
 if (!agentJar) {
     def cache = System.getenv("SCRIMMAGE_CACHE")
-    def dir = cache ? new File(cache) : new File(System.getProperty("user.home"), ".cache/scrimmage/java")
+    def dir
+    if (cache) {
+        dir = new File(cache)
+    } else {
+        def home = System.getProperty("user.home")
+        def root = new File(home, ".cache/scrimmage")
+        if (System.getProperty("os.name").toLowerCase().startsWith("windows")) {
+            def local = System.getenv("LOCALAPPDATA") ?: new File(home, "AppData/Local").path
+            def fresh = new File(local, "scrimmage")
+            if (!(root.isDirectory() && !fresh.exists())) {
+                root = fresh
+            }
+        }
+        dir = new File(root, "java")
+    }
     agentJar = new File(dir, "scrimmage-agent.jar").path
 }
 final boolean AGENT_FOUND = new File(agentJar).exists()
