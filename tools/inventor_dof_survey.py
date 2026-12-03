@@ -66,6 +66,22 @@ def walk(occs, depth, out):
             out.append("%s  (sub-assembly error: %s)" % (pad, e))
 
 
+def type_name(c):
+    """Name of the constraint's ObjectTypeEnum value, e.g. kMateConstraintObject."""
+    try:
+        t = c.Type
+        for k, v in win32com.client.constants.__dicts__[0].items():
+            if v == t and k.endswith("ConstraintObject"):
+                return k
+        return "type=%s" % t
+    except Exception as e:
+        return "type? %s" % e
+
+
+def same_path(a, b):
+    return os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
+
+
 def constraints(acd, depth, out):
     pad = "  " * depth
     for c in acd.Constraints:
@@ -84,7 +100,7 @@ def constraints(acd, depth, out):
             except Exception:
                 pass
         out.append("%sCONSTRAINT %s [%s] %s <-> %s%s" % (
-            pad, c.Name, type(c).__name__, one, two, extra))
+            pad, c.Name, type_name(c), one, two, extra))
 
 
 def survey(app, root, rel):
@@ -92,8 +108,16 @@ def survey(app, root, rel):
     print("=" * 70)
     print(rel)
     doc = None
+    opened_by_us = False
     try:
-        doc = CastTo(app.Documents.Open(path, False), "AssemblyDocument")
+        for d in app.Documents:
+            if same_path(d.FullFileName, path):
+                doc = CastTo(d, "AssemblyDocument")
+                print("(already open in Inventor: left open)")
+                break
+        if doc is None:
+            doc = CastTo(app.Documents.Open(path, False), "AssemblyDocument")
+            opened_by_us = True
         acd = doc.ComponentDefinition
         print("occurrences (top level): %d" % acd.Occurrences.Count)
         out = []
@@ -103,8 +127,8 @@ def survey(app, root, rel):
     except Exception as e:
         print("ERROR: %s" % e)
     finally:
-        if doc is not None:
-            doc.Close(True)  # skip save
+        if doc is not None and opened_by_us:
+            doc.Close(True)  # skip save; never close what we did not open
 
 
 def main():
@@ -119,7 +143,7 @@ def main():
         for f in files:
             survey(app, root, f)
     finally:
-        app.SilentOperation = False if old is None else old
+        app.SilentOperation = old
     return 0
 
 
