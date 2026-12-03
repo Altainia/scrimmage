@@ -223,9 +223,9 @@ other CAD programs, export it again, then:
 Either way, Scrimmage keeps your settings: it matches each piece by its **name** first, then by its **shape**. A piece
 matched only by shape goes on the checklist so you can check it. New pieces get guessed bodies. A piece that is gone is
 dropped, and a joint or mount that belonged only to it is dropped with a message saying "no longer in the CAD". Nothing
-else is lost. From Inventor, your joints stay even if Inventor now suggests a different one; the checklist says so
-([Sending again](inventor.md#sending-again)). Your choices are stored in CAD coordinates, so re-importing does not move
-your axes.
+else is lost. From Inventor, a guess you haven't confirmed follows the new send, and a joint you confirmed or changed
+stays even if Inventor now suggests a different one; the checklist says so ([Sending again](inventor.md#sending-again)).
+Your choices are stored in CAD coordinates, so re-importing does not move your axes.
 
 ## Parts made by a CAD plugin
 

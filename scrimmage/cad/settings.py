@@ -488,10 +488,11 @@ def reimport(imp: ImportFile, src: Source, suggestion: Suggestion | None = None,
     their default body, and bodies left empty are removed. Returns a new ImportFile and the messages to show.
 
     An Inventor export goes by its suggestion (`suggestion`, else worked out here) instead, and the student's choices
-    win: a new piece the suggestion puts rigidly with an existing body's pieces joins that body, other new pieces get
-    the suggestion's bodies, and only those new bodies get its joints (and the couplings and loops that use them),
-    marked suggested. A suggested joint that differs from an existing body's is a message (and a Note appended to
-    `notes`, for the checklist); the body's joint stays."""
+    win: a new piece the suggestion puts rigidly with an existing body's pieces joins that body, and other new pieces
+    get the suggestion's bodies. A suggestion not confirmed yet is no choice: new bodies, and bodies whose joint is
+    still suggested, get the new suggested joint (its parent too, unless that makes a loop), or lose it when none is
+    suggested now; suggested couplings and loops are replaced by the new suggestion's. A confirmed or edited joint
+    stays, and a differing suggestion for it is a message (and a Note appended to `notes`, for the checklist)."""
     sug = suggestion if suggestion is not None else suggestion_for(src)
     if sug is not None:
         return _reimport_suggested(imp, src, sug, notes)
@@ -553,6 +554,16 @@ def _same_joint(b: BodySettings, sj, parent: str) -> bool:
     return float(np.linalg.norm(off - (off @ a) * a)) < 1e-4       # the anchor may sit anywhere on the line
 
 
+def _below(imp: ImportFile, name: str) -> set[str]:
+    """Body `name` and every body hanging on it, however far down."""
+    out, grew = {name}, True
+    while grew:
+        more = {n for n, b in imp.bodies.items() if b.parent in out} - out
+        out |= more
+        grew = bool(more)
+    return out
+
+
 def _reimport_suggested(imp: ImportFile, src: Source, sug: Suggestion,
                         notes: list[Note] | None) -> tuple[ImportFile, list[str]]:
     out = copy.deepcopy(imp)
@@ -577,27 +588,49 @@ def _reimport_suggested(imp: ImportFile, src: Source, sug: Suggestion,
         for k in keys:
             if k in m.added:
                 out.pieces[k] = _seeded(src, k, PieceSettings(body=old, fp=fps[k]))
+    # a joint, coupling or loop still marked suggested is no choice of the student's: it follows the new suggestion
+    guessed = {n for n, bs in out.bodies.items() if bs.joint is not None and bs.joint.suggested}
+    want: dict[str, object] = {}                # body here -> its suggested joint (the first, if several map here)
     for sj in sug.joints:
         body, parent = home[sj.body], home[sj.parent]
-        if parent == body:                      # the student put both in one body
-            continue
-        if body in new:
-            out.bodies[body].parent = parent
-            out.bodies[body].joint = _suggested_joint(sj)
-        elif not _same_joint(out.bodies[body], sj, parent):
+        if parent != body:                      # (else the student put both in one body)
+            want.setdefault(body, sj)
+    for body, sj in want.items():
+        bs, parent = out.bodies[body], home[sj.parent]
+        if body in new or body in guessed:
+            if parent not in _below(out, body):
+                bs.parent = parent
+            bs.joint = _suggested_joint(sj)
+            if sj.kind == "slide" and bs.motor is not None and not bs.motor.spool_diameter:
+                bs.motor = None             # a motor on a slide needs a spool
+                messages.append(i18n.tn("{name}'s {items} was dropped", "{name}'s {items} were dropped", 1,
+                                        name=body, items=body_things(["motor"])[0]))
+        elif not _same_joint(bs, sj, parent):
             text = i18n.t("Inventor now suggests a different joint for {body}; the joint set here was kept: check it.",
                           body=body)
             messages.append(text)
             if notes is not None:
                 notes.append(Note(text, [k for k, ps in out.pieces.items() if ps.body == body]))
-    # a new body's couplings and loops (a coupling only between two joints, as add_coupling has it)
+    for body in guessed - want.keys():          # no joint suggested now: back to welded
+        bs = out.bodies[body]
+        gone = [w for w, has in (("joint", bs.joint), ("motor", bs.motor), ("encoder", bs.encoder)) if has]
+        bs.joint = bs.motor = bs.encoder = None
+        messages.append(i18n.tn("{name}'s {items} was dropped", "{name}'s {items} were dropped", len(gone),
+                                name=body, items=i18n.t(" and ", context="list separator").join(body_things(gone))))
+        drop_couplings(out, body)
+    # couplings and loops: the suggested ones are replaced by the new suggestion's; a suggested one is added for a
+    # new or still guessed body, or where one was suggested before (one the student removed doesn't come back)
     for attr, ends in (("couplings", ("a", "b")), ("loops", ("body1", "body2"))):
+        before = {tuple(c.get(e) for e in ends) for c in getattr(out, attr) if c.get("suggested")}
+        setattr(out, attr, [c for c in getattr(out, attr) if not c.get("suggested")])
         have = {tuple(c.get(e) for e in ends) for c in getattr(out, attr)}
         for c in getattr(sug, attr):
             pair = tuple(home[c[e]] for e in ends)
             jointed = attr == "loops" or all(out.bodies[n].joint is not None for n in pair)
-            if set(pair) & new and pair[0] != pair[1] and pair not in have and jointed:
+            fresh = set(pair) & (new | guessed) or pair in before
+            if fresh and pair[0] != pair[1] and pair not in have and jointed:
                 getattr(out, attr).append({**c, **dict(zip(ends, pair)), "suggested": True})
+                have.add(pair)
     order = {p.key: i for i, p in enumerate(src.pieces)}
     out.pieces = dict(sorted(out.pieces.items(), key=lambda kv: order[kv[0]]))
     out, more = remove_empty_bodies(out)

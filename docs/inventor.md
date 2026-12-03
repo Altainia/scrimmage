@@ -89,10 +89,13 @@ you still have open on the same part reloads to show the change. A part that is 
 and a joint or mount that belonged only to it is dropped with a message.
 
 Your choices win over the suggestions. A new part that moves with one of your bodies (a bolt added to the arm) joins
-that body. Other new parts get the bodies Scrimmage suggests, and only those new bodies get suggested joints (and the
-couplings and loops that use them), marked for you to check. If Inventor now suggests a different joint for a body
-you already had, Scrimmage keeps your joint and says so ("Inventor now suggests a different joint for Arm; the joint
-set here was kept: check it."); change it by hand if Inventor is right. Each send starts its own Scrimmage window;
+that body. Other new parts get the bodies Scrimmage suggests, with suggested joints. A suggestion you haven't
+confirmed yet isn't a choice, so it follows the new send: a guessed joint, coupling or loop is replaced by what
+Scrimmage now works out (still marked for you to check), or removed if nothing is suggested any more. So the way to
+fix a wrong guess is to fix the constraint in Inventor and send again. A joint you confirmed with **Looks right** or
+changed yourself is kept; if Inventor now suggests a different one, Scrimmage says so ("Inventor now suggests a
+different joint for Arm; the joint set here was kept: check it."), and you change it by hand if Inventor is right.
+Confirmed couplings and loops are kept too, and one you removed doesn't come back. Each send starts its own Scrimmage window;
 close the old ones when you're done.
 
 ## Command line

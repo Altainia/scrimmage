@@ -214,3 +214,50 @@ def test_other_sources_are_not_seeded(tmp_path):
     imp = new_import(src, "climber", Path("climber.step"), tmp_path)
     assert all(b.joint is None for b in imp.bodies.values()) and imp.couplings == [] and imp.loops == []
     assert "suggested" not in dumps_import(imp)
+
+
+def test_reimport_replaces_an_unconfirmed_joint(tmp_path):
+    folder = _copy("jointed", tmp_path)
+    imp = new_import(load_source(folder), "jointed", folder, tmp_path)
+    assert imp.bodies["Arm"].joint.suggested and imp.bodies["Arm"].joint.anchor != [0.03, 0.0, 0.01]
+
+    def move(raw):
+        raw["joints"][0]["origin"] = [0.03, 0.0, 0.01]
+    _edit_json(folder, move)
+    out, msgs = reimport(imp, load_source(folder))
+    assert msgs == []
+    arm = out.bodies["Arm"]
+    assert arm.parent == "Base" and arm.joint.suggested is True and arm.joint.anchor == [0.03, 0.0, 0.01]
+
+
+def test_reimport_drops_an_unconfirmed_joint_no_longer_suggested(tmp_path):
+    folder = _copy("jointed", tmp_path)
+    imp = new_import(load_source(folder), "jointed", folder, tmp_path)
+
+    def unjoint(raw):                   # the arm made rigid with the base in Inventor
+        raw["joints"][0]["type"] = "rigid"
+    _edit_json(folder, unjoint)
+    out, _ = reimport(imp, load_source(folder))
+    assert out.bodies["Arm"].joint is None and out.bodies["Carriage"].joint.suggested is True
+
+
+def test_reimport_drops_an_unconfirmed_coupling(tmp_path):
+    folder = _copy("belt", tmp_path)
+    imp = new_import(load_source(folder), "belt", folder, tmp_path)
+    confirmed = apply_edit(imp, "confirm", {"coupling": ["BigPulley", "SmallPulley"]})[0]
+
+    def uncouple(raw):
+        raw["constraints"] = [c for c in raw["constraints"] if c["type"] != "rotate_rotate"]
+    _edit_json(folder, uncouple)
+    src = load_source(folder)
+    assert reimport(imp, src)[0].couplings == []
+    assert reimport(confirmed, src)[0].couplings == confirmed.couplings     # a confirmed one stays
+
+
+def test_reimport_keeps_a_removed_coupling_removed(tmp_path):
+    folder = _copy("belt", tmp_path)
+    imp = new_import(load_source(folder), "belt", folder, tmp_path)
+    for b in ("BigPulley", "SmallPulley"):
+        imp = apply_edit(imp, "confirm", {"body": b})[0]
+    imp = apply_edit(imp, "remove_coupling", {"a": "BigPulley", "b": "SmallPulley"})[0]
+    assert reimport(imp, load_source(folder))[0].couplings == []
