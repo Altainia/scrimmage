@@ -44,7 +44,7 @@ from ..cad.build import MARKER, BuildResult, _resolve, body_home, build_parts, p
 from ..cad.checklist import checklist
 from ..cad.edits import EditError, apply_edit
 from ..cad.frame import to_robot
-from ..cad.inventor_export import EXPORT_FILE, is_export
+from ..cad.inventor_export import is_export
 from ..cad.mass import MATERIALS, density, mesh_inertial
 from ..cad.matching import match
 from ..cad.names import sanitize
@@ -138,17 +138,17 @@ def open_part(path: Path, version: int, parts_dir: Path | None = None,
 
 def _open_export(folder: Path, version: int, parts_dir: Path) -> "PartSession":
     """The session for an Inventor export folder (its import file in `parts_dir`): read again and reconciled at once
-    when the export is newer than the import file (sent from Inventor since), which a tab already open on the import
-    file follows as an outside edit."""
+    when the inventor.json read isn't the one the import file was last reconciled with (ImportFile.export: Inventor
+    sent it again since, or an import file from before the stamp), which a tab already open on the import file
+    follows as an outside edit (_sync reads the source again for it)."""
     imp = import_for_source(folder, parts_dir)
     made = imp.is_file()
     session = PartSession(imp, version, source=folder)
     if made:
-        try:
-            newer = (folder / EXPORT_FILE).stat().st_mtime_ns > imp.stat().st_mtime_ns
-        except OSError:
-            newer = False
-        if newer:
+        with session._lock:
+            stale = (session.imp is not None and session.src is not None and session.src.stamp is not None
+                     and session.imp.export != session.src.stamp)
+        if stale:
             try:
                 session.reimport({})
             except SessionError:
@@ -425,7 +425,8 @@ class PartSession(_Session):
             new.written = {**old.written, **new.written}   # never forget a folder a build wrote
             self._push(old)
         self.imp, self._messages = new, []
-        if old is None or (old.source, old.units) != (new.source, new.units) or self.src is None:
+        if old is None or (old.source, old.units, old.export) != (new.source, new.units, new.export)                 or self.src is None or not set(new.pieces) <= {p.key for p in self.src.pieces}:
+            # (a re-import elsewhere, say another tab opening an Inventor export sent again, read a changed source)
             path = self._source_path()
             src = self._read(path, new.units) if path is not None else None
             if src is not None:
@@ -668,6 +669,7 @@ class PartSession(_Session):
                 return 200, self.state()
             new = copy.deepcopy(stack[-1])
             new.written = dict(self.imp.written)   # the build's record is never undone
+            new.export = self.imp.export            # nor which Inventor export the source is (it isn't read again)
             if (new.source, new.units) != (self.imp.source, self.imp.units):
                 self._use(self._try_read(new, new.units))
             stack.pop()

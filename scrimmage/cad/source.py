@@ -9,6 +9,7 @@ inside the functions that need them, only here, so the rest of `scrimmage.cad` l
 missing one raises `CadError(missing_extra())`.
 """
 
+import hashlib
 import json
 import re
 import shutil
@@ -21,7 +22,7 @@ import numpy as np
 
 from .. import i18n
 from . import CadError, missing_extra
-from .inventor_export import InventorExport, is_export, load_export, read_mesh
+from .inventor_export import EXPORT_FILE, InventorExport, is_export, load_export, read_mesh
 
 UNITS = {"m": 1.0, "mm": 0.001, "in": 0.0254}
 TOL_LINEAR = 0.2        # tessellation, in mm whatever the file's unit: OpenCASCADE meshes in its session unit
@@ -48,6 +49,7 @@ class Source:
     pieces: list[Piece] = field(default_factory=list)
     groups: list[str] = field(default_factory=list)     # every assembly key, in file order
     inventor: "InventorExport | None" = None             # the export an "inventor" source was read from
+    stamp: str | None = None    # an "inventor" source: export_stamp of the inventor.json read (ImportFile.export)
 
 
 STEP_UNITS = {"m": 1.0, "mm": 0.001, "cm": 0.01, "in": 0.0254, "ft": 0.3048}   # a STEP's length units, in m
@@ -182,11 +184,21 @@ def _load_meshes(files: list[Path], units: str | None, where: Path) -> Source:
     return Source("mesh", where, units, pieces, [])
 
 
+def export_stamp(folder: Path) -> str | None:
+    """What tells one sending of an Inventor export from another: a hash of its inventor.json (None when it can't be
+    read). Not its mtime: the import file is saved after it, by any edit, so comparing times misses a send."""
+    try:
+        return hashlib.sha256((Path(folder) / EXPORT_FILE).read_bytes()).hexdigest()[:16]
+    except OSError:
+        return None
+
+
 def _load_inventor(folder: Path) -> Source:
     """An Inventor export folder: one piece per exported occurrence with a mesh, its part mesh moved by its
     transform (a mirroring transform, determinant below zero, has its triangles turned back over so the solid stays
     outside-out). A piece without a mesh (no solid body) or suppressed isn't a piece; one without a mesh is in the
     export's `problems` (said here when the exporter didn't)."""
+    stamp = export_stamp(folder)    # before the read: a send landing between them is seen as newer next time
     exp = load_export(folder)
     pieces: list[Piece] = []
     for ep in exp.pieces:
@@ -207,7 +219,7 @@ def _load_inventor(folder: Path) -> Source:
     groups = [g.key for g in exp.groups]
     for p in pieces:
         groups += [g for g in p.group if g not in groups]
-    return Source("inventor", folder, "m", pieces, groups, exp)
+    return Source("inventor", folder, "m", pieces, groups, exp, stamp)
 
 
 def _numbered(key: str, seen: dict[str, int]) -> str:

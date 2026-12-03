@@ -142,11 +142,16 @@ class ImportFile:
     # part name -> the folder (as PartSettings.folder spells it) the last build wrote it to; build.write_parts keeps
     # it, so a later build removes exactly the folders it wrote for parts it no longer makes
     written: dict[str, str] = field(default_factory=dict)
+    # an Inventor source: the stamp (Source.stamp) of the inventor.json last imported, so opening the export after
+    # Inventor sent it again re-imports it (part_session._open_export); None for other sources and older files
+    export: str | None = None
 
     def to_dict(self) -> dict:
         """Plain data in the file's layout (no None values; tuples as lists)."""
         top = _plain(self)
         head = {k: top.pop(k) for k in ("name", "import_id", "source", "units", "frame")}
+        if "export" in top:
+            head["export"] = top.pop("export")
         return {"import": head, **top}
 
     @classmethod
@@ -156,7 +161,9 @@ class ImportFile:
         _no_unknown(d, {"import", "pieces", "bodies", "couplings", "loops", "parts", "written"}, "")
         head = d.get("import")
         _expect_dict(head, "import")
-        _no_unknown(head, {"name", "import_id", "source", "units", "frame"}, "import")
+        _no_unknown(head, {"name", "import_id", "source", "units", "frame", "export"}, "import")
+        if "export" in head and not isinstance(head["export"], str):
+            raise CadError(i18n.t("import.{key} must be text.", key="export"))
         flat = {k: head[k] for k in head if k != "frame"}
         for k in ("pieces", "bodies", "parts", "written"):
             _expect_dict(d.get(k, {}), k)
@@ -265,7 +272,8 @@ def new_import(src: Source, name: str, source_path: Path, base: Path) -> ImportF
     frame = default_frame(src, up="+y" if src.kind == "inventor" else "+z")     # Inventor's assemblies are Y up
     return ImportFile(name=name, import_id=uuid.uuid4().hex, source=_portable(Path(source_path), Path(base)),
                       units=src.units, frame=frame, pieces=pieces, bodies=settings,
-                      parts={name: PartSettings(folder=folder if folder.startswith("{") else name)})
+                      parts={name: PartSettings(folder=folder if folder.startswith("{") else name)},
+                      export=src.stamp)
 
 
 def _seeded(src: Source, key: str, ps: PieceSettings) -> PieceSettings:
@@ -446,6 +454,7 @@ def reimport(imp: ImportFile, src: Source) -> tuple[ImportFile, list[str]]:
     """Reconcile `imp` with a (possibly changed) `src`: pieces keep their settings through `match`, new pieces go to
     their default body, and bodies left empty are removed. Returns a new ImportFile and the messages to show."""
     out = copy.deepcopy(imp)
+    out.export = src.stamp
     messages: list[str] = []
     m = match([{"key": k, "fp": p.fp} for k, p in imp.pieces.items()], src.pieces)
     fps = {p.key: fingerprint(p) for p in src.pieces}

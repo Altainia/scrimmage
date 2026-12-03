@@ -179,6 +179,23 @@ def _wait(pred, timeout=10.0):
         time.sleep(0.05)
 
 
+def _send_arm2(folder: Path) -> None:
+    """Inventor sending the arm again, now with a second arm (Arm:2) beside the first."""
+    def add(raw):
+        arm = dict(raw["pieces"][1])
+        arm["key"] = "Arm:2"
+        tr = list(arm["transform"])
+        tr[3] = 0.3
+        arm["transform"] = tr
+        raw["pieces"].append(arm)
+    _edit_json(folder, add)
+
+
+def _idle(s):
+    _wait(lambda: s._gen == s._built_gen and s._build["state"] != "building", 30.0)
+    return s._build
+
+
 def test_open_reimports_when_export_newer(tmp_path):      # Review Focus 3
     folder = _copy("arm", tmp_path)
     s1 = open_part(folder, 0)
@@ -189,47 +206,84 @@ def test_open_reimports_when_export_newer(tmp_path):      # Review Focus 3
         code, _ = s1.edit({"version": st["version"], "op": "set_mass", "args": {"body": body, "kg": 1.25}})
         assert code == 200
         v0 = s1.state()["version"]
-
-        def add(raw):
-            arm = dict(raw["pieces"][1])
-            arm["key"] = "Arm:2"
-            tr = list(arm["transform"])
-            tr[3] = 0.3
-            arm["transform"] = tr
-            raw["pieces"].append(arm)
-        _edit_json(folder, add)
-        t = s1.path.stat().st_mtime + 2
-        os.utime(folder / "inventor.json", (t, t))
+        _send_arm2(folder)
 
         s2 = open_part(folder, 100)
         assert s2.path == s1.path
-        assert "Arm:2" in s2.imp.pieces
+        assert "Arm:2" in s2.imp.pieces and "Arm:2" in {p.key for p in s2.src.pieces}
         assert s2.imp.bodies[body].mass == 1.25
         assert read_import(s2.path).bodies[body].mass == 1.25
         # the open tab follows the import file: its version moves on, and an edit made on the old one is refused
         _wait(lambda: s1._changed_at > v0)
-        assert "Arm:2" in s1.imp.pieces
+        with s1._lock:
+            assert "Arm:2" in s1.imp.pieces
+            assert "Arm:2" in {p.key for p in s1.src.pieces}     # its geometry too, not only the settings
         with pytest.raises(SessionError) as e:
             s1.edit({"version": v0, "op": "set_mass", "args": {"body": body, "kg": 2.0}})
         assert e.value.status == 409
+        # both build the new export, without a stale source's complaint
+        for s in (s1, s2):
+            assert _idle(s) == {"state": "idle", "message": None}
+            assert "Arm:2" in {p["key"] for p in s.state()["pieces"]}
     finally:
         s1.close()
         if s2 is not None:
             s2.close()
 
 
-def test_open_does_not_reimport_an_older_export(tmp_path):
+def test_export_sent_while_a_tab_is_open_reimports_on_next_open(tmp_path):
     folder = _copy("arm", tmp_path)
     s1 = open_part(folder, 0)
-    s1.close()
-    t = s1.path.stat().st_mtime - 10
-    os.utime(folder / "inventor.json", (t, t))
-    before = s1.path.stat().st_mtime_ns
+    try:
+        _send_arm2(folder)
+        # the student keeps editing in the open tab, so the import file is saved after the send
+        body = next(iter(s1.imp.bodies))
+        code, _ = s1.edit({"version": s1.state()["version"], "op": "set_mass", "args": {"body": body, "kg": 0.75}})
+        assert code == 200
+        _idle(s1)
+        assert s1.path.stat().st_mtime_ns > (folder / "inventor.json").stat().st_mtime_ns
+    finally:
+        s1.close()
     s2 = open_part(folder, 0)
     try:
-        assert s2.path.stat().st_mtime_ns == before
+        assert "Arm:2" in s2.imp.pieces and s2.imp.bodies[body].mass == 0.75
+        assert read_import(s2.path).export == s2.src.stamp is not None
     finally:
         s2.close()
+
+
+def test_open_does_not_reimport_an_unchanged_export(tmp_path):
+    folder = _copy("arm", tmp_path)
+    s1 = open_part(folder, 0)
+    _idle(s1)
+    s1.close()
+    assert read_import(s1.path).export is not None
+    before = s1.path.stat().st_mtime_ns
+    os.utime(folder / "inventor.json")      # touched, not sent again
+    s2 = open_part(folder, 0)
+    try:
+        assert s2.path.stat().st_mtime_ns == before and not s2._messages
+    finally:
+        s2.close()
+
+
+def test_import_file_export_stamp_round_trips(tmp_path):
+    from scrimmage.cad.settings import ImportFile, dumps_import, write_import
+    from scrimmage.cad.source import export_stamp
+    folder = _copy("arm", tmp_path)
+    src = load_source(folder)
+    imp = new_import(src, "arm", folder, tmp_path)
+    assert imp.export == src.stamp == export_stamp(folder)
+    path = tmp_path / "arm.import.toml"
+    write_import(imp, path)
+    assert read_import(path).export == imp.export
+    # an import file from before the stamp still loads; it has none (so the next open re-imports once)
+    imp.export = None
+    assert "export" not in dumps_import(imp)
+    write_import(imp, path)
+    assert read_import(path).export is None
+    with pytest.raises(Exception):
+        ImportFile.from_dict({**imp.to_dict(), "import": {**imp.to_dict()["import"], "export": 3}})
 
 
 def test_reimport_matches_by_key(tmp_path):
