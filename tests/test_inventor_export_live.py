@@ -4,7 +4,7 @@ import pytest
 
 from inventor_helpers import (export, fixture_exports, inventor_app, make_assembly, make_two_cubes,  # noqa: F401
                               open_documents, run_exporter)
-from inventor_helpers import _c, _cast, make_part
+from inventor_helpers import _c, _cast, make_fixtures_module, make_part
 from scrimmage.cad.inventor_export import GROUND, load_export, read_mesh
 
 
@@ -185,7 +185,7 @@ def test_export_flywheel_and_unconstrained(fixture_exports):
 
 def make_on_origin(app, folder):
     """`OnOrigin.iam`: one cube, not grounded, flushed to the top assembly's three origin planes; a second cube
-    inside a flexible subassembly flushed to the subassembly's own origin planes."""
+    inside a (rigid) subassembly flushed to the subassembly's own origin planes."""
     c = _c()
     cube = make_part(app, folder / "Cube.ipt", 2.0, "Aluminum 6061")
     tpl = app.FileManager.GetTemplateFile(c.kAssemblyDocumentObject, c.kMetricSystemOfMeasure)
@@ -234,4 +234,101 @@ def test_export_constraint_to_origin_is_ground(tmp_path, inventor_app):
     assert all(g["kind"] == "plane" and g["point"] == pytest.approx([0, 0, 0]) for g in ground)
     inner = [c for c in exp.constraints if c.name.startswith("Sub:1/")]
     assert len(inner) == 3 and all({c.a, c.b} == {"Sub:1/Cube:1", "Sub:1"} for c in inner)
+    assert exp.problems == []
+
+
+def _build(app, fn):
+    old = app.SilentOperation
+    app.SilentOperation = True
+    try:
+        return fn()
+    finally:
+        app.SilentOperation = old
+
+
+@pytest.mark.inventor
+def test_export_joint_fallback_says_so(tmp_path, inventor_app, monkeypatch):
+    """Without Inventor's rigid body analysis, a joint is read from its first origin: right for a rotational
+    joint (axis and point, in the top assembly's space); a slider's axis is only a guess, and problems say so."""
+    mf = make_fixtures_module()
+    iam = _build(inventor_app, lambda: mf.make(inventor_app, "jointed", tmp_path))
+    monkeypatch.setenv("SCRIMMAGE_INVENTOR_NO_JOINT_ANALYSIS", "1")
+    exp = load_export(run_exporter(iam, tmp_path / "out"))
+    rot = one(exp.joints, type="rotational")
+    assert along(rot.axis, (0, 0, 1)) and rot.origin == pytest.approx([0, 0, 0.01])
+    slide = one(exp.joints, type="slider")
+    assert slide.origin[1:] == pytest.approx([-0.03, 0.01])
+    assert [p for p in exp.problems if "Slider:1" in p and "guess" in p] and len(exp.problems) == 1
+
+
+@pytest.mark.inventor
+def test_export_joint_sharing_its_pair(tmp_path, inventor_app):
+    """The slider of `jointed` also mated (consistently) to the base, and the whole thing used as a subassembly:
+    the analysis still gives the slider's own axis (X), at both levels."""
+    mf = make_fixtures_module()
+
+    def build():
+        a = mf.Asm(inventor_app, tmp_path / "jc", "jc")
+        try:
+            mf.jointed(a)
+            base, _, car = list(a.cd.Occurrences)
+            a.cons.AddMateConstraint(mf.plane(car, (0, 0, -1), (0, 0, 0)), mf.plane(base, (0, 0, 1), (0, 0, 1)), 0)
+            inner = a.save()
+        finally:
+            a.close()
+        a = mf.Asm(inventor_app, tmp_path / "js", "js")
+        try:
+            a.add(inner, at=(0, 5, 0), grounded=True)
+            return inner, a.save()
+        finally:
+            a.close()
+
+    inner, outer = _build(inventor_app, build)
+    for iam, prefix, dy in ((inner, "", 0), (outer, "jc:1/", 0.05)):
+        exp = load_export(run_exporter(iam, tmp_path / f"{iam.stem}.out"))
+        slide = one(exp.joints, type="slider")
+        assert {slide.a, slide.b} == {prefix + "Carriage:1", prefix + "Base:1"}
+        assert along(slide.axis, (1, 0, 0)) and slide.origin[1:] == pytest.approx([-0.03 + dy, 0.01])
+        assert exp.problems == []
+
+
+@pytest.mark.inventor
+def test_export_flexible_subassembly_geometry(tmp_path, inventor_app):
+    """Chain.iam: Base, an arm inserted on it, a pin inserted on the arm's tip (along +X in Chain.iam). Placed
+    Flexible in the top assembly with the arm turned 90 degrees by a top-level flush: the subassembly's own
+    constraint on the pin is exported where the pin now is, not where Chain.iam has it."""
+    mf = make_fixtures_module()
+
+    def build():
+        sub = mf.Asm(inventor_app, tmp_path, "Chain")
+        try:
+            mf._plate_with_holes(sub, "Base", -3, -3, 3, 3, [((0, 0), 0.3)])
+            mf._link(sub, "Arm", 8)
+            mf._disc(sub, "Pin", 1, 0.3)
+            base = sub.add(tmp_path / "Base.ipt", grounded=True)
+            arm = sub.add(tmp_path / "Arm.ipt", at=(0, 0, 1))
+            pin = sub.add(tmp_path / "Pin.ipt", at=(8, 0, 2))
+            sub.cons.AddInsertConstraint(mf.circle(arm, (0, 0, 0), 0.3), mf.circle(base, (0, 0, 1), 0.3), True, 0)
+            sub.cons.AddInsertConstraint(mf.circle(pin, (0, 0, 0), 0.3), mf.circle(arm, (8, 0, 1), 0.3), True, 0)
+            chain = sub.save()
+        finally:
+            sub.close()
+        a = mf.Asm(inventor_app, tmp_path, "Flexed")
+        try:
+            occ = a.add(chain, grounded=True)
+            occ.Flexible = True
+            arm = occ.SubOccurrences.Item(2)
+            a.cons.AddFlushConstraint(mf.work_plane(arm, 2), a.cd.WorkPlanes.Item(1), 0)
+            return a.save()
+        finally:
+            a.close()
+
+    exp = load_export(run_exporter(_build(inventor_app, build), tmp_path / "out"))
+    assert [(g.key, g.flexible) for g in exp.groups] == [("Chain:1", True)]
+    pin = {p.key: p for p in exp.pieces}["Chain:1/Pin:1"]
+    at = pin.transform[:3, 3]
+    assert abs(at[1]) == pytest.approx(0.08) and at[0] == pytest.approx(0, abs=1e-9)    # the arm did turn
+    c = one(exp.constraints, a="Chain:1/Pin:1")
+    assert c.name == "Chain:1/Insert:2" and c.b == "Chain:1/Arm:1"
+    assert c.geom_a["point"] == pytest.approx(at) and c.geom_b["point"] == pytest.approx(at)
     assert exp.problems == []

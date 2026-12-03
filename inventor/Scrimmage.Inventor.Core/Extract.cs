@@ -28,7 +28,8 @@ public static class Extract
         progress?.Invoke("Reading the assembly", 0);
         var leaves = new List<(ComponentOccurrence occ, string key, List<string> group)>();
         var levels = new List<Level> { new(doc.ComponentDefinition, "", null) };
-        Walk(doc.ComponentDefinition.Occurrences, "", new List<string>(), leaves, levels, model);
+        var placed = new Dictionary<string, ComponentOccurrence>();     // key -> occurrence in the top assembly
+        Walk(doc.ComponentDefinition.Occurrences, "", new List<string>(), leaves, levels, placed, model);
 
         var meshes = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);   // part document -> mesh
         for (int i = 0; i < leaves.Count; i++)
@@ -51,8 +52,8 @@ public static class Extract
         var app = Application(doc);
         foreach (var level in levels)
         {
-            Constraints(level, ends, model);
-            Joints(level, ends, app, model);
+            Constraints(level, ends, placed, model);
+            Joints(level, ends, placed, app, model);
         }
         progress?.Invoke("Reading degrees of freedom", 100);
         var pieces = new HashSet<string>(model.Pieces.Where(p => !p.Suppressed).Select(p => p.Key));
@@ -64,8 +65,12 @@ public static class Extract
     }
 
     /// <summary>An assembly whose constraints and joints are read: the top one, or a subassembly occurrence
-    /// (<paramref name="Key"/>, placed in the top assembly by <paramref name="ToTop"/>).</summary>
-    private sealed record Level(AssemblyComponentDefinition Definition, string Key, Matrix? ToTop);
+    /// (<paramref name="Key"/>, placed in the top assembly by <paramref name="ToTop"/>, 4x4 row-major).</summary>
+    private sealed record Level(AssemblyComponentDefinition Definition, string Key, double[]? ToTop);
+
+    /// <summary>A constraint or joint end: its key, and the matrix taking the level's space to the top
+    /// assembly's for geometry on it (null: none needed).</summary>
+    private sealed record EndRef(string Key, double[]? ToTop);
 
     private static Application? Application(AssemblyDocument doc)
     {
@@ -94,7 +99,8 @@ public static class Extract
     private static string DisplayName(string occurrenceName) => Instance.Replace(occurrenceName, "");
 
     private static void Walk(System.Collections.IEnumerable occurrences, string prefix, List<string> group,
-        List<(ComponentOccurrence, string, List<string>)> leaves, List<Level> levels, ExportModel model)
+        List<(ComponentOccurrence, string, List<string>)> leaves, List<Level> levels,
+        Dictionary<string, ComponentOccurrence> placed, ExportModel model)
     {
         foreach (ComponentOccurrence occ in occurrences)
         {
@@ -109,6 +115,7 @@ public static class Extract
                 model.Problems.Add($"{key} could not be read ({e.Message.Trim()}), so it is not in the export");
                 continue;
             }
+            placed[key] = occ;
             if (!assembly)
             {
                 leaves.Add((occ, key, group));
@@ -130,8 +137,8 @@ public static class Extract
                 continue;
             }
             if (occ.Definition is AssemblyComponentDefinition sub)
-                levels.Add(new Level(sub, key, occ.Transformation));
-            Walk(occ.SubOccurrences, key + "/", new List<string>(group) { key }, leaves, levels, model);
+                levels.Add(new Level(sub, key, Geometry.Of(occ.Transformation)));
+            Walk(occ.SubOccurrences, key + "/", new List<string>(group) { key }, leaves, levels, placed, model);
         }
     }
 
@@ -309,7 +316,8 @@ public static class Extract
 
     /// <summary>The level's constraints. A constraint inside a subassembly is named "subassembly key/name"; its
     /// ends are keys of pieces inside it, or the subassembly's own key for its own origin and work features.</summary>
-    private static void Constraints(Level level, HashSet<string> ends, ExportModel model)
+    private static void Constraints(Level level, HashSet<string> ends, Dictionary<string, ComponentOccurrence> placed,
+        ExportModel model)
     {
         AssemblyConstraints all;
         try { all = level.Definition.Constraints; }
@@ -323,14 +331,18 @@ public static class Extract
             string name = Named(level, Safe(() => con.Name) ?? "?");
             try
             {
-                var c = Constraint(con, name, level);
-                string a = EndKey(Safe(() => con.EntityOne), Safe(() => con.OccurrenceOne), level);
-                string b = EndKey(Safe(() => con.EntityTwo), Safe(() => con.OccurrenceTwo), level);
-                if (Ends(name, a, b, ends, model))
+                var c = Constraint(con, name);
+                var a = EndOf(Safe(() => con.EntityOne), Safe(() => con.OccurrenceOne), level, placed);
+                var b = EndOf(Safe(() => con.EntityTwo), Safe(() => con.OccurrenceTwo), level, placed);
+                if (!Ends(name, a.Key, b.Key, ends, model))
+                    continue;
+                (c.A, c.B) = (a.Key, b.Key);
+                if (c.Type != "other")    // custom, symmetry, transitional, ...: its name and ends, no geometry
                 {
-                    (c.A, c.B) = (a, b);
-                    model.Constraints.Add(c);
+                    c.GeomA = End(() => con.GeometryOne, () => con.EntityOne, a);
+                    c.GeomB = End(() => con.GeometryTwo, () => con.EntityTwo, b);
                 }
+                model.Constraints.Add(c);
             }
             catch (Exception e) when (e is COMException or InvalidCastException)
             {
@@ -339,7 +351,7 @@ public static class Extract
         }
     }
 
-    private static ExportConstraint Constraint(AssemblyConstraint con, string name, Level level)
+    private static ExportConstraint Constraint(AssemblyConstraint con, string name)
     {
         var c = new ExportConstraint
         {
@@ -383,33 +395,49 @@ public static class Extract
                 c.Distance = Length(rt.Distance);
                 c.Reverse = !rt.ForwardDirection;
                 break;
-            default:
-                return c;   // custom, symmetry, transitional, ...: its name and ends, no geometry
         }
-        c.GeomA = End(() => con.GeometryOne, () => con.EntityOne, level);
-        c.GeomB = End(() => con.GeometryTwo, () => con.EntityTwo, level);
         return c;
     }
 
-    private static Dictionary<string, object> End(Func<object> geometry, Func<object> entity, Level level)
+    /// <summary>The geometry of a constraint end (the level's space), moved into the top assembly's.</summary>
+    private static Dictionary<string, object> End(Func<object> geometry, Func<object> entity, EndRef end)
     {
         var shape = Geometry.End(Safe(geometry), () => Safe(entity));
-        return shape?.Moved(level.ToTop).ToDict() ?? Geometry.Unknown();
+        return shape?.Moved(end.ToTop).ToDict() ?? Geometry.Unknown();
     }
 
-    /// <summary>The key of the piece or subassembly a constraint or joint end is on: the occurrence holding the
-    /// entity (a proxy's ContainingOccurrence), else <paramref name="occurrence"/>, else the level itself (its own
-    /// origin and work features): <see cref="Ground"/> for the top assembly's.</summary>
-    private static string EndKey(object? entity, ComponentOccurrence? occurrence, Level level)
+    /// <summary>The piece or subassembly a constraint or joint end is on: the occurrence holding the entity (a
+    /// proxy's ContainingOccurrence), else <paramref name="occurrence"/>, else the level itself (its own origin and
+    /// work features): <see cref="Ground"/> for the top assembly's.
+    /// Inside a subassembly, geometry on a piece is moved to where that piece is in the top assembly (its
+    /// occurrence there, through the top's proxy), not by the subassembly's placement alone: in a flexible
+    /// subassembly the pieces sit differently than in the subassembly's own file.</summary>
+    private static EndRef EndOf(object? entity, ComponentOccurrence? occurrence, Level level,
+        Dictionary<string, ComponentOccurrence> placed)
     {
         var occ = Containing(entity) ?? occurrence;
         if (occ == null)
-            return level.Key == "" ? Ground : level.Key;
+            return new EndRef(level.Key == "" ? Ground : level.Key, level.ToTop);
         var names = new List<string>();
         foreach (ComponentOccurrence o in occ.OccurrencePath)
             names.Add(o.Name);
         string path = string.Join("/", names);
-        return level.Key == "" ? path : $"{level.Key}/{path}";
+        if (level.Key == "")
+            return new EndRef(path, null);
+        string key = $"{level.Key}/{path}";
+        double[]? toTop = level.ToTop;
+        if (placed.TryGetValue(key, out var top))
+        {
+            try
+            {
+                // level space -> the piece's own -> top assembly
+                toTop = Geometry.Mul(Geometry.Of(top.Transformation), Geometry.Inverse(Geometry.Of(occ.Transformation)));
+            }
+            catch (Exception e) when (e is COMException or InvalidCastException)
+            {
+            }
+        }
+        return new EndRef(key, toTop);
     }
 
     private static ComponentOccurrence? Containing(object? entity)
@@ -448,7 +476,8 @@ public static class Extract
     /// <summary>The level's Inventor Joints. Where the joint's axis is comes from Inventor's own rigid body
     /// analysis (a slider slides along a direction of the joint, not its origin's normal); failing that, from the
     /// joint's origin geometry.</summary>
-    private static void Joints(Level level, HashSet<string> ends, Application? app, ExportModel model)
+    private static void Joints(Level level, HashSet<string> ends, Dictionary<string, ComponentOccurrence> placed,
+        Application? app, ExportModel model)
     {
         AssemblyJoints joints;
         try
@@ -473,11 +502,20 @@ public static class Extract
                     model.Problems.Add($"Joint {name} is of a kind the export does not know, so it is not in it");
                     continue;
                 }
-                string a = EndKey(null, Safe(() => joint.OccurrenceOne), level);
-                string b = EndKey(null, Safe(() => joint.OccurrenceTwo), level);
-                if (!Ends(name, a, b, ends, model))
+                var a = EndOf(null, Safe(() => joint.OccurrenceOne), level, placed);
+                var b = EndOf(null, Safe(() => joint.OccurrenceTwo), level, placed);
+                if (!Ends(name, a.Key, b.Key, ends, model))
                     continue;
-                var at = (solved.TryGetValue(joint.Name, out var s) ? s : JointOrigin(d, joint))?.Moved(level.ToTop);
+                // the analysis' line or circle is fixed to both ends; it is moved with the second (the one the
+                // first moves on); the fallback's origin is on the first
+                Geometry.Shape? at = solved.TryGetValue(joint.Name, out var s) ? s.Moved(b.ToTop) : null;
+                if (at == null)
+                {
+                    at = JointOrigin(d, joint)?.Moved(a.ToTop);
+                    if (at != null && type is "slider" or "cylindrical" or "planar")
+                        model.Problems.Add($"Joint {name}: Inventor did not say which way it moves, so its {type} "
+                                           + "axis is a guess (the normal at its origin); check it in the Part tab");
+                }
                 if (at == null)
                 {
                     model.Problems.Add($"Joint {name}: where it is could not be read, so it is not in the export");
@@ -485,7 +523,7 @@ public static class Extract
                 }
                 model.Joints.Add(new ExportJoint
                 {
-                    Name = name, Type = type, A = a, B = b, Suppressed = joint.Suppressed,
+                    Name = name, Type = type, A = a.Key, B = b.Key, Suppressed = joint.Suppressed,
                     Origin = at.Point.Select(v => Geometry.Clean(v * Cm)).ToArray(),
                     Axis = (at.Dir ?? new double[] { 0, 0, 1 }).Select(Geometry.Clean).ToArray(),
                     Limits = Limits(d, type),
@@ -498,12 +536,15 @@ public static class Extract
         }
     }
 
+    /// <summary>Set to 1, the rigid body analysis is skipped (tests use it to check the fallback).</summary>
+    public const string NoAnalysis = "SCRIMMAGE_INVENTOR_NO_JOINT_ANALYSIS";
+
     /// <summary>Joint name -> its line, circle or plane as Inventor's rigid body analysis solves it (the level's
     /// space), for the analysis' joints that come from exactly one Inventor Joint.</summary>
     private static Dictionary<string, Geometry.Shape> SolvedJoints(AssemblyComponentDefinition def, Application? app)
     {
         var map = new Dictionary<string, Geometry.Shape>();
-        if (app == null)
+        if (app == null || System.Environment.GetEnvironmentVariable(NoAnalysis) == "1")
             return map;
         try
         {
@@ -526,7 +567,8 @@ public static class Extract
         return map;
     }
 
-    /// <summary>The joint's first origin: its geometry's axis or normal (the origin's Z), at the origin point.</summary>
+    /// <summary>The joint's first origin (the level's space): its geometry's axis or normal (the origin's Z), at the
+    /// origin point. Right for a rotational joint's axis; a slider's direction is not its origin's Z.</summary>
     private static Geometry.Shape? JointOrigin(AssemblyJointDefinition d, AssemblyJoint joint)
     {
         var intent = Safe(() => d.OriginOne);
@@ -537,7 +579,8 @@ public static class Extract
         var occ = Safe(() => joint.OccurrenceOne);
         if (shape == null || point == null)
             return shape;
-        // the intent's point is in its occurrence's own coordinates
+        // the intent's point is in its occurrence's own coordinates (probed: the arm's bore edge, placed 1 cm up,
+        // gives z 0), unlike the proxy geometry, which is in the level's
         var p = Geometry.P(point);
         return shape with { Point = occ == null ? p : Geometry.Apply(occ.Transformation, p, 1) };
     }

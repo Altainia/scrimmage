@@ -17,8 +17,8 @@ public static class Geometry
     {
         public bool Directed => Kind is "plane" or "line" or "cylinder" or "circle" or "cone";
 
-        /// <summary>This shape moved by <paramref name="m"/> (a rigid placement, possibly mirrored).</summary>
-        public Shape Moved(Matrix? m) =>
+        /// <summary>This shape moved by <paramref name="m"/> (4x4 row-major; a rigid placement, possibly mirrored).</summary>
+        public Shape Moved(double[]? m) =>
             m == null ? this : this with { Point = Apply(m, Point, 1), Dir = Dir == null ? null : Unit(Apply(m, Dir, 0)) };
 
         public Dictionary<string, object> ToDict()
@@ -133,6 +133,60 @@ public static class Geometry
             r[i] = m.get_Cell(i + 1, 1) * v[0] + m.get_Cell(i + 1, 2) * v[1] + m.get_Cell(i + 1, 3) * v[2]
                    + m.get_Cell(i + 1, 4) * w;
         return r;
+    }
+
+    /// <summary><paramref name="m"/> (4x4 row-major) applied to a point (w = 1) or a direction (w = 0).</summary>
+    public static double[] Apply(double[] m, double[] v, double w)
+    {
+        var r = new double[3];
+        for (int i = 0; i < 3; i++)
+            r[i] = m[4 * i] * v[0] + m[4 * i + 1] * v[1] + m[4 * i + 2] * v[2] + m[4 * i + 3] * w;
+        return r;
+    }
+
+    /// <summary>An Inventor matrix as 16 numbers, row-major.</summary>
+    public static double[] Of(Matrix m)
+    {
+        var t = new double[16];
+        for (int r = 0; r < 4; r++)
+            for (int c = 0; c < 4; c++)
+                t[4 * r + c] = m.get_Cell(r + 1, c + 1);
+        return t;
+    }
+
+    /// <summary>a * b (4x4 row-major).</summary>
+    public static double[] Mul(double[] a, double[] b)
+    {
+        var t = new double[16];
+        for (int r = 0; r < 4; r++)
+            for (int c = 0; c < 4; c++)
+                for (int k = 0; k < 4; k++)
+                    t[4 * r + c] += a[4 * r + k] * b[4 * k + c];
+        return t;
+    }
+
+    /// <summary>The inverse of an affine 4x4 (row-major; last row 0 0 0 1); its 3x3 part may be any invertible one.</summary>
+    public static double[] Inverse(double[] m)
+    {
+        double a = m[0], b = m[1], c = m[2], d = m[4], e = m[5], f = m[6], g = m[8], h = m[9], i = m[10];
+        double det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+        if (Math.Abs(det) < 1e-12)
+            throw new InvalidCastException("a placement that cannot be inverted");
+        var r = new[]
+        {
+            (e * i - f * h) / det, (c * h - b * i) / det, (b * f - c * e) / det,
+            (f * g - d * i) / det, (a * i - c * g) / det, (c * d - a * f) / det,
+            (d * h - e * g) / det, (b * g - a * h) / det, (a * e - b * d) / det,
+        };
+        var t = new double[16];
+        for (int row = 0; row < 3; row++)
+        {
+            for (int col = 0; col < 3; col++)
+                t[4 * row + col] = r[3 * row + col];
+            t[4 * row + 3] = -(r[3 * row] * m[3] + r[3 * row + 1] * m[7] + r[3 * row + 2] * m[11]);
+        }
+        t[15] = 1;
+        return t;
     }
 
     /// <summary>Finite, and without the -0 and 1e-17 noise Inventor's solver leaves.</summary>
