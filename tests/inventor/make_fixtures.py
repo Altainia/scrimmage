@@ -495,8 +495,29 @@ def mirrored(a: Asm):
         a.cons.AddFlushConstraint(plane(occ, (0, -1, 0), (0, 0, 0)), plane(base, (0, -1, 0), (0, -4, 0)), 0)
 
 
+def carriage(a: Asm):
+    """Base (grounded) with a bore; a carriage plate with a bore above it, held by two flushes on its side faces so
+    it slides along Z; a hub (an arm, not symmetric) inserted on the base's bore and a lever (another arm) inserted
+    on the hub, so the lever turns about Z on the hub; the lever's bore is also axis-mated to the carriage's. The
+    carriage's constraints come first, so the carriage is the first body the lever is constrained to."""
+    _plate_with_holes(a, "Base", -3, -3, 3, 3, [((0, 0), 0.5)])
+    _plate_with_holes(a, "Carriage", -3, -3, 3, 3, [((0, 0), 0.5)])
+    _plate_with_holes(a, "Hub", -1, -1, 1, 8, [((0, 0), 0.5)])
+    _plate_with_holes(a, "Lever", -1, -1, 1, 6, [((0, 0), 0.5)])
+    base = a.add(a.folder / "Base.ipt", grounded=True)
+    car = a.add(a.folder / "Carriage.ipt", at=(0, 0, 5))
+    hub = a.add(a.folder / "Hub.ipt", at=(0, 0, 1))
+    lever = a.add(a.folder / "Lever.ipt", at=(0, 0, 2), rot_z=math.pi / 2)
+    a.cons.AddFlushConstraint(plane(car, (-1, 0, 0), (-3, 0, 0)), plane(base, (-1, 0, 0), (-3, 0, 0)), 0)
+    a.cons.AddFlushConstraint(plane(car, (0, -1, 0), (0, -3, 0)), plane(base, (0, -1, 0), (0, -3, 0)), 0)
+    a.cons.AddInsertConstraint(circle(hub, (0, 0, 0), 0.5), circle(base, (0, 0, 1), 0.5), True, 0)
+    a.cons.AddInsertConstraint(circle(lever, (0, 0, 0), 0.5), circle(hub, (0, 0, 1), 0.5), True, 0)
+    z = (0, 0, 1)
+    axis_mate(a.cons, cylinder(lever, (0, 0, 0), z, 0.5), cylinder(car, (0, 0, 0), z, 0.5))
+
+
 FIXTURES = {f.__name__: f for f in (arm, flywheel, slide2, fourbar, gears, belt, rackpinion, loose, jointed,
-                                     rigidsub, unconstrained, mirrored)}
+                                     rigidsub, unconstrained, mirrored, carriage)}
 
 
 def make(app, name: str, folder: Path) -> Path:

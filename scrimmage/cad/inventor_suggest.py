@@ -6,8 +6,10 @@ dropped:
     turning on its own axis) made only of hardware (`is_hardware`, `content_center`) and not moved by an Inventor
     rotational or slider joint joins the body it is constrained to, else the nearest one; any other hardware keeps
     its body and joint. A set no constraint touches joins the nearest body, with a note.
-  - The tree is breadth-first from the root (the body held still: the grounded one). A body with exactly one
-    rotation relative to its tree parent is a hinge, one translation a slide; anything else is a "moves loosely" note.
+  - The tree is breadth-first from the root (the body held still: the grounded one). Of the bodies one level up that a
+    body is constrained to, its parent is the first it moves on by a single freedom, else the first. A body with
+    exactly one rotation relative to its tree parent is a hinge, one translation a slide; anything else is a "moves
+    loosely" note.
     Inventor Joints are turned into the constraints they stand for before solving, and a rotational or slider joint
     gives its pair's hinge or slide (origin, axis, limits) as it is.
   - A constraint between two bodies that aren't parent and child closes a ring: a hinge there is a loop at its
@@ -201,22 +203,30 @@ def suggest(exp: InventorExport, src: Source) -> Suggestion:
         a, b = body_of(end[c.a]), body_of(end[c.b])
         if a is not None and b is not None and a != b:
             edges.append((a, b, c))
+    def one_freedom(p: int, i: int) -> bool:
+        rel = relative(motion, body_sets[p], body_sets[i])
+        return len(rel) == 1 and rel[0][0] in ("rotation", "translation")
+
     parent: dict[int, int | None] = {0: None}
     bfs = [0]
+    level = [0]
     while len(bfs) < len(body_sets):
-        i = 0
-        while i < len(bfs):
-            here = bfs[i]
-            for a, b, _ in edges:
-                other = b if a == here else a if b == here else None
-                if other is not None and other not in parent:
-                    parent[other] = here
-                    bfs.append(other)
-            i += 1
+        while level:
+            reached: dict[int, list[int]] = {}          # body -> the bodies of this level it is constrained to
+            for here in level:
+                for a, b, _ in edges:
+                    other = b if a == here else a if b == here else None
+                    if other is not None and other not in parent and here not in reached.setdefault(other, []):
+                        reached[other].append(here)
+            for other, ps in reached.items():           # the one it moves on by a single freedom, else the first
+                parent[other] = next((p for p in ps if one_freedom(p, other)), ps[0])
+                bfs.append(other)
+            level = list(reached)
         rest = [i for i in range(len(body_sets)) if i not in parent]
         if rest:                        # tied to the rest only by couplings: hang it on the root
             parent[rest[0]] = 0
             bfs.append(rest[0])
+            level = [rest[0]]
 
     used: set[str] = set()
     name = {}

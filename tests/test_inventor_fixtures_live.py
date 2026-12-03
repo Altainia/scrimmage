@@ -18,6 +18,7 @@ PIECES = {
     "rigidsub": ["Base:1", "GearBox:1/Plate:1", "GearBox:1/Gear:1", "GearBox:1/Pinion:1"],
     "unconstrained": ["Base:1", "Box:1", "Rod:1"],
     "mirrored": ["Base:1", "Bracket:1", "Bracket:2"],
+    "carriage": ["Base:1", "Carriage:1", "Hub:1", "Lever:1"],
 }
 
 

@@ -256,3 +256,14 @@ def test_coupling_ratio_follows_the_hinge_axes():
     assert joint_of(s, "Gear").axis == pytest.approx([0, 0, 1])
     assert joint_of(s, "Pinion").axis == pytest.approx([0, 0, -1])
     assert s.couplings == [{"a": "Gear", "b": "Pinion", "ratio": pytest.approx(2.0)}]
+
+
+def test_parent_is_the_body_it_hinges_on():
+    """The lever is constrained to the sliding carriage first and to the hub second: it hangs on the hub, where it is a
+    hinge, not on the carriage, where it would turn and slide; the carriage's axis mate closes the ring."""
+    s = run("carriage")
+    assert sorted((j.body, j.parent, j.kind) for j in s.joints) == [
+        ("Carriage", "Base", "slide"), ("Hub", "Base", "hinge"), ("Lever", "Hub", "hinge")]
+    on_z_axis_through(joint_of(s, "Lever"), 0, 0)
+    assert s.loops == []
+    assert [n.keys for n in s.notes] == [["Carriage:1", "Lever:1"]]       # the ring a pin can't close
