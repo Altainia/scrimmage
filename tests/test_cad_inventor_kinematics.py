@@ -260,5 +260,66 @@ def test_sixty_inserted_spacers_one_solve_fast():
     m = solve(exp, u)
     d = drop_self_spin(exp, u, m)
     assert time.perf_counter() - t < 1.0
-    assert m.modes.shape[1] == 4 + 60 and d.modes.shape[1] == 1
-    assert all(f"S:{i}" in set_of(d, "Frame:1") for i in range(60))
+    assert m.modes.shape[1] == 4 + 60 and d.modes.shape[1] == 1 + 60     # each spacer turns alone in its hole
+    assert sorted(d.lone_spinners) == sorted(f"S:{i}" for i in range(60))
+    assert all(set_of(d, f"S:{i}") == {f"S:{i}"} for i in range(60))
+
+
+def _spin_both(exp):
+    u = units(exp)
+    m = solve(exp, u)
+    return m, drop_self_spin(exp, u, m)
+
+
+def test_symmetric_arm_keeps_its_hinge():
+    exp = recorded("arm")
+    i = next(n for n, p in enumerate(exp.pieces) if p.key == "Arm:1")
+    exp.pieces[i] = dataclasses.replace(exp.pieces[i], com=(0.0, 0.0, 0.025), inertia=(1e-3, 1e-3, 2e-3, 0, 0, 0))
+    m, d = _spin_both(exp)
+    assert m.modes.shape[1] == d.modes.shape[1] == 1
+    assert d.lone_spinners == ["Arm:1"]
+    (kind, axis, _), = relative(d, set_of(d, "Base:1"), set_of(d, "Arm:1"))
+    assert kind == "rotation" and abs(abs(axis[2]) - 1) < 1e-6
+
+
+def test_shaft_alone_keeps_turning():
+    exp = recorded("flywheel")
+    keep = {"Frame:1", "Shaft:1"}
+    exp.pieces = [p for p in exp.pieces if p.key in keep]
+    exp.constraints = [c for c in exp.constraints if {c.a, c.b} <= keep]
+    m, d = _spin_both(exp)
+    assert m.modes.shape[1] == d.modes.shape[1] == 1
+    assert d.lone_spinners == ["Shaft:1"]
+
+
+def test_unclocked_wheel_stack_turns_as_one():
+    exp = recorded("flywheel")
+    exp.constraints = [c for c in exp.constraints if c.name != "Flush:2"]
+    m, d = _spin_both(exp)
+    assert m.modes.shape[1] == 5 and d.modes.shape[1] == 1
+    stack = {"Shaft:1", "Wheel:1", "Spacer:1", "Spacer:2", "Pulley:1"}
+    assert set_of(d, "Shaft:1") == stack and set_of(d, "Frame:1") == {"Frame:1"}
+    assert sorted(d.lone_spinners) == sorted(stack)
+    (kind, axis, point), = relative(d, set_of(d, "Frame:1"), stack)
+    assert kind == "rotation" and abs(abs(axis[2]) - 1) < 1e-6 and np.hypot(point[0], point[1]) < 1e-6
+
+
+def test_symmetric_roller_on_moving_arm_keeps_spinning():
+    exp = recorded("arm")
+    arm = next(p for p in exp.pieces if p.key == "Arm:1")
+    exp.pieces.append(dataclasses.replace(arm, key="Roller:1", mesh=None, com=(0.0, 0.1, 0.035),
+                                          inertia=(1e-6, 1e-6, 2e-6, 0, 0, 0), mass=0.05))
+    circle = {"kind": "circle", "point": [0.0, 0.1, 0.03], "normal": [0, 0, 1], "radius": 0.004}
+    exp.constraints.append(dataclasses.replace(exp.constraints[0], name="Insert:9", a="Roller:1", b="Arm:1",
+                                               geom_a=circle, geom_b=dict(circle, normal=[0, 0, -1])))
+    m, d = _spin_both(exp)
+    assert m.modes.shape[1] == d.modes.shape[1] == 2
+    arm_set, roller = set_of(d, "Arm:1"), set_of(d, "Roller:1")
+    assert arm_set == {"Arm:1"} and roller == {"Roller:1"} and d.lone_spinners == ["Roller:1"]
+    (kind, axis, point), = relative(d, arm_set, roller)
+    assert kind == "rotation" and abs(abs(axis[2]) - 1) < 1e-6 and np.allclose(point[:2], [0, 0.1], atol=1e-6)
+
+
+def test_cube_on_a_plane_keeps_its_planar_freedom():
+    _, _, d = motion("tiny", spin=True)
+    assert d.modes.shape[1] == 3 and d.lone_spinners == []

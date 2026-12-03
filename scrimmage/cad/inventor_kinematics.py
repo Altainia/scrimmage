@@ -30,13 +30,15 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .inventor_export import GROUND, ExportConstraint, InventorExport
+from . import CadError
+from .inventor_export import GROUND, ExportConstraint, InventorExport, read_mesh
 
 SVD_TOL = 1e-9          # null space: singular values below this times the largest
 RIGID_TOL = 1e-7        # two units are rigid together when their twists differ by less than this in every mode
 SYM_MOMENTS = 0.02      # two principal moments within 2%
 SYM_ANGLE = np.radians(2.0)
 SYM_OFFSET = 0.5e-3     # m
+STACK_GAP = 1e-3        # m: coaxial spinning units this close along the axis turn as one stack
 COUPLINGS = ("rotate_rotate", "rotate_translate")
 AXES = ("line", "cylinder", "cone", "circle")
 
@@ -49,6 +51,9 @@ class Motion:
     keys: list[str] = field(default_factory=list)   # unit order of `modes`
     fixed: list[str] = field(default_factory=list)  # units held still
     ground: str | None = None           # set when nothing was grounded: the unit chosen to hold still
+    # drop_self_spin: units of each rigid set whose symmetric unit kept its spin about its own axis because the spin
+    # is its only freedom and nothing coaxial moves (rule c): hardware to fold into a neighbor, or a hinge
+    lone_spinners: list[str] = field(default_factory=list)
 
 
 # --- rows -------------------------------------------------------------------------------------------------------
@@ -340,8 +345,10 @@ def _mass_props(exp: InventorExport, pieces: list[str]):
     return m, com, tensor
 
 
-def _spin(exp: InventorExport, pieces: list[str], rows_u: np.ndarray) -> np.ndarray | None:
-    """The unit's own twist (6,) spinning about its symmetry axis, when its constraints let it do that alone."""
+def _spin(exp: InventorExport, pieces: list[str], rows_u: np.ndarray) -> tuple[np.ndarray, int] | None:
+    """(the unit's own twist (6,) spinning about its symmetry axis, how many freedoms it has alone) when its
+    constraints let it spin that way alone. Symmetric: two principal moments within 2%, the free axis along the odd
+    principal axis (within 2 degrees) and through the COM (within 0.5 mm)."""
     m, com, tensor = _mass_props(exp, pieces)
     if m <= 0 or not len(rows_u):
         return None
@@ -349,20 +356,14 @@ def _spin(exp: InventorExport, pieces: list[str], rows_u: np.ndarray) -> np.ndar
     if vals[-1] <= 0:
         return None
     near = lambda a, b: abs(a - b) <= SYM_MOMENTS * max(abs(a), abs(b))  # noqa: E731
-    free = _null(rows_u, 6)
-    if not free.shape[1]:
-        return None
-    if near(vals[0], vals[2]):           # all three alike: any axis through the COM is a symmetry axis
-        cx = np.array([[0, -com[2], com[1]], [com[2], 0, -com[0]], [-com[1], com[0], 0]])
-        ax = _null(rows_u @ np.vstack([cx, np.eye(3)]), 3)
-        if ax.shape[1] != 1:
-            return None
-        odd = ax[:, 0]
-    elif near(vals[0], vals[1]):
+    if near(vals[0], vals[1]) and not near(vals[1], vals[2]):
         odd = vecs[:, 2]
-    elif near(vals[1], vals[2]):
+    elif near(vals[1], vals[2]) and not near(vals[0], vals[1]):
         odd = vecs[:, 0]
     else:
+        return None                      # no axis of symmetry (or all three alike: no single one)
+    free = _null(rows_u, 6)
+    if not free.shape[1]:
         return None
     t = np.r_[np.cross(com, odd), odd]
     t /= np.linalg.norm(t)
@@ -378,28 +379,72 @@ def _spin(exp: InventorExport, pieces: list[str], rows_u: np.ndarray) -> np.ndar
     if abs(d @ odd) < np.cos(SYM_ANGLE) or abs(w @ v) / ww > SYM_OFFSET \
             or np.linalg.norm(np.cross(com - p, d)) > SYM_OFFSET:
         return None
-    return proj / np.linalg.norm(proj)
+    return proj / np.linalg.norm(proj), free.shape[1]
+
+
+def _axis(e: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    w, v = e[3:], e[:3]
+    ww = w @ w
+    return w / np.sqrt(ww), np.cross(w, v) / ww
+
+
+def _coaxial(a1: tuple[np.ndarray, np.ndarray], a2: tuple[np.ndarray, np.ndarray]) -> bool:
+    (d1, p1), (d2, p2) = a1, a2
+    if abs(d1 @ d2) < np.cos(SYM_ANGLE):
+        return False
+    r = p2 - p1
+    return r @ r - (r @ d1) ** 2 <= SYM_OFFSET ** 2
+
+
+def _extent(exp: InventorExport, pieces: list[str], e: np.ndarray, meshes: dict) -> tuple[float, float] | None:
+    """Where the unit's meshes reach along its spin axis; None when a mesh can't be read. `meshes` caches the
+    vertices by mesh file."""
+    d, p = _axis(e)
+    lo, hi = np.inf, -np.inf
+    for piece in exp.pieces:
+        if piece.key not in pieces:
+            continue
+        if piece.mesh not in meshes:
+            try:
+                meshes[piece.mesh] = read_mesh(exp, piece)[0]
+            except CadError:
+                meshes[piece.mesh] = None
+        v = meshes[piece.mesh]
+        if v is None:
+            return None
+        s = (v @ piece.transform[:3, :3].T + piece.transform[:3, 3] - p) @ d
+        lo, hi = min(lo, s.min()), max(hi, s.max())
+    return (lo, hi) if lo <= hi else None
+
+
+def _touch(a: tuple[float, float] | None, b: tuple[float, float] | None) -> bool:
+    return a is None or b is None or (a[0] <= b[1] + STACK_GAP and b[0] <= a[1] + STACK_GAP)
 
 
 def drop_self_spin(exp: InventorExport, units: dict[str, list[str]], motion: Motion) -> Motion:
-    """Clocks each unit that spins about its own axis of symmetry (an unclocked spacer, pulley or fastener) and
-    solves again. The spin is clocked to a set the unit moves with apart from that spin, if any: a moving one
-    before the still one (a spacer on a turning shaft turns with it), one it is constrained to before another. Else
-    it is clocked to a unit it is constrained to (a moving one first), else to the ground. Units with no
-    constraints, and units in a Rotate-Rotate or Rotate-Translate constraint (their turning matters), keep every
-    freedom."""
+    """Clocks the spin of units that turn about their own axis of symmetry (unclocked spacers, pulleys, fasteners),
+    then solves again. A spinning unit is
+      (a) clocked to a moving set that it moves with apart from its spin and that itself turns about the same axis
+          (a spacer on a turning shaft turns with the shaft), one it is constrained to first; else
+      (b) clocked to the spinning units on the same axis whose meshes touch along it (a shaft, an unclocked wheel and
+          its spacers in bearings): the stack turns as one, keeping one rotation; else
+      (c) left spinning when the spin is its only freedom: the spin is never clocked to the still set, and the stack's
+          units are listed in `lone_spinners`. A unit with other freedoms too (a pin that also slides) has its spin
+          clocked to a set it moves with, a unit it is constrained to, or the ground.
+    Units with no constraints, and units in a Rotate-Rotate or Rotate-Translate constraint (their turning matters),
+    keep every freedom."""
     asm = _assemble(exp, units)
     keys = asm.keys
     fixed = set(asm.fixed)
-    spins: dict[int, np.ndarray] = {}
+    spins: dict[int, tuple[np.ndarray, int]] = {}
     for i, k in enumerate(keys):
         if k in fixed or k in asm.coupled:
             continue
         rows_u = asm.rows[:, 6 * i:6 * i + 6]
         rows_u = rows_u[np.abs(rows_u).max(axis=1) > 0]
-        e = _spin(exp, units[k], rows_u)
-        if e is not None:
-            spins[i] = e
+        found = _spin(exp, units[k], rows_u)
+        if found is not None:
+            spins[i] = found
     if not spins:
         return motion
     t = _twists(motion.modes)
@@ -412,30 +457,73 @@ def drop_self_spin(exp: InventorExport, units: dict[str, list[str]], motion: Mot
     def still(rep):
         return not m or np.linalg.norm(t[rep], axis=0).max() < RIGID_TOL
 
-    extra = []
-    for i, e in spins.items():
-        axis = e[3:] / np.linalg.norm(e[3:])
-        near = asm.neighbors[keys[i]]
-        fits = []
-        for rep, s in sets:
-            d = t[i] - t[rep]
-            if not m or np.linalg.norm(d - np.outer(e, e @ d), axis=0).max() < RIGID_TOL:
-                fits.append((still(rep), not (s & near), rep))
-        if fits:
-            ref = min(fits)[2]
-        else:
-            others = [index[k] for k in keys if k in near]
-            others.sort(key=lambda j: (j in spins, still(j), j))
-            ref = others[0] if others else None
+    def moves_with(i, rep, e):
+        d = t[i] - t[rep]
+        return not m or np.linalg.norm(d - np.outer(e, e @ d), axis=0).max() < RIGID_TOL
+
+    def turns_about(rep, e):
+        u, s, _ = np.linalg.svd(t[rep], full_matrices=False)
+        b = u[:, s > RIGID_TOL]
+        return np.linalg.norm(e - b @ (b.T @ e)) < 1e-6
+
+    extra, clocked = [], set()
+
+    def clock(i, ref, axis):
         row = np.zeros(6 * len(keys))
         row[6 * i + 3:6 * i + 6] = axis
         if ref is not None and keys[ref] not in fixed:
             row[6 * ref + 3:6 * ref + 6] -= axis
         extra.append(row)
-    asm.rows = np.vstack([asm.rows, np.array(extra)])
+        clocked.add(i)
+
+    for i, (e, _) in spins.items():                                          # (a)
+        near = asm.neighbors[keys[i]]
+        fits = [(not (s & near), rep) for rep, s in sets
+                if not still(rep) and moves_with(i, rep, e) and turns_about(rep, e)]
+        if fits:
+            clock(i, min(fits)[1], _axis(e)[0])
+    rest = [i for i in spins if i not in clocked]                            # (b)
+    meshes: dict = {}
+    reach = {i: _extent(exp, units[keys[i]], spins[i][0], meshes) for i in rest}
+    axes = {i: _axis(spins[i][0]) for i in rest}
+    parent = {i: i for i in rest}
+
+    def find(i):
+        while parent[i] != i:
+            i = parent[i]
+        return i
+    for x, i in enumerate(rest):
+        for j in rest[x + 1:]:
+            if _coaxial(axes[i], axes[j]) and _touch(reach[i], reach[j]):
+                parent[find(j)] = find(i)
+    stacks: dict[int, list[int]] = {}
+    for i in rest:
+        stacks.setdefault(find(i), []).append(i)
+    lone = []
+    for members in stacks.values():
+        head = max(members, key=lambda j: _mass_props(exp, units[keys[j]])[0])
+        for j in members:
+            if j != head:
+                clock(j, head, _axis(spins[head][0])[0])
+        e, alone = spins[head]
+        if alone == 1:                                                       # (c)
+            lone.append(head)
+            continue
+        near = asm.neighbors[keys[head]]
+        fits = [(still(rep), not (s & near), rep) for rep, s in sets if moves_with(head, rep, e)]
+        if fits:
+            ref = min(fits)[2]
+        else:
+            others = sorted((index[k] for k in near), key=lambda j: (j in spins, still(j), j))
+            ref = others[0] if others else None
+        clock(head, ref, _axis(e)[0])
+    if extra:
+        asm.rows = np.vstack([asm.rows, np.array(extra)])
     modes = _modes(asm)
-    return Motion(rigid=_rigid_sets(keys, modes), modes=modes, skipped=motion.skipped, keys=keys,
-                  fixed=motion.fixed, ground=motion.ground)
+    rigid = _rigid_sets(keys, modes)
+    spinning = [s for s in rigid if any(keys[i] in s for i in lone)]
+    return Motion(rigid=rigid, modes=modes, skipped=motion.skipped, keys=keys, fixed=motion.fixed,
+                  ground=motion.ground, lone_spinners=[k for k in keys if any(k in s for s in spinning)])
 
 
 # --- relative motion between two rigid sets ----------------------------------------------------------------------
