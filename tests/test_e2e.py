@@ -48,8 +48,9 @@ def test_kitbot_auto_scenario_passes(tmp_path):
     assert any("top" in s for s in shots) and any("contact-sheet" in s for s in shots)
     assert all((out / s).read_bytes()[:4] == b"\x89PNG" for s in shots)
     m = re.search(r"\(([\d.]+)x real time\)", r.stderr)
-    # faster than real time even where screenshots are drawn in software (CI's OSMesa runs at about 1.9x)
-    assert m and float(m.group(1)) >= 1.5, r.stderr[-2000:]
+    # faster than real time even where screenshots are drawn in software (CI's OSMesa runs at about 1.9x; its Windows
+    # runners, drawing with Mesa's llvmpipe, at 1.4x to 1.5x)
+    assert m and float(m.group(1)) >= (1.5 if sys.platform == "linux" else 1.2), r.stderr[-2000:]
     print(f"lockstep rate {m.group(1)}x")
 
 

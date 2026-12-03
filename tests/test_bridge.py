@@ -517,6 +517,7 @@ def test_phoenix_releases_lockstep_and_runs_in_real_time(caplog):
                 await robot.ws.send(frame("CANMotor", "Talon FX (v6)[1]", {"<motorVoltage": 0.0}))
                 await wait_until(lambda: bridge.mode == "realtime")
                 assert bridge.phoenix and bridge.realtime_reason == REASON and bridge.effective_speed == 1.0
+                await wait_until(lambda: len(robot.engage_values()) >= 2)   # the >engage false is on its way
                 assert robot.engage_values() == [True, False]
                 await wait_until(lambda: robot._free is not None)
                 await asyncio.sleep(0.1)

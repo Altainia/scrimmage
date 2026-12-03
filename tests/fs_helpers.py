@@ -108,7 +108,8 @@ def fake_gradlew(folder: Path, code: str) -> Path:
 def read_only_dir(folder: Path):
     """No new files in `folder` for this account while the block runs: chmod 555 on POSIX; on Windows, where a
     folder's read-only bit doesn't stop that, an ACL entry denying this user adding files and folders to it. Yields
-    False where it can't be made so (root on POSIX ignores the mode)."""
+    False where it can't be made so (root on POSIX ignores the mode; on Windows, an account whose writes the entry
+    doesn't stop, as on GitHub's runners, so it checks by trying to make a file there)."""
     folder = Path(folder)
     if sys.platform != "win32":
         folder.chmod(0o555)
@@ -117,14 +118,26 @@ def read_only_dir(folder: Path):
         finally:
             folder.chmod(0o755)
         return
-    user = os.environ.get("USERNAME", "")
-    if os.environ.get("USERDOMAIN"):
-        user = os.environ["USERDOMAIN"] + "\\" + user
-    r = subprocess.run(["icacls", str(folder), "/deny", f"{user}:(WD,AD)"], capture_output=True, text=True)
+    system32 = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
+    # the process's own account by its SID ("*S-1-5-..."): %USERDOMAIN%\%USERNAME% need not name it
+    who = subprocess.run([str(system32 / "whoami.exe"), "/user", "/fo", "csv", "/nh"], capture_output=True, text=True)
+    sid = "*" + who.stdout.strip().split(",")[-1].strip('"') if who.returncode == 0 else ""
+    denied = bool(sid) and subprocess.run([str(system32 / "icacls.exe"), str(folder), "/deny", f"{sid}:(WD,AD)"],
+                                          capture_output=True).returncode == 0
+    if denied:
+        probe = folder / ".read-only-probe"
+        try:
+            probe.write_bytes(b"")
+        except OSError:
+            pass
+        else:
+            probe.unlink()
+            denied = False
     try:
-        yield r.returncode == 0
+        yield denied
     finally:
-        subprocess.run(["icacls", str(folder), "/remove:d", user], capture_output=True)
+        if sid:
+            subprocess.run([str(system32 / "icacls.exe"), str(folder), "/remove:d", sid], capture_output=True)
 
 
 def gradlew(project: Path) -> str:
