@@ -7,7 +7,9 @@ dropped:
     rotational or slider joint joins the body it is constrained to, else the nearest one; any other hardware keeps
     its body and joint. A set no constraint touches joins the nearest body, with a note.
   - The tree is breadth-first from the root (the body held still: the grounded one). Of the bodies one level up that a
-    body is constrained to, its parent is the first it moves on by a single freedom, else the first. A body with
+    body is constrained to, its parent is the first it turns on by a single rotation, else the first it slides on by a
+    single translation, else the first. A body whose one freedom on a moving parent is a slide along an axis mate
+    between them (a wheel on a turning shaft held only by that mate) goes with the parent, with a note. A body with
     exactly one rotation relative to its tree parent is a hinge, one translation a slide; anything else is a "moves
     loosely" note.
     Inventor Joints are turned into the constraints they stand for before solving, and a rotational or slider joint
@@ -30,8 +32,8 @@ import numpy as np
 from .. import i18n
 from .bodies import _nearest, assembly_diagonal, default_bodies, is_hardware
 from .inventor_export import GROUND, ExportConstraint, ExportJoint, InventorExport
-from .inventor_kinematics import COUPLINGS, RIGID_TOL, _end_units, _perp, _twists, _unit, drop_self_spin, relative, \
-    solve, units
+from .inventor_kinematics import COUPLINGS, RIGID_TOL, _end_units, _geom, _perp, _twists, _unit, drop_self_spin, \
+    relative, solve, units
 from .names import sanitize, unique
 from .source import Source
 
@@ -204,30 +206,60 @@ def suggest(exp: InventorExport, src: Source) -> Suggestion:
         a, b = body_of(end[c.a]), body_of(end[c.b])
         if a is not None and b is not None and a != b:
             edges.append((a, b, c))
-    def one_freedom(p: int, i: int) -> bool:
+    def one_freedom(p: int, i: int) -> tuple | None:
+        """(kind, axis) of body i's single rotation or translation relative to body p, else None."""
         rel = relative(motion, body_sets[p], body_sets[i])
-        return len(rel) == 1 and rel[0][0] in ("rotation", "translation")
+        return rel[0][:2] if len(rel) == 1 and rel[0][0] in ("rotation", "translation") else None
+
+    folded_into: dict[int, int] = {}                     # R13: body -> the body it went with
+
+    def home(i: int) -> int:
+        while i in folded_into:
+            i = folded_into[i]
+        return i
+
+    def on_axis_mate(p: int, i: int, d: np.ndarray) -> bool:
+        """Body i is axis-mated to body p along `d`."""
+        for a, b, c in edges:
+            if {home(a), home(b)} == {p, i} and c.type == "mate":
+                ga, gb = _geom(c.geom_a), _geom(c.geom_b)
+                if ga and gb and {ga[0], gb[0]} <= {"axis", "cylinder"} and abs(float(ga[2] @ d)) > 1 - 1e-6:
+                    return True
+        return False
 
     parent: dict[int, int | None] = {0: None}
     bfs = [0]
     level = [0]
-    while len(bfs) < len(body_sets):
+    while len(parent) < len(body_sets):
         while level:
             reached: dict[int, list[int]] = {}          # body -> the bodies of this level it is constrained to
             for here in level:
                 for a, b, _ in edges:
                     other = b if a == here else a if b == here else None
-                    if other is not None and other not in parent and here not in reached.setdefault(other, []):
-                        reached[other].append(here)
-            for other, ps in reached.items():           # the one it moves on by a single freedom, else the first
-                parent[other] = next((p for p in ps if one_freedom(p, other)), ps[0])
-                bfs.append(other)
+                    if other is not None and other not in parent and home(here) not in reached.setdefault(other, []):
+                        reached[other].append(home(here))
+            for other, ps in reached.items():
+                # the one it turns on by a single freedom, else the one it slides on, else the first
+                free = {p: one_freedom(p, other) for p in ps}
+                p = next((p for p in ps if free[p] and free[p][0] == "rotation"), None)
+                if p is None:
+                    p = next((p for p in ps if free[p]), ps[0])
+                parent[other] = p
+                # R13: held on a moving body only by an axis mate, its spin clocked to it: it goes with that body
+                if free[p] and free[p][0] == "translation" and not still(next(iter(body_sets[p]))) \
+                        and on_axis_mate(p, other, free[p][1]):
+                    folded_into[other] = p
+                    fold(members[other], p)
+                else:
+                    bfs.append(other)
             level = list(reached)
         rest = [i for i in range(len(body_sets)) if i not in parent]
         if rest:                        # tied to the rest only by couplings: hang it on the root
             parent[rest[0]] = 0
             bfs.append(rest[0])
             level = [rest[0]]
+    if folded_into:                     # a folded body's constraints are its new body's
+        edges = [(home(a), home(b), c) for a, b, c in edges if home(a) != home(b)]
 
     used: set[str] = set()
     name = {}
@@ -252,6 +284,11 @@ def suggest(exp: InventorExport, src: Source) -> Suggestion:
                                   "{pieces} have no constraints in Inventor, so they were put with the nearest body: "
                                   "give them a body of their own if they move.",
                                   len(loose_keys), pieces=", ".join(loose_keys)), loose_keys))
+    for i, to in folded_into.items():
+        heavy = max(keys_of(body_sets[i]), key=lambda k: (mass_of(k), -order[k]))
+        notes.append(Note(i18n.t("{body} is held only by an axis mate on {other}, so Scrimmage put it with {other}: "
+                                 "add a face mate in Inventor if it should not slide.", body=eps[heavy].name,
+                                 other=name[home(to)]), keys_of(body_sets[i])))
     if len(folded) > FEW:
         notes.append(Note(i18n.tn("{count} piece of hardware that is loose in Inventor was put with the part it sits "
                                   "on.", "{count} pieces of hardware that are loose in Inventor were put with the "

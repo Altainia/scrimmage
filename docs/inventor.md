@@ -138,9 +138,9 @@ these were what made the difference:
 - **Hold every plate and bracket fully.** One forgotten constraint on a side plate let it slide, and every shaft and
   motor on it then came out sliding or "moves loosely" too. Before you send, drag the frame parts in Inventor: if one
   moves, constrain it (or ground it).
-- **Hold each shaft along its axis.** A shaft, wheel or hub with only an axis mate can slide along that axis, and
-  Scrimmage suggests a slide or says it "moves loosely". Add a mate or flush on a face (a spacer face against the
-  bearing, the shaft end flush with the plate).
+- **Hold each shaft along its axis.** A shaft, wheel or hub with only an axis mate can slide along that axis.
+  Scrimmage says it "moves loosely", or, for a wheel or hub on a turning shaft, puts it with the shaft and adds a
+  note. Add a mate or flush on a face (a spacer face against the bearing, the shaft end flush with the plate).
 - **Wheels and flaps on a hex shaft need their own constraint to the shaft.** Mated only to each other, they come out
   as hinges on each other. Flush one of their origin planes with the shaft's (or use a Rigid joint) so they turn with
   it.

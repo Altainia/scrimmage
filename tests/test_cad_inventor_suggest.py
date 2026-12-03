@@ -284,3 +284,51 @@ def test_ring_that_holds_something_is_still_a_note():
         exp.constraints[i] = dataclasses.replace(c, type="mate", geom_a=line, geom_b=line)
     s = run("twoarms", axis_only)
     assert [n.keys for n in s.notes] == [["Left:1", "Right:1"]]
+
+
+def _line(point):
+    return {"kind": "line", "point": point, "direction": [0, 0, 1]}
+
+
+def test_wheel_axis_mated_on_a_turning_shaft_goes_with_it():
+    """R13: a wheel held on the turning shaft only by an axis mate (its spin clocked to the shaft's stack, its slide
+    along the shaft left free) goes with the shaft, with a note, not on a slide of its own."""
+    def axis_only(exp):
+        exp.constraints[:] = [c for c in exp.constraints if c.name != "Flush:2"]
+        i = next(k for k, c in enumerate(exp.constraints) if c.name == "Insert:2")
+        exp.constraints[i] = dataclasses.replace(exp.constraints[i], type="mate", b="Shaft:1",
+                                                 geom_a=_line([0, 0, 0.02]), geom_b=_line([0, 0, 0.02]))
+    s = run("flywheel", axis_only)
+    assert s.bodies == {"Frame": ["Frame:1"],
+                        "Shaft": ["Shaft:1", "Spacer:1", "Wheel:1", "Spacer:2", "Pulley:1"]}
+    assert [(j.body, j.parent, j.kind) for j in s.joints] == [("Shaft", "Frame", "hinge")]
+    assert [n.text for n in s.notes] == [
+        "Wheel is held only by an axis mate on Shaft, so Scrimmage put it with Shaft: add a face mate in Inventor if "
+        "it should not slide."]
+    assert s.notes[0].keys == ["Wheel:1", "Spacer:2"]
+
+
+def test_a_slide_on_a_still_rail_stays_a_slide():
+    """R13 folds only onto a moving body: the loose pin (an axis mate to the still base) stays a note, and the stages
+    of slide2 and the rack stay slides."""
+    s = run("loose")
+    assert s.joints == [] and "loosely" in s.notes[0].text
+    assert [j.kind for j in run("slide2").joints] == ["slide", "slide"]
+    assert "slide" in [j.kind for j in run("rackpinion").joints]
+
+
+def test_parent_prefers_the_body_it_hinges_on_to_one_it_slides_on():
+    """A wheel that turns with a sliding shaft and is inserted into a hinged pulley moves on each by one freedom: it
+    hangs on the pulley, as a hinge, not on the shaft as a slide."""
+    def scene(exp):
+        exp.pieces[:] = [dataclasses.replace(p, inertia=(1e-3, 2e-3, 3e-3, 0, 0, 0)) for p in exp.pieces]
+        by = {c.name: c for c in exp.constraints}
+        circle = {"kind": "circle", "point": [0, 0, 0.1], "normal": [0, 0, 1], "radius": 0.006}
+        xplane = {"kind": "plane", "point": [0, 0, 0], "normal": [1, 0, 0]}
+        exp.constraints[:] = [
+            by["Mate:1"], by["Insert:4"],       # the shaft turns and slides on the frame; the pulley turns on it
+            dataclasses.replace(by["Flush:2"], name="Flush:3", a="Wheel:1", b="Shaft:1", geom_a=xplane, geom_b=xplane),
+            dataclasses.replace(by["Insert:4"], name="Insert:5", a="Wheel:1", b="Pulley:1", geom_a=circle,
+                                geom_b=circle)]
+    s = run("flywheel", scene)
+    assert (joint_of(s, "Wheel").parent, joint_of(s, "Wheel").kind) == ("Pulley", "hinge")
