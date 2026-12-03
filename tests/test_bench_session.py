@@ -132,7 +132,7 @@ def test_unwritable_folder_runs_without_lock_and_log(tmp_path, capsys):
     ro.mkdir()
     with read_only_dir(ro) as ok:
         if not ok:
-            pytest.skip("can't make a folder read-only here (root)")
+            pytest.skip("can't make a folder read-only here")
         ran = []
         with session.recorded(ro, "run", [ro / "a.toml"], tmp_path / "r", "cli"):
             ran.append(1)
