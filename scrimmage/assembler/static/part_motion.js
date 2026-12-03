@@ -8,7 +8,7 @@ import { units } from "./units.js";
 import { t } from "./i18n.js";
 import { cadToRobot, robotToCad, dirToCad, dirToRobot, tryRange } from "./part_frame.js";
 import { bodyOf, rt, why, fmtNum, origin, selSig, AXIS_WORDS, jointSpec, patchJoint, axisWords, pointWords, needView,
-  buttons, descendants, details } from "./part_helpers.js";
+  buttons, descendants, details, looksRight } from "./part_helpers.js";
 
 // -- joint ----------------------------------------------------------------------------------------------------
 
@@ -284,6 +284,8 @@ addSection({
       axisButtons());
     } else if (b.joint) {
       const j = b.joint;
+      if (j.suggested) rows.push(looksRight("part-confirm-joint", j.kind === "hinge" ? t("Scrimmage guessed this hinge from Inventor.")
+        : t("Scrimmage guessed this slide from Inventor."), { body: b.name }));
       rows.push(h("p", { class: "part-line" }, t("Axis") + " ", h("strong", { text: axisWords(j.axis) }), h("br"),
         h("span", { class: "muted", text: t("through {point}", { point: pointWords(cadToRobot(rt(), j.anchor)) }) })));
       rows.push(axisButtons());

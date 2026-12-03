@@ -5,7 +5,7 @@ import { h, api, defaultGrip } from "./app.js";
 import { part, view3d, addSection, editOp, render, live, field, box, number, onPart } from "./part.js";
 import { t } from "./i18n.js";
 import { robotToCad } from "./part_frame.js";
-import { rt, why, fmtNum, selSig, needView, buttons, btn, details } from "./part_helpers.js";
+import { rt, why, fmtNum, selSig, needView, buttons, btn, details, looksRight } from "./part_helpers.js";
 
 // -- mounts ------------------------------------------------------------------------------------------------------
 part.pendingMount = null;   // {body, point, normal} picked, waiting for a name (drawn by part3d.js)
@@ -191,7 +191,8 @@ addSection({
     if (couples.length) rows.push(h("ul", { class: "part-body-list" }, ...couples.map((x) => h("li", {},
       t("{a} moves {ratio} × {b}", { a: x.a, ratio: fmtNum(x.ratio), b: x.b }) + " ",
       h("button", { type: "button", class: "linklike", "aria-label": t("Remove the coupling of {a} and {b}", { a: x.a, b: x.b }),
-        onclick: () => editOp("remove_coupling", { a: x.a, b: x.b }) }, t("remove"))))));
+        onclick: () => editOp("remove_coupling", { a: x.a, b: x.b }) }, t("remove")),
+      x.suggested ? looksRight(`part-confirm-coupling-${x.a}-${x.b}`, t("Scrimmage guessed this coupling from Inventor."), { coupling: [x.a, x.b] }) : null))));
     const others = s.bodies.filter((x) => x.name !== b.name && x.joint);
     if (!b.joint) rows.push(h("p", { class: "hint", text: t("Give it a joint first: a coupling links two joints, like gears or a belt.") }));
     else if (!others.length) rows.push(h("p", { class: "hint", text: t("No other body has a joint yet.") }));
@@ -215,7 +216,8 @@ addSection({
     if (loops.length) rows.push(h("ul", { class: "part-body-list" }, ...loops.map((x) => h("li", {},
       t("{a} and {b}", { a: x.body1, b: x.body2 }) + " ",
       h("button", { type: "button", class: "linklike", "aria-label": t("Remove the pin between {a} and {b}", { a: x.body1, b: x.body2 }),
-        onclick: () => editOp("remove_loop", { body1: x.body1, body2: x.body2 }) }, t("remove"))))));
+        onclick: () => editOp("remove_loop", { body1: x.body1, body2: x.body2 }) }, t("remove")),
+      x.suggested ? looksRight(`part-confirm-loop-${x.body1}-${x.body2}`, t("Scrimmage guessed this pin from Inventor."), { loop: [x.body1, x.body2] }) : null))));
     const all = s.bodies.filter((x) => x.name !== b.name);
     if (all.length) {
       const w = h("select", { id: "part-loop-with" }, ...all.map((x) => h("option", { value: x.name }, x.name)));
@@ -225,7 +227,8 @@ addSection({
         buttons(t("New pin"), btn("part-loop-pick", t("Click the pin"), () => pickPin(b.name, w.value))));
     }
     return h("section", { class: "insp-section" }, details("links", t("More: turns with another joint, pinned to another body"), rows,
-      part.errors.some((e) => ["a", "b", "ratio", "body1", "body2"].includes(e.field))));
+      part.errors.some((e) => ["a", "b", "ratio", "body1", "body2"].includes(e.field))
+      || couples.some((x) => x.suggested) || loops.some((x) => x.suggested)));   // a guess to check: shown
   },
 });
 

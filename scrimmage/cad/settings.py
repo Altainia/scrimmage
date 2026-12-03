@@ -21,6 +21,7 @@ from . import CadError
 from .bodies import default_bodies
 from .frame import RobotFrame, default_frame
 from .inventor_materials import is_generic, part_tab_material
+from .inventor_suggest import Note, Suggestion, suggest
 from .matching import fingerprint, match
 from .names import sanitize, unique
 from .source import Source
@@ -58,6 +59,7 @@ class JointSettings:
     damping: float = 0.0
     frictionloss: float = 0.0
     limit_solref: tuple[float, float] | None = None     # the range's stops: (timeconst, dampratio); None: MuJoCo's
+    suggested: bool = False                 # guessed from an Inventor export, not yet confirmed by the student
 
     def __post_init__(self):
         if self.kind not in ("hinge", "slide"):
@@ -149,6 +151,12 @@ class ImportFile:
     def to_dict(self) -> dict:
         """Plain data in the file's layout (no None values; tuples as lists)."""
         top = _plain(self)
+        for b in top.get("bodies", {}).values():        # suggested: written only while true (absent means false)
+            if not b.get("joint", {}).get("suggested", True):
+                del b["joint"]["suggested"]
+        for c in top.get("couplings", []) + top.get("loops", []):
+            if c.get("suggested") is False:
+                del c["suggested"]
         head = {k: top.pop(k) for k in ("name", "import_id", "source", "units", "frame")}
         if "export" in top:
             head["export"] = top.pop("export")
@@ -258,20 +266,44 @@ def _portable(source_path: Path, base: Path) -> str:
         return text
 
 
-def new_import(src: Source, name: str, source_path: Path, base: Path) -> ImportFile:
-    """The defaults for a first import: the default bodies, all welded to the first (the root of part `name`)."""
-    bodies = default_bodies(src)
+def suggestion_for(src: Source) -> Suggestion | None:
+    """What an Inventor export suggests (inventor_suggest.suggest); None for any other source."""
+    if src.kind != "inventor" or src.inventor is None:
+        return None
+    return suggest(src.inventor, src)
+
+
+def _suggested_joint(sj) -> JointSettings:
+    return JointSettings(sj.kind, list(sj.anchor), list(sj.axis), sj.range, suggested=True)
+
+
+def new_import(src: Source, name: str, source_path: Path, base: Path,
+               suggestion: Suggestion | None = None) -> ImportFile:
+    """The defaults for a first import: the default bodies, all welded to the first (the root of part `name`). An
+    Inventor export is seeded from its suggestion instead (`suggestion`, else worked out here): its bodies, and its
+    joints, couplings and loops marked suggested, for the student to confirm."""
+    sug = suggestion if suggestion is not None else suggestion_for(src)
+    bodies = sug.bodies if sug is not None else default_bodies(src)
     first = next(iter(bodies))
     fps = {p.key: fingerprint(p) for p in src.pieces}
     pieces = {k: _seeded(src, k, PieceSettings(body=b, fp=fps[k])) for b, keys in bodies.items() for k in keys}
+    for k in fps.keys() - pieces.keys():                # (a suggestion leaves out no piece; kept safe all the same)
+        pieces[k] = _seeded(src, k, PieceSettings(body=first, fp=fps[k]))
     order = {p.key: i for i, p in enumerate(src.pieces)}
     pieces = dict(sorted(pieces.items(), key=lambda kv: order[kv[0]]))
     settings = {b: BodySettings(parent=None if b == first else first, part=name if b == first else None)
                 for b in bodies}
+    couplings, loops = [], []
+    if sug is not None:
+        for sj in sug.joints:
+            settings[sj.body].parent = sj.parent
+            settings[sj.body].joint = _suggested_joint(sj)
+        couplings = [{**c, "suggested": True} for c in sug.couplings]
+        loops = [{**lp, "suggested": True} for lp in sug.loops]
     folder = teamfolders.relativize(Path(base) / name)
     frame = default_frame(src, up="+y" if src.kind == "inventor" else "+z")     # Inventor's assemblies are Y up
     return ImportFile(name=name, import_id=uuid.uuid4().hex, source=_portable(Path(source_path), Path(base)),
-                      units=src.units, frame=frame, pieces=pieces, bodies=settings,
+                      units=src.units, frame=frame, pieces=pieces, bodies=settings, couplings=couplings, loops=loops,
                       parts={name: PartSettings(folder=folder if folder.startswith("{") else name)},
                       export=src.stamp)
 
@@ -450,23 +482,24 @@ def remove_empty_bodies(imp: ImportFile) -> tuple[ImportFile, list[str]]:
     return imp, messages
 
 
-def reimport(imp: ImportFile, src: Source) -> tuple[ImportFile, list[str]]:
+def reimport(imp: ImportFile, src: Source, suggestion: Suggestion | None = None,
+             notes: list[Note] | None = None) -> tuple[ImportFile, list[str]]:
     """Reconcile `imp` with a (possibly changed) `src`: pieces keep their settings through `match`, new pieces go to
-    their default body, and bodies left empty are removed. Returns a new ImportFile and the messages to show."""
+    their default body, and bodies left empty are removed. Returns a new ImportFile and the messages to show.
+
+    An Inventor export goes by its suggestion (`suggestion`, else worked out here) instead, and the student's choices
+    win: a new piece the suggestion puts rigidly with an existing body's pieces joins that body, other new pieces get
+    the suggestion's bodies, and only those new bodies get its joints (and the couplings and loops that use them),
+    marked suggested. A suggested joint that differs from an existing body's is a message (and a Note appended to
+    `notes`, for the checklist); the body's joint stays."""
+    sug = suggestion if suggestion is not None else suggestion_for(src)
+    if sug is not None:
+        return _reimport_suggested(imp, src, sug, notes)
     out = copy.deepcopy(imp)
     out.export = src.stamp
     messages: list[str] = []
-    m = match([{"key": k, "fp": p.fp} for k, p in imp.pieces.items()], src.pieces)
+    m = _match_pieces(imp, src, out, messages)
     fps = {p.key: fingerprint(p) for p in src.pieces}
-    out.pieces = {}
-    for old, new in m.pairs.items():
-        ps = copy.deepcopy(imp.pieces[old])
-        ps.fp = fps[new]
-        out.pieces[new] = ps
-        if old in m.guessed:
-            messages.append(i18n.t("{piece}: matched by shape; check it", piece=old))
-    for key in m.missing:
-        messages.append(i18n.t("{name} is no longer in the CAD", name=key))
     default = {k: b for b, keys in default_bodies(src).items() for k in keys}
     siblings: dict[str, list[str]] = {}
     for k, b in default.items():
@@ -481,6 +514,90 @@ def reimport(imp: ImportFile, src: Source) -> tuple[ImportFile, list[str]]:
             root = next((n for n, b in out.bodies.items() if b.parent is None), None)
             out.bodies[body] = BodySettings(parent=root)
         out.pieces[key] = _seeded(src, key, PieceSettings(body=body, fp=fps[key]))
+    order = {p.key: i for i, p in enumerate(src.pieces)}
+    out.pieces = dict(sorted(out.pieces.items(), key=lambda kv: order[kv[0]]))
+    out, more = remove_empty_bodies(out)
+    return out, messages + more
+
+
+def _match_pieces(imp: ImportFile, src: Source, out: ImportFile, messages: list[str]):
+    """`out.pieces` set to `imp`'s matched pieces under their new keys (a message for each guessed or missing one);
+    returns the match."""
+    m = match([{"key": k, "fp": p.fp} for k, p in imp.pieces.items()], src.pieces)
+    fps = {p.key: fingerprint(p) for p in src.pieces}
+    out.pieces = {}
+    for old, new in m.pairs.items():
+        ps = copy.deepcopy(imp.pieces[old])
+        ps.fp = fps[new]
+        out.pieces[new] = ps
+        if old in m.guessed:
+            messages.append(i18n.t("{piece}: matched by shape; check it", piece=old))
+    for key in m.missing:
+        messages.append(i18n.t("{name} is no longer in the CAD", name=key))
+    return m
+
+
+def _same_joint(b: BodySettings, sj, parent: str) -> bool:
+    """Whether body `b`'s joint is the suggested joint `sj` (its parent as `parent` names it here): the same kind on
+    the same parent, about the same line (a hinge) or along the same direction (a slide)."""
+    j = b.joint
+    if j is None or j.kind != sj.kind or b.parent != parent:
+        return False
+    a, s = np.asarray(j.axis, float), np.asarray(sj.axis, float)
+    a, s = a / np.linalg.norm(a), s / np.linalg.norm(s)
+    if abs(float(a @ s)) < 1 - 1e-6:
+        return False
+    if j.kind == "slide":
+        return True
+    off = np.asarray(sj.anchor, float) - np.asarray(j.anchor, float)
+    return float(np.linalg.norm(off - (off @ a) * a)) < 1e-4       # the anchor may sit anywhere on the line
+
+
+def _reimport_suggested(imp: ImportFile, src: Source, sug: Suggestion,
+                        notes: list[Note] | None) -> tuple[ImportFile, list[str]]:
+    out = copy.deepcopy(imp)
+    out.export = src.stamp
+    messages: list[str] = []
+    m = _match_pieces(imp, src, out, messages)
+    fps = {p.key: fingerprint(p) for p in src.pieces}
+    kept = set(out.pieces)
+    root = next((n for n, b in out.bodies.items() if b.parent is None), None)
+    bodies = dict(sug.bodies)
+    for k in fps.keys() - {k for ks in bodies.values() for k in ks}:     # (a suggestion leaves out no piece)
+        bodies.setdefault(sug.root, []).append(k)
+    home: dict[str, str] = {}                   # suggested body -> the body here holding its pieces
+    new: set[str] = set()
+    for b, keys in bodies.items():
+        old = next((out.pieces[k].body for k in keys if k in kept), None)
+        if old is None:
+            old = unique(sanitize(b), set(out.bodies))
+            out.bodies[old] = BodySettings(parent=root)
+            new.add(old)
+        home[b] = old
+        for k in keys:
+            if k in m.added:
+                out.pieces[k] = _seeded(src, k, PieceSettings(body=old, fp=fps[k]))
+    for sj in sug.joints:
+        body, parent = home[sj.body], home[sj.parent]
+        if parent == body:                      # the student put both in one body
+            continue
+        if body in new:
+            out.bodies[body].parent = parent
+            out.bodies[body].joint = _suggested_joint(sj)
+        elif not _same_joint(out.bodies[body], sj, parent):
+            text = i18n.t("Inventor now suggests a different joint for {body}; the joint set here was kept: check it.",
+                          body=body)
+            messages.append(text)
+            if notes is not None:
+                notes.append(Note(text, [k for k, ps in out.pieces.items() if ps.body == body]))
+    # a new body's couplings and loops (a coupling only between two joints, as add_coupling has it)
+    for attr, ends in (("couplings", ("a", "b")), ("loops", ("body1", "body2"))):
+        have = {tuple(c.get(e) for e in ends) for c in getattr(out, attr)}
+        for c in getattr(sug, attr):
+            pair = tuple(home[c[e]] for e in ends)
+            jointed = attr == "loops" or all(out.bodies[n].joint is not None for n in pair)
+            if set(pair) & new and pair[0] != pair[1] and pair not in have and jointed:
+                getattr(out, attr).append({**c, **dict(zip(ends, pair)), "suggested": True})
     order = {p.key: i for i, p in enumerate(src.pieces)}
     out.pieces = dict(sorted(out.pieces.items(), key=lambda kv: order[kv[0]]))
     out, more = remove_empty_bodies(out)

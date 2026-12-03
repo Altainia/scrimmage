@@ -7,14 +7,16 @@
 //   body         one body: its name, weight, center of gravity, and whether it is its own part
 //   joint        one body: "Moves: no (welded) / turns / slides" relative to its parent, the axis (picked in the
 //                3D view, or snapped to x, y or z; a new turn or slide is saved only then), "More" (range, spring,
-//                damping, friction) and "Try it"
+//                damping, friction) and "Try it"; a joint guessed from Inventor (`suggested`) says so, with a
+//                "Looks right" button (the confirm edit; changing the joint confirms it too)
 //   slots        one body: its motor (count, gear ratio, spool diameter for a slide, in the chosen units; stored
 //                in meters), encoder (none, on the joint, on the motor) and gyro
 //   mounts       one body: the spots another part bolts on ("Add mount": click a flat face, then name it)
 //   collision    one body: how it touches things, with a one-click suggestion for hooks and wheels (never applied
 //                by itself), and for a body that touches things its grip material (set_grip: the pads' friction, the
 //                same picker as the Test tab's Setup)
-//   links        one body, under "More": couplings ("turns with another joint") and loops ("pinned to another body")
+//   links        one body, under "More": couplings ("turns with another joint") and loops ("pinned to another body");
+//                one guessed from Inventor has "Looks right" too, and opens "More"
 //   bodies       several bodies: one button each
 //   frame        the robot frame: which way is up and forward, and a button that shows the step again
 //

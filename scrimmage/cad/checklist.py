@@ -1,10 +1,13 @@
-"""The what's-left checklist: `checklist(imp, src, result, guessed=(), volumes=None)` lists what the student still has to settle.
+"""The what's-left checklist: `checklist(imp, src, result, guessed=(), volumes=None, notes=())` lists what the student
+still has to settle.
 
 Each `Item` has a `level` ("todo" is work left, "check" is worth a look, "error" is a problem that makes the part
 wrong), a plain-words `text`, and a `target` the GUI selects when the item is clicked: `{"kind": "piece" | "body" |
 "frame", "keys": [...]}` where keys are piece keys or body names (none for the frame). Order: pieces still guessed as
-aluminum (one item per body), pieces with no volume, guessed re-import matches, welded bodies (one item), jointed
-bodies with no motor, an unconfirmed robot frame, then the build's own messages.
+aluminum (one item per body), pieces with no volume, guessed re-import matches, the joints, couplings and loops
+suggested from an Inventor export and not confirmed yet (one each), the suggestion engine's notes (`notes`:
+inventor_suggest.Note, kept by the session; one each, on their pieces), welded bodies (one item), jointed bodies with
+no motor, an unconfirmed robot frame, then the build's own messages. Unconfirmed suggestions build as they are.
 
 Left-out pieces are never listed. "Guessed as aluminum" means no material chosen yet (`material` is None; picking aluminum explicitly settles it), with no typed weight on the piece or
 its body. `guessed` is the piece keys `reimport` matched by shape (its messages say "matched by shape; check it"); the
@@ -16,8 +19,11 @@ which is slow on a big assembly.
 from dataclasses import dataclass
 from typing import Iterable, Mapping
 
+import numpy as np
+
 from .. import i18n
 from .build import BuildResult
+from .frame import to_robot
 from .mass import mesh_inertial
 from .settings import ImportFile
 from .source import Source
@@ -32,6 +38,18 @@ class Item:
 
 def _and(names: list[str]) -> str:
     return names[0] if len(names) == 1 else i18n.t("{names} and {last}", names=", ".join(names[:-1]), last=names[-1])
+
+
+def _axis_words(imp: ImportFile, axis) -> str:
+    """A CAD axis in the robot frame: "z (up)" (with a minus sign when it points the other way) along a robot axis,
+    else its three numbers."""
+    d = to_robot(imp.frame)[0] @ np.asarray(axis, float)
+    d = d / np.linalg.norm(d)
+    i = int(np.argmax(np.abs(d)))
+    if abs(d[i]) > 0.999:
+        words = (i18n.t("x (forward)"), i18n.t("y (left)"), i18n.t("z (up)"))[i]
+        return ("−" if d[i] < 0 else "") + words
+    return "({:.2f}, {:.2f}, {:.2f})".format(*d)
 
 
 def _target(imp: ImportFile, note) -> dict:
@@ -50,7 +68,7 @@ def _target(imp: ImportFile, note) -> dict:
 
 
 def checklist(imp: ImportFile, src: Source, result: BuildResult, guessed: Iterable[str] = (),
-              volumes: Mapping[str, float] | None = None) -> list[Item]:
+              volumes: Mapping[str, float] | None = None, notes: Iterable = ()) -> list[Item]:
     items: list[Item] = []
     by_key = {p.key: p for p in src.pieces}
 
@@ -84,6 +102,29 @@ def checklist(imp: ImportFile, src: Source, result: BuildResult, guessed: Iterab
     for k in guessed:
         items.append(Item("check", i18n.t("{piece} was matched by shape after re-importing: check it", piece=k),
                           {"kind": "piece", "keys": [k]}))
+
+    # guessed from Inventor, not confirmed yet ("Looks right", or any change to it, confirms it)
+    for n, b in imp.bodies.items():
+        if b.joint is not None and b.joint.suggested:
+            words = _axis_words(imp, b.joint.axis)
+            text = (i18n.t("Check the hinge Scrimmage guessed from Inventor: {body} turns about {axis}", body=n,
+                           axis=words) if b.joint.kind == "hinge" else
+                    i18n.t("Check the slide Scrimmage guessed from Inventor: {body} slides along {axis}", body=n,
+                           axis=words))
+            items.append(Item("check", text, {"kind": "body", "keys": [n]}))
+    for c in imp.couplings:
+        if c.get("suggested"):
+            items.append(Item("check", i18n.t("Check the coupling Scrimmage guessed from Inventor between {a} and {b}",
+                                              a=c.get("a"), b=c.get("b")),
+                              {"kind": "body", "keys": [c.get("a"), c.get("b")]}))
+    for c in imp.loops:
+        if c.get("suggested"):
+            items.append(Item("check", i18n.t("Check the loop Scrimmage guessed from Inventor between {a} and {b}",
+                                              a=c.get("body1"), b=c.get("body2")),
+                              {"kind": "body", "keys": [c.get("body1"), c.get("body2")]}))
+    for note in notes:
+        keys = [k for k in note.keys if k in imp.pieces]
+        items.append(Item("check", note.text, {"kind": "piece", "keys": keys} if keys else {"kind": "frame", "keys": []}))
 
     welded = [n for n, b in imp.bodies.items() if b.parent is not None and b.joint is None]
     if welded:

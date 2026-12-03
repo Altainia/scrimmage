@@ -316,6 +316,7 @@ def _set_joint(imp, a):
                                    name=name, part=b.part))
     joint = None if spec is None else _build(JointSettings, spec, "joint")
     if joint is not None:
+        joint.suggested = False                 # set here: the student's own now
         joint.anchor = _vec3(joint.anchor, "anchor", "The anchor")
         joint.axis = _vec3(joint.axis, "axis", "The axis", unit=True)
         if joint.kind == "slide" and b.motor is not None and not b.motor.spool_diameter:
@@ -451,6 +452,7 @@ def _add_coupling(imp, a):
     if a["a"] == a["b"]:
         _fail("b", i18n.t("A coupling links two different bodies: pick another one."))
     ratio = _number(a.get("ratio"), "ratio", "The ratio", positive=False)
+    _drop_suggested(imp, "couplings", ("a", "b"), (a["a"], a["b"]))
     imp.couplings.append({"a": a["a"], "b": a["b"], "ratio": ratio})
 
 
@@ -467,6 +469,7 @@ def _add_loop(imp, a):
     _body(imp, a.get("body2"), "body2")
     if a["body1"] == a["body2"]:
         _fail("body2", i18n.t("A loop closes between two different bodies: pick another one."))
+    _drop_suggested(imp, "loops", ("body1", "body2"), (a["body1"], a["body2"]))
     imp.loops.append({"body1": a["body1"], "body2": a["body2"], "point": _vec3(a.get("point"), "point", "The point")})
 
 
@@ -476,6 +479,35 @@ def _remove_loop(imp, a):
         _fail("body1", i18n.t("There is no loop between {a} and {b}: pick one from the list.", a=a.get('body1'),
                               b=a.get('body2')))
     imp.loops = keep
+
+
+def _drop_suggested(imp, attr, ends, pair):
+    """Take off the suggested coupling or loop (`attr`) between `pair`: one added in its place replaces it."""
+    setattr(imp, attr, [c for c in getattr(imp, attr)
+                        if not (c.get("suggested") and tuple(c.get(e) for e in ends) == tuple(pair))])
+
+
+def _confirm(imp, a):
+    """The "Looks right" button on a suggestion from Inventor: {body} (its joint), {coupling: [a, b]} or
+    {loop: [body1, body2]}."""
+    if "coupling" in a or "loop" in a:
+        attr, ends = ("couplings", ("a", "b")) if "coupling" in a else ("loops", ("body1", "body2"))
+        key = "coupling" if "coupling" in a else "loop"
+        pair = a[key]
+        found = [c for c in getattr(imp, attr) if c.get("suggested") and isinstance(pair, (list, tuple))
+                 and tuple(c.get(e) for e in ends) == tuple(pair)]
+        if not found:
+            _fail(key, i18n.t("There is no coupling guessed from Inventor between those bodies: pick one from the list.")
+                  if key == "coupling" else
+                  i18n.t("There is no loop guessed from Inventor between those bodies: pick one from the list."))
+        for c in found:
+            del c["suggested"]
+        return
+    name = a.get("body")
+    b = _body(imp, name)
+    if b.joint is None or not b.joint.suggested:
+        _fail("body", i18n.t("{name} has no joint guessed from Inventor to confirm.", name=name))
+    b.joint.suggested = False
 
 
 def _set_frame(imp, a):
@@ -529,6 +561,7 @@ _OPS = {
     "remove_mount": _remove_mount, "set_collision": _set_collision, "set_part": _set_part,
     "add_coupling": _add_coupling, "remove_coupling": _remove_coupling, "add_loop": _add_loop,
     "remove_loop": _remove_loop, "set_frame": _set_frame, "set_total": _set_total, "set_units": _set_units,
+    "confirm": _confirm,
 }
 _EMPTYING = {"move_pieces", "new_body"}
 _CHECK_MOUNTS = {"set_joint", "set_part", "merge_bodies"}

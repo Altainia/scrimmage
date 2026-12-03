@@ -907,3 +907,36 @@ def test_the_part_tab_shows_and_takes_the_chosen_units(part_page):
     msg = page.locator('#part-inspector [data-field="kg"] .error')
     msg.wait_for()
     assert "Units is set to Metric, so type kg here, not lb" in msg.inner_text()
+
+
+def test_looks_right_confirms_an_inventor_suggestion(browser, tmp_path, monkeypatch):
+    """The recorded flywheel export: Wheel's hinge arrives guessed (dashed axis, a checklist item); Looks right
+    confirms it."""
+    from inventor_helpers import RECORDED
+    folder = tmp_path / "cad" / "flywheel.scrimmage-inventor"
+    shutil.copytree(RECORDED / folder.name, folder)
+    monkeypatch.setenv("SCRIMMAGE_RECENT", str(tmp_path / "recent.json"))
+    monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("SCRIMMAGE_FOLDERS", str(tmp_path / "folders.json"))
+    srv = Server(folder, cwd=tmp_path)
+    ctx = browser.new_context(viewport={"width": 1500, "height": 950})
+    try:
+        page = ctx.new_page()
+        page.set_default_timeout(30000)
+        page.goto(srv.url)
+        page.wait_for_function(READY)
+        guess = page.locator("#part-checklist li", has_text="Check the hinge Scrimmage guessed from Inventor: Wheel")
+        assert guess.count() == 1
+        assert page.evaluate("__scrimmagePart.scene.dashed") == ["Wheel"]
+        guess.locator("button").click()                 # the item selects Wheel
+        page.wait_for_selector("#part-confirm-joint")
+        _edit(page, lambda: page.click("#part-confirm-joint"))
+        page.wait_for_function("!document.querySelector('#part-checklist').textContent.includes('guessed from Inventor')")
+        assert _body(page, "Wheel")["joint"]["suggested"] is False
+        assert page.locator("#part-confirm-joint").count() == 0
+        page.wait_for_function("__scrimmagePart.scene.dashed.length === 0")
+        imp = next((tmp_path / "cad" / "parts").glob("*.import.toml"))
+        assert "suggested" not in imp.read_text(encoding="utf-8")
+    finally:
+        close_context(ctx)
+        srv.stop()

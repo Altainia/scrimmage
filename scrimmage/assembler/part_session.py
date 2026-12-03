@@ -48,7 +48,7 @@ from ..cad.inventor_export import is_export
 from ..cad.mass import MATERIALS, density, mesh_inertial
 from ..cad.matching import match
 from ..cad.names import sanitize
-from ..cad.settings import new_import, read_import, reimport, write_import
+from ..cad.settings import new_import, read_import, reimport, suggestion_for, write_import
 from ..cad.source import load_source
 from ..motors import MOTORS
 from ..parts.grip import GRIP_MATERIALS, set_grip
@@ -271,6 +271,10 @@ class PartSession(_Session):
         self._src_n = 0                         # counts source reads (the view's cache key)
         self._view_key = self._view = None
         self._guessed: set[str] = set()
+        # an Inventor source: what inventor_suggest says of it (worked out at each read), and the notes the checklist
+        # shows (the suggestion's own, and a re-import's); never in the import file
+        self._suggestion = None
+        self._notes: list = []
         self._result: BuildResult | None = None
         self._build = {"state": "idle", "message": None}
         self._gen = self._built_gen = 0
@@ -360,6 +364,8 @@ class PartSession(_Session):
         for p in src.pieces:
             i = mesh_inertial(p.v, p.f, 1.0)
             self._info[p.key] = (float(i.mass), np.asarray(i.com, float), is_hardware(p, diag))
+        self._suggestion = suggestion_for(src)
+        self._notes = list(self._suggestion.notes) if self._suggestion is not None else []
 
     def _make(self) -> None:
         """A first import of the pending source (nothing is written while it can't be read)."""
@@ -369,7 +375,7 @@ class PartSession(_Session):
             return
         self._use(src)
         self._commit(None, new_import(src, self._stem(), Path(source_text(self._pending, self.path)),
-                                      self.path.parent), [])
+                                      self.path.parent, self._suggestion), [])
 
     # -- keeping in step with the import file ---------------------------------------------------------
     def _save(self) -> None:
@@ -536,7 +542,7 @@ class PartSession(_Session):
             if src is not None:
                 out["checklist"] = [dataclasses.asdict(i) for i in
                                     checklist(imp, src, self._result or BuildResult(), self._guessed,
-                                              {k: v[0] for k, v in self._info.items()})]
+                                              {k: v[0] for k, v in self._info.items()}, self._notes)]
             return out
 
     def state_and_settings(self) -> tuple:
@@ -728,11 +734,11 @@ class PartSession(_Session):
             if self.imp is None:
                 self._pending = Path(path).resolve()
                 self._commit(None, new_import(src, self._stem(), Path(source_text(path, self.path)),
-                                              self.path.parent), [])
+                                              self.path.parent, self._suggestion), [])
                 return 200, self.state()
             base = copy.deepcopy(self.imp)
             base.source, base.units = source_text(path, self.path), src.units
-            new, msgs = reimport(base, src)
+            new, msgs = reimport(base, src, self._suggestion, self._notes)
             # the checklist asks to check the pieces matched by shape alone (by their new keys)
             m = match([{"key": k, "fp": p.fp} for k, p in base.pieces.items()], src.pieces)
             self._guessed = {m.pairs[k] for k in m.guessed}

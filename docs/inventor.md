@@ -61,9 +61,17 @@ This first version sends:
   mass you typed into its iProperties keeps that mass.
 - **The frame:** Y up, Inventor's default.
 
-It doesn't yet read Inventor's constraints or joints: Scrimmage guesses which pieces move together as it does for a
-STEP file, and you make the hinges and slides in the Part tab ([Joints](part-tab.md#joints)). Suggested joints from
-your constraints are the next step.
+- **Suggestions from your constraints and joints.** Scrimmage works out from Inventor's constraints, Joints and
+  motion constraints which pieces move together (the bodies), and how each body moves on the one it hangs on: a
+  **hinge**, a **slide**, gears or a belt that turn together (a coupling), or a linkage that closes on itself (a loop).
+  Each joint, coupling and loop it guessed is marked as a suggestion: its axis is drawn dashed in the 3D view, the
+  Inspector says "Scrimmage guessed this hinge from Inventor." with a **Looks right** button, and the checklist has a
+  **Check** item for it ("Check the hinge Scrimmage guessed from Inventor: Wheel turns about z (up)"). Press **Looks
+  right** when it is right, or change it: changing a suggestion confirms it too. An unconfirmed suggestion still
+  builds and simulates as it is; the checklist item is only a reminder. What Scrimmage couldn't work out (pieces that
+  move loosely, a constraint it couldn't read, a rigid subassembly with motion inside) is a **Check** item in the
+  checklist too, in plain words. Nothing constrained at all: Scrimmage guesses the bodies as for a STEP file and
+  suggests no joints.
 
 ## Where the files go
 
@@ -78,7 +86,13 @@ your constraints are the next step.
 Changed the CAD? Press **Send to Scrimmage** again. A new tab opens on the same import file with the new export
 read in: pieces are matched by their Inventor names first, so your materials, bodies, joints and motors stay. A tab
 you still have open on the same part reloads to show the change. A part that is gone from the assembly is dropped,
-and a joint or mount that belonged only to it is dropped with a message. Each send starts its own Scrimmage window;
+and a joint or mount that belonged only to it is dropped with a message.
+
+Your choices win over the suggestions. A new part that moves with one of your bodies (a bolt added to the arm) joins
+that body. Other new parts get the bodies Scrimmage suggests, and only those new bodies get suggested joints (and the
+couplings and loops that use them), marked for you to check. If Inventor now suggests a different joint for a body
+you already had, Scrimmage keeps your joint and says so ("Inventor now suggests a different joint for Arm; the joint
+set here was kept: check it."); change it by hand if Inventor is right. Each send starts its own Scrimmage window;
 close the old ones when you're done.
 
 ## Command line
@@ -120,7 +134,9 @@ does.
   `-p:InventorInteropDir=<that Inventor's Bin\Public Assemblies>`) and install again.
 - Windows only (Inventor is Windows only).
 - One send is one mechanism. A full-robot assembly may be slow or fail to read; send the mechanisms one at a time.
-- Constraints, Inventor Joints and motion constraints aren't read yet (see [What comes across](#what-comes-across)).
+- Suggestions are worked out from the assembly as it stands when you send it. Inventor joint kinds Scrimmage has no
+  joint for (cylindrical, planar, ball) are a checklist note, not a joint. The checklist's notes are worked out again
+  each time the Part tab opens the export; they aren't saved in the import file.
 
 ## Hand-check list
 
