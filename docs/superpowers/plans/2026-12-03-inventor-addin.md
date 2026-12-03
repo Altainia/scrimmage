@@ -28,8 +28,9 @@ pytest, pywin32 (tests and fixture scripts only); the existing Part tab (vanilla
 - Every word a student reads goes through `i18n.t` / `i18n.tn` with a literal American English source
   (`scrimmage/i18n.py`); British spellings go in `scrimmage/locales/en-GB.json` when one differs.
 - Student CAD (the `Chassis Flash Drive` assemblies) and anything exported from it is never committed.
-- Release order: Tasks 1-6 make a usable add-in (bodies, materials, masses, stable keys); Tasks 7-10 add
-  suggestions. Tasks 1-6 must be complete and merged-ready before Tasks 7-10 start.
+- Release order: Tasks 2-6 make a usable add-in (bodies, materials, masses, stable keys); Tasks 7-11 add
+  suggestions. Tasks 2-6 must be complete and merge-ready before Tasks 7-11 start. Task 1 runs alongside (it waits
+  on the user) and blocks only Task 11.
 - Default frame for an Inventor source: Y up (`RobotFrame("+y", ...)`).
 - Where parts go: `{cad}/parts/` when `teamfolders.folders()["cad"]` is set, else `parts/` beside the assembly.
 
@@ -55,7 +56,7 @@ pytest, pywin32 (tests and fixture scripts only); the existing Part tab (vanilla
 ### Task 1: The expected-motion list for the team's mechanisms
 
 Goal 4 needs, for each surveyed mechanism, what *should* move. Drafted by script from Inventor's own degrees of
-freedom, confirmed by the user before Task 10.
+freedom, confirmed by the user before Task 11.
 
 **Files:**
 - Create: `tools/inventor_dof_survey.py` (pywin32; attaches to a running Inventor)
@@ -77,7 +78,7 @@ freedom, confirmed by the user before Task 10.
 - [ ] **Step 3:** Draft `tests/inventor/expected.md` from the printout and from dragging in Inventor where the DOF
   is ambiguous. Mark every line you inferred rather than saw as `(inferred)`.
 - [ ] **Step 4:** Send the draft to the user to confirm with a student; record their corrections. This blocks
-  Task 10, not the tasks between.
+  Task 11, not the tasks between.
 - [ ] **Step 5: Commit** `git add tools/inventor_dof_survey.py tests/inventor/expected.md && git commit -m "Inventor: what should move in the team's mechanisms"`
 
 ### Task 2: The export format and its loader
@@ -152,6 +153,9 @@ def test_keys_round_trip_odd_names(tmp_path):       # Review Focus 2
 - Create: `tools/build_inventor.py` (`dotnet build -c Release`, copies outputs to `inventor/dist/`)
 - Create: `inventor/dist/` (committed build output; Global Constraints: no Autodesk DLL in it)
 - Test: `tests/test_inventor_export_live.py` (marker `inventor`)
+- Create: `tests/inventor_helpers.py`: `run_exporter(iam: Path, out: Path) -> Path` (runs
+  `inventor/dist/ScrimmageInventorExport.exe`, asserts exit 0, returns `out`), `make_two_cubes(app, folder: Path) -> Path` (builds the test's two-cube `.iam`, returns
+  its path), and the session fixture `inventor_app` (the running Inventor through pywin32, attached as in Task 1)
 - Modify: `tests/conftest.py` (register `inventor` marker: skipped when `SCRIMMAGE_SKIP_INVENTOR=1`, or no Inventor
   2025+ is installed, or no Inventor is running)
 
@@ -178,7 +182,7 @@ def test_keys_round_trip_odd_names(tmp_path):       # Review Focus 2
 ```python
 @pytest.mark.inventor
 def test_export_two_cubes(tmp_path, inventor_app):
-    exp = load_export(export(tmp_path / "two.iam", tmp_path / "out"))
+    exp = load_export(run_exporter(make_two_cubes(inventor_app, tmp_path), tmp_path / "out"))
     a, b = exp.pieces
     assert a.mass == pytest.approx(2.7, rel=0.01)            # 0.1^3 m^3 x 2700
     assert a.grounded and not b.grounded
@@ -220,6 +224,9 @@ def test_refuses_foreign_folder(...)               # out_dir holding other files
   Rotate-Rotate, reverse flag), `rackpinion` (Rotate-Translate), `loose` (a part with one axis mate only: two
   freedoms), `jointed` (Inventor Rotational and Slider joints), `rigidsub` (a non-flexible subassembly with a
   Rotate-Rotate inside), `unconstrained` (three parts, no constraints), `mirrored` (a mirrored bracket).
+- Produces in `tests/inventor_helpers.py`: `RECORDED = tests/data/inventor`; `recorded(name) -> InventorExport`
+  (loads a recorded export; used by every non-live test from Task 5 on) and the live session fixture
+  `fixture_exports` (builds and exports every fixture once per session: name -> `InventorExport`).
 
 - [ ] **Step 1:** Write `make_fixtures.py` and a live test that exports each and asserts piece counts.
 - [ ] **Step 2:** Run it with Inventor open. Expected: FAIL until the script works, then PASS.
