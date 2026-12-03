@@ -23,6 +23,7 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "network: downloads from the internet (skips itself if the download fails)")
     config.addinivalue_line("markers", "freecad: needs headless FreeCAD (skipped when SCRIMMAGE_SKIP_FREECAD=1 or none is found)")
     config.addinivalue_line("markers", "browser: drives the assembler in headless Chromium via Playwright (skipped when SCRIMMAGE_SKIP_BROWSER=1, or without playwright / a Chromium)")
+    config.addinivalue_line("markers", "inventor: drives the running Autodesk Inventor (skipped when SCRIMMAGE_SKIP_INVENTOR=1, no Inventor 2025+ is installed, or none is running)")
     config.addinivalue_line("markers", "freecad_gui: opens the FreeCAD GUI on this desktop (skipped unless SCRIMMAGE_FREECAD_GUI=1)")
 
 
@@ -42,6 +43,32 @@ def pytest_collection_modifyitems(config, items):
         for item in items:
             if "freecad" in item.keywords:
                 item.add_marker(skip)
+    if any("inventor" in item.keywords for item in items):
+        why = _no_inventor()
+        if why:
+            skip = pytest.mark.skip(reason=why)
+            for item in items:
+                if "inventor" in item.keywords:
+                    item.add_marker(skip)
+
+
+def _no_inventor() -> str | None:
+    """Why the `inventor` tests can't run here, or None when they can."""
+    if os.environ.get("SCRIMMAGE_SKIP_INVENTOR") == "1":
+        return "SCRIMMAGE_SKIP_INVENTOR=1"
+    import glob
+    import re
+    roots = {os.environ.get(v) for v in ("ProgramW6432", "ProgramFiles")} - {None}
+    years = [int(m.group(1)) for r in roots for d in glob.glob(os.path.join(r, "Autodesk", "Inventor 20*"))
+             if (m := re.search(r"Inventor (20\d\d)$", d))]
+    if not any(y >= 2025 for y in years):
+        return "no Inventor 2025 or later is installed"
+    try:
+        import pythoncom
+        pythoncom.GetActiveObject("Inventor.Application")
+    except Exception:  # noqa: BLE001  (ImportError off Windows, pywintypes.com_error when it isn't running)
+        return "Inventor isn't running"
+    return None
 
 
 @pytest.fixture(autouse=True)

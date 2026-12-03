@@ -1,0 +1,39 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v8.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v8.0": {
+      "ScrimmageInventorExport/1.0.0": {
+        "dependencies": {
+          "Scrimmage.Inventor.Core": "1.0.0"
+        },
+        "runtime": {
+          "ScrimmageInventorExport.dll": {}
+        }
+      },
+      "Scrimmage.Inventor.Core/1.0.0": {
+        "runtime": {
+          "Scrimmage.Inventor.Core.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "ScrimmageInventorExport/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Scrimmage.Inventor.Core/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}
