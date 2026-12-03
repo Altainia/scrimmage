@@ -22,7 +22,7 @@ FAKE = TESTS / "fake_robot.toml"
 
 # A scenario whose checks pass and fail in each way the report words (pose, always, at_end, console, by_time), with a
 # screenshot, then a second step.
-SCENARIO = f'''config = "{FAKE}"
+SCENARIO = f'''config = "{FAKE.as_posix()}"
 [[step]]
 mode = "auto"
 duration = 0.5
@@ -183,9 +183,10 @@ def test_mcp_machine_text_is_the_same_bytes_in_any_language(pseudo, units, tmp_p
     pseudo("en-GB")
     units("imperial")
     zz = _mcp_runs(tmp_path / "zz")
-    assert "/nonexistent/robot.toml" in us["refused"] and "'bogus'" in us["refused"] and "'red9'" in us["refused"]
+    assert str(Path("/nonexistent/robot.toml").resolve()) in us["refused"] and "'bogus'" in us["refused"] and "'red9'" in us["refused"]
     for key in ("refused", "run_scenario", "bench_run", "test_run"):
-        assert zz[key].replace("/zz/", "/us/") == us[key], key
+        # JSON text: a Windows path's folder is "\\zz\\"
+        assert zz[key].replace("/zz/", "/us/").replace("\\\\zz\\\\", "\\\\us\\\\") == us[key], key
         assert "ZZ" not in zz[key], key
     for key in ("run", "bench", "test"):
         assert zz[key].keys() == us[key].keys() and zz[key], key
@@ -258,10 +259,10 @@ def _page_run(work: Path) -> dict:
     from scrimmage.assembler.runs import RunManager
     work.mkdir()
     bad = work / "bad_robot.toml"
-    bad.write_text(FAKE.read_text(encoding="utf-8").replace("models/kitbot.xml", str(TESTS / "models" / "kitbot.xml"))
+    bad.write_text(FAKE.read_text(encoding="utf-8").replace("models/kitbot.xml", (TESTS / "models" / "kitbot.xml").as_posix())
                    .replace("pwm = 1\n", "pwm = 0\n"), encoding="utf-8")
     out = {}
-    for name, text, state in (("a", SCENARIO, "failed"), ("b", SCENARIO.replace(str(FAKE), str(bad)), "error")):
+    for name, text, state in (("a", SCENARIO, "failed"), ("b", SCENARIO.replace(FAKE.as_posix(), bad.as_posix()), "error")):
         scenario = work / f"{name}.toml"
         scenario.write_text(text, encoding="utf-8")
         runs = RunManager(lambda: None, runs_dir=work / "runs")
@@ -271,8 +272,9 @@ def _page_run(work: Path) -> dict:
         assert r["state"] == state, r
         folder = Path(r["out_dir"])
         files = _files(folder, ["report.json", "run.csv"])
+        # Windows paths come as JSON's "\\": made "/" like Linux's before the run folder is masked
         out |= {f"{name}/{k}": re.sub(rb"/(us|zz)/runs/[ab]-[0-9-]+", b"RUN",
-                                      _steady(v.decode()).encode()).replace(b"/zz/", b"/us/")
+                                      _steady(v.decode()).encode().replace(b"\\\\", b"/")).replace(b"/zz/", b"/us/")
                 for k, v in files.items()}
         out[f"{name}/report.md"] = (folder / "report.md").read_text(encoding="utf-8")
         out[f"{name}/shown"] = json.dumps(r["report"])

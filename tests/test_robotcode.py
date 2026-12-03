@@ -9,6 +9,7 @@ import pytest
 
 from scrimmage import robotcode
 from scrimmage.robotcode import Check, ProjectInfo, checklist, detect, program_table, run_fix
+from fs_helpers import fake_gradlew
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 
@@ -92,16 +93,15 @@ def test_checklist_robotpy_off_linux_needs_the_package_for_its_helpers(monkeypat
     assert c["realtime"].ok is None and "real time" in c["realtime"].message
 
 
-def _fake_project(tmp_path, body):
+def _fake_project(tmp_path, code):
+    """A Gradle project whose wrapper runs the Python `code` (gradlew, and gradlew.bat for Windows)."""
     (tmp_path / "build.gradle").write_text("")
-    g = tmp_path / "gradlew"
-    g.write_text("#!/bin/sh\n" + body)
-    g.chmod(g.stat().st_mode | stat.S_IXUSR)
+    fake_gradlew(tmp_path, "import pathlib, sys, time" + "\n" + code)
     return detect(tmp_path)
 
 
 def test_gradle_build_failure_reported(tmp_path):
-    info = _fake_project(tmp_path, "echo 'Could not resolve com.ctre:foo' >&2\nexit 1\n")
+    info = _fake_project(tmp_path, "print('Could not resolve com.ctre:foo', file=sys.stderr)\nsys.exit(1)")
     lines = []
     r = run_fix("gradle_build", info, lines.append)
     assert isinstance(r, Check) and r.id == "gradle_built" and r.ok is False
@@ -110,14 +110,16 @@ def test_gradle_build_failure_reported(tmp_path):
 
 
 def test_gradle_build_success(tmp_path):
-    info = _fake_project(tmp_path, "mkdir -p build/libs\ntouch build/libs/robot.jar\necho BUILD SUCCESSFUL\n")
+    info = _fake_project(tmp_path, "pathlib.Path('build/libs').mkdir(parents=True)\n"
+                         "pathlib.Path('build/libs/robot.jar').touch()\nprint('BUILD SUCCESSFUL')")
     r = run_fix("gradle_build", info, lambda s: None)
     assert r.ok is True
 
 
 def test_failed_build_does_not_read_as_built(tmp_path):
     # a failed build leaves a build/ folder (and Gradle's tmp files) but no jar and no compiled classes
-    info = _fake_project(tmp_path, "mkdir -p build/tmp/compileJava build/classes/java/main\nexit 1\n")
+    info = _fake_project(tmp_path, "for d in ('build/tmp/compileJava', 'build/classes/java/main'):\n"
+                         "    pathlib.Path(d).mkdir(parents=True)\nsys.exit(1)")
     r = run_fix("gradle_build", info, lambda s: None)
     assert r.ok is False
     c = {x.id: x for x in checklist(detect(tmp_path))}
@@ -140,7 +142,7 @@ def test_built_reads_jar_or_classes(tmp_path):
 
 
 def test_detail_is_last_20_lines(tmp_path):
-    info = _fake_project(tmp_path, "for i in $(seq 1 50); do echo line$i; done\nexit 1\n")
+    info = _fake_project(tmp_path, "for i in range(1, 51):\n    print(f'line{i}')\nsys.exit(1)")
     r = run_fix("gradle_build", info, lambda s: None)
     assert r.detail.splitlines() == [f"line{n}" for n in range(31, 51)]
 
@@ -155,7 +157,7 @@ def test_build_agent_and_lockstep_fixes_use_commands(tmp_path, monkeypatch):
     monkeypatch.setattr(robotcode, "_stream", fake)
     info = ProjectInfo(tmp_path, "robotpy", [], False, Path("/x/python"), "")
     run_fix("install_lockstep", info, lambda s: None)
-    assert seen[-1][:4] == ["/x/python", "-m", "pip", "install"]
+    assert seen[-1][:4] == [str(Path("/x/python")), "-m", "pip", "install"]
     assert Path(seen[-1][-1]).name == "lockstep"
     r = run_fix("build_agent", info, lambda s: None)
     assert r.id == "agent" and seen[-1][-3:] == ["scrimmage", "java", "build"]
@@ -193,17 +195,17 @@ def test_lockstep_state_runs_import_in_target_python(monkeypatch):
         stdout = "0.6.0\n"
     monkeypatch.setattr(robotcode.subprocess, "run", lambda cmd, **k: seen.append(cmd) or R())
     assert robotcode._lockstep_state(Path("/p/python")) == ("0.6.0", False)
-    assert seen[0][0] == "/p/python" and "scrimmage_lockstep" in seen[0][2] and "library_path" in seen[0][2]
+    assert seen[0][0] == str(Path("/p/python")) and "scrimmage_lockstep" in seen[0][2] and "library_path" in seen[0][2]
 
 
 def test_fix_stdin_is_empty(tmp_path):
-    info = _fake_project(tmp_path, "if read x; then echo got-input; else echo eof; fi\nexit 1\n")
+    info = _fake_project(tmp_path, "print('got-input' if sys.stdin.readline() else 'eof')\nsys.exit(1)")
     r = run_fix("gradle_build", info, lambda s: None)
     assert r.detail == "eof"
 
 
 def test_fix_timeout_is_plain(tmp_path, monkeypatch):
-    info = _fake_project(tmp_path, "echo start\nsleep 30\n")
+    info = _fake_project(tmp_path, "print('start', flush=True)\ntime.sleep(30)")
     monkeypatch.setattr(robotcode, "GRADLE_TIMEOUT", 0.5)
     r = run_fix("gradle_build", info, lambda s: None)
     assert r.ok is False and "took too long and was stopped" in r.message
@@ -214,7 +216,7 @@ def test_install_lockstep_failure_gives_command(tmp_path, monkeypatch):
     monkeypatch.setattr(robotcode, "_stream", lambda *a, **k: (1, ["boom"]))
     info = ProjectInfo(tmp_path, "robotpy", [], False, Path("/x/python"), "")
     r = run_fix("install_lockstep", info, lambda s: None)
-    assert f'/x/python -m pip install "{robotcode.LOCKSTEP_DIR}"' in r.message
+    assert f'{Path("/x/python")} -m pip install "{robotcode.LOCKSTEP_DIR}"' in r.message
 
 
 def test_install_lockstep_failure_off_linux_asks_for_no_compiler(tmp_path, monkeypatch):
@@ -223,7 +225,7 @@ def test_install_lockstep_failure_off_linux_asks_for_no_compiler(tmp_path, monke
     info = ProjectInfo(tmp_path, "robotpy", [], False, Path("/x/python"), "")
     r = run_fix("install_lockstep", info, lambda s: None)
     assert "compiler" not in r.message and "RobotPy add-on" in r.message
-    assert f'/x/python -m pip install "{robotcode.LOCKSTEP_DIR}"' in r.message
+    assert f'{Path("/x/python")} -m pip install "{robotcode.LOCKSTEP_DIR}"' in r.message
 
 
 def test_install_lockstep_on_windows_while_a_robot_holds_the_dll_says_to_stop_it(tmp_path, monkeypatch):

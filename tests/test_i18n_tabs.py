@@ -91,7 +91,7 @@ def test_report_md_is_in_the_language_and_report_json_is_mains(gb, language, tmp
     us_dir.mkdir()
     rep = _report()
     rep.write(gb_dir)
-    md = (gb_dir / "report.md").read_text()
+    md = (gb_dir / "report.md").read_text(encoding="utf-8")
     assert md.startswith("# FAILED: s\n")
     assert "> N.B. no checks here, so a pass only means the programme ran" in md
     assert "## drive: auto, from 0.00 s to 3.00 s" in md and "- ✅ hub was touched at t=1.25" in md
@@ -105,12 +105,12 @@ def test_report_md_is_in_the_language_and_report_json_is_mains(gb, language, tmp
     _report().write(us_dir)
     # report.json: American English, byte for byte, whatever the setting (it is also the MCP run_scenario report)
     assert (gb_dir / "report.json").read_bytes() == (us_dir / "report.json").read_bytes()
-    machine = json.loads((us_dir / "report.json").read_text())
+    machine = json.loads((us_dir / "report.json").read_text(encoding="utf-8"))
     assert machine["steps"][0]["checks"][0]["message"] == "touched hub at t=1.25"
     assert machine["steps"][1]["interrupted"] == "step interrupted at t=4.500"
     assert machine["notes"][0].startswith("this scenario has no checks")
     assert all(type(n) is str for n in rep.to_dict()["notes"])     # plain text, not the worded kind
-    us = (us_dir / "report.md").read_text()
+    us = (us_dir / "report.md").read_text(encoding="utf-8")
     assert us.startswith("# FAIL: s\n") and "## drive (auto, t=0.00–3.00 s)" in us and "touched hub at t=1.25" in us
 
 
@@ -165,7 +165,7 @@ def test_bench_headlines_and_summary_follow_the_language_and_mcps_dont(gb, langu
     lines = headlines(pinch)
     assert lines[0].startswith("3/3 out of `shot`: ") and " m/s ± " in lines[0], lines
     write_results(pinch, tmp_path / "gb")
-    summary = (tmp_path / "gb" / "summary.txt").read_text()
+    summary = (tmp_path / "gb" / "summary.txt").read_text(encoding="utf-8")
     assert lines[0] in summary and "\nThe pieces\n" in summary and "Energy check: fine" in summary
     machine = _machine_headlines(pinch)
     language("en-US")

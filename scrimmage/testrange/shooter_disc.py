@@ -24,6 +24,7 @@ from ..motors import get_motor
 from ..parts.stock.mechanisms import disc_wheel_spots
 from .shooter import (BeamBreak, CONTROL_PLACEHOLDER, Intake, Stage, _beam_breaks, _capacity, _err, _intake,
                       _mean_voltage, _mount_height, _same, _share_currents, _stages, _supply_and_slope)
+from .. import tomltext
 
 
 DISC_SHOOTER_KEYS = ("kind", "part", "setup", "wheels", "layout", "air", "hopper", "stage", "intake", "beam_break")
@@ -183,7 +184,7 @@ def _parse_disc(sec: dict, built, cfg_dir: Path | None) -> DiscShooterConfig:
         except OSError as e:
             raise _err(i18n.t("setup: can't read {path}: {error}", path=path, error=e.strerror)) from None
         try:
-            whole = tomllib.loads(text)
+            whole = tomltext.loads(text)
         except tomllib.TOMLDecodeError as e:
             raise _err(f"setup {path}: {e}") from None
         _check_disc_file(whole, f"setup {path}", name, given, shafts, rng)

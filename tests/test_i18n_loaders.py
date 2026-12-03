@@ -152,16 +152,16 @@ def test_a_runs_device_notes_are_american_english_in_report_json_and_the_languag
     text = (ROOT / "tests" / "fake_robot.toml").read_text()
     text += '\n[[motor]]\nname = "ghost"\nctre = "TalonFX:3"\njoint = "left_center"\nmotor = "CIM"\ngear_ratio = 10.71\n'
     robot = tmp_path / "robot.toml"
-    robot.write_text(text.replace('"models/kitbot.xml"', f'"{ROOT / "tests" / "models" / "kitbot.xml"}"')
-                     .replace('cwd = "."', f'cwd = "{ROOT / "tests"}"'))
+    robot.write_text(text.replace('"models/kitbot.xml"', f'"{(ROOT / "tests" / "models" / "kitbot.xml").as_posix()}"')
+                     .replace('cwd = "."', f'cwd = "{(ROOT / "tests").as_posix()}"'))
     scn = tmp_path / "scn.toml"
-    scn.write_text(f'config = "{robot}"\n[[step]]\nname = "idle"\nmode = "disabled"\nduration = 2.5\n')
+    scn.write_text(f'config = "{robot.as_posix()}"\n[[step]]\nname = "idle"\nmode = "disabled"\nduration = 2.5\n')
     with i18n.machine():
         asyncio.run(run_scenario(load_scenario(scn), tmp_path / "out"))
     us = "the robot code made none of the devices the robot file expects (TalonFX 3)"
     shown = "the robot programme made none of the devices the robot file wants (TalonFX 3)"
-    assert us in json.loads((tmp_path / "out" / "report.json").read_text())["notes"]
-    md = (tmp_path / "out" / "report.md").read_text()
+    assert us in json.loads((tmp_path / "out" / "report.json").read_text(encoding="utf-8"))["notes"]
+    md = (tmp_path / "out" / "report.md").read_text(encoding="utf-8")
     assert shown in md and us not in md
 
 

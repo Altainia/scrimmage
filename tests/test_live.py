@@ -18,6 +18,7 @@ from scrimmage.assembler.runs import RunBusy, RunManager
 from scrimmage.assembler.simlock import SimBusy, SimLock
 from scrimmage.scenario import load_scenario
 from scrimmage.scenario_runner import run_scenario
+from fs_helpers import marked_pids
 
 TESTS = Path(__file__).resolve().parent
 ROBOT = TESTS / "fake_robot.toml"
@@ -76,8 +77,8 @@ def fresh_state(pub, mgr, pred=lambda s: True, timeout=5.0):
 
 
 def config_copy(tmp_path, command_extra=(), command=None, name="robot.toml", start_timeout=None):
-    text = ROBOT.read_text().replace('mjcf = "models/kitbot.xml"', f'mjcf = "{TESTS / "models" / "kitbot.xml"}"')
-    text = text.replace('cwd = "."', f'cwd = "{TESTS}"')
+    text = ROBOT.read_text().replace('mjcf = "models/kitbot.xml"', f'mjcf = "{(TESTS / "models" / "kitbot.xml").as_posix()}"')
+    text = text.replace('cwd = "."', f'cwd = "{TESTS.as_posix()}"')
     old = 'command = ["{python}", "fake_robot_main.py", "--lockstep", "--drive"]'
     if command is None:
         command = ["{python}", "fake_robot_main.py", "--lockstep", "--drive", *command_extra]
@@ -418,18 +419,7 @@ def test_an_unsaved_recording_is_discarded_only_when_asked(tmp_path):
 
 
 def _marked_pids(marker):
-    out = []
-    for name in os.listdir("/proc"):
-        if name.isdigit():
-            try:
-                with open(f"/proc/{name}/cmdline", "rb") as f:
-                    if marker.encode() in f.read():
-                        with open(f"/proc/{name}/stat") as s:
-                            if s.read().rsplit(")", 1)[1].split()[0] != "Z":
-                                out.append(int(name))
-            except (OSError, IndexError):
-                pass
-    return out
+    return marked_pids(marker)
 
 
 @pytest.mark.skipif(not os.path.isdir("/proc"), reason="needs /proc")

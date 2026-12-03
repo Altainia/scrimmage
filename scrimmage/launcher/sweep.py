@@ -2,13 +2,13 @@
 
 import dataclasses
 import itertools
-import tomllib
 from pathlib import Path
 
 from .. import i18n
 from .inputs import LauncherConfigError, Setup, apply_overrides, load_setup, measured_raw, parse_setup
 from .report import label
 from .run import RunResult, run_setup
+from .. import tomltext
 
 
 def combinations(sweep: dict[str, list]) -> list[dict[str, object]]:
@@ -32,7 +32,7 @@ def setups_for(path: Path, load=load_setup, parse=parse_setup, overrides=apply_o
     read from its measurement files (no fit runs again); a swept number replaces a measured one, and its provenance
     goes. A swept ball preset must be the one the ball file measured (its base)."""
     base, sweep, _ = load(path)  # validates the setup and the sweep keys
-    raw = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+    raw = tomltext.loads(Path(path).read_text(encoding="utf-8"))
     provenance, bases = {}, {}
     if measured is not None and getattr(base, "provenance", None):
         raw, bases = measured(raw, base, Path(path))

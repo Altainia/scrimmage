@@ -3,10 +3,12 @@ import time
 from pathlib import Path
 
 import pytest
+import tomlkit
 
 import scrimmage.session as session_mod
 from scrimmage.assembler.runs import RunBusy, RunManager
 from scrimmage.scenario import ScenarioError
+from fs_helpers import pid_alive
 
 SCEN = Path(__file__).resolve().parent / "scenarios"
 
@@ -45,8 +47,8 @@ def test_pass_run_has_report_progress_and_snapshot(tmp_path):
     assert mgr.file(rid, "report.json").is_file()
     # the report names the student's scenario, not the snapshot file
     assert st["report"]["scenario"] == "fake_pass.toml"
-    assert __import__("json").loads(mgr.file(rid, "report.json").read_text())["scenario"] == "fake_pass.toml"
-    assert mgr.file(rid, "report.md").read_text().startswith("# PASS: fake_pass.toml\n")
+    assert __import__("json").loads(mgr.file(rid, "report.json").read_text(encoding="utf-8"))["scenario"] == "fake_pass.toml"
+    assert mgr.file(rid, "report.md").read_text(encoding="utf-8").startswith("# PASS: fake_pass.toml\n")
 
 
 @pytest.fixture
@@ -65,8 +67,7 @@ def robot_pids(monkeypatch):
 
 def assert_robot_gone(pids):
     assert pids, "no robot program was started"
-    with pytest.raises(ProcessLookupError):
-        os.killpg(pids[-1], 0)
+    assert not pid_alive(pids[-1])
 
 
 def test_fail_run(tmp_path, robot_pids):
@@ -204,8 +205,7 @@ def test_stop_midrun_kills_robot_and_second_start_is_busy(tmp_path, robot_pids):
     st = finish(mgr, 10)
     assert st["state"] == "stopped"
     assert pids, "no robot program was started"
-    with pytest.raises(ProcessLookupError):
-        os.killpg(pids[0], 0)
+    assert not pid_alive(pids[0])
     mgr.start(path, text)  # a new run is allowed afterwards
     mgr.stop()
     finish(mgr, 10)
@@ -214,14 +214,33 @@ def test_stop_midrun_kills_robot_and_second_start_is_busy(tmp_path, robot_pids):
 def test_editing_the_scenario_file_during_a_run_does_not_change_it(tmp_path):
     robot = SCEN.parent / "fake_robot.toml"
     f = tmp_path / "live.toml"
-    good = (SCEN / "fake_pass.toml").read_text().replace('"../fake_robot.toml"', f'"{robot}"')
+    good = (SCEN / "fake_pass.toml").read_text().replace('"../fake_robot.toml"', f'"{robot.as_posix()}"')
     f.write_text(good)
     mgr = RunManager(lambda: None, runs_dir=tmp_path / "runs")
     mgr.start(f, f.read_text())
     f.write_text("garbage [[")
     st = finish(mgr)
     assert st["state"] == "passed" and [s["name"] for s in st["report"]["steps"]] == ["idle", "auto"]
-    assert Path(st["out_dir"], "scenario.toml").read_text() == good
+    # the snapshot is the text at the start, its config made absolute (as TOML writes the path: escaped backslashes
+    # on Windows)
+    absolute = tomlkit.string(str(robot)).as_string()
+    assert Path(st["out_dir"], "scenario.toml").read_text() == good.replace(f'"{robot.as_posix()}"', absolute)
+
+
+def test_a_crlf_scenarios_snapshot_keeps_its_line_ends(tmp_path):
+    """A scenario saved with Windows line ends (by an editor, or git's autocrlf): the run's copy has the same ones,
+    not the doubled CR that writing the text through newline translation makes of them."""
+    robot = SCEN.parent / "fake_robot.toml"
+    text = ((SCEN / "fake_pass.toml").read_text(encoding="utf-8")
+            .replace('"../fake_robot.toml"', f'"{robot.as_posix()}"').replace("\n", "\r\n"))
+    f = tmp_path / "crlf.toml"
+    f.write_bytes(text.encode("utf-8"))
+    mgr = RunManager(lambda: None, runs_dir=tmp_path / "runs")
+    mgr.start(f, text)
+    st = finish(mgr)
+    assert st["state"] == "passed"
+    snap = Path(st["out_dir"], "scenario.toml").read_bytes()
+    assert b"\r\r" not in snap and b"\r\n" in snap
 
 
 def test_file_path_guard(tmp_path):
@@ -269,24 +288,8 @@ def test_a_real_error_is_not_hidden_as_stopped(tmp_path, monkeypatch):
 # ---- Stop during the robot program's start-up -------------------------------------------------------------
 
 def _marked_pids(marker: str) -> list[int]:
-    out = []
-    for name in os.listdir("/proc"):
-        if name.isdigit():
-            try:
-                with open(f"/proc/{name}/cmdline", "rb") as f:
-                    if marker.encode() in f.read():
-                        out.append(int(name))
-            except OSError:
-                pass
-    return [p for p in out if not _zombie(p)]
-
-
-def _zombie(pid: int) -> bool:
-    try:
-        with open(f"/proc/{pid}/stat") as f:
-            return f.read().rsplit(")", 1)[1].split()[0] == "Z"
-    except (OSError, IndexError):
-        return True
+    from fs_helpers import marked_pids
+    return marked_pids(marker)
 
 
 def slow_robot_scenario(tmp_path) -> tuple[Path, str, str]:
@@ -295,7 +298,7 @@ def slow_robot_scenario(tmp_path) -> tuple[Path, str, str]:
     import uuid
     marker = f"scrimmage-slow-{uuid.uuid4().hex}"
     robot = (SCEN.parent / "fake_robot.toml").read_text()
-    robot = robot.replace('mjcf = "models/kitbot.xml"', f'mjcf = "{SCEN.parent / "models" / "kitbot.xml"}"')
+    robot = robot.replace('mjcf = "models/kitbot.xml"', f'mjcf = "{(SCEN.parent / "models" / "kitbot.xml").as_posix()}"')
     robot = robot.replace('command = ["{python}", "fake_robot_main.py", "--lockstep", "--drive"]',
                           f'command = ["{{python}}", "-c", "import time; time.sleep(60)", "{marker}"]')
     robot = robot.replace("start_timeout = 15", "start_timeout = 120")
@@ -313,7 +316,6 @@ def _wait_started(marker, timeout=30):
         time.sleep(0.05)
 
 
-@pytest.mark.skipif(not os.path.isdir("/proc"), reason="needs /proc")
 def test_stop_interrupts_the_robot_start_up(tmp_path):
     path, text, marker = slow_robot_scenario(tmp_path)
     mgr = RunManager(lambda: None, runs_dir=tmp_path / "runs")
@@ -329,7 +331,6 @@ def test_stop_interrupts_the_robot_start_up(tmp_path):
     assert _marked_pids(marker) == []
 
 
-@pytest.mark.skipif(not os.path.isdir("/proc"), reason="needs /proc")
 def test_kill_robots_kills_a_run_s_robot_program_by_token(tmp_path):
     path, text, marker = slow_robot_scenario(tmp_path)
     mgr = RunManager(lambda: None, runs_dir=tmp_path / "runs")

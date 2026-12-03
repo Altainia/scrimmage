@@ -27,7 +27,7 @@ def run(scenario: Path, out: Path) -> tuple[int, dict]:
     r = subprocess.run([sys.executable, "-m", "scrimmage", "run", str(scenario), "--out", str(out)],
                        capture_output=True, text=True, timeout=120)
     assert (out / "report.json").exists(), r.stdout + r.stderr
-    return r.returncode, json.loads((out / "report.json").read_text())
+    return r.returncode, json.loads((out / "report.json").read_text(encoding="utf-8"))
 
 
 def checks(report: dict) -> dict[str, dict]:

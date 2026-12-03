@@ -42,6 +42,7 @@ from ..measure.units import UNITS, unit_of
 from . import tomlutil
 from .bench_session import SessionError
 from .test_session import replace_text
+from .. import tomltext
 
 def _stale() -> str:
     return i18n.t("the measurement file changed outside this page (another tab, or an outside edit)")
@@ -382,7 +383,7 @@ class MeasureSession:
         self.kind, self.raw, self.file_error, self.summary = None, None, None, {}
         self._lang = i18n.current_language()   # the language file_error and the summary are in
         try:
-            raw = tomllib.loads(self._sig.decode("utf-8"))
+            raw = tomltext.loads(self._sig.decode("utf-8"))
         except UnicodeDecodeError:
             self.file_error = i18n.t("{name} isn't a text file: a measurement file is TOML text (UTF-8)",
                                      name=self.path.name)

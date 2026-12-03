@@ -43,7 +43,7 @@ step = 0.005
 
 [robot_program]
 command = ["{{python}}", "-m", "robotpy", "sim", "--nogui", "--ws-client", "--scrimmage-lockstep"]
-cwd = "{PROBE}"
+cwd = "{PROBE.as_posix()}"
 
 {pneumatics}
 
@@ -59,7 +59,7 @@ ids = {{ valve = {valve} }}
 """)
     steps = ('[[step]]\nname = "disabled"\nmode = "disabled"\nduration = 0.5\n'
              '[[step]]\nname = "teleop"\nmode = "teleop"\nduration = 1.5\n')
-    scenario = load_scenario_text(f'config = "{cfg}"\n' + steps, tmp / "probe_scenario.toml")
+    scenario = load_scenario_text(f'config = "{cfg.as_posix()}"\n' + steps, tmp / "probe_scenario.toml")
     rows: list[tuple[float, float]] = []
     out = tmp / "out"
     report = asyncio.run(run_scenario(scenario, out, watch=lambda s, t: rows.append(

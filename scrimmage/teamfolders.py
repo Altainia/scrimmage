@@ -1,8 +1,7 @@
 """The team's shared folders, set per computer: `{cad}` (CAD and parts) and `{code}` (robot code).
 
 A robot file can say `{cad}/arm` or `{code}/5098-2026` instead of one laptop's path. Each computer says where those
-folders are, in `$SCRIMMAGE_CACHE/folders.json` (else `~/.cache/scrimmage/folders.json`, beside the start page's
-recent list); `$SCRIMMAGE_FOLDERS`, a file path, overrides it (the tests use that). The environment variables
+folders are, in folders.json in settings.cache_dir() (beside the start page's recent list); `$SCRIMMAGE_FOLDERS`, a file path, overrides it (the tests use that). The environment variables
 `SCRIMMAGE_CAD` and `SCRIMMAGE_CODE` win over the file.
 """
 
@@ -15,6 +14,7 @@ import tempfile
 from pathlib import Path
 
 from .i18n import t
+from .settings import cache_dir
 
 FOLDERS = ("cad", "code")
 _PLACEHOLDER = re.compile(r"\{(cad|code)\}")
@@ -27,8 +27,7 @@ class TeamFolderError(ValueError):
 def _store() -> Path:
     if os.environ.get("SCRIMMAGE_FOLDERS"):
         return Path(os.environ["SCRIMMAGE_FOLDERS"])
-    base = os.environ.get("SCRIMMAGE_CACHE")
-    return (Path(base) if base else Path.home() / ".cache" / "scrimmage") / "folders.json"
+    return cache_dir() / "folders.json"
 
 
 def _read() -> dict:

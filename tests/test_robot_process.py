@@ -1,13 +1,16 @@
 import asyncio
+import re
 import os
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
 import subprocess
 import uuid
 
+from fs_helpers import fake_gradlew, pid_alive
 from scrimmage.robot_process import RobotProcess, kill_by_token
 
 
@@ -15,8 +18,13 @@ def proc(code: str, **kw) -> RobotProcess:
     return RobotProcess([sys.executable, "-c", code], ".", **kw)
 
 
+SLEEPER = f"[{sys.executable!r}, '-c', 'import time; time.sleep(60)']"   # a child process, as code for proc()
+
+
 def alive(pid: int) -> bool:
     """False for a missing process or a zombie (exited, not yet reaped)."""
+    if sys.platform == "win32":
+        return pid_alive(pid)
     try:
         with open(f"/proc/{pid}/stat") as f:
             state = f.read().rsplit(")", 1)[1].split()[0]
@@ -63,7 +71,7 @@ def test_stop_kills_the_process_group():
 
 def test_stop_kills_children_after_leader_exits():
     async def main():
-        p = proc("import subprocess; c = subprocess.Popen(['sleep', '60']); print(c.pid, flush=True)")
+        p = proc(f"import subprocess; c = subprocess.Popen({SLEEPER}); print(c.pid, flush=True)")
         await p.start(1)
         t0 = time.monotonic()
         while p.returncode is None and time.monotonic() - t0 < 5:
@@ -128,7 +136,7 @@ def test_double_start_raises():
 def test_bad_command_names_command_and_cwd():
     async def main():
         p = RobotProcess(["/nonexistent/robot"], "/tmp")
-        with pytest.raises(RuntimeError, match=r"/nonexistent/robot.*in /tmp"):
+        with pytest.raises(RuntimeError, match="/nonexistent/robot.*in " + re.escape(str(Path("/tmp")))):
             await p.start(1)
     asyncio.run(main())
 
@@ -177,14 +185,17 @@ def test_second_stop_signals_nothing(monkeypatch):
         p = proc("import time; time.sleep(60)")
         await p.start(1)
         await p.stop()
-        assert p.proc is None and p.returncode == -9 and not p.running  # the exit code outlives the handle
+        killed = 1 if sys.platform == "win32" else -9   # TerminateProcess(1); SIGKILL
+        assert p.proc is None and p.returncode == killed and not p.running  # the exit code outlives the handle
         calls = []
-        monkeypatch.setattr(os, "killpg", lambda *a: calls.append(a))
+        monkeypatch.setattr(os, "killpg", lambda *a: calls.append(a), raising=False)
         await p.stop()  # the old pid may belong to someone else by now
-        assert calls == [] and p.returncode == -9
+        assert calls == [] and p.returncode == killed
     asyncio.run(main())
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"),
+                    reason="Linux finds a run by its environment (Windows: by its command line, test_robot_process_windows.py)")
 def test_kill_by_token_kills_matching_processes_only():
     token = uuid.uuid4().hex
     mine = subprocess.Popen(["sleep", "60"], env={**os.environ, "SCRIMMAGE_RUN_TOKEN": token})
@@ -203,7 +214,7 @@ def test_stop_kills_a_grandchild_in_another_session(tmp_path):
     """Like a robot JVM started by a Gradle daemon: not in the robot program's process group."""
     pidfile = tmp_path / "grandchild.pid"
     code = ("import subprocess, time; "
-            f"p = subprocess.Popen(['sleep', '60'], start_new_session=True); open({str(pidfile)!r}, 'w').write(str(p.pid)); "
+            f"p = subprocess.Popen({SLEEPER}, start_new_session=True);open({str(pidfile)!r}, 'w').write(str(p.pid)); "
             "time.sleep(60)")
 
     async def main():
@@ -323,16 +334,13 @@ def test_seed_library_goes_before_a_configured_ld_preload(monkeypatch):
 def test_a_java_robot_console_is_read_from_its_file_as_it_is_written(tmp_path):
     """Gradle passes a task's output on in batches; the init script writes the robot's to SCRIMMAGE_CONSOLE_FILE instead,
     which scrimmage reads as it grows. A stand-in gradlew writes it the way Gradle's output pump does."""
-    gradlew = tmp_path / "gradlew"
-    gradlew.write_text(f"#!{sys.executable}\n"
-                       "import os, sys, time\n"
-                       "print('> Task :simulateJavaRelease', flush=True)\n"
-                       "with open(os.environ['SCRIMMAGE_CONSOLE_FILE'], 'a') as f:\n"
-                       "    f.write('robot line 1\\n'); f.flush()\n"
-                       "    time.sleep(0.3)\n"
-                       "    f.write('robot line 2\\nno newline'); f.flush()\n"
-                       "    sys.stdin.read()\n")
-    gradlew.chmod(0o755)
+    gradlew = fake_gradlew(tmp_path, "import os, sys, time\n"
+                                     "print('> Task :simulateJavaRelease', flush=True)\n"
+                                     "with open(os.environ['SCRIMMAGE_CONSOLE_FILE'], 'a') as f:\n"
+                                     "    f.write('robot line 1\\n'); f.flush()\n"
+                                     "    time.sleep(0.3)\n"
+                                     "    f.write('robot line 2\\nno newline'); f.flush()\n"
+                                     "    sys.stdin.read()\n")
 
     async def main():
         p = RobotProcess([str(gradlew), "simulateJava"], tmp_path)
@@ -384,7 +392,7 @@ def test_kill_tree_on_windows_ends_the_whole_tree(monkeypatch):
         returncode = 0
     monkeypatch.setattr(robot_process.subprocess, "run", lambda cmd, **k: seen.append(cmd) or R())
     monkeypatch.setattr(robot_process.os, "kill", lambda pid, sig: killed.append(pid))
-    monkeypatch.setattr(robot_process.os, "killpg", lambda *a: pytest.fail("killpg on Windows"))
+    monkeypatch.setattr(robot_process.os, "killpg", lambda *a: pytest.fail("killpg on Windows"), raising=False)
     robot_process.kill_tree(4321)
     assert seen == [["taskkill", "/F", "/T", "/PID", "4321"]] and killed == []
     R.returncode = 128   # taskkill couldn't

@@ -129,7 +129,7 @@ def test_cli_writes_csv_and_md(tmp_path, capsys):
     assert [float(r["speed"]) for r in rows] == [1.0, 2.0]
     assert {"speed", "peak_gap", "air_time", "landing", "peak_pitch", "peak_roll", "peak_tilt", "tipped", "stranded",
             "landed_on_balls", "crossed", "pass"} <= set(rows[0])
-    md = (out / "sweep.md").read_text()
+    md = (out / "sweep.md").read_text(encoding="utf-8")
     assert "| speed" in md and "elevator.carriage = 0.5" in md and "speed limit over bump" in md
     printed = capsys.readouterr().out
     assert "speed limit over bump" in printed and str(out / "sweep.csv") in printed

@@ -16,6 +16,7 @@ import zipfile
 from pathlib import Path
 
 from . import i18n
+from .settings import cache_dir
 
 JAVA_DIR = Path(__file__).resolve().parent / "java"
 WPILIB_GLOB = str(Path.home() / "wpilib" / "*" / "jdk")
@@ -42,8 +43,8 @@ class JavaToolError(RuntimeError):
 
 
 def _cache_dir() -> Path:
-    base = os.environ.get("SCRIMMAGE_CACHE")
-    return Path(base) if base else Path.home() / ".cache" / "scrimmage" / "java"
+    """`$SCRIMMAGE_CACHE` itself, else java/ in settings.cache_dir()."""
+    return cache_dir() if os.environ.get("SCRIMMAGE_CACHE") else cache_dir() / "java"
 
 
 def _ensure_cache_dir() -> Path:
@@ -216,7 +217,9 @@ def build_fastmode(jdk: Path | None = None) -> Path:
         proj = Path(tmp) / "fastmode"
         shutil.copytree(JAVA_DIR / "fastmode", proj, ignore=shutil.ignore_patterns("build", ".gradle"))
         repo = Path(tmp) / "repo"
-        _run(["sh", str(proj / "gradlew"), "--no-daemon", "-q", "-p", str(proj), "publish",
+        # Windows: gradlew.bat (Git's sh, if there is one, hands Windows' Java a classpath it can't read)
+        wrapper = [str(proj / "gradlew.bat")] if sys.platform == "win32" else ["sh", str(proj / "gradlew")]
+        _run([*wrapper, "--no-daemon", "-q", "-p", str(proj), "publish",
               f"-PlibVersion={FASTMODE_VERSION}", f"-PpublishDir={repo}"],
              env={**os.environ, "JAVA_HOME": str(jdk)})
         if not _fastmode_published(repo).is_dir():

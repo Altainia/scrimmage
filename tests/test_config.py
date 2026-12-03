@@ -60,7 +60,7 @@ def test_gradle_command_defaults_to_a_long_start_timeout(tmp_path):
 def _config_with(tmp_path, extra: str):
     from pathlib import Path
     base = (Path(__file__).resolve().parent / "fake_robot.toml").read_text()
-    base = base.replace('"models/', f'"{Path(__file__).resolve().parent / "models"}/')
+    base = base.replace('"models/', f'"{(Path(__file__).resolve().parent / "models").as_posix()}/')
     p = tmp_path / "dup.toml"
     p.write_text(base + "\n" + extra)
     return p
@@ -153,7 +153,7 @@ def test_telemetry_nt_switch(tmp_path):
     from scrimmage.session import Session
     assert load_config_text("", tmp_path / "r.toml").nt is True
     off = tmp_path / "r.toml"
-    off.write_text((Path(__file__).parent / "fake_robot.toml").read_text().replace('cwd = "."', f'cwd = "{Path(__file__).parent}"')
+    off.write_text((Path(__file__).parent / "fake_robot.toml").read_text().replace('cwd = "."', f'cwd = "{Path(__file__).parent.as_posix()}"')
                    + "\n[telemetry]\nnt = false\n")
     assert load_config(off).nt is False
     assert Session(off).nt is False

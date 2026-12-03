@@ -113,7 +113,7 @@ def test_write_results_tables(pinch, tmp_path):
     out = write_results(pinch, tmp_path / "r")
     names = sorted(p.name for p in out.iterdir())
     assert names == ["loads.csv", "pieces.csv", "shafts.csv", "summary.json", "summary.txt"]
-    summary = (out / "summary.txt").read_text()
+    summary = (out / "summary.txt").read_text(encoding="utf-8")
     for line in headlines(pinch):
         assert line in summary
     rows = list(csv.DictReader((out / "pieces.csv").open()))
@@ -144,7 +144,7 @@ def test_flight_landing_written(hooded_flight, tmp_path, units):
     assert rows[0]["in_ring"] == ("yes" if want.scored else "no")
     lines = headlines(hooded_flight)
     assert any("ring" in line and "3.0 m away" in line for line in lines), lines
-    assert "landing" in (out / "summary.txt").read_text().lower()
+    assert "landing" in (out / "summary.txt").read_text(encoding="utf-8").lower()
 
 
 STATUS_RGB = {k: np.array(v) for k, v in STATUS_COLORS.items()}
@@ -211,7 +211,7 @@ def test_borrowed_preset_warning_in_summary(tmp_path):
     raw["inlet"][0]["count"] = 1
     raw["run"] = {"duration": 1.2}
     r = run_bench(parse_bench(raw, EXAMPLES))
-    text = (write_results(r, tmp_path) / "summary.txt").read_text()
+    text = (write_results(r, tmp_path) / "summary.txt").read_text(encoding="utf-8")
     assert "warning: [piece] stiffness_n and restitution not given; using the nearest ball preset's" in text
 
 

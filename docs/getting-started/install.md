@@ -6,14 +6,15 @@ You do this once per computer. It takes about five minutes, most of it downloadi
 
 ## What you need
 
-- **A computer running Linux.** That is where Scrimmage is tested. On Windows and macOS the component bench
-  should work, but nobody has tried it yet. Robot code runs in lockstep on Windows x64 too (tested on CI only), and
-  only in real time on macOS (see [What works where](#what-works-where)).
+- **A computer running Linux or Windows.** Scrimmage is developed on Linux, and its whole test suite also passes on
+  Windows 10 x64. On macOS the component bench should work, but nobody has tried it yet, and robot code runs only in
+  real time (see [What works where](#what-works-where)).
 - **Python 3.11 or newer.** Type `python3 --version` in a terminal to check.
 - **git**, a GitHub account, and access to the Scrimmage repository (it is private: ask the mentor who runs it to
   add you).
 
-The commands in these guides are for Linux. On Windows or macOS, ask your mentor first.
+The commands in these guides are for Linux. On Windows they work in Git Bash (it comes with Git for Windows) with
+the changes noted where they differ, and with `python` for `python3`. On macOS, ask your mentor first.
 
 ## 1. Get the code
 
@@ -50,7 +51,9 @@ source .venv/bin/activate
 
 If a command later says `scrimmage: command not found`, this is why.
 
-On Windows (untested) the second line is `.venv\Scripts\activate`.
+On Windows the activate line is `source .venv/Scripts/activate` in Git Bash, or `.venv\Scripts\Activate.ps1` in
+PowerShell. Python from python.org is fine: tick "Add python.exe to PATH" in its installer. Git for Windows (which
+brings Git Bash) checks the repository out with the line ends Scrimmage needs, whatever its line-ending setting.
 
 ## 3. Install the parts you need
 
@@ -120,12 +123,21 @@ Start Claude Code by typing `claude` **in the `scrimmage` folder**. The first ti
 `scrimmage` server this folder offers (its `.mcp.json` file): say yes. Type `/mcp` in Claude Code to see Scrimmage
 listed as connected.
 
+On Windows, `.mcp.json` points at the Linux path `.venv/bin/scrimmage-mcp`, so `/mcp` shows Scrimmage as failed.
+Add it once for this folder, from the `scrimmage` folder in PowerShell. Your entry replaces the folder's own:
+
+```powershell
+claude mcp add --scope local scrimmage -- "$PWD\.venv\Scripts\scrimmage-mcp.exe"
+```
+
 To use Scrimmage from Claude Code started in another folder too, add it for your whole account once, from the
 `scrimmage` folder with the venv active:
 
 ```bash
 claude mcp add --scope user scrimmage -- "$(pwd)/.venv/bin/scrimmage-mcp"
 ```
+
+On Windows, use the PowerShell line above with `--scope user`.
 
 The first time the agent writes a file or uses a Scrimmage tool, Claude Code asks your permission. Choose the option
 that doesn't ask again for this folder, so the questions don't interrupt the room later.
@@ -134,9 +146,10 @@ that doesn't ask again for this folder, so the questions don't interrupt the roo
 
 | | Linux | Windows | macOS |
 |---|---|---|---|
-| Component bench, launcher model | tested | should work; untested | should work; untested |
-| Robot code, by hand or headless | tested, repeatable, faster than real time | x64: repeatable (RobotPy REV robots: not exactly) and faster than real time; ARM: real time only; tested on CI only | real time only; untested |
-| Agents, the browser editor and Bench tab | tested | untested | untested |
+| Component bench, launcher model | tested | tested (Windows 10 x64) | should work; untested |
+| Robot code, by hand or headless | tested, repeatable, faster than real time | x64: tested, repeatable (RobotPy REV robots: not exactly) and faster than real time; ARM: real time only | real time only; untested |
+| Agents, the browser editor and Bench tab | tested | tested (Windows 10 x64) | untested |
+| The FreeCAD add-on | tested | tested with FreeCAD 1.1 | untested |
 
 ## If something goes wrong
 
@@ -149,5 +162,8 @@ that doesn't ask again for this folder, so the questions don't interrupt the roo
 - **Pictures fail with a GL or "could not create context" error** (usually a computer with no graphics card, or a
   remote server): install Mesa's software renderer (`sudo apt-get install libosmesa6`), then
   `export MUJOCO_GL=osmesa` before running.
+- **A file "isn't a usable path" or "isn't valid TOML" with a Windows path in it** (`C:\Users\...`): in double
+  quotes TOML reads a backslash as the start of an escape. Write the path with forward slashes (`"C:/team/robot.toml"`)
+  or in single quotes (`'C:\team\robot.toml'`). The **Browse…** buttons write paths that work.
 - **`scrimmage java build` can't find Java**: install WPILib, or set `JAVA_HOME` to a Java 17.
 - Anything else: copy the whole error message to the mentor who runs Scrimmage (or paste it into Claude Code).

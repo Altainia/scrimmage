@@ -21,7 +21,7 @@ TOOLS = {"start_session", "stop_session", "restart_robot", "session_status", "ad
          "set_match", "get_state", "get_hal", "get_console", "nt_list", "nt_get", "set_pose", "push", "move_body",
          "screenshot", "contact_sheet", "run_scenario", "robot_parts", "inspect_robot"}
 
-SCENARIO = f"""config = "{FAKE}"
+SCENARIO = f"""config = "{Path(FAKE).as_posix()}"
 [[step]]
 mode = "auto"
 duration = 0.5
@@ -146,10 +146,10 @@ def test_stdio_server_lists_tools():
 
 def test_run_scenario_refuses_standalone_beside_an_open_session(tmp_path):
     other = tmp_path / "other.toml"  # the same robot under another path: a different config
-    other.write_text(Path(FAKE).read_text().replace('"models/', f'"{TESTS / "models"}/')
-                     .replace('cwd = "."', f'cwd = "{TESTS}"'))
+    other.write_text(Path(FAKE).read_text().replace('"models/', f'"{(TESTS / "models").as_posix()}/')
+                     .replace('cwd = "."', f'cwd = "{TESTS.as_posix()}"'))
     sc = tmp_path / "s.toml"
-    sc.write_text(SCENARIO.replace(FAKE, str(other)))
+    sc.write_text(SCENARIO.replace(Path(FAKE).as_posix(), other.as_posix()))
 
     async def main():
         async with Client(mcp_server.server) as c:

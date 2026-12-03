@@ -21,6 +21,7 @@ import { units } from "./units.js";
 import { i18n, t, tn } from "./i18n.js";
 import { theme } from "./theme.js";
 import { settings } from "./settings.js";
+import { lastSep } from "./paths.js";
 
 settings.useWords({      // settings.js's own words, in the Language (it can't import i18n.js)
   unreachable: () => t("can't reach the editor (is scrimmage edit still running?)"),
@@ -161,7 +162,7 @@ export function renderTop() {
 }
 
 export function showPath(shown, full) {
-  const slash = shown.lastIndexOf("/");
+  const slash = lastSep(shown);
   $("#file-path").replaceChildren(h("strong", { text: shown.slice(slash + 1) }),
     ...(slash >= 0 ? [h("span", { class: "dir", text: "  " + t("in {folder}", { folder: shown.slice(0, slash + 1) }) })] : []));
   $("#file-path").title = full;

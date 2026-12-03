@@ -21,6 +21,7 @@ from .live import LiveError, UnsavedRecording
 from .server_common import (_FOLDER_PLACEHOLDER, ApiError, _plain, _nothing_to, _cant, _chassis_root_body,
                             _stock_defaults, _fe, _hand_written, words_key)
 from .view import model_view
+from .. import tomltext
 
 
 def _inspection(w) -> dict | None:
@@ -146,7 +147,7 @@ class RobotMixin:
         meshes = self._part_meshes.get(key)
         if meshes is None:
             try:
-                raw = tomllib.loads(toml.read_text(encoding="utf-8"))
+                raw = tomltext.loads(toml.read_text(encoding="utf-8"))
             except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
                 raw = {}
             bodies = raw.get("body") if isinstance(raw.get("body"), list) else []

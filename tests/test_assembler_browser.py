@@ -460,7 +460,7 @@ def test_bad_text_in_number_boxes_is_an_error_and_not_sent(make_page):
 def test_header_path_is_relative_to_the_working_directory(make_page, tmp_path):
     page, cfg = make_page("kitbot.toml", subdir="robot")
     text = page.inner_text("#file-path")
-    assert text.split() == ["kitbot.toml", "in", "robot/"], text
+    assert text.split() == ["kitbot.toml", "in", "robot" + os.sep], text   # the folder as this computer writes it
     assert str(tmp_path) not in text and str(tmp_path) not in page.inner_text("#other-path")
     assert page.get_attribute("#file-path", "title") == str(cfg)
 
@@ -500,7 +500,7 @@ def scenario_page(browser, tmp_path):
     def make(name: str):
         scn = tmp_path / name
         scn.write_text((REPO / "tests" / "scenarios" / name).read_text()
-                       .replace('"../fake_robot.toml"', f'"{REPO / "tests" / "fake_robot.toml"}"'))
+                       .replace('"../fake_robot.toml"', f'"{(REPO / "tests" / "fake_robot.toml").as_posix()}"'))
         srv = Server(scn, cwd=tmp_path)
         servers.append(srv)
         ctx = browser.new_context(viewport={"width": 1400, "height": 900})

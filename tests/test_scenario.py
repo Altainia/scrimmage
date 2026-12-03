@@ -41,7 +41,7 @@ axes = { 0 = [0.0, -0.5] }
 
 def write(tmp_path, text):
     p = tmp_path / "s.toml"
-    p.write_text(text.replace("{config}", str(ROOT / "configs" / "kitbot.toml")))
+    p.write_text(text.replace("{config}", (ROOT / "configs" / "kitbot.toml").as_posix()))
     return p
 
 

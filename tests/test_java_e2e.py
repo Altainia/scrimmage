@@ -73,7 +73,7 @@ def test_project_port_override_is_ignored_with_a_note(tmp_path):
     bg = proj / "build.gradle"
     bg.write_text(bg.read_text() + '\nwpi.sim.envVar("HALSIMWS_PORT", "3999")\n')
     cfg = proj / "scrimmage.toml"
-    cfg.write_text(cfg.read_text().replace('"../models/', f'"{TESTS / "models"}/'))
+    cfg.write_text(cfg.read_text().replace('"../models/', f'"{(TESTS / "models").as_posix()}/'))
 
     async def main():
         s = Session(cfg, nt=False)
@@ -145,8 +145,8 @@ def test_phoenix_reads_scrimmage_physics():
 
 def probe_config(tmp_path, **env) -> Path:
     """tests/java_probe/scrimmage.toml, run from tmp_path with extra [robot_program] env."""
-    text = (PROBE / "scrimmage.toml").read_text().replace('"../models/', f'"{TESTS / "models"}/')
-    text = text.replace('cwd = "."', f'cwd = "{PROBE}"')
+    text = (PROBE / "scrimmage.toml").read_text().replace('"../models/', f'"{(TESTS / "models").as_posix()}/')
+    text = text.replace('cwd = "."', f'cwd = "{PROBE.as_posix()}"')
     table = ", ".join(f'{k} = "{v}"' for k, v in env.items())
     text = text.replace("start_timeout = 180\n", f"start_timeout = 180\nenv = {{ {table} }}\n")
     p = tmp_path / "probe.toml"
@@ -244,7 +244,7 @@ def test_the_init_script_adds_the_ds_socket_when_the_project_has_none(tmp_path):
     assert "wpi.sim.addDriverstation()\n" in bg.read_text()
     bg.write_text(bg.read_text().replace("wpi.sim.addDriverstation()\n", ""))
     cfg = proj / "scrimmage.toml"
-    cfg.write_text(cfg.read_text().replace('"../models/', f'"{TESTS / "models"}/'))
+    cfg.write_text(cfg.read_text().replace('"../models/', f'"{(TESTS / "models").as_posix()}/'))
 
     async def main():
         s = Session(cfg, real_ds=True, nt=False)
@@ -314,7 +314,7 @@ def test_java_swerve_auto_scenario(tmp_path):
     out = tmp_path / "out"
     r = subprocess.run([sys.executable, "-m", "scrimmage", "run", str(ROOT / "scenarios" / "swerve_auto.toml"),
                         "--out", str(out)], capture_output=True, text=True, timeout=600)
-    data = json.loads((out / "report.json").read_text())
+    data = json.loads((out / "report.json").read_text(encoding="utf-8"))
     # A machine too slow for real time may not finish the path in the 5 s step: short of the pose, no "auto: done"
     skip = machine_too_slow(data, lambda check: check == "pose" or check == "console contains /auto: done/")
     if skip:
@@ -337,7 +337,7 @@ def test_java_maxswerve_auto_scenario(tmp_path):
     r = subprocess.run([sys.executable, "-m", "scrimmage", "run", str(ROOT / "scenarios" / "maxswerve_auto.toml"),
                         "--out", str(out)], capture_output=True, text=True, timeout=600)
     assert r.returncode == 0, r.stdout + r.stderr[-3000:]
-    data = json.loads((out / "report.json").read_text())
+    data = json.loads((out / "report.json").read_text(encoding="utf-8"))
     assert data["passed"], data
     checks = {c["check"]: c["passed"] for c in data["implicit"]}
     assert checks.get("REV simulation available") and checks.get("lockstep stayed engaged"), data["implicit"]
@@ -382,7 +382,7 @@ start_pose = [2.0, 4.035, 0.0]
 step = 0.005
 [robot_program]
 command = ["./gradlew", "-I", "{{scrimmage_java}}/scrimmage.init.gradle", "simulateJava"]
-cwd = "{project}"
+cwd = "{project.as_posix()}"
 start_timeout = 180
 
 [[part]]
@@ -619,7 +619,7 @@ def test_java_reads_can_distance_sensors(tmp_path):
     from scrimmage.testrange.build import BALL_BITS
     (tmp_path / "four_cargo.toml").write_text(FOUR_CARGO)
     cfg = tmp_path / "range_probe.toml"
-    cfg.write_text(RANGE_CONFIG.format(probe=PROBE))
+    cfg.write_text(RANGE_CONFIG.format(probe=PROBE.as_posix()))
     want = {"cr5": 0.25, "lc7": 0.40, "cr8": 0.60, "lc9": 2.0}   # m from each sensor to its cargo's near side
 
     async def main():

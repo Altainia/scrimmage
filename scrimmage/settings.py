@@ -63,6 +63,21 @@ def settings_dir() -> Path:
     return base / "scrimmage"
 
 
+def cache_dir() -> Path:
+    """Where this computer's state that isn't a setting lives: the start page's recent list, the team folders
+    (teamfolders.py) and the Java build (java_tools.py). `$SCRIMMAGE_CACHE` (the tests use it), else
+    `%LOCALAPPDATA%\\scrimmage` on Windows and `~/.cache/scrimmage` elsewhere. On Windows a `~/.cache/scrimmage` that
+    an earlier Scrimmage made stays in use while there's no `%LOCALAPPDATA%` one, so its team folders aren't lost."""
+    if os.environ.get("SCRIMMAGE_CACHE"):
+        return Path(os.environ["SCRIMMAGE_CACHE"])
+    old = Path.home() / ".cache" / "scrimmage"
+    if sys.platform != "win32":
+        return old
+    base = Path(os.environ["LOCALAPPDATA"]) if os.environ.get("LOCALAPPDATA") else Path.home() / "AppData" / "Local"
+    new = base / "scrimmage"
+    return old if old.is_dir() and not new.exists() else new
+
+
 def settings_path() -> Path:
     return settings_dir() / FILE
 

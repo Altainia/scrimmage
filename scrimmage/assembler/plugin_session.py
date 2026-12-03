@@ -32,6 +32,7 @@ from ..parts.model import PartError, load_part, part_from_dict
 from ..parts.overlay import JOINT_KEYS, OVERLAY, _rot, apply_overlay
 from .bench_session import SessionError
 from .part_session import PIECE_OPS, need_step, _floats, _mesh, _refused, _Session, _sig
+from .. import tomltext
 
 
 class PluginSession(_Session):
@@ -53,7 +54,7 @@ class PluginSession(_Session):
 
     def _base(self):
         file = self.path / "part.toml"
-        return part_from_dict(tomllib.loads(file.read_text(encoding="utf-8")), str(file), self.path)
+        return part_from_dict(tomltext.loads(file.read_text(encoding="utf-8")), str(file), self.path)
 
     def _sync(self) -> None:
         sig = _sig(self.path / "part.toml", self._overlay)
@@ -62,7 +63,7 @@ class PluginSession(_Session):
         self._sig = sig
         old = self.edits
         try:
-            edits = tomllib.loads(self._overlay.read_text(encoding="utf-8")) if self._overlay.is_file() else {}
+            edits = tomltext.loads(self._overlay.read_text(encoding="utf-8")) if self._overlay.is_file() else {}
             part = load_part(self.path)
         except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, PartError) as e:
             self.read_only_reason = i18n.t("{why}; fix it in a text editor", why=e)

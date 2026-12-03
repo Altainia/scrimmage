@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from fs_helpers import gradlew
+
 from phoenix_runs import machine_too_slow
 from scrimmage import java_tools
 from scrimmage.session import Session
@@ -34,7 +36,7 @@ def built():
     # the committed vendordep must be the library this scrimmage builds (re-run `scrimmage java vendordep`)
     vendordep = json.loads((PROJECT / "vendordeps" / "Scrimmage.json").read_text())
     assert vendordep == java_tools.vendordep_json()
-    r = subprocess.run(["./gradlew", "build"], cwd=PROJECT, env=dict(os.environ, JAVA_HOME=str(java_tools.find_jdk())),
+    r = subprocess.run([gradlew(PROJECT), "build"], cwd=PROJECT, env=dict(os.environ, JAVA_HOME=str(java_tools.find_jdk())),
                        capture_output=True, text=True, timeout=900)   # a cold Gradle cache: keep it out of start_timeout
     assert r.returncode == 0, "gradlew build failed:\n" + (r.stdout + r.stderr)[-3000:]
 

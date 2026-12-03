@@ -23,6 +23,7 @@ from .frame import RobotFrame, default_frame
 from .matching import fingerprint, match
 from .names import sanitize, unique
 from .source import Source
+from .. import tomltext
 
 COLLISIONS = ("none", "wheel", "shaped", "simple")
 # what a body can carry, in words for the notes that say what was dropped (N_(): body_things() translates them)
@@ -339,7 +340,7 @@ def write_import(imp: ImportFile, path: Path) -> None:
 
 def read_import(path: Path) -> ImportFile:
     try:
-        data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+        data = tomltext.loads(Path(path).read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError as e:
         raise CadError(i18n.t("{name} isn't valid TOML: {error}", name=Path(path).name, error=e)) from None
     except OSError as e:

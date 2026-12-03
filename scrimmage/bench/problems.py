@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from .. import i18n
+from .. import i18n, tomltext
 
 
 @dataclass(frozen=True)
@@ -32,7 +32,7 @@ def collect_problems(path: Path, text: str | None = None):
             raw = _read_toml(path)
         else:
             try:
-                raw = tomllib.loads(text)
+                raw = tomltext.loads(text)
             except tomllib.TOMLDecodeError as e:
                 raise BenchError(i18n.t("{path}: {error}", path=path, error=e)) from None
         base = path.resolve().parent

@@ -68,16 +68,21 @@ jobs:
           SCRIMMAGE_INTAKE_GRID: "1"
         run: pytest -v -s tests/test_examples_note_intake.py::test_the_intake_grids
 
-  # The Part tab's CAD code (STEP/STL reading, mass, the import file, the server) and the Test tab's blocks (test
-  # files, runs, kept runs, sweeps, its server) have to work on the students' Windows laptops too, and so does
-  # lockstep (below); the browser tests need Linux's Chromium setup, so they are skipped here. tests/test_mcp_blocks.py is left off because this job
-  # doesn't install the mcp extra.
+  # The whole suite on Windows, as the test job runs it on Linux (the Java and FreeCAD tests are the jobs below and
+  # windows-java's): the students' laptops run Windows. Lockstep runs a prebuilt DLL committed in the package
+  # (lockstep/scrimmage_lockstep/lib/win_amd64); this job builds it from source with MSVC (against the HAL RobotPy
+  # installed) and runs the suite on that build, then the 3.13 run uploads it with its stamp as the artifact
+  # lockstep/tools/update_windows_dll.py takes after a change to the C++. Last, the committed DLL itself runs.
   windows:
     runs-on: windows-latest
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.13"]
+    env:
+      MESA_VERSION: "26.0.3"
+      GALLIUM_DRIVER: llvmpipe   # Mesa's CPU renderer, never its Direct3D 12 one
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -85,27 +90,29 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
       - name: Install
-        run: pip install -e ".[dev,cad,bench]"
-      - name: Test
-        shell: bash   # bash expands the test_cad_*.py wildcard; PowerShell would pass it to pytest as is
-        env:
-          SCRIMMAGE_SKIP_BROWSER: "1"
+        run: |
+          pip install -e ".[dev,nt,mcp,cad,bench]"
+          pip install ./lockstep
+      # the e2e and extension tests skip themselves without these; fail here instead so CI never passes on skipped tests
+      - name: Check RobotPy, the DS socket, the vendor libraries, commands2 and the lockstep extension are importable
         run: >
-          pytest tests/test_cad_*.py tests/test_part_overlay.py tests/test_part_server.py
-          tests/test_blocks_*.py tests/test_range_stations.py tests/test_range_pieces.py tests/test_range_kinds.py
-          tests/test_range_rods.py tests/test_range_piece_world.py tests/test_part_grip.py
-          tests/test_test_server.py tests/test_hal_drive.py
-          tests/test_climb_hooks_any_body.py -v
-      # RobotPy LaserCAN on Windows: libgrapplefrc-py's win_amd64 wheel (no bundled HAL, unlike Linux's) through the
-      # lockstep helper's stand-in; the import check fails here instead of letting the tests skip themselves
-      - name: Install the lockstep extension
-        run: pip install ./lockstep
-      - name: Check RobotPy, phoenix6, libgrapplefrc and the lockstep extension are importable
-        run: python -c "import wpilib, halsim_ws, scrimmage_lockstep, phoenix6, libgrapplefrc"
-      # Lockstep on Windows runs a prebuilt DLL committed in the package (lockstep/scrimmage_lockstep/lib/win_amd64).
-      # Build it here from source with MSVC (against the HAL RobotPy installed) and test that build: it replaces the
-      # DLL in the installed package. Once its tests pass, the 3.13 run uploads it with its stamp as the artifact
-      # lockstep/tools/update_windows_dll.py takes after a change to the C++. Last, the committed DLL itself runs.
+          python -c "import wpilib, halsim_ws, halsim_ds_socket, scrimmage_lockstep, mcp, ntcore, rev, commands2,
+          phoenix6, libgrapplefrc"
+      # Pictures need OpenGL 1.5, and a runner has no GPU: Windows' own opengl32.dll is 1.1. Mesa's software one
+      # (llvmpipe; pal1000/mesa-dist-win's build, the Windows counterpart of the test job's OSMesa) goes beside
+      # python.exe, which loads it before System32's, so only Python uses it.
+      - name: Install Mesa's software OpenGL for Python
+        shell: bash
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/mesa.7z" \
+            "https://github.com/pal1000/mesa-dist-win/releases/download/$MESA_VERSION/mesa3d-$MESA_VERSION-release-msvc.7z"
+          7z x -y -o"$RUNNER_TEMP/mesa" "$RUNNER_TEMP/mesa.7z" > /dev/null
+          py_dir="$(python -c 'import sys, os; print(os.path.dirname(sys.executable))')"
+          cp "$RUNNER_TEMP"/mesa/x64/opengl32.dll "$RUNNER_TEMP"/mesa/x64/libgallium_wgl.dll "$py_dir/"
+          python -c "import mujoco; c = mujoco.GLContext(64, 64); c.make_current(); print('OpenGL ok')"
+      # the assembler's browser tests drive headless Chromium; the playwright version is pinned in the dev extra
+      - name: Install Chromium for the browser tests
+        run: python -m playwright install chromium
       - name: Build the lockstep extension from source
         shell: bash
         run: |
@@ -119,14 +126,14 @@ jobs:
           python -c "import shutil, scrimmage_lockstep as s; p = s.library_path();
           assert p.is_file() and (p.parent / 'SOURCE.sha256').is_file(), f'pip install ./lockstep left out {p}';
           [shutil.copy('lockstep-win-dll/' + f, p.parent) for f in (p.name, 'SOURCE.sha256')]; print(p)"
-      # the extension itself, RobotPy REV in lockstep (its identical-physics test skips itself: REV noise isn't pinned
-      # on Windows), a RobotPy robot without REV repeating bit for bit, the job object and run-token kill, and the CAN
-      # distance sensors
-      - name: Test RobotPy lockstep and CAN distance sensors
+      # the committed DLL's stamp is checked after the upload below, so a C++ change still gets its artifact
+      - name: Test
         shell: bash
-        run: >
-          pytest tests/test_lockstep_ext.py tests/test_rev_py_e2e.py tests/test_e2e.py::test_runs_are_repeatable
-          tests/test_robot_process_windows.py tests/test_lockstep_grapple.py tests/test_distance_py_e2e.py -v -rs
+        env:
+          SCRIMMAGE_SKIP_JAVA: "1"   # the java and windows-java jobs run the Java tests
+          SCRIMMAGE_SKIP_FREECAD: "1"   # the freecad job runs the FreeCAD tests
+          SCRIMMAGE_REQUIRE_BROWSER: "1"   # fail, not skip, the browser tests when Chromium is missing
+        run: pytest -v -rs --ignore=tests/test_lockstep_windows_dll.py
       - name: Upload the Windows lockstep extension
         if: matrix.python-version == '3.13'
         uses: actions/upload-artifact@v5

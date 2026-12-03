@@ -17,6 +17,7 @@ from pathlib import Path
 
 from .. import i18n
 from .spec import BUILTIN_RANGES, Range, load_range
+from .. import tomltext
 
 ROBOT_KEYS = ("part", "robot", "model", "robot_program", "motor", "encoder", "gyro", "shooter", "partner")
 SCENARIO_KEYS = ("config", "step", "check", "match")      # a scenario's: it may have a [range] of overrides too
@@ -36,7 +37,7 @@ def what_it_is(path: Path) -> str | None:
     """"range" for a readable TOML file that is a range file, else None (a robot config, a scenario, unreadable)."""
     import tomllib
     try:
-        raw = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+        raw = tomltext.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
         return None
     return "range" if is_range_file(raw) else None
@@ -49,7 +50,7 @@ def load(ref: str) -> Range:
     if ref not in BUILTIN_RANGES:
         import tomllib
         try:
-            raw = tomllib.loads(Path(ref).read_text(encoding="utf-8"))
+            raw = tomltext.loads(Path(ref).read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
             raw = None      # load_range says why
         if isinstance(raw, dict) and not is_range_file(raw) and any(k in raw for k in ROBOT_KEYS):

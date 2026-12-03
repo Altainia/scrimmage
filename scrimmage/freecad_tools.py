@@ -8,12 +8,14 @@ import json
 import os
 import re
 import shutil
-import signal
 import subprocess
+import sys
 import tempfile
 import uuid
 import zipfile
 from pathlib import Path
+
+from .robot_process import kill_tree
 
 ADDON_NAME = "Scrimmage"
 _NOT_FOUND = ("the FreeCAD add-on ships with the scrimmage git checkout; "
@@ -32,8 +34,9 @@ def addon_dir() -> Path:
 
 
 def find_freecad() -> str | None:
-    """Headless FreeCAD binary: $SCRIMMAGE_FREECAD_CMD, then freecad.cmd, FreeCADCmd, freecadcmd on PATH.
-    A set but unusable $SCRIMMAGE_FREECAD_CMD raises FreeCADError naming the variable."""
+    """Headless FreeCAD binary: $SCRIMMAGE_FREECAD_CMD, then freecad.cmd, FreeCADCmd, freecadcmd on PATH, then (Windows,
+    whose installer doesn't put FreeCAD on PATH) the newest FreeCAD*\\bin\\freecadcmd.exe in Program Files or the
+    per-user Programs folder. A set but unusable $SCRIMMAGE_FREECAD_CMD raises FreeCADError naming the variable."""
     env = os.environ.get("SCRIMMAGE_FREECAD_CMD")
     if env:
         found = shutil.which(env)
@@ -44,10 +47,41 @@ def find_freecad() -> str | None:
         found = shutil.which(name)
         if found:
             return found
+    if sys.platform == "win32":
+        return _windows_install()
     return None
 
 
+def _version_key(name: str) -> tuple[int, ...]:
+    """'FreeCAD 1.1' -> (1, 1), 'v1-0' -> (1, 0): sorts folders named for a version, unnumbered ones first."""
+    return tuple(int(n) for n in re.findall(r"\d+", name))
+
+
+def _windows_install() -> str | None:
+    roots = {Path(p) for p in (os.environ.get("ProgramFiles"), os.environ.get("ProgramW6432")) if p}
+    if os.environ.get("LOCALAPPDATA"):
+        roots.add(Path(os.environ["LOCALAPPDATA"]) / "Programs")   # a just-for-me install
+    found = [exe for root in roots for exe in root.glob("FreeCAD*/bin/freecadcmd.exe") if exe.is_file()]
+    if not found:
+        return None
+    return str(max(found, key=lambda exe: _version_key(exe.parent.parent.name)))
+
+
+def _windows_freecad_dir() -> Path:
+    appdata = os.environ.get("APPDATA")
+    return (Path(appdata) if appdata else Path.home() / "AppData" / "Roaming") / "FreeCAD"
+
+
+def _versioned_dirs(base: Path) -> list[Path]:
+    """FreeCAD 1.1+ keeps each version's settings and add-ons in base/v<major>-<minor>: those folders, newest first."""
+    dirs = [d for d in base.glob("v*-*") if d.is_dir() and re.fullmatch(r"v\d+-\d+", d.name)]
+    return sorted(dirs, key=lambda d: _version_key(d.name), reverse=True)
+
+
 def mod_dirs() -> list[Path]:
+    if sys.platform == "win32":
+        base = _windows_freecad_dir()
+        return [d / "Mod" for d in _versioned_dirs(base)] + [base / "Mod"]
     home = Path.home()
     return [home / "snap/freecad/common/Mod",
             home / ".var/app/org.freecad.FreeCAD/data/FreeCAD/Mod",
@@ -56,6 +90,9 @@ def mod_dirs() -> list[Path]:
 
 def _default_mod_dir() -> Path:
     dirs = mod_dirs()
+    if sys.platform == "win32":
+        # the newest version's folder (FreeCAD makes it on first start, without a Mod inside), else the unversioned one
+        return dirs[0]
     return next((d for d in dirs if d.exists()), dirs[-1])
 
 
@@ -173,10 +210,13 @@ def run_freecad(script: str, args: list[str], timeout: float, files: dict | None
         try:
             out, err = popen.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
+            # the whole tree (its session; taskkill /T on Windows): a child still holding the pipes would keep
+            # communicate() below waiting
             try:
-                os.killpg(popen.pid, signal.SIGKILL)
+                kill_tree(popen.pid)
             except OSError:
-                popen.kill()
+                pass
+            popen.kill()
             out, err = popen.communicate()
             raise FreeCADError(f"FreeCAD timed out after {timeout:g}s:\n{_clean(out)}\n{_clean(err)}") from None
         lines = _clean(out).splitlines()

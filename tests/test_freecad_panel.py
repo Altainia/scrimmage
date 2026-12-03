@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def test_unique_name_and_default_export_dir():
     assert overview.unique_name("arm_mount", set()) == "arm_mount"
     assert overview.unique_name("arm_mount", {"arm_mount", "arm_mount_2"}) == "arm_mount_3"
-    assert overview.default_export_dir("/home/u/cad/robot.FCStd", "My Arm") == "/home/u/cad/My_Arm"
+    assert overview.default_export_dir("/home/u/cad/robot.FCStd", "My Arm") == os.path.join("/home/u/cad", "My_Arm")
     assert overview.default_export_dir("", "Assembly") == ""
 
 

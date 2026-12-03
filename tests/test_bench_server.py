@@ -11,6 +11,7 @@ import pytest
 from scrimmage.assembler.server import App
 from scrimmage.bench import session
 from test_assembler_server import Client
+from fs_helpers import try_symlink
 
 
 def _summary_data(out, heads, energy_failed=False):
@@ -481,8 +482,8 @@ def test_file_route_serves_only_bench_outputs(bench, tmp_path):
     assert c.get(f"/api/bench/file?path={out / 'summary.txt'}")[0] == 200
     for bad in (out / "notes.toml", out / "deep" / "pieces.csv", tmp_path / "secret.txt"):
         assert c.get(f"/api/bench/file?path={bad}")[0] == 404, bad
-    (folder / "link.txt").symlink_to(tmp_path / "secret.txt")
-    assert c.get("/api/bench/file?path=link.txt")[0] == 404
+    if try_symlink(folder / "link.txt", tmp_path / "secret.txt"):
+        assert c.get("/api/bench/file?path=link.txt")[0] == 404
     # a new log (deleted, started over) forgets the old results folders
     (folder / session.STATE_DIR / "log.jsonl").unlink()
     time.sleep(0.6)

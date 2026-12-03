@@ -11,7 +11,7 @@ from typing import Callable
 import tomlkit
 from tomlkit.exceptions import TOMLKitError
 
-from .. import i18n
+from .. import i18n, tomltext
 from .edits import EditError
 
 
@@ -50,7 +50,9 @@ class ConfigDoc:
     def reword(self) -> None:
         """The TOML error's read-only reason again, in the Language setting (it changed since the file was read)."""
         if self._toml_error is not None:
-            self.read_only_reason = i18n.t("{name} is not valid TOML: {why}", name=self.path.name, why=self._toml_error)
+            e = self._toml_error
+            why = e if isinstance(e, UnicodeDecodeError) else tomltext.explain(e, self.text, getattr(e, "line", None))
+            self.read_only_reason = i18n.t("{name} is not valid TOML: {why}", name=self.path.name, why=why)
 
     @property
     def can_undo(self) -> bool:

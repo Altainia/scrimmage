@@ -20,17 +20,22 @@ checkout with `pip install -e <checkout>`, then:
   (`~/.var/app/org.freecad.FreeCAD/data/FreeCAD/Mod`) and `~/.local/share/FreeCAD/Mod`, and uses the first that
   exists (the last one is created if none does). `scrimmage freecad install --to <Mod folder>` installs somewhere
   else, for an AppImage or a nonstandard setup. Re-running it replaces the old copy.
-- **Windows and macOS:** `scrimmage freecad zip` writes `Scrimmage.zip` (`-o path` to name it). Unzip it so that
-  the `Scrimmage` folder sits inside FreeCAD's user `Mod` folder: usually `%APPDATA%\FreeCAD\Mod` on Windows
-  and `~/Library/Application Support/FreeCAD/Mod` on macOS (create `Mod` if it isn't there; FreeCAD 1.1 may use a
-  versioned folder such as `FreeCAD/v1-1/Mod`). The sure way is to type `FreeCAD.getUserAppDataDir()` in
-  FreeCAD's Python console and use `Mod` inside the folder it prints.
+- **Windows:** `scrimmage freecad install` works as on Linux. It installs into the newest versioned folder under
+  `%APPDATA%\FreeCAD` that exists (FreeCAD 1.1 uses `%APPDATA%\FreeCAD\v1-1\Mod`), else into `%APPDATA%\FreeCAD\Mod`.
+  If FreeCAD shows no Scrimmage workbench afterwards, type `FreeCAD.getUserAppDataDir()` in FreeCAD's Python
+  console and re-run with `--to` and the `Mod` folder inside the folder it prints.
+- **macOS:** `scrimmage freecad zip` writes `Scrimmage.zip` (`-o path` to name it). Unzip it so that the
+  `Scrimmage` folder sits inside FreeCAD's user `Mod` folder, usually `~/Library/Application Support/FreeCAD/Mod`
+  (create `Mod` if it isn't there; FreeCAD 1.1 may use a versioned folder such as `FreeCAD/v1-1/Mod`). The sure way
+  is to type `FreeCAD.getUserAppDataDir()` in FreeCAD's Python console and use `Mod` inside the folder it prints.
 
 Restart FreeCAD. **Scrimmage** appears in the workbench selector. Update the add-on after pulling Scrimmage by
 running the same command again.
 
 The command-line export and the tests need a headless FreeCAD: `freecad.cmd` (snap), `FreeCADCmd` or `freecadcmd` on
-`PATH`, or set `SCRIMMAGE_FREECAD_CMD` to its path.
+`PATH`, or set `SCRIMMAGE_FREECAD_CMD` to its path. On Windows, if none is on `PATH`, Scrimmage uses the newest
+`FreeCAD*\bin\freecadcmd.exe` installed under Program Files or `%LOCALAPPDATA%\Programs` (the installer's default
+places).
 
 ## Prepare the Assembly
 

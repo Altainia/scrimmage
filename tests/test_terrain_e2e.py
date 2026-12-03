@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from fs_helpers import gradlew
+
 from scrimmage import java_tools
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,7 +29,7 @@ pytestmark = pytest.mark.java
 @pytest.fixture(scope="module", autouse=True)
 def built():
     java_tools.build_agent()
-    r = subprocess.run(["./gradlew", "build"], cwd=PROJECT, env=dict(os.environ, JAVA_HOME=str(java_tools.find_jdk())),
+    r = subprocess.run([gradlew(PROJECT), "build"], cwd=PROJECT, env=dict(os.environ, JAVA_HOME=str(java_tools.find_jdk())),
                        capture_output=True, text=True, timeout=900)   # a cold Gradle cache: keep it out of start_timeout
     assert r.returncode == 0, "gradlew build failed:\n" + (r.stdout + r.stderr)[-3000:]
 
@@ -55,7 +57,7 @@ def test_over_the_bump_passes_at_the_sample_speed(scenario, tmp_path):
 
 def test_over_the_bump_too_fast_fails_on_ground_gap(tmp_path):
     text = BUMP.read_text()
-    text = text.replace('config = "../configs/', f'config = "{ROOT / "configs"}/')
+    text = text.replace('config = "../configs/', f'config = "{(ROOT / "configs").as_posix()}/')
     text = text.replace('robot_env = { SCRIMMAGE_AUTO = "Over the Bump" }',
                         f'robot_env = {{ SCRIMMAGE_AUTO = "Over the Bump", SCRIMMAGE_BUMP_SPEED = "{TOO_FAST}" }}')
     text = text.replace('"bump: driving at 2.00 m/s"', f'"bump: driving at {TOO_FAST:.2f} m/s"')

@@ -19,7 +19,7 @@ TILT = re.compile(r"^tilt_angle = ([0-9.]+)", re.M)
 def run_cli(scenario: Path, out: Path) -> tuple[subprocess.CompletedProcess, dict]:
     proc = subprocess.run([sys.executable, "-m", "scrimmage", "run", str(scenario), "--out", str(out),
                            "--speed", "max"], capture_output=True, text=True, timeout=120, cwd=ROOT)
-    return proc, json.loads((out / "report.json").read_text())
+    return proc, json.loads((out / "report.json").read_text(encoding="utf-8"))
 
 
 def test_disc_auto_line_scores_four_in_the_high_goal(tmp_path):
@@ -35,11 +35,11 @@ def test_disc_auto_line_eight_degrees_lower_misses(tmp_path):
     text = CONFIG.read_text()
     tilt = float(TILT.search(text).group(1))
     text = TILT.sub(f"tilt_angle = {tilt - 8.0}", text, count=1)
-    text = text.replace('cwd = "../tests"', f'cwd = "{ROOT / "tests"}"')
+    text = text.replace('cwd = "../tests"', f'cwd = "{(ROOT / "tests").as_posix()}"')
     config = tmp_path / "disc_robot_low.toml"
     config.write_text(text)
     scenario = tmp_path / "disc_auto_line_low.toml"
-    scenario.write_text(SCENARIO.read_text().replace('config = "../configs/disc_robot.toml"', f'config = "{config}"'))
+    scenario.write_text(SCENARIO.read_text().replace('config = "../configs/disc_robot.toml"', f'config = "{config.as_posix()}"'))
 
     proc, rep = run_cli(scenario, tmp_path / "out")
     assert proc.returncode != 0 and "FAIL" in proc.stdout, proc.stdout + proc.stderr

@@ -14,7 +14,7 @@ MAX_PIECES = 2  # per inlet, to keep the tests quick; the files' own counts are 
 
 
 def test_the_examples_are_there():
-    names = {str(f.relative_to(EXAMPLES)) for f in FILES}
+    names = {f.relative_to(EXAMPLES).as_posix() for f in FILES}
     assert {"hooded.toml", "pinch_car.toml", "bounce_bar.toml", "curved_ramp.toml", "hood_shapes/round.toml",
             "hood_shapes/flared.toml", "hood_shapes/long_wrap.toml"} <= names
 

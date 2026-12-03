@@ -18,6 +18,7 @@ from .lockstep import parse_speed
 from .render import check_camera, check_sheet_size, check_size, views_help
 from .teamfolders import TeamFolderError, expand
 from .tracks import Track, TrackError, load_track
+from . import tomltext
 
 TOP_KEYS = {"config", "description", "speed", "require_lockstep", "range", "robot_env", "match", "step"}
 RANGE_KEYS = ("file", "start", "preload", "floor_balls")   # a scenario's [range]: the config's, for this run
@@ -167,7 +168,7 @@ def load_scenario_text(text: str, path: str | Path) -> Scenario:
     """The scenario parsed from TOML text; ``path`` (need not exist) is where it lives, for the relative config."""
     path = Path(path).resolve()
     try:
-        raw = tomllib.loads(text)
+        raw = tomltext.loads(text)
     except tomllib.TOMLDecodeError as e:
         raise ScenarioError(f"{path}: {e}") from None
     return load_scenario_raw(raw, path)

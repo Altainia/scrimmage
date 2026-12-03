@@ -22,6 +22,7 @@ from ..config import ConfigError, build_world, load_config
 from ..scenario import config_for, load_scenario_raw, load_scenario_text, validate
 from .. import i18n
 from .validate import FieldError, Result as _BaseResult
+from .. import tomltext
 
 ROBOT_FIRST = "robot_first"     # FieldError.code of the "fix the robot first" error
 
@@ -124,7 +125,7 @@ def check(text: str, path) -> Result:
     load errors stop at its first, as the loader does), so an edit that adds an error anywhere adds to the count."""
     path = Path(path)
     try:
-        raw = tomllib.loads(text)
+        raw = tomltext.loads(text)
     except tomllib.TOMLDecodeError as e:
         return Result(False, [FieldError("status", _strip_path(f"{path.resolve()}: {e}", path))], [], None)
     try:

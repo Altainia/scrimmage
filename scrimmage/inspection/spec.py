@@ -3,12 +3,12 @@ I1 to I3). Limits are in SI: meters and kilograms."""
 from __future__ import annotations
 
 import re
-import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
 from ..config import ConfigError, _table
 from ..i18n import t
+from .. import tomltext
 
 LB, IN = 0.45359237, 0.0254
 DEFAULT_BATTERY = 12.89 * LB     # AndyMark's listing for am-0844 (MK ES17-12); the rules allow 11.0 to 14.5 lb (R601)
@@ -58,7 +58,7 @@ def _limit(entry: dict | None, season: str = "?", name: str = "?") -> Limit:
 
 def _parse(text: str) -> dict[int, Season]:
     seasons = {}
-    for key, e in tomllib.loads(text).items():
+    for key, e in tomltext.loads(text).items():
         year = int(key)
         seasons[year] = Season(
             year, e["manual"], e["url"], *(_limit(e.get(n), key, n) for n in (

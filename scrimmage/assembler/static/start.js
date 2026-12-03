@@ -9,6 +9,7 @@
 // scrimmage/assembler/server.py).
 // Its words are written in place on a language change (live()), so a form being filled in keeps what is typed.
 import { api, h, notice, sessionToken } from "./app.js";
+import { baseName, dirName } from "./paths.js";
 import { t, tn, live as L } from "./i18n.js";
 
 const KIND = { robot: () => t("Robot"), scenario: () => t("Scenario"), session: () => t("Idea session"), bench: () => t("Idea"),
@@ -51,9 +52,8 @@ export function cadFilesProblem(files) {
   return null;
 }
 export const filesName = (files) => (files.length === 1 ? files[0].name : tn("{count} file", "{count} files", files.length));
-const slash = (p) => p.replace(/\/+$/, "").lastIndexOf("/");
-const base = (p) => p.slice(slash(p) + 1);
-const dirOf = (p) => (slash(p) > 0 ? p.slice(0, slash(p)) : "/");
+const base = baseName;
+const dirOf = (p) => dirName(p) || "/";
 
 // Reload with a link that has no tab in it, so the new document opens on its own first tab.
 function reload() {

@@ -977,7 +977,7 @@ duration = 0.3
 ''')
     report = asyncio.run(run_scenario(load_scenario_text(scn.read_text(), scn), tmp_path / "out"))
     assert report.error is None, report.summary()
-    notes = json.loads((tmp_path / "out" / "report.json").read_text())["notes"]
+    notes = json.loads((tmp_path / "out" / "report.json").read_text(encoding="utf-8"))["notes"]
     assert sum("UNCALIBRATED" in n and "soft NOTE" in n for n in notes) == 1, notes
     assert not [n for n in notes if "blew up" in n or "unstable" in n], notes     # the guard never fired (K6-R7)
 

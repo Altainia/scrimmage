@@ -134,6 +134,7 @@ def kill_by_token(token: str, timeout: float = 10.0) -> None:
     taskkill /F /T at once."""
     global _warned_query
     if sys.platform == "win32":
+        _end_job_of(token)   # a robot program this scrimmage started: everything in its job, whatever its language
         pids = _token_pids_windows(token, timeout)
         if pids is None and not _warned_query:   # once: where PowerShell is blocked, every stop would say it
             _warned_query = True
@@ -195,6 +196,8 @@ def _kernel32():
     k32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
     k32.AssignProcessToJobObject.restype = wintypes.BOOL
     k32.CloseHandle.argtypes, k32.CloseHandle.restype = [wintypes.HANDLE], wintypes.BOOL
+    k32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    k32.TerminateJobObject.restype = wintypes.BOOL
     return k32
 
 
@@ -245,10 +248,49 @@ def assign_to_job(pid: int, k32=None) -> bool:
     return True
 
 
+def run_job(pid: int):
+    """Windows: a job object of this robot program's own, nested in scrimmage's (assign_to_job first), which every
+    process it starts from now on joins: stop() ends them all with end_run_job, also after the robot program itself
+    has exited (taskkill /T finds no tree under a pid that is gone; Linux signals the process group). Its handle, or
+    None when it can't be made (stop() then does without, as before)."""
+    try:
+        k32 = _kernel32()
+        job = k32.CreateJobObjectW(None, None)
+        if not job:
+            return None
+        proc = k32.OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, False, pid)
+        ok = bool(proc) and bool(k32.AssignProcessToJobObject(job, proc))
+        if proc:
+            k32.CloseHandle(proc)
+        if not ok:
+            k32.CloseHandle(job)
+            return None
+        return job
+    except (OSError, AttributeError):   # AttributeError: no WinDLL (a test faking win32 elsewhere)
+        return None
+
+
+def end_run_job(job) -> None:
+    """End every process in a run_job job and let the job go."""
+    k32 = _kernel32()
+    k32.TerminateJobObject(job, 1)
+    k32.CloseHandle(job)
+
+
 # The run token of every robot program that may still be running -> the thread that started it, so a caller
 # whose worker thread is stuck can still kill that thread's robot programs (tokens_started_by + kill_by_token).
 _live_tokens: dict[str, int] = {}
 _live_lock = threading.Lock()
+_run_jobs: dict[str, object] = {}   # Windows: a live robot program's run token -> its run_job handle
+
+
+def _end_job_of(token: str) -> None:
+    """Windows: end the run_job of the robot program with this token, if it has one not yet ended (once: stop() and
+    kill_by_token may both ask, from different threads)."""
+    with _live_lock:
+        job = _run_jobs.pop(token, None)
+    if job is not None:
+        end_run_job(job)
 
 
 def tokens_started_by(thread_ident: int) -> list[str]:
@@ -427,6 +469,10 @@ class RobotProcess:
                                       error=e.strerror or e)) from None
         if sys.platform == "win32":   # dies with scrimmage (asyncio can't start it suspended: assigned right after)
             assign_to_job(self.proc.pid)
+            job = run_job(self.proc.pid)
+            if job is not None:
+                with _live_lock:
+                    _run_jobs[self._token] = job
         self._reader = asyncio.create_task(self._capture(self.proc, self._console_file))
 
     async def _capture(self, proc: asyncio.subprocess.Process, console_file: Path | None) -> None:
@@ -562,6 +608,8 @@ class RobotProcess:
                     kill_tree(proc.pid)
             except (ProcessLookupError, PermissionError):
                 pass
+            if self._token is not None:   # Windows: what the robot program started, even once it has exited
+                _end_job_of(self._token)
             try:
                 await asyncio.wait_for(proc.wait(), 5)
             except TimeoutError:

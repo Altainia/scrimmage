@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import sys
 from pathlib import Path
 
 import mujoco
@@ -78,10 +79,10 @@ def test_disc_range_rejects_both_pieces(tmp_path):
     from scrimmage.testrange.spec import RangeError
     text = (ROOT / "scrimmage/testrange/ranges/2013.toml").read_text(encoding="utf-8")
     bad = tmp_path / "both.toml"
-    bad.write_text(text.replace('disc = "2013-frisbee"', 'disc = "2013-frisbee"\nball = "2026-fuel"', 1))
+    bad.write_text(text.replace('disc = "2013-frisbee"', 'disc = "2013-frisbee"\nball = "2026-fuel"', 1), encoding="utf-8")
     with pytest.raises(RangeError, match="both ball and disc"):
         load_range(str(bad), tmp_path)
-    bad.write_text(text.replace('disc = "2013-frisbee"', 'disc = "nope"', 1))
+    bad.write_text(text.replace('disc = "2013-frisbee"', 'disc = "nope"', 1), encoding="utf-8")
     with pytest.raises(RangeError, match="unknown disc preset 'nope'"):
         load_range(str(bad), tmp_path)
 
@@ -345,8 +346,10 @@ def test_ball_ranges_unchanged():
     golden = np.load(BALL_GOLDEN)
     w = _ball_range_run()
     goals = w.test_range.counts()["goals"]
-    np.testing.assert_allclose(w.data.qpos, golden["qpos"], rtol=1e-12, atol=1e-12)
-    np.testing.assert_allclose(w.data.qvel, golden["qvel"], rtol=1e-12, atol=1e-12)
+    # 1e-12 on Linux; Windows' libm rounds a few balls' last bits differently (1.2e-12 m/s of 2460 values)
+    tol = 1e-12 if sys.platform == "linux" else 1e-10
+    np.testing.assert_allclose(w.data.qpos, golden["qpos"], rtol=tol, atol=tol)
+    np.testing.assert_allclose(w.data.qvel, golden["qvel"], rtol=tol, atol=tol)
     assert [goals[k] for k in sorted(goals)] == golden["goals"].tolist()
 
 

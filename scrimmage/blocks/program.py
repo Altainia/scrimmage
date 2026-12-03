@@ -39,6 +39,7 @@ from ..launcher.inputs import PRESETS
 from ..measure.use import is_measurement
 from ..sensors.colors import NAMED_COLORS
 from ..testrange.station import MAX_STOCK, OVERRIDE_KEYS, stock_too_big
+from .. import tomltext
 
 TIME_LIMIT = 60.0        # s: the whole run ends here
 MOVE_TIMEOUT = 5.0       # s: a move gives up after this long
@@ -675,7 +676,7 @@ def _program(data: dict, path: Path, head: str = "[test]") -> Program:
 
 def loads(text: str, path: Path) -> Program:
     try:
-        data = tomllib.loads(text)
+        data = tomltext.loads(text)
     except tomllib.TOMLDecodeError as e:
         raise TestFileError(i18n.t("{name} isn't valid TOML: {why}", name=Path(path).name, why=e)) from None
     return _program(data, Path(path))

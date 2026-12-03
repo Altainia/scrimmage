@@ -9,6 +9,7 @@ import tomlkit
 from scrimmage.assembler import edits
 from scrimmage.assembler.doc import ConfigDoc
 from scrimmage.assembler.edits import EditError
+from fs_helpers import try_symlink
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -229,7 +230,8 @@ def test_symlinked_config_stays_a_link(tmp_path):
     real = tmp_path / "real.toml"
     shutil.copy(ROOT / "configs" / "kitbot.toml", real)
     link = tmp_path / "link.toml"
-    link.symlink_to(real)
+    if not try_symlink(link, real):
+        pytest.skip("this Windows account can't make symlinks (needs Developer Mode)")
     cd = ConfigDoc(link)
     t = cd.apply(lambda d: edits.add_part(d, name="a1", stock="arm"))
     cd.commit(t)
@@ -239,7 +241,7 @@ def test_symlinked_config_stays_a_link(tmp_path):
 
 def test_open_time_read_only(tmp_path):
     path = tmp_path / "bad.toml"
-    path.write_text("[model\nx = ")
+    path.write_bytes(b"[model\nx = ")   # LF on Windows too: cd.text is the file's text as it is
     cd = ConfigDoc(path)
     assert cd.doc is None and cd.text == "[model\nx = "
     assert "bad.toml" in cd.read_only_reason
@@ -248,7 +250,7 @@ def test_open_time_read_only(tmp_path):
         with pytest.raises(EditError) as e:
             call()
         assert e.value.field == "status" and e.value.message == cd.read_only_reason
-    assert path.read_text() == "[model\nx = "
+    assert path.read_bytes().decode() == "[model\nx = "
     path.write_text("[model]\ntimestep = 0.001\n")
     assert cd.reload_if_changed()
     assert cd.read_only_reason is None and cd.doc is not None

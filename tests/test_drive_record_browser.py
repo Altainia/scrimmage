@@ -80,9 +80,9 @@ def ball_config(tmp_path):
     (tmp_path / "ball.xml").write_text(xml.replace("</worldbody>", ball + "</worldbody>", 1))
     cfg = config_copy(tmp_path)
     text = cfg.read_text()
-    old = f'mjcf = "{TESTS / "models" / "kitbot.xml"}"'
+    old = f'mjcf = "{(TESTS / "models" / "kitbot.xml").as_posix()}"'
     assert old in text
-    cfg.write_text(text.replace(old, f'mjcf = "{tmp_path / "ball.xml"}"'))
+    cfg.write_text(text.replace(old, f'mjcf = "{(tmp_path / "ball.xml").as_posix()}"'))
     return cfg
 
 

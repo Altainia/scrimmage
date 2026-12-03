@@ -46,7 +46,7 @@ def test_relativize_longest_match(tmp_path):
     assert relativize(tmp_path / "code" / "r") == "{code}/r"
     assert relativize(tmp_path / "arm") == "{cad}/arm"
     assert relativize(tmp_path / "code") == "{code}"
-    assert relativize(Path("/elsewhere/x")) == "/elsewhere/x"
+    assert relativize(Path("/elsewhere/x")) == str(Path("/elsewhere/x"))
 
 
 ROBOT = '''

@@ -15,6 +15,7 @@ from scrimmage.assembler import templates
 from scrimmage.assembler.live import LiveError
 from scrimmage.assembler.server import App
 from scrimmage.robotcode import Check
+from fs_helpers import fake_gradlew
 from test_assembler_server import Client
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -187,9 +188,7 @@ def test_fix_progress_and_failure(tmp_path, start, monkeypatch):
 
 def test_fix_stops_when_the_editor_closes(tmp_path, start, monkeypatch):
     proj = _java_project(tmp_path / "proj")
-    gradlew = proj / "gradlew"
-    gradlew.write_text("#!/bin/sh\necho started\nsleep 60\n")
-    gradlew.chmod(0o755)
+    fake_gradlew(proj, "import time\nprint('started', flush=True)\ntime.sleep(60)\n")
     cfg = _robot(tmp_path)
     monkeypatch.setattr(robotcode, "checklist", lambda info: [])
     c = start(cfg)

@@ -27,6 +27,7 @@ from .robot_process import RobotProcess
 from .scenario import ScenarioError, load_scenario, runs_folder, validate
 from .scenario_runner import REAL_DS_REFUSED, UNSET, run_scenario
 from .settings import SYSTEMS, set_language_override, set_override
+from . import tomltext
 
 
 SIM_MODE_HELP = ("fast: set SCRIMMAGE_MODE=fast for the robot program (overrides [robot_program] sim_mode); "
@@ -55,6 +56,7 @@ def _port(text: str) -> int:
     return n
 
 
+WSAEACCES = 10013   # Windows socket error: the port is held exclusively by another program, or reserved
 GLOBAL = ("--units", "--language")
 
 
@@ -710,7 +712,7 @@ def _air(args) -> None:
             raise ValueError("--match-seconds wants a time above 0 s")
         path = args.config.resolve()
         try:
-            cfg = tomllib.loads(path.read_text(encoding="utf-8"))
+            cfg = tomltext.loads(path.read_text(encoding="utf-8"))
         except tomllib.TOMLDecodeError as e:
             raise ValueError(f"{path}: {e}") from None
         built = assemble(cfg, path.parent)
@@ -1040,6 +1042,9 @@ def _edit(args) -> None:
     except OSError as e:
         if e.errno == errno.EADDRINUSE:
             fail(f"port {args.port} is in use; choose another with --port or leave it out")
+        if getattr(e, "winerror", None) == WSAEACCES:
+            # Windows' answer for a port another program holds exclusively, or one Windows keeps for itself
+            fail(f"port {args.port} is in use (or reserved by Windows); choose another with --port or leave it out")
         fail(str(e))
     except CadError as e:   # an import-made part folder whose import file is gone
         fail(str(e))

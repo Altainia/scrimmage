@@ -1,5 +1,19 @@
+# Every checkout gets the repository's own line ends, on Windows too, where git's core.autocrlf (on by default in Git
+# for Windows) would otherwise turn text files' LF into CRLF: golden files, test data and the tests that compare text
+# see the same bytes as on Linux, and text committed from Windows is stored with LF.
+* text=auto eol=lf
+
+# Files the repository stores with CRLF (the Gradle wrappers' and vendors' own): kept byte for byte as they are. The
+# one batch file stored with LF gets CRLF, which cmd.exe needs to find a batch file's labels reliably.
+*.bat -text
+examples/java_maxswerve/gradlew.bat text eol=crlf
+gradle-wrapper.properties -text
+examples/robotpy_maxswerve/LICENSE -text
+examples/java_fastmode/.gitignore -text
+tests/java_probe/vendordeps/libgrapplefrc-LICENSE.txt -text
+
 # The prebuilt Windows lockstep extension's stamp hashes this source (lockstep/tools/stamp.py, CRLF read as LF too):
-# keep it LF in every checkout, and the DLL byte for byte.
+# keep it LF in every checkout (above), and the DLL byte for byte.
 lockstep/src/*.cpp text eol=lf
 lockstep/CMakeLists.txt text eol=lf
 *.dll binary

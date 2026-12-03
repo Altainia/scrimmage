@@ -6,7 +6,6 @@ A mixin of server.py's App: it has no __init__ (App.__init__ sets every attribut
 from __future__ import annotations
 
 import time
-import tomllib
 from pathlib import Path
 
 from .. import i18n
@@ -17,6 +16,7 @@ from ..cad.names import sanitize
 from ..parts.model import PartError, load_part
 from . import library, part_session, test_session
 from .server_common import POLL_SECONDS, ApiError, _chassis_root_body, classify
+from .. import tomltext
 
 
 class TestMeasureMixin:
@@ -161,7 +161,7 @@ class TestMeasureMixin:
         try:
             new = test_session.standin_config(parts, _chassis_root_body(), slots, roots)
             if test_session.write_new(standin, new):
-                plain = "range" not in tomllib.loads(new)
+                plain = "range" not in tomltext.loads(new)
             else:
                 text, added = test_session.add_to_standin(standin.read_text(encoding="utf-8"), parts,
                                                           _chassis_root_body(), slots)

@@ -28,8 +28,9 @@ def next_port() -> int:
 
 def make_bridge(port: int, config: Path | None = None, **kw) -> Bridge:
     config = config or ROOT / "configs" / "kitbot.toml"
-    cfg = tomllib.loads(config.read_text())
-    return Bridge(World(cfg, config.parent), "localhost", port, nt=False, **kw)
+    cfg = tomllib.loads(config.read_text(encoding="utf-8"))
+    # 127.0.0.1, not "localhost": on Windows a refused connect to ::1 takes 2 s before 127.0.0.1 is tried
+    return Bridge(World(cfg, config.parent), "127.0.0.1", port, nt=False, **kw)
 
 
 PHOENIX_CONFIG = ROOT / "tests" / "java_probe" / "scrimmage.toml"  # Phoenix 6 bindings: TalonFX 1 and 4, CANcoder 2, Pigeon 3
@@ -135,7 +136,7 @@ class FakeRobot:
         self._free: asyncio.Task | None = None   # the robot loop running on the wall clock after >engage false
 
     async def __aenter__(self) -> "FakeRobot":
-        self.ws = await websockets.connect(f"ws://localhost:{self.port}/wpilibws")
+        self.ws = await websockets.connect(f"ws://127.0.0.1:{self.port}/wpilibws")
         if self.phoenix:
             await self.ws.send(frame("CANMotor", "Talon FX (v6)[1]", {"<motorVoltage": 0.0}))
             await self.ws.send(frame(*ROTOR, {">rawPositionInput": 0.0, ">velocity": 0.0}))   # its rotor sensor

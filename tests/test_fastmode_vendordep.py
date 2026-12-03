@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from fs_helpers import gradlew
+
 from scrimmage import java_tools
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -46,6 +48,6 @@ def test_gradlerio_resolves_committed_vendordep(tmp_path, monkeypatch):
     anchor = "    m_robotContainer = new RobotContainer();\n"
     assert anchor in text
     robot.write_text(text.replace(anchor, anchor + "    System.out.println(scrimmage.sim.Scrimmage.fastMode());\n"))
-    r = subprocess.run(["./gradlew", "build"], cwd=project, env=dict(os.environ, JAVA_HOME=str(java_tools.find_jdk())),
+    r = subprocess.run([gradlew(project), "build"], cwd=project, env=dict(os.environ, JAVA_HOME=str(java_tools.find_jdk())),
                        capture_output=True, text=True, timeout=900)  # a cold Gradle cache needs the network
     assert r.returncode == 0, "gradlew build failed:\n" + (r.stdout + r.stderr)[-3000:]

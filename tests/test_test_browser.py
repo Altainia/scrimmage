@@ -952,7 +952,13 @@ def _robot_part(path, name):
 def _wait_file(pred, path, timeout=15.0):
     import time
     end = time.monotonic() + timeout
-    while not pred():
+
+    def holds():
+        try:
+            return pred()
+        except PermissionError:   # Windows: read while the server's os.replace swaps the file in; read it again
+            return False
+    while not holds():
         assert time.monotonic() < end, path.read_text(encoding="utf-8")
         time.sleep(0.05)
 

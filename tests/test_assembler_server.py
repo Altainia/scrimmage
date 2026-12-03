@@ -15,6 +15,7 @@ import pytest
 
 from scrimmage.assembler import templates, validate
 from scrimmage.assembler.server import App
+from fs_helpers import interrupt
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -129,14 +130,14 @@ def test_vendored_three_is_served_and_pinned(served):
             assert r.status == 200 and r.headers.get_content_type() == "text/javascript", f
     vendor = ROOT / "scrimmage/assembler/static/vendor"
     assert "MIT License" in (vendor / "LICENSE").read_text()
-    readme = (vendor / "README").read_text()
+    readme = (vendor / "README").read_text(encoding="utf-8")
     version = re.search(r"three (\d+)\.(\d+)\.(\d+)", readme)
     assert version and re.search(r"sha256:\s+[0-9a-f]{64}", readme)
     # the core build opens with its REVISION constant (minified: const t="185")
     assert re.match(r"/\*\*.*?\*/\s*const \w+=\"(\d+)\"", (vendor / "three.core.min.js").read_text(), re.S).group(1) == version.group(2)
     static = ROOT / "scrimmage/assembler/static"
     for f in [*static.glob("*.js"), *static.glob("*.html"), *static.glob("*.css")]:
-        assert not re.search(r"https?://", f.read_text()), f"{f.name} must not load anything remote"
+        assert not re.search(r"https?://", f.read_text(encoding="utf-8")), f"{f.name} must not load anything remote"
 
 
 def test_vendored_blockly_is_served_and_pinned(served):
@@ -150,7 +151,7 @@ def test_vendored_blockly_is_served_and_pinned(served):
             assert r.status == 200 and r.headers.get_content_type() == ctype, f
     vendor = ROOT / "scrimmage/assembler/static/vendor"
     assert "Apache License" in (vendor / "blockly-LICENSE").read_text()
-    readme = (vendor / "README").read_text()
+    readme = (vendor / "README").read_text(encoding="utf-8")
     version = re.search(r"blockly (\d+\.\d+\.\d+)", readme)
     assert version and len(re.findall(r"sha256:\s+[0-9a-f]{64}", readme)) == 2
     assert f'VERSION="{version.group(1)}"' in (vendor / "blockly.min.js").read_text()
@@ -302,7 +303,7 @@ def test_stale_version_rejected(served):
 
 def test_mjcf_config_is_read_only(served):
     c, cfg = served(text=(ROOT / "tests" / "fake_robot.toml").read_text().replace(
-        'mjcf = "models/kitbot.xml"', f'mjcf = "{ROOT / "tests" / "models" / "kitbot.xml"}"'))
+        'mjcf = "models/kitbot.xml"', f'mjcf = "{(ROOT / "tests" / "models" / "kitbot.xml").as_posix()}"'))
     s = c.get("/api/robot/state")[1]
     assert s["read_only"] and "hand-written model" in s["read_only_reason"]
     assert s["part_bodies"] is None and s["com"] is None
@@ -471,9 +472,9 @@ def test_cli_new_refuses_overwrite_and_missing(tmp_path):
         with urllib.request.urlopen(req, timeout=10) as r:
             assert json.loads(r.read())["parts"][0]["name"] == "drive"
     finally:
-        p.send_signal(signal.SIGINT)
+        clean = interrupt(p)
         try:
-            assert p.wait(15) == 0
+            assert p.wait(15) == 0 or not clean
         except subprocess.TimeoutExpired:
             p.kill()
             p.wait()
@@ -518,6 +519,7 @@ def test_error_response_closes_connection(served):
     assert b"Connection: close" in data
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX signals: a parent that ignores SIGINT")
 def test_cli_stops_on_sigint_even_when_parent_ignores_it(tmp_path):
     p = subprocess.Popen([sys.executable, "-m", "scrimmage", "edit", "--new", "swerve", "r.toml", "--no-browser"],
                          cwd=tmp_path, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,

@@ -28,6 +28,7 @@ from pathlib import Path
 from .. import i18n
 from ..launcher.inputs import PRESETS
 from .stats import why
+from .. import tomltext
 
 
 class MeasureError(ValueError):
@@ -116,7 +117,7 @@ def load(path) -> MeasureFile:
     """Read and check a measurement file's shape; the readings themselves are checked when they are used."""
     path = Path(path)
     try:
-        raw = tomllib.loads(path.read_text(encoding="utf-8"))
+        raw = tomltext.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise MeasureError(i18n.t("{path}: no such file", path=path)) from None
     except UnicodeDecodeError:

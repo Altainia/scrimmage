@@ -27,13 +27,13 @@ import copy
 import math
 import os
 import tempfile
-import tomllib
 from dataclasses import replace
 from pathlib import Path
 
 from ..measure.use import is_measurement
 from ..i18n import N_, t, translated
 from .model import Part, PartError, Where
+from .. import tomltext
 
 GRIP_PRIORITY = 1                     # above a piece's (and every field geom's) 0, as the climber's hooks
 GRIP_SOLREF = (0.004, 1.0)            # a rigid piece's firm contact (testrange/build.py, RIGID_SOLREF); a pad's own
@@ -43,8 +43,8 @@ MUJOCO_FRICTION = 1.0                 # MuJoCo's default sliding friction: a geo
 MY_OWN_MAX = 3.0                      # the largest measured friction taken (rubber on rubber is about 1 to 2)
 
 _HERE = Path(__file__).resolve().parent.parent
-_BENCH = tomllib.loads((_HERE / "bench" / "presets.toml").read_text(encoding="utf-8"))["material"]
-_SURFACE = tomllib.loads((_HERE / "launcher" / "presets.toml").read_text(encoding="utf-8"))["surface"]
+_BENCH = tomltext.loads((_HERE / "bench" / "presets.toml").read_text(encoding="utf-8"))["material"]
+_SURFACE = tomltext.loads((_HERE / "launcher" / "presets.toml").read_text(encoding="utf-8"))["surface"]
 
 # key -> (label, sliding friction against a rigid piece); a label is N_(), shown with translated()
 GRIP_MATERIALS: dict[str, tuple[str, float]] = {

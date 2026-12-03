@@ -88,6 +88,7 @@ if TYPE_CHECKING:
 
 CIRCLE_SIDES = 24  # a circular opening is this regular polygon of the given diameter (corners on the circle)
 from ..parts.field import FIELD_LENGTH, FIELD_WIDTH  # noqa: E402  m: the generated field's, when a range gives none
+from .. import tomltext
 STAGED_TOL = 0.02  # m: a staged piece's support may be this far below its height
 FIELD_LIMITS = (2.0, 40.0)  # m: a field's length and width must be in this (a typo's 165.4 is refused)
 BUILTIN_RANGES = {name: Path(__file__).with_name("ranges") / f"{name}.toml"
@@ -774,7 +775,7 @@ def field_size_of(ref: str, base_dir: Path) -> tuple[float, float]:
     read, or gives a size the range would refuse (that range's own errors are reported when it is built)."""
     try:
         path = BUILTIN_RANGES.get(ref) or Path(base_dir) / expand(ref)
-        raw = tomllib.loads(path.read_text(encoding="utf-8"))
+        raw = tomltext.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, TeamFolderError, TypeError, ValueError):
         return FIELD_LENGTH, FIELD_WIDTH
     table = raw.get("range")
@@ -994,7 +995,7 @@ def load_range(ref: str, base_dir: Path, ball: str | None = None, piece: str | N
                    ref=repr(ref), path=path, error=e.strerror, ranges=', '.join(BUILTIN_RANGES))
         ) from e
     try:
-        raw = tomllib.loads(text)
+        raw = tomltext.loads(text)
     except tomllib.TOMLDecodeError as e:  # also a start (or any table) given twice
         raise RangeError(f"{path}: {e}") from e
     if is_measurement(ball):

@@ -17,6 +17,7 @@ from .. import i18n
 from ..cad.build import MARKER
 from ..parts.model import PartError, load_part
 from ..parts.stock import REGISTRY, _load_all, build_stock
+from .. import tomltext
 
 _GROUPS = {"chassis": "Chassis", "mechanisms": "Mechanisms", "swerve": "Drivetrain", "differential": "Drivetrain"}
 
@@ -64,9 +65,11 @@ def stock() -> list[dict]:
 
 
 def _rel(folder: Path, base: Path | None) -> str:
+    """`folder` as the robot file names it: "/"-separated relative to `base` (the page writes it into the robot file,
+    which must work on Linux too), absolute on another drive."""
     if base is not None:
         try:
-            return os.path.relpath(folder, base)
+            return Path(os.path.relpath(folder, base)).as_posix()
         except ValueError:
             pass
     return str(folder.resolve())
@@ -78,7 +81,7 @@ def cad_marker(folder: Path) -> dict | None:
     in the CAD; None when the robot carries it). part is the folder's part name (its part.toml's; None when unreadable).
     None when the folder has no marker or it can't be read (a hand-edited one with a bad origin or attach too)."""
     try:
-        raw = tomllib.loads((Path(folder) / MARKER).read_text(encoding="utf-8"))
+        raw = tomltext.loads((Path(folder) / MARKER).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
         return None
     iid, origins = raw.get("import_id"), raw.get("origins")
@@ -94,7 +97,7 @@ def cad_marker(folder: Path) -> dict | None:
             return None
         out[body] = [float(x) for x in o]
     try:
-        part = tomllib.loads((Path(folder) / "part.toml").read_text(encoding="utf-8")).get("part", {}).get("name")
+        part = tomltext.loads((Path(folder) / "part.toml").read_text(encoding="utf-8")).get("part", {}).get("name")
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, AttributeError):
         part = None
     return {"import_id": iid, "part": part if isinstance(part, str) else None, "origins": out, "attach": attach}
