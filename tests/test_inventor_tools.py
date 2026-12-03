@@ -157,6 +157,13 @@ def test_cli_install_says_restart(monkeypatch, tmp_path, capsys):
     main(["inventor", "install", "--to", str(tmp_path)])
     out = capsys.readouterr().out
     assert str(tmp_path / "Scrimmage.bundle") in out and "Restart Inventor" in out
+    assert "on the Assemble tab" in out              # Inventor's ribbon tab, as docs/inventor.md says
+
+
+def test_the_button_looks_for_scrimmage_exe_only_on_path():
+    """cmd.exe would run a scrimmage.cmd or .bat with paths like R&D mis-quoted: the button starts only an .exe."""
+    src = (ADDIN_SRC / "Launch.cs").read_text(encoding="utf-8")
+    assert '"scrimmage.exe"' in src and '".cmd"' not in src and '".bat"' not in src
 
 
 def test_cli_install_error_exits_2(monkeypatch, tmp_path, capsys):

@@ -263,7 +263,8 @@ def _assemble(exp: InventorExport, units_: dict[str, list[str]]) -> _Assembly:
 def _null(a: np.ndarray, n: int) -> np.ndarray:
     if not len(a):
         return np.eye(n)
-    _, s, vt = np.linalg.svd(a, full_matrices=True)
+    # the reduced SVD's vt is the full one (n x n) when rows >= n, without the rows x rows U nobody uses
+    _, s, vt = np.linalg.svd(a, full_matrices=len(a) < n)
     rank = int(np.sum(s > SVD_TOL * s[0])) if len(s) and s[0] > 0 else 0
     return vt[rank:].T
 

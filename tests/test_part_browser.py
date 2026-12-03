@@ -968,6 +968,17 @@ def _open_export(browser, tmp_path, monkeypatch, name):
     return page, close
 
 
+def test_an_inventor_part_tips_setting_the_cad_folder(browser, tmp_path, monkeypatch):
+    """With no CAD team folder set, the Part tab says in one line how to have Inventor parts made there."""
+    page, close = _open_export(browser, tmp_path, monkeypatch, "arm")
+    try:
+        tip = page.locator("#part-cad-tip")
+        tip.wait_for()
+        assert "CAD folder" in tip.inner_text() and "\n" not in tip.inner_text().strip()
+    finally:
+        close()
+
+
 def test_a_coupling_reads_which_joint_moves_how_far(browser, tmp_path, monkeypatch):
     """A coupling is b = ratio × a: the belt's BigPulley -> SmallPulley at 1.5 reads "SmallPulley moves 1.5 ×
     BigPulley", and the add form names the other joint as the one that moves that many times this one."""

@@ -41,7 +41,8 @@ internal static class Launch
     }
 
     /// <summary>The scrimmage executable: settings.json's "scrimmage" in <paramref name="addinDir"/> when that file
-    /// exists, else scrimmage(.exe/.cmd/.bat) on PATH; null when neither.</summary>
+    /// exists, else scrimmage.exe on PATH; null when neither. Not a scrimmage.cmd or .bat: cmd.exe would mis-quote
+    /// paths like R&amp;D.</summary>
     public static string? Find(string? addinDir)
     {
         string? configured = FromSettings(addinDir);
@@ -73,18 +74,15 @@ internal static class Launch
         string path = Environment.GetEnvironmentVariable("PATH") ?? "";
         foreach (string dir in path.Split(System.IO.Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
-            foreach (string ext in new[] { ".exe", ".cmd", ".bat" })
+            try
             {
-                try
-                {
-                    string candidate = System.IO.Path.Combine(dir.Trim('"'), "scrimmage" + ext);
-                    if (System.IO.File.Exists(candidate))
-                        return candidate;
-                }
-                catch (ArgumentException)
-                {
-                    // a malformed PATH entry
-                }
+                string candidate = System.IO.Path.Combine(dir.Trim('"'), "scrimmage.exe");
+                if (System.IO.File.Exists(candidate))
+                    return candidate;
+            }
+            catch (ArgumentException)
+            {
+                // a malformed PATH entry
             }
         }
         return null;

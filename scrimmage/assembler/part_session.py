@@ -36,7 +36,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .. import i18n
+from .. import i18n, teamfolders
 from ..cad import CadError
 from ..cad.axis import fit_axis
 from ..cad.bodies import assembly_diagonal, is_hardware
@@ -536,7 +536,10 @@ class PartSession(_Session):
                    "couplings": [], "loops": [], "checklist": [], "messages": list(self._messages),
                    "build": dict(self._build),
                    "can_undo": bool(self._undo), "can_redo": bool(self._redo),
-                   "read_only_reason": self.read_only_reason}
+                   "read_only_reason": self.read_only_reason,
+                   # spec, Into the Part tab: parts from Inventor go beside the assembly with no CAD folder set
+                   "cad_folder_tip": (src is not None and src.kind == "inventor"
+                                      and teamfolders.folders().get("cad") is None)}
             if imp is None:
                 return out
             R, t = to_robot(imp.frame)

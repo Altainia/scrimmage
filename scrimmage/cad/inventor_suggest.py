@@ -355,12 +355,14 @@ def suggest(exp: InventorExport, src: Source) -> Suggestion:
             joints.append(sj)
             joint_at[i] = sj
 
-    freedoms = solve(full, us).modes.shape[1]
+    freedoms: list[int] = []            # the whole assembly's freedoms, solved once, when a ring first needs it
 
     def redundant(cons) -> bool:
         """The constraints hold nothing the others don't already hold."""
+        if not freedoms:
+            freedoms.append(solve(full, us).modes.shape[1])
         rest = [c for c in full.constraints if not any(c is x for x in cons)]
-        return solve(replace(full, constraints=rest), us).modes.shape[1] == freedoms
+        return solve(replace(full, constraints=rest), us).modes.shape[1] == freedoms[0]
 
     loops = []
     seen = set()

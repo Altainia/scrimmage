@@ -333,3 +333,25 @@ def test_coaxial_units_without_meshes_are_not_stacked():
     m, d = _spin_both(exp)
     assert m.modes.shape[1] == d.modes.shape[1] == 5
     assert sorted(d.lone_spinners) == ["Pulley:1", "Shaft:1", "Spacer:1", "Spacer:2", "Wheel:1"]
+
+
+def test_null_space_skips_the_full_u(monkeypatch):
+    """_null asks numpy for the reduced SVD when rows >= columns (the full U is rows x rows and unused), and gets
+    the same null space."""
+    from scrimmage.cad import inventor_kinematics as kin
+    rng = np.random.default_rng(3)
+    tall = rng.standard_normal((40, 12))
+    tall[:, 10:] = 0                       # two free columns
+    wide = rng.standard_normal((5, 12))
+    seen = []
+    real = np.linalg.svd
+
+    def svd(a, full_matrices=True, **kw):
+        seen.append((a.shape, full_matrices))
+        return real(a, full_matrices=full_matrices, **kw)
+    monkeypatch.setattr(kin.np.linalg, "svd", svd)
+    for a, free in ((tall, 2), (wide, 7)):
+        n = kin._null(a, 12)
+        assert n.shape == (12, free)
+        assert np.allclose(a @ n, 0, atol=1e-9) and np.allclose(n.T @ n, np.eye(free), atol=1e-9)
+    assert seen == [((40, 12), False), ((5, 12), True)]

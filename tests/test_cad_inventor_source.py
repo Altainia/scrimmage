@@ -58,6 +58,21 @@ def test_load_inventor_source():
     assert a.v.dtype == np.float64 and a.f.dtype == np.int32
 
 
+def test_load_inventor_reads_each_mesh_once(monkeypatch):
+    """Pieces sharing a part mesh (the flywheel's two spacers) read and weld it once."""
+    from scrimmage.cad import source
+    real, read = source.read_mesh, []
+
+    def counted(exp, ep):
+        read.append(ep.mesh)
+        return real(exp, ep)
+    monkeypatch.setattr(source, "read_mesh", counted)
+    src = load_source(DATA / "flywheel.scrimmage-inventor")
+    assert sorted(read) == sorted({p.mesh for p in src.inventor.pieces if p.mesh}) and len(src.pieces) == 6
+    s1, s2 = (p for p in src.pieces if p.key in ("Spacer:1", "Spacer:2"))
+    assert s1.f is not s2.f and s1.v is not s2.v
+
+
 def test_load_inventor_source_groups():
     src = load_source(DATA / "tiny.scrimmage-inventor")
     assert src.groups == ["Arm Assy:1"]
@@ -163,6 +178,23 @@ def test_parts_dir_cad_folder(monkeypatch, tmp_path):
     team = tmp_path / "team cad"
     monkeypatch.setenv("SCRIMMAGE_CAD", str(team))
     assert parts_dir_for(folder) == team / "parts"
+
+
+def test_part_tab_tips_setting_the_cad_folder(monkeypatch, tmp_path):
+    """Spec, Into the Part tab: with no CAD team folder set, an Inventor part's files go beside the assembly and the
+    Part tab shows a one-line tip on setting the CAD folder; with one set, no tip."""
+    folder = _copy("arm", tmp_path)
+    s = open_part(folder, 0)
+    try:
+        assert s.state()["cad_folder_tip"] is True
+    finally:
+        s.close()
+    monkeypatch.setenv("SCRIMMAGE_CAD", str(tmp_path / "team cad"))
+    s = open_part(folder, 0, parts_dir_for(folder))
+    try:
+        assert s.state()["cad_folder_tip"] is False
+    finally:
+        s.close()
 
 
 def test_export_folder_is_a_part_target(tmp_path):

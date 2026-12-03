@@ -201,6 +201,7 @@ def _load_inventor(folder: Path) -> Source:
     stamp = export_stamp(folder)    # before the read: a send landing between them is seen as newer next time
     exp = load_export(folder)
     pieces: list[Piece] = []
+    meshes: dict[str, tuple[np.ndarray, np.ndarray]] = {}     # a part mesh read (and welded) once for its pieces
     for ep in exp.pieces:
         if ep.suppressed:
             continue
@@ -209,13 +210,15 @@ def _load_inventor(folder: Path) -> Source:
                 exp.problems.append(i18n.t("{piece} has no solid body, so it isn't in the part: give it one in "
                                            "Inventor if it should be.", piece=ep.key))
             continue
-        v, f = read_mesh(exp, ep)
+        if ep.mesh not in meshes:
+            meshes[ep.mesh] = read_mesh(exp, ep)
+        v, f = meshes[ep.mesh]
         tr = ep.transform
         v = v @ tr[:3, :3].T + tr[:3, 3]
         if np.linalg.det(tr[:3, :3]) < 0:
             f = f[:, ::-1]
         pieces.append(Piece(ep.key, ep.name, tuple(ep.group), np.ascontiguousarray(v, dtype=np.float64),
-                            np.ascontiguousarray(f, dtype=np.int32)))
+                            np.array(f, dtype=np.int32)))     # (a copy: pieces don't share faces)
     groups = [g.key for g in exp.groups]
     for p in pieces:
         groups += [g for g in p.group if g not in groups]

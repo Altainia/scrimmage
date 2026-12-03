@@ -230,6 +230,10 @@ export function render() {
     const ro = $("#part-readonly");
     ro.hidden = !readOnly();
     ro.textContent = readOnly() ? t("Read-only: {why}", { why: part.state.read_only_reason }) : "";
+    // an Inventor part made beside the assembly, as this computer has no CAD team folder (spec: one-line tip)
+    const tip = $("#part-cad-tip");
+    tip.hidden = !part.state.cad_folder_tip;
+    tip.textContent = tip.hidden ? "" : t("Tip: set this computer's CAD folder on the start page, and parts sent from Inventor are made in its parts folder for the whole team.");
     $("#tab-part").classList.toggle("read-only", readOnly());
     $("#tab-part").classList.toggle("part-plugin", plugin());
     renderTools();

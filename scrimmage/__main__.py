@@ -460,7 +460,7 @@ def _inventor(args) -> None:
                 print(i18n.t("Scrimmage itself wasn't found, so the button will look for scrimmage on PATH."))
             else:
                 print(i18n.t("The button starts {exe}.", exe=exe))
-            print(i18n.t("Restart Inventor, open an assembly, and press Send to Scrimmage on the Assembly tab."))
+            print(i18n.t("Restart Inventor, open an assembly, and press Send to Scrimmage on the Assemble tab."))
         elif args.inventor_command == "uninstall":
             if inventor_tools.uninstall(args.to):
                 print(i18n.t("Removed the Inventor add-in. Restart Inventor to drop the button."))
