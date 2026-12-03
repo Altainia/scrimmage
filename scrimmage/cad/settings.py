@@ -20,6 +20,7 @@ from ..parts.toml_writer import _toml_value
 from . import CadError
 from .bodies import default_bodies
 from .frame import RobotFrame, default_frame
+from .inventor_materials import is_generic, part_tab_material
 from .matching import fingerprint, match
 from .names import sanitize, unique
 from .source import Source
@@ -255,15 +256,35 @@ def new_import(src: Source, name: str, source_path: Path, base: Path) -> ImportF
     bodies = default_bodies(src)
     first = next(iter(bodies))
     fps = {p.key: fingerprint(p) for p in src.pieces}
-    pieces = {k: PieceSettings(body=b, fp=fps[k]) for b, keys in bodies.items() for k in keys}
+    pieces = {k: _seeded(src, k, PieceSettings(body=b, fp=fps[k])) for b, keys in bodies.items() for k in keys}
     order = {p.key: i for i, p in enumerate(src.pieces)}
     pieces = dict(sorted(pieces.items(), key=lambda kv: order[kv[0]]))
     settings = {b: BodySettings(parent=None if b == first else first, part=name if b == first else None)
                 for b in bodies}
     folder = teamfolders.relativize(Path(base) / name)
+    frame = default_frame(src, up="+y" if src.kind == "inventor" else "+z")     # Inventor's assemblies are Y up
     return ImportFile(name=name, import_id=uuid.uuid4().hex, source=_portable(Path(source_path), Path(base)),
-                      units=src.units, frame=default_frame(src), pieces=pieces, bodies=settings,
+                      units=src.units, frame=frame, pieces=pieces, bodies=settings,
                       parts={name: PartSettings(folder=folder if folder.startswith("{") else name)})
+
+
+def _seeded(src: Source, key: str, ps: PieceSettings) -> PieceSettings:
+    """`ps` with what an Inventor export says of piece `key`: the Part tab material its material is (one the Part
+    tab hasn't, with a density: that density as a custom material; Generic: nothing, so the checklist asks), and the
+    mass the student typed in Inventor (only an overridden one: a computed one is the volume times the density)."""
+    if src.inventor is None:
+        return ps
+    ep = next((p for p in src.inventor.pieces if p.key == key), None)
+    if ep is None:
+        return ps
+    known = part_tab_material(ep.material)
+    if known is not None:
+        ps.material = known
+    elif not is_generic(ep.material) and ep.density is not None and ep.density > 0:
+        ps.material, ps.custom_density = "custom", float(ep.density)
+    if ep.mass_overridden and ep.mass > 0:
+        ps.mass = float(ep.mass)
+    return ps
 
 
 # ---------------------------------------------------------------- the file
@@ -450,7 +471,7 @@ def reimport(imp: ImportFile, src: Source) -> tuple[ImportFile, list[str]]:
             body = unique(sanitize(want), set(out.bodies))
             root = next((n for n, b in out.bodies.items() if b.parent is None), None)
             out.bodies[body] = BodySettings(parent=root)
-        out.pieces[key] = PieceSettings(body=body, fp=fps[key])
+        out.pieces[key] = _seeded(src, key, PieceSettings(body=body, fp=fps[key]))
     order = {p.key: i for i, p in enumerate(src.pieces)}
     out.pieces = dict(sorted(out.pieces.items(), key=lambda kv: order[kv[0]]))
     out, more = remove_empty_bodies(out)

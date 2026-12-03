@@ -3,8 +3,10 @@
 A STEP file goes through cascadio (OpenCASCADE) to a GLB in a temp folder, which keeps each part's name and the
 nesting of sub-assemblies; the result is one `Piece` per mesh with its world transform applied. STL/OBJ files are
 one piece each, scaled from `units` to meters. Nothing is rotated: pieces stay in the CAD file's own axes (the
-robot frame is chosen later). `cascadio` and `trimesh` are imported inside the functions that need them, only here,
-so the rest of `scrimmage.cad` loads without the `cad` extra; a missing one raises `CadError(missing_extra())`.
+robot frame is chosen later). An Inventor export folder (`<name>.scrimmage-inventor/`, inventor_export.py) is
+one piece per occurrence with a mesh, already in meters (`_load_inventor`). `cascadio` and `trimesh` are imported
+inside the functions that need them, only here, so the rest of `scrimmage.cad` loads without the `cad` extra; a
+missing one raises `CadError(missing_extra())`.
 """
 
 import json
@@ -19,6 +21,7 @@ import numpy as np
 
 from .. import i18n
 from . import CadError, missing_extra
+from .inventor_export import InventorExport, is_export, load_export, read_mesh
 
 UNITS = {"m": 1.0, "mm": 0.001, "in": 0.0254}
 TOL_LINEAR = 0.2        # tessellation, in mm whatever the file's unit: OpenCASCADE meshes in its session unit
@@ -39,11 +42,12 @@ class Piece:
 
 @dataclass
 class Source:
-    kind: str                   # "step" or "mesh"
+    kind: str                   # "step", "mesh" or "inventor" (an Inventor export folder)
     path: Path
     units: str                  # "m" for STEP (cascadio already gives meters); the scale used for meshes
     pieces: list[Piece] = field(default_factory=list)
     groups: list[str] = field(default_factory=list)     # every assembly key, in file order
+    inventor: "InventorExport | None" = None             # the export an "inventor" source was read from
 
 
 STEP_UNITS = {"m": 1.0, "mm": 0.001, "cm": 0.01, "in": 0.0254, "ft": 0.3048}   # a STEP's length units, in m
@@ -134,6 +138,8 @@ def load_source(path: "Path | list[Path]", units: str | None = None) -> Source:
     paths = [Path(p) for p in path] if isinstance(path, (list, tuple)) else [Path(path)]
     if not paths:
         raise CadError(i18n.t("No CAD file was given: choose a STEP, STL or OBJ file."))
+    if len(paths) == 1 and paths[0].is_dir() and is_export(paths[0]):
+        return _load_inventor(paths[0])
     if len(paths) == 1 and paths[0].is_dir():
         found = sorted(p for p in paths[0].iterdir() if p.suffix.lower() in MESH_SUFFIXES)
         if not found:
@@ -174,6 +180,34 @@ def _load_meshes(files: list[Path], units: str | None, where: Path) -> Source:
         key = _numbered(p.stem, seen)
         pieces.append(Piece(key, p.stem, (), np.ascontiguousarray(v * scale, dtype=np.float64), f.astype(np.int32)))
     return Source("mesh", where, units, pieces, [])
+
+
+def _load_inventor(folder: Path) -> Source:
+    """An Inventor export folder: one piece per exported occurrence with a mesh, its part mesh moved by its
+    transform (a mirroring transform, determinant below zero, has its triangles turned back over so the solid stays
+    outside-out). A piece without a mesh (no solid body) or suppressed isn't a piece; one without a mesh is in the
+    export's `problems` (said here when the exporter didn't)."""
+    exp = load_export(folder)
+    pieces: list[Piece] = []
+    for ep in exp.pieces:
+        if ep.suppressed:
+            continue
+        if not ep.mesh:
+            if not any(ep.key in line for line in exp.problems):
+                exp.problems.append(i18n.t("{piece} has no solid body, so it isn't in the part: give it one in "
+                                           "Inventor if it should be.", piece=ep.key))
+            continue
+        v, f = read_mesh(exp, ep)
+        tr = ep.transform
+        v = v @ tr[:3, :3].T + tr[:3, 3]
+        if np.linalg.det(tr[:3, :3]) < 0:
+            f = f[:, ::-1]
+        pieces.append(Piece(ep.key, ep.name, tuple(ep.group), np.ascontiguousarray(v, dtype=np.float64),
+                            np.ascontiguousarray(f, dtype=np.int32)))
+    groups = [g.key for g in exp.groups]
+    for p in pieces:
+        groups += [g for g in p.group if g not in groups]
+    return Source("inventor", folder, "m", pieces, groups, exp)
 
 
 def _numbered(key: str, seen: dict[str, int]) -> str:

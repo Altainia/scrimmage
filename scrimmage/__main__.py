@@ -982,9 +982,11 @@ def _edit(args) -> None:
     import os
     import threading
     from .assembler import scenario_validate
+    from .assembler.part_files import parts_dir_for
     from .assembler.server import App, remember_opened
     from .blocks.program import TestFileError
     from .cad import CadError
+    from .cad.inventor_export import is_export
     from .assembler.templates import new_config, new_scenario
 
     def fail(msg: str) -> None:
@@ -996,7 +998,8 @@ def _edit(args) -> None:
         fail(f"{'--new' if args.new else '--new-scenario'} needs FILE, the file to write")
     if args.new and args.new_scenario:
         fail("use --new (a robot config) or --new-scenario (a scenario), not both")
-    cad = args.file is not None and args.file.suffix.lower() in (".step", ".stp", ".stl", ".obj")
+    inventor = args.file is not None and args.file.is_dir() and is_export(args.file)   # an Inventor export folder
+    cad = inventor or (args.file is not None and args.file.suffix.lower() in (".step", ".stp", ".stl", ".obj"))
     if args.robot is not None and not args.new_scenario and not cad:
         fail("--robot goes with --new-scenario or a CAD file")
     if cad and args.robot is not None and not args.robot.is_file():
@@ -1034,7 +1037,8 @@ def _edit(args) -> None:
                  f"\"{args.file.name}\" (docs/test-range.md)")
     try:
         app = App(args.file, open_browser=not args.no_browser, port=args.port,
-                  parts_dir=args.robot.resolve().parent / "parts" if cad and args.robot is not None else None)
+                  parts_dir=args.robot.resolve().parent / "parts" if cad and args.robot is not None
+                  else parts_dir_for(args.file.resolve()) if inventor else None)
         url = app.start()
         if args.file is not None:
             remember_opened(args.file)

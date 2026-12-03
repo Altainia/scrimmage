@@ -42,11 +42,16 @@ class RobotFrame:
         self.floor = float(self.floor)
 
 
-def default_frame(src: Source) -> RobotFrame:
-    """Z up, X forward, the floor at the lowest point, the footprint centered on the bounding box."""
+def default_frame(src: Source, up: str = "+z") -> RobotFrame:
+    """`up` up (Z unless said: an Inventor source is Y up), X forward, the floor at the lowest point along `up`, the
+    footprint centered on the bounding box."""
     lo = np.min([p.v.min(axis=0) for p in src.pieces], axis=0)
     hi = np.max([p.v.max(axis=0) for p in src.pieces], axis=0)
-    return RobotFrame("+z", "+x", float(lo[2]), (float((lo[0] + hi[0]) / 2), float((lo[1] + hi[1]) / 2)))
+    ua, us = _axis(up)
+    a, b = (i for i in range(3) if i != ua)
+    front = "+x" if ua != 0 else "+y"
+    return RobotFrame(up, front, float(lo[ua] if us > 0 else hi[ua]),
+                      (float((lo[a] + hi[a]) / 2), float((lo[b] + hi[b]) / 2)))
 
 
 def to_robot(frame: RobotFrame) -> tuple[np.ndarray, np.ndarray]:

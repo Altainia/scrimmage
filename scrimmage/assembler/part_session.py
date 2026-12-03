@@ -44,6 +44,7 @@ from ..cad.build import MARKER, BuildResult, _resolve, body_home, build_parts, p
 from ..cad.checklist import checklist
 from ..cad.edits import EditError, apply_edit
 from ..cad.frame import to_robot
+from ..cad.inventor_export import EXPORT_FILE, is_export
 from ..cad.mass import MATERIALS, density, mesh_inertial
 from ..cad.matching import match
 from ..cad.names import sanitize
@@ -56,7 +57,8 @@ from ..parts.overlay import OVERLAY
 from .bench_session import SessionError
 # part_files' names, used here and re-exported (the App's mixins, app_files.py, and the tests use them as part_session.<name>)
 from .part_files import (CAD_SUFFIXES, MAX_UPLOAD, MESH_FOLDER, SUFFIX, free_import, import_for_source,  # noqa: F401
-                         is_part_target, save_upload, save_uploads, source_text, upload_name, upload_set, upload_stem)
+                         is_part_target, parts_dir_for, save_upload, save_uploads, source_text, upload_name,
+                         upload_set, upload_stem)
 from .. import tomltext
 
 POLL_PERIOD = 0.25
@@ -129,7 +131,29 @@ def open_part(path: Path, version: int, parts_dir: Path | None = None,
         return PartSession(imp, version)
     if path.is_file() and path.name.lower().endswith(".toml"):
         return PartSession(path, version)
+    if path.is_dir() and is_export(path):
+        return _open_export(path, version, parts_dir or parts_dir_for(path))
     return PartSession(import_for_source(path, parts_dir or path.parent / "parts"), version, source=path)
+
+
+def _open_export(folder: Path, version: int, parts_dir: Path) -> "PartSession":
+    """The session for an Inventor export folder (its import file in `parts_dir`): read again and reconciled at once
+    when the export is newer than the import file (sent from Inventor since), which a tab already open on the import
+    file follows as an outside edit."""
+    imp = import_for_source(folder, parts_dir)
+    made = imp.is_file()
+    session = PartSession(imp, version, source=folder)
+    if made:
+        try:
+            newer = (folder / EXPORT_FILE).stat().st_mtime_ns > imp.stat().st_mtime_ns
+        except OSError:
+            newer = False
+        if newer:
+            try:
+                session.reimport({})
+            except SessionError:
+                pass        # the session says why it can't (read_only_reason, the build's message)
+    return session
 
 
 # ---------------------------------------------------------------- what both modes share
