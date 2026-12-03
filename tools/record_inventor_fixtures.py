@@ -40,7 +40,7 @@ def scrub(export: Path, tmp: Path) -> None:
     text = json.dumps(raw, indent=1, ensure_ascii=False) + "\n"
     for needle in (str(tmp), str(tmp).replace("\\", "/")):
         assert needle.lower() not in text.lower(), f"{export.name} still names {needle}"
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
 
 
 def record(app, names: list[str]) -> None:
