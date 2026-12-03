@@ -189,7 +189,7 @@ addSection({
     const couples = (s.couplings || []).filter((x) => x.a === b.name || x.b === b.name);
     rows.push(h("h4", { text: t("Turns with another joint") }));
     if (couples.length) rows.push(h("ul", { class: "part-body-list" }, ...couples.map((x) => h("li", {},
-      t("{a} moves {ratio} × {b}", { a: x.a, ratio: fmtNum(x.ratio), b: x.b }) + " ",
+      t("{b} moves {ratio} × {a}", { a: x.a, ratio: fmtNum(x.ratio), b: x.b }) + " ",   // b = ratio × a
       h("button", { type: "button", class: "linklike", "aria-label": t("Remove the coupling of {a} and {b}", { a: x.a, b: x.b }),
         onclick: () => editOp("remove_coupling", { a: x.a, b: x.b }) }, t("remove")),
       x.suggested ? looksRight(`part-confirm-coupling-${x.a}-${x.b}`, t("Scrimmage guessed this coupling from Inventor."), { coupling: [x.a, x.b] }) : null))));
@@ -202,8 +202,9 @@ addSection({
       w.addEventListener("change", () => { linkDraft.with = w.value; });
       const ratio = h("input", { type: "text", id: "part-couple-ratio", inputmode: "decimal", value: linkDraft.ratio, autocomplete: "off" });
       ratio.addEventListener("input", () => { linkDraft.ratio = ratio.value; });
-      rows.push(field(t("Moves with"), w, "b"),
-        field(t("times"), ratio, "ratio", t("1 means as much as that joint; −1 the other way; 2 twice as far.")),
+      // added as {a: this body, b: the other}: the other joint moves ratio × this one
+      rows.push(field(t("Other joint"), w, "b"),
+        field(t("Times this joint"), ratio, "ratio", t("1 means the other joint moves as much as this one; −1 the other way; 2 twice as far.")),
         buttons(t("New coupling"), btn("part-couple-add", t("Add"), () => {
           const r = number(ratio.value.trim(), "ratio");
           if (Number.isNaN(r)) return;

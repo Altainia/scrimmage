@@ -940,3 +940,47 @@ def test_looks_right_confirms_an_inventor_suggestion(browser, tmp_path, monkeypa
     finally:
         close_context(ctx)
         srv.stop()
+
+
+def _open_export(browser, tmp_path, monkeypatch, name):
+    """(page, close) on `scrimmage edit` of a copy of the recorded Inventor export `name`, no team folders set."""
+    from inventor_helpers import RECORDED
+    folder = tmp_path / "cad" / f"{name}.scrimmage-inventor"
+    shutil.copytree(RECORDED / folder.name, folder)
+    monkeypatch.setenv("SCRIMMAGE_RECENT", str(tmp_path / "recent.json"))
+    monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("SCRIMMAGE_FOLDERS", str(tmp_path / "folders.json"))
+    monkeypatch.delenv("SCRIMMAGE_CAD", raising=False)
+    srv = Server(folder, cwd=tmp_path)
+    ctx = browser.new_context(viewport={"width": 1500, "height": 950})
+
+    def close():
+        close_context(ctx)
+        srv.stop()
+    try:
+        page = ctx.new_page()
+        page.set_default_timeout(30000)
+        page.goto(srv.url)
+        page.wait_for_function(READY)
+    except Exception:
+        close()
+        raise
+    return page, close
+
+
+def test_a_coupling_reads_which_joint_moves_how_far(browser, tmp_path, monkeypatch):
+    """A coupling is b = ratio × a: the belt's BigPulley -> SmallPulley at 1.5 reads "SmallPulley moves 1.5 ×
+    BigPulley", and the add form names the other joint as the one that moves that many times this one."""
+    page, close = _open_export(browser, tmp_path, monkeypatch, "belt")
+    try:
+        assert page.evaluate("__scrimmagePart.store.state.couplings") == [
+            {"a": "BigPulley", "b": "SmallPulley", "ratio": 1.5, "suggested": True}]
+        _pick_body(page, "BigPulley")
+        item = page.locator("#part-inspector .part-body-list li", has_text="moves")
+        assert item.inner_text().startswith("SmallPulley moves 1.5 × BigPulley")
+        assert page.locator('label[for="part-couple-with"]').inner_text() == "Other joint"
+        assert page.locator('label[for="part-couple-ratio"]').inner_text() == "Times this joint"
+        ratio = page.locator('#part-inspector .field:has(#part-couple-ratio)')
+        assert "1 means the other joint moves as much as this one" in ratio.inner_text()
+    finally:
+        close()
