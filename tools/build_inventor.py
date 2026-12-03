@@ -6,7 +6,12 @@ Usage: python tools/build_inventor.py [extra dotnet build arguments, e.g. -p:Inv
 
 Needs the .NET 8 SDK (or later) and Inventor 2025+ installed (for Autodesk.Inventor.Interop.dll, which is
 referenced from the install and never copied into dist/).
+
+dist/BUILT_AGAINST.txt says which Inventor's interop the build references (its first line, written by the build) and
+which source it was built from (`sources <sha256>`, added here: source_hash). tests/test_inventor_dist.py recomputes
+the hash, so C# changed without rebuilding dist fails there.
 """
+import hashlib
 import shutil
 import subprocess
 import sys
@@ -19,6 +24,24 @@ EXPORT_OUT = INVENTOR / "Scrimmage.Inventor.Export" / "bin" / "Release" / "net8.
 ADDIN_OUT = INVENTOR / "Scrimmage.Inventor.AddIn" / "bin" / "Release" / "net8.0-windows"
 NEVER_SHIP = {"autodesk.inventor.interop.dll", "autodesk.inventor.interop.xml"}
 SKIP_SUFFIXES = {".pdb"}
+SOURCE_SUFFIXES = {".cs", ".csproj", ".addin", ".xml", ".props"}    # the sources dist is built from
+NOT_SOURCE = {"bin", "obj", "dist", ".vs"}                          # folders of build output
+
+
+def source_hash(root: Path = INVENTOR) -> str:
+    """The SHA-256 of the add-in's and exporter's source under `root` (an inventor/ folder): every .cs, .csproj,
+    .addin, .xml and .props file outside bin/, obj/ and dist/, by path, CRLF read as LF so a Windows checkout hashes
+    the same. Each file's path and length go in before its bytes."""
+    root = Path(root)
+    files = sorted(p.relative_to(root).as_posix() for p in root.rglob("*")
+                   if p.is_file() and p.suffix.lower() in SOURCE_SUFFIXES
+                   and not NOT_SOURCE & set(p.relative_to(root).parts[:-1]))
+    h = hashlib.sha256()
+    for rel in files:
+        data = (root / rel).read_bytes().replace(b"\r\n", b"\n")
+        h.update(f"{rel}\0{len(data)}\0".encode())
+        h.update(data)
+    return h.hexdigest()
 
 
 def main(argv: list[str]) -> int:
@@ -37,7 +60,9 @@ def main(argv: list[str]) -> int:
     if not built.is_file():
         print("error: the build did not write BUILT_AGAINST.txt", file=sys.stderr)
         return 1
-    print("built against:", built.read_text(encoding="utf-8").strip())
+    against = built.read_text(encoding="utf-8").strip()
+    built.write_text(f"{against}\nsources {source_hash()}\n", encoding="utf-8", newline="\n")
+    print("built against:", against)
     shipped = sorted(p.name for p in DIST.iterdir())
     print("inventor/dist:", ", ".join(shipped))
     if any(n.lower() in NEVER_SHIP for n in shipped):
