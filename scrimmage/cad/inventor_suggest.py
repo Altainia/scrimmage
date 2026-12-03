@@ -2,9 +2,10 @@
 
 From the motion of the whole assembly (inventor_kinematics.py), after a symmetric part's spin about its own axis is
 dropped:
-  - Each rigid set is a body, named after its heaviest piece. A set made only of hardware (`is_hardware`,
-    `content_center`) joins the body it is constrained to, else the nearest one; a set no constraint touches joins
-    the nearest body, with a note.
+  - Each rigid set is a body, named after its heaviest piece. A set of lone spinners (`Motion.lone_spinners`: left
+    turning on its own axis) made only of hardware (`is_hardware`, `content_center`) and not moved by an Inventor
+    rotational or slider joint joins the body it is constrained to, else the nearest one; any other hardware keeps
+    its body and joint. A set no constraint touches joins the nearest body, with a note.
   - The tree is breadth-first from the root (the body held still: the grounded one). A body with exactly one
     rotation relative to its tree parent is a hinge, one translation a slide; anything else is a "moves loosely" note.
     Inventor Joints are turned into the constraints they stand for before solving, and a rotational or slider joint
@@ -148,6 +149,10 @@ def suggest(exp: InventorExport, src: Source) -> Suggestion:
     diag = assembly_diagonal(src.pieces)
     hardware = {k for k, p in pieces.items() if is_hardware(p, diag) or eps[k].content_center}
     all_hardware = hardware >= set(pieces)
+    spinning = set(motion.lone_spinners)
+    # a unit moved by an Inventor rotational or slider joint keeps its joint, hardware or not
+    jointed = {end[k] for j in exp.joints if not j.suppressed and j.type in ("rotational", "slider")
+               for k in (j.a, j.b) if k in end}
     body_sets = [root_set]
     floating, small = [], []
     for s in sets:
@@ -155,7 +160,7 @@ def suggest(exp: InventorExport, src: Source) -> Suggestion:
             continue
         if not s & touched:
             floating.append(s)
-        elif not all_hardware and set(keys_of(s)) <= hardware:
+        elif not all_hardware and s <= spinning and not s & jointed and set(keys_of(s)) <= hardware:
             small.append(s)
         else:
             body_sets.append(s)

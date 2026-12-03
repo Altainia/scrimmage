@@ -7,7 +7,7 @@ import pytest
 
 from inventor_helpers import RECORDED
 from scrimmage.cad.bodies import default_bodies
-from scrimmage.cad.inventor_export import EXPORT_SUFFIX
+from scrimmage.cad.inventor_export import EXPORT_SUFFIX, ExportJoint
 from scrimmage.cad.inventor_suggest import Suggestion, suggest
 from scrimmage.cad.source import load_source
 
@@ -216,3 +216,43 @@ def test_coupling_off_the_joints_is_a_note():
     s = run("gears", weld)
     assert s.couplings == []
     assert any("Rotation:1" in n.text for n in s.notes)
+
+
+def test_hinged_hardware_keeps_its_hinge():
+    def content_center(exp):            # a Content Center (or McMaster-named) arm on its pin: not a lone spinner
+        exp.pieces[1] = dataclasses.replace(exp.pieces[1], content_center=True)
+    s = run("arm", content_center)
+    assert s.bodies == {"Base": ["Base:1"], "Arm": ["Arm:1"]}
+    assert [(j.body, j.parent, j.kind) for j in s.joints] == [("Arm", "Base", "hinge")] and s.notes == []
+
+
+def test_hardware_on_an_inventor_joint_keeps_it():
+    def hardware(exp):
+        exp.pieces[:] = [dataclasses.replace(p, content_center=p.key != "Base:1") for p in exp.pieces]
+    s = run("jointed", hardware)
+    assert list(s.bodies) == ["Base", "Arm", "Carriage"]
+    assert [(j.body, j.kind, j.because) for j in s.joints] == [("Arm", "hinge", ["Rotational:1"]),
+                                                              ("Carriage", "slide", ["Slider:1"])]
+
+
+def test_symmetric_hardware_on_an_inventor_joint_is_not_folded():
+    def symmetric_bolt(exp):            # a lone spinner, but Inventor says it turns on a joint
+        i = next(i for i, p in enumerate(exp.pieces) if p.key == "Arm:1")
+        exp.pieces[i] = dataclasses.replace(exp.pieces[i], content_center=True, com=(0.0, 0.0, 0.01),
+                                            inertia=(1e-3, 1e-3, 2e-3, 0, 0, 0))
+    s = run("jointed", symmetric_bolt)
+    assert "Arm" in s.bodies and ("Arm", "hinge") in [(j.body, j.kind) for j in s.joints]
+
+
+def test_coupling_ratio_follows_the_hinge_axes():
+    """b = ratio * a in joint coordinates: hinges with opposite axes turn the export's opposite sense into +ratio."""
+    def joints(exp):
+        exp.constraints[:] = [c for c in exp.constraints if c.type == "rotate_rotate"]
+        exp.joints[:] = [ExportJoint("Rotational:1", "rotational", "Gear:1", "Plate:1", (0, 0, 0.01), (0, 0, 1),
+                                     None, False),
+                         ExportJoint("Rotational:2", "rotational", "Pinion:1", "Plate:1", (0.06, 0, 0.01),
+                                     (0, 0, -1), None, False)]
+    s = run("gears", joints)
+    assert joint_of(s, "Gear").axis == pytest.approx([0, 0, 1])
+    assert joint_of(s, "Pinion").axis == pytest.approx([0, 0, -1])
+    assert s.couplings == [{"a": "Gear", "b": "Pinion", "ratio": pytest.approx(2.0)}]
