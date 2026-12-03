@@ -1,0 +1,196 @@
+{
+ "format": 1,
+ "inventor_version": "2027.1",
+ "assembly": {
+  "name": "fourbar",
+  "file": "fourbar.iam"
+ },
+ "units_note": "meters, kilograms, kg m^2",
+ "pieces": [
+  {
+   "key": "Ground:1",
+   "name": "Ground",
+   "part_file": "Ground.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Ground.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.03476118597035528,
+   "com": [
+    0.050000000000013776,
+    6.898733936280103e-19,
+    0.005
+   ],
+   "inertia": [
+    7.216972188517567e-07,
+    3.4402262143852605e-05,
+    3.454460626319845e-05,
+    -7.194245199567712e-22,
+    0,
+    -1.9721522630525297e-38
+   ],
+   "mass_overridden": false,
+   "grounded": true,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Crank:1",
+   "name": "Crank",
+   "part_file": "Crank.ipt",
+   "group": [],
+   "transform": [
+    -2.220446049250313e-16,
+    -1.0000000000000002,
+    0,
+    0,
+    1.0000000000000002,
+    -2.220446049250313e-16,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0.01,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Crank.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.015321185970355297,
+   "com": [
+    -4.440892098507568e-18,
+    0.020000000000031267,
+    0.015
+   ],
+   "inertia": [
+    3.309931606106547e-06,
+    3.26417218851757e-07,
+    3.3809957254523765e-06,
+    6.624732734061366e-22,
+    0,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Coupler:1",
+   "name": "Coupler",
+   "part_file": "Coupler.ipt",
+   "group": [],
+   "transform": [
+    0.9805806756909201,
+    -0.19611613513818404,
+    0,
+    -8.881784197001253e-18,
+    0.19611613513818404,
+    0.9805806756909201,
+    0,
+    0.04000000000000001,
+    0,
+    0,
+    1,
+    0.02,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Coupler.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.03540283241843653,
+   "com": [
+    0.05000000000001324,
+    0.05000000000000267,
+    0.025
+   ],
+   "inertia": [
+    2.102750823236875e-06,
+    3.493491386181609e-05,
+    3.6447617478078975e-05,
+    -6.840033966370664e-06,
+    -5.684341886080802e-21,
+    5.684341886080802e-21
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Rocker:1",
+   "name": "Rocker",
+   "part_file": "Rocker.ipt",
+   "group": [],
+   "transform": [
+    -2.220446049250313e-16,
+    -1.0000000000000002,
+    0,
+    0.1,
+    1.0000000000000002,
+    -2.220446049250313e-16,
+    0,
+    7.888609052210118e-33,
+    0,
+    0,
+    1,
+    0.01,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Rocker.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.021801185970355293,
+   "com": [
+    0.1,
+    0.030000000000021978,
+    0.015
+   ],
+   "inertia": [
+    8.881804591284181e-06,
+    4.5817721885173346e-07,
+    8.976628710629985e-06,
+    0,
+    0,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  }
+ ],
+ "groups": [],
+ "constraints": [],
+ "joints": [],
+ "dof": [],
+ "problems": []
+}

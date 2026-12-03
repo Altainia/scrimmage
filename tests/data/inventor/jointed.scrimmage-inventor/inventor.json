@@ -1,0 +1,151 @@
+{
+ "format": 1,
+ "inventor_version": "2027.1",
+ "assembly": {
+  "name": "jointed",
+  "file": "jointed.iam"
+ },
+ "units_note": "meters, kilograms, kg m^2",
+ "pieces": [
+  {
+   "key": "Base:1",
+   "name": "Base",
+   "part_file": "Base.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Base.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.35427942495882686,
+   "com": [
+    0.09053870402925282,
+    -4.332095518728423e-18,
+    0.005
+   ],
+   "inertia": [
+    0.00010985907495008326,
+    0.0014231396045040474,
+    0.0015270940223714832,
+    -1.3895629585873773e-19,
+    0,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": true,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Arm:1",
+   "name": "Arm",
+   "part_file": "Arm.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    -1,
+    0.01,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Arm.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.057279424958826805,
+   "com": [
+    1.935566126380444e-14,
+    -0.04666597127889093,
+    0.005
+   ],
+   "inertia": [
+    5.5905933721408244e-05,
+    2.444074946460392e-06,
+    5.739535158522154e-05,
+    -5.1733845627376156e-17,
+    6.462348535570529e-34,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Carriage:1",
+   "name": "Carriage",
+   "part_file": "Carriage.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0.07,
+    0,
+    1,
+    0,
+    -0.03,
+    0,
+    0,
+    1,
+    0.01,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Carriage.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.06480000000000001,
+   "com": [
+    0.09,
+    -0.01,
+    0.0175
+   ],
+   "inertia": [
+    9.855000000000001e-06,
+    9.855000000000018e-06,
+    1.7279999999999926e-05,
+    0,
+    -1.1368683772161604e-20,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  }
+ ],
+ "groups": [],
+ "constraints": [],
+ "joints": [],
+ "dof": [],
+ "problems": []
+}

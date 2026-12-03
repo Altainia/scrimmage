@@ -1,0 +1,106 @@
+{
+ "format": 1,
+ "inventor_version": "2027.1",
+ "assembly": {
+  "name": "arm",
+  "file": "arm.iam"
+ },
+ "units_note": "meters, kilograms, kg m^2",
+ "pieces": [
+  {
+   "key": "Base:1",
+   "name": "Base",
+   "part_file": "Base.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Base.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.1901588499176536,
+   "com": [
+    1.166259675957652e-14,
+    0,
+    0.01
+   ],
+   "inertia": [
+    6.46321211477088e-05,
+    6.463212114086215e-05,
+    0.000116586985627394,
+    3.069544618483633e-20,
+    -2.5849394142282117e-33,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": true,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Arm:1",
+   "name": "Arm",
+   "part_file": "Arm.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0.02,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Arm.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.06807942495882681,
+   "com": [
+    1.628511327113981e-14,
+    0.056713169982488286,
+    0.025
+   ],
+   "inertia": [
+    9.28045256474964e-05,
+    2.8940749464603983e-06,
+    9.456394351130971e-05,
+    6.28768223398708e-17,
+    -5.1698788284564234e-33,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  }
+ ],
+ "groups": [],
+ "constraints": [],
+ "joints": [],
+ "dof": [],
+ "problems": []
+}

@@ -3,6 +3,7 @@
 Everything here only creates its own documents (invisible), saves them into the test's temporary folder and closes
 them again; documents the user has open are never touched.
 """
+import importlib.util
 import subprocess
 from pathlib import Path
 
@@ -10,6 +11,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 EXPORTER = ROOT / "inventor" / "dist" / "ScrimmageInventorExport.exe"
+RECORDED = ROOT / "tests" / "data" / "inventor"
 
 
 def attach():
@@ -129,3 +131,32 @@ def make_two_cubes(app, folder: Path) -> Path:
 
 def open_documents(app) -> dict[str, object]:
     return {str(d.FullFileName).lower(): d for d in app.Documents}
+
+
+def recorded(name: str):
+    """The recorded export of fixture `name` (tests/data/inventor/<name>.scrimmage-inventor), no Inventor needed."""
+    from scrimmage.cad.inventor_export import EXPORT_SUFFIX, load_export
+    return load_export(RECORDED / f"{name}{EXPORT_SUFFIX}")
+
+
+def make_fixtures_module():
+    """tests/inventor/make_fixtures.py, which builds the fixture assemblies (loaded by path: `inventor` is also the
+    name of the repository's C# folder)."""
+    spec = importlib.util.spec_from_file_location("inventor_make_fixtures",
+                                                  ROOT / "tests" / "inventor" / "make_fixtures.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@pytest.fixture(scope="session")
+def fixture_exports(inventor_app, tmp_path_factory):
+    """Every fixture assembly built and exported once per session: name -> InventorExport."""
+    from scrimmage.cad.inventor_export import EXPORT_SUFFIX, load_export
+    mf = make_fixtures_module()
+    root = tmp_path_factory.mktemp("inventor-fixtures")
+    out = {}
+    for name in mf.FIXTURES:
+        iam = mf.make(inventor_app, name, root)
+        out[name] = load_export(run_exporter(iam, root / f"{name}{EXPORT_SUFFIX}"))
+    return out

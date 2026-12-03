@@ -1,0 +1,151 @@
+{
+ "format": 1,
+ "inventor_version": "2027.1",
+ "assembly": {
+  "name": "slide2",
+  "file": "slide2.iam"
+ },
+ "units_note": "meters, kilograms, kg m^2",
+ "pieces": [
+  {
+   "key": "Rail:1",
+   "name": "Rail",
+   "part_file": "Rail.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Rail.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.648,
+   "com": [
+    0.15,
+    0.02375,
+    0.00875
+   ],
+   "inertia": [
+    0.000259875,
+    0.0048967875,
+    0.0050830875,
+    0,
+    0,
+    4.556249999999999e-05
+   ],
+   "mass_overridden": false,
+   "grounded": true,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Stage1:1",
+   "name": "Stage1",
+   "part_file": "Stage1.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Stage1.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.405,
+   "com": [
+    0.125,
+    0.025,
+    0.02
+   ],
+   "inertia": [
+    8.4375e-05,
+    0.0021363750000000003,
+    0.0021667500000000003,
+    0,
+    0,
+    2.0249999999999977e-05
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Stage2:1",
+   "name": "Stage2",
+   "part_file": "Stage2.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Stage2.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.162,
+   "com": [
+    0.1,
+    0.035,
+    0.025
+   ],
+   "inertia": [
+    1.3500000000000001e-05,
+    0.00054135,
+    0.00055215,
+    0,
+    -4.5474735088646416e-20,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  }
+ ],
+ "groups": [],
+ "constraints": [],
+ "joints": [],
+ "dof": [],
+ "problems": []
+}
