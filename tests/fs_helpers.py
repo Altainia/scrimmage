@@ -124,15 +124,16 @@ def read_only_dir(folder: Path):
     sid = "*" + who.stdout.strip().split(",")[-1].strip('"') if who.returncode == 0 else ""
     denied = bool(sid) and subprocess.run([str(system32 / "icacls.exe"), str(folder), "/deny", f"{sid}:(WD,AD)"],
                                           capture_output=True).returncode == 0
-    if denied:
+    if denied:   # a new file and a new folder must both be refused (on GitHub's runners the folder wasn't)
         probe = folder / ".read-only-probe"
-        try:
-            probe.write_bytes(b"")
-        except OSError:
-            pass
-        else:
-            probe.unlink()
+        for make, remove in ((lambda: probe.write_bytes(b""), probe.unlink), (probe.mkdir, probe.rmdir)):
+            try:
+                make()
+            except OSError:
+                continue
+            remove()
             denied = False
+            break
     try:
         yield denied
     finally:
