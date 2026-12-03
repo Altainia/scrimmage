@@ -8,7 +8,8 @@ changes or closes your Inventor files.
 
 Contents: [Install](#install), [The button](#the-button), [What comes across](#what-comes-across),
 [Where the files go](#where-the-files-go), [Sending again](#sending-again), [Command line](#command-line),
-[Troubleshooting](#troubleshooting), [Limits](#limits), [Hand-check list](#hand-check-list).
+[Troubleshooting](#troubleshooting), [Getting good suggestions](#getting-good-suggestions), [Limits](#limits),
+[Hand-check list](#hand-check-list).
 
 ## Install
 
@@ -128,6 +129,31 @@ does.
 - **A part's weight is wrong.** Check its material in Inventor (or pick one in the Part tab), or type its real weight
   in the Inspector.
 
+## Getting good suggestions
+
+Scrimmage reads the motion from your constraints, not from what the parts look like, so a constraint that is missing
+or extra in Inventor shows up as a wrong suggestion. On the team's own mechanisms (see the Hand-check list below),
+these were what made the difference:
+
+- **Hold every plate and bracket fully.** One forgotten constraint on a side plate let it slide, and every shaft and
+  motor on it then came out sliding or "moves loosely" too. Before you send, drag the frame parts in Inventor: if one
+  moves, constrain it (or ground it).
+- **Hold each shaft along its axis.** A shaft, wheel or hub with only an axis mate can slide along that axis, and
+  Scrimmage suggests a slide or says it "moves loosely". Add a mate or flush on a face (a spacer face against the
+  bearing, the shaft end flush with the plate).
+- **Wheels and flaps on a hex shaft need their own constraint to the shaft.** Mated only to each other, they come out
+  as hinges on each other. Flush one of their origin planes with the shaft's (or use a Rigid joint) so they turn with
+  it.
+- **Ground the part that doesn't move.** With nothing grounded, Scrimmage guesses the base and asks you to check it.
+- **Use Rotate-Rotate (gears, belts) and Rotate-Translate (rack and pinion) motion constraints** when parts should turn
+  together. Scrimmage turns them into couplings with Inventor's ratio. It can't tell gears or belts from the parts'
+  shapes, and it can't read Custom motion constraints.
+- **Bolts, nuts and washers** with no constraint of their own go with the part they sit on. They don't need joints.
+
+What you still set by hand, every time: motors, sensors and mounts; which pieces really move together where the
+checklist says "moves loosely"; any coupling the CAD has no motion constraint for; and a check of each suggested
+joint (press **Looks right**).
+
 ## Limits
 
 - Only checked with **Inventor 2027** so far. The add-in is built against the oldest Inventor installed on the
@@ -140,12 +166,24 @@ does.
 - Suggestions are worked out from the assembly as it stands when you send it. Inventor joint kinds Scrimmage has no
   joint for (cylindrical, planar, ball) are a checklist note, not a joint. The checklist's notes are worked out again
   each time the Part tab opens the export; they aren't saved in the import file.
+- Scrimmage trusts every constraint, even one Inventor marks as sick (a lost reference): fix those in Inventor first.
+- A part is jointed to a part it is constrained to. A shaft held in place only through other shafts (a flush between
+  two shaft ends) is "moves loosely", even when Inventor shows it turning: give it its own constraint to the frame or
+  set its hinge by hand.
+- Inventor's own degrees of freedom (the DOF symbols) can disagree with Scrimmage. When they do, the checklist says
+  so; drag the part in Inventor to see which is right.
 
 ## Hand-check list
 
 The button itself can't be tested automatically: it needs an Inventor restart. Check it by hand after a change to
 the add-in, and note the date and Inventor version here.
 
+- [x] **Suggestions on the team's mechanisms** (2026-12-03, Inventor 2027): the Firing Mechanism, Flywheel Assembly
+  Plastic, Weenie Roller Reux, the shooter (`correct google drive send`), the rack and pinion and an empty assembly,
+  exported in 1 to 13 s each. The flywheel hub, the six weenie rollers, the shooter's rollers, flywheel and gears and
+  its three Rotate-Rotate couplings came out right; no bolt, nut or washer got a joint. What went wrong came from the
+  CAD (a side plate that slides, shafts and wheels held by one axis mate, flaps mated only to each other). The
+  results, part by part, are in `tests/inventor/expected.md`; that list is still a draft for a student to check.
 - [x] **Export and Part tab, checked automatically** (2026-12-03, Inventor 2027): `scrimmage inventor export` on the
   team's `Flywheel Assembly Plastic.iam` through the running Inventor, then opened as the Part tab opens it: 29
   pieces; the two VersaHubs (Aluminum 6061) as aluminum, the flywheel hub and nut plate (PBT Plastic) as
