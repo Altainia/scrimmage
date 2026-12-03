@@ -667,16 +667,17 @@ def _reimport_suggested(imp: ImportFile, src: Source, sug: Suggestion,
     # couplings and loops: the suggested ones are replaced by the new suggestion's; a suggested one is added for a
     # new or still guessed body, or where one was suggested before (one the student removed doesn't come back)
     for attr, ends in (("couplings", ("a", "b")), ("loops", ("body1", "body2"))):
-        before = {tuple(c.get(e) for e in ends) for c in getattr(out, attr) if c.get("suggested")}
+        # (pairs either way round: a -> b and b -> a link the same two bodies)
+        before = {frozenset(c.get(e) for e in ends) for c in getattr(out, attr) if c.get("suggested")}
         setattr(out, attr, [c for c in getattr(out, attr) if not c.get("suggested")])
-        have = {tuple(c.get(e) for e in ends) for c in getattr(out, attr)}
+        have = {frozenset(c.get(e) for e in ends) for c in getattr(out, attr)}
         for c in getattr(sug, attr):
             pair = tuple(home[c[e]] for e in ends)
             jointed = attr == "loops" or all(out.bodies[n].joint is not None for n in pair)
-            fresh = set(pair) & (new | guessed) or pair in before
-            if fresh and pair[0] != pair[1] and pair not in have and jointed:
+            fresh = set(pair) & (new | guessed) or frozenset(pair) in before
+            if fresh and pair[0] != pair[1] and frozenset(pair) not in have and jointed:
                 getattr(out, attr).append({**c, **dict(zip(ends, pair)), "suggested": True})
-                have.add(pair)
+                have.add(frozenset(pair))
     order = {p.key: i for i, p in enumerate(src.pieces)}
     out.pieces = dict(sorted(out.pieces.items(), key=lambda kv: order[kv[0]]))
     out, more = remove_empty_bodies(out)

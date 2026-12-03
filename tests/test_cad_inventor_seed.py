@@ -261,3 +261,42 @@ def test_reimport_keeps_a_removed_coupling_removed(tmp_path):
         imp = apply_edit(imp, "confirm", {"body": b})[0]
     imp = apply_edit(imp, "remove_coupling", {"a": "BigPulley", "b": "SmallPulley"})[0]
     assert reimport(imp, load_source(folder))[0].couplings == []
+
+
+def test_a_reversed_pair_replaces_a_suggested_coupling_or_loop(tmp_path):
+    """A coupling or loop added between the same two bodies as a suggested one, named the other way round (the
+    Inspector's add form puts the selected body first), replaces it, not doubles it."""
+    imp = new_import(load_source(RECORDED / "belt.scrimmage-inventor"), "belt", RECORDED / "belt.scrimmage-inventor",
+                     tmp_path)
+    out = apply_edit(imp, "add_coupling", {"a": "SmallPulley", "b": "BigPulley", "ratio": 0.5})[0]
+    assert out.couplings == [{"a": "SmallPulley", "b": "BigPulley", "ratio": 0.5}]
+    imp = new_import(load_source(RECORDED / "fourbar.scrimmage-inventor"), "fourbar",
+                     RECORDED / "fourbar.scrimmage-inventor", tmp_path)
+    (lp,) = imp.loops
+    out = apply_edit(imp, "add_loop", {"body1": lp["body2"], "body2": lp["body1"], "point": lp["point"]})[0]
+    assert [(x["body1"], x["body2"], "suggested" in x) for x in out.loops] == [(lp["body2"], lp["body1"], False)]
+
+
+def test_reimport_matches_couplings_and_loops_either_way_round(tmp_path):
+    """A re-import's suggested coupling or loop isn't added beside the student's one named the other way round, and a
+    suggested one stored the other way round is still the one suggested before."""
+    folder = _copy("belt", tmp_path)
+    src = load_source(folder)
+    imp = new_import(src, "belt", folder, tmp_path)
+    imp.couplings = [{"a": "SmallPulley", "b": "BigPulley", "ratio": 0.5}]
+    assert reimport(imp, src)[0].couplings == imp.couplings
+    for b in ("BigPulley", "SmallPulley"):
+        imp = apply_edit(imp, "confirm", {"body": b})[0]
+    imp.couplings = [{"a": "SmallPulley", "b": "BigPulley", "ratio": 0.5, "suggested": True}]
+    assert [c["suggested"] for c in reimport(imp, src)[0].couplings] == [True]
+
+    folder = _copy("fourbar", tmp_path)
+    src = load_source(folder)
+    imp = new_import(src, "fourbar", folder, tmp_path)
+    (lp,) = imp.loops
+    imp.loops = [{"body1": lp["body2"], "body2": lp["body1"], "point": lp["point"]}]
+    assert reimport(imp, src)[0].loops == imp.loops
+    imp.loops = [{**imp.loops[0], "suggested": True}]
+    for b in {n for n, bs in imp.bodies.items() if bs.joint is not None}:
+        imp = apply_edit(imp, "confirm", {"body": b})[0]
+    assert [x.get("suggested") for x in reimport(imp, src)[0].loops] == [True]

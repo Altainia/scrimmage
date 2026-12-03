@@ -482,9 +482,10 @@ def _remove_loop(imp, a):
 
 
 def _drop_suggested(imp, attr, ends, pair):
-    """Take off the suggested coupling or loop (`attr`) between `pair`: one added in its place replaces it."""
+    """Take off the suggested coupling or loop (`attr`) between `pair`, either way round: one added in its place
+    replaces it."""
     setattr(imp, attr, [c for c in getattr(imp, attr)
-                        if not (c.get("suggested") and tuple(c.get(e) for e in ends) == tuple(pair))])
+                        if not (c.get("suggested") and frozenset(c.get(e) for e in ends) == frozenset(pair))])
 
 
 def _confirm(imp, a):
