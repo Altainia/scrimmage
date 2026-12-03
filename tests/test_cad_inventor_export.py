@@ -93,3 +93,36 @@ def test_keys_round_trip_odd_names(tmp_path):
 
     edit(d, fn)
     assert [p.key for p in load_export(d).pieces] == keys
+
+
+@pytest.mark.parametrize("fn, word", [
+    (lambda j: j.update(constraints=[5]), "constraints"),
+    (lambda j: j.update(joints=["x"]), "joints"),
+    (lambda j: j.update(constraints=None, joints=7), "joints"),
+    (lambda j: j.update(problems=3), "problems"),
+    (lambda j: j.update(pieces=None), "pieces"),
+    (lambda j: j["pieces"][0].pop("mass"), "mass"),
+    (lambda j: j["pieces"][0].update(com=[0, 0]), "com"),
+    (lambda j: j["pieces"][0].update(inertia=[0] * 5), "inertia"),
+    (lambda j: j["dof"][0].update(center=[1]), "center"),
+    (lambda j: j["dof"][0].update(key="Nope:1"), "Nope:1"),
+    (lambda j: j["dof"][0].update(rotations=[[1, 0]]), "dof"),
+    (lambda j: j.update(joints=[{"name": "J", "type": "hinge", "a": "Base:1", "b": "Arm Assy:1/Arm:1",
+                                 "origin": [0, 0, 0], "axis": [0, 0, 1]}]), "hinge"),
+    (lambda j: j.update(joints=[{"name": "J", "type": "rotational", "a": "Base:1", "b": "Arm Assy:1/Arm:1",
+                                 "origin": [0, 0], "axis": [0, 0, 1]}]), "origin"),
+])
+def test_malformed_gives_cad_error(tmp_path, fn, word):
+    d = copy_tiny(tmp_path)
+    edit(d, fn)
+    with pytest.raises(CadError) as e:
+        load_export(d)
+    assert word in str(e.value) and "inventor.json" in str(e.value)
+
+
+def test_valid_joint_loads(tmp_path):
+    d = copy_tiny(tmp_path)
+    edit(d, lambda j: j.update(joints=[{"name": "J", "type": "rotational", "a": "Base:1",
+                                        "b": "Arm Assy:1/Arm:1", "origin": [0, 0, 0], "axis": [0, 0, 1],
+                                        "limits": [-1, 1]}]))
+    assert load_export(d).joints[0].limits == (-1.0, 1.0)

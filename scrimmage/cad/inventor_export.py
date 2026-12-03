@@ -109,59 +109,108 @@ def _bad(key: str, why: str) -> CadError:
                            file=EXPORT_FILE, key=key, why=why))
 
 
-def _tuple(x) -> tuple:
-    return tuple(float(v) for v in x)
-
-
-def _opt(d: dict, k: str):
+def _vec(d: dict, k: str, n: int, where: str) -> tuple:
     v = d.get(k)
-    return None if v is None else float(v)
+    if not isinstance(v, (list, tuple)) or len(v) != n:
+        raise _bad(where, i18n.t("{field} must be a list of {n} numbers", field=k, n=n))
+    try:
+        return tuple(float(x) for x in v)
+    except (TypeError, ValueError):
+        raise _bad(where, i18n.t("{field} must be a list of {n} numbers", field=k, n=n)) from None
 
 
-def _piece(d: dict) -> ExportPiece:
+def _num(d: dict, k: str, where: str) -> float:
+    v = d.get(k)
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        raise _bad(where, i18n.t("{field} must be a number", field=k))
+    return float(v)
+
+
+def _opt(d: dict, k: str, where: str):
+    if d.get(k) is None:
+        return None
+    return _num(d, k, where)
+
+
+def _section(raw: dict, name: str, required: bool = True) -> list:
+    v = raw.get(name)
+    if v is None and not required:
+        return []
+    if not isinstance(v, list):
+        raise _bad(name, i18n.t("it must be a list"))
+    return v
+
+
+def _entry(d, section: str, i: int) -> tuple[dict, str]:
+    if not isinstance(d, dict):
+        raise _bad(f"{section}[{i}]", i18n.t("it must be an object"))
+    return d, f"{section}/{d.get('key', d.get('name', i))}"
+
+
+def _piece(d: dict, where: str) -> ExportPiece:
     try:
         tr = np.array(d["transform"], dtype=np.float64).reshape(4, 4)
         return ExportPiece(
             key=str(d["key"]), name=str(d.get("name", d["key"])), part_file=str(d.get("part_file", "")),
-            group=tuple(d.get("group", ())), transform=tr, mesh=d.get("mesh"), material=d.get("material"),
-            density=_opt(d, "density"), mass=float(d.get("mass", 0.0)), com=_tuple(d.get("com", (0, 0, 0))),
-            inertia=_tuple(d.get("inertia", (0,) * 6)), mass_overridden=bool(d.get("mass_overridden", False)),
-            grounded=bool(d.get("grounded", False)), suppressed=bool(d.get("suppressed", False)),
-            content_center=bool(d.get("content_center", False)))
+            group=tuple(str(g) for g in d.get("group") or ()), transform=tr, mesh=d.get("mesh"),
+            material=d.get("material"), density=_opt(d, "density", where), mass=_num(d, "mass", where),
+            com=_vec(d, "com", 3, where), inertia=_vec(d, "inertia", 6, where),
+            mass_overridden=bool(d.get("mass_overridden", False)), grounded=bool(d.get("grounded", False)),
+            suppressed=bool(d.get("suppressed", False)), content_center=bool(d.get("content_center", False)))
     except (KeyError, ValueError, TypeError) as e:
-        raise _bad("pieces/" + str(d.get("key", "?") if isinstance(d, dict) else "?"), repr(e)) from None
+        raise _bad(where, i18n.t("missing or malformed {field}", field=str(e))) from None
 
 
-def _constraint(d: dict, ends: set[str]) -> ExportConstraint:
-    name = str(d.get("name", "?"))
+def _constraint(d: dict, where: str, ends: set[str]) -> ExportConstraint:
     try:
         typ = str(d["type"])
         a, b = str(d["a"]), str(d["b"])
         c = ExportConstraint(
-            name=name, type=typ, a=a, b=b, geom_a=dict(d.get("geom_a") or {}), geom_b=dict(d.get("geom_b") or {}),
-            offset=_opt(d, "offset"), angle=_opt(d, "angle"), solution=d.get("solution"),
-            suppressed=bool(d.get("suppressed", False)), ratio=_opt(d, "ratio"), distance=_opt(d, "distance"),
+            name=str(d.get("name", "?")), type=typ, a=a, b=b, geom_a=dict(d.get("geom_a") or {}),
+            geom_b=dict(d.get("geom_b") or {}), offset=_opt(d, "offset", where), angle=_opt(d, "angle", where),
+            solution=d.get("solution"), suppressed=bool(d.get("suppressed", False)),
+            ratio=_opt(d, "ratio", where), distance=_opt(d, "distance", where),
             reverse=bool(d.get("reverse", False)))
     except (KeyError, ValueError, TypeError) as e:
-        raise _bad("constraints/" + name, repr(e)) from None
+        raise _bad(where, i18n.t("missing or malformed {field}", field=str(e))) from None
     if typ not in CONSTRAINT_TYPES:
-        raise _bad("constraints/" + name, i18n.t("unknown type {type}", type=typ))
+        raise _bad(where, i18n.t("unknown type {type}", type=typ))
     for end in (a, b):
         if end not in ends:
-            raise _bad("constraints/" + name, i18n.t("{end} is not a piece or subassembly", end=end))
+            raise _bad(where, i18n.t("{end} is not a piece or subassembly", end=end))
     return c
 
 
-def _joint(d: dict) -> ExportJoint:
-    name = str(d.get("name", "?"))
+def _joint(d: dict, where: str, ends: set[str]) -> ExportJoint:
     try:
         lim = d.get("limits")
-        return ExportJoint(name=name, type=str(d["type"]), a=str(d["a"]), b=str(d["b"]),
-                           origin=_tuple(d.get("origin", (0, 0, 0))), axis=_tuple(d.get("axis", (0, 0, 1))),
-                           limits=None if lim is None else (float(lim[0]), float(lim[1])),
-                           suppressed=bool(d.get("suppressed", False)))
+        typ, a, b = str(d["type"]), str(d["a"]), str(d["b"])
+        j = ExportJoint(name=str(d.get("name", "?")), type=typ, a=a, b=b, origin=_vec(d, "origin", 3, where),
+                        axis=_vec(d, "axis", 3, where),
+                        limits=None if lim is None else (float(lim[0]), float(lim[1])),
+                        suppressed=bool(d.get("suppressed", False)))
     except (KeyError, ValueError, TypeError, IndexError) as e:
-        raise _bad("joints/" + name, repr(e)) from None
+        raise _bad(where, i18n.t("missing or malformed {field}", field=str(e))) from None
+    if typ not in JOINT_TYPES:
+        raise _bad(where, i18n.t("unknown type {type}", type=typ))
+    for end in (a, b):
+        if end not in ends:
+            raise _bad(where, i18n.t("{end} is not a piece or subassembly", end=end))
+    return j
+
+
+def _dof(d: dict, where: str, piece_keys: set[str]) -> ExportDof:
+    try:
+        key = str(d["key"])
+        out = ExportDof(key=key, translations=[], rotations=[], center=_vec(d, "center", 3, where))
+        for field_name, dest in (("translations", out.translations), ("rotations", out.rotations)):
+            for v in d.get(field_name) or []:
+                dest.append(_vec({"v": v}, "v", 3, where))
+    except (KeyError, TypeError) as e:
+        raise _bad(where, i18n.t("missing or malformed {field}", field=str(e))) from None
+    if key not in piece_keys:
+        raise _bad(where, i18n.t("{key} is not a piece", key=key))
+    return out
 
 
 def load_export(folder: Path) -> InventorExport:
@@ -182,24 +231,34 @@ def load_export(folder: Path) -> InventorExport:
                               "Scrimmage and the Inventor add-in together.",
                               file=EXPORT_FILE, found=str(raw.get("format")), expected=FORMAT))
     asm = raw.get("assembly") or {}
-    try:
-        pieces = [_piece(d) for d in raw.get("pieces", [])]
-        groups = [ExportGroup(key=str(g["key"]), name=str(g.get("name", g["key"])),
-                              flexible=bool(g.get("flexible", False)), grounded=bool(g.get("grounded", False)))
-                  for g in raw.get("groups", [])]
-        dof = [ExportDof(key=str(d["key"]), translations=[_tuple(t) for t in d.get("translations", [])],
-                         rotations=[_tuple(t) for t in d.get("rotations", [])],
-                         center=_tuple(d.get("center", (0, 0, 0)))) for d in raw.get("dof", [])]
-        name, file = str(asm.get("name", folder.name)), str(asm.get("file", ""))
-    except (KeyError, ValueError, TypeError, AttributeError) as e:
-        raise _bad("groups/dof/assembly", repr(e)) from None
-    ends = {p.key for p in pieces} | {g.key for g in groups}
-    constraints = [_constraint(d, ends) for d in raw.get("constraints", [])]
-    joints = [_joint(d) for d in raw.get("joints", [])]
-    return InventorExport(folder=folder, assembly_name=name, assembly_file=file,
-                          inventor_version=str(raw.get("inventor_version", "")), pieces=pieces, groups=groups,
-                          constraints=constraints, joints=joints, dof=dof,
-                          problems=[str(p) for p in raw.get("problems", [])])
+    if not isinstance(asm, dict):
+        raise _bad("assembly", i18n.t("it must be an object"))
+    pieces = [_piece(*_entry(d, "pieces", i)) for i, d in enumerate(_section(raw, "pieces"))]
+    groups = []
+    for i, d in enumerate(_section(raw, "groups", False)):
+        d, where = _entry(d, "groups", i)
+        if "key" not in d:
+            raise _bad(where, i18n.t("missing or malformed {field}", field="key"))
+        groups.append(ExportGroup(key=str(d["key"]), name=str(d.get("name", d["key"])),
+                                  flexible=bool(d.get("flexible", False)), grounded=bool(d.get("grounded", False))))
+    piece_keys = {p.key for p in pieces}
+    ends = piece_keys | {g.key for g in groups}
+    constraints = []
+    for i, d in enumerate(_section(raw, "constraints", False)):
+        d, where = _entry(d, "constraints", i)
+        constraints.append(_constraint(d, where, ends))
+    joints = []
+    for i, d in enumerate(_section(raw, "joints", False)):
+        d, where = _entry(d, "joints", i)
+        joints.append(_joint(d, where, ends))
+    dof = []
+    for i, d in enumerate(_section(raw, "dof", False)):
+        d, where = _entry(d, "dof", i)
+        dof.append(_dof(d, where, piece_keys))
+    return InventorExport(folder=folder, assembly_name=str(asm.get("name", folder.name)),
+                          assembly_file=str(asm.get("file", "")), inventor_version=str(raw.get("inventor_version", "")),
+                          pieces=pieces, groups=groups, constraints=constraints, joints=joints, dof=dof,
+                          problems=[str(p) for p in _section(raw, "problems", False)])
 
 
 def read_mesh(exp: InventorExport, piece: ExportPiece) -> tuple[np.ndarray, np.ndarray]:
