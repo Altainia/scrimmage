@@ -144,8 +144,274 @@
   }
  ],
  "groups": [],
- "constraints": [],
+ "constraints": [
+  {
+   "name": "Mate:1",
+   "type": "mate",
+   "a": "Bracket:1",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "plane",
+    "point": [
+     -0.06,
+     -0.04,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ]
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "mate",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Flush:1",
+   "type": "flush",
+   "a": "Bracket:1",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "plane",
+    "point": [
+     -0.1,
+     -0.04,
+     0.01
+    ],
+    "normal": [
+     -1,
+     0,
+     0
+    ]
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     -0.1,
+     0.04,
+     0
+    ],
+    "normal": [
+     -1,
+     0,
+     0
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "flush",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Flush:2",
+   "type": "flush",
+   "a": "Bracket:1",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "plane",
+    "point": [
+     -0.08875,
+     -0.04,
+     0.02625
+    ],
+    "normal": [
+     0,
+     -1,
+     0
+    ]
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     -0.1,
+     -0.04,
+     0
+    ],
+    "normal": [
+     0,
+     -1,
+     0
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "flush",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Mate:2",
+   "type": "mate",
+   "a": "Bracket:2",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "plane",
+    "point": [
+     0.06,
+     -0.04,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ]
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "mate",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Flush:3",
+   "type": "flush",
+   "a": "Bracket:2",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "plane",
+    "point": [
+     0.1,
+     -0.04,
+     0.01
+    ],
+    "normal": [
+     1,
+     0,
+     0
+    ]
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     0.1,
+     -0.04,
+     0
+    ],
+    "normal": [
+     1,
+     0,
+     0
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "flush",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Flush:4",
+   "type": "flush",
+   "a": "Bracket:2",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "plane",
+    "point": [
+     0.08875,
+     -0.04,
+     0.02625
+    ],
+    "normal": [
+     0,
+     -1,
+     0
+    ]
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     -0.1,
+     -0.04,
+     0
+    ],
+    "normal": [
+     0,
+     -1,
+     0
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "flush",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  }
+ ],
  "joints": [],
- "dof": [],
+ "dof": [
+  {
+   "key": "Base:1",
+   "translations": [],
+   "rotations": [],
+   "center": [
+    0,
+    0,
+    0.005
+   ]
+  },
+  {
+   "key": "Bracket:1",
+   "translations": [],
+   "rotations": [],
+   "center": [
+    0,
+    0,
+    0.01
+   ]
+  },
+  {
+   "key": "Bracket:2",
+   "translations": [],
+   "rotations": [],
+   "center": [
+    0,
+    0,
+    0.01
+   ]
+  }
+ ],
  "problems": []
 }

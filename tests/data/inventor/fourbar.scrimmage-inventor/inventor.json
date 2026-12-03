@@ -189,8 +189,241 @@
   }
  ],
  "groups": [],
- "constraints": [],
+ "constraints": [
+  {
+   "name": "Insert:1",
+   "type": "insert",
+   "a": "Crank:1",
+   "b": "Ground:1",
+   "geom_a": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.003
+   },
+   "geom_b": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ],
+    "radius": 0.003
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "opposed",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Insert:2",
+   "type": "insert",
+   "a": "Coupler:1",
+   "b": "Crank:1",
+   "geom_a": {
+    "kind": "circle",
+    "point": [
+     0,
+     0.04,
+     0.02
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.003
+   },
+   "geom_b": {
+    "kind": "circle",
+    "point": [
+     0,
+     0.04,
+     0.02
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ],
+    "radius": 0.003
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "opposed",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Insert:3",
+   "type": "insert",
+   "a": "Rocker:1",
+   "b": "Ground:1",
+   "geom_a": {
+    "kind": "circle",
+    "point": [
+     0.1,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.003
+   },
+   "geom_b": {
+    "kind": "circle",
+    "point": [
+     0.1,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ],
+    "radius": 0.003
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "opposed",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Mate:1",
+   "type": "mate",
+   "a": "Coupler:1",
+   "b": "Rocker:1",
+   "geom_a": {
+    "kind": "line",
+    "point": [
+     0.1,
+     0.06,
+     0.02
+    ],
+    "direction": [
+     0,
+     0,
+     1
+    ]
+   },
+   "geom_b": {
+    "kind": "line",
+    "point": [
+     0.1,
+     0.06,
+     0.01
+    ],
+    "direction": [
+     0,
+     0,
+     1
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "mate",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  }
+ ],
  "joints": [],
- "dof": [],
+ "dof": [
+  {
+   "key": "Ground:1",
+   "translations": [],
+   "rotations": [],
+   "center": [
+    0.05,
+    0,
+    0.005
+   ]
+  },
+  {
+   "key": "Crank:1",
+   "translations": [],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0,
+    0,
+    0.015
+   ]
+  },
+  {
+   "key": "Coupler:1",
+   "translations": [
+    [
+     -1,
+     0,
+     0
+    ],
+    [
+     0,
+     1,
+     0
+    ]
+   ],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0,
+    0,
+    0.015
+   ]
+  },
+  {
+   "key": "Rocker:1",
+   "translations": [],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0.1,
+    0,
+    0.015
+   ]
+  }
+ ],
  "problems": []
 }

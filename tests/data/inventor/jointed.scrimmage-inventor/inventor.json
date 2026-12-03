@@ -145,7 +145,87 @@
  ],
  "groups": [],
  "constraints": [],
- "joints": [],
- "dof": [],
+ "joints": [
+  {
+   "name": "Rotational:1",
+   "type": "rotational",
+   "a": "Arm:1",
+   "b": "Base:1",
+   "origin": [
+    0,
+    0,
+    0.01
+   ],
+   "axis": [
+    0,
+    0,
+    -1
+   ],
+   "limits": null,
+   "suppressed": false
+  },
+  {
+   "name": "Slider:1",
+   "type": "slider",
+   "a": "Carriage:1",
+   "b": "Base:1",
+   "origin": [
+    0.09,
+    -0.03,
+    0.01
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "limits": null,
+   "suppressed": false
+  }
+ ],
+ "dof": [
+  {
+   "key": "Base:1",
+   "translations": [],
+   "rotations": [],
+   "center": [
+    0.09,
+    0,
+    0.005
+   ]
+  },
+  {
+   "key": "Arm:1",
+   "translations": [],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0,
+    0,
+    0.005
+   ]
+  },
+  {
+   "key": "Carriage:1",
+   "translations": [
+    [
+     1,
+     0,
+     0
+    ]
+   ],
+   "rotations": [],
+   "center": [
+    0.09,
+    -0.03,
+    0.01
+   ]
+  }
+ ],
  "problems": []
 }

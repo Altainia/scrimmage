@@ -144,8 +144,175 @@
   }
  ],
  "groups": [],
- "constraints": [],
+ "constraints": [
+  {
+   "name": "Insert:1",
+   "type": "insert",
+   "a": "BigPulley:1",
+   "b": "Plate:1",
+   "geom_a": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.004
+   },
+   "geom_b": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ],
+    "radius": 0.004
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "opposed",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Insert:2",
+   "type": "insert",
+   "a": "SmallPulley:1",
+   "b": "Plate:1",
+   "geom_a": {
+    "kind": "circle",
+    "point": [
+     0.12,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.004
+   },
+   "geom_b": {
+    "kind": "circle",
+    "point": [
+     0.12,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ],
+    "radius": 0.004
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "opposed",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Rotation:1",
+   "type": "rotate_rotate",
+   "a": "BigPulley:1",
+   "b": "SmallPulley:1",
+   "geom_a": {
+    "kind": "cylinder",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "direction": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.03
+   },
+   "geom_b": {
+    "kind": "cylinder",
+    "point": [
+     0.12,
+     0,
+     0.01
+    ],
+    "direction": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.02
+   },
+   "offset": null,
+   "angle": null,
+   "solution": null,
+   "suppressed": false,
+   "ratio": 1.5,
+   "distance": null,
+   "reverse": false
+  }
+ ],
  "joints": [],
- "dof": [],
+ "dof": [
+  {
+   "key": "Plate:1",
+   "translations": [],
+   "rotations": [],
+   "center": [
+    0.06,
+    0,
+    0.005
+   ]
+  },
+  {
+   "key": "BigPulley:1",
+   "translations": [],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "key": "SmallPulley:1",
+   "translations": [],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0.12,
+    0,
+    0
+   ]
+  }
+ ],
  "problems": []
 }

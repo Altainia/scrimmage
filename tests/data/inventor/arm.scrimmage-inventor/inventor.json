@@ -99,8 +99,77 @@
   }
  ],
  "groups": [],
- "constraints": [],
+ "constraints": [
+  {
+   "name": "Insert:1",
+   "type": "insert",
+   "a": "Arm:1",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.02
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.005
+   },
+   "geom_b": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.02
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ],
+    "radius": 0.005
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "opposed",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  }
+ ],
  "joints": [],
- "dof": [],
+ "dof": [
+  {
+   "key": "Base:1",
+   "translations": [],
+   "rotations": [],
+   "center": [
+    0,
+    0,
+    0.01
+   ]
+  },
+  {
+   "key": "Arm:1",
+   "translations": [],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0,
+    0,
+    0.025
+   ]
+  }
+ ],
  "problems": []
 }

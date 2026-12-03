@@ -144,8 +144,211 @@
   }
  ],
  "groups": [],
- "constraints": [],
+ "constraints": [
+  {
+   "name": "Insert:1",
+   "type": "insert",
+   "a": "Pinion:1",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.004
+   },
+   "geom_b": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ],
+    "radius": 0.004
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "opposed",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Mate:1",
+   "type": "mate",
+   "a": "Rack:1",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "plane",
+    "point": [
+     0,
+     0.0275,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ]
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     0,
+     0.01,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "mate",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Mate:2",
+   "type": "mate",
+   "a": "Rack:1",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "plane",
+    "point": [
+     0.08,
+     0.035,
+     0.01
+    ],
+    "normal": [
+     0,
+     1,
+     0
+    ]
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     -0.1,
+     0.035,
+     0.03
+    ],
+    "normal": [
+     0,
+     -1,
+     0
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "mate",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Rotation/Translation:1",
+   "type": "rotate_translate",
+   "a": "Pinion:1",
+   "b": "Rack:1",
+   "geom_a": {
+    "kind": "cylinder",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "direction": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.02
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     0.08,
+     0.02,
+     0.01
+    ],
+    "normal": [
+     1,
+     0,
+     0
+    ]
+   },
+   "offset": null,
+   "angle": null,
+   "solution": null,
+   "suppressed": false,
+   "ratio": null,
+   "distance": 0.125663706144,
+   "reverse": true
+  }
+ ],
  "joints": [],
- "dof": [],
+ "dof": [
+  {
+   "key": "Base:1",
+   "translations": [],
+   "rotations": [],
+   "center": [
+    0,
+    0.01,
+    0.015
+   ]
+  },
+  {
+   "key": "Pinion:1",
+   "translations": [],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "key": "Rack:1",
+   "translations": [
+    [
+     1,
+     0,
+     0
+    ]
+   ],
+   "rotations": [],
+   "center": [
+    0,
+    0,
+    0.01
+   ]
+  }
+ ],
  "problems": []
 }

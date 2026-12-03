@@ -1,7 +1,5 @@
-"""The fixture assemblies (tests/inventor/make_fixtures.py), built and exported through the user's running Inventor.
-
-Constraints, joints and degrees of freedom are not exported yet (Task 7), so this checks what the exporter writes
-today: the pieces of each fixture."""
+"""The fixture assemblies (tests/inventor/make_fixtures.py), built and exported through the user's running Inventor:
+the pieces of each fixture (their constraints, joints and degrees of freedom: test_inventor_export_live.py)."""
 import numpy as np
 import pytest
 

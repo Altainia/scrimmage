@@ -2,8 +2,8 @@
 import numpy as np
 import pytest
 
-from inventor_helpers import (export, inventor_app, make_assembly, make_two_cubes, open_documents,  # noqa: F401
-                              run_exporter)
+from inventor_helpers import (export, fixture_exports, inventor_app, make_assembly, make_two_cubes,  # noqa: F401
+                              open_documents, run_exporter)
 from scrimmage.cad.inventor_export import load_export, read_mesh
 
 
@@ -27,7 +27,16 @@ def test_export_two_cubes(tmp_path, inventor_app):
     assert len(f) == 12
     v, f = read_mesh(exp, b)
     assert v.min(axis=0) == pytest.approx([0, 0, 0], abs=1e-6)   # its own coordinates, not the assembly's
-    assert exp.constraints == [] and exp.joints == [] and exp.dof == [] and exp.problems == []
+    mate = one(exp.constraints, type="mate")
+    assert {mate.a, mate.b} == {"Block:1", "Small:1"} and mate.solution == "mate" and mate.offset == 0
+    assert mate.geom_a["kind"] == mate.geom_b["kind"] == "plane"
+    assert mate.geom_a["point"][0] == pytest.approx(0.1) and abs(mate.geom_a["normal"][0]) == pytest.approx(1)
+    assert np.dot(mate.geom_a["normal"], mate.geom_b["normal"]) == pytest.approx(-1)   # faces opposed
+    dof = {d.key: d for d in exp.dof}
+    assert set(dof) == {"Block:1", "Small:1"}
+    assert dof["Block:1"].translations == [] and dof["Block:1"].rotations == []
+    assert dof["Small:1"].translations and dof["Small:1"].rotations
+    assert exp.joints == [] and exp.problems == []
     assert str(iam).lower() not in open_documents(inventor_app)   # the exporter closed what it opened
 
 
@@ -66,3 +75,108 @@ def test_refuses_foreign_folder(tmp_path, inventor_app):
     assert sorted(p.name for p in out.iterdir()) == ["homework.txt"]
     assert (out / "homework.txt").read_text(encoding="utf-8") == "mine"
     assert not [p for p in tmp_path.iterdir() if p.name.startswith("out.")]   # no temporary folder left behind
+
+
+def one(items, **kw):
+    """The single item whose attributes equal `kw`."""
+    found = [x for x in items if all(getattr(x, k) == v for k, v in kw.items())]
+    assert len(found) == 1, f"{len(found)} items with {kw}: {items}"
+    return found[0]
+
+
+def unit(v):
+    return np.linalg.norm(v) == pytest.approx(1)
+
+
+def along(v, axis):
+    """`v` is a unit vector along `axis` (either sense)."""
+    return unit(v) and abs(np.dot(v, axis)) == pytest.approx(1)
+
+
+@pytest.mark.inventor
+def test_export_arm_insert(fixture_exports):
+    c = one(fixture_exports["arm"].constraints, type="insert")
+    assert c.geom_a["kind"] == "circle" and abs(np.dot(c.geom_a["normal"], (0, 0, 1))) == pytest.approx(1)
+    assert (c.a, c.b) == ("Arm:1", "Base:1")
+    assert c.geom_a["point"] == pytest.approx([0, 0, 0.02]) and c.geom_a["radius"] == pytest.approx(0.005)
+    assert c.geom_b["kind"] == "circle" and c.solution == "opposed" and c.offset == 0 and not c.suppressed
+
+
+@pytest.mark.inventor
+def test_export_gears_ratio(fixture_exports):
+    gears = one(fixture_exports["gears"].constraints, type="rotate_rotate")
+    assert (gears.a, gears.b) == ("Gear:1", "Pinion:1")
+    assert gears.ratio == pytest.approx(2.0)
+    assert gears.geom_a["kind"] == "cylinder" and gears.geom_a["radius"] == pytest.approx(0.04)
+    assert gears.geom_b["kind"] == "cylinder" and gears.geom_b["radius"] == pytest.approx(0.02)
+    assert along(gears.geom_a["direction"], (0, 0, 1))
+    assert gears.geom_b["point"][:2] == pytest.approx([0.06, 0])
+    belt = one(fixture_exports["belt"].constraints, type="rotate_rotate")
+    assert belt.ratio == pytest.approx(1.5)
+    assert gears.reverse and not belt.reverse       # gears turn opposite ways (Inventor's Reverse); a belt, same way
+
+
+@pytest.mark.inventor
+def test_export_rackpinion_distance(fixture_exports):
+    c = one(fixture_exports["rackpinion"].constraints, type="rotate_translate")
+    assert (c.a, c.b) == ("Pinion:1", "Rack:1")
+    assert c.distance == pytest.approx(2 * np.pi * 0.02)          # the pinion's pitch circumference, m per turn
+    assert c.geom_a["kind"] == "cylinder" and along(c.geom_a["direction"], (0, 0, 1))
+    assert c.geom_b["kind"] == "plane" and c.geom_b["normal"] == pytest.approx([1, 0, 0])   # the rack's +X end face
+    assert c.geom_b["point"][0] == pytest.approx(0.08 + 0.01, abs=0.02)
+    mates = [m for m in fixture_exports["rackpinion"].constraints if m.type == "mate"]
+    assert len(mates) == 2 and all(m.geom_a["kind"] == "plane" for m in mates)
+
+
+@pytest.mark.inventor
+def test_export_jointed(fixture_exports):
+    exp = fixture_exports["jointed"]
+    assert sorted(j.type for j in exp.joints) == ["rotational", "slider"]
+    rot = one(exp.joints, type="rotational")
+    assert {rot.a, rot.b} == {"Arm:1", "Base:1"}
+    assert along(rot.axis, (0, 0, 1)) and rot.origin == pytest.approx([0, 0, 0.01])
+    slide = one(exp.joints, type="slider")
+    assert {slide.a, slide.b} == {"Carriage:1", "Base:1"}
+    assert along(slide.axis, (1, 0, 0))                    # along the edge, not the faces' normal (Z)
+    assert slide.origin[1:] == pytest.approx([-0.03, 0.01])
+    assert rot.limits is None and slide.limits is None and not rot.suppressed
+    assert exp.constraints == []
+
+
+@pytest.mark.inventor
+def test_export_dof_loose(fixture_exports):
+    dof = {d.key: d for d in fixture_exports["loose"].dof}
+    pin = dof["Pin:1"]
+    assert len(pin.translations) == 1 and len(pin.rotations) == 1
+    assert along(pin.translations[0], (0, 0, 1)) and along(pin.rotations[0], (0, 0, 1))
+    assert dof["Base:1"].translations == [] and dof["Base:1"].rotations == []
+    mate = one(fixture_exports["loose"].constraints, type="mate")
+    assert mate.geom_a["kind"] == mate.geom_b["kind"] == "line" and along(mate.geom_a["direction"], (0, 0, 1))
+
+
+@pytest.mark.inventor
+def test_export_rigidsub_every_level(fixture_exports):
+    exp = fixture_exports["rigidsub"]
+    flushes = [c for c in exp.constraints if c.type == "flush"]
+    assert len(flushes) == 3 and all((c.a, c.b) == ("GearBox:1", "Base:1") for c in flushes)
+    assert all(c.geom_a["kind"] == "plane" and c.solution == "flush" for c in flushes)
+    inner = one(exp.constraints, type="rotate_rotate")
+    assert (inner.a, inner.b) == ("GearBox:1/Gear:1", "GearBox:1/Pinion:1") and inner.ratio == pytest.approx(2)
+    assert sorted((c.a, c.b) for c in exp.constraints if c.type == "insert") == [
+        ("GearBox:1/Gear:1", "GearBox:1/Plate:1"), ("GearBox:1/Pinion:1", "GearBox:1/Plate:1")]
+    assert {d.key for d in exp.dof} == {p.key for p in exp.pieces}
+
+
+@pytest.mark.inventor
+def test_export_flywheel_and_unconstrained(fixture_exports):
+    fly = fixture_exports["flywheel"]
+    assert sorted(c.type for c in fly.constraints) == ["flush", "flush", "insert", "insert", "insert", "insert",
+                                                      "mate", "mate"]
+    for c in fly.constraints:
+        for g in (c.geom_a, c.geom_b):
+            assert g["kind"] in ("plane", "line", "circle", "cylinder")
+            assert unit(g.get("normal", g.get("direction")))
+    free = fixture_exports["unconstrained"]
+    assert free.constraints == [] and free.joints == []
+    dof = {d.key: d for d in free.dof}
+    assert len(dof["Box:1"].translations) == 3 and len(dof["Box:1"].rotations) == 3

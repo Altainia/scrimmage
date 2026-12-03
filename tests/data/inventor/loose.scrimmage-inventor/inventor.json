@@ -99,8 +99,81 @@
   }
  ],
  "groups": [],
- "constraints": [],
+ "constraints": [
+  {
+   "name": "Mate:1",
+   "type": "mate",
+   "a": "Pin:1",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "line",
+    "point": [
+     0,
+     0,
+     -0.01
+    ],
+    "direction": [
+     0,
+     0,
+     1
+    ]
+   },
+   "geom_b": {
+    "kind": "line",
+    "point": [
+     0,
+     0,
+     0
+    ],
+    "direction": [
+     0,
+     0,
+     1
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "mate",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  }
+ ],
  "joints": [],
- "dof": [],
+ "dof": [
+  {
+   "key": "Base:1",
+   "translations": [],
+   "rotations": [],
+   "center": [
+    0,
+    0,
+    0.01
+   ]
+  },
+  {
+   "key": "Pin:1",
+   "translations": [
+    [
+     0,
+     0,
+     1
+    ]
+   ],
+   "rotations": [
+    [
+     0,
+     0,
+     1
+    ]
+   ],
+   "center": [
+    0,
+    0,
+    0.015
+   ]
+  }
+ ],
  "problems": []
 }

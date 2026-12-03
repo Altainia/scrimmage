@@ -279,8 +279,420 @@
   }
  ],
  "groups": [],
- "constraints": [],
+ "constraints": [
+  {
+   "name": "Mate:1",
+   "type": "mate",
+   "a": "Shaft:1",
+   "b": "Frame:1",
+   "geom_a": {
+    "kind": "line",
+    "point": [
+     0,
+     0,
+     0
+    ],
+    "direction": [
+     0,
+     0,
+     1
+    ]
+   },
+   "geom_b": {
+    "kind": "line",
+    "point": [
+     0,
+     0,
+     -0.01
+    ],
+    "direction": [
+     0,
+     0,
+     1
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "mate",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Mate:2",
+   "type": "mate",
+   "a": "Shaft:1",
+   "b": "Frame:1",
+   "geom_a": {
+    "kind": "line",
+    "point": [
+     0,
+     0,
+     0
+    ],
+    "direction": [
+     0,
+     0,
+     1
+    ]
+   },
+   "geom_b": {
+    "kind": "line",
+    "point": [
+     0,
+     0,
+     -0.01
+    ],
+    "direction": [
+     0,
+     0,
+     1
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "mate",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Flush:1",
+   "type": "flush",
+   "a": "Shaft:1",
+   "b": "Frame:1",
+   "geom_a": {
+    "kind": "plane",
+    "point": [
+     0,
+     0,
+     0
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ]
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     0.03,
+     -0.03,
+     0
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "flush",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Insert:1",
+   "type": "insert",
+   "a": "Spacer:1",
+   "b": "Frame:1",
+   "geom_a": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.006
+   },
+   "geom_b": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ],
+    "radius": 0.006
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "opposed",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Insert:2",
+   "type": "insert",
+   "a": "Wheel:1",
+   "b": "Spacer:1",
+   "geom_a": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.02
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.006
+   },
+   "geom_b": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.02
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ],
+    "radius": 0.006
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "opposed",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Insert:3",
+   "type": "insert",
+   "a": "Spacer:2",
+   "b": "Wheel:1",
+   "geom_a": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.08
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.006
+   },
+   "geom_b": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.08
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ],
+    "radius": 0.006
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "opposed",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Flush:2",
+   "type": "flush",
+   "a": "Wheel:1",
+   "b": "Shaft:1",
+   "geom_a": {
+    "kind": "plane",
+    "point": [
+     0,
+     0,
+     0.02
+    ],
+    "normal": [
+     1,
+     0,
+     0
+    ]
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     0,
+     0,
+     0
+    ],
+    "normal": [
+     1,
+     0,
+     0
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "flush",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Insert:4",
+   "type": "insert",
+   "a": "Pulley:1",
+   "b": "Frame:1",
+   "geom_a": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.1
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.006
+   },
+   "geom_b": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.1
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ],
+    "radius": 0.006
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "opposed",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  }
+ ],
  "joints": [],
- "dof": [],
+ "dof": [
+  {
+   "key": "Frame:1",
+   "translations": [],
+   "rotations": [],
+   "center": [
+    -0.005,
+    0,
+    0.05
+   ]
+  },
+  {
+   "key": "Shaft:1",
+   "translations": [],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0,
+    0,
+    0.055
+   ]
+  },
+  {
+   "key": "Spacer:1",
+   "translations": [],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0,
+    0,
+    0.015
+   ]
+  },
+  {
+   "key": "Wheel:1",
+   "translations": [],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0,
+    0,
+    0.075
+   ]
+  },
+  {
+   "key": "Spacer:2",
+   "translations": [],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0,
+    0,
+    0.085
+   ]
+  },
+  {
+   "key": "Pulley:1",
+   "translations": [],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0,
+    0,
+    0.1075
+   ]
+  }
+ ],
  "problems": []
 }

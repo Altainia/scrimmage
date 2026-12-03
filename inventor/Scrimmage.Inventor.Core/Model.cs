@@ -15,9 +15,9 @@ public sealed class ExportModel
     [JsonPropertyName("units_note")] public string UnitsNote { get; set; } = "meters, kilograms, kg m^2";
     [JsonPropertyName("pieces")] public List<ExportPiece> Pieces { get; set; } = new();
     [JsonPropertyName("groups")] public List<ExportGroup> Groups { get; set; } = new();
-    [JsonPropertyName("constraints")] public List<object> Constraints { get; set; } = new();
-    [JsonPropertyName("joints")] public List<object> Joints { get; set; } = new();
-    [JsonPropertyName("dof")] public List<object> Dof { get; set; } = new();
+    [JsonPropertyName("constraints")] public List<ExportConstraint> Constraints { get; set; } = new();
+    [JsonPropertyName("joints")] public List<ExportJoint> Joints { get; set; } = new();
+    [JsonPropertyName("dof")] public List<ExportDof> Dof { get; set; } = new();
     [JsonPropertyName("problems")] public List<string> Problems { get; set; } = new();
 
     /// <summary>The meshes to write under meshes/, by file name (ExportPiece.Mesh).</summary>
@@ -61,4 +61,58 @@ public sealed class ExportGroup
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("flexible")] public bool Flexible { get; set; }
     [JsonPropertyName("grounded")] public bool Grounded { get; set; }
+}
+
+/// <summary>An assembly constraint at any level. <c>a</c> / <c>b</c> are piece keys, or a subassembly's key when the
+/// constraint holds one of its own work features (or, inside a subassembly, the subassembly's own origin).</summary>
+public sealed class ExportConstraint
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    /// <summary>mate flush angle tangent insert rotate_rotate rotate_translate other.</summary>
+    [JsonPropertyName("type")] public string Type { get; set; } = "other";
+    [JsonPropertyName("a")] public string A { get; set; } = "";
+    [JsonPropertyName("b")] public string B { get; set; } = "";
+    /// <summary>See <see cref="Geometry"/>: {"kind": ..., "point", "normal" | "direction", "radius"}.</summary>
+    [JsonPropertyName("geom_a")] public Dictionary<string, object> GeomA { get; set; } = Geometry.Unknown();
+    [JsonPropertyName("geom_b")] public Dictionary<string, object> GeomB { get; set; } = Geometry.Unknown();
+    /// <summary>m (mate, flush, tangent, insert).</summary>
+    [JsonPropertyName("offset")] public double? Offset { get; set; }
+    /// <summary>rad (angle).</summary>
+    [JsonPropertyName("angle")] public double? Angle { get; set; }
+    /// <summary>mate (a mate with no direction choice), flush, opposed, aligned.</summary>
+    [JsonPropertyName("solution")] public string? Solution { get; set; }
+    [JsonPropertyName("suppressed")] public bool Suppressed { get; set; }
+    /// <summary>rotate_rotate: turns of b per turn of a.</summary>
+    [JsonPropertyName("ratio")] public double? Ratio { get; set; }
+    /// <summary>rotate_translate: m of travel per turn.</summary>
+    [JsonPropertyName("distance")] public double? Distance { get; set; }
+    /// <summary>rotate_rotate / rotate_translate: Inventor's Reverse solution (ForwardDirection false).</summary>
+    [JsonPropertyName("reverse")] public bool Reverse { get; set; }
+}
+
+/// <summary>An Inventor (assembly) Joint at any level; origin in m, axis a unit vector, top-assembly space.</summary>
+public sealed class ExportJoint
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    /// <summary>rigid rotational slider cylindrical planar ball.</summary>
+    [JsonPropertyName("type")] public string Type { get; set; } = "";
+    [JsonPropertyName("a")] public string A { get; set; } = "";
+    [JsonPropertyName("b")] public string B { get; set; } = "";
+    [JsonPropertyName("origin")] public double[] Origin { get; set; } = new double[3];
+    /// <summary>The turning axis (rotational, cylindrical), the sliding direction (slider, cylindrical), the plane's
+    /// normal (planar); (0, 0, 1) when the joint has none.</summary>
+    [JsonPropertyName("axis")] public double[] Axis { get; set; } = { 0, 0, 1 };
+    /// <summary>rad (rotational) or m (slider, cylindrical), when both ends are limited.</summary>
+    [JsonPropertyName("limits")] public double[]? Limits { get; set; }
+    [JsonPropertyName("suppressed")] public bool Suppressed { get; set; }
+}
+
+/// <summary>Inventor's own count of an occurrence's remaining freedoms (unit vectors, top-assembly space).</summary>
+public sealed class ExportDof
+{
+    [JsonPropertyName("key")] public string Key { get; set; } = "";
+    [JsonPropertyName("translations")] public List<double[]> Translations { get; set; } = new();
+    [JsonPropertyName("rotations")] public List<double[]> Rotations { get; set; } = new();
+    /// <summary>m.</summary>
+    [JsonPropertyName("center")] public double[] Center { get; set; } = new double[3];
 }
