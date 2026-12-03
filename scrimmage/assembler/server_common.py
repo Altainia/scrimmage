@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import dataclasses
 import re
+import time
 import tomllib
 from pathlib import Path
 
 from .. import i18n, settings, teamfolders
+from ..cad.settings import REPLACE_WAITS
 from ..measure.use import SUFFIX
 from ..parts.stock import REGISTRY, _load_all
 from . import edits, library, part_session, recent
@@ -161,6 +163,21 @@ _TEST_HEADER = re.compile(r"(?m)^[ \t]*\[[ \t]*test[ \t]*\]")
 _MEASURE_HEADER = re.compile(r"(?m)^[ \t]*\[[ \t]*measure[ \t]*\]")
 
 
+def _read_held(path: Path) -> str | None:
+    """The file's text, waiting out a brief hold (about a second): on Windows a file a save is replacing, or a virus
+    scanner holds, refuses a read for a moment (PermissionError). None when it can't be read."""
+    for wait in (*REPLACE_WAITS, None):
+        try:
+            return path.read_text(encoding="utf-8")
+        except PermissionError:
+            if wait is None or path.is_dir():
+                return None
+            time.sleep(wait)
+        except (OSError, UnicodeDecodeError):
+            return None
+    return None
+
+
 def classify(path) -> str:
     """"import" for a CAD file (.step/.stp/.stl/.obj), a folder holding a part.toml, or a file with a top-level
     [import] table; "session" for another folder (of bench files); for a file, "measure" when its name ends in
@@ -175,9 +192,8 @@ def classify(path) -> str:
         return "session"
     if Path(path).name.lower().endswith(SUFFIX):
         return "measure"
-    try:
-        text = Path(path).read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
+    text = _read_held(Path(path))
+    if text is None:
         return "robot"
     try:
         raw = tomltext.loads(text)
