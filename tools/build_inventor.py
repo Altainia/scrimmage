@@ -1,4 +1,6 @@
-"""Build the Inventor exporter (inventor/ScrimmageInventor.sln) and copy it into inventor/dist/.
+"""Build the Inventor exporter and the Send to Scrimmage add-in (inventor/ScrimmageInventor.sln) and copy them into
+inventor/dist/ (the add-in's DLLs, its .addin manifest and PackageContents.xml, which `scrimmage inventor install`
+copies into Inventor; the console exporter `scrimmage inventor export` runs).
 
 Usage: python tools/build_inventor.py [extra dotnet build arguments, e.g. -p:InventorInteropDir=...]
 
@@ -14,6 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 INVENTOR = ROOT / "inventor"
 DIST = INVENTOR / "dist"
 EXPORT_OUT = INVENTOR / "Scrimmage.Inventor.Export" / "bin" / "Release" / "net8.0-windows"
+ADDIN_OUT = INVENTOR / "Scrimmage.Inventor.AddIn" / "bin" / "Release" / "net8.0-windows"
 NEVER_SHIP = {"autodesk.inventor.interop.dll", "autodesk.inventor.interop.xml"}
 SKIP_SUFFIXES = {".pdb"}
 
@@ -26,9 +29,10 @@ def main(argv: list[str]) -> int:
     if DIST.exists():
         shutil.rmtree(DIST)
     DIST.mkdir()
-    for f in sorted(EXPORT_OUT.iterdir()):
-        if f.is_file() and f.name.lower() not in NEVER_SHIP and f.suffix.lower() not in SKIP_SUFFIXES:
-            shutil.copy2(f, DIST / f.name)
+    for out in (EXPORT_OUT, ADDIN_OUT):
+        for f in sorted(out.iterdir()):
+            if f.is_file() and f.name.lower() not in NEVER_SHIP and f.suffix.lower() not in SKIP_SUFFIXES:
+                shutil.copy2(f, DIST / f.name)
     built = DIST / "BUILT_AGAINST.txt"
     if not built.is_file():
         print("error: the build did not write BUILT_AGAINST.txt", file=sys.stderr)

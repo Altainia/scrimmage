@@ -286,6 +286,22 @@ def main(argv: list[str] | None = None) -> None:
     fe.add_argument("file", type=Path, help="the .FCStd file holding the Assembly")
     fe.add_argument("out_dir", type=Path, help="the part folder to write (replaced if it already holds a part.toml)")
 
+    np_ = sub.add_parser("inventor", help="Inventor add-in: install it into Inventor 2025 or later, remove it, or "
+                                          "export an assembly through the running Inventor (docs/inventor.md)")
+    np_.add_argument("-v", "--verbose", action="store_true")
+    nsub = np_.add_subparsers(dest="inventor_command", required=True)
+    ni = nsub.add_parser("install", help="copy the Send to Scrimmage add-in into Inventor's ApplicationPlugins "
+                                         "folder (replacing an older copy); restart Inventor afterwards")
+    ni.add_argument("--to", type=Path, help="the ApplicationPlugins folder to install into (default: "
+                                            r"%%APPDATA%%\Autodesk\ApplicationPlugins)")
+    nu = nsub.add_parser("uninstall", help="remove the add-in from Inventor's ApplicationPlugins folder")
+    nu.add_argument("--to", type=Path, help="the ApplicationPlugins folder it was installed into")
+    ne = nsub.add_parser("export", help="export an assembly through the running Inventor, as the add-in's button "
+                                        "does (exit 2 with Inventor's reason when it can't)")
+    ne.add_argument("file", type=Path, help="the assembly (.iam)")
+    ne.add_argument("out_dir", type=Path, help="the export folder to write, <name>.scrimmage-inventor (replaced if it "
+                                               "already holds an export)")
+
     ep = sub.add_parser("edit", help="edit a robot config, a scenario, an idea session or a part from CAD in a local "
                                      "web app (3D view, validation, runs); with no FILE, a start page")
     ep.add_argument("file", type=Path, nargs="?",
@@ -365,6 +381,8 @@ def _command(args, rp) -> int | None:
         _java(args)
     elif args.command == "freecad":
         _freecad(args)
+    elif args.command == "inventor":
+        _inventor(args)
     elif args.command == "launcher":
         _launcher(args)
     elif args.command == "disc":
@@ -428,6 +446,30 @@ def _freecad(args) -> None:
         sys.exit(2)
     except (freecad_tools.FreeCADError, OSError) as e:
         print(f"scrimmage: {e}", file=sys.stderr)
+        sys.exit(2)
+
+
+def _inventor(args) -> None:
+    from . import inventor_tools
+    try:
+        if args.inventor_command == "install":
+            dest = inventor_tools.install(args.to)
+            print(i18n.t("Installed the Inventor add-in in {folder}.", folder=dest))
+            exe = inventor_tools.scrimmage_executable()
+            if exe is None:
+                print(i18n.t("Scrimmage itself wasn't found, so the button will look for scrimmage on PATH."))
+            else:
+                print(i18n.t("The button starts {exe}.", exe=exe))
+            print(i18n.t("Restart Inventor, open an assembly, and press Send to Scrimmage on the Assembly tab."))
+        elif args.inventor_command == "uninstall":
+            if inventor_tools.uninstall(args.to):
+                print(i18n.t("Removed the Inventor add-in. Restart Inventor to drop the button."))
+            else:
+                print(i18n.t("The Inventor add-in wasn't installed."))
+        else:
+            print(inventor_tools.export(args.file, args.out_dir))
+    except (inventor_tools.InventorError, OSError) as e:
+        print(i18n.t("scrimmage: {problem}", problem=e), file=sys.stderr)
         sys.exit(2)
 
 

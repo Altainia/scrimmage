@@ -25,8 +25,14 @@ says `Reading CAD files needs the cad extra: pip install "scrimmage[cad]"`.
 
 ## Starting it
 
-Export your robot (or one mechanism) from your CAD program. In Inventor, save a copy as a **STEP** file (`.stp` or
-`.step`) from an assembly; each part in the assembly becomes a piece. Then:
+**From Inventor** (2025 or newer), use the add-in instead of a STEP file: open the assembly and press **Send to
+Scrimmage** ([inventor.md](inventor.md)). It writes `<assembly>.scrimmage-inventor\` beside the assembly and opens this
+tab on it, with Inventor's part names, materials, typed-in masses and Y up already filled in. Its import file goes in
+the `parts` folder of this computer's CAD team folder when one is set, else in `parts\` beside the assembly.
+`scrimmage edit "Flywheel.scrimmage-inventor"` opens one by hand.
+
+Export your robot (or one mechanism) from your CAD program. In other CAD programs, save a copy as a **STEP** file
+(`.stp` or `.step`) from an assembly; each part in the assembly becomes a piece. Then:
 
 ```bash
 scrimmage edit my_robot.step                      # a STEP file (or .stp)
@@ -196,7 +202,9 @@ are never listed.
 
 ## Importing again
 
-You changed the CAD? Export it again, then:
+You changed the CAD? From Inventor, press **Send to Scrimmage** again: the tab reads the new export by itself and
+matches pieces by their Inventor names (`Frame:1`, `Shooter:1/Gear1:1`), so there is nothing to press here. From
+other CAD programs, export it again, then:
 
 - **If you opened the file with Browse or `scrimmage edit`,** export it over the same file and press **Import
   again**. Scrimmage reads that file again.

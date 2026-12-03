@@ -822,6 +822,8 @@ in the assembler's library) opens the Part tab: it reads a STEP file (or STL/OBJ
 materials, joints, motors, mounts and the robot frame in the browser, with the weight and center of gravity worked out.
 It writes part folders you can add to a robot, and keeps your settings when you import the CAD again. See
 [docs/part-tab.md](docs/part-tab.md), and [Bring your CAD in](docs/getting-started/bring-your-cad-in.md) for a first walkthrough.
+From Inventor 2025 or newer, `scrimmage inventor install` adds a **Send to Scrimmage** button that opens the assembly
+in the Part tab with its parts and materials ([docs/inventor.md](docs/inventor.md)).
 
 **Testing a mechanism with blocks.** The Test tab tries a mechanism on a robot with no robot code: snap together blocks
 (spin a motor, move a joint, drive or turn, feed from a human player station, wait, repeat until, check), press
@@ -1117,6 +1119,7 @@ The end-to-end tests launch the bridge and a RobotPy program and check four thin
 scrimmage/        bridge (asyncio WebSocket server + real-time loop), world, bindings, motor models,
                    sessions, scenario runner, MCP server, CLI
 scrimmage/freecad_tools.py  FreeCAD add-on install/zip and headless export (scrimmage freecad)
+scrimmage/inventor_tools.py  Inventor add-in install/uninstall and export through Inventor (scrimmage inventor)
 scrimmage/launcher/  hooded ball launcher model, presets, sweeps and reports (scrimmage launcher)
 scrimmage/measure/  measurement files, averaging, the launcher and cylinder fits, forms (scrimmage measure)
 scrimmage/bench/  the component bench: bench files, contact laws, runs, pictures, compare and gallery
@@ -1139,6 +1142,7 @@ docs/bench-tab.md  the Bench tab (scrimmage edit on a folder of ideas): stage, C
 docs/scenario-editor.md  the browser scenario editor: steps, pickers, running and reports, read-only cases
 docs/drive.md      the Drive tab: driving live, keyboard and gamepad maps, recording, input-track CSV format
 docs/freecad.md    FreeCAD exporter: install, preparing an Assembly, the panel, troubleshooting
+docs/inventor.md   Inventor add-in: install, the Send to Scrimmage button, sending again, troubleshooting
 docs/fast-mode.md  fast mode for CTRE robots: setup, settings mapping, fidelity limits
 docs/settings.md   the Settings menu: Units, Language and Theme, settings.toml, --units and --language
 docs/translating.md  adding or fixing a language: the catalog files, plurals, contexts, scrimmage i18n check
@@ -1155,6 +1159,7 @@ docs/inspection.md robot inspection (scrimmage inspect): the season limits, [ins
 docs/match.md      match data: [match] (station, FMS, the match timer), game data, robot code, Drive tab, set_match
 docs/driver-station.md  driving with the FRC Driver Station app: turning it on, Windows setup, ports, what's off
 freecad/           the FreeCAD workbench add-on (Scrimmage/), installed by `scrimmage freecad install`
+inventor/          the Inventor add-in and exporter (C#), built into dist/ by tools/build_inventor.py
 configs/           robot configs built from parts (kitbot, swerve, elevator_arm, fastmode, disc_robot,
                    climber_robot)
 scenarios/         scenario files (steps, checks, screenshots)
