@@ -19,6 +19,7 @@ PIECES = {
     "unconstrained": ["Base:1", "Box:1", "Rod:1"],
     "mirrored": ["Base:1", "Bracket:1", "Bracket:2"],
     "carriage": ["Base:1", "Carriage:1", "Hub:1", "Lever:1"],
+    "twoarms": ["Plate:1", "Left:1", "Right:1"],
 }
 
 

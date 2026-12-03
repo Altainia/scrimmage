@@ -260,10 +260,27 @@ def test_coupling_ratio_follows_the_hinge_axes():
 
 def test_parent_is_the_body_it_hinges_on():
     """The lever is constrained to the sliding carriage first and to the hub second: it hangs on the hub, where it is a
-    hinge, not on the carriage, where it would turn and slide; the carriage's axis mate closes the ring."""
+    hinge, not on the carriage, where it would turn and slide."""
     s = run("carriage")
     assert sorted((j.body, j.parent, j.kind) for j in s.joints) == [
         ("Carriage", "Base", "slide"), ("Hub", "Base", "hinge"), ("Lever", "Hub", "hinge")]
     on_z_axis_through(joint_of(s, "Lever"), 0, 0)
-    assert s.loops == []
-    assert [n.keys for n in s.notes] == [["Carriage:1", "Lever:1"]]       # the ring a pin can't close
+    assert s.loops == [] and s.notes == []         # the carriage's axis mate holds nothing more (it slides along it)
+
+
+def test_redundant_ring_is_no_note():
+    """A flush between two hinged arms that their inserts already hold level closes no ring: no loop, no note."""
+    s = run("twoarms")
+    assert [(j.body, j.parent, j.kind) for j in s.joints] == [("Left", "Plate", "hinge"), ("Right", "Plate", "hinge")]
+    assert s.loops == [] and s.notes == []
+
+
+def test_ring_that_holds_something_is_still_a_note():
+    """Without the inserts' axial hold on the right arm, the flush is what keeps it level: the ring note stays."""
+    def axis_only(exp):
+        i = next(k for k, c in enumerate(exp.constraints) if c.name == "Insert:2")
+        c = exp.constraints[i]
+        line = {"kind": "line", "point": c.geom_a["point"], "direction": c.geom_a["normal"]}
+        exp.constraints[i] = dataclasses.replace(c, type="mate", geom_a=line, geom_b=line)
+    s = run("twoarms", axis_only)
+    assert [n.keys for n in s.notes] == [["Left:1", "Right:1"]]

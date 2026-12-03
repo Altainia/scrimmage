@@ -13,7 +13,8 @@ dropped:
     Inventor Joints are turned into the constraints they stand for before solving, and a rotational or slider joint
     gives its pair's hinge or slide (origin, axis, limits) as it is.
   - A constraint between two bodies that aren't parent and child closes a ring: a hinge there is a loop at its
-    anchor, anything else a note.
+    anchor, anything else a note, unless the ring's constraints hold nothing the others don't (a flush between the
+    ends of two shafts that are already held along their axes).
   - Rotate-Rotate between two hinges is a coupling with Inventor's ratio (negative when `reverse`: they turn opposite
     ways); Rotate-Translate between a hinge and a slide is `distance / 2 pi` m/rad, signed by where the slide sits.
   - Notes: a rigid subassembly with motion inside (make it Flexible), each export problem, each constraint the
@@ -317,6 +318,13 @@ def suggest(exp: InventorExport, src: Source) -> Suggestion:
             joints.append(sj)
             joint_at[i] = sj
 
+    freedoms = solve(full, us).modes.shape[1]
+
+    def redundant(cons) -> bool:
+        """The constraints hold nothing the others don't already hold."""
+        rest = [c for c in full.constraints if not any(c is x for x in cons)]
+        return solve(replace(full, constraints=rest), us).modes.shape[1] == freedoms
+
     loops = []
     seen = set()
     for a, b, _ in edges:
@@ -332,7 +340,7 @@ def suggest(exp: InventorExport, src: Source) -> Suggestion:
         elif ij is None and len(rel) == 1 and rel[0][0] == "rotation":
             _, axis, point = rel[0]
             loops.append({"body1": name[i], "body2": name[j], "point": _clean(anchor(cons, point, axis, com(j)))})
-        else:
+        elif not redundant(cons):
             notes.append(Note(i18n.t("{a} and {b} close a ring of constraints ({names}) that Scrimmage can't close "
                                      "with a pin: add a loop or a joint by hand if they must stay together.",
                                      a=name[i], b=name[j], names=", ".join(because(cons))),

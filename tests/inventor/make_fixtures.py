@@ -516,8 +516,22 @@ def carriage(a: Asm):
     axis_mate(a.cons, cylinder(lever, (0, 0, 0), z, 0.5), cylinder(car, (0, 0, 0), z, 0.5))
 
 
+def twoarms(a: Asm):
+    """Plate (grounded) with two bores 8 apart; an arm inserted on each, so each turns about its own Z axis; a flush
+    between the arms' top faces, which both inserts already hold level (a redundant constraint)."""
+    _plate_with_holes(a, "Plate", -3, -3, 11, 3, [((0, 0), 0.5), ((8, 0), 0.5)])
+    _plate_with_holes(a, "Left", -1, -1, 1, 6, [((0, 0), 0.5)])
+    _plate_with_holes(a, "Right", -1, -1, 1, 6, [((0, 0), 0.5)])
+    plate = a.add(a.folder / "Plate.ipt", grounded=True)
+    left = a.add(a.folder / "Left.ipt", at=(0, 0, 1))
+    right = a.add(a.folder / "Right.ipt", at=(8, 0, 1))
+    a.cons.AddInsertConstraint(circle(left, (0, 0, 0), 0.5), circle(plate, (0, 0, 1), 0.5), True, 0)
+    a.cons.AddInsertConstraint(circle(right, (0, 0, 0), 0.5), circle(plate, (8, 0, 1), 0.5), True, 0)
+    a.cons.AddFlushConstraint(plane(left, (0, 0, 1), (0, 0, 1)), plane(right, (0, 0, 1), (0, 0, 1)), 0)
+
+
 FIXTURES = {f.__name__: f for f in (arm, flywheel, slide2, fourbar, gears, belt, rackpinion, loose, jointed,
-                                     rigidsub, unconstrained, mirrored, carriage)}
+                                     rigidsub, unconstrained, mirrored, carriage, twoarms)}
 
 
 def make(app, name: str, folder: Path) -> Path:
