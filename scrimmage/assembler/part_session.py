@@ -48,7 +48,7 @@ from ..cad.inventor_export import is_export
 from ..cad.mass import MATERIALS, density, mesh_inertial
 from ..cad.matching import match
 from ..cad.names import sanitize
-from ..cad.settings import new_import, read_import, reimport, suggestion_for, write_import
+from ..cad.settings import FileChanged, file_lock, new_import, read_import, reimport, suggestion_for, write_import
 from ..cad.source import load_source
 from ..motors import MOTORS
 from ..parts.grip import GRIP_MATERIALS, set_grip
@@ -63,6 +63,7 @@ from .. import tomltext
 
 POLL_PERIOD = 0.25
 POLL_SECONDS = 25.0
+SAVE_TRIES = 5          # a re-import or a build's record put again on settings another tab saved meanwhile
 HISTORY = 50
 PIECE_OPS = ("set_material", "move_pieces", "new_body", "leave_out")
 log = logging.getLogger("scrimmage.assembler")
@@ -79,6 +80,11 @@ def materials() -> dict:
     return {"materials": {k: {**dataclasses.asdict(m), "label": i18n.translated(m.label)} for k, m in MATERIALS.items()},
             "motors": sorted(MOTORS),
             "grips": [[k, i18n.translated(label), mu] for k, (label, mu) in GRIP_MATERIALS.items()]}
+
+
+def _changed() -> str:
+    """Why an edit made on settings no longer current is refused (409), in the user's language."""
+    return i18n.t("the import changed (another tab, or an outside edit); the page has reloaded it")
 
 
 def _sig(*paths: Path):
@@ -198,7 +204,7 @@ class _Session:
         if not isinstance(v, int) or isinstance(v, bool):
             raise SessionError(400, i18n.t("version (the integer from the state) is required"))
         if v < self._changed_at:
-            raise SessionError(409, i18n.t("the import changed (another tab, or an outside edit); the page has reloaded it"))
+            raise SessionError(409, _changed())
 
     def _poll(self) -> None:
         while not self._stop.wait(POLL_PERIOD):
@@ -368,31 +374,50 @@ class PartSession(_Session):
         self._notes = list(self._suggestion.notes) if self._suggestion is not None else []
 
     def _make(self) -> None:
-        """A first import of the pending source (nothing is written while it can't be read)."""
+        """A first import of the pending source (nothing is written while it can't be read, nor when another tab
+        made the import file meanwhile: the session follows that one)."""
         src = self._read(self._pending, None)
         if src is None:
             self._bump()
             return
         self._use(src)
-        self._commit(None, new_import(src, self._stem(), Path(source_text(self._pending, self.path)),
-                                      self.path.parent, self._suggestion), [])
+        self._try_commit(None, new_import(src, self._stem(), Path(source_text(self._pending, self.path)),
+                                          self.path.parent, self._suggestion), [])
 
     # -- keeping in step with the import file ---------------------------------------------------------
-    def _save(self) -> None:
+    def _save(self, imp) -> bool:
+        """Save `imp` as the import file, only over the file this session last read or wrote (the save is
+        conditional, under the file's lock: a save that waits out a held file never lands on what another tab or
+        program wrote meanwhile). False, with nothing written and that file picked up (_sync), when it changed."""
+        seen = self._sig if self._sig is not None else (None,)
         try:
-            write_import(self.imp, self.path)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with file_lock(self.path):
+                write_import(imp, self.path, unchanged=lambda: _sig(self.path) == seen)
+                self._sig = _sig(self.path)
+        except FileChanged:
+            self._sync()
+            return False
         except OSError as e:
             raise SessionError(500, i18n.t("can't save {path}: {why}", path=self.path.name, why=e.strerror or e)) from None
-        self._sig = _sig(self.path)
+        return True
 
-    def _commit(self, old, new, msgs: list[str], push: bool = True) -> None:
-        """Make `new` the settings: saved, on the history (when `push`), rebuilt."""
+    def _try_commit(self, old, new, msgs: list[str], push: bool = True) -> bool:
+        """Make `new` the settings: saved, on the history (when `push`), rebuilt. False, with nothing changed but
+        the import file another tab wrote picked up, when the file changed since this session read it."""
+        if not self._save(new):
+            return False
         if push and old is not None:
             self._push(old)
         self.imp, self._messages = new, msgs
-        self._save()
         self._schedule()
         self._bump(changed=True)
+        return True
+
+    def _commit(self, old, new, msgs: list[str], push: bool = True) -> None:
+        """_try_commit, refused (409) when the file changed: the edit was made on settings no longer current."""
+        if not self._try_commit(old, new, msgs, push):
+            raise SessionError(409, _changed())
 
     def _schedule(self) -> None:
         self._gen += 1
@@ -472,13 +497,19 @@ class PartSession(_Session):
                     self._result, self._build = None, {"state": "failed", "message": err}
                 else:
                     self._result = result
-                    self._sync()   # an outside edit first: the record goes on the newest settings
-                    if self.imp is not None and self._file_problem is None and self.imp.written != imp.written:
-                        self.imp.written = dict(imp.written)
+                    for _ in range(SAVE_TRIES):
+                        self._sync()   # an outside edit first: the record goes on the newest settings
+                        if self.imp is None or self._file_problem is not None or self.imp.written == imp.written:
+                            break
+                        new = copy.copy(self.imp)
+                        new.written = dict(imp.written)
                         try:
-                            self._save()
+                            if self._save(new):
+                                self.imp.written = new.written
+                                break
                         except SessionError as e:
                             err = e.message
+                            break
                     self._build = {"state": "failed" if err else "building" if self._gen != gen else "idle",
                                    "message": err}
                 self._bump()
@@ -584,9 +615,10 @@ class PartSession(_Session):
                 new, msgs = apply_edit(self.imp, op, args)
             except EditError as e:
                 return _refused(e)
-            if new.units != self.imp.units:   # mesh files are scaled as they are read
-                self._use(self._try_read(new, new.units))
+            src = self._try_read(new, new.units) if new.units != self.imp.units else None   # mesh files are scaled as read
             self._commit(self.imp, new, msgs)
+            if src is not None:
+                self._use(src)
             return 200, self.state()
 
     def _set_grip(self, a: dict) -> tuple[int, dict]:
@@ -676,12 +708,16 @@ class PartSession(_Session):
             new = copy.deepcopy(stack[-1])
             new.written = dict(self.imp.written)   # the build's record is never undone
             new.export = self.imp.export            # nor which Inventor export the source is (it isn't read again)
+            src = None
             if (new.source, new.units) != (self.imp.source, self.imp.units):
-                self._use(self._try_read(new, new.units))
+                src = self._try_read(new, new.units)
+            if not self._save(new):
+                raise SessionError(409, _changed())
+            if src is not None:
+                self._use(src)
             stack.pop()
             other.append(self.imp)
             self.imp, self._messages = new, []
-            self._save()
             self._schedule()
             self._bump(changed=True)
             return 200, self.state()
@@ -730,20 +766,24 @@ class PartSession(_Session):
             raise SessionError(400, str(e)) from None
         with self._lock:
             self._check_open()
-            self._use(src)
-            if self.imp is None:
-                self._pending = Path(path).resolve()
-                self._commit(None, new_import(src, self._stem(), Path(source_text(path, self.path)),
-                                              self.path.parent, self._suggestion), [])
-                return 200, self.state()
-            base = copy.deepcopy(self.imp)
-            base.source, base.units = source_text(path, self.path), src.units
-            new, msgs = reimport(base, src, self._suggestion, self._notes)
-            # the checklist asks to check the pieces matched by shape alone (by their new keys)
-            m = match([{"key": k, "fp": p.fp} for k, p in base.pieces.items()], src.pieces)
-            self._guessed = {m.pairs[k] for k in m.guessed}
-            self._commit(self.imp, new, msgs)
-            return 200, self.state()
+            for _ in range(SAVE_TRIES):
+                self._sync()     # another tab's save while the source was read: reconcile those settings
+                self._use(src)
+                if self.imp is None:
+                    self._pending = Path(path).resolve()
+                    new, msgs, base = new_import(src, self._stem(), Path(source_text(path, self.path)),
+                                                 self.path.parent, self._suggestion), [], None
+                else:
+                    base = copy.deepcopy(self.imp)
+                    base.source, base.units = source_text(path, self.path), src.units
+                    new, msgs = reimport(base, src, self._suggestion, self._notes)
+                if self._try_commit(self.imp, new, msgs):
+                    if base is not None:
+                        # the checklist asks to check the pieces matched by shape alone (by their new keys)
+                        m = match([{"key": k, "fp": p.fp} for k, p in base.pieces.items()], src.pieces)
+                        self._guessed = {m.pairs[k] for k in m.guessed}
+                    return 200, self.state()
+            raise SessionError(409, _changed())
 
     def replace_source(self, path: Path, again: bool = False) -> tuple[int, dict]:
         return self.reimport({}, path, again)

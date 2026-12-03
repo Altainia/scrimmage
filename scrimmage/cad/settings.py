@@ -3,7 +3,9 @@ reconcile it with a changed CAD file. Geometric choices (anchors, axes, mount po
 
 from __future__ import annotations
 
+import contextlib
 import copy
+import errno
 import os
 import re
 import tempfile
@@ -364,11 +366,54 @@ def dumps_import(imp: ImportFile) -> str:
 REPLACE_WAITS = (0.05, 0.1, 0.2, 0.3, 0.35)   # seconds between tries: about 1 s in all
 
 
-def replace_file(src, dst) -> None:
+class FileChanged(Exception):
+    """A conditional write found the file changed since the writer last read it (another tab or program wrote it):
+    nothing was written."""
+
+
+LOCK_WAIT = 5.0      # seconds a writer waits for another's lock on the same file
+LOCK_STALE = 30.0    # a lock file older than this is left over from a writer that stopped, and is taken over
+
+
+@contextlib.contextmanager
+def file_lock(path):
+    """Hold `<path>.lock` (made exclusively) while reading-and-writing `path`, so two Scrimmage sessions (threads or
+    processes) never interleave a check and a write of it. TimeoutError (an OSError) after LOCK_WAIT."""
+    lock = Path(str(path) + ".lock")
+    end = time.monotonic() + LOCK_WAIT
+    while True:
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except (FileExistsError, PermissionError):   # (Windows: PermissionError while the lock is being deleted)
+            try:
+                if time.time() - lock.stat().st_mtime > LOCK_STALE:
+                    os.unlink(lock)
+                    continue
+            except OSError:
+                pass
+            if time.monotonic() > end:
+                raise TimeoutError(errno.EBUSY, i18n.t("another Scrimmage window is saving it")) from None
+            time.sleep(0.02)
+    try:
+        yield
+    finally:
+        os.close(fd)
+        try:
+            os.unlink(lock)
+        except OSError:
+            pass
+
+
+def replace_file(src, dst, unchanged=None) -> None:
     """os.replace, tried again for about a second on PermissionError: on Windows a virus scanner or the search
     indexer briefly holds a file just written (opened without delete sharing), and a rename onto it is refused
-    meanwhile. A file still held after that raises as os.replace does."""
+    meanwhile. A file still held after that raises as os.replace does. `unchanged` (a function, or None) is asked
+    before each try: False raises FileChanged, so a write that waited never lands on a file another writer changed
+    meanwhile."""
     for wait in (*REPLACE_WAITS, None):
+        if unchanged is not None and not unchanged():
+            raise FileChanged(dst)
         try:
             os.replace(src, dst)
             return
@@ -378,8 +423,9 @@ def replace_file(src, dst) -> None:
             time.sleep(wait)
 
 
-def write_import(imp: ImportFile, path: Path) -> None:
-    """Write the file in one step (a temporary file, then a rename)."""
+def write_import(imp: ImportFile, path: Path, unchanged=None) -> None:
+    """Write the file in one step (a temporary file, then a rename). `unchanged`: as for replace_file (FileChanged,
+    with nothing written, when it says the file changed)."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     text = dumps_import(imp)
@@ -389,8 +435,8 @@ def write_import(imp: ImportFile, path: Path) -> None:
                                          encoding="utf-8", newline="\n") as f:
             tmp = f.name
             f.write(text)
-        replace_file(tmp, path)
-    except OSError:
+        replace_file(tmp, path, unchanged)
+    except (OSError, FileChanged):
         if tmp is not None:
             try:
                 os.unlink(tmp)

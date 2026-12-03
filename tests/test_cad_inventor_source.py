@@ -231,6 +231,62 @@ def test_open_reimports_when_export_newer(tmp_path):      # Review Focus 3
             s2.close()
 
 
+def _held_while_another_writes(monkeypatch, path: Path, which: int, mass: float, body_of=None):
+    """os.replace onto `path` refused (PermissionError, as Windows does while another tab reads the file) on its
+    `which`-th try, and meanwhile another tab writes the import file with a body's mass set to `mass`."""
+    from scrimmage.cad import settings
+    real, tries = settings.os.replace, []
+
+    def replace(a, b):
+        if Path(b) == path:
+            tries.append(b)
+            if len(tries) == which:
+                newer = read_import(path)
+                newer.bodies[body_of or next(iter(newer.bodies))].mass = mass
+                tmp = path.with_name(path.name + ".other.tmp")
+                tmp.write_text(settings.dumps_import(newer), encoding="utf-8", newline="\n")
+                real(tmp, path)
+                raise PermissionError(13, "Access is denied")
+        real(a, b)
+    monkeypatch.setattr(settings.os, "replace", replace)
+    return tries
+
+
+def test_a_stale_edit_save_does_not_clobber_a_newer_file(tmp_path, monkeypatch):
+    """The save is conditional: an edit whose save waits out a held file, while another tab writes the import file,
+    is refused (409) and the newer file kept; the session follows the newer file."""
+    folder = _copy("arm", tmp_path)
+    s1 = open_part(folder, 0)
+    try:
+        _idle(s1)
+        body = next(iter(s1.imp.bodies))
+        _held_while_another_writes(monkeypatch, s1.path, 1, 3.0, body)
+        with pytest.raises(SessionError) as e:
+            s1.edit({"version": s1.state()["version"], "op": "set_mass", "args": {"body": body, "kg": 2.0}})
+        assert e.value.status == 409
+        assert read_import(s1.path).bodies[body].mass == 3.0
+        with s1._lock:
+            assert s1.imp.bodies[body].mass == 3.0
+    finally:
+        s1.close()
+
+
+def test_a_stale_build_save_does_not_clobber_a_newer_file(tmp_path, monkeypatch):
+    """The build worker's save of its `written` record, held while another tab writes the import file, keeps the other
+    tab's settings and puts the record on them."""
+    folder = _copy("arm", tmp_path)
+    path = import_for_source(folder, parts_dir_for(folder))
+    tries = _held_while_another_writes(monkeypatch, path, 2, 3.0)     # 1: the new import, 2: the build's record
+    s1 = open_part(folder, 0)
+    try:
+        assert _idle(s1) == {"state": "idle", "message": None}
+        _wait(lambda: len(tries) >= 3)
+        on_disk = read_import(s1.path)
+        assert next(iter(on_disk.bodies.values())).mass == 3.0 and on_disk.written
+    finally:
+        s1.close()
+
+
 def test_export_sent_while_a_tab_is_open_reimports_on_next_open(tmp_path):
     folder = _copy("arm", tmp_path)
     s1 = open_part(folder, 0)
