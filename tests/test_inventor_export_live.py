@@ -4,7 +4,8 @@ import pytest
 
 from inventor_helpers import (export, fixture_exports, inventor_app, make_assembly, make_two_cubes,  # noqa: F401
                               open_documents, run_exporter)
-from scrimmage.cad.inventor_export import load_export, read_mesh
+from inventor_helpers import _c, _cast, make_part
+from scrimmage.cad.inventor_export import GROUND, load_export, read_mesh
 
 
 @pytest.mark.inventor
@@ -180,3 +181,57 @@ def test_export_flywheel_and_unconstrained(fixture_exports):
     assert free.constraints == [] and free.joints == []
     dof = {d.key: d for d in free.dof}
     assert len(dof["Box:1"].translations) == 3 and len(dof["Box:1"].rotations) == 3
+
+
+def make_on_origin(app, folder):
+    """`OnOrigin.iam`: one cube, not grounded, flushed to the top assembly's three origin planes; a second cube
+    inside a flexible subassembly flushed to the subassembly's own origin planes."""
+    c = _c()
+    cube = make_part(app, folder / "Cube.ipt", 2.0, "Aluminum 6061")
+    tpl = app.FileManager.GetTemplateFile(c.kAssemblyDocumentObject, c.kMetricSystemOfMeasure)
+    docs = []
+    try:
+        sub = _cast(app.Documents.Add(c.kAssemblyDocumentObject, tpl, False), "AssemblyDocument")
+        docs.append(sub)
+        inner = sub.ComponentDefinition.Occurrences.Add(str(folder / "Cube.ipt"), app.TransientGeometry.CreateMatrix())
+        for i in (1, 2, 3):
+            wp = _cast(inner.Definition, "PartComponentDefinition").WorkPlanes.Item(i)
+            sub.ComponentDefinition.Constraints.AddFlushConstraint(
+                inner.CreateGeometryProxy(wp), sub.ComponentDefinition.WorkPlanes.Item(i), 0)
+        sub.SaveAs(str(folder / "Sub.iam"), False)
+        asm = _cast(app.Documents.Add(c.kAssemblyDocumentObject, tpl, False), "AssemblyDocument")
+        docs.append(asm)
+        m = app.TransientGeometry.CreateMatrix()
+        m.SetTranslation(app.TransientGeometry.CreateVector(5, 0, 0))
+        occ = asm.ComponentDefinition.Occurrences.Add(str(folder / "Cube.ipt"), m)
+        asm.ComponentDefinition.Occurrences.Add(str(folder / "Sub.iam"), app.TransientGeometry.CreateMatrix())
+        for i in (1, 2, 3):
+            wp = _cast(occ.Definition, "PartComponentDefinition").WorkPlanes.Item(i)
+            asm.ComponentDefinition.Constraints.AddFlushConstraint(
+                occ.CreateGeometryProxy(wp), asm.ComponentDefinition.WorkPlanes.Item(i), 0)
+        iam = folder / "OnOrigin.iam"
+        asm.SaveAs(str(iam), False)
+    finally:
+        for d in reversed(docs):
+            d.Close(True)
+        cube.Close(True)
+    return iam
+
+
+@pytest.mark.inventor
+def test_export_constraint_to_origin_is_ground(tmp_path, inventor_app):
+    old = inventor_app.SilentOperation
+    inventor_app.SilentOperation = True
+    try:
+        iam = make_on_origin(inventor_app, tmp_path)
+    finally:
+        inventor_app.SilentOperation = old
+    exp = load_export(run_exporter(iam, tmp_path / "out"))
+    top = [c for c in exp.constraints if "/" not in c.name]
+    assert len(top) == 3 and all(c.type == "flush" for c in top)
+    assert all({c.a, c.b} == {"Cube:1", GROUND} for c in top)
+    ground = [c.geom_b if c.b == GROUND else c.geom_a for c in top]
+    assert all(g["kind"] == "plane" and g["point"] == pytest.approx([0, 0, 0]) for g in ground)
+    inner = [c for c in exp.constraints if c.name.startswith("Sub:1/")]
+    assert len(inner) == 3 and all({c.a, c.b} == {"Sub:1/Cube:1", "Sub:1"} for c in inner)
+    assert exp.problems == []

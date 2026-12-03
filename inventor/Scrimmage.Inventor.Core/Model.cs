@@ -63,8 +63,8 @@ public sealed class ExportGroup
     [JsonPropertyName("grounded")] public bool Grounded { get; set; }
 }
 
-/// <summary>An assembly constraint at any level. <c>a</c> / <c>b</c> are piece keys, or a subassembly's key when the
-/// constraint holds one of its own work features (or, inside a subassembly, the subassembly's own origin).</summary>
+/// <summary>An assembly constraint at any level. <c>a</c> / <c>b</c> are piece keys, a subassembly's key for its own
+/// origin and work features, or "@ground" for the top assembly's own.</summary>
 public sealed class ExportConstraint
 {
     [JsonPropertyName("name")] public string Name { get; set; } = "";

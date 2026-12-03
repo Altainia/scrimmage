@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from scrimmage.cad import CadError
-from scrimmage.cad.inventor_export import EXPORT_FILE, is_export, load_export, read_mesh
+from scrimmage.cad.inventor_export import EXPORT_FILE, GROUND, is_export, load_export, read_mesh
 
 DATA = Path(__file__).parent / "data" / "inventor"
 
@@ -63,6 +63,24 @@ def test_constraint_end_unknown(tmp_path):
     with pytest.raises(CadError) as e:
         load_export(d)
     assert "Mate1" in str(e.value) and "Nope:1" in str(e.value)
+
+
+def test_ground_end(tmp_path):
+    """A constraint or joint on the top assembly's own origin or work features is on GROUND."""
+    assert GROUND == "@ground"
+    d = copy_tiny(tmp_path)
+
+    def fn(j):
+        j["constraints"][0].update(a=GROUND)
+        j["joints"] = [{"name": "J", "type": "rotational", "a": GROUND, "b": "Arm Assy:1/Arm:1",
+                        "origin": [0, 0, 0], "axis": [0, 0, 1]}]
+
+    edit(d, fn)
+    exp = load_export(d)
+    assert exp.constraints[0].a == GROUND and exp.joints[0].a == GROUND
+    edit(d, lambda j: j["dof"][0].update(key=GROUND))     # but it is no piece
+    with pytest.raises(CadError, match=GROUND):
+        load_export(d)
 
 
 def test_constraint_type_unknown(tmp_path):

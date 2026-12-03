@@ -282,6 +282,10 @@ public static class Extract
 
     // ---- constraints, joints and degrees of freedom ---------------------------------------------------------------
 
+    /// <summary>The end of a constraint or joint on the top assembly's own origin or work features (the loader's
+    /// GROUND).</summary>
+    public const string Ground = "@ground";
+
     private static readonly Dictionary<ObjectTypeEnum, string> ConstraintTypes = new()
     {
         [ObjectTypeEnum.kMateConstraintObject] = "mate",
@@ -320,11 +324,11 @@ public static class Extract
             try
             {
                 var c = Constraint(con, name, level);
-                string? a = EndKey(Safe(() => con.EntityOne), Safe(() => con.OccurrenceOne), level);
-                string? b = EndKey(Safe(() => con.EntityTwo), Safe(() => con.OccurrenceTwo), level);
+                string a = EndKey(Safe(() => con.EntityOne), Safe(() => con.OccurrenceOne), level);
+                string b = EndKey(Safe(() => con.EntityTwo), Safe(() => con.OccurrenceTwo), level);
                 if (Ends(name, a, b, ends, model))
                 {
-                    (c.A, c.B) = (a!, b!);
+                    (c.A, c.B) = (a, b);
                     model.Constraints.Add(c);
                 }
             }
@@ -395,12 +399,12 @@ public static class Extract
 
     /// <summary>The key of the piece or subassembly a constraint or joint end is on: the occurrence holding the
     /// entity (a proxy's ContainingOccurrence), else <paramref name="occurrence"/>, else the level itself (its own
-    /// origin and work features). Null for the top assembly's own geometry.</summary>
-    private static string? EndKey(object? entity, ComponentOccurrence? occurrence, Level level)
+    /// origin and work features): <see cref="Ground"/> for the top assembly's.</summary>
+    private static string EndKey(object? entity, ComponentOccurrence? occurrence, Level level)
     {
         var occ = Containing(entity) ?? occurrence;
         if (occ == null)
-            return level.Key == "" ? null : level.Key;
+            return level.Key == "" ? Ground : level.Key;
         var names = new List<string>();
         foreach (ComponentOccurrence o in occ.OccurrencePath)
             names.Add(o.Name);
@@ -430,16 +434,10 @@ public static class Extract
     }
 
     /// <summary>Whether both ends are pieces or subassemblies in the export; says why not in problems.</summary>
-    private static bool Ends(string name, string? a, string? b, HashSet<string> ends, ExportModel model)
+    private static bool Ends(string name, string a, string b, HashSet<string> ends, ExportModel model)
     {
-        if (a == null || b == null)
-        {
-            model.Problems.Add($"{name} holds a part to the assembly's own origin or work features, which are not "
-                               + "in the export, so it is not either (ground that part instead)");
-            return false;
-        }
         foreach (string end in new[] { a, b })
-            if (!ends.Contains(end))
+            if (end != Ground && !ends.Contains(end))
             {
                 model.Problems.Add($"{name} is on {end}, which is not in the export, so it is not either");
                 return false;
@@ -475,8 +473,8 @@ public static class Extract
                     model.Problems.Add($"Joint {name} is of a kind the export does not know, so it is not in it");
                     continue;
                 }
-                string? a = EndKey(null, Safe(() => joint.OccurrenceOne), level);
-                string? b = EndKey(null, Safe(() => joint.OccurrenceTwo), level);
+                string a = EndKey(null, Safe(() => joint.OccurrenceOne), level);
+                string b = EndKey(null, Safe(() => joint.OccurrenceTwo), level);
                 if (!Ends(name, a, b, ends, model))
                     continue;
                 var at = (solved.TryGetValue(joint.Name, out var s) ? s : JointOrigin(d, joint))?.Moved(level.ToTop);
@@ -487,7 +485,7 @@ public static class Extract
                 }
                 model.Joints.Add(new ExportJoint
                 {
-                    Name = name, Type = type, A = a!, B = b!, Suppressed = joint.Suppressed,
+                    Name = name, Type = type, A = a, B = b, Suppressed = joint.Suppressed,
                     Origin = at.Point.Select(v => Geometry.Clean(v * Cm)).ToArray(),
                     Axis = (at.Dir ?? new double[] { 0, 0, 1 }).Select(Geometry.Clean).ToArray(),
                     Limits = Limits(d, type),

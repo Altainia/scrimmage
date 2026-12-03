@@ -20,6 +20,7 @@ FORMAT = 1
 EXPORT_SUFFIX = ".scrimmage-inventor"
 CONSTRAINT_TYPES = ("mate", "flush", "angle", "tangent", "insert", "rotate_rotate", "rotate_translate", "other")
 JOINT_TYPES = ("rigid", "rotational", "slider", "cylindrical", "planar", "ball")
+GROUND = "@ground"     # a constraint or joint end on the top assembly's own origin or work features
 
 
 @dataclass
@@ -53,7 +54,7 @@ class ExportGroup:
 class ExportConstraint:
     name: str
     type: str
-    a: str
+    a: str                              # a piece or group key, or GROUND
     b: str
     geom_a: dict
     geom_b: dict
@@ -70,7 +71,7 @@ class ExportConstraint:
 class ExportJoint:
     name: str
     type: str
-    a: str
+    a: str                              # a piece or group key, or GROUND
     b: str
     origin: tuple
     axis: tuple
@@ -242,7 +243,7 @@ def load_export(folder: Path) -> InventorExport:
         groups.append(ExportGroup(key=str(d["key"]), name=str(d.get("name", d["key"])),
                                   flexible=bool(d.get("flexible", False)), grounded=bool(d.get("grounded", False))))
     piece_keys = {p.key for p in pieces}
-    ends = piece_keys | {g.key for g in groups}
+    ends = piece_keys | {g.key for g in groups} | {GROUND}
     constraints = []
     for i, d in enumerate(_section(raw, "constraints", False)):
         d, where = _entry(d, "constraints", i)
