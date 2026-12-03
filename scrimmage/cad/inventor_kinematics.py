@@ -51,8 +51,8 @@ class Motion:
     keys: list[str] = field(default_factory=list)   # unit order of `modes`
     fixed: list[str] = field(default_factory=list)  # units held still
     ground: str | None = None           # set when nothing was grounded: the unit chosen to hold still
-    # drop_self_spin: units of each rigid set whose symmetric unit kept its spin about its own axis because the spin
-    # is its only freedom and nothing coaxial moves (rule c): hardware to fold into a neighbor, or a hinge
+    # drop_self_spin: units of each rigid set whose symmetric unit kept its spin about its own axis because nothing
+    # coaxial moves with it (rule c): hardware to fold into a neighbor, else a hinge or a "moves loosely" note
     lone_spinners: list[str] = field(default_factory=list)
 
 
@@ -345,9 +345,9 @@ def _mass_props(exp: InventorExport, pieces: list[str]):
     return m, com, tensor
 
 
-def _spin(exp: InventorExport, pieces: list[str], rows_u: np.ndarray) -> tuple[np.ndarray, int] | None:
-    """(the unit's own twist (6,) spinning about its symmetry axis, how many freedoms it has alone) when its
-    constraints let it spin that way alone. Symmetric: two principal moments within 2%, the free axis along the odd
+def _spin(exp: InventorExport, pieces: list[str], rows_u: np.ndarray) -> np.ndarray | None:
+    """The unit's own twist (6,) spinning about its symmetry axis, when its constraints let it spin that way
+    alone. Symmetric: two principal moments within 2%, the free axis along the odd
     principal axis (within 2 degrees) and through the COM (within 0.5 mm)."""
     m, com, tensor = _mass_props(exp, pieces)
     if m <= 0 or not len(rows_u):
@@ -379,7 +379,7 @@ def _spin(exp: InventorExport, pieces: list[str], rows_u: np.ndarray) -> tuple[n
     if abs(d @ odd) < np.cos(SYM_ANGLE) or abs(w @ v) / ww > SYM_OFFSET \
             or np.linalg.norm(np.cross(com - p, d)) > SYM_OFFSET:
         return None
-    return proj / np.linalg.norm(proj), free.shape[1]
+    return proj / np.linalg.norm(proj)
 
 
 def _axis(e: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -418,7 +418,7 @@ def _extent(exp: InventorExport, pieces: list[str], e: np.ndarray, meshes: dict)
 
 
 def _touch(a: tuple[float, float] | None, b: tuple[float, float] | None) -> bool:
-    return a is None or b is None or (a[0] <= b[1] + STACK_GAP and b[0] <= a[1] + STACK_GAP)
+    return a is not None and b is not None and a[0] <= b[1] + STACK_GAP and b[0] <= a[1] + STACK_GAP
 
 
 def drop_self_spin(exp: InventorExport, units: dict[str, list[str]], motion: Motion) -> Motion:
@@ -428,15 +428,15 @@ def drop_self_spin(exp: InventorExport, units: dict[str, list[str]], motion: Mot
           (a spacer on a turning shaft turns with the shaft), one it is constrained to first; else
       (b) clocked to the spinning units on the same axis whose meshes touch along it (a shaft, an unclocked wheel and
           its spacers in bearings): the stack turns as one, keeping one rotation; else
-      (c) left spinning when the spin is its only freedom: the spin is never clocked to the still set, and the stack's
-          units are listed in `lone_spinners`. A unit with other freedoms too (a pin that also slides) has its spin
-          clocked to a set it moves with, a unit it is constrained to, or the ground.
+      (c) otherwise left spinning, whatever other freedoms it has: a spin is never clocked to the still set (a shaft
+          held by one axis mate whose axial retention was forgotten still turns). The units of its rigid set are
+          listed in `lone_spinners`.
     Units with no constraints, and units in a Rotate-Rotate or Rotate-Translate constraint (their turning matters),
     keep every freedom."""
     asm = _assemble(exp, units)
     keys = asm.keys
     fixed = set(asm.fixed)
-    spins: dict[int, tuple[np.ndarray, int]] = {}
+    spins: dict[int, np.ndarray] = {}
     for i, k in enumerate(keys):
         if k in fixed or k in asm.coupled:
             continue
@@ -476,7 +476,7 @@ def drop_self_spin(exp: InventorExport, units: dict[str, list[str]], motion: Mot
         extra.append(row)
         clocked.add(i)
 
-    for i, (e, _) in spins.items():                                          # (a)
+    for i, e in spins.items():                                          # (a)
         near = asm.neighbors[keys[i]]
         fits = [(not (s & near), rep) for rep, s in sets
                 if not still(rep) and moves_with(i, rep, e) and turns_about(rep, e)]
@@ -484,8 +484,8 @@ def drop_self_spin(exp: InventorExport, units: dict[str, list[str]], motion: Mot
             clock(i, min(fits)[1], _axis(e)[0])
     rest = [i for i in spins if i not in clocked]                            # (b)
     meshes: dict = {}
-    reach = {i: _extent(exp, units[keys[i]], spins[i][0], meshes) for i in rest}
-    axes = {i: _axis(spins[i][0]) for i in rest}
+    reach = {i: _extent(exp, units[keys[i]], spins[i], meshes) for i in rest}
+    axes = {i: _axis(spins[i]) for i in rest}
     parent = {i: i for i in rest}
 
     def find(i):
@@ -504,19 +504,8 @@ def drop_self_spin(exp: InventorExport, units: dict[str, list[str]], motion: Mot
         head = max(members, key=lambda j: _mass_props(exp, units[keys[j]])[0])
         for j in members:
             if j != head:
-                clock(j, head, _axis(spins[head][0])[0])
-        e, alone = spins[head]
-        if alone == 1:                                                       # (c)
-            lone.append(head)
-            continue
-        near = asm.neighbors[keys[head]]
-        fits = [(still(rep), not (s & near), rep) for rep, s in sets if moves_with(head, rep, e)]
-        if fits:
-            ref = min(fits)[2]
-        else:
-            others = sorted((index[k] for k in near), key=lambda j: (j in spins, still(j), j))
-            ref = others[0] if others else None
-        clock(head, ref, _axis(e)[0])
+                clock(j, head, _axis(spins[head])[0])
+        lone.append(head)                                                    # (c)
     if extra:
         asm.rows = np.vstack([asm.rows, np.array(extra)])
     modes = _modes(asm)

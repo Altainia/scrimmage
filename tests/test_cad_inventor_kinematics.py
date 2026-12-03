@@ -90,10 +90,11 @@ def test_loose_two_freedoms():
         assert abs(abs(axis[2]) - 1) < 1e-6
 
 
-def test_loose_spin_dropped_leaves_the_slide():
-    _, _, d = motion("loose", spin=True)
+def test_loose_keeps_spin_and_slide():
+    _, _, d = motion("loose", spin=True)     # never clocked to the still set, even with a slide left
     rel = relative(d, set_of(d, "Base:1"), set_of(d, "Pin:1"))
-    assert [k for k, _, _ in rel] == ["translation"]
+    assert sorted(k for k, _, _ in rel) == ["rotation", "translation"]
+    assert d.lone_spinners == ["Pin:1"]
 
 
 def test_skipped_unknown():
@@ -323,3 +324,12 @@ def test_symmetric_roller_on_moving_arm_keeps_spinning():
 def test_cube_on_a_plane_keeps_its_planar_freedom():
     _, _, d = motion("tiny", spin=True)
     assert d.modes.shape[1] == 3 and d.lone_spinners == []
+
+
+def test_coaxial_units_without_meshes_are_not_stacked():
+    exp = recorded("flywheel")
+    exp.constraints = [c for c in exp.constraints if c.name != "Flush:2"]
+    exp.pieces = [dataclasses.replace(p, mesh=None) for p in exp.pieces]
+    m, d = _spin_both(exp)
+    assert m.modes.shape[1] == d.modes.shape[1] == 5
+    assert sorted(d.lone_spinners) == ["Pulley:1", "Shaft:1", "Spacer:1", "Spacer:2", "Wheel:1"]
