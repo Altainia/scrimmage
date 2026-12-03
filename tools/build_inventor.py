@@ -29,6 +29,11 @@ def main(argv: list[str]) -> int:
     for f in sorted(EXPORT_OUT.iterdir()):
         if f.is_file() and f.name.lower() not in NEVER_SHIP and f.suffix.lower() not in SKIP_SUFFIXES:
             shutil.copy2(f, DIST / f.name)
+    built = DIST / "BUILT_AGAINST.txt"
+    if not built.is_file():
+        print("error: the build did not write BUILT_AGAINST.txt", file=sys.stderr)
+        return 1
+    print("built against:", built.read_text(encoding="utf-8").strip())
     shipped = sorted(p.name for p in DIST.iterdir())
     print("inventor/dist:", ", ".join(shipped))
     if any(n.lower() in NEVER_SHIP for n in shipped):
