@@ -86,6 +86,32 @@ def parts_dir_for(export_folder: Path) -> Path:
     return Path(export_folder).parent / "parts"
 
 
+def part_path(target: Path, parts_dir: Path | None = None) -> Path | None:
+    """The part `scrimmage edit target` opens, as open_part finds it, without making anything: the import file (for
+    an import file, a CAD file or an Inventor export folder, its import file in `parts_dir` as open_part's default
+    has it; for an import-made part folder, the import file it was made from) or a plugin part folder. None for
+    anything else (a robot config, a session, a missing file) and an import-made folder whose marker can't be read.
+    The key a running Scrimmage is found by (running.py)."""
+    from ..cad.build import MARKER
+    from .server_common import classify     # (server_common imports this module)
+    p = Path(target).resolve()
+    try:
+        if p.is_dir() and (p / "part.toml").is_file():
+            if not (p / MARKER).is_file():
+                return p
+            from .. import tomltext
+            return (p / tomltext.loads((p / MARKER).read_text(encoding="utf-8"))["import"]).resolve()
+        if p.is_dir() and is_export(p):
+            return import_for_source(p, parts_dir or parts_dir_for(p)).resolve()
+        if p.is_file() and p.suffix.lower() in CAD_SUFFIXES:
+            return import_for_source(p, parts_dir or p.parent / "parts").resolve()
+        if p.is_file() and p.name.lower().endswith(".toml") and classify(p) == "import":
+            return p
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return None
+
+
 def is_part_target(path: Path) -> bool:
     """A CAD file, an Inventor export folder, or a folder holding a part.toml (classify's "import" besides the
     import file itself)."""

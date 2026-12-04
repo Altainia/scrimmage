@@ -178,6 +178,10 @@ class _Session:
         self._closed = False
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
+        # a new export handed over by a second `scrimmage edit` (running.py): how many, and whether the last came
+        # from Inventor; the state's `sent`, so the page says so. _seen: the newest version a page's poll had seen.
+        self.sent = {"count": 0, "inventor": False}
+        self._seen = -1
 
     def _start(self, *targets) -> None:
         for name, fn in targets:
@@ -218,9 +222,31 @@ class _Session:
     def wait_state(self, since: int | None) -> dict:
         end = time.monotonic() + POLL_SECONDS
         with self._cond:
+            if since is not None and since > self._seen:
+                self._seen = since
+                self._cond.notify_all()
             while since is not None and self.version == since and not self._closed and time.monotonic() < end:
                 self._cond.wait(1.0)
             return self.state()
+
+    def export_sent(self, inventor: bool) -> int:
+        """A new export was handed over (and read again, in import mode): the state says so. The version it shows."""
+        with self._cond:
+            self.sent = {"count": self.sent["count"] + 1, "inventor": bool(inventor)}
+            self._bump()
+            return self.version
+
+    def page_saw(self, version: int, timeout: float) -> bool:
+        """Whether a page polls on from `version` (or newer) within `timeout` s: an open page answers a change at
+        once, a closed tab never does (its last long poll still waits on the server)."""
+        end = time.monotonic() + timeout
+        with self._cond:
+            while self._seen < version and not self._closed:
+                left = end - time.monotonic()
+                if left <= 0:
+                    return False
+                self._cond.wait(left)
+            return self._seen >= version
 
     def close(self) -> None:
         self._stop.set()
@@ -536,7 +562,7 @@ class PartSession(_Session):
                    "couplings": [], "loops": [], "checklist": [], "messages": list(self._messages),
                    "build": dict(self._build),
                    "can_undo": bool(self._undo), "can_redo": bool(self._redo),
-                   "read_only_reason": self.read_only_reason,
+                   "read_only_reason": self.read_only_reason, "sent": dict(self.sent),
                    # spec, Into the Part tab: parts from Inventor go beside the assembly with no CAD folder set
                    "cad_folder_tip": (src is not None and src.kind == "inventor"
                                       and teamfolders.folders().get("cad") is None)}

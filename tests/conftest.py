@@ -16,6 +16,9 @@ def pytest_configure(config):
     if "SCRIMMAGE_FOLDERS" not in os.environ:    # likewise the team folders ({cad}, {code}) set on this computer
         import tempfile
         os.environ["SCRIMMAGE_FOLDERS"] = os.path.join(tempfile.mkdtemp(prefix="scrimmage-folders-"), "folders.json")
+    if "SCRIMMAGE_RUNNING" not in os.environ:    # likewise the registry of running editors (assembler/running.py)
+        import tempfile
+        os.environ["SCRIMMAGE_RUNNING"] = tempfile.mkdtemp(prefix="scrimmage-running-")
     # likewise the user settings (Units): never the user's own; each test then gets a fresh folder (_settings below)
     import tempfile
     os.environ["SCRIMMAGE_CONFIG"] = tempfile.mkdtemp(prefix="scrimmage-config-")

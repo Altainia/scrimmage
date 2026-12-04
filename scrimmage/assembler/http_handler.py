@@ -261,6 +261,8 @@ class _Handler(BaseHTTPRequestHandler):
             return 200, app.open_path(self._body().get("path"))
         if method == "POST" and path == "/api/app/new":
             return 200, app.new(self._body())
+        if method == "POST" and path == "/api/app/handover":
+            return 200, app.handover(self._body())
         if method == "GET" and path == "/api/app/folders":
             return 200, app.get_folders()
         if method == "POST" and path == "/api/app/folders":

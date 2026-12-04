@@ -1077,10 +1077,12 @@ def _edit(args) -> None:
                  f"config, so the editor can't open it. Check it with: scrimmage range check {args.file}; see it "
                  f"with: scrimmage range view {args.file}; use it from a robot config's [range] file = "
                  f"\"{args.file.name}\" (docs/test-range.md)")
+    parts_dir = (args.robot.resolve().parent / "parts" if cad and args.robot is not None
+                 else parts_dir_for(args.file.resolve()) if inventor else None)
+    if args.file is not None and not args.new and not args.new_scenario and _hand_over(args, parts_dir, inventor):
+        return
     try:
-        app = App(args.file, open_browser=not args.no_browser, port=args.port,
-                  parts_dir=args.robot.resolve().parent / "parts" if cad and args.robot is not None
-                  else parts_dir_for(args.file.resolve()) if inventor else None)
+        app = App(args.file, open_browser=not args.no_browser, port=args.port, parts_dir=parts_dir)
         url = app.start()
         if args.file is not None:
             remember_opened(args.file)
@@ -1106,6 +1108,29 @@ def _edit(args) -> None:
         pass
     finally:
         app.stop()
+
+
+HANDOVER_PAUSE = 2.0   # s the hand-over's line stays on screen before its console window closes
+
+
+def _hand_over(args, parts_dir, inventor: bool) -> bool:
+    """`scrimmage edit` on a part another Scrimmage already has open (a second Send to Scrimmage): that one reads it
+    again and shows it, and this one says so and is done (assembler/running.py). False when there is none to hand
+    over to: edit as usual."""
+    from .assembler import running
+    from .assembler.part_files import SUFFIX, part_path
+    target = part_path(args.file, parts_dir)
+    if target is None:
+        return False
+    rec = running.find(target)
+    if rec is None or not running.hand_over(rec, open_browser=not args.no_browser, inventor=inventor):
+        return False
+    name = target.name[:-len(SUFFIX)] if target.name.endswith(SUFFIX) else target.name
+    print(i18n.t("Sent to the Scrimmage already open for {name}.", name=name), flush=True)
+    if args.no_browser:
+        print(running.url(rec), flush=True)
+    time.sleep(HANDOVER_PAUSE)
+    return True
 
 
 def _log_warnings(world) -> None:

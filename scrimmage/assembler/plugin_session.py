@@ -222,7 +222,7 @@ class PluginSession(_Session):
                    "checklist": [],
                    "messages": list(self._messages), "build": {"state": "idle", "message": None},
                    "can_undo": bool(self._undo), "can_redo": bool(self._redo),
-                   "read_only_reason": self.read_only_reason}
+                   "read_only_reason": self.read_only_reason, "sent": dict(self.sent)}
             if self.part is None:
                 return out
             p, poses, bes = self.part, self._poses(), self.edits.get("body", {})
