@@ -246,3 +246,12 @@ def test_bad_use_is_exit_2_with_one_line(tmp_path, args):
     assert r.returncode == 2
     assert r.stdout == ""
     assert len(r.stderr.strip().splitlines()) == 1
+
+
+def test_place_unparseable_cad_is_missing(tmp_path):
+    """A CAD folder Windows can't read as a path (here a NUL in it) is treated as missing: the button asks."""
+    asm = _asm(tmp_path / "Robot")
+    _store(tmp_path).write_text(json.dumps({"cad": "D:\\Team\u0000CAD"}), encoding="utf-8")
+    out = run(tmp_path, "--place", str(asm))
+    assert out["kind"] == "cad-missing"
+    assert out["folder"] == str(tmp_path / "Robot" / "Arm.scrimmage-inventor")

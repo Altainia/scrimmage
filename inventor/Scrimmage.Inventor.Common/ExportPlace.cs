@@ -8,8 +8,8 @@ public enum PlaceKind
     Beside,
     /// <summary>In the CAD folder's Inventor folder: the assembly is outside the CAD folder.</summary>
     Cad,
-    /// <summary>A CAD folder is set but isn't there (unplugged drive, sync not running); Folder is the beside one,
-    /// to offer instead.</summary>
+    /// <summary>A CAD folder is set but isn't there (unplugged drive, sync not running, or not a path Windows can
+    /// read); Folder is the beside one, to offer instead.</summary>
     CadMissing,
 }
 
@@ -39,7 +39,15 @@ public static class ExportPlace
         string beside = Path.Combine(Path.GetDirectoryName(full) ?? full, name);
         if (string.IsNullOrEmpty(cad) || AssemblyIdentity.Inside(full, cad) != null)
             return (beside, PlaceKind.Beside);
-        string root = AssemblyIdentity.FullPath(cad);
+        string root;
+        try
+        {
+            root = AssemblyIdentity.FullPath(cad);
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return (beside, PlaceKind.CadMissing);   // a CAD folder Windows can't read as a path isn't there either
+        }
         if (!Directory.Exists(root))
             return (beside, PlaceKind.CadMissing);
         return (Path.Combine(root, CadSubfolder, name), PlaceKind.Cad);

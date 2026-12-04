@@ -27,14 +27,15 @@ NEVER_SHIP = {"autodesk.inventor.interop.dll", "autodesk.inventor.interop.xml"}
 MUST_SHIP = ("Scrimmage.Inventor.AddIn.dll", "Scrimmage.Inventor.Core.dll", "Scrimmage.Inventor.Common.dll",
              "ScrimmageInventorExport.exe")
 SKIP_SUFFIXES = {".pdb"}
-SOURCE_SUFFIXES = {".cs", ".csproj", ".addin", ".xml", ".props"}    # the sources dist is built from
+SOURCE_SUFFIXES = {".cs", ".csproj", ".addin", ".xml", ".props", ".png"}   # the sources dist is built from
+BINARY_SUFFIXES = {".png"}                                                # the button icons, hashed as they are
 NOT_SOURCE = {"bin", "obj", "dist", ".vs"}                          # folders of build output
 
 
 def source_hash(root: Path = INVENTOR) -> str:
     """The SHA-256 of the add-in's and exporter's source under `root` (an inventor/ folder): every .cs, .csproj,
-    .addin, .xml and .props file outside bin/, obj/ and dist/, by path, CRLF read as LF so a Windows checkout hashes
-    the same. Each file's path and length go in before its bytes."""
+    .addin, .xml and .props file and the .png icons outside bin/, obj/ and dist/, by path, CRLF read as LF in the text
+    files so a Windows checkout hashes the same. Each file's path and length go in before its bytes."""
     root = Path(root)
     files = sorted(p.relative_to(root).as_posix() for p in root.rglob("*")
                    if p.is_file() and p.suffix.lower() in SOURCE_SUFFIXES

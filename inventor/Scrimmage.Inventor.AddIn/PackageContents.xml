@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ApplicationPackage SchemaVersion="1.0" AutodeskProduct="Inventor" ProductType="Application" Name="Scrimmage"
-                    Description="Send to Scrimmage: opens the active assembly in Scrimmage's Part tab"
-                    AppVersion="1.0.0" Author="Scrimmage"
+                    Description="Export for Scrimmage, Send to Scrimmage and Scrimmage settings buttons"
+                    AppVersion="1.1.0" Author="Scrimmage"
                     ProductCode="{4389BD07-6699-47DC-8379-834268348971}"
                     UpgradeCode="{71612F52-42BD-49EF-9864-076DAEE83D0D}">
   <CompanyDetails Name="Scrimmage" />
   <Components Description="Inventor 2025 and later">
     <RuntimeRequirements OS="Win64" Platform="Inventor" SeriesMin="Inv2025" />
     <ComponentEntry AppName="Scrimmage" ModuleName="./Contents/Scrimmage.Inventor.addin"
-                    AppDescription="The Send to Scrimmage button" LoadOnAppearance="True" />
+                    AppDescription="The Export for Scrimmage, Send to Scrimmage and Scrimmage settings buttons"
+                    LoadOnAppearance="True" />
   </Components>
 </ApplicationPackage>

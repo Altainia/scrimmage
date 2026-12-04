@@ -4,7 +4,8 @@ using System.Text.Json;
 namespace Scrimmage.Inventor.AddIn;
 
 /// <summary>Starting `scrimmage edit` on an export folder. Scrimmage is the "scrimmage" path in settings.json beside
-/// the add-in DLL (written by `scrimmage inventor install`), else `scrimmage` on PATH.</summary>
+/// the add-in DLL (written by `scrimmage inventor install`), else `scrimmage` on PATH. The Send to Scrimmage button
+/// is put on the ribbon only when <see cref="Find"/> finds it as Inventor starts.</summary>
 internal static class Launch
 {
     public const string Settings = "settings.json";
@@ -14,7 +15,7 @@ internal static class Launch
     /// message to show; the export folder is kept either way.</summary>
     public static string? Edit(string exportFolder)
     {
-        string? scrimmage = Find(System.IO.Path.GetDirectoryName(typeof(Launch).Assembly.Location));
+        string? scrimmage = Find(AddInDir());
         if (scrimmage == null)
         {
             return "The export is in\n" + exportFolder + "\n\nbut Scrimmage wasn't found. Install it, then run " +
@@ -39,6 +40,9 @@ internal static class Launch
                    $"{e.Message}\nRun \"scrimmage inventor install\" again from Scrimmage (see docs/inventor.md).";
         }
     }
+
+    /// <summary>The folder the add-in DLL is in (where `scrimmage inventor install` puts settings.json).</summary>
+    public static string? AddInDir() => System.IO.Path.GetDirectoryName(typeof(Launch).Assembly.Location);
 
     /// <summary>The scrimmage executable: settings.json's "scrimmage" in <paramref name="addinDir"/> when that file
     /// exists, else scrimmage.exe on PATH; null when neither. Not a scrimmage.cmd or .bat: cmd.exe would mis-quote

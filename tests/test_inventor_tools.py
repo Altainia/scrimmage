@@ -174,3 +174,24 @@ def test_cli_install_error_exits_2(monkeypatch, tmp_path, capsys):
     with pytest.raises(SystemExit) as e:
         main(["inventor", "install", "--to", str(tmp_path)])
     assert e.value.code == 2 and "no Inventor 2025 or later" in capsys.readouterr().err
+
+
+def test_bundle_version_is_1_1_0():
+    """1.1.0: the Export for Scrimmage and Scrimmage settings buttons, exports in the CAD folder."""
+    for folder in (ADDIN_SRC, DIST):
+        pkg = ET.parse(folder / "PackageContents.xml").getroot()
+        assert pkg.get("AppVersion") == "1.1.0"
+
+
+@windows
+def test_install_ships_common_dll(tmp_path):
+    dest = inventor_tools.install(tmp_path / "ApplicationPlugins", program_files=_program_files(tmp_path, 2027))
+    assert (dest / "Contents" / "Scrimmage.Inventor.Common.dll").is_file()
+
+
+def test_addin_embeds_the_new_icons():
+    """The add-in DLL carries the two new buttons' icons as resources (their logical names are in its bytes)."""
+    dll = (DIST / "Scrimmage.Inventor.AddIn.dll").read_bytes()
+    for name in (b"send16.png", b"send32.png", b"export16.png", b"export32.png", b"settings16.png",
+                 b"settings32.png"):
+        assert name in dll, name

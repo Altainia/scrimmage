@@ -33,8 +33,8 @@ def test_built_against_names_a_supported_inventor():
 def test_the_committed_dist_was_built_from_this_source():
     recorded = dict(line.split(" ", 1) for line in _lines()[1:] if line.strip())
     assert recorded.get("sources") == build.source_hash(), (
-        "inventor/dist was built from other source than inventor/'s (a .cs, .csproj, .addin, .xml or "
-        "Directory.Build.props changed since): rebuild it with `python tools/build_inventor.py` and commit inventor/dist")
+        "inventor/dist was built from other source than inventor/'s (a .cs, .csproj, .addin, .xml, "
+        ".png icon or Directory.Build.props changed since): rebuild it with `python tools/build_inventor.py` and commit inventor/dist")
 
 
 def test_source_hash_ignores_line_ends_and_build_output(tmp_path):

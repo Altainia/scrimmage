@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The Send to Scrimmage add-in, loaded by Inventor 2025+ (.NET 8) through Scrimmage.Inventor.addin.
+  <!-- The Scrimmage add-in (Send to Scrimmage, Export for Scrimmage, Scrimmage settings), loaded by Inventor 2025+
+       (.NET 8) through Scrimmage.Inventor.addin.
        Installed by `scrimmage inventor install` from inventor/dist/ (tools/build_inventor.py). -->
   <PropertyGroup>
     <UsesInventor>true</UsesInventor>
     <RootNamespace>Scrimmage.Inventor.AddIn</RootNamespace>
     <AssemblyName>Scrimmage.Inventor.AddIn</AssemblyName>
-    <!-- for AxHost (button icons as IPictureDisp) only -->
+    <!-- for AxHost (button icons as IPictureDisp) and the Scrimmage settings dialog -->
     <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
   <ItemGroup>
@@ -15,10 +16,15 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Scrimmage.Inventor.Core\Scrimmage.Inventor.Core.csproj" />
+    <ProjectReference Include="..\Scrimmage.Inventor.Common\Scrimmage.Inventor.Common.csproj" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Resources\send16.png" LogicalName="send16.png" />
     <EmbeddedResource Include="Resources\send32.png" LogicalName="send32.png" />
+    <EmbeddedResource Include="Resources\export16.png" LogicalName="export16.png" />
+    <EmbeddedResource Include="Resources\export32.png" LogicalName="export32.png" />
+    <EmbeddedResource Include="Resources\settings16.png" LogicalName="settings16.png" />
+    <EmbeddedResource Include="Resources\settings32.png" LogicalName="settings32.png" />
     <None Include="Scrimmage.Inventor.addin" CopyToOutputDirectory="PreserveNewest" />
     <None Include="PackageContents.xml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

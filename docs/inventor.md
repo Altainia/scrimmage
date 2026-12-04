@@ -1,15 +1,17 @@
 # Inventor add-in
 
-The Scrimmage add-in puts one button in Autodesk Inventor (2025 or newer): **Send to Scrimmage**. Press it with a
-mechanism assembly open and the [Part tab](part-tab.md) opens on it in your browser, with every part already a piece,
-each piece's Inventor material filled in, and the parts named as Inventor names them. You finish the part there:
-which pieces move together, joints, motors, sensors, mounts. The add-in only reads the assembly. It never saves,
-changes or closes your Inventor files.
+The Scrimmage add-in puts three buttons in Autodesk Inventor (2025 or newer): **Send to Scrimmage**, **Export for
+Scrimmage** and **Scrimmage settings**. Press **Send to Scrimmage** with a mechanism assembly open and the
+[Part tab](part-tab.md) opens on it in your browser, with every part already a piece, each piece's Inventor material
+filled in, and the parts named as Inventor names them. You finish the part there: which pieces move together, joints,
+motors, sensors, mounts. **Export for Scrimmage** writes the same export without starting Scrimmage, into the team's
+CAD folder, for you or a teammate to open later. The add-in only reads the assembly. It never saves, changes or
+closes your Inventor files.
 
-Contents: [Install](#install), [The button](#the-button), [What comes across](#what-comes-across),
-[Where the files go](#where-the-files-go), [Sending again](#sending-again), [Command line](#command-line),
-[Troubleshooting](#troubleshooting), [Getting good suggestions](#getting-good-suggestions), [Limits](#limits),
-[Hand-check list](#hand-check-list).
+Contents: [Install](#install), [The buttons](#the-buttons), [What comes across](#what-comes-across),
+[Where the files go](#where-the-files-go), [Sharing through the CAD folder](#sharing-through-the-cad-folder),
+[Sending again](#sending-again), [Command line](#command-line), [Troubleshooting](#troubleshooting),
+[Getting good suggestions](#getting-good-suggestions), [Limits](#limits), [Hand-check list](#hand-check-list).
 
 ## Install
 
@@ -23,7 +25,7 @@ scrimmage inventor install
 
 It copies the add-in into `%APPDATA%\Autodesk\ApplicationPlugins\Scrimmage.bundle`, where every Inventor 2025 or newer
 finds it, and writes down which `scrimmage` to start (the one you ran the command with) in a `settings.json` beside
-the add-in. It prints where it put things. **Restart Inventor.** The button is on the **Assemble** tab, in a panel
+the add-in. It prints where it put things. **Restart Inventor.** The buttons are on the **Assemble** tab, in a panel
 called **Scrimmage**. The first time it loads, Inventor asks you to approve the add-in, as it isn't signed: that is
 expected; allow it.
 
@@ -36,17 +38,33 @@ expected; allow it.
   Program Files) and on anything but Windows. Inventor 2024 and older load a different kind of add-in; students get
   the current Inventor Education release free.
 
-## The button
+## The buttons
 
-1. Open the mechanism's assembly (`.iam`) in Inventor. Save it if it is new: the export goes in a folder beside it.
-2. On the **Assemble** tab, press **Send to Scrimmage**. Inventor shows a progress bar while it reads each part
-   (a few seconds for a 30-part mechanism; Inventor is busy until it finishes).
+All three are on the **Assemble** tab, in the **Scrimmage** panel.
+
+**Send to Scrimmage** exports the assembly and opens it in the Part tab:
+
+1. Open the mechanism's assembly (`.iam`) in Inventor. Save it if it is new: Scrimmage names the export after it.
+2. Press **Send to Scrimmage**. Inventor shows a progress bar while it reads each part (a few seconds for a 30-part
+   mechanism; Inventor is busy until it finishes).
 3. A console window opens and prints the Part tab's address, and your browser opens on it. Keep that window open
    while you work; closing it stops Scrimmage (your choices are already saved).
 
-The button is greyed out unless the active document is an assembly. Then continue as in [Bring your CAD
-in](getting-started/bring-your-cad-in.md), from step 4 (**Where's the robot?**): Inventor's Y is up is already chosen
-for you, so check it and press **Looks right**.
+Then continue as in [Bring your CAD in](getting-started/bring-your-cad-in.md), from step 4 (**Where's the robot?**):
+Inventor's Y is up is already chosen for you, so check it and press **Looks right**. The button is only there when
+the add-in finds Scrimmage as Inventor starts (the `scrimmage` that `scrimmage inventor install` wrote down, else
+`scrimmage.exe` on `PATH`); without Scrimmage on the computer the panel has the other two.
+
+**Export for Scrimmage** writes the same export and starts nothing. When it is done it says **Exported to** and the
+folder, and asks **Open the folder?** (Yes opens it in Explorer). Open the export in Scrimmage later, on this computer
+or a teammate's, with `scrimmage edit <the folder>`.
+
+Both are greyed out unless the active document is an assembly.
+
+**Scrimmage settings** sets this computer's team **CAD folder** (the shared or synced folder your team's CAD is in),
+the same folder Scrimmage's start page calls **This computer's team folders**: **Browse...** picks it, **Clear**
+forgets it, **OK** saves it (Cancel saves nothing). With an assembly open, the window says where its export will go.
+If the `SCRIMMAGE_CAD` environment variable is set, it wins: the window shows it and can't change it.
 
 ## What comes across
 
@@ -77,11 +95,40 @@ This first version sends:
 
 ## Where the files go
 
-- The export itself: `<assembly folder>\<assembly name>.scrimmage-inventor\` (an `inventor.json` and a `meshes`
-  folder), replaced on each send. Don't edit it; you can delete it any time, and the next send writes it again.
+- The export itself is a `<assembly name>.scrimmage-inventor` folder (an `inventor.json` and a `meshes` folder),
+  replaced on each send or export. Don't edit it; you can delete it any time, and the next send writes it again.
+  Both buttons put it in the same place:
+  - **No CAD folder set** on this computer: beside the assembly, `<assembly folder>\<assembly name>.scrimmage-inventor`.
+  - **The assembly is inside the CAD folder** (in any subfolder): beside the assembly too. It is already shared.
+  - **The assembly is somewhere else** (your desktop, a USB stick): in the CAD folder's `Inventor` folder,
+    `<CAD folder>\Inventor\<assembly name>.scrimmage-inventor`, so the team has it.
+  - **The CAD folder is set but isn't there** (the drive is unplugged, the sync app isn't running): the button asks
+    "The CAD folder ... isn't there. Is the drive connected? Export beside the assembly instead?" **Yes** writes
+    beside the assembly; **No** writes nothing. Connect the drive and press the button again to put it in the CAD
+    folder.
+  - **The folder already holds the export of a different assembly with the same name** (two `Arm.iam` in different
+    folders): the button asks "... holds the export of ... Replace it with ...?" **No** writes nothing: rename one of
+    the assemblies. An export of the same assembly is replaced without asking. If the export there can't be read,
+    the button asks too ("... holds an export Scrimmage can't read.").
+
+  "Inside the CAD folder" compares full paths, so `D:\Team CAD`, `d:/team cad/` and `D:\Team CAD\` are the same
+  folder. A mapped drive and its network path (`T:\` and `\\server\share`) count as different folders: set the CAD
+  folder the way you open your assemblies.
 - Your choices (the import file, `<assembly name>.import.toml`) and the part folders Scrimmage builds go in the
   `parts` folder of your team's **CAD folder** when this computer has one set (the start page's **This computer's
   team folders**; see [the install](getting-started/install.md)), else in a `parts` folder beside the assembly.
+
+## Sharing through the CAD folder
+
+With the CAD folder set on each computer, one student can **Export for Scrimmage** (even with only the add-in and no
+Scrimmage), and a teammate opens `<CAD folder>\Inventor\<assembly name>.scrimmage-inventor` with `scrimmage edit` on
+their own computer. An export records which assembly it is relative to the CAD folder, so teammates whose sync
+folders are in different places agree on which assembly an export is (and are asked before replacing a different
+one's).
+
+One person at a time: the CAD folder is an ordinary synced or shared folder, with no locking. If two people export
+the same assembly, or change the same part's choices, at the same time, the last one to save wins and the other's
+changes are lost when the folder syncs. Agree who is working on a mechanism.
 
 ## Sending again
 
@@ -124,6 +171,9 @@ does.
 
 ## Troubleshooting
 
+- **No Send to Scrimmage button, only Export and Settings.** The add-in didn't find Scrimmage when Inventor started.
+  Run `scrimmage inventor install` from the Scrimmage you use and restart Inventor. Export for Scrimmage works
+  without it.
 - **No Scrimmage panel after restarting Inventor.** Check **Tools > Add-Ins** for **Scrimmage**: tick **Loaded** and
   **Load Automatically**. If it isn't listed, run `scrimmage inventor install` again and look in the folder it prints
   for `Contents\Scrimmage.Inventor.addin`.
@@ -132,6 +182,9 @@ does.
   export folder is already written: you can also run `scrimmage edit` on it yourself.
 - **"... holds files but is not a Scrimmage export".** Something else has the `<name>.scrimmage-inventor` folder's
   name. Move it away, then send again; nothing was written.
+- **The export went beside the assembly, not into the CAD folder.** Either no CAD folder is set on this computer
+  (press **Scrimmage settings**), the assembly is already inside the CAD folder, or you answered **Yes** to "Export
+  beside the assembly instead?". **Scrimmage settings** shows where the open assembly's export will go.
 - **The console window opens and closes at once.** Run the `scrimmage edit` command it ran yourself (see [Command
   line](#command-line)) to read the message.
 - **Some parts are missing.** The checklist lists the parts Inventor couldn't read (a missing part file, a part with
@@ -185,8 +238,9 @@ joint (press **Looks right**).
 
 ## Hand-check list
 
-The button itself can't be tested automatically: it needs an Inventor restart. Check it by hand after a change to
-the add-in, and note the date and Inventor version here.
+The buttons themselves can't be tested automatically: they need an Inventor restart. Check them by hand after a
+change to the add-in, and note the date and Inventor version here. Use a test CAD folder, not the team's, for the
+CAD-folder checks.
 
 - [x] **Suggestions on the team's mechanisms** (2026-12-03, Inventor 2027): the Firing Mechanism, Flywheel Assembly
   Plastic, Weenie Roller Reux, the shooter (`correct google drive send`), the rack and pinion and an empty assembly,
@@ -208,6 +262,29 @@ the add-in, and note the date and Inventor version here.
   tab; the open tab shows the part moved, your material choice kept, and "New export from Inventor."; its title
   flashes until you switch to it. Close the browser tab and press the button again: the tab opens again, once.
 - [ ] **Not an assembly** (by hand): with a part (`.ipt`) active, the button is greyed out.
-- [ ] **No Scrimmage** (by hand): rename `settings.json` in the installed `Contents` folder and take `scrimmage` off
-  `PATH`; the button writes the export and says Scrimmage wasn't found, naming `scrimmage inventor install` and this
-  page.
+- [ ] **No Scrimmage** (by hand): rename `settings.json` in the installed `Contents` folder, take `scrimmage` off
+  `PATH` and restart Inventor. Expected: the Scrimmage panel has **Export for Scrimmage** and **Scrimmage settings**,
+  no **Send to Scrimmage**. Put `settings.json` back and restart: **Send to Scrimmage** is back, once.
+- [ ] **The panel** (by hand, 1.1.0): after `scrimmage inventor install` and a restart, the panel shows **Send to
+  Scrimmage**, **Export for Scrimmage** (large, a green download icon) and **Scrimmage settings** (small, a grey
+  gear). With a part (`.ipt`) or a drawing active, Send and Export are greyed out and Settings is not. The tooltips
+  don't say "beside it".
+- [ ] **Export for Scrimmage, no CAD folder** (by hand): clear the CAD folder in **Scrimmage settings**, open
+  `Flywheel Assembly Plastic.iam`, press **Export for Scrimmage**. Expected: a progress bar titled Export for
+  Scrimmage, then "Exported to" the folder beside the assembly and "Open the folder?"; Yes opens Explorer there. No
+  console window, no Scrimmage.
+- [ ] **Scrimmage settings** (by hand): press it with the assembly open. Expected: the CAD folder (or "not set"),
+  **Browse...**, **Clear**, and a line saying where the assembly's export goes; Browse to a test CAD folder outside
+  the assembly's folder and the line changes to `<CAD folder>\Inventor\...`. Cancel: nothing saved (open it again
+  to check). OK: saved, and Scrimmage's start page shows the same CAD folder. With `SCRIMMAGE_CAD` set before
+  starting Inventor, the folder is shown greyed with the environment-variable line.
+- [ ] **Export into the CAD folder** (by hand): with the test CAD folder set, press **Export for Scrimmage** on an
+  assembly outside it. Expected: the export in `<CAD folder>\Inventor\<name>.scrimmage-inventor`. Press it again:
+  replaced without a question. Press **Send to Scrimmage**: the same folder, then the Part tab.
+- [ ] **CAD folder missing** (by hand): set the CAD folder to a USB stick's folder, unplug it, press **Export for
+  Scrimmage**. Expected: "The CAD folder ... isn't there. Is the drive connected? Export beside the assembly
+  instead?"; No writes nothing; Yes writes beside the assembly.
+- [ ] **Another assembly's export** (by hand): copy the assembly to another folder outside the CAD folder under the
+  same name, export it. Expected: "... holds the export of <the first assembly's file>. Replace it with <this
+  file>?"; No says "Nothing was written. Rename the assembly to export it." and the first export is untouched; Yes
+  replaces it.
