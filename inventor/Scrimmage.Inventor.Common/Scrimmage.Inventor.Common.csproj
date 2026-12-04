@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- What the add-in, the console exporter and the installer share without Inventor: the team's CAD folder as
+       Scrimmage reads it, an assembly's identity and where its export goes. Never references Inventor's interop, so
+       the exporter's hidden subcommands (and tests) run without it. -->
+  <PropertyGroup>
+    <RootNamespace>Scrimmage.Inventor.Common</RootNamespace>
+    <AssemblyName>Scrimmage.Inventor.Common</AssemblyName>
+    <!-- for the CAD-folder panel the add-in's settings and the installer share -->
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+</Project>

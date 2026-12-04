@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text.Json;
+using Scrimmage.Inventor.Common;
 using Scrimmage.Inventor.Core;
 
 namespace Scrimmage.Inventor.Export;
@@ -14,12 +16,15 @@ internal sealed class UserError : Exception
 
 /// <summary>ScrimmageInventorExport.exe &lt;assembly.iam&gt; &lt;out_dir&gt;: exports an assembly through the
 /// running Inventor, as the add-in's button does. Opens the file only if it isn't open already, and closes (unsaved)
-/// only what it opened.</summary>
+/// only what it opened.
+/// Hidden subcommands (`--cad`, ...: <see cref="Subcommands"/>) answer the shared export rule without Inventor.</summary>
 internal static class Program
 {
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0].StartsWith("--", StringComparison.Ordinal))
+            return Subcommands.Run(args);    // before InteropResolver: these never load Inventor's interop
         if (args.Length != 2)
         {
             Console.Error.WriteLine("usage: ScrimmageInventorExport <assembly.iam> <out_dir>");
@@ -46,6 +51,94 @@ internal static class Program
             Console.Error.WriteLine($"export failed: {e.GetType().Name}: {e.Message.ReplaceLineEndings(" ")}");
             return 1;
         }
+    }
+}
+
+/// <summary>The exporter's hidden subcommands, for the tests (and Scrimmage) to check the rule both Inventor buttons
+/// share (Scrimmage.Inventor.Common) without Inventor. Each prints one JSON object and exits 0; bad use is one line on
+/// stderr and exit 2. The CAD folder is the one this computer has set (TeamFolders.Cad).
+/// <list type="bullet">
+/// <item><c>--cad</c>: <c>{"cad": str|null, "env": bool}</c></item>
+/// <item><c>--set-cad PATH</c> (empty clears): <c>{"cad": str|null}</c>, the value now in folders.json</item>
+/// <item><c>--identity FILE</c>: <c>{"identity": str}</c></item>
+/// <item><c>--place FILE</c>: <c>{"folder": str, "kind": "beside"|"cad"|"cad-missing", "identity": str}</c></item>
+/// <item><c>--occupant FOLDER FILE</c>: <c>{"kind": "free"|"same"|"other", "other": str|null}</c></item>
+/// </list></summary>
+internal static class Subcommands
+{
+    public static int Run(string[] args)
+    {
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
+        string cmd = args[0];
+        int want = cmd switch
+        {
+            "--cad" => 0,
+            "--set-cad" or "--identity" or "--place" => 1,
+            "--occupant" => 2,
+            _ => -1,
+        };
+        if (want < 0)
+            return Usage($"unknown option {cmd}");
+        if (args.Length != want + 1)
+            return Usage(cmd switch
+            {
+                "--cad" => "usage: ScrimmageInventorExport --cad",
+                "--set-cad" => "usage: ScrimmageInventorExport --set-cad <folder> (\"\" forgets it)",
+                "--occupant" => "usage: ScrimmageInventorExport --occupant <export folder> <assembly.iam>",
+                _ => $"usage: ScrimmageInventorExport {cmd} <assembly.iam>",
+            });
+        try
+        {
+            Console.WriteLine(JsonSerializer.Serialize(Answer(cmd, args)));
+            return 0;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException
+                                      or NotSupportedException)
+        {
+            Console.Error.WriteLine($"{cmd} failed: {e.Message.ReplaceLineEndings(" ")}");
+            return 1;
+        }
+    }
+
+    private static Dictionary<string, object?> Answer(string cmd, string[] args)
+    {
+        switch (cmd)
+        {
+            case "--cad":
+                return new() { ["cad"] = TeamFolders.Cad(), ["env"] = TeamFolders.CadFromEnvironment };
+            case "--set-cad":
+                TeamFolders.SetCad(args[1]);
+                return new() { ["cad"] = string.IsNullOrEmpty(args[1]) ? null : args[1] };
+            case "--identity":
+                return new() { ["identity"] = AssemblyIdentity.Of(args[1], TeamFolders.Cad()) };
+            case "--place":
+            {
+                string? cad = TeamFolders.Cad();
+                var (folder, kind) = ExportPlace.For(args[1], cad);
+                return new()
+                {
+                    ["folder"] = folder,
+                    ["kind"] = kind switch
+                    {
+                        PlaceKind.Beside => "beside",
+                        PlaceKind.Cad => "cad",
+                        _ => "cad-missing",
+                    },
+                    ["identity"] = AssemblyIdentity.Of(args[1], cad),
+                };
+            }
+            default:    // --occupant
+            {
+                var (kind, other) = ExportPlace.Occupant(args[1], args[2], TeamFolders.Cad());
+                return new() { ["kind"] = kind.ToString().ToLowerInvariant(), ["other"] = other };
+            }
+        }
+    }
+
+    private static int Usage(string line)
+    {
+        Console.Error.WriteLine(line);
+        return 2;
     }
 }
 

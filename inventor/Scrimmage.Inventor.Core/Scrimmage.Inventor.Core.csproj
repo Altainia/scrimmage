@@ -4,4 +4,7 @@
     <RootNamespace>Scrimmage.Inventor.Core</RootNamespace>
     <AssemblyName>Scrimmage.Inventor.Core</AssemblyName>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Scrimmage.Inventor.Common\Scrimmage.Inventor.Common.csproj" />
+  </ItemGroup>
 </Project>

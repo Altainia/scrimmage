@@ -46,7 +46,8 @@ def test_install_writes_bundle_and_settings(tmp_path):
     assert req.get("SeriesMin") == "Inv2025" and req.get("Platform") == "Inventor"
     contents = dest / "Contents"
     names = {p.name for p in contents.iterdir()}
-    assert {"Scrimmage.Inventor.AddIn.dll", "Scrimmage.Inventor.Core.dll", "Scrimmage.Inventor.addin"} <= names
+    assert {"Scrimmage.Inventor.AddIn.dll", "Scrimmage.Inventor.Core.dll", "Scrimmage.Inventor.Common.dll",
+            "Scrimmage.Inventor.addin"} <= names
     assert not [n for n in names if n.lower().startswith("autodesk.")]
     assert "ScrimmageInventorExport.exe" not in names         # the add-in only, not the console exporter
     settings = json.loads((contents / "settings.json").read_text(encoding="utf-8"))

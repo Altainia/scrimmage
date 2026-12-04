@@ -23,6 +23,9 @@ DIST = INVENTOR / "dist"
 EXPORT_OUT = INVENTOR / "Scrimmage.Inventor.Export" / "bin" / "Release" / "net8.0-windows"
 ADDIN_OUT = INVENTOR / "Scrimmage.Inventor.AddIn" / "bin" / "Release" / "net8.0-windows"
 NEVER_SHIP = {"autodesk.inventor.interop.dll", "autodesk.inventor.interop.xml"}
+# what dist/ must hold: the add-in and the exporter both load Core and Common (the rule they share, without Inventor)
+MUST_SHIP = ("Scrimmage.Inventor.AddIn.dll", "Scrimmage.Inventor.Core.dll", "Scrimmage.Inventor.Common.dll",
+             "ScrimmageInventorExport.exe")
 SKIP_SUFFIXES = {".pdb"}
 SOURCE_SUFFIXES = {".cs", ".csproj", ".addin", ".xml", ".props"}    # the sources dist is built from
 NOT_SOURCE = {"bin", "obj", "dist", ".vs"}                          # folders of build output
@@ -65,6 +68,10 @@ def main(argv: list[str]) -> int:
     print("built against:", against)
     shipped = sorted(p.name for p in DIST.iterdir())
     print("inventor/dist:", ", ".join(shipped))
+    missing = [n for n in MUST_SHIP if n not in shipped]
+    if missing:
+        print("error: the build did not make " + ", ".join(missing), file=sys.stderr)
+        return 1
     if any(n.lower() in NEVER_SHIP for n in shipped):
         print("error: Autodesk's interop DLL ended up in dist/", file=sys.stderr)
         return 1

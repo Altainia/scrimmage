@@ -24,7 +24,7 @@ PACKAGE = "PackageContents.xml"
 SETTINGS = "settings.json"
 # what goes into the bundle's Contents folder (the console exporter stays in dist/)
 ADDIN_FILES = ("Scrimmage.Inventor.AddIn.dll", "Scrimmage.Inventor.AddIn.deps.json", "Scrimmage.Inventor.Core.dll",
-               "Scrimmage.Inventor.addin")
+               "Scrimmage.Inventor.Common.dll", "Scrimmage.Inventor.addin")
 OLDEST = 2025          # Inventor 2025 is the first to load .NET 8 add-ins
 
 
