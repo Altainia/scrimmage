@@ -244,3 +244,51 @@ def test_remove_from_the_setups_own_copy_deletes_it_after_exit(box):
     assert not box.home.exists()
     assert not box.bundle.exists() and box.values() is None
     assert SETUP.is_file()                                       # the dist exe never deletes itself
+
+
+TEAM_CAD = r"D:\Team CAD"
+
+
+def test_default_home_keeps_the_legacy_cache(box, monkeypatch):
+    r"""Without --home the setup copies itself to %LOCALAPPDATA%\Programs\ScrimmageInventor, never under
+    %LOCALAPPDATA%\scrimmage: a folder there would make Scrimmage (C# and Python) stop reading an earlier Scrimmage's
+    ~/.cache/scrimmage/folders.json, and the team's folders would be lost. LOCALAPPDATA, APPDATA and USERPROFILE all
+    point into tmp_path; SCRIMMAGE_CACHE/SCRIMMAGE_FOLDERS are unset so the default cache rule applies."""
+    profile, local = box.tmp / "profile", box.tmp / "AppData" / "Local"
+    legacy = profile / ".cache" / "scrimmage"
+    legacy.mkdir(parents=True)
+    folders = {"cad": TEAM_CAD, "code": r"D:\Team code"}
+    (legacy / "folders.json").write_text(json.dumps(folders), encoding="utf-8")
+    env = box.env()
+    for k in ("SCRIMMAGE_CACHE", "SCRIMMAGE_FOLDERS", "SCRIMMAGE_CODE"):
+        env.pop(k, None)
+    env["USERPROFILE"] = str(profile)
+    exporter = ROOT / "inventor" / "dist" / "ScrimmageInventorExport.exe"
+
+    def cad() -> str | None:
+        r = subprocess.run([str(exporter), "--cad"], capture_output=True, encoding="utf-8", timeout=60, env=env)
+        assert r.returncode == 0, r.stderr
+        return json.loads(r.stdout)["cad"]
+
+    def setup(command: str) -> None:
+        r = subprocess.run([str(SETUP), command, "--to", str(box.to), "--key", box.key], capture_output=True,
+                           encoding="utf-8", timeout=120, env=env)
+        assert r.returncode == 0, f"exit {r.returncode}\nstdout: {r.stdout}\nstderr: {r.stderr}"
+
+    for k in ("SCRIMMAGE_CACHE", "SCRIMMAGE_FOLDERS", "SCRIMMAGE_CAD", "SCRIMMAGE_CODE"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("USERPROFILE", str(profile))
+    monkeypatch.setenv("LOCALAPPDATA", str(local))
+    assert cad() == TEAM_CAD
+    setup("/install")
+    assert cad() == TEAM_CAD
+    assert not (local / "scrimmage").exists()
+    home_exe = local / "Programs" / "ScrimmageInventor" / "ScrimmageInventorSetup.exe"
+    assert home_exe.read_bytes() == SETUP.read_bytes()
+    assert box.values()["UninstallString"] == f'"{home_exe}" /remove'
+    assert {k: str(v) for k, v in teamfolders.folders().items()} == folders
+    setup("/remove")
+    assert not home_exe.exists()
+    assert not (local / "scrimmage").exists()
+    assert cad() == TEAM_CAD
+    assert json.loads((legacy / "folders.json").read_text(encoding="utf-8")) == folders

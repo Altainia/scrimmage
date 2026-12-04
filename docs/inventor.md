@@ -57,8 +57,8 @@ and newer installs.
   panel has **Export for Scrimmage** and **Scrimmage settings** only.
 - While Inventor is running it changes nothing. It says "Close Inventor first" and offers **Try again**.
 - It adds **Scrimmage for Inventor** (publisher Scrimmage) to Windows' **Settings > Apps**, for you only. It copies
-  itself to `%LOCALAPPDATA%\scrimmage\setup\` so that **Uninstall** there can run it. Removing it deletes the add-in
-  and that entry, never the CAD folder setting, which Scrimmage shares.
+  itself to `%LOCALAPPDATA%\Programs\ScrimmageInventor\` so that **Uninstall** there can run it. Removing it
+  deletes the add-in and that entry, never the CAD folder setting, which Scrimmage shares.
 - `scrimmage inventor install` leaves an existing Apps entry as it is. That entry's version may then lag behind; the
   installer's window always shows the installed bundle's version.
 - Command line, for the Apps list and tests: `ScrimmageInventorSetup.exe /install [--to DIR] [--key NAME]
@@ -149,9 +149,9 @@ This first version sends:
 
 With the CAD folder set on each computer, one student can **Export for Scrimmage** (even with only the add-in and no
 Scrimmage), and a teammate opens `<CAD folder>\Inventor\<assembly name>.scrimmage-inventor` with `scrimmage edit` on
-their own computer. An export records which assembly it is relative to the CAD folder, so teammates whose sync
-folders are in different places agree on which assembly an export is (and are asked before replacing a different
-one's).
+their own computer. When the assembly is inside the CAD folder, an export records which assembly it is relative to
+the CAD folder, so teammates whose sync folders are in different places agree on which assembly an export is (and
+are asked before replacing a different one's). An assembly outside the CAD folder is recorded by its full path.
 
 One person at a time: the CAD folder is an ordinary synced or shared folder, with no locking. If two people export
 the same assembly, or change the same part's choices, at the same time, the last one to save wins and the other's
@@ -190,11 +190,11 @@ scrimmage inventor export "Flywheel.iam" "Flywheel.scrimmage-inventor"
 scrimmage edit "Flywheel.scrimmage-inventor"
 ```
 
-`scrimmage inventor export ASSEMBLY.iam OUT_DIR` writes the same export as the button, through the Inventor that is
-running (start Inventor first). If the assembly is already open it is read as it is; if not, it is opened unseen and
-closed again unsaved. It exits with 2 and one line saying why when the file isn't an assembly, Inventor isn't running,
-or `OUT_DIR` holds something that isn't an export. `scrimmage edit` on the folder opens the Part tab as the button
-does.
+`scrimmage inventor export ASSEMBLY.iam OUT_DIR` writes the same export as the button into `OUT_DIR` (it doesn't
+use the CAD folder to choose where), through the Inventor that is running (start Inventor first). If the assembly is
+already open it is read as it is; if not, it is opened unseen and closed again unsaved. It exits with 2 and one line
+saying why when the file isn't an assembly, Inventor isn't running, or `OUT_DIR` holds something that isn't an
+export. `scrimmage edit` on the folder opens the Part tab as the button does.
 
 ## Troubleshooting
 
@@ -329,5 +329,14 @@ CAD-folder checks.
 - [ ] **Remove from the Apps list** (by hand): **Settings > Apps**, **Scrimmage for Inventor** (publisher Scrimmage,
   version 1.1.0) > **Uninstall**. Expected: a "was removed" message. `Scrimmage.bundle` is gone from
   `%APPDATA%\Autodesk\ApplicationPlugins`, the entry is gone from the list, and
-  `%LOCALAPPDATA%\scrimmage\setup\ScrimmageInventorSetup.exe` is gone a few seconds later. `folders.json` still
-  names the CAD folder. After a restart, Inventor has no Scrimmage panel.
+  `%LOCALAPPDATA%\Programs\ScrimmageInventor\ScrimmageInventorSetup.exe` is gone a few seconds later.
+  `folders.json` still names the CAD folder. After a restart, Inventor has no Scrimmage panel.
+- [ ] **Updating keeps the choices** (by hand): with an earlier add-in installed, the CAD folder set and an
+  assembly outside it that was sent before, update to 1.1.0 and press **Send to Scrimmage**. Expected: the Part tab
+  keeps your choices, and no `<name>_2.import.toml` appears.
+- [ ] **A teammate opens the export** (by hand): on another computer with the same CAD folder set, open
+  `<CAD folder>\Inventor\<name>.scrimmage-inventor` with `scrimmage edit`. Expected: the Part tab shows the same
+  choices.
+- [ ] **An export Scrimmage can't read** (by hand): corrupt an export's `inventor.json` (e.g. delete half of it) and
+  export the assembly again. Expected: "... holds an export Scrimmage can't read. Replace it with <this file>?"; No
+  writes nothing; Yes replaces it.

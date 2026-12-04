@@ -14,11 +14,14 @@ internal sealed record Place(string To, string Key, string Home)
     public const string DefaultKey = "ScrimmageInventor";
 
     /// <summary>%APPDATA%\Autodesk\ApplicationPlugins (as scrimmage/inventor_tools.py's plugins_dir: the APPDATA
-    /// variable first), %LOCALAPPDATA%\scrimmage\setup.</summary>
+    /// variable first), %LOCALAPPDATA%\Programs\ScrimmageInventor (Windows' per-user programs place). Never a
+    /// folder under %LOCALAPPDATA%\scrimmage: one there makes Scrimmage stop reading an earlier Scrimmage's
+    /// ~/.cache/scrimmage (its team folders) - see TeamFolders.CacheDir.</summary>
     public static Place Default() => new(
         Path.Combine(Folder("APPDATA", Environment.SpecialFolder.ApplicationData), "Autodesk", "ApplicationPlugins"),
         DefaultKey,
-        Path.Combine(Folder("LOCALAPPDATA", Environment.SpecialFolder.LocalApplicationData), "scrimmage", "setup"));
+        Path.Combine(Folder("LOCALAPPDATA", Environment.SpecialFolder.LocalApplicationData), "Programs",
+                     "ScrimmageInventor"));
 
     public string Bundle => Path.Combine(To, Installer.BundleName);
 

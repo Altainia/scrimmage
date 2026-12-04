@@ -139,8 +139,10 @@ place, so a `_2` would start. New rules *(builder-check calls)*:
   code); **Install** / **Update**; **Remove** (when installed); **Close**. If Inventor is running: "Close Inventor
   first" and Install/Remove wait (a **Try again** button).
 - **Apps list:** registers under `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\ScrimmageInventor` (name,
-  version, publisher "Scrimmage", per-user). The setup copies itself to `%LOCALAPPDATA%\scrimmage\setup\` and the
-  uninstall entry runs it with `/remove`. `scrimmage inventor uninstall` removes that entry too.
+  version, publisher "Scrimmage", per-user). The setup copies itself to `%LOCALAPPDATA%\Programs\ScrimmageInventor\`
+  (Windows' per-user programs place; never under `%LOCALAPPDATA%\scrimmage`, whose existence makes Scrimmage stop
+  reading an earlier Scrimmage's `~/.cache/scrimmage` team folders — Ruling R7) and the uninstall entry runs it with
+  `/remove`. `scrimmage inventor uninstall` removes that entry too.
   `scrimmage inventor install` leaves an existing entry as it is (it still removes the add-in correctly; its version
   may lag); the installer's window always shows the version read from the installed bundle. *(Builder-check call.)*
 - **Remove** deletes the bundle and the Apps entry, not `folders.json` (Scrimmage shares it).

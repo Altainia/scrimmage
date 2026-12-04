@@ -100,7 +100,18 @@ public sealed class AddInServer : ApplicationAddInServer
         foreach (CommandControl c in panel.CommandControls)
             placed[c.InternalName] = c;
         if (_send == null && placed.TryGetValue(SendName, out var stale))
-            stale.Delete();   // left from a load when Scrimmage was found
+        {
+            try
+            {
+                stale.Delete();   // left from a load when Scrimmage was found
+            }
+            catch (COMException e)
+            {
+                // a stale Send left on the ribbon must not keep Export and Settings off it
+                System.Diagnostics.Trace.WriteLine($"Scrimmage add-in: the old Send button could not be removed: "
+                                                   + e.Message);
+            }
+        }
         if (_send != null && !placed.ContainsKey(SendName))
             panel.CommandControls.AddButton(_send, true);
         if (!placed.ContainsKey(ExportName))
