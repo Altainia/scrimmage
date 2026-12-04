@@ -102,9 +102,12 @@ A send reuses the Scrimmage already open for that assembly: no new browser tab. 
 and says **New export from Inventor.**; while you are in Inventor its browser tab's title flashes "● New export" until
 you switch to it (a page can't bring itself to the front). The new console window says "Sent to the Scrimmage already
 open for <name>." and closes after two seconds. If you closed the browser tab, the send opens it again on the same
-Scrimmage. A different assembly gets its own Scrimmage window, and so does a send after you closed the console
-window. (The same goes for any `scrimmage edit` on a part
-already open: it hands over instead of starting a second one.)
+Scrimmage. If your browser put the old tab to sleep (Chrome's Memory Saver discards tabs you haven't looked at in a
+while), a send may open a new tab; the old one still works when you go back to it. A different assembly gets its own
+Scrimmage window, and so does a send after you closed the console window. (The same goes for any `scrimmage edit` on
+a part already open: it hands over instead of starting a second one.) If the open Scrimmage can't read the new
+export, or doesn't answer, the new console window says so for ten seconds and no second Scrimmage starts (a read
+that failed also shows in the Part tab).
 
 ## Command line
 

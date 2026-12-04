@@ -1111,6 +1111,7 @@ def _edit(args) -> None:
 
 
 HANDOVER_PAUSE = 2.0   # s the hand-over's line stays on screen before its console window closes
+HANDOVER_ERROR_PAUSE = 10.0   # ... and when it went wrong: long enough to read the reason
 
 
 def _hand_over(args, parts_dir, inventor: bool) -> bool:
@@ -1123,13 +1124,25 @@ def _hand_over(args, parts_dir, inventor: bool) -> bool:
     if target is None:
         return False
     rec = running.find(target)
-    if rec is None or not running.hand_over(rec, open_browser=not args.no_browser, inventor=inventor):
+    if rec is None:
+        return False
+    outcome, why = running.hand_over(rec, open_browser=not args.no_browser, inventor=inventor)
+    if outcome == "gone":
         return False
     name = target.name[:-len(SUFFIX)] if target.name.endswith(SUFFIX) else target.name
-    print(i18n.t("Sent to the Scrimmage already open for {name}.", name=name), flush=True)
-    if args.no_browser:
-        print(running.url(rec), flush=True)
-    time.sleep(HANDOVER_PAUSE)
+    if outcome == "sent":
+        print(i18n.t("Sent to the Scrimmage already open for {name}.", name=name), flush=True)
+        if args.no_browser:
+            print(running.url(rec), flush=True)
+    elif outcome == "failed":
+        print(i18n.t("The Scrimmage already open for {name} couldn't read the new export: {why}", name=name, why=why),
+              file=sys.stderr, flush=True)
+    else:       # alive but not answering: never a second Scrimmage on the same part
+        print(i18n.t("The Scrimmage already open for {name} didn't answer. Look at its window: close it to start "
+                     "again, then send again.", name=name), file=sys.stderr, flush=True)
+    time.sleep(HANDOVER_PAUSE if outcome == "sent" else HANDOVER_ERROR_PAUSE)
+    if outcome != "sent":
+        sys.exit(1)
     return True
 
 

@@ -112,7 +112,7 @@ def test_a_record_whose_server_refuses_is_removed(tmp_path):
     s.close()                                           # a port nobody listens on
     running.register(imp, port, "tok")
     rec = running.find(imp, include_self=True)
-    assert running.hand_over(rec, open_browser=False, inventor=True) is False
+    assert running.hand_over(rec, open_browser=False, inventor=True) == ("gone", None)
     assert running.find(imp, include_self=True) is None
 
 
@@ -148,13 +148,13 @@ def test_hand_over_with_no_page_opens_the_browser_once(tmp_path, apps, monkeypat
     monkeypatch.setattr(server, "PAGE_WAIT", 0.5)
     app = apps(folder)
     rec = running.find(part_path(folder), include_self=True)
-    assert running.hand_over(rec, open_browser=True, inventor=True) is True
+    assert running.hand_over(rec, open_browser=True, inventor=True) == ("sent", None)
     _wait(lambda: opened)
     time.sleep(1.0)
     assert opened == [f"http://127.0.0.1:{app.port}/#token={app.token}"]
     # --no-browser: nothing opened
     opened.clear()
-    assert running.hand_over(rec, open_browser=False, inventor=True) is True
+    assert running.hand_over(rec, open_browser=False, inventor=True) == ("sent", None)
     _wait(lambda: app.part.sent["count"] == 2)
     time.sleep(1.0)
     assert opened == []
@@ -180,7 +180,7 @@ def test_hand_over_with_a_page_open_opens_no_browser(tmp_path, apps, monkeypatch
     try:
         _send_arm2(folder)
         rec = running.find(part_path(folder), include_self=True)
-        assert running.hand_over(rec, open_browser=True, inventor=True) is True
+        assert running.hand_over(rec, open_browser=True, inventor=True) == ("sent", None)
         _wait(lambda: app.part.sent["count"] == 1)
         _wait(lambda: any(s["count"] == 1 for s in seen))
         time.sleep(2.5)
@@ -201,7 +201,7 @@ def test_hand_over_to_a_server_now_on_another_file(tmp_path, apps):
     app = apps(folder)
     rec = dict(running.find(part_path(folder), include_self=True))
     rec["path"] = str(tmp_path / "parts" / "other.import.toml")
-    assert running.hand_over(rec, open_browser=False, inventor=True) is False
+    assert running.hand_over(rec, open_browser=False, inventor=True) == ("gone", None)
     assert running.find(part_path(folder), include_self=True) is not None    # the live server's record stays
 
 
@@ -243,3 +243,115 @@ def test_a_different_import_file_gets_its_own_server(tmp_path, apps):
     finally:
         p.terminate()
         p.wait(10)
+
+
+# ---------------------------------------------------------------- fix round 1: a live server that doesn't answer
+
+class _Answer500:
+    """An HTTP server on 127.0.0.1 that answers every request 500 (a live Scrimmage with a bug)."""
+
+    def __init__(self):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        class H(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                self.send_response(500)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, *a):
+                pass
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.port = self.httpd.server_address[1]
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+def _record(folder: Path, imp: Path, port: int) -> None:
+    """A record of a live process (this test's own, as another process sees it) serving `imp` on `port`."""
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{os.getpid()}-{port}.json").write_text(
+        json.dumps({"pid": os.getpid(), "port": port, "path": str(imp.resolve()), "token": "t"}), encoding="utf-8")
+
+
+def test_a_server_that_answers_500_keeps_its_record(tmp_path):
+    imp = tmp_path / "parts" / "arm.import.toml"
+    srv = _Answer500()
+    try:
+        _record(tmp_path / "running", imp, srv.port)
+        rec = running.find(imp, include_self=True)
+        outcome, _ = running.hand_over(rec, open_browser=False, inventor=True)
+        assert outcome == "silent"
+        assert running.find(imp, include_self=True) is not None
+    finally:
+        srv.close()
+
+
+def test_a_server_that_times_out_keeps_its_record(tmp_path, monkeypatch):
+    """Accepted but never answered (say App._lock held a long while): not stale."""
+    import socket
+    imp = tmp_path / "parts" / "arm.import.toml"
+    monkeypatch.setattr(running, "ANSWER_TIMEOUT", 0.5)
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    s.listen(4)                                 # the connection is accepted (backlog); nothing ever answers
+    try:
+        _record(tmp_path / "running", imp, s.getsockname()[1])
+        rec = running.find(imp, include_self=True)
+        assert running.hand_over(rec, open_browser=False, inventor=True)[0] == "silent"
+        assert running.find(imp, include_self=True) is not None
+    finally:
+        s.close()
+
+
+def test_a_wrong_token_drops_the_record(tmp_path, apps):
+    """403: another server on that port (a reused pid and port), not this record's."""
+    folder = _copy("arm", tmp_path)
+    app = apps(folder)
+    imp = part_path(folder)
+    running.unregister(app.port)
+    _record(tmp_path / "running", imp, app.port)       # token "t": not the app's
+    rec = running.find(imp, include_self=True)
+    assert running.hand_over(rec, open_browser=False, inventor=True) == ("gone", None)
+    assert running.find(imp, include_self=True) is None
+
+
+def test_edit_with_a_silent_server_exits_non_zero_and_starts_no_second(tmp_path):
+    folder = _copy("arm", tmp_path)
+    srv = _Answer500()
+    try:
+        _record(tmp_path / "running", part_path(folder), srv.port)
+        r = _edit(folder, "--no-browser")
+        assert r.returncode != 0, r.stdout + r.stderr
+        assert "http://127.0.0.1:" not in r.stdout                     # no second server
+        assert "The Scrimmage already open for arm didn't answer" in r.stdout + r.stderr, r.stdout + r.stderr
+        assert running.find(part_path(folder), include_self=True) is not None
+    finally:
+        srv.close()
+
+
+def test_a_hand_over_whose_read_fails_says_so(tmp_path, apps, monkeypatch):
+    """The new export can't be read (a mesh missing): no "Sent...", no "New export" on the page, the CLI says why and
+    exits non-zero; the page shows the part's own error."""
+    folder = _copy("arm", tmp_path)
+    opened = []
+    monkeypatch.setattr(server.webbrowser, "open", lambda url: opened.append(url))
+    app = apps(folder)
+    (folder / "meshes" / "Arm.stl").unlink()
+    rec = running.find(part_path(folder), include_self=True)
+    outcome, why = running.hand_over(rec, open_browser=True, inventor=True)
+    assert outcome == "failed" and "Arm.stl" in why
+    r = _edit(folder, "--no-browser")
+    assert r.returncode != 0, r.stdout + r.stderr
+    out = r.stdout + r.stderr
+    assert "Sent to the Scrimmage" not in out and "http://127.0.0.1:" not in out
+    assert "couldn't read the new export" in out and "Arm.stl" in out, out
+    time.sleep(1.0)
+    st = app.part.state()
+    assert st["sent"]["count"] == 0
+    assert st["build"]["state"] == "failed" and "Arm.stl" in st["build"]["message"]
+    assert opened == []

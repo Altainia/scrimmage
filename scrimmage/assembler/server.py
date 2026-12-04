@@ -55,11 +55,12 @@ App (`/api/app/*`; in every mode):
         agent or the CLI, holds the session's run lock). Every version keeps counting up across the switch, so
         open long polls return; the page reloads itself after it. Opening remembers the path in the recent list (a bench file as its folder).
   POST /api/app/handover           -> body {path, open_browser, inventor}: another `scrimmage edit` on the part open
-        here (`path`, its import file or plugin part folder, as running.py's registry has it). Answers {ok: true} at
-        once; then the source is read again (import mode, as /api/part/reimport), the part state's `sent` {count,
+        here (`path`, its import file or plugin part folder, as running.py's registry has it). The source is read
+        again first (import mode, as /api/part/reimport). Read: {ok: true}; then the part state's `sent` {count,
         inventor} goes up (the page says "New export from Inventor."), and when no page polls on within PAGE_WAIT s
-        and open_browser, the browser opens on this server (at most once per OPEN_AGAIN s). 409 when that part
-        isn't open here.
+        and open_browser, the browser opens on this server (at most once per OPEN_AGAIN s). Not read: 200 {ok:
+        false, error} (the reason; the part's state shows its error, `sent` stays). 409 when that part isn't open
+        here.
   POST /api/app/new                -> body {kind: robot|scenario|session|measure|import, path, template?, robot?,
         measure?}: writes a robot config from a template (template: swerve|swerve-rev|differential), a scenario for
         the robot config `robot` (its `config` relative to the scenario's folder), a measurement file (kind measure:
@@ -845,10 +846,11 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
         running.register(self.part.path if self.part is not None else None, self.port, self.token)
 
     def handover(self, body: dict) -> dict:
-        """POST /api/app/handover: another `scrimmage edit` on the part open here. The source is read again (import
-        mode; under the session's version rule and file lock, as Import again does), the state then says a new
-        export arrived (`sent`), and when no page answers within PAGE_WAIT s and body.open_browser, the browser
-        opens on this server. Answers at once; 409 when that part isn't open here (any more)."""
+        """POST /api/app/handover: another `scrimmage edit` on the part open here. The source is read again before
+        the answer (import mode; under the session's version rule and file lock, as Import again does). Read: {ok:
+        true}, then the state says a new export arrived (`sent`), and when no page answers within PAGE_WAIT s and
+        body.open_browser, the browser opens on this server. Not read: {ok: false, error: why}, and nothing more
+        (the part's state shows its own error). 409 when that part isn't open here (any more)."""
         path = body.get("path")
         if not isinstance(path, str) or not path:
             raise ApiError(400, i18n.t("path must be {what}", what="the part's path"))
@@ -856,18 +858,19 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
             part = self.part
             if part is None or running._key(part.path) != running._key(path):
                 raise ApiError(409, i18n.t("that part isn't open here any more"))
-        threading.Thread(target=self._handed_over, args=(part, bool(body.get("open_browser")),
-                                                         bool(body.get("inventor"))),
+        if part.mode == "import":
+            try:
+                part.reimport({})       # not under the App's lock: a big source takes a while
+            except SessionError as e:   # read-only, the file changed meanwhile, the source unreadable
+                return {"ok": False, "error": e.message}
+        threading.Thread(target=self._tell_page, args=(part, bool(body.get("open_browser")),
+                                                       bool(body.get("inventor"))),
                          daemon=True, name="handover").start()
         return {"ok": True}
 
-    def _handed_over(self, part, open_browser: bool, inventor: bool) -> None:
+    def _tell_page(self, part, open_browser: bool, inventor: bool) -> None:
+        """After a hand-over read the new export: the state says so; no page polling on -> the browser opens."""
         try:
-            if part.mode == "import":
-                try:
-                    part.reimport({})
-                except SessionError:
-                    pass        # the part says why it can't (read_only_reason, the build's message)
             seen = part.page_saw(part.export_sent(inventor), PAGE_WAIT)
         except Exception:
             logging.getLogger("scrimmage.assembler").exception("hand-over")

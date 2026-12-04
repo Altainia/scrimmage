@@ -23,7 +23,8 @@ from pathlib import Path
 
 from ..settings import cache_dir
 
-TIMEOUT = 5.0     # seconds for the hand-over request: the server answers at once, its work goes on after
+CONNECT_TIMEOUT = 5.0     # s to reach the server
+ANSWER_TIMEOUT = 300.0    # s for its answer: it reads the new export first (a big STEP takes a while)
 
 
 def folder() -> Path:
@@ -133,27 +134,48 @@ def find(path: Path, include_self: bool = False) -> dict | None:
     return found
 
 
-def hand_over(rec: dict, open_browser: bool, inventor: bool) -> bool:
-    """Tell the Scrimmage of `rec` that a new export of its part arrived. True when it took it (it reads the source
-    again and tells its page, or opens the browser on itself when no page is open and `open_browser`). False when
-    it can't be reached or refuses the token (the record is stale: deleted) or no longer has that part open."""
+def hand_over(rec: dict, open_browser: bool, inventor: bool) -> tuple[str, str | None]:
+    """Tell the Scrimmage of `rec` that a new export of its part arrived; it reads the source again before it
+    answers. (outcome, why):
+      ("sent", None)    it read the new export (and tells its page, or opens the browser on itself when no page is
+                        open and `open_browser`);
+      ("failed", why)   it couldn't read it: `why`, in its words (its page shows the part's own error);
+      ("gone", None)    nothing listens there or it refuses the token (the record is stale: deleted), or it no
+                        longer has that part open (409: its record stays): edit as usual;
+      ("silent", None)  it is there but didn't answer in time, or answered an error: the record stays, and no
+                        second Scrimmage should start on the same part."""
     try:
-        conn = http.client.HTTPConnection("127.0.0.1", rec["port"], timeout=TIMEOUT)
+        conn = http.client.HTTPConnection("127.0.0.1", rec["port"], timeout=CONNECT_TIMEOUT)
         try:
+            conn.connect()
+            conn.sock.settimeout(ANSWER_TIMEOUT)     # a big STEP takes a while to read
             body = json.dumps({"path": rec["path"], "open_browser": bool(open_browser), "inventor": bool(inventor)})
             conn.request("POST", "/api/app/handover", body=body.encode(),
                          headers={"X-Scrimmage-Token": rec["token"], "Content-Type": "application/json",
                                   "Host": f"127.0.0.1:{rec['port']}"})
-            status = conn.getresponse().status
+            r = conn.getresponse()
+            status, raw = r.status, r.read()
         finally:
             conn.close()
-    except (OSError, http.client.HTTPException):
-        status = None
-    if status == 200:
-        return True
-    if status != 409:      # nothing there, or not that server (a port taken by another program, a reused pid)
+    except ConnectionRefusedError:
         _drop(_file(rec["pid"], rec["port"]))
-    return False
+        return "gone", None
+    except (OSError, http.client.HTTPException):     # a timeout, a reset: alive but not answering
+        return "silent", None
+    if status == 403:          # not that server (a port another Scrimmage took, a reused pid)
+        _drop(_file(rec["pid"], rec["port"]))
+        return "gone", None
+    if status == 409:
+        return "gone", None
+    if status != 200:
+        return "silent", None
+    try:
+        answer = json.loads(raw)
+    except ValueError:
+        return "silent", None
+    if isinstance(answer, dict) and answer.get("ok") is False:
+        return "failed", str(answer.get("error") or "")
+    return "sent", None
 
 
 def url(rec: dict) -> str:
