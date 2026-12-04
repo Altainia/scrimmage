@@ -163,7 +163,7 @@ def test_cli_install_says_restart(monkeypatch, tmp_path, capsys):
 
 def test_the_button_looks_for_scrimmage_exe_only_on_path():
     """cmd.exe would run a scrimmage.cmd or .bat with paths like R&D mis-quoted: the button starts only an .exe."""
-    src = (ADDIN_SRC / "Launch.cs").read_text(encoding="utf-8")
+    src = (ADDIN_SRC.parent / "Scrimmage.Inventor.Common" / "ScrimmageExe.cs").read_text(encoding="utf-8")
     assert '"scrimmage.exe"' in src and '".cmd"' not in src and '".bat"' not in src
 
 

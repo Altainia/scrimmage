@@ -240,7 +240,7 @@ def test_occupant_relative_or_empty_file_without_identity_is_other(tmp_path, mon
 
 
 @pytest.mark.parametrize("args", [["--cad", "x"], ["--set-cad"], ["--identity"], ["--place", "a", "b"],
-                                  ["--occupant", "a"], ["--nope", "x", "y"]])
+                                  ["--occupant", "a"], ["--find-scrimmage"], ["--nope", "x", "y"]])
 def test_bad_use_is_exit_2_with_one_line(tmp_path, args):
     r = subprocess.run([str(EXPORTER), *args], capture_output=True, encoding="utf-8", timeout=60, env=_env(tmp_path))
     assert r.returncode == 2
@@ -255,3 +255,30 @@ def test_place_unparseable_cad_is_missing(tmp_path):
     out = run(tmp_path, "--place", str(asm))
     assert out["kind"] == "cad-missing"
     assert out["folder"] == str(tmp_path / "Robot" / "Arm.scrimmage-inventor")
+
+
+def _find(tmp_path: Path, addin: Path) -> dict:
+    empty = tmp_path / "empty-path"
+    empty.mkdir(exist_ok=True)
+    return run(tmp_path, "--find-scrimmage", str(addin), env=_env(tmp_path, PATH=str(empty)))
+
+
+@pytest.mark.parametrize("text", ["[]", '"x"', "null", "3", "not json", '{"scrimmage": 3}', "{}"])
+def test_find_scrimmage_bad_settings_is_not_found(tmp_path, text):
+    """The add-in looks for Scrimmage as Inventor loads it (to show Send to Scrimmage): a settings.json it can't use,
+    even one whose root isn't an object, means "not found", never an exception into Inventor."""
+    addin = tmp_path / "Contents"
+    addin.mkdir()
+    (addin / "settings.json").write_text(text, encoding="utf-8")
+    assert _find(tmp_path, addin) == {"scrimmage": None}
+
+
+def test_find_scrimmage_from_settings(tmp_path):
+    exe = tmp_path / "venv" / "Scripts" / "scrimmage.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"")
+    addin = tmp_path / "Contents"
+    addin.mkdir()
+    (addin / "settings.json").write_text(json.dumps({"scrimmage": str(exe)}), encoding="utf-8")
+    assert _find(tmp_path, addin) == {"scrimmage": str(exe)}
+    assert _find(tmp_path, tmp_path / "no such folder") == {"scrimmage": None}

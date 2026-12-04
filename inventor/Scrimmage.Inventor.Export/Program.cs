@@ -63,6 +63,8 @@ internal static class Program
 /// <item><c>--identity FILE</c>: <c>{"identity": str}</c></item>
 /// <item><c>--place FILE</c>: <c>{"folder": str, "kind": "beside"|"cad"|"cad-missing", "identity": str}</c></item>
 /// <item><c>--occupant FOLDER FILE</c>: <c>{"kind": "free"|"same"|"other", "other": str|null}</c></item>
+/// <item><c>--find-scrimmage ADDIN_DIR</c>: <c>{"scrimmage": str|null}</c>, the Scrimmage the add-in in that folder
+/// would start (ScrimmageExe.Find)</item>
 /// </list></summary>
 internal static class Subcommands
 {
@@ -73,7 +75,7 @@ internal static class Subcommands
         int want = cmd switch
         {
             "--cad" => 0,
-            "--set-cad" or "--identity" or "--place" => 1,
+            "--set-cad" or "--identity" or "--place" or "--find-scrimmage" => 1,
             "--occupant" => 2,
             _ => -1,
         };
@@ -85,6 +87,7 @@ internal static class Subcommands
                 "--cad" => "usage: ScrimmageInventorExport --cad",
                 "--set-cad" => "usage: ScrimmageInventorExport --set-cad <folder> (\"\" forgets it)",
                 "--occupant" => "usage: ScrimmageInventorExport --occupant <export folder> <assembly.iam>",
+                "--find-scrimmage" => "usage: ScrimmageInventorExport --find-scrimmage <add-in folder>",
                 _ => $"usage: ScrimmageInventorExport {cmd} <assembly.iam>",
             });
         try
@@ -109,6 +112,8 @@ internal static class Subcommands
             case "--set-cad":
                 TeamFolders.SetCad(args[1]);
                 return new() { ["cad"] = string.IsNullOrEmpty(args[1]) ? null : args[1] };
+            case "--find-scrimmage":
+                return new() { ["scrimmage"] = ScrimmageExe.Find(args[1]) };
             case "--identity":
                 return new() { ["identity"] = AssemblyIdentity.Of(args[1], TeamFolders.Cad()) };
             case "--place":

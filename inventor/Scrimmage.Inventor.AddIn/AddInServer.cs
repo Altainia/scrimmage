@@ -57,7 +57,15 @@ public sealed class AddInServer : ApplicationAddInServer
         _app = site.Application;
         var defs = _app.CommandManager.ControlDefinitions;
         // Send only where it can start Scrimmage: an add-in-only install (no Scrimmage) shows Export and Settings
-        bool scrimmage = Launch.Find(Launch.AddInDir()) != null;
+        bool scrimmage;
+        try
+        {
+            scrimmage = Launch.Find(Launch.AddInDir()) != null;
+        }
+        catch (Exception)   // whatever goes wrong looking: no Send, but Export and Settings still load
+        {
+            scrimmage = false;
+        }
         if (scrimmage)
         {
             _send = Existing(defs, SendName) ?? defs.AddButtonDefinition(
