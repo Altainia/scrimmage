@@ -8,6 +8,9 @@ motors, sensors, mounts. **Export for Scrimmage** writes the same export without
 CAD folder, for you or a teammate to open later. The add-in only reads the assembly. It never saves, changes or
 closes your Inventor files.
 
+Teammates without Scrimmage install the add-in with `ScrimmageInventorSetup.exe`:
+[The Inventor add-in without Scrimmage](inventor-addin-only.md).
+
 Contents: [Install](#install), [The buttons](#the-buttons), [What comes across](#what-comes-across),
 [Where the files go](#where-the-files-go), [Sharing through the CAD folder](#sharing-through-the-cad-folder),
 [Sending again](#sending-again), [Command line](#command-line), [Troubleshooting](#troubleshooting),
@@ -37,6 +40,30 @@ expected; allow it.
 - The command refuses on a computer without Inventor 2025 or newer (it looks for `Autodesk\Inventor 20xx` under
   Program Files) and on anything but Windows. Inventor 2024 and older load a different kind of add-in; students get
   the current Inventor Education release free.
+- `scrimmage inventor uninstall` also removes the installer's entry in Windows' Apps list, if there is one.
+
+### Without Scrimmage: the installer
+
+Teammates who only do CAD don't need Scrimmage. Send them `inventor\dist\ScrimmageInventorSetup.exe` from the
+checkout, with [The Inventor add-in without Scrimmage](inventor-addin-only.md), the page that walks them through it.
+The installer needs no administrator, Python or Scrimmage. It runs on the .NET 8 desktop runtime that Inventor 2025
+and newer installs.
+
+- Its window shows what's installed (the version, or "not installed") and the **CAD folder** (the same picker as
+  **Scrimmage settings**). It has **Install** (**Update** when installed), **Remove** (when installed) and
+  **Close**. It writes the CAD folder when you press Install or Update.
+- It installs into the same `Scrimmage.bundle` as `scrimmage inventor install`, so either replaces the other. It
+  keeps the `settings.json` a full-Scrimmage install wrote, so **Send to Scrimmage** stays. Without that file the
+  panel has **Export for Scrimmage** and **Scrimmage settings** only.
+- While Inventor is running it changes nothing. It says "Close Inventor first" and offers **Try again**.
+- It adds **Scrimmage for Inventor** (publisher Scrimmage) to Windows' **Settings > Apps**, for you only. It copies
+  itself to `%LOCALAPPDATA%\scrimmage\setup\` so that **Uninstall** there can run it. Removing it deletes the add-in
+  and that entry, never the CAD folder setting, which Scrimmage shares.
+- `scrimmage inventor install` leaves an existing Apps entry as it is. That entry's version may then lag behind; the
+  installer's window always shows the installed bundle's version.
+- Command line, for the Apps list and tests: `ScrimmageInventorSetup.exe /install [--to DIR] [--key NAME]
+  [--home DIR] [--cad PATH]`, `/remove [--to DIR] [--key NAME] [--home DIR]`, `/status --out FILE [--to DIR]`. It
+  exits 0 when done, 3 when Inventor is running (nothing changed), and 2 on bad use or a failed write.
 
 ## The buttons
 
@@ -176,7 +203,8 @@ does.
   without it.
 - **No Scrimmage panel after restarting Inventor.** Check **Tools > Add-Ins** for **Scrimmage**: tick **Loaded** and
   **Load Automatically**. If it isn't listed, run `scrimmage inventor install` again and look in the folder it prints
-  for `Contents\Scrimmage.Inventor.addin`.
+  for `Contents\Scrimmage.Inventor.addin`. Installed with `ScrimmageInventorSetup.exe`: run it again and press
+  **Update**.
 - **"Scrimmage wasn't found".** The add-in starts the `scrimmage` that `scrimmage inventor install` wrote down, else
   `scrimmage` on `PATH`. Run `scrimmage inventor install` again from the Scrimmage you use, and restart Inventor. The
   export folder is already written: you can also run `scrimmage edit` on it yourself.
@@ -288,3 +316,18 @@ CAD-folder checks.
   same name, export it. Expected: "... holds the export of <the first assembly's file>. Replace it with <this
   file>?"; No says "Nothing was written. Rename the assembly to export it." and the first export is untouched; Yes
   replaces it.
+- [ ] **The installer from Explorer** (by hand): copy `inventor\dist\ScrimmageInventorSetup.exe` to Downloads through
+  a browser download or a USB stick, so Windows marks it as downloaded, and double-click it. Expected: SmartScreen's
+  "Windows protected your PC", then **More info > Run anyway**, then the window, with no administrator prompt. It
+  shows "Not installed" (or the installed version), the CAD folder, **Install** and **Close**.
+- [ ] **Installer with Inventor open** (by hand): with Inventor running, the window says "Close Inventor first" and
+  Install is greyed out. Close Inventor and press **Try again**: Install is enabled.
+- [ ] **Install, then the buttons** (by hand): pick a test CAD folder, press **Install**, start Inventor and approve
+  the add-in. Expected: on a computer without Scrimmage, the panel has **Export for Scrimmage** and **Scrimmage
+  settings**, with no Send, and Settings shows the test CAD folder. On a computer where `scrimmage inventor install`
+  ran first, **Send to Scrimmage** is still there, because `settings.json` was kept.
+- [ ] **Remove from the Apps list** (by hand): **Settings > Apps**, **Scrimmage for Inventor** (publisher Scrimmage,
+  version 1.1.0) > **Uninstall**. Expected: a "was removed" message. `Scrimmage.bundle` is gone from
+  `%APPDATA%\Autodesk\ApplicationPlugins`, the entry is gone from the list, and
+  `%LOCALAPPDATA%\scrimmage\setup\ScrimmageInventorSetup.exe` is gone a few seconds later. `folders.json` still
+  names the CAD folder. After a restart, Inventor has no Scrimmage panel.

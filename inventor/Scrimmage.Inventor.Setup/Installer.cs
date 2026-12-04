@@ -1,0 +1,258 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Xml.Linq;
+using Microsoft.Win32;
+using Scrimmage.Inventor.Common;
+
+namespace Scrimmage.Inventor.Setup;
+
+/// <summary>Where the setup installs: the ApplicationPlugins folder the bundle goes in, the Apps-list key under
+/// HKCU\...\Uninstall, and the folder the setup copies itself to (the Apps list runs that copy with /remove). Tests
+/// pass their own; the defaults are the real ones.</summary>
+internal sealed record Place(string To, string Key, string Home)
+{
+    public const string DefaultKey = "ScrimmageInventor";
+
+    /// <summary>%APPDATA%\Autodesk\ApplicationPlugins (as scrimmage/inventor_tools.py's plugins_dir: the APPDATA
+    /// variable first), %LOCALAPPDATA%\scrimmage\setup.</summary>
+    public static Place Default() => new(
+        Path.Combine(Folder("APPDATA", Environment.SpecialFolder.ApplicationData), "Autodesk", "ApplicationPlugins"),
+        DefaultKey,
+        Path.Combine(Folder("LOCALAPPDATA", Environment.SpecialFolder.LocalApplicationData), "scrimmage", "setup"));
+
+    public string Bundle => Path.Combine(To, Installer.BundleName);
+
+    public string HomeExe => Path.Combine(Home, Installer.ExeName);
+
+    private static string Folder(string variable, Environment.SpecialFolder fallback)
+    {
+        string? env = Environment.GetEnvironmentVariable(variable);
+        return string.IsNullOrEmpty(env) ? Environment.GetFolderPath(fallback) : env;
+    }
+}
+
+/// <summary>Thrown when Inventor is running: nothing was changed.</summary>
+internal sealed class InventorRunningException : Exception
+{
+    public InventorRunningException() : base(Installer.CloseInventor) { }
+}
+
+/// <summary>Installs, updates and removes the add-in bundle (embedded in this exe) and its Apps-list entry. The bundle
+/// is replaced as scrimmage/inventor_tools.py's install does: built beside it as <c>.Scrimmage.bundle.new-*</c>,
+/// the old one moved aside, the new one renamed in, the old one put back if that fails. An existing
+/// <c>Contents\settings.json</c> (a full-Scrimmage install saying where Scrimmage is) is kept.</summary>
+internal static class Installer
+{
+    public const string BundleName = "Scrimmage.bundle";
+    public const string ExeName = "ScrimmageInventorSetup.exe";
+    public const string DisplayName = "Scrimmage for Inventor";
+    public const string Publisher = "Scrimmage";
+    public const string AppsList = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
+    public const string CloseInventor = "Close Inventor first: Windows won't replace or remove an add-in Inventor has "
+                                        + "loaded. Nothing was changed.";
+    private const string Resources = "bundle/";
+    private const string Package = "PackageContents.xml";
+    private const string Settings = "settings.json";
+
+    /// <summary>Whether an Inventor (process name <c>Inventor</c>) is running. For tests only, the environment
+    /// variable <c>SCRIMMAGE_SETUP_FAKE_RUNNING</c> answers instead: <c>1</c> running, <c>0</c> not running
+    /// (whatever is really running on the computer).</summary>
+    public static bool InventorRunning()
+    {
+        string? fake = Environment.GetEnvironmentVariable("SCRIMMAGE_SETUP_FAKE_RUNNING");
+        if (fake == "1")
+            return true;
+        if (fake == "0")
+            return false;
+        Process[] found = Process.GetProcessesByName("Inventor");
+        foreach (Process p in found)
+            p.Dispose();
+        return found.Length > 0;
+    }
+
+    /// <summary>The version this setup installs (its embedded PackageContents.xml's AppVersion).</summary>
+    public static string? ThisVersion()
+    {
+        using Stream? s = Assembly.GetExecutingAssembly().GetManifestResourceStream(Resources + Package);
+        return s == null ? null : VersionOf(XDocument.Load(s));
+    }
+
+    /// <summary>Whether a bundle is installed in <paramref name="to"/>, and its version (null when its
+    /// PackageContents.xml can't be read).</summary>
+    public static (bool Installed, string? Version) Status(string to)
+    {
+        string bundle = Path.Combine(to, BundleName);
+        if (!Directory.Exists(bundle))
+            return (false, null);
+        try
+        {
+            return (true, VersionOf(XDocument.Load(Path.Combine(bundle, Package))));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Xml.XmlException)
+        {
+            return (true, null);
+        }
+    }
+
+    /// <summary>Installs or updates the bundle, copies this setup to <see cref="Place.Home"/> and registers the
+    /// Apps-list entry. Throws <see cref="InventorRunningException"/> (nothing changed) when Inventor is running,
+    /// IOException/UnauthorizedAccessException when a write fails.</summary>
+    public static void Install(Place place)
+    {
+        if (InventorRunning())
+            throw new InventorRunningException();
+        CopySelf(place);
+        string bundle = place.Bundle;
+        string version = WriteBundle(place.To, bundle);
+        Register(place, bundle, version);
+    }
+
+    /// <summary>Removes the bundle, the Apps-list entry and this setup's copy in <see cref="Place.Home"/>; never
+    /// folders.json (Scrimmage shares it). Removing what isn't there is fine. Throws as <see cref="Install"/>.</summary>
+    public static void Remove(Place place)
+    {
+        if (InventorRunning())
+            throw new InventorRunningException();
+        string bundle = place.Bundle;
+        if (Directory.Exists(bundle))
+        {
+            // renamed away first, so a file that can't be deleted leaves no half bundle for Inventor to load
+            string old = Path.Combine(place.To, $".{BundleName}.old-{Guid.NewGuid().ToString("N")[..8]}");
+            Directory.Move(bundle, old);
+            TryDelete(old);
+        }
+        Registry.CurrentUser.DeleteSubKeyTree(AppsList + "\\" + place.Key, throwOnMissingSubKey: false);
+        RemoveSelfCopy(place);
+    }
+
+    private static string? VersionOf(XDocument doc) => doc.Root?.Attribute("AppVersion")?.Value;
+
+    private static string WriteBundle(string to, string bundle)
+    {
+        Directory.CreateDirectory(to);
+        string id = Guid.NewGuid().ToString("N")[..8];
+        string tmp = Path.Combine(to, $".{BundleName}.new-{id}");
+        string old = Path.Combine(to, $".{BundleName}.old-{id}");
+        try
+        {
+            Assembly me = Assembly.GetExecutingAssembly();
+            foreach (string name in me.GetManifestResourceNames())
+            {
+                if (!name.StartsWith(Resources, StringComparison.Ordinal))
+                    continue;
+                string file = Path.Combine(tmp, name[Resources.Length..].Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                using Stream from = me.GetManifestResourceStream(name)!;
+                using FileStream into = File.Create(file);
+                from.CopyTo(into);
+            }
+            string kept = Path.Combine(bundle, "Contents", Settings);
+            if (File.Exists(kept))
+                File.Copy(kept, Path.Combine(tmp, "Contents", Settings));
+            string version = VersionOf(XDocument.Load(Path.Combine(tmp, Package)))
+                             ?? throw new IOException("the embedded PackageContents.xml has no AppVersion");
+
+            bool moved = false;
+            try
+            {
+                if (Directory.Exists(bundle))
+                {
+                    Directory.Move(bundle, old);
+                    moved = true;
+                }
+                Directory.Move(tmp, bundle);
+            }
+            catch (Exception) when (moved)
+            {
+                Directory.Move(old, bundle);
+                throw;
+            }
+            return version;
+        }
+        finally
+        {
+            TryDelete(tmp);
+            TryDelete(old);
+        }
+    }
+
+    private static void Register(Place place, string bundle, string version)
+    {
+        using RegistryKey key = Registry.CurrentUser.CreateSubKey(AppsList + "\\" + place.Key, writable: true);
+        key.SetValue("DisplayName", DisplayName);
+        key.SetValue("DisplayVersion", version);
+        key.SetValue("Publisher", Publisher);
+        key.SetValue("UninstallString", $"\"{place.HomeExe}\" /remove");
+        key.SetValue("DisplayIcon", place.HomeExe);
+        key.SetValue("InstallLocation", bundle);
+        key.SetValue("NoModify", 1, RegistryValueKind.DWord);
+        key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+    }
+
+    // the Apps list runs this copy with /remove, so it must outlive the download
+    private static void CopySelf(Place place)
+    {
+        string self = Environment.ProcessPath ?? throw new IOException("can't tell where this setup is");
+        string home = place.HomeExe;
+        if (SamePath(self, home))
+            return;
+        Directory.CreateDirectory(place.Home);
+        string tmp = Path.Combine(place.Home, $"{ExeName}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.Copy(self, tmp);
+            File.Move(tmp, home, overwrite: true);
+        }
+        finally
+        {
+            TryDelete(tmp);
+        }
+    }
+
+    private static void RemoveSelfCopy(Place place)
+    {
+        string home = place.HomeExe;
+        if (!File.Exists(home))
+            return;
+        string? self = Environment.ProcessPath;
+        if (self != null && SamePath(self, home))
+        {
+            // run from the Apps list: a running exe can't delete itself, so a hidden cmd does once this one exits
+            try
+            {
+                Process.Start(new ProcessStartInfo("cmd.exe",
+                    $"/d /c ping -n 3 127.0.0.1 >nul & del /f /q \"{home}\" & rd \"{place.Home}\"")
+                {
+                    CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden,
+                })?.Dispose();
+            }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+            return;
+        }
+        File.Delete(home);
+        try
+        {
+            if (!Directory.EnumerateFileSystemEntries(place.Home).Any())
+                Directory.Delete(place.Home);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    private static bool SamePath(string a, string b) =>
+        string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive: true);
+            else if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Sets the team's CAD folder as Scrimmage does (<see cref="TeamFolders.SetCad"/>; empty forgets it).</summary>
+    public static void SetCad(string path) => TeamFolders.SetCad(path);
+}

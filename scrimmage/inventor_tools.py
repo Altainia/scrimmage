@@ -25,7 +25,10 @@ SETTINGS = "settings.json"
 # what goes into the bundle's Contents folder (the console exporter stays in dist/)
 ADDIN_FILES = ("Scrimmage.Inventor.AddIn.dll", "Scrimmage.Inventor.AddIn.deps.json", "Scrimmage.Inventor.Core.dll",
                "Scrimmage.Inventor.Common.dll", "Scrimmage.Inventor.addin")
-OLDEST = 2025          # Inventor 2025 is the first to load .NET 8 add-ins
+# the Apps-list entry ScrimmageInventorSetup.exe registers (in HKCU); uninstall removes it too
+APPS_LIST = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
+APPS_KEY = "ScrimmageInventor"
+OLDEST = 2025         # Inventor 2025 is the first to load .NET 8 add-ins
 
 
 class InventorError(RuntimeError):
@@ -117,18 +120,31 @@ def install(to: Path | None = None, program_files: Path | None = None) -> Path:
     return dest
 
 
-def uninstall(to: Path | None = None) -> bool:
-    """Remove <to>/Scrimmage.bundle (default: in %APPDATA%\\Autodesk\\ApplicationPlugins). False when it wasn't
-    there."""
-    dest = Path(to if to is not None else plugins_dir()) / BUNDLE
-    if not dest.exists():
-        return False
+def _remove_apps_entry(key: str) -> None:
+    """Delete HKCU\\...\\Uninstall\\<key>, the Apps-list entry ScrimmageInventorSetup.exe makes, when it is there."""
+    if sys.platform != "win32":
+        return
+    import winreg
     try:
-        shutil.rmtree(dest)
-    except OSError as e:
-        raise InventorError(i18n.t("Couldn't remove {folder} ({why}). If Inventor is running, close it and try "
-                                   "again.", folder=dest, why=e.strerror or e)) from None
-    return True
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, APPS_LIST + "\\" + key)
+    except FileNotFoundError:
+        pass
+
+
+def uninstall(to: Path | None = None, key: str | None = None) -> bool:
+    """Remove <to>/Scrimmage.bundle (default: in %APPDATA%\\Autodesk\\ApplicationPlugins) and the installer's
+    Apps-list entry `key` (default ScrimmageInventor; tests pass their own) when there is one. False when the add-in
+    wasn't there."""
+    dest = Path(to if to is not None else plugins_dir()) / BUNDLE
+    was = dest.exists()
+    if was:
+        try:
+            shutil.rmtree(dest)
+        except OSError as e:
+            raise InventorError(i18n.t("Couldn't remove {folder} ({why}). If Inventor is running, close it and try "
+                                       "again.", folder=dest, why=e.strerror or e)) from None
+    _remove_apps_entry(key or APPS_KEY)
+    return was
 
 
 def _run_exporter(args: list[str]) -> subprocess.CompletedProcess:

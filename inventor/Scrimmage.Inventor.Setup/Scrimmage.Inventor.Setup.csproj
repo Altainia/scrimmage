@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ScrimmageInventorSetup.exe: installs the Scrimmage add-in for students who don't have Scrimmage (no Python, no
+       administrator), registers it in Windows' Apps list and removes it. Never references Inventor's interop.
+       tools/build_inventor.py publishes it as one framework-dependent file (it runs on the .NET 8 desktop runtime
+       Inventor 2025+ installs) into inventor/dist.
+       The add-in's files are embedded from the add-in project's own build output (the ProjectReference below only
+       orders the build), never from dist/, so the setup never embeds itself or a stale dist. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>Scrimmage.Inventor.Setup</RootNamespace>
+    <AssemblyName>ScrimmageInventorSetup</AssemblyName>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- set here, not on the command line, so it doesn't flow to the add-in and change where its output goes -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
+    <PublishSingleFile>true</PublishSingleFile>
+    <_AddInOut>..\Scrimmage.Inventor.AddIn\bin\$(Configuration)\net8.0-windows\</_AddInOut>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Scrimmage.Inventor.Common\Scrimmage.Inventor.Common.csproj" />
+    <ProjectReference Include="..\Scrimmage.Inventor.AddIn\Scrimmage.Inventor.AddIn.csproj"
+                      ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the bundle, as scrimmage/inventor_tools.py installs it (ADDIN_FILES): PackageContents.xml, then Contents\ -->
+    <EmbeddedResource Include="$(_AddInOut)PackageContents.xml" LogicalName="bundle/PackageContents.xml" />
+    <EmbeddedResource Include="$(_AddInOut)Scrimmage.Inventor.AddIn.dll" LogicalName="bundle/Contents/Scrimmage.Inventor.AddIn.dll" />
+    <EmbeddedResource Include="$(_AddInOut)Scrimmage.Inventor.AddIn.deps.json" LogicalName="bundle/Contents/Scrimmage.Inventor.AddIn.deps.json" />
+    <EmbeddedResource Include="$(_AddInOut)Scrimmage.Inventor.Core.dll" LogicalName="bundle/Contents/Scrimmage.Inventor.Core.dll" />
+    <EmbeddedResource Include="$(_AddInOut)Scrimmage.Inventor.Common.dll" LogicalName="bundle/Contents/Scrimmage.Inventor.Common.dll" />
+    <EmbeddedResource Include="$(_AddInOut)Scrimmage.Inventor.addin" LogicalName="bundle/Contents/Scrimmage.Inventor.addin" />
+  </ItemGroup>
+</Project>

@@ -6,6 +6,7 @@ import json
 import re
 import subprocess
 import sys
+import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -102,9 +103,10 @@ def test_install_refuses_off_windows(tmp_path, monkeypatch):
 @windows
 def test_uninstall(tmp_path):
     plugins = tmp_path / "ApplicationPlugins"
-    assert inventor_tools.uninstall(plugins) is False
+    key = f"ScrimmageInventorTest-{uuid.uuid4()}"            # never the real Apps-list entry (none is made here)
+    assert inventor_tools.uninstall(plugins, key=key) is False
     inventor_tools.install(plugins, program_files=_program_files(tmp_path, 2026))
-    assert inventor_tools.uninstall(plugins) is True
+    assert inventor_tools.uninstall(plugins, key=key) is True
     assert not (plugins / "Scrimmage.bundle").exists()
 
 

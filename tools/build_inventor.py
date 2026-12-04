@@ -1,6 +1,7 @@
-"""Build the Inventor exporter and the Send to Scrimmage add-in (inventor/ScrimmageInventor.sln) and copy them into
-inventor/dist/ (the add-in's DLLs, its .addin manifest and PackageContents.xml, which `scrimmage inventor install`
-copies into Inventor; the console exporter `scrimmage inventor export` runs).
+"""Build the Inventor exporter, the Scrimmage add-in and its installer (inventor/ScrimmageInventor.sln) and copy them
+into inventor/dist/ (the add-in's DLLs, its .addin manifest and PackageContents.xml, which `scrimmage inventor install`
+copies into Inventor; the console exporter `scrimmage inventor export` runs; ScrimmageInventorSetup.exe, one file that
+installs the add-in without Python or Scrimmage, published with `dotnet publish`).
 
 Usage: python tools/build_inventor.py [extra dotnet build arguments, e.g. -p:InventorInteropDir=...]
 
@@ -22,10 +23,13 @@ INVENTOR = ROOT / "inventor"
 DIST = INVENTOR / "dist"
 EXPORT_OUT = INVENTOR / "Scrimmage.Inventor.Export" / "bin" / "Release" / "net8.0-windows"
 ADDIN_OUT = INVENTOR / "Scrimmage.Inventor.AddIn" / "bin" / "Release" / "net8.0-windows"
+SETUP_PROJECT = INVENTOR / "Scrimmage.Inventor.Setup" / "Scrimmage.Inventor.Setup.csproj"
+SETUP_OUT = INVENTOR / "Scrimmage.Inventor.Setup" / "bin" / "Release" / "net8.0-windows" / "win-x64" / "publish"
+SETUP_EXE = "ScrimmageInventorSetup.exe"
 NEVER_SHIP = {"autodesk.inventor.interop.dll", "autodesk.inventor.interop.xml"}
 # what dist/ must hold: the add-in and the exporter both load Core and Common (the rule they share, without Inventor)
 MUST_SHIP = ("Scrimmage.Inventor.AddIn.dll", "Scrimmage.Inventor.Core.dll", "Scrimmage.Inventor.Common.dll",
-             "ScrimmageInventorExport.exe")
+             "ScrimmageInventorExport.exe", SETUP_EXE)
 SKIP_SUFFIXES = {".pdb"}
 SOURCE_SUFFIXES = {".cs", ".csproj", ".addin", ".xml", ".props", ".png"}   # the sources dist is built from
 BINARY_SUFFIXES = {".png"}                                                # the button icons, hashed as they are
@@ -53,6 +57,10 @@ def main(argv: list[str]) -> int:
                         *argv])
     if r.returncode:
         return r.returncode
+    # the installer embeds the add-in's files from the add-in's own build output (just built above)
+    r = subprocess.run(["dotnet", "publish", str(SETUP_PROJECT), "-c", "Release", "-nologo", *argv])
+    if r.returncode:
+        return r.returncode
     if DIST.exists():
         shutil.rmtree(DIST)
     DIST.mkdir()
@@ -60,6 +68,7 @@ def main(argv: list[str]) -> int:
         for f in sorted(out.iterdir()):
             if f.is_file() and f.name.lower() not in NEVER_SHIP and f.suffix.lower() not in SKIP_SUFFIXES:
                 shutil.copy2(f, DIST / f.name)
+    shutil.copy2(SETUP_OUT / SETUP_EXE, DIST / SETUP_EXE)
     built = DIST / "BUILT_AGAINST.txt"
     if not built.is_file():
         print("error: the build did not write BUILT_AGAINST.txt", file=sys.stderr)
