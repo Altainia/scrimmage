@@ -101,6 +101,7 @@ internal static class Installer
     {
         if (InventorRunning())
             throw new InventorRunningException();
+        _pendingSelfDelete = null;
         CopySelf(place);
         string bundle = place.Bundle;
         string version = WriteBundle(place.To, bundle);
@@ -217,16 +218,9 @@ internal static class Installer
         string? self = Environment.ProcessPath;
         if (self != null && SamePath(self, home))
         {
-            // run from the Apps list: a running exe can't delete itself, so a hidden cmd does once this one exits
-            try
-            {
-                Process.Start(new ProcessStartInfo("cmd.exe",
-                    $"/d /c ping -n 3 127.0.0.1 >nul & del /f /q \"{home}\" & rd \"{place.Home}\"")
-                {
-                    CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden,
-                })?.Dispose();
-            }
-            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+            // run from the Apps list (or the window opened from this copy): a running exe can't delete itself, so
+            // Program starts the deletion as its very last step (StartPendingSelfDelete)
+            _pendingSelfDelete = place;
             return;
         }
         File.Delete(home);
@@ -236,6 +230,37 @@ internal static class Installer
                 Directory.Delete(place.Home);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    // the Home copy Remove found this process running from; cleared by a later Install (the copy is wanted again)
+    private static Place? _pendingSelfDelete;
+
+    /// <summary>Call as the last thing before this process exits (after any message box): when Remove ran from the
+    /// setup's own copy in <see cref="Place.Home"/>, starts a hidden cmd that deletes that copy, retrying for up to
+    /// ~30 s until this process has let go of it, then removes the Home folder if it is empty (<c>rd</c> without /s).
+    /// Deletes nothing else; does nothing when no such Remove happened (e.g. the downloaded or dist exe).</summary>
+    public static void StartPendingSelfDelete()
+    {
+        Place? place = _pendingSelfDelete;
+        _pendingSelfDelete = null;
+        if (place == null)
+            return;
+        string exe = Path.GetFullPath(place.HomeExe), dir = Path.GetFullPath(place.Home);
+        if (exe.Contains('"') || dir.Contains('"') || exe.Contains('%') || dir.Contains('%'))
+            return;     // can't be quoted safely for cmd; leave the copy
+        string retry = $"(for /l %i in (1,1,30) do @if exist \"{exe}\" (del /f /q \"{exe}\" >nul 2>&1 & "
+                       + $"if exist \"{exe}\" ping -n 2 127.0.0.1 >nul))";
+        try
+        {
+            Process.Start(new ProcessStartInfo("cmd.exe", $"/d /c \"{retry} & rd \"{dir}\" >nul 2>&1\"")
+            {
+                // through the shell, so cmd inherits none of this process's handles (a caller waiting on our
+                // stdout/stderr isn't kept waiting for the cleanup); hidden window
+                UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden,
+                WorkingDirectory = Path.GetTempPath(),
+            })?.Dispose();
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }
     }
 
     private static bool SamePath(string a, string b) =>

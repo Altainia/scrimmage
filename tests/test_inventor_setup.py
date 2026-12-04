@@ -197,3 +197,50 @@ def test_scrimmage_uninstall_removes_key(box):
     assert not box.bundle.exists()
     assert box.values() is None
     assert inventor_tools.uninstall(box.to, key=box.key) is False
+
+
+def _apps_entry(key: str, location: str) -> None:
+    import winreg
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, UNINSTALL + "\\" + key) as k:
+        winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, "Scrimmage for Inventor")
+        winreg.SetValueEx(k, "InstallLocation", 0, winreg.REG_SZ, location)
+
+
+def test_scrimmage_uninstall_leaves_another_bundles_key(box):
+    """`scrimmage inventor uninstall --to X` must not drop the Apps entry of the add-in installed elsewhere."""
+    (box.bundle / "Contents").mkdir(parents=True)
+    _apps_entry(box.key, str(box.tmp / "elsewhere" / "Scrimmage.bundle"))
+    assert inventor_tools.uninstall(box.to, key=box.key) is True
+    assert not box.bundle.exists()
+    assert box.values() is not None
+    _apps_entry(box.key, "")
+    assert inventor_tools.uninstall(box.to, key=box.key) is False
+    assert box.values() is not None
+
+
+def test_scrimmage_uninstall_removes_key_of_its_bundle(box):
+    (box.bundle / "Contents").mkdir(parents=True)
+    _apps_entry(box.key, str(box.bundle).upper() + "\\")         # spelled differently, the same folder
+    assert inventor_tools.uninstall(box.to, key=box.key) is True
+    assert box.values() is None
+
+
+def test_remove_from_the_setups_own_copy_deletes_it_after_exit(box):
+    """The Apps list runs the copy in --home with /remove: that copy is deleted once it has exited, even when it was
+    still held for a while (a message box left open), and its folder goes too."""
+    import time
+    box.ok("/install")
+    home_exe = box.home / "ScrimmageInventorSetup.exe"
+    assert home_exe.is_file()
+    with open(home_exe, "rb"):                                  # holds it (no delete sharing) past the exe's exit
+        r = subprocess.run([str(home_exe), "/remove", "--to", str(box.to), "--key", box.key, "--home", str(box.home)],
+                           capture_output=True, encoding="utf-8", timeout=120, env=box.env())
+        assert r.returncode == 0, r.stderr
+        time.sleep(4)
+        assert home_exe.exists()
+    deadline = time.monotonic() + 40
+    while box.home.exists() and time.monotonic() < deadline:
+        time.sleep(0.5)
+    assert not box.home.exists()
+    assert not box.bundle.exists() and box.values() is None
+    assert SETUP.is_file()                                       # the dist exe never deletes itself

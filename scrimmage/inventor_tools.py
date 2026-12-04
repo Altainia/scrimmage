@@ -120,21 +120,41 @@ def install(to: Path | None = None, program_files: Path | None = None) -> Path:
     return dest
 
 
-def _remove_apps_entry(key: str) -> None:
-    """Delete HKCU\\...\\Uninstall\\<key>, the Apps-list entry ScrimmageInventorSetup.exe makes, when it is there."""
+def _same_folder(a: str | Path, b: str | Path) -> bool:
+    return os.path.normcase(os.path.abspath(a)).rstrip("\\/") == os.path.normcase(os.path.abspath(b)).rstrip("\\/")
+
+
+def _remove_apps_entry(key: str, bundle: Path) -> None:
+    """Delete HKCU\\...\\Uninstall\\<key>, the Apps-list entry ScrimmageInventorSetup.exe makes, when it is there and
+    its InstallLocation is `bundle` (an entry for a bundle elsewhere, e.g. the real one while `--to` names another
+    folder, is left alone)."""
     if sys.platform != "win32":
         return
     import winreg
+    path = APPS_LIST + "\\" + key
     try:
-        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, APPS_LIST + "\\" + key)
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as k:
+            location, _ = winreg.QueryValueEx(k, "InstallLocation")
+    except FileNotFoundError:
+        return
+    except OSError as e:
+        raise InventorError(i18n.t("Couldn't read the Apps-list entry {key} ({why}).", key=key,
+                                   why=e.strerror or e)) from None
+    if not isinstance(location, str) or not location or not _same_folder(location, bundle):
+        return
+    try:
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, path)
     except FileNotFoundError:
         pass
+    except OSError as e:
+        raise InventorError(i18n.t("Couldn't remove the Apps-list entry {key} ({why}).",
+                                   key=key, why=e.strerror or e)) from None
 
 
 def uninstall(to: Path | None = None, key: str | None = None) -> bool:
     """Remove <to>/Scrimmage.bundle (default: in %APPDATA%\\Autodesk\\ApplicationPlugins) and the installer's
-    Apps-list entry `key` (default ScrimmageInventor; tests pass their own) when there is one. False when the add-in
-    wasn't there."""
+    Apps-list entry `key` (default ScrimmageInventor; tests pass their own) when its InstallLocation is that bundle.
+    False when the add-in wasn't there."""
     dest = Path(to if to is not None else plugins_dir()) / BUNDLE
     was = dest.exists()
     if was:
@@ -143,7 +163,7 @@ def uninstall(to: Path | None = None, key: str | None = None) -> bool:
         except OSError as e:
             raise InventorError(i18n.t("Couldn't remove {folder} ({why}). If Inventor is running, close it and try "
                                        "again.", folder=dest, why=e.strerror or e)) from None
-    _remove_apps_entry(key or APPS_KEY)
+    _remove_apps_entry(key or APPS_KEY, dest)
     return was
 
 

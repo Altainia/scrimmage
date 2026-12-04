@@ -32,9 +32,12 @@ internal static class Program
         {
             ApplicationConfiguration.Initialize();
             Application.Run(new SetupForm(Place.Default()));
+            Installer.StartPendingSelfDelete();      // last: the window has closed
             return Done;
         }
-        return Command(args);
+        int code = Command(args);
+        Installer.StartPendingSelfDelete();          // last: after any message box, just before this process exits
+        return code;
     }
 
     private static int Command(string[] args)
