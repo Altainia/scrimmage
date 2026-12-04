@@ -995,3 +995,46 @@ def test_a_coupling_reads_which_joint_moves_how_far(browser, tmp_path, monkeypat
         assert "1 means the other joint moves as much as this one" in ratio.inner_text()
     finally:
         close()
+
+
+def test_a_second_send_shows_in_the_open_page(browser, tmp_path, monkeypatch):
+    """Send to Scrimmage pressed again (a second `scrimmage edit` on the export folder): it hands over to the
+    Scrimmage already open, whose page reads the new export, says so, and flashes its title while it is hidden."""
+    import subprocess
+    import sys
+    from inventor_helpers import RECORDED
+    from test_cad_inventor_source import _send_arm2
+    monkeypatch.setenv("SCRIMMAGE_RECENT", str(tmp_path / "recent.json"))
+    monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("SCRIMMAGE_FOLDERS", str(tmp_path / "folders.json"))
+    monkeypatch.setenv("SCRIMMAGE_RUNNING", str(tmp_path / "running"))
+    monkeypatch.delenv("SCRIMMAGE_CAD", raising=False)
+    folder = tmp_path / "cad" / "arm.scrimmage-inventor"
+    shutil.copytree(RECORDED / "arm.scrimmage-inventor", folder)
+    srv = Server(folder, cwd=tmp_path)
+    ctx = browser.new_context(viewport={"width": 1500, "height": 950})
+    try:
+        page = ctx.new_page()
+        page.set_default_timeout(30000)
+        page.goto(srv.url)
+        page.wait_for_function(READY)
+        title = page.title()
+        # the student is in Inventor: the tab is in the background
+        page.evaluate("Object.defineProperty(document, 'hidden', {configurable: true, get: () => true})")
+        _send_arm2(folder)
+        r = subprocess.run([sys.executable, "-m", "scrimmage", "edit", str(folder), "--no-browser"],
+                           capture_output=True, text=True, timeout=60, cwd=tmp_path)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert "Sent to the Scrimmage already open for arm." in r.stdout
+        page.wait_for_function("__scrimmagePart.store.state.pieces.some(p => p.key === 'Arm:2')")
+        page.locator("#notices", has_text="New export from Inventor.").wait_for()
+        page.wait_for_function("document.title.startsWith('●')")
+        assert title in page.title()
+        # back on the tab: the title is itself again
+        page.evaluate("Object.defineProperty(document, 'hidden', {configurable: true, get: () => false});"
+                      "document.dispatchEvent(new Event('visibilitychange'))")
+        page.wait_for_function(f"document.title === {title!r}")
+        assert len(ctx.pages) == 1          # no second tab
+    finally:
+        close_context(ctx)
+        srv.stop()

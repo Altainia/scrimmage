@@ -54,6 +54,12 @@ App (`/api/app/*`; in every mode):
         progress, or this editor's bench job (below) is queued or running (never because another process, the
         agent or the CLI, holds the session's run lock). Every version keeps counting up across the switch, so
         open long polls return; the page reloads itself after it. Opening remembers the path in the recent list (a bench file as its folder).
+  POST /api/app/handover           -> body {path, open_browser, inventor}: another `scrimmage edit` on the part open
+        here (`path`, its import file or plugin part folder, as running.py's registry has it). Answers {ok: true} at
+        once; then the source is read again (import mode, as /api/part/reimport), the part state's `sent` {count,
+        inventor} goes up (the page says "New export from Inventor."), and when no page polls on within PAGE_WAIT s
+        and open_browser, the browser opens on this server (at most once per OPEN_AGAIN s). 409 when that part
+        isn't open here.
   POST /api/app/new                -> body {kind: robot|scenario|session|measure|import, path, template?, robot?,
         measure?}: writes a robot config from a template (template: swerve|swerve-rev|differential), a scenario for
         the robot config `robot` (its `config` relative to the scenario's folder), a measurement file (kind measure:

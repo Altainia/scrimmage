@@ -170,6 +170,11 @@ function applyState(s, force = false) {
     pendingBody = null;
   }
   if (part.sel.kind && part.sel.kind !== "frame" && !part.sel.keys.size) part.sel.kind = null;
+  if (prev && s.sent && prev.sent && s.sent.count > prev.sent.count) {
+    // Send to Scrimmage pressed again (a second `scrimmage edit` handed over to this server)
+    notice(s.sent.inventor ? t("New export from Inventor.") : t("The CAD file was sent again and read in."), "info");
+    flashTitle();
+  }
   const msgs = JSON.stringify(s.messages || []);
   if (msgs !== lastMessages) {
     lastMessages = msgs;
@@ -179,6 +184,26 @@ function applyState(s, force = false) {
   const key = JSON.stringify(s.mode === "plugin" ? [s.path, s.bodies.map((b) => b.name)]
     : [s.path, s.source, s.units, s.frame, s.pieces.map((p) => [p.key, p.volume])]);
   if (key !== viewKey) { viewKey = key; loadView(); }
+}
+
+// While the tab is in the background, its title flashes "● New export — ..." until the student comes back to it
+// (a page can't bring its own tab to the front reliably).
+let flashing = null;
+function flashTitle() {
+  if (!document.hidden || flashing) return;
+  const plain = document.title;
+  let on = false;
+  const tick = () => { on = !on; document.title = on ? t("● New export — {title}", { title: plain }) : plain; };
+  const stop = () => {
+    if (document.hidden) return;
+    clearInterval(flashing);
+    flashing = null;
+    document.title = plain;
+    document.removeEventListener("visibilitychange", stop);
+  };
+  tick();
+  flashing = setInterval(tick, 1000);
+  document.addEventListener("visibilitychange", stop);
 }
 
 let viewSeq = 0;

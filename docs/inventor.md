@@ -24,7 +24,8 @@ scrimmage inventor install
 It copies the add-in into `%APPDATA%\Autodesk\ApplicationPlugins\Scrimmage.bundle`, where every Inventor 2025 or newer
 finds it, and writes down which `scrimmage` to start (the one you ran the command with) in a `settings.json` beside
 the add-in. It prints where it put things. **Restart Inventor.** The button is on the **Assemble** tab, in a panel
-called **Scrimmage**.
+called **Scrimmage**. The first time it loads, Inventor asks you to approve the add-in, as it isn't signed: that is
+expected; allow it.
 
 - Run the same command again after you pull a newer Scrimmage, or if you move or reinstall Scrimmage (the add-in
   remembers its path). It replaces the old copy. Close Inventor first: Windows won't replace a DLL Inventor has
@@ -84,10 +85,9 @@ This first version sends:
 
 ## Sending again
 
-Changed the CAD? Press **Send to Scrimmage** again. A new tab opens on the same import file with the new export
-read in: pieces are matched by their Inventor names first, so your materials, bodies, joints and motors stay. A tab
-you still have open on the same part reloads to show the change. A part that is gone from the assembly is dropped,
-and a joint or mount that belonged only to it is dropped with a message.
+Changed the CAD? Press **Send to Scrimmage** again. The Part tab you have open reads the new export (see below):
+pieces are matched by their Inventor names first, so your materials, bodies, joints and motors stay. A part that is
+gone from the assembly is dropped, and a joint or mount that belonged only to it is dropped with a message.
 
 Your choices win over the suggestions. A new part that moves with one of your bodies (a bolt added to the arm) joins
 that body. Other new parts get the bodies Scrimmage suggests, with suggested joints. A suggestion you haven't
@@ -96,8 +96,15 @@ Scrimmage now works out (still marked for you to check), or removed if nothing i
 fix a wrong guess is to fix the constraint in Inventor and send again. A joint you confirmed with **Looks right** or
 changed yourself is kept; if Inventor now suggests a different one, Scrimmage says so ("Inventor now suggests a
 different joint for Arm; the joint set here was kept: check it."), and you change it by hand if Inventor is right.
-Confirmed couplings and loops are kept too, and one you removed doesn't come back. Each send starts its own Scrimmage window;
-close the old ones when you're done.
+Confirmed couplings and loops are kept too, and one you removed doesn't come back.
+
+A send reuses the Scrimmage already open for that assembly: no new browser tab. The open Part tab reads the new export
+and says **New export from Inventor.**; while you are in Inventor its browser tab's title flashes "● New export" until
+you switch to it (a page can't bring itself to the front). The new console window says "Sent to the Scrimmage already
+open for <name>." and closes after two seconds. If you closed the browser tab, the send opens it again on the same
+Scrimmage. A different assembly gets its own Scrimmage window, and so does a send after you closed the console
+window. (The same goes for any `scrimmage edit` on a part
+already open: it hands over instead of starting a second one.)
 
 ## Command line
 
@@ -194,7 +201,9 @@ the add-in, and note the date and Inventor version here.
   Plastic.iam`, press **Send to Scrimmage** on the Assemble tab. Expected: a progress bar, then a console window and
   the Part tab with 29 pieces, aluminum and plastic parts carrying their materials, Y up.
 - [ ] **Sending again** (by hand): move a part in Inventor, change a material in the Part tab, press the button
-  again. Expected: the tab reloads with the part moved, your material choice kept.
+  again. Expected: a console window flashes "Sent to the Scrimmage already open for ..." and closes; no new browser
+  tab; the open tab shows the part moved, your material choice kept, and "New export from Inventor."; its title
+  flashes until you switch to it. Close the browser tab and press the button again: the tab opens again, once.
 - [ ] **Not an assembly** (by hand): with a part (`.ipt`) active, the button is greyed out.
 - [ ] **No Scrimmage** (by hand): rename `settings.json` in the installed `Contents` folder and take `scrimmage` off
   `PATH`; the button writes the export and says Scrimmage wasn't found, naming `scrimmage inventor install` and this
