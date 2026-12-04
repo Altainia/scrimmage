@@ -99,6 +99,9 @@ class InventorExport:
     joints: list[ExportJoint] = field(default_factory=list)
     dof: list[ExportDof] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
+    # the assembly's identity as the exporter recorded it (assembly.identity, see part_files.assembly_identity), so
+    # teammates' copies of one synced assembly match; None in exports from before it
+    assembly_identity: str | None = None
 
 
 def is_export(folder: Path) -> bool:
@@ -259,7 +262,8 @@ def load_export(folder: Path) -> InventorExport:
     return InventorExport(folder=folder, assembly_name=str(asm.get("name", folder.name)),
                           assembly_file=str(asm.get("file", "")), inventor_version=str(raw.get("inventor_version", "")),
                           pieces=pieces, groups=groups, constraints=constraints, joints=joints, dof=dof,
-                          problems=[str(p) for p in _section(raw, "problems", False)])
+                          problems=[str(p) for p in _section(raw, "problems", False)],
+                          assembly_identity=ident if isinstance(ident := asm.get("identity"), str) and ident else None)
 
 
 def read_mesh(exp: InventorExport, piece: ExportPiece) -> tuple[np.ndarray, np.ndarray]:

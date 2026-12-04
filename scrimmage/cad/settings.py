@@ -149,6 +149,9 @@ class ImportFile:
     # an Inventor source: the stamp (Source.stamp) of the inventor.json last imported, so opening the export after
     # Inventor sent it again re-imports it (part_session._open_export); None for other sources and older files
     export: str | None = None
+    # an Inventor source: its assembly's identity (part_files.assembly_identity), so the import file follows the
+    # assembly's export when it moves (part_files.find_import_for_export); None for other sources and older files
+    assembly: str | None = None
 
     def to_dict(self) -> dict:
         """Plain data in the file's layout (no None values; tuples as lists)."""
@@ -160,8 +163,9 @@ class ImportFile:
             if c.get("suggested") is False:
                 del c["suggested"]
         head = {k: top.pop(k) for k in ("name", "import_id", "source", "units", "frame")}
-        if "export" in top:
-            head["export"] = top.pop("export")
+        for k in ("export", "assembly"):
+            if k in top:
+                head[k] = top.pop(k)
         return {"import": head, **top}
 
     @classmethod
@@ -171,9 +175,10 @@ class ImportFile:
         _no_unknown(d, {"import", "pieces", "bodies", "couplings", "loops", "parts", "written"}, "")
         head = d.get("import")
         _expect_dict(head, "import")
-        _no_unknown(head, {"name", "import_id", "source", "units", "frame", "export"}, "import")
-        if "export" in head and not isinstance(head["export"], str):
-            raise CadError(i18n.t("import.{key} must be text.", key="export"))
+        _no_unknown(head, {"name", "import_id", "source", "units", "frame", "export", "assembly"}, "import")
+        for k in ("export", "assembly"):
+            if k in head and not isinstance(head[k], str):
+                raise CadError(i18n.t("import.{key} must be text.", key=k))
         flat = {k: head[k] for k in head if k != "frame"}
         for k in ("pieces", "bodies", "parts", "written"):
             _expect_dict(d.get(k, {}), k)

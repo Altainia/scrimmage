@@ -29,6 +29,7 @@ import base64
 import copy
 import dataclasses
 import logging
+import shutil
 import threading
 import time
 import tomllib
@@ -56,7 +57,8 @@ from ..parts.model import PartError
 from ..parts.overlay import OVERLAY
 from .bench_session import SessionError
 # part_files' names, used here and re-exported (the App's mixins, app_files.py, and the tests use them as part_session.<name>)
-from .part_files import (CAD_SUFFIXES, MAX_UPLOAD, MESH_FOLDER, SUFFIX, free_import, import_for_source,  # noqa: F401
+from .part_files import (CAD_SUFFIXES, MAX_UPLOAD, MESH_FOLDER, SUFFIX, export_identity,  # noqa: F401
+                         find_import_for_export, free_import, import_for_source,
                          is_part_target, parts_dir_for, save_upload, save_uploads, source_text, upload_name,
                          upload_set, upload_stem)
 from .. import tomltext
@@ -143,13 +145,24 @@ def open_part(path: Path, version: int, parts_dir: Path | None = None,
 
 
 def _open_export(folder: Path, version: int, parts_dir: Path) -> "PartSession":
-    """The session for an Inventor export folder (its import file in `parts_dir`): read again and reconciled at once
-    when the inventor.json read isn't the one the import file was last reconciled with (ImportFile.export: Inventor
-    sent it again since, or an import file from before the stamp), which a tab already open on the import file
-    follows as an outside edit (_sync reads the source again for it)."""
-    imp = import_for_source(folder, parts_dir)
+    """The session for an Inventor export folder (its import file in `parts_dir`, find_import_for_export's): an import
+    file for the same assembly that names another place (the export moved, or the CAD folder was set since) is
+    adopted first (_adopt); the import file records the assembly's identity; and the export is read again and
+    reconciled at once when the inventor.json read isn't the one the import file was last reconciled with
+    (ImportFile.export: Inventor sent it again since, or an import file from before the stamp), which a tab already
+    open on the import file follows as an outside edit (_sync reads the source again for it)."""
+    imp, adopt = find_import_for_export(folder, parts_dir)
+    ident = export_identity(folder)
+    if adopt is not None:
+        _adopt(Path(folder).resolve(), imp, adopt, ident)
     made = imp.is_file()
     session = PartSession(imp, version, source=folder)
+    with session._lock:
+        if session.imp is not None and ident is not None and session.imp.assembly != ident:
+            new = copy.deepcopy(session.imp)
+            new.assembly = ident
+            if session._save(new):
+                session.imp = new
     if made:
         with session._lock:
             stale = (session.imp is not None and session.src is not None and session.src.stamp is not None
@@ -160,6 +173,33 @@ def _open_export(folder: Path, version: int, parts_dir: Path) -> "PartSession":
             except SessionError:
                 pass        # the session says why it can't (read_only_reason, the build's message)
     return session
+
+
+def _adopt(folder: Path, path: Path, adopt: Path, ident: str | None) -> None:
+    """Make the import file `adopt` (one for the same assembly naming another place) `folder`'s, at `path`: its
+    source rewritten to `folder` (as source_text stores it) and its assembly set. From elsewhere (parts/ beside the
+    assembly, when the CAD folder was set since), it and its <name>.source/ folder are copied to `path` (built part
+    folders aren't: the next build makes them again); the old copy, like the old export, is left alone. Saved only
+    over what was read (a file changed meanwhile is left as it is); nothing is done when it can't be read or saved
+    (the session then opens what is there)."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with file_lock(path):
+            moved = adopt.resolve() != path.resolve()
+            if moved and path.exists():
+                return                                      # another tab made it meanwhile: that one is used
+            seen = _sig(path)
+            imp = read_import(adopt)
+            imp.source = source_text(folder, path)
+            if ident is not None:
+                imp.assembly = ident
+            write_import(imp, path, unchanged=lambda: _sig(path) == seen)
+            old = adopt.with_name(adopt.name[:-len(SUFFIX)] + ".source")
+            new = path.with_name(path.name[:-len(SUFFIX)] + ".source")
+            if moved and old.is_dir() and not new.exists():
+                shutil.copytree(old, new)
+    except (CadError, OSError, FileChanged) as e:
+        log.warning("couldn't adopt %s for %s: %s", adopt, folder, e)
 
 
 # ---------------------------------------------------------------- what both modes share
@@ -737,6 +777,7 @@ class PartSession(_Session):
             new = copy.deepcopy(stack[-1])
             new.written = dict(self.imp.written)   # the build's record is never undone
             new.export = self.imp.export            # nor which Inventor export the source is (it isn't read again)
+            new.assembly = self.imp.assembly        # nor its assembly
             src = None
             if (new.source, new.units) != (self.imp.source, self.imp.units):
                 src = self._try_read(new, new.units)

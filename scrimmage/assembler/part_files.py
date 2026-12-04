@@ -56,25 +56,148 @@ def free_import(parts_dir: Path, name: str) -> Path:
     return path
 
 
-def import_for_source(source: Path, parts_dir: Path) -> Path:
-    """The import file for a CAD source: an existing parts_dir/<stem>.import.toml (or _2, ...) that names it, else
-    the first free one (see free_import). An Inventor export folder is named by its assembly."""
-    source = Path(source).resolve()
-    name = sanitize(source.stem if source.is_file() else source.name)
-    if source.is_dir() and is_export(source):
-        try:
-            name = sanitize(load_export(source).assembly_name)
-        except CadError:
-            pass        # opening it says what is wrong
+def _series(parts_dir: Path, name: str):
+    """parts_dir/<name>.import.toml, <name>_2..., each taken one (see _taken) and then the first free one, last."""
     path, n = Path(parts_dir) / f"{name}{SUFFIX}", 2
     while _taken(path):
-        try:
-            if path.exists() and _resolve(read_import(path).source, path).resolve() == source:
-                return path
-        except CadError:
-            pass
+        yield path
         path, n = Path(parts_dir) / f"{name}_{n}{SUFFIX}", n + 1
-    return path
+    yield path
+
+
+def _names(path: Path, source: Path) -> bool:
+    """Whether the import file at `path` (if there is one) has `source` (resolved) as its source."""
+    try:
+        return path.is_file() and _resolve(read_import(path).source, path).resolve() == source
+    except (CadError, OSError):
+        return False
+
+
+def import_for_source(source: Path, parts_dir: Path) -> Path:
+    """The import file for a CAD source: an existing parts_dir/<stem>.import.toml (or _2, ...) that names it, else
+    the first free one (see free_import). An Inventor export folder's is find_import_for_export's."""
+    source = Path(source).resolve()
+    if source.is_dir() and is_export(source):
+        return find_import_for_export(source, parts_dir)[0]
+    *taken, free = _series(parts_dir, sanitize(source.stem if source.is_file() else source.name))
+    return next((p for p in taken if _names(p, source)), free)
+
+
+# ---------------------------------------------------------------- an Inventor export that moved
+
+def _full_path(path: str) -> str:
+    """`path` as a full path (`~` expanded, separators normalised, no trailing separator but a drive's root), as
+    the C# AssemblyIdentity.FullPath has it."""
+    if path == "~" or (len(path) > 1 and path[0] == "~" and path[1] in "\\/"):
+        path = str(Path.home()) + path[1:]
+    return os.path.abspath(path)
+
+
+def assembly_identity(assembly_file: str, cad: Path | None) -> str:
+    """Which assembly an export is (spec: Which assembly an export is), exactly as the C# AssemblyIdentity.Of:
+    inside the CAD folder `cad` (at any depth, compared case-insensitively; not the CAD folder itself) "{cad}/" and
+    the path relative to it with "/" separators, else the full path; lower-cased either way."""
+    full = _full_path(assembly_file)
+    rel = None
+    if cad is not None and str(cad):
+        try:
+            root = _full_path(str(cad))
+        except (ValueError, OSError):
+            root = None
+        if root is not None:
+            if not root.endswith(("\\", "/")):
+                root += os.sep
+            if len(full) > len(root) and full[:len(root)].lower() == root.lower():
+                rel = full[len(root):]
+    return ("{cad}/" + rel.replace("\\", "/") if rel is not None else full).lower()
+
+
+def _export_identity(folder: Path, cad: Path | None) -> str | None:
+    """The identity of the export in `folder`: the one it recorded (the exporter's own, so teammates' copies of one
+    synced assembly agree), else worked out from its assembly file; None when it can't be read, or records neither
+    an identity nor a full assembly path (which then matches nothing)."""
+    try:
+        exp = load_export(folder)
+    except CadError:
+        return None
+    return _identity_of(exp, cad)
+
+
+def export_identity(folder: Path) -> str | None:
+    """The identity of the export in `folder` with this computer's CAD folder (see _export_identity)."""
+    return _export_identity(Path(folder), teamfolders.folders().get("cad"))
+
+
+def _identity_of(exp, cad: Path | None) -> str | None:
+    if exp.assembly_identity:
+        return exp.assembly_identity
+    f = exp.assembly_file
+    if not f or not os.path.isabs(_full_path(f) if f.startswith("~") else f):
+        return None
+    try:
+        return assembly_identity(f, cad)
+    except (ValueError, OSError):
+        return None
+
+
+def _identity_of_import(path: Path, cad: Path | None) -> str | None:
+    """The assembly identity an import file is for: its `assembly`, else (an older file) the identity of the export
+    at its recorded source, when that is still there. None otherwise."""
+    try:
+        imp = read_import(path)
+    except CadError:
+        return None
+    if imp.assembly:
+        return imp.assembly
+    try:
+        src = _resolve(imp.source, path)
+    except CadError:
+        return None
+    return _export_identity(src, cad) if src.is_dir() and is_export(src) else None
+
+
+def _match(parts_dir: Path, name: str, source: Path, ident: str | None) -> tuple[Path | None, bool, Path]:
+    """In parts_dir's <name> series: the import file naming `source` (found, True), else one for the assembly
+    `ident` (found, False), else (None, False); and the series' first free file."""
+    *taken, free = _series(parts_dir, name)
+    for p in taken:
+        if _names(p, source):
+            return p, True, free
+    if ident is not None:
+        cad = teamfolders.folders().get("cad")
+        for p in taken:
+            if p.is_file() and _identity_of_import(p, cad) == ident:
+                return p, False, free
+    return None, False, free
+
+
+def find_import_for_export(folder: Path, parts_dir: Path) -> tuple[Path, Path | None]:
+    """The import file for the Inventor export in `folder`, and the import file to adopt into it (None when it
+    already names this export, or is new). Without side effects: open_part adopts (_open_export), part_path only
+    looks. In order:
+    - an import file in parts_dir (<assembly name>.import.toml, _2, ...) naming this export;
+    - else one there for the same assembly (assembly_identity): adopted in place, (path, path);
+    - else, when a CAD folder is set, the same two in parts/ beside the assembly (where its choices were before
+      the CAD folder was set): the import file is then parts_dir's first free one, adopted by copying that one in;
+    - else the first free one (a new import)."""
+    source = Path(folder).resolve()
+    try:
+        exp = load_export(source)
+    except CadError:                                # opening it says what is wrong
+        return next(p for p in _series(parts_dir, sanitize(source.name)) if not _taken(p) or _names(p, source)), None
+    name = sanitize(exp.assembly_name)
+    cad = teamfolders.folders().get("cad")
+    ident = _identity_of(exp, cad)
+    found, named, free = _match(parts_dir, name, source, ident)
+    if found is not None:
+        return found, None if named else found
+    if cad is not None and exp.assembly_file and os.path.isabs(exp.assembly_file):
+        beside = Path(exp.assembly_file).parent / "parts"
+        if beside.resolve() != Path(parts_dir).resolve():
+            old, _, _ = _match(beside, name, source, ident)
+            if old is not None:
+                return free_import(parts_dir, old.name[:-len(SUFFIX)]), old
+    return free, None
 
 
 def parts_dir_for(export_folder: Path) -> Path:
@@ -102,7 +225,7 @@ def part_path(target: Path, parts_dir: Path | None = None) -> Path | None:
             from .. import tomltext
             return (p / tomltext.loads((p / MARKER).read_text(encoding="utf-8"))["import"]).resolve()
         if p.is_dir() and is_export(p):
-            return import_for_source(p, parts_dir or parts_dir_for(p)).resolve()
+            return find_import_for_export(p, parts_dir or parts_dir_for(p))[0].resolve()
         if p.is_file() and p.suffix.lower() in CAD_SUFFIXES:
             return import_for_source(p, parts_dir or p.parent / "parts").resolve()
         if p.is_file() and p.name.lower().endswith(".toml") and classify(p) == "import":
