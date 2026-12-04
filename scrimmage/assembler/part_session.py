@@ -153,16 +153,28 @@ def _open_export(folder: Path, version: int, parts_dir: Path) -> "PartSession":
     open on the import file follows as an outside edit (_sync reads the source again for it)."""
     imp, adopt = find_import_for_export(folder, parts_dir)
     ident = export_identity(folder)
+    refused = None
     if adopt is not None:
-        _adopt(Path(folder).resolve(), imp, adopt, ident)
+        why = _adopt(Path(folder).resolve(), imp, adopt, ident)
+        if why is not None and not imp.is_file():
+            # a fresh import here would name this export, so the old choices would never be looked for again:
+            # nothing is made, and the next open tries again
+            def refused(old=adopt, name=imp.name, why=why) -> str:
+                return i18n.t("Your choices for this assembly are in {old}, but they couldn't be brought over to "
+                              "{name} ({why}). Check that the folder can be written, then open the export again.",
+                              old=str(old), name=name, why=why)
     made = imp.is_file()
-    session = PartSession(imp, version, source=folder)
-    with session._lock:
-        if session.imp is not None and ident is not None and session.imp.assembly != ident:
+    session = PartSession(imp, version, source=folder, refused=refused)
+    with session._lock:     # recorded when it can be (an older import file, a new one); a refused save changes nothing
+        if (session.imp is not None and session.read_only_reason is None and ident is not None
+                and session.imp.assembly != ident):
             new = copy.deepcopy(session.imp)
             new.assembly = ident
-            if session._save(new):
-                session.imp = new
+            try:
+                if session._save(new):
+                    session.imp = new
+            except SessionError as e:
+                log.warning("couldn't record the assembly in %s: %s", session.path, e)
     if made:
         with session._lock:
             stale = (session.imp is not None and session.src is not None and session.src.stamp is not None
@@ -175,13 +187,13 @@ def _open_export(folder: Path, version: int, parts_dir: Path) -> "PartSession":
     return session
 
 
-def _adopt(folder: Path, path: Path, adopt: Path, ident: str | None) -> None:
+def _adopt(folder: Path, path: Path, adopt: Path, ident: str | None) -> str | None:
     """Make the import file `adopt` (one for the same assembly naming another place) `folder`'s, at `path`: its
     source rewritten to `folder` (as source_text stores it) and its assembly set. From elsewhere (parts/ beside the
     assembly, when the CAD folder was set since), it and its <name>.source/ folder are copied to `path` (built part
     folders aren't: the next build makes them again); the old copy, like the old export, is left alone. Saved only
-    over what was read (a file changed meanwhile is left as it is); nothing is done when it can't be read or saved
-    (the session then opens what is there)."""
+    over what was read (a file changed meanwhile is left as it is). None when done (or another tab did it), else
+    why it couldn't be (nothing then written)."""
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         with file_lock(path):
@@ -197,9 +209,16 @@ def _adopt(folder: Path, path: Path, adopt: Path, ident: str | None) -> None:
             old = adopt.with_name(adopt.name[:-len(SUFFIX)] + ".source")
             new = path.with_name(path.name[:-len(SUFFIX)] + ".source")
             if moved and old.is_dir() and not new.exists():
-                shutil.copytree(old, new)
-    except (CadError, OSError, FileChanged) as e:
+                try:
+                    shutil.copytree(old, new)
+                except OSError as e:     # the choices are in: <name>.source/ only holds sent CAD files
+                    log.warning("couldn't copy %s to %s: %s", old, new, e)
+    except FileChanged:
+        return None                         # another tab changed it meanwhile: the session follows that one
+    except (CadError, OSError) as e:
         log.warning("couldn't adopt %s for %s: %s", adopt, folder, e)
+        return str(e) if isinstance(e, CadError) else str(e.strerror or e)
+    return None
 
 
 # ---------------------------------------------------------------- what both modes share
@@ -324,9 +343,10 @@ class GripStep:
 class PartSession(_Session):
     mode = "import"
 
-    def __init__(self, import_path: Path, version: int = 0, source: Path | None = None):
+    def __init__(self, import_path: Path, version: int = 0, source: Path | None = None, refused=None):
         """Open `import_path`; when it doesn't exist yet, it is made from `source` (a CAD file or mesh folder) once
-        that reads (so a missing `cad` extra leaves nothing behind)."""
+        that reads (so a missing `cad` extra leaves nothing behind). `refused` (a function wording why, or None): a
+        missing import file isn't made; the part is read-only with that reason until the file appears."""
         super().__init__(version)
         self.path = Path(import_path).resolve()
         self.imp = None
@@ -353,6 +373,9 @@ class PartSession(_Session):
         with self._lock:
             if self.path.exists():
                 self._sync()
+            elif refused is not None:
+                self._file_words = refused
+                self._file_problem = refused()
             else:
                 self._make()
         self._start(("part-poll", self._poll), ("part-build", self._work))

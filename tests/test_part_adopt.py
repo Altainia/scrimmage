@@ -232,3 +232,67 @@ def test_assembly_key_round_trip(tmp_path):
     from scrimmage.cad import CadError
     with pytest.raises(CadError):
         ImportFile.from_dict(d)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a read-only file refuses a rename onto it on Windows only")
+def test_read_only_import_file_without_key_opens(tmp_path, monkeypatch):
+    """An older import file (no `assembly`) that can't be written: the key is best-effort, the part opens."""
+    import stat
+    cad = tmp_path / "CAD"
+    monkeypatch.setenv("SCRIMMAGE_CAD", str(cad))
+    folder = _export(cad / "Inventor" / "Arm.scrimmage-inventor", cad / "Robot" / "Arm.iam")
+    imp_path = _open(folder)
+    imp = read_import(imp_path)
+    imp.assembly = None
+    write_import(imp, imp_path)
+    os.chmod(imp_path, stat.S_IREAD)
+    try:
+        s = open_part(folder, 0)
+        try:
+            assert s.imp is not None and s.read_only_reason is None
+            assert s.imp.assembly is None
+        finally:
+            s.close()
+        assert read_import(imp_path).assembly is None
+    finally:
+        os.chmod(imp_path, stat.S_IREAD | stat.S_IWRITE)
+
+
+def test_copy_adoption_failing_makes_nothing_and_retries(tmp_path, monkeypatch):
+    """Ruling R5: a copy-adoption whose target can't be written leaves no new import file (which would name this
+    export and orphan the choices for good): the part is read-only saying why; a later open adopts."""
+    from scrimmage.assembler import part_session
+    robot = tmp_path / "Robot"
+    asm = robot / "Arm.iam"
+    old = _export(robot / "Arm.scrimmage-inventor", asm)
+    imp_path = _open(old)
+    _choose_steel(imp_path)
+    cad = tmp_path / "CAD"
+    monkeypatch.setenv("SCRIMMAGE_CAD", str(cad))
+    new = _export(cad / "Inventor" / "Arm.scrimmage-inventor", asm)
+    target = cad / "parts" / "Arm.import.toml"
+    real = part_session.write_import
+
+    def refuse(imp, path, unchanged=None):
+        if Path(path) == target:
+            raise PermissionError(13, "Access is denied")
+        return real(imp, path, unchanged)
+    monkeypatch.setattr(part_session, "write_import", refuse)
+    s = open_part(new, 0)
+    try:
+        assert s.imp is None
+        why = s.read_only_reason
+        assert why is not None and str(imp_path) in why and "couldn't be brought over" in why
+        assert "Access is denied" in why
+        with pytest.raises(part_session.SessionError) as e:
+            s._writable({"version": s.version})
+        assert e.value.status == 409
+    finally:
+        s.close()
+    assert not target.exists()
+    assert not (cad / "parts" / "Arm_2.import.toml").exists()
+    monkeypatch.setattr(part_session, "write_import", real)
+    assert _open(new) == target.resolve()
+    imp = read_import(target)
+    assert imp.pieces["Base:1"].material == "steel"
+    assert imp.source == "{cad}/Inventor/Arm.scrimmage-inventor"
