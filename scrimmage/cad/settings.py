@@ -445,9 +445,22 @@ def write_import(imp: ImportFile, path: Path, unchanged=None) -> None:
         raise
 
 
+def read_text_held(path: Path) -> str:
+    """The file's text, waiting out a brief hold (about a second, as replace_file does): on Windows a file that a save
+    is renaming over, or a virus scanner holds, refuses a read for a moment (PermissionError). A file still held
+    after that, or another OSError, raises."""
+    for wait in (*REPLACE_WAITS, None):
+        try:
+            return Path(path).read_text(encoding="utf-8")
+        except PermissionError:
+            if wait is None or Path(path).is_dir():
+                raise
+            time.sleep(wait)
+
+
 def read_import(path: Path) -> ImportFile:
     try:
-        data = tomltext.loads(Path(path).read_text(encoding="utf-8"))
+        data = tomltext.loads(read_text_held(path))
     except tomllib.TOMLDecodeError as e:
         raise CadError(i18n.t("{name} isn't valid TOML: {error}", name=Path(path).name, error=e)) from None
     except OSError as e:

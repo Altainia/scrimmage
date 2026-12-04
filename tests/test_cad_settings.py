@@ -257,6 +257,25 @@ def test_write_import_retries_a_held_file(tmp_path, monkeypatch):
     assert [p.name for p in tmp_path.iterdir()] == ["climber.import.toml"]
 
 
+def test_read_import_waits_out_a_brief_hold(tmp_path, monkeypatch):
+    """An import file a save is renaming over refuses a read for a moment on Windows (PermissionError): read_import
+    waits it out instead of calling the file unreadable (which made a second tab open a new arm_2.import.toml)."""
+    from scrimmage.cad import settings
+    src = load_source(DATA / "climber.step")
+    path = tmp_path / "climber.import.toml"
+    write_import(new_import(src, "climber", Path("../climber.step"), tmp_path), path)
+    real, tries = Path.read_text, []
+
+    def held(self, *a, **kw):
+        if self == path and len(tries) < 2:
+            tries.append(1)
+            raise PermissionError(13, "Permission denied")
+        return real(self, *a, **kw)
+    monkeypatch.setattr(settings.time, "sleep", lambda s: None)
+    monkeypatch.setattr(Path, "read_text", held)
+    assert read_import(path).name == "climber" and len(tries) == 2
+
+
 def test_file_lock_excludes_and_takes_over_a_stale_lock(tmp_path, monkeypatch):
     """One writer at a time holds `<path>.lock`; another gives up (TimeoutError) after LOCK_WAIT; a lock left by a
     writer that stopped is taken over once older than LOCK_STALE; the lock file is gone afterwards."""

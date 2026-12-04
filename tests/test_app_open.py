@@ -133,7 +133,7 @@ def test_classify_bench_and_folder(tmp_path):
 def test_classify_waits_out_a_brief_hold(tmp_path, monkeypatch):
     """An import file a save is replacing (Windows refuses a read for a moment: PermissionError) is still an import
     file, not a robot."""
-    from scrimmage.assembler import server_common
+    from scrimmage.cad import settings
     imp = tmp_path / "arm.import.toml"
     imp.write_text('[import]\nname = "arm"\n', encoding="utf-8")
     real, tries = Path.read_text, []
@@ -143,7 +143,7 @@ def test_classify_waits_out_a_brief_hold(tmp_path, monkeypatch):
             tries.append(1)
             raise PermissionError(13, "Permission denied")
         return real(self, *a, **kw)
-    monkeypatch.setattr(server_common.time, "sleep", lambda s: None)
+    monkeypatch.setattr(settings.time, "sleep", lambda s: None)
     monkeypatch.setattr(Path, "read_text", held)
     assert classify(imp) == "import" and len(tries) == 2
 
