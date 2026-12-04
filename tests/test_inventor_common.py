@@ -179,10 +179,14 @@ def test_identity_full_path_outside_cad(tmp_path):
     assert run(tmp_path, "--identity", str(cad)) == {"identity": str(cad).lower()}
 
 
-def _export(folder: Path, assembly_file: str) -> Path:
+def _export(folder: Path, assembly_file: str | None, identity: str | None = None) -> Path:
     folder.mkdir(parents=True)
-    (folder / "inventor.json").write_text(json.dumps({"format": 1, "assembly": {"name": "x", "file": assembly_file}}),
-                                          encoding="utf-8")
+    asm = {"name": "x"}
+    if assembly_file is not None:
+        asm["file"] = assembly_file
+    if identity is not None:
+        asm["identity"] = identity
+    (folder / "inventor.json").write_text(json.dumps({"format": 1, "assembly": asm}), encoding="utf-8")
     return folder
 
 
@@ -200,6 +204,39 @@ def test_occupant_free_same_other(tmp_path):
     other_file = str(tmp_path / "Robot2" / "Arm.iam")
     other = _export(tmp_path / "other", other_file)
     assert run(tmp_path, "--occupant", str(other), asm) == {"kind": "other", "other": other_file}
+
+
+def test_occupant_same_by_recorded_identity_from_a_teammates_sync_path(tmp_path):
+    """A teammate exported the same synced assembly from their own sync path: its recorded identity matches."""
+    cad = tmp_path / "Mine" / "CAD"
+    cad.mkdir(parents=True)
+    _cad(tmp_path, cad)
+    theirs = _export(tmp_path / "exp", r"C:\Users\Bob\OneDrive\CAD\Sub\Arm.iam", "{cad}/sub/arm.iam")
+    assert run(tmp_path, "--occupant", str(theirs), str(cad / "Sub" / "Arm.iam")) == {"kind": "same", "other": None}
+    other = _export(tmp_path / "exp2", str(cad / "Sub" / "Arm.iam"), "{cad}/sub/leg.iam")   # the identity decides
+    assert run(tmp_path, "--occupant", str(other), str(cad / "Sub" / "Arm.iam")) == {
+        "kind": "other", "other": str(cad / "Sub" / "Arm.iam")}
+
+
+def test_occupant_falls_back_to_the_file_without_identity(tmp_path):
+    cad = tmp_path / "CAD"
+    cad.mkdir()
+    _cad(tmp_path, cad)
+    asm = cad / "Sub" / "Arm.iam"
+    old = _export(tmp_path / "old", str(asm).upper())
+    assert run(tmp_path, "--occupant", str(old), str(asm)) == {"kind": "same", "other": None}
+    elsewhere = str(tmp_path / "Elsewhere" / "Arm.iam")
+    old2 = _export(tmp_path / "old2", elsewhere)
+    assert run(tmp_path, "--occupant", str(old2), str(asm)) == {"kind": "other", "other": elsewhere}
+
+
+@pytest.mark.parametrize("recorded", ["arm.iam", "Sub/Arm.iam", "", None])
+def test_occupant_relative_or_empty_file_without_identity_is_other(tmp_path, monkeypatch, recorded):
+    monkeypatch.chdir(tmp_path)          # "arm.iam" would be tmp_path/arm.iam if it were read against the cwd
+    exp = _export(tmp_path / "rec", recorded)
+    out = run(tmp_path, "--occupant", str(exp), str(tmp_path / "arm.iam"))
+    assert out["kind"] == "other"
+    assert out["other"] == (recorded or None)
 
 
 @pytest.mark.parametrize("args", [["--cad", "x"], ["--set-cad"], ["--identity"], ["--place", "a", "b"],

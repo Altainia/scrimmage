@@ -45,45 +45,56 @@ public static class ExportPlace
         return (Path.Combine(root, CadSubfolder, name), PlaceKind.Cad);
     }
 
-    /// <summary>Whose export <paramref name="folder"/> already holds, by its inventor.json's <c>assembly.file</c>.
-    /// Other (with that file) when its identity differs from <paramref name="assemblyFile"/>'s; Free when there's no
-    /// readable inventor.json naming a file.</summary>
+    /// <summary>Whose export <paramref name="folder"/> already holds. Same when the identity its inventor.json
+    /// records (<c>assembly.identity</c>; an older export without one: the identity of its <c>assembly.file</c>, taken
+    /// with <paramref name="cad"/>) is <paramref name="assemblyFile"/>'s; else Other, with its <c>assembly.file</c>
+    /// (null when it names none). An export that records neither an identity nor a full path, or whose inventor.json
+    /// can't be read, is Other too: whose it is can't be told. Free when there's no inventor.json (a folder that holds
+    /// other things is left to ExportWriter.CheckTarget).</summary>
     public static (OccupantKind Kind, string? Other) Occupant(string folder, string assemblyFile, string? cad)
     {
-        string? other = RecordedFile(Path.Combine(folder, ExportFile));
-        if (other == null)
+        string json = Path.Combine(folder, ExportFile);
+        if (!File.Exists(json))
             return (OccupantKind.Free, null);
-        string mine = AssemblyIdentity.Of(assemblyFile, cad);
-        string theirs;
-        try
+        var (file, identity) = Recorded(json);
+        string? other = string.IsNullOrEmpty(file) ? null : file;
+        if (string.IsNullOrEmpty(identity) && other != null && Path.IsPathFullyQualified(other))
         {
-            theirs = AssemblyIdentity.Of(other, cad);
+            try
+            {
+                identity = AssemblyIdentity.Of(other, cad);
+            }
+            catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                identity = null;
+            }
         }
-        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            theirs = other.ToLowerInvariant();
-        }
-        return theirs == mine ? (OccupantKind.Same, null) : (OccupantKind.Other, other);
+        if (string.IsNullOrEmpty(identity))
+            return (OccupantKind.Other, other);
+        return identity.ToLowerInvariant() == AssemblyIdentity.Of(assemblyFile, cad)
+            ? (OccupantKind.Same, null)
+            : (OccupantKind.Other, other);
     }
 
-    private static string? RecordedFile(string json)
+    /// <summary>inventor.json's <c>assembly.file</c> and <c>assembly.identity</c> (each null when absent or not a
+    /// string, both when the file can't be read).</summary>
+    private static (string? File, string? Identity) Recorded(string json)
     {
         try
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(json));
-            if (doc.RootElement.ValueKind == JsonValueKind.Object
-                && doc.RootElement.TryGetProperty("assembly", out var asm) && asm.ValueKind == JsonValueKind.Object
-                && asm.TryGetProperty("file", out var file) && file.ValueKind == JsonValueKind.String)
-            {
-                string? s = file.GetString();
-                return string.IsNullOrEmpty(s) ? null : s;
-            }
-            return null;
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("assembly", out var asm) || asm.ValueKind != JsonValueKind.Object)
+                return (null, null);
+            return (Text(asm, "file"), Text(asm, "identity"));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException
                                       or ArgumentException or NotSupportedException)
         {
-            return null;
+            return (null, null);
         }
     }
+
+    private static string? Text(JsonElement obj, string key) =>
+        obj.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 }

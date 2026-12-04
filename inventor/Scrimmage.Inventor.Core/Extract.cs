@@ -23,6 +23,8 @@ public static class Extract
             {
                 Name = System.IO.Path.GetFileNameWithoutExtension(doc.FullFileName),
                 File = doc.FullFileName,
+                Identity = Scrimmage.Inventor.Common.AssemblyIdentity.Of(doc.FullFileName,
+                    Scrimmage.Inventor.Common.TeamFolders.Cad()),
             },
         };
         progress?.Invoke("Reading the assembly", 0);

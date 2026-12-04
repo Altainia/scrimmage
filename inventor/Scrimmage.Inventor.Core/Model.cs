@@ -28,6 +28,9 @@ public sealed class ExportAssembly
 {
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("file")] public string File { get; set; } = "";
+    /// <summary>Which assembly this is (Scrimmage.Inventor.Common.AssemblyIdentity), taken with the exporting
+    /// computer's CAD folder, so a teammate's export of the same synced assembly is known as the same.</summary>
+    [JsonPropertyName("identity")] public string Identity { get; set; } = "";
 }
 
 public sealed class ExportPiece

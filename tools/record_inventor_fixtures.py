@@ -34,6 +34,8 @@ def scrub(export: Path, tmp: Path) -> None:
     path = export / EXPORT_FILE
     raw = json.loads(path.read_text(encoding="utf-8"))
     raw["assembly"]["file"] = _bare(raw["assembly"]["file"])
+    if raw["assembly"].get("identity"):
+        raw["assembly"]["identity"] = _bare(raw["assembly"]["identity"])
     for p in raw["pieces"]:
         if p.get("part_file"):
             p["part_file"] = _bare(p["part_file"])
