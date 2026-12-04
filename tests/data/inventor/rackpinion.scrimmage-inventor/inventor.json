@@ -1,0 +1,354 @@
+{
+ "format": 1,
+ "inventor_version": "2027.1",
+ "assembly": {
+  "name": "rackpinion",
+  "file": "rackpinion.iam"
+ },
+ "units_note": "meters, kilograms, kg m^2",
+ "pieces": [
+  {
+   "key": "Base:1",
+   "name": "Base",
+   "part_file": "Base.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Base.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.6466428319736492,
+   "com": [
+    8.924159671168192e-16,
+    0.015031481861993472,
+    0.007505246976998912
+   ],
+   "inertia": [
+    0.0005599187577940788,
+    0.002188324761491251,
+    0.002691583138957912,
+    8.183156061418103e-18,
+    1.445713866729247e-18,
+    -4.0448999383570585e-05
+   ],
+   "mass_overridden": false,
+   "grounded": true,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Pinion:1",
+   "name": "Pinion",
+   "part_file": "Pinion.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0.01,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Pinion.stl",
+   "material": "Steel",
+   "density": 7850,
+   "mass": 0.0947001689498148,
+   "com": [
+    -2.161072052690869e-12,
+    0,
+    0.015
+   ],
+   "inertia": [
+    1.0637983737438277e-05,
+    1.0637986281337266e-05,
+    1.969763386961197e-05,
+    5.5777604757167865e-21,
+    -6.617444900424222e-31,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Rack:1",
+   "name": "Rack",
+   "part_file": "Rack.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Rack.stl",
+   "material": "Steel",
+   "density": 7850,
+   "mass": 0.18839999999999998,
+   "com": [
+    0,
+    0.0275,
+    0.015
+   ],
+   "inertia": [
+    5.102500000000009e-06,
+    0.00040349000000000006,
+    0.0004054525000000001,
+    0,
+    0,
+    -1.1368683772161604e-20
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  }
+ ],
+ "groups": [],
+ "constraints": [
+  {
+   "name": "Insert:1",
+   "type": "insert",
+   "a": "Pinion:1",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.004
+   },
+   "geom_b": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ],
+    "radius": 0.004
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "opposed",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Mate:1",
+   "type": "mate",
+   "a": "Rack:1",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "plane",
+    "point": [
+     0,
+     0.0275,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ]
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     0,
+     0.01,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "mate",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Mate:2",
+   "type": "mate",
+   "a": "Rack:1",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "plane",
+    "point": [
+     0.08,
+     0.035,
+     0.01
+    ],
+    "normal": [
+     0,
+     1,
+     0
+    ]
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     -0.1,
+     0.035,
+     0.03
+    ],
+    "normal": [
+     0,
+     -1,
+     0
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "mate",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Rotation/Translation:1",
+   "type": "rotate_translate",
+   "a": "Pinion:1",
+   "b": "Rack:1",
+   "geom_a": {
+    "kind": "cylinder",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "direction": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.02
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     0.08,
+     0.02,
+     0.01
+    ],
+    "normal": [
+     1,
+     0,
+     0
+    ]
+   },
+   "offset": null,
+   "angle": null,
+   "solution": null,
+   "suppressed": false,
+   "ratio": null,
+   "distance": 0.125663706144,
+   "reverse": true
+  }
+ ],
+ "joints": [],
+ "dof": [
+  {
+   "key": "Base:1",
+   "translations": [],
+   "rotations": [],
+   "center": [
+    0,
+    0.01,
+    0.015
+   ]
+  },
+  {
+   "key": "Pinion:1",
+   "translations": [],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "key": "Rack:1",
+   "translations": [
+    [
+     1,
+     0,
+     0
+    ]
+   ],
+   "rotations": [],
+   "center": [
+    0,
+    0,
+    0.01
+   ]
+  }
+ ],
+ "problems": []
+}

@@ -17,6 +17,7 @@ from ..cad import CadError
 from ..cad.build import _resolve
 from ..cad.names import sanitize
 from ..cad.settings import read_import, replace_file
+from ..cad.inventor_export import is_export, load_export
 from ..cad.source import MESH_SUFFIXES, STEP_SUFFIXES
 from .bench_session import SessionError
 
@@ -57,9 +58,14 @@ def free_import(parts_dir: Path, name: str) -> Path:
 
 def import_for_source(source: Path, parts_dir: Path) -> Path:
     """The import file for a CAD source: an existing parts_dir/<stem>.import.toml (or _2, ...) that names it, else
-    the first free one (see free_import)."""
+    the first free one (see free_import). An Inventor export folder is named by its assembly."""
     source = Path(source).resolve()
     name = sanitize(source.stem if source.is_file() else source.name)
+    if source.is_dir() and is_export(source):
+        try:
+            name = sanitize(load_export(source).assembly_name)
+        except CadError:
+            pass        # opening it says what is wrong
     path, n = Path(parts_dir) / f"{name}{SUFFIX}", 2
     while _taken(path):
         try:
@@ -71,10 +77,47 @@ def import_for_source(source: Path, parts_dir: Path) -> Path:
     return path
 
 
+def parts_dir_for(export_folder: Path) -> Path:
+    """Where an Inventor export's import file and parts go: the CAD team folder's parts/ when this computer has one,
+    else parts/ beside the export."""
+    cad = teamfolders.folders().get("cad")
+    if cad is not None:
+        return Path(cad).expanduser() / "parts"
+    return Path(export_folder).parent / "parts"
+
+
+def part_path(target: Path, parts_dir: Path | None = None) -> Path | None:
+    """The part `scrimmage edit target` opens, as open_part finds it, without making anything: the import file (for
+    an import file, a CAD file or an Inventor export folder, its import file in `parts_dir` as open_part's default
+    has it; for an import-made part folder, the import file it was made from) or a plugin part folder. None for
+    anything else (a robot config, a session, a missing file) and an import-made folder whose marker can't be read.
+    The key a running Scrimmage is found by (running.py)."""
+    from ..cad.build import MARKER
+    from .server_common import classify     # (server_common imports this module)
+    p = Path(target).resolve()
+    try:
+        if p.is_dir() and (p / "part.toml").is_file():
+            if not (p / MARKER).is_file():
+                return p
+            from .. import tomltext
+            return (p / tomltext.loads((p / MARKER).read_text(encoding="utf-8"))["import"]).resolve()
+        if p.is_dir() and is_export(p):
+            return import_for_source(p, parts_dir or parts_dir_for(p)).resolve()
+        if p.is_file() and p.suffix.lower() in CAD_SUFFIXES:
+            return import_for_source(p, parts_dir or p.parent / "parts").resolve()
+        if p.is_file() and p.name.lower().endswith(".toml") and classify(p) == "import":
+            return p
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return None
+
+
 def is_part_target(path: Path) -> bool:
-    """A CAD file, or a folder holding a part.toml (classify's "import" besides the import file itself)."""
+    """A CAD file, an Inventor export folder, or a folder holding a part.toml (classify's "import" besides the
+    import file itself)."""
     p = Path(path)
-    return (p.is_dir() and (p / "part.toml").is_file()) or (p.is_file() and p.suffix.lower() in CAD_SUFFIXES)
+    return ((p.is_dir() and ((p / "part.toml").is_file() or is_export(p)))
+            or (p.is_file() and p.suffix.lower() in CAD_SUFFIXES))
 
 
 

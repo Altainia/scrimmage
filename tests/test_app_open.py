@@ -130,6 +130,24 @@ def test_classify_bench_and_folder(tmp_path):
     assert classify(odd) == "scenario"
 
 
+def test_classify_waits_out_a_brief_hold(tmp_path, monkeypatch):
+    """An import file a save is replacing (Windows refuses a read for a moment: PermissionError) is still an import
+    file, not a robot."""
+    from scrimmage.cad import settings
+    imp = tmp_path / "arm.import.toml"
+    imp.write_text('[import]\nname = "arm"\n', encoding="utf-8")
+    real, tries = Path.read_text, []
+
+    def held(self, *a, **kw):
+        if self == imp and len(tries) < 2:
+            tries.append(1)
+            raise PermissionError(13, "Permission denied")
+        return real(self, *a, **kw)
+    monkeypatch.setattr(settings.time, "sleep", lambda s: None)
+    monkeypatch.setattr(Path, "read_text", held)
+    assert classify(imp) == "import" and len(tries) == 2
+
+
 def test_new_session_and_new_robot(tmp_path, start):
     c = start()
     s, body = c.call("POST", "/api/app/new", {"kind": "session", "path": "kickoff 2027"})

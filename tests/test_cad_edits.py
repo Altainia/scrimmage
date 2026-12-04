@@ -307,3 +307,38 @@ def test_mount_names_rechecked_when_bodies_change_parts(imp):
     bad(two, "set_joint", {"body": "other", "parent": "base", "joint": None}, "parent")
     out, _ = apply_edit(imp, "add_mount", {"body": "arm", "name": " lip ", "point": [0, 0, 0], "normal": [0, 0, 1]})
     assert out.bodies["arm"].mounts[-1].name == "lip"
+
+
+def test_confirm(imp):
+    imp.bodies["arm"].joint.suggested = True
+    imp.couplings = [{"a": "arm", "b": "other", "ratio": 2.0, "suggested": True}]
+    imp.loops = [{"body1": "arm", "body2": "other", "point": [0, 0, 0], "suggested": True}]
+    out, msgs = apply_edit(imp, "confirm", {"body": "arm"})
+    assert out.bodies["arm"].joint.suggested is False and not msgs and imp.bodies["arm"].joint.suggested
+    out, _ = apply_edit(out, "confirm", {"coupling": ["arm", "other"]})
+    out, _ = apply_edit(out, "confirm", {"loop": ["arm", "other"]})
+    assert out.couplings == [{"a": "arm", "b": "other", "ratio": 2.0}]
+    assert out.loops == [{"body1": "arm", "body2": "other", "point": [0, 0, 0]}]
+    bad(out, "confirm", {"body": "arm"}, "body")            # nothing guessed left to confirm
+    bad(imp, "confirm", {"body": "base"}, "body")           # no joint
+    bad(imp, "confirm", {"body": "nope"}, "body")
+    bad(out, "confirm", {"coupling": ["arm", "other"]}, "coupling")
+    bad(imp, "confirm", {"coupling": ["other", "arm"]}, "coupling")
+    bad(imp, "confirm", {"loop": "arm"}, "loop")
+    bad(imp, "confirm", {}, "body")
+
+
+def test_editing_a_suggestion_confirms_it(imp):
+    imp.bodies["arm"].joint.suggested = True
+    imp.couplings = [{"a": "arm", "b": "other", "ratio": 2.0, "suggested": True}]
+    imp.loops = [{"body1": "arm", "body2": "other", "point": [0, 0, 0], "suggested": True}]
+    out, _ = apply_edit(imp, "set_joint", {"body": "arm", "parent": "base",
+                                           "joint": {"kind": "hinge", "anchor": [0, 0, 0], "axis": [0, 1, 0],
+                                                     "suggested": True}})
+    assert out.bodies["arm"].joint.suggested is False
+    out, _ = apply_edit(imp, "add_coupling", {"a": "arm", "b": "other", "ratio": 3})
+    assert out.couplings == [{"a": "arm", "b": "other", "ratio": 3.0}]
+    out, _ = apply_edit(imp, "add_loop", {"body1": "arm", "body2": "other", "point": [0.1, 0, 0]})
+    assert out.loops == [{"body1": "arm", "body2": "other", "point": [0.1, 0.0, 0.0]}]
+    assert apply_edit(imp, "remove_coupling", {"a": "arm", "b": "other"})[0].couplings == []
+    assert apply_edit(imp, "remove_loop", {"body1": "arm", "body2": "other"})[0].loops == []

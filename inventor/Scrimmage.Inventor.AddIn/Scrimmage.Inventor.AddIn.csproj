@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Send to Scrimmage add-in, loaded by Inventor 2025+ (.NET 8) through Scrimmage.Inventor.addin.
+       Installed by `scrimmage inventor install` from inventor/dist/ (tools/build_inventor.py). -->
+  <PropertyGroup>
+    <UsesInventor>true</UsesInventor>
+    <RootNamespace>Scrimmage.Inventor.AddIn</RootNamespace>
+    <AssemblyName>Scrimmage.Inventor.AddIn</AssemblyName>
+    <!-- for AxHost (button icons as IPictureDisp) only -->
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- `Application` is Inventor's here, not WinForms' -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Scrimmage.Inventor.Core\Scrimmage.Inventor.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\send16.png" LogicalName="send16.png" />
+    <EmbeddedResource Include="Resources\send32.png" LogicalName="send32.png" />
+    <None Include="Scrimmage.Inventor.addin" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="PackageContents.xml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

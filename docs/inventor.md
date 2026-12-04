@@ -1,0 +1,213 @@
+# Inventor add-in
+
+The Scrimmage add-in puts one button in Autodesk Inventor (2025 or newer): **Send to Scrimmage**. Press it with a
+mechanism assembly open and the [Part tab](part-tab.md) opens on it in your browser, with every part already a piece,
+each piece's Inventor material filled in, and the parts named as Inventor names them. You finish the part there:
+which pieces move together, joints, motors, sensors, mounts. The add-in only reads the assembly. It never saves,
+changes or closes your Inventor files.
+
+Contents: [Install](#install), [The button](#the-button), [What comes across](#what-comes-across),
+[Where the files go](#where-the-files-go), [Sending again](#sending-again), [Command line](#command-line),
+[Troubleshooting](#troubleshooting), [Getting good suggestions](#getting-good-suggestions), [Limits](#limits),
+[Hand-check list](#hand-check-list).
+
+## Install
+
+You need Scrimmage on the computer you do CAD on ([the install](getting-started/install.md)), installed from the git
+checkout with `pip install -e ".[cad]"`: the add-in ships prebuilt in the checkout's `inventor/dist/` folder, so you
+don't need Visual Studio or the .NET SDK. Then, with the venv on:
+
+```bash
+scrimmage inventor install
+```
+
+It copies the add-in into `%APPDATA%\Autodesk\ApplicationPlugins\Scrimmage.bundle`, where every Inventor 2025 or newer
+finds it, and writes down which `scrimmage` to start (the one you ran the command with) in a `settings.json` beside
+the add-in. It prints where it put things. **Restart Inventor.** The button is on the **Assemble** tab, in a panel
+called **Scrimmage**. The first time it loads, Inventor asks you to approve the add-in, as it isn't signed: that is
+expected; allow it.
+
+- Run the same command again after you pull a newer Scrimmage, or if you move or reinstall Scrimmage (the add-in
+  remembers its path). It replaces the old copy. Close Inventor first: Windows won't replace a DLL Inventor has
+  loaded, and the command says so.
+- `scrimmage inventor uninstall` removes it (restart Inventor afterwards).
+- `scrimmage inventor install --to <folder>` installs into another ApplicationPlugins folder.
+- The command refuses on a computer without Inventor 2025 or newer (it looks for `Autodesk\Inventor 20xx` under
+  Program Files) and on anything but Windows. Inventor 2024 and older load a different kind of add-in; students get
+  the current Inventor Education release free.
+
+## The button
+
+1. Open the mechanism's assembly (`.iam`) in Inventor. Save it if it is new: the export goes in a folder beside it.
+2. On the **Assemble** tab, press **Send to Scrimmage**. Inventor shows a progress bar while it reads each part
+   (a few seconds for a 30-part mechanism; Inventor is busy until it finishes).
+3. A console window opens and prints the Part tab's address, and your browser opens on it. Keep that window open
+   while you work; closing it stops Scrimmage (your choices are already saved).
+
+The button is greyed out unless the active document is an assembly. Then continue as in [Bring your CAD
+in](getting-started/bring-your-cad-in.md), from step 4 (**Where's the robot?**): Inventor's Y is up is already chosen
+for you, so check it and press **Looks right**.
+
+## What comes across
+
+This first version sends:
+
+- **Every part as a piece**, inside subassemblies too, named by its place in the assembly
+  (`Shooter:1/Spur Gears:1/Gear1:1`). Those names stay the same each time you send, so Scrimmage keeps your choices
+  for each part (see [Sending again](#sending-again)). Parts with no solid (a layout sketch) are left out and listed.
+- **Materials.** An Inventor material that matches one of the Part tab's (Aluminum 6061, the steels, polycarbonate,
+  HDPE, nylon, PLA, PETG...) becomes that material. Any other (ABS, PBT, brass, your team's own library entry) comes
+  across as **Something else** with Inventor's density, so the weight is still right. **Generic** and **Default**
+  count as no material: the checklist asks you to pick one.
+- **Masses.** Scrimmage works the weight out from each part's shape and density, as for a STEP file. A part whose
+  mass you typed into its iProperties keeps that mass.
+- **The frame:** Y up, Inventor's default.
+
+- **Suggestions from your constraints and joints.** Scrimmage works out from Inventor's constraints, Joints and
+  motion constraints which pieces move together (the bodies), and how each body moves on the one it hangs on: a
+  **hinge**, a **slide**, gears or a belt that turn together (a coupling), or a linkage that closes on itself (a loop).
+  Each joint, coupling and loop it guessed is marked as a suggestion: its axis is drawn dashed in the 3D view, the
+  Inspector says "Scrimmage guessed this hinge from Inventor." with a **Looks right** button, and the checklist has a
+  **Check** item for it ("Check the hinge Scrimmage guessed from Inventor: Wheel turns about z (up)"). Press **Looks
+  right** when it is right, or change it: changing a suggestion confirms it too. An unconfirmed suggestion still
+  builds and simulates as it is; the checklist item is only a reminder. What Scrimmage couldn't work out (pieces that
+  move loosely, a constraint it couldn't read, a rigid subassembly with motion inside) is a **Check** item in the
+  checklist too, in plain words. Nothing constrained at all: Scrimmage guesses the bodies as for a STEP file and
+  suggests no joints.
+
+## Where the files go
+
+- The export itself: `<assembly folder>\<assembly name>.scrimmage-inventor\` (an `inventor.json` and a `meshes`
+  folder), replaced on each send. Don't edit it; you can delete it any time, and the next send writes it again.
+- Your choices (the import file, `<assembly name>.import.toml`) and the part folders Scrimmage builds go in the
+  `parts` folder of your team's **CAD folder** when this computer has one set (the start page's **This computer's
+  team folders**; see [the install](getting-started/install.md)), else in a `parts` folder beside the assembly.
+
+## Sending again
+
+Changed the CAD? Press **Send to Scrimmage** again. The Part tab you have open reads the new export (see below):
+pieces are matched by their Inventor names first, so your materials, bodies, joints and motors stay. A part that is
+gone from the assembly is dropped, and a joint or mount that belonged only to it is dropped with a message.
+
+Your choices win over the suggestions. A new part that moves with one of your bodies (a bolt added to the arm) joins
+that body. Other new parts get the bodies Scrimmage suggests, with suggested joints. A suggestion you haven't
+confirmed yet isn't a choice, so it follows the new send: a guessed joint, coupling or loop is replaced by what
+Scrimmage now works out (still marked for you to check), or removed if nothing is suggested any more. So the way to
+fix a wrong guess is to fix the constraint in Inventor and send again. A joint you confirmed with **Looks right** or
+changed yourself is kept; if Inventor now suggests a different one, Scrimmage says so ("Inventor now suggests a
+different joint for Arm; the joint set here was kept: check it."), and you change it by hand if Inventor is right.
+Confirmed couplings and loops are kept too, and one you removed doesn't come back.
+
+A send reuses the Scrimmage already open for that assembly: no new browser tab. The open Part tab reads the new export
+and says **New export from Inventor.**; while you are in Inventor its browser tab's title flashes "● New export" until
+you switch to it (a page can't bring itself to the front). The new console window says "Sent to the Scrimmage already
+open for <name>." and closes after two seconds. If you closed the browser tab, the send opens it again on the same
+Scrimmage. If your browser put the old tab to sleep (Chrome's Memory Saver discards tabs you haven't looked at in a
+while), a send may open a new tab; the old one still works when you go back to it. A different assembly gets its own
+Scrimmage window, and so does a send after you closed the console window. (The same goes for any `scrimmage edit` on
+a part already open: it hands over instead of starting a second one.) If the open Scrimmage can't read the new
+export, or doesn't answer, the new console window says so for ten seconds and no second Scrimmage starts (a read
+that failed also shows in the Part tab).
+
+## Command line
+
+```bash
+scrimmage inventor export "Flywheel.iam" "Flywheel.scrimmage-inventor"
+scrimmage edit "Flywheel.scrimmage-inventor"
+```
+
+`scrimmage inventor export ASSEMBLY.iam OUT_DIR` writes the same export as the button, through the Inventor that is
+running (start Inventor first). If the assembly is already open it is read as it is; if not, it is opened unseen and
+closed again unsaved. It exits with 2 and one line saying why when the file isn't an assembly, Inventor isn't running,
+or `OUT_DIR` holds something that isn't an export. `scrimmage edit` on the folder opens the Part tab as the button
+does.
+
+## Troubleshooting
+
+- **No Scrimmage panel after restarting Inventor.** Check **Tools > Add-Ins** for **Scrimmage**: tick **Loaded** and
+  **Load Automatically**. If it isn't listed, run `scrimmage inventor install` again and look in the folder it prints
+  for `Contents\Scrimmage.Inventor.addin`.
+- **"Scrimmage wasn't found".** The add-in starts the `scrimmage` that `scrimmage inventor install` wrote down, else
+  `scrimmage` on `PATH`. Run `scrimmage inventor install` again from the Scrimmage you use, and restart Inventor. The
+  export folder is already written: you can also run `scrimmage edit` on it yourself.
+- **"... holds files but is not a Scrimmage export".** Something else has the `<name>.scrimmage-inventor` folder's
+  name. Move it away, then send again; nothing was written.
+- **The console window opens and closes at once.** Run the `scrimmage edit` command it ran yourself (see [Command
+  line](#command-line)) to read the message.
+- **Some parts are missing.** The checklist lists the parts Inventor couldn't read (a missing part file, a part with
+  no solid). Fix them in Inventor and send again.
+- **A part's weight is wrong.** Check its material in Inventor (or pick one in the Part tab), or type its real weight
+  in the Inspector.
+
+## Getting good suggestions
+
+Scrimmage reads the motion from your constraints, not from what the parts look like, so a constraint that is missing
+or extra in Inventor shows up as a wrong suggestion. On the team's own mechanisms (see the Hand-check list below),
+these were what made the difference:
+
+- **Hold every plate and bracket fully.** One forgotten constraint on a side plate let it slide, and every shaft and
+  motor on it then came out sliding or "moves loosely" too. Before you send, drag the frame parts in Inventor: if one
+  moves, constrain it (or ground it).
+- **Hold each shaft along its axis.** A shaft, wheel or hub with only an axis mate can slide along that axis.
+  Scrimmage says it "moves loosely", or, for a wheel or hub on a turning shaft, puts it with the shaft and adds a
+  note. Add a mate or flush on a face (a spacer face against the bearing, the shaft end flush with the plate).
+- **Wheels and flaps on a hex shaft need their own constraint to the shaft.** Mated only to each other, they come out
+  as hinges on each other. Flush one of their origin planes with the shaft's (or use a Rigid joint) so they turn with
+  it.
+- **Ground the part that doesn't move.** With nothing grounded, Scrimmage guesses the base and asks you to check it.
+- **Use Rotate-Rotate (gears, belts) and Rotate-Translate (rack and pinion) motion constraints** when parts should turn
+  together. Scrimmage turns them into couplings with Inventor's ratio. It can't tell gears or belts from the parts'
+  shapes, and it can't read Custom motion constraints.
+- **Bolts, nuts and washers** with no constraint of their own go with the part they sit on. They don't need joints.
+
+What you still set by hand, every time: motors, sensors and mounts; which pieces really move together where the
+checklist says "moves loosely"; any coupling the CAD has no motion constraint for; and a check of each suggested
+joint (press **Looks right**).
+
+## Limits
+
+- Only checked with **Inventor 2027** so far. The add-in is built against the oldest Inventor installed on the
+  computer that builds it, and that computer has only 2027. On Inventor 2025 and 2026 the add-in asks .NET for its
+  own Inventor's interop in place of the newer one it was built with; this is untested there. If the add-in doesn't
+  load on 2025 or 2026, rebuild it on a computer with that Inventor installed (`python tools/build_inventor.py`, or
+  `-p:InventorInteropDir=<that Inventor's Bin\Public Assemblies>`) and install again.
+- Windows only (Inventor is Windows only).
+- One send is one mechanism. A full-robot assembly may be slow or fail to read; send the mechanisms one at a time.
+- Suggestions are worked out from the assembly as it stands when you send it. Inventor joint kinds Scrimmage has no
+  joint for (cylindrical, planar, ball) are a checklist note, not a joint. The checklist's notes are worked out again
+  each time the Part tab opens the export; they aren't saved in the import file.
+- Scrimmage trusts every constraint, even one Inventor marks as sick (a lost reference): fix those in Inventor first.
+- A part is jointed to a part it is constrained to. A shaft held in place only through other shafts (a flush between
+  two shaft ends) is "moves loosely", even when Inventor shows it turning: give it its own constraint to the frame or
+  set its hinge by hand.
+- Inventor's own degrees of freedom (the DOF symbols) can disagree with Scrimmage. When they do, the checklist says
+  so; drag the part in Inventor to see which is right.
+
+## Hand-check list
+
+The button itself can't be tested automatically: it needs an Inventor restart. Check it by hand after a change to
+the add-in, and note the date and Inventor version here.
+
+- [x] **Suggestions on the team's mechanisms** (2026-12-03, Inventor 2027): the Firing Mechanism, Flywheel Assembly
+  Plastic, Weenie Roller Reux, the shooter (`correct google drive send`), the rack and pinion and an empty assembly,
+  exported in 1 to 13 s each. The flywheel hub, the six weenie rollers, the shooter's rollers, flywheel and gears and
+  its three Rotate-Rotate couplings came out right; no bolt, nut or washer got a joint. What went wrong came from the
+  CAD (a side plate that slides, shafts and wheels held by one axis mate, flaps mated only to each other). The
+  results, part by part, are in `tests/inventor/expected.md`; that list is still a draft for a student to check.
+- [x] **Export and Part tab, checked automatically** (2026-12-03, Inventor 2027): `scrimmage inventor export` on the
+  team's `Flywheel Assembly Plastic.iam` through the running Inventor, then opened as the Part tab opens it: 29
+  pieces; the two VersaHubs (Aluminum 6061) as aluminum, the flywheel hub and nut plate (PBT Plastic) as
+  **Something else** at 1310 kg/m^3, the mild and stainless steel as steel, the high-strength steel screws as
+  **Something else** with Inventor's density; Y up. Sending a second time over the same export
+  re-read it with the same 29 pieces.
+- [ ] **The button** (to do by hand): `scrimmage inventor install`, restart Inventor, open `Flywheel Assembly
+  Plastic.iam`, press **Send to Scrimmage** on the Assemble tab. Expected: a progress bar, then a console window and
+  the Part tab with 29 pieces, aluminum and plastic parts carrying their materials, Y up.
+- [ ] **Sending again** (by hand): move a part in Inventor, change a material in the Part tab, press the button
+  again. Expected: a console window flashes "Sent to the Scrimmage already open for ..." and closes; no new browser
+  tab; the open tab shows the part moved, your material choice kept, and "New export from Inventor."; its title
+  flashes until you switch to it. Close the browser tab and press the button again: the tab opens again, once.
+- [ ] **Not an assembly** (by hand): with a part (`.ipt`) active, the button is greyed out.
+- [ ] **No Scrimmage** (by hand): rename `settings.json` in the installed `Contents` folder and take `scrimmage` off
+  `PATH`; the button writes the export and says Scrimmage wasn't found, naming `scrimmage inventor install` and this
+  page.

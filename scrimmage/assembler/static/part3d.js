@@ -10,10 +10,11 @@
 // selection change rewrites colors, not geometry), and a click finds its piece through the mesh's
 // triangle-to-piece index. The merge is redone only when a piece changes body or is left out or put back.
 //
-// Over the part (`overlay`, drawn on top): each joint's axis as an arrow through its anchor (orange: turns, with a ring;
-// blue: slides; the selected body's brighter), the mounts (green), and while the robot frame is being checked a red
-// "front" arrow along the robot's +x on the floor. Joint anchors and axes, and mount points, are CAD coordinates in
-// the state; they are drawn through the robot frame (part_frame.js, the same math as scrimmage/cad/frame.py).
+// Over the part (`overlay`, drawn on top): each joint's axis as an arrow through its anchor (orange: turns, with a
+// ring; blue: slides; the selected body's brighter; dashed while it is a suggestion from Inventor not confirmed yet),
+// the mounts (green), and while the robot frame is being checked a red "front" arrow along the robot's +x on the floor.
+// Joint anchors and axes, and mount points, are CAD coordinates in the state; they are drawn through the robot frame
+// (part_frame.js, the same math as scrimmage/cad/frame.py).
 //
 // "Try it" (part.tryit, set by the inspector's sliders) moves each body's merged mesh, and the bodies hanging on it,
 // with a matrix: nothing is sent to the server. Picking still finds the right piece and triangle of a moved body.
@@ -25,11 +26,11 @@
 //
 // pickAt(clientX, clientY) -> {key, triangle (an index into that piece's view faces), point, rest} or null;
 // requestRender() redraws. Test hook (on window.__scrimmagePart): screenPos(pieceKey, {along, across}) gives the client
-// {x, y} of a visible spot on that piece (with `along` or `across`, a robot-frame direction, only on triangles whose normal is
-// across it: a round side), or null when it isn't drawn or is hidden behind others; screenPoint(pieceKey) is where
-// the piece's first vertex is drawn (it follows Try it); scene is {drawn, faint, meshes, triangles, arrows (bodies
-// whose joint axis is drawn), mounts, lowest (the drawn pieces' lowest robot z at zero pose), background (#rrggbb:
-// --sunken in the page's theme)}.
+// {x, y} of a visible spot on that piece (with `along` or `across`, a robot-frame direction, only on triangles whose
+// normal is across it: a round side), or null when it isn't drawn or is hidden behind others; screenPoint(pieceKey) is
+// where the piece's first vertex is drawn (it follows Try it); scene is {drawn, faint, meshes, triangles, arrows
+// (bodies whose joint axis is drawn), dashed (those drawn dashed: suggested), mounts, lowest (the drawn pieces' lowest
+// robot z at zero pose), background (#rrggbb: --sunken in the page's theme)}.
 
 import * as THREE from "three";
 import { OrbitControls } from "./vendor/OrbitControls.js";
@@ -56,6 +57,7 @@ let down = null;
 let disposables = [];
 let overlayParts = [];         // geometries and materials of the overlay, disposed on each redraw
 let arrows = [];               // bodies whose joint axis is drawn
+let dashed = [];               // ... of them, drawn dashed (a suggestion from Inventor)
 let mountsDrawn = 0;
 let poses = new Map();         // body -> {R, t}: its Try-it pose
 let pick = null;               // {hint, onPick, owner, busy}
@@ -319,15 +321,21 @@ function clearOverlay() {
 
 const Y = new THREE.Vector3(0, 1, 0);
 
-// An arrow from `from` along unit `dir`, `len` long, drawn on top of the part.
-function arrow(from, dir, len, color, opacity, radius) {
+// An arrow from `from` along unit `dir`, `len` long, drawn on top of the part; `dashed`: its shaft in five dashes.
+function arrow(from, dir, len, color, opacity, radius, dashed = false) {
   const g = new THREE.Group();
   const mat = keep(new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false }));
-  const shaft = new THREE.Mesh(keep(new THREE.CylinderGeometry(radius, radius, len * 0.8, 10)), mat);
-  shaft.position.y = len * 0.4;
+  const n = dashed ? 5 : 1, step = (len * 0.8) / (2 * n - 1), dash = dashed ? step : len * 0.8;
+  const geo = keep(new THREE.CylinderGeometry(radius, radius, dash, 10));
+  const parts = [];
+  for (let i = 0; i < n; i++) {
+    const shaft = new THREE.Mesh(geo, mat);
+    shaft.position.y = 2 * i * step + dash / 2;
+    parts.push(shaft);
+  }
   const head = new THREE.Mesh(keep(new THREE.ConeGeometry(radius * 2.6, len * 0.2, 16)), mat);
   head.position.y = len * 0.9;
-  for (const m of [shaft, head]) { m.renderOrder = 12; g.add(m); }
+  for (const m of [...parts, head]) { m.renderOrder = 12; g.add(m); }
   g.quaternion.setFromUnitVectors(Y, dir);
   g.position.copy(from);
   return g;
@@ -345,6 +353,7 @@ function ring(center, dir, radius, tube, color, opacity) {
 function drawOverlay() {
   clearOverlay();
   arrows = [];
+  dashed = [];
   const s = part.state;
   if (!s || s.mode !== "import" || !s.frame) { showFront(false); return; }
   const rt = toRobot(s.frame);
@@ -364,9 +373,10 @@ function drawOverlay() {
     const color = j.kind === "slide" ? SLIDES : TURNS, op = chosen(b.name) ? 1 : 0.5;
     const r = chosen(b.name) ? radius * 1.6 : radius;
     const va = new THREE.Vector3(...a), vc = new THREE.Vector3(...c);
-    overlay.add(arrow(vc.clone().addScaledVector(va, -len / 2), va, len, color, op, r));
+    overlay.add(arrow(vc.clone().addScaledVector(va, -len / 2), va, len, color, op, r, !!j.suggested));   // a guess: dashed
     if (j.kind === "hinge") overlay.add(ring(vc, va, len * 0.18, r * 0.8, color, op));
     arrows.push(b.name);
+    if (j.suggested) dashed.push(b.name);
   }
   // mounts (and one picked but not named yet)
   const mounts = [];
@@ -583,6 +593,6 @@ function sceneInfo() {
     triangles += m.triPiece.length;
   }
   const box = solidBox();
-  return { drawn, faint, meshes: meshes.length, triangles, arrows: [...arrows], mounts: mountsDrawn, lowest: box ? box.min[2] : null,
+  return { drawn, faint, meshes: meshes.length, triangles, arrows: [...arrows], dashed: [...dashed], mounts: mountsDrawn, lowest: box ? box.min[2] : null,
     background: scene.background ? `#${scene.background.getHexString()}` : null };
 }

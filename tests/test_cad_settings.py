@@ -1,5 +1,7 @@
 """The robot frame, the import file, and reconciling an import with a changed CAD file."""
 
+import os
+import time
 from pathlib import Path
 
 import numpy as np
@@ -252,4 +254,55 @@ def test_write_import_retries_a_held_file(tmp_path, monkeypatch):
     monkeypatch.setattr(settings.os, "replace", replace)
     write_import(imp, path)
     assert read_import(path).name == "climber" and len(tries) == 2
+    assert [p.name for p in tmp_path.iterdir()] == ["climber.import.toml"]
+
+
+def test_read_import_waits_out_a_brief_hold(tmp_path, monkeypatch):
+    """An import file a save is renaming over refuses a read for a moment on Windows (PermissionError): read_import
+    waits it out instead of calling the file unreadable (which made a second tab open a new arm_2.import.toml)."""
+    from scrimmage.cad import settings
+    src = load_source(DATA / "climber.step")
+    path = tmp_path / "climber.import.toml"
+    write_import(new_import(src, "climber", Path("../climber.step"), tmp_path), path)
+    real, tries = Path.read_text, []
+
+    def held(self, *a, **kw):
+        if self == path and len(tries) < 2:
+            tries.append(1)
+            raise PermissionError(13, "Permission denied")
+        return real(self, *a, **kw)
+    monkeypatch.setattr(settings.time, "sleep", lambda s: None)
+    monkeypatch.setattr(Path, "read_text", held)
+    assert read_import(path).name == "climber" and len(tries) == 2
+
+
+def test_file_lock_excludes_and_takes_over_a_stale_lock(tmp_path, monkeypatch):
+    """One writer at a time holds `<path>.lock`; another gives up (TimeoutError) after LOCK_WAIT; a lock left by a
+    writer that stopped is taken over once older than LOCK_STALE; the lock file is gone afterwards."""
+    from scrimmage.cad import settings
+    path = tmp_path / "x.import.toml"
+    monkeypatch.setattr(settings, "LOCK_WAIT", 0.1)
+    with settings.file_lock(path):
+        assert (tmp_path / "x.import.toml.lock").is_file()
+        with pytest.raises(TimeoutError):
+            with settings.file_lock(path):
+                pass
+    assert not (tmp_path / "x.import.toml.lock").exists()
+    left = tmp_path / "x.import.toml.lock"
+    left.write_text("", encoding="utf-8")
+    os.utime(left, (time.time() - 60, time.time() - 60))
+    with settings.file_lock(path):
+        pass
+    assert not left.exists()
+
+
+def test_write_import_unchanged_false_writes_nothing(tmp_path):
+    from scrimmage.cad import settings
+    src = load_source(DATA / "climber.step")
+    path = tmp_path / "climber.import.toml"
+    path.write_text("theirs", encoding="utf-8")
+    imp = new_import(src, "climber", Path("../climber.step"), tmp_path)
+    with pytest.raises(settings.FileChanged):
+        write_import(imp, path, unchanged=lambda: False)
+    assert path.read_text(encoding="utf-8") == "theirs"
     assert [p.name for p in tmp_path.iterdir()] == ["climber.import.toml"]

@@ -36,7 +36,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .. import i18n
+from .. import i18n, teamfolders
 from ..cad import CadError
 from ..cad.axis import fit_axis
 from ..cad.bodies import assembly_diagonal, is_hardware
@@ -44,10 +44,11 @@ from ..cad.build import MARKER, BuildResult, _resolve, body_home, build_parts, p
 from ..cad.checklist import checklist
 from ..cad.edits import EditError, apply_edit
 from ..cad.frame import to_robot
+from ..cad.inventor_export import is_export
 from ..cad.mass import MATERIALS, density, mesh_inertial
 from ..cad.matching import match
 from ..cad.names import sanitize
-from ..cad.settings import new_import, read_import, reimport, write_import
+from ..cad.settings import FileChanged, file_lock, new_import, read_import, reimport, suggestion_for, write_import
 from ..cad.source import load_source
 from ..motors import MOTORS
 from ..parts.grip import GRIP_MATERIALS, set_grip
@@ -56,11 +57,13 @@ from ..parts.overlay import OVERLAY
 from .bench_session import SessionError
 # part_files' names, used here and re-exported (the App's mixins, app_files.py, and the tests use them as part_session.<name>)
 from .part_files import (CAD_SUFFIXES, MAX_UPLOAD, MESH_FOLDER, SUFFIX, free_import, import_for_source,  # noqa: F401
-                         is_part_target, save_upload, save_uploads, source_text, upload_name, upload_set, upload_stem)
+                         is_part_target, parts_dir_for, save_upload, save_uploads, source_text, upload_name,
+                         upload_set, upload_stem)
 from .. import tomltext
 
 POLL_PERIOD = 0.25
 POLL_SECONDS = 25.0
+SAVE_TRIES = 5          # a re-import or a build's record put again on settings another tab saved meanwhile
 HISTORY = 50
 PIECE_OPS = ("set_material", "move_pieces", "new_body", "leave_out")
 log = logging.getLogger("scrimmage.assembler")
@@ -77,6 +80,11 @@ def materials() -> dict:
     return {"materials": {k: {**dataclasses.asdict(m), "label": i18n.translated(m.label)} for k, m in MATERIALS.items()},
             "motors": sorted(MOTORS),
             "grips": [[k, i18n.translated(label), mu] for k, (label, mu) in GRIP_MATERIALS.items()]}
+
+
+def _changed() -> str:
+    """Why an edit made on settings no longer current is refused (409), in the user's language."""
+    return i18n.t("the import changed (another tab, or an outside edit); the page has reloaded it")
 
 
 def _sig(*paths: Path):
@@ -129,7 +137,29 @@ def open_part(path: Path, version: int, parts_dir: Path | None = None,
         return PartSession(imp, version)
     if path.is_file() and path.name.lower().endswith(".toml"):
         return PartSession(path, version)
+    if path.is_dir() and is_export(path):
+        return _open_export(path, version, parts_dir or parts_dir_for(path))
     return PartSession(import_for_source(path, parts_dir or path.parent / "parts"), version, source=path)
+
+
+def _open_export(folder: Path, version: int, parts_dir: Path) -> "PartSession":
+    """The session for an Inventor export folder (its import file in `parts_dir`): read again and reconciled at once
+    when the inventor.json read isn't the one the import file was last reconciled with (ImportFile.export: Inventor
+    sent it again since, or an import file from before the stamp), which a tab already open on the import file
+    follows as an outside edit (_sync reads the source again for it)."""
+    imp = import_for_source(folder, parts_dir)
+    made = imp.is_file()
+    session = PartSession(imp, version, source=folder)
+    if made:
+        with session._lock:
+            stale = (session.imp is not None and session.src is not None and session.src.stamp is not None
+                     and session.imp.export != session.src.stamp)
+        if stale:
+            try:
+                session.reimport({})
+            except SessionError:
+                pass        # the session says why it can't (read_only_reason, the build's message)
+    return session
 
 
 # ---------------------------------------------------------------- what both modes share
@@ -148,6 +178,10 @@ class _Session:
         self._closed = False
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
+        # a new export handed over by a second `scrimmage edit` (running.py): how many, and whether the last came
+        # from Inventor; the state's `sent`, so the page says so. _seen: the newest version a page's poll had seen.
+        self.sent = {"count": 0, "inventor": False}
+        self._seen = -1
 
     def _start(self, *targets) -> None:
         for name, fn in targets:
@@ -174,7 +208,7 @@ class _Session:
         if not isinstance(v, int) or isinstance(v, bool):
             raise SessionError(400, i18n.t("version (the integer from the state) is required"))
         if v < self._changed_at:
-            raise SessionError(409, i18n.t("the import changed (another tab, or an outside edit); the page has reloaded it"))
+            raise SessionError(409, _changed())
 
     def _poll(self) -> None:
         while not self._stop.wait(POLL_PERIOD):
@@ -188,9 +222,31 @@ class _Session:
     def wait_state(self, since: int | None) -> dict:
         end = time.monotonic() + POLL_SECONDS
         with self._cond:
+            if since is not None and since > self._seen:
+                self._seen = since
+                self._cond.notify_all()
             while since is not None and self.version == since and not self._closed and time.monotonic() < end:
                 self._cond.wait(1.0)
             return self.state()
+
+    def export_sent(self, inventor: bool) -> int:
+        """A new export was handed over (and read again, in import mode): the state says so. The version it shows."""
+        with self._cond:
+            self.sent = {"count": self.sent["count"] + 1, "inventor": bool(inventor)}
+            self._bump()
+            return self.version
+
+    def page_saw(self, version: int, timeout: float) -> bool:
+        """Whether a page polls on from `version` (or newer) within `timeout` s: an open page answers a change at
+        once, a closed tab never does (its last long poll still waits on the server)."""
+        end = time.monotonic() + timeout
+        with self._cond:
+            while self._seen < version and not self._closed:
+                left = end - time.monotonic()
+                if left <= 0:
+                    return False
+                self._cond.wait(left)
+            return self._seen >= version
 
     def close(self) -> None:
         self._stop.set()
@@ -247,6 +303,10 @@ class PartSession(_Session):
         self._src_n = 0                         # counts source reads (the view's cache key)
         self._view_key = self._view = None
         self._guessed: set[str] = set()
+        # an Inventor source: what inventor_suggest says of it (worked out at each read), and the notes the checklist
+        # shows (the suggestion's own, and a re-import's); never in the import file
+        self._suggestion = None
+        self._notes: list = []
         self._result: BuildResult | None = None
         self._build = {"state": "idle", "message": None}
         self._gen = self._built_gen = 0
@@ -336,33 +396,54 @@ class PartSession(_Session):
         for p in src.pieces:
             i = mesh_inertial(p.v, p.f, 1.0)
             self._info[p.key] = (float(i.mass), np.asarray(i.com, float), is_hardware(p, diag))
+        self._suggestion = suggestion_for(src)
+        self._notes = list(self._suggestion.notes) if self._suggestion is not None else []
 
     def _make(self) -> None:
-        """A first import of the pending source (nothing is written while it can't be read)."""
+        """A first import of the pending source (nothing is written while it can't be read, nor when another tab
+        made the import file meanwhile: the session follows that one)."""
         src = self._read(self._pending, None)
         if src is None:
             self._bump()
             return
         self._use(src)
-        self._commit(None, new_import(src, self._stem(), Path(source_text(self._pending, self.path)),
-                                      self.path.parent), [])
+        self._try_commit(None, new_import(src, self._stem(), Path(source_text(self._pending, self.path)),
+                                          self.path.parent, self._suggestion), [])
 
     # -- keeping in step with the import file ---------------------------------------------------------
-    def _save(self) -> None:
+    def _save(self, imp) -> bool:
+        """Save `imp` as the import file, only over the file this session last read or wrote (the save is
+        conditional, under the file's lock: a save that waits out a held file never lands on what another tab or
+        program wrote meanwhile). False, with nothing written and that file picked up (_sync), when it changed."""
+        seen = self._sig if self._sig is not None else (None,)
         try:
-            write_import(self.imp, self.path)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with file_lock(self.path):
+                write_import(imp, self.path, unchanged=lambda: _sig(self.path) == seen)
+                self._sig = _sig(self.path)
+        except FileChanged:
+            self._sync()
+            return False
         except OSError as e:
             raise SessionError(500, i18n.t("can't save {path}: {why}", path=self.path.name, why=e.strerror or e)) from None
-        self._sig = _sig(self.path)
+        return True
 
-    def _commit(self, old, new, msgs: list[str], push: bool = True) -> None:
-        """Make `new` the settings: saved, on the history (when `push`), rebuilt."""
+    def _try_commit(self, old, new, msgs: list[str], push: bool = True) -> bool:
+        """Make `new` the settings: saved, on the history (when `push`), rebuilt. False, with nothing changed but
+        the import file another tab wrote picked up, when the file changed since this session read it."""
+        if not self._save(new):
+            return False
         if push and old is not None:
             self._push(old)
         self.imp, self._messages = new, msgs
-        self._save()
         self._schedule()
         self._bump(changed=True)
+        return True
+
+    def _commit(self, old, new, msgs: list[str], push: bool = True) -> None:
+        """_try_commit, refused (409) when the file changed: the edit was made on settings no longer current."""
+        if not self._try_commit(old, new, msgs, push):
+            raise SessionError(409, _changed())
 
     def _schedule(self) -> None:
         self._gen += 1
@@ -401,7 +482,8 @@ class PartSession(_Session):
             new.written = {**old.written, **new.written}   # never forget a folder a build wrote
             self._push(old)
         self.imp, self._messages = new, []
-        if old is None or (old.source, old.units) != (new.source, new.units) or self.src is None:
+        if old is None or (old.source, old.units, old.export) != (new.source, new.units, new.export)                 or self.src is None or not set(new.pieces) <= {p.key for p in self.src.pieces}:
+            # (a re-import elsewhere, say another tab opening an Inventor export sent again, read a changed source)
             path = self._source_path()
             src = self._read(path, new.units) if path is not None else None
             if src is not None:
@@ -441,13 +523,19 @@ class PartSession(_Session):
                     self._result, self._build = None, {"state": "failed", "message": err}
                 else:
                     self._result = result
-                    self._sync()   # an outside edit first: the record goes on the newest settings
-                    if self.imp is not None and self._file_problem is None and self.imp.written != imp.written:
-                        self.imp.written = dict(imp.written)
+                    for _ in range(SAVE_TRIES):
+                        self._sync()   # an outside edit first: the record goes on the newest settings
+                        if self.imp is None or self._file_problem is not None or self.imp.written == imp.written:
+                            break
+                        new = copy.copy(self.imp)
+                        new.written = dict(imp.written)
                         try:
-                            self._save()
+                            if self._save(new):
+                                self.imp.written = new.written
+                                break
                         except SessionError as e:
                             err = e.message
+                            break
                     self._build = {"state": "failed" if err else "building" if self._gen != gen else "idle",
                                    "message": err}
                 self._bump()
@@ -474,7 +562,10 @@ class PartSession(_Session):
                    "couplings": [], "loops": [], "checklist": [], "messages": list(self._messages),
                    "build": dict(self._build),
                    "can_undo": bool(self._undo), "can_redo": bool(self._redo),
-                   "read_only_reason": self.read_only_reason}
+                   "read_only_reason": self.read_only_reason, "sent": dict(self.sent),
+                   # spec, Into the Part tab: parts from Inventor go beside the assembly with no CAD folder set
+                   "cad_folder_tip": (src is not None and src.kind == "inventor"
+                                      and teamfolders.folders().get("cad") is None)}
             if imp is None:
                 return out
             R, t = to_robot(imp.frame)
@@ -511,7 +602,7 @@ class PartSession(_Session):
             if src is not None:
                 out["checklist"] = [dataclasses.asdict(i) for i in
                                     checklist(imp, src, self._result or BuildResult(), self._guessed,
-                                              {k: v[0] for k, v in self._info.items()})]
+                                              {k: v[0] for k, v in self._info.items()}, self._notes)]
             return out
 
     def state_and_settings(self) -> tuple:
@@ -553,9 +644,10 @@ class PartSession(_Session):
                 new, msgs = apply_edit(self.imp, op, args)
             except EditError as e:
                 return _refused(e)
-            if new.units != self.imp.units:   # mesh files are scaled as they are read
-                self._use(self._try_read(new, new.units))
+            src = self._try_read(new, new.units) if new.units != self.imp.units else None   # mesh files are scaled as read
             self._commit(self.imp, new, msgs)
+            if src is not None:
+                self._use(src)
             return 200, self.state()
 
     def _set_grip(self, a: dict) -> tuple[int, dict]:
@@ -644,12 +736,17 @@ class PartSession(_Session):
                 return 200, self.state()
             new = copy.deepcopy(stack[-1])
             new.written = dict(self.imp.written)   # the build's record is never undone
+            new.export = self.imp.export            # nor which Inventor export the source is (it isn't read again)
+            src = None
             if (new.source, new.units) != (self.imp.source, self.imp.units):
-                self._use(self._try_read(new, new.units))
+                src = self._try_read(new, new.units)
+            if not self._save(new):
+                raise SessionError(409, _changed())
+            if src is not None:
+                self._use(src)
             stack.pop()
             other.append(self.imp)
             self.imp, self._messages = new, []
-            self._save()
             self._schedule()
             self._bump(changed=True)
             return 200, self.state()
@@ -698,20 +795,24 @@ class PartSession(_Session):
             raise SessionError(400, str(e)) from None
         with self._lock:
             self._check_open()
-            self._use(src)
-            if self.imp is None:
-                self._pending = Path(path).resolve()
-                self._commit(None, new_import(src, self._stem(), Path(source_text(path, self.path)),
-                                              self.path.parent), [])
-                return 200, self.state()
-            base = copy.deepcopy(self.imp)
-            base.source, base.units = source_text(path, self.path), src.units
-            new, msgs = reimport(base, src)
-            # the checklist asks to check the pieces matched by shape alone (by their new keys)
-            m = match([{"key": k, "fp": p.fp} for k, p in base.pieces.items()], src.pieces)
-            self._guessed = {m.pairs[k] for k in m.guessed}
-            self._commit(self.imp, new, msgs)
-            return 200, self.state()
+            for _ in range(SAVE_TRIES):
+                self._sync()     # another tab's save while the source was read: reconcile those settings
+                self._use(src)
+                if self.imp is None:
+                    self._pending = Path(path).resolve()
+                    new, msgs, base = new_import(src, self._stem(), Path(source_text(path, self.path)),
+                                                 self.path.parent, self._suggestion), [], None
+                else:
+                    base = copy.deepcopy(self.imp)
+                    base.source, base.units = source_text(path, self.path), src.units
+                    new, msgs = reimport(base, src, self._suggestion, self._notes)
+                if self._try_commit(self.imp, new, msgs):
+                    if base is not None:
+                        # the checklist asks to check the pieces matched by shape alone (by their new keys)
+                        m = match([{"key": k, "fp": p.fp} for k, p in base.pieces.items()], src.pieces)
+                        self._guessed = {m.pairs[k] for k in m.guessed}
+                    return 200, self.state()
+            raise SessionError(409, _changed())
 
     def replace_source(self, path: Path, again: bool = False) -> tuple[int, dict]:
         return self.reimport({}, path, again)

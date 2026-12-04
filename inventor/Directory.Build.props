@@ -1,0 +1,47 @@
+<Project>
+  <!--
+    Where Autodesk.Inventor.Interop.dll comes from: the oldest "Inventor 20xx" installed that is 2025 or later
+    (Inventor loads add-ins against its own interop, and .NET may refuse a reference to a newer version than the one
+    loaded, so dist/ is built against the oldest supported release available), or
+    InventorInteropDir when set (dotnet build -p:InventorInteropDir=...). The DLL is referenced, never copied, so
+    nothing of Autodesk's ships in dist/: inside Inventor the add-in gets Inventor's own copy, and the console
+    exporter loads it from the running Inventor's install (Program.cs). Not embedded (EmbedInteropTypes): .NET 8 has
+    no type equivalence, so Core's Inventor types must be the very ones its callers use.
+  -->
+  <PropertyGroup>
+    <_ScrimmagePF>$(ProgramW6432)</_ScrimmagePF>
+    <_ScrimmagePF Condition="'$(_ScrimmagePF)' == ''">$(ProgramFiles)</_ScrimmagePF>
+    <_InvPA>Bin\Public Assemblies</_InvPA>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(InventorInteropDir)' == ''">
+    <InventorInteropDir Condition="'$(InventorInteropDir)' == '' and Exists('$(_ScrimmagePF)\Autodesk\Inventor 2025\$(_InvPA)\Autodesk.Inventor.Interop.dll')">$(_ScrimmagePF)\Autodesk\Inventor 2025\$(_InvPA)</InventorInteropDir>
+    <InventorInteropDir Condition="'$(InventorInteropDir)' == '' and Exists('$(_ScrimmagePF)\Autodesk\Inventor 2026\$(_InvPA)\Autodesk.Inventor.Interop.dll')">$(_ScrimmagePF)\Autodesk\Inventor 2026\$(_InvPA)</InventorInteropDir>
+    <InventorInteropDir Condition="'$(InventorInteropDir)' == '' and Exists('$(_ScrimmagePF)\Autodesk\Inventor 2027\$(_InvPA)\Autodesk.Inventor.Interop.dll')">$(_ScrimmagePF)\Autodesk\Inventor 2027\$(_InvPA)</InventorInteropDir>
+    <InventorInteropDir Condition="'$(InventorInteropDir)' == '' and Exists('$(_ScrimmagePF)\Autodesk\Inventor 2028\$(_InvPA)\Autodesk.Inventor.Interop.dll')">$(_ScrimmagePF)\Autodesk\Inventor 2028\$(_InvPA)</InventorInteropDir>
+    <InventorInteropDir Condition="'$(InventorInteropDir)' == '' and Exists('$(_ScrimmagePF)\Autodesk\Inventor 2029\$(_InvPA)\Autodesk.Inventor.Interop.dll')">$(_ScrimmagePF)\Autodesk\Inventor 2029\$(_InvPA)</InventorInteropDir>
+    <InventorInteropDir Condition="'$(InventorInteropDir)' == '' and Exists('$(_ScrimmagePF)\Autodesk\Inventor 2030\$(_InvPA)\Autodesk.Inventor.Interop.dll')">$(_ScrimmagePF)\Autodesk\Inventor 2030\$(_InvPA)</InventorInteropDir>
+    <InventorInteropDir Condition="'$(InventorInteropDir)' == '' and Exists('$(_ScrimmagePF)\Autodesk\Inventor 2031\$(_InvPA)\Autodesk.Inventor.Interop.dll')">$(_ScrimmagePF)\Autodesk\Inventor 2031\$(_InvPA)</InventorInteropDir>
+    <InventorInteropDir Condition="'$(InventorInteropDir)' == '' and Exists('$(_ScrimmagePF)\Autodesk\Inventor 2032\$(_InvPA)\Autodesk.Inventor.Interop.dll')">$(_ScrimmagePF)\Autodesk\Inventor 2032\$(_InvPA)</InventorInteropDir>
+    <InventorInteropDir Condition="'$(InventorInteropDir)' == '' and Exists('$(_ScrimmagePF)\Autodesk\Inventor 2033\$(_InvPA)\Autodesk.Inventor.Interop.dll')">$(_ScrimmagePF)\Autodesk\Inventor 2033\$(_InvPA)</InventorInteropDir>
+    <InventorInteropDir Condition="'$(InventorInteropDir)' == '' and Exists('$(_ScrimmagePF)\Autodesk\Inventor 2034\$(_InvPA)\Autodesk.Inventor.Interop.dll')">$(_ScrimmagePF)\Autodesk\Inventor 2034\$(_InvPA)</InventorInteropDir>
+  </PropertyGroup>
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Deterministic>true</Deterministic>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(UsesInventor)' == 'true'">
+    <Reference Include="Autodesk.Inventor.Interop">
+      <HintPath>$(InventorInteropDir)\Autodesk.Inventor.Interop.dll</HintPath>
+      <EmbedInteropTypes>false</EmbedInteropTypes>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+  <Target Name="ScrimmageNeedsInventor" BeforeTargets="ResolveAssemblyReferences" Condition="'$(UsesInventor)' == 'true' and !Exists('$(InventorInteropDir)\Autodesk.Inventor.Interop.dll')">
+    <Error Text="Autodesk.Inventor.Interop.dll not found: install Inventor 2025 or later, or build with -p:InventorInteropDir=&lt;folder holding it&gt;." />
+  </Target>
+</Project>

@@ -3,7 +3,9 @@ reconcile it with a changed CAD file. Geometric choices (anchors, axes, mount po
 
 from __future__ import annotations
 
+import contextlib
 import copy
+import errno
 import os
 import re
 import tempfile
@@ -20,6 +22,8 @@ from ..parts.toml_writer import _toml_value
 from . import CadError
 from .bodies import default_bodies
 from .frame import RobotFrame, default_frame
+from .inventor_materials import is_generic, part_tab_material
+from .inventor_suggest import Note, Suggestion, suggest
 from .matching import fingerprint, match
 from .names import sanitize, unique
 from .source import Source
@@ -57,6 +61,7 @@ class JointSettings:
     damping: float = 0.0
     frictionloss: float = 0.0
     limit_solref: tuple[float, float] | None = None     # the range's stops: (timeconst, dampratio); None: MuJoCo's
+    suggested: bool = False                 # guessed from an Inventor export, not yet confirmed by the student
 
     def __post_init__(self):
         if self.kind not in ("hinge", "slide"):
@@ -141,11 +146,22 @@ class ImportFile:
     # part name -> the folder (as PartSettings.folder spells it) the last build wrote it to; build.write_parts keeps
     # it, so a later build removes exactly the folders it wrote for parts it no longer makes
     written: dict[str, str] = field(default_factory=dict)
+    # an Inventor source: the stamp (Source.stamp) of the inventor.json last imported, so opening the export after
+    # Inventor sent it again re-imports it (part_session._open_export); None for other sources and older files
+    export: str | None = None
 
     def to_dict(self) -> dict:
         """Plain data in the file's layout (no None values; tuples as lists)."""
         top = _plain(self)
+        for b in top.get("bodies", {}).values():        # suggested: written only while true (absent means false)
+            if not b.get("joint", {}).get("suggested", True):
+                del b["joint"]["suggested"]
+        for c in top.get("couplings", []) + top.get("loops", []):
+            if c.get("suggested") is False:
+                del c["suggested"]
         head = {k: top.pop(k) for k in ("name", "import_id", "source", "units", "frame")}
+        if "export" in top:
+            head["export"] = top.pop("export")
         return {"import": head, **top}
 
     @classmethod
@@ -155,7 +171,9 @@ class ImportFile:
         _no_unknown(d, {"import", "pieces", "bodies", "couplings", "loops", "parts", "written"}, "")
         head = d.get("import")
         _expect_dict(head, "import")
-        _no_unknown(head, {"name", "import_id", "source", "units", "frame"}, "import")
+        _no_unknown(head, {"name", "import_id", "source", "units", "frame", "export"}, "import")
+        if "export" in head and not isinstance(head["export"], str):
+            raise CadError(i18n.t("import.{key} must be text.", key="export"))
         flat = {k: head[k] for k in head if k != "frame"}
         for k in ("pieces", "bodies", "parts", "written"):
             _expect_dict(d.get(k, {}), k)
@@ -250,20 +268,65 @@ def _portable(source_path: Path, base: Path) -> str:
         return text
 
 
-def new_import(src: Source, name: str, source_path: Path, base: Path) -> ImportFile:
-    """The defaults for a first import: the default bodies, all welded to the first (the root of part `name`)."""
-    bodies = default_bodies(src)
+def suggestion_for(src: Source) -> Suggestion | None:
+    """What an Inventor export suggests (inventor_suggest.suggest); None for any other source."""
+    if src.kind != "inventor" or src.inventor is None:
+        return None
+    return suggest(src.inventor, src)
+
+
+def _suggested_joint(sj) -> JointSettings:
+    return JointSettings(sj.kind, list(sj.anchor), list(sj.axis), sj.range, suggested=True)
+
+
+def new_import(src: Source, name: str, source_path: Path, base: Path,
+               suggestion: Suggestion | None = None) -> ImportFile:
+    """The defaults for a first import: the default bodies, all welded to the first (the root of part `name`). An
+    Inventor export is seeded from its suggestion instead (`suggestion`, else worked out here): its bodies, and its
+    joints, couplings and loops marked suggested, for the student to confirm."""
+    sug = suggestion if suggestion is not None else suggestion_for(src)
+    bodies = sug.bodies if sug is not None else default_bodies(src)
     first = next(iter(bodies))
     fps = {p.key: fingerprint(p) for p in src.pieces}
-    pieces = {k: PieceSettings(body=b, fp=fps[k]) for b, keys in bodies.items() for k in keys}
+    pieces = {k: _seeded(src, k, PieceSettings(body=b, fp=fps[k])) for b, keys in bodies.items() for k in keys}
+    for k in fps.keys() - pieces.keys():                # (a suggestion leaves out no piece; kept safe all the same)
+        pieces[k] = _seeded(src, k, PieceSettings(body=first, fp=fps[k]))
     order = {p.key: i for i, p in enumerate(src.pieces)}
     pieces = dict(sorted(pieces.items(), key=lambda kv: order[kv[0]]))
     settings = {b: BodySettings(parent=None if b == first else first, part=name if b == first else None)
                 for b in bodies}
+    couplings, loops = [], []
+    if sug is not None:
+        for sj in sug.joints:
+            settings[sj.body].parent = sj.parent
+            settings[sj.body].joint = _suggested_joint(sj)
+        couplings = [{**c, "suggested": True} for c in sug.couplings]
+        loops = [{**lp, "suggested": True} for lp in sug.loops]
     folder = teamfolders.relativize(Path(base) / name)
+    frame = default_frame(src, up="+y" if src.kind == "inventor" else "+z")     # Inventor's assemblies are Y up
     return ImportFile(name=name, import_id=uuid.uuid4().hex, source=_portable(Path(source_path), Path(base)),
-                      units=src.units, frame=default_frame(src), pieces=pieces, bodies=settings,
-                      parts={name: PartSettings(folder=folder if folder.startswith("{") else name)})
+                      units=src.units, frame=frame, pieces=pieces, bodies=settings, couplings=couplings, loops=loops,
+                      parts={name: PartSettings(folder=folder if folder.startswith("{") else name)},
+                      export=src.stamp)
+
+
+def _seeded(src: Source, key: str, ps: PieceSettings) -> PieceSettings:
+    """`ps` with what an Inventor export says of piece `key`: the Part tab material its material is (one the Part
+    tab hasn't, with a density: that density as a custom material; Generic: nothing, so the checklist asks), and the
+    mass the student typed in Inventor (only an overridden one: a computed one is the volume times the density)."""
+    if src.inventor is None:
+        return ps
+    ep = next((p for p in src.inventor.pieces if p.key == key), None)
+    if ep is None:
+        return ps
+    known = part_tab_material(ep.material)
+    if known is not None:
+        ps.material = known
+    elif not is_generic(ep.material) and ep.density is not None and ep.density > 0:
+        ps.material, ps.custom_density = "custom", float(ep.density)
+    if ep.mass_overridden and ep.mass > 0:
+        ps.mass = float(ep.mass)
+    return ps
 
 
 # ---------------------------------------------------------------- the file
@@ -303,11 +366,54 @@ def dumps_import(imp: ImportFile) -> str:
 REPLACE_WAITS = (0.05, 0.1, 0.2, 0.3, 0.35)   # seconds between tries: about 1 s in all
 
 
-def replace_file(src, dst) -> None:
+class FileChanged(Exception):
+    """A conditional write found the file changed since the writer last read it (another tab or program wrote it):
+    nothing was written."""
+
+
+LOCK_WAIT = 5.0      # seconds a writer waits for another's lock on the same file
+LOCK_STALE = 30.0    # a lock file older than this is left over from a writer that stopped, and is taken over
+
+
+@contextlib.contextmanager
+def file_lock(path):
+    """Hold `<path>.lock` (made exclusively) while reading-and-writing `path`, so two Scrimmage sessions (threads or
+    processes) never interleave a check and a write of it. TimeoutError (an OSError) after LOCK_WAIT."""
+    lock = Path(str(path) + ".lock")
+    end = time.monotonic() + LOCK_WAIT
+    while True:
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except (FileExistsError, PermissionError):   # (Windows: PermissionError while the lock is being deleted)
+            try:
+                if time.time() - lock.stat().st_mtime > LOCK_STALE:
+                    os.unlink(lock)
+                    continue
+            except OSError:
+                pass
+            if time.monotonic() > end:
+                raise TimeoutError(errno.EBUSY, i18n.t("another Scrimmage window is saving it")) from None
+            time.sleep(0.02)
+    try:
+        yield
+    finally:
+        os.close(fd)
+        try:
+            os.unlink(lock)
+        except OSError:
+            pass
+
+
+def replace_file(src, dst, unchanged=None) -> None:
     """os.replace, tried again for about a second on PermissionError: on Windows a virus scanner or the search
     indexer briefly holds a file just written (opened without delete sharing), and a rename onto it is refused
-    meanwhile. A file still held after that raises as os.replace does."""
+    meanwhile. A file still held after that raises as os.replace does. `unchanged` (a function, or None) is asked
+    before each try: False raises FileChanged, so a write that waited never lands on a file another writer changed
+    meanwhile."""
     for wait in (*REPLACE_WAITS, None):
+        if unchanged is not None and not unchanged():
+            raise FileChanged(dst)
         try:
             os.replace(src, dst)
             return
@@ -317,8 +423,9 @@ def replace_file(src, dst) -> None:
             time.sleep(wait)
 
 
-def write_import(imp: ImportFile, path: Path) -> None:
-    """Write the file in one step (a temporary file, then a rename)."""
+def write_import(imp: ImportFile, path: Path, unchanged=None) -> None:
+    """Write the file in one step (a temporary file, then a rename). `unchanged`: as for replace_file (FileChanged,
+    with nothing written, when it says the file changed)."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     text = dumps_import(imp)
@@ -328,8 +435,8 @@ def write_import(imp: ImportFile, path: Path) -> None:
                                          encoding="utf-8", newline="\n") as f:
             tmp = f.name
             f.write(text)
-        replace_file(tmp, path)
-    except OSError:
+        replace_file(tmp, path, unchanged)
+    except (OSError, FileChanged):
         if tmp is not None:
             try:
                 os.unlink(tmp)
@@ -338,9 +445,22 @@ def write_import(imp: ImportFile, path: Path) -> None:
         raise
 
 
+def read_text_held(path: Path) -> str:
+    """The file's text, waiting out a brief hold (about a second, as replace_file does): on Windows a file that a save
+    is renaming over, or a virus scanner holds, refuses a read for a moment (PermissionError). A file still held
+    after that, or another OSError, raises."""
+    for wait in (*REPLACE_WAITS, None):
+        try:
+            return Path(path).read_text(encoding="utf-8")
+        except PermissionError:
+            if wait is None or Path(path).is_dir():
+                raise
+            time.sleep(wait)
+
+
 def read_import(path: Path) -> ImportFile:
     try:
-        data = tomltext.loads(Path(path).read_text(encoding="utf-8"))
+        data = tomltext.loads(read_text_held(path))
     except tomllib.TOMLDecodeError as e:
         raise CadError(i18n.t("{name} isn't valid TOML: {error}", name=Path(path).name, error=e)) from None
     except OSError as e:
@@ -421,22 +541,25 @@ def remove_empty_bodies(imp: ImportFile) -> tuple[ImportFile, list[str]]:
     return imp, messages
 
 
-def reimport(imp: ImportFile, src: Source) -> tuple[ImportFile, list[str]]:
+def reimport(imp: ImportFile, src: Source, suggestion: Suggestion | None = None,
+             notes: list[Note] | None = None) -> tuple[ImportFile, list[str]]:
     """Reconcile `imp` with a (possibly changed) `src`: pieces keep their settings through `match`, new pieces go to
-    their default body, and bodies left empty are removed. Returns a new ImportFile and the messages to show."""
+    their default body, and bodies left empty are removed. Returns a new ImportFile and the messages to show.
+
+    An Inventor export goes by its suggestion (`suggestion`, else worked out here) instead, and the student's choices
+    win: a new piece the suggestion puts rigidly with an existing body's pieces joins that body, and other new pieces
+    get the suggestion's bodies. A suggestion not confirmed yet is no choice: new bodies, and bodies whose joint is
+    still suggested, get the new suggested joint (its parent too, unless that makes a loop), or lose it when none is
+    suggested now; suggested couplings and loops are replaced by the new suggestion's. A confirmed or edited joint
+    stays, and a differing suggestion for it is a message (and a Note appended to `notes`, for the checklist)."""
+    sug = suggestion if suggestion is not None else suggestion_for(src)
+    if sug is not None:
+        return _reimport_suggested(imp, src, sug, notes)
     out = copy.deepcopy(imp)
+    out.export = src.stamp
     messages: list[str] = []
-    m = match([{"key": k, "fp": p.fp} for k, p in imp.pieces.items()], src.pieces)
+    m = _match_pieces(imp, src, out, messages)
     fps = {p.key: fingerprint(p) for p in src.pieces}
-    out.pieces = {}
-    for old, new in m.pairs.items():
-        ps = copy.deepcopy(imp.pieces[old])
-        ps.fp = fps[new]
-        out.pieces[new] = ps
-        if old in m.guessed:
-            messages.append(i18n.t("{piece}: matched by shape; check it", piece=old))
-    for key in m.missing:
-        messages.append(i18n.t("{name} is no longer in the CAD", name=key))
     default = {k: b for b, keys in default_bodies(src).items() for k in keys}
     siblings: dict[str, list[str]] = {}
     for k, b in default.items():
@@ -450,7 +573,124 @@ def reimport(imp: ImportFile, src: Source) -> tuple[ImportFile, list[str]]:
             body = unique(sanitize(want), set(out.bodies))
             root = next((n for n, b in out.bodies.items() if b.parent is None), None)
             out.bodies[body] = BodySettings(parent=root)
-        out.pieces[key] = PieceSettings(body=body, fp=fps[key])
+        out.pieces[key] = _seeded(src, key, PieceSettings(body=body, fp=fps[key]))
+    order = {p.key: i for i, p in enumerate(src.pieces)}
+    out.pieces = dict(sorted(out.pieces.items(), key=lambda kv: order[kv[0]]))
+    out, more = remove_empty_bodies(out)
+    return out, messages + more
+
+
+def _match_pieces(imp: ImportFile, src: Source, out: ImportFile, messages: list[str]):
+    """`out.pieces` set to `imp`'s matched pieces under their new keys (a message for each guessed or missing one);
+    returns the match."""
+    m = match([{"key": k, "fp": p.fp} for k, p in imp.pieces.items()], src.pieces)
+    fps = {p.key: fingerprint(p) for p in src.pieces}
+    out.pieces = {}
+    for old, new in m.pairs.items():
+        ps = copy.deepcopy(imp.pieces[old])
+        ps.fp = fps[new]
+        out.pieces[new] = ps
+        if old in m.guessed:
+            messages.append(i18n.t("{piece}: matched by shape; check it", piece=old))
+    for key in m.missing:
+        messages.append(i18n.t("{name} is no longer in the CAD", name=key))
+    return m
+
+
+def _same_joint(b: BodySettings, sj, parent: str) -> bool:
+    """Whether body `b`'s joint is the suggested joint `sj` (its parent as `parent` names it here): the same kind on
+    the same parent, about the same line (a hinge) or along the same direction (a slide)."""
+    j = b.joint
+    if j is None or j.kind != sj.kind or b.parent != parent:
+        return False
+    a, s = np.asarray(j.axis, float), np.asarray(sj.axis, float)
+    a, s = a / np.linalg.norm(a), s / np.linalg.norm(s)
+    if abs(float(a @ s)) < 1 - 1e-6:
+        return False
+    if j.kind == "slide":
+        return True
+    off = np.asarray(sj.anchor, float) - np.asarray(j.anchor, float)
+    return float(np.linalg.norm(off - (off @ a) * a)) < 1e-4       # the anchor may sit anywhere on the line
+
+
+def _below(imp: ImportFile, name: str) -> set[str]:
+    """Body `name` and every body hanging on it, however far down."""
+    out, grew = {name}, True
+    while grew:
+        more = {n for n, b in imp.bodies.items() if b.parent in out} - out
+        out |= more
+        grew = bool(more)
+    return out
+
+
+def _reimport_suggested(imp: ImportFile, src: Source, sug: Suggestion,
+                        notes: list[Note] | None) -> tuple[ImportFile, list[str]]:
+    out = copy.deepcopy(imp)
+    out.export = src.stamp
+    messages: list[str] = []
+    m = _match_pieces(imp, src, out, messages)
+    fps = {p.key: fingerprint(p) for p in src.pieces}
+    kept = set(out.pieces)
+    root = next((n for n, b in out.bodies.items() if b.parent is None), None)
+    bodies = dict(sug.bodies)
+    for k in fps.keys() - {k for ks in bodies.values() for k in ks}:     # (a suggestion leaves out no piece)
+        bodies.setdefault(sug.root, []).append(k)
+    home: dict[str, str] = {}                   # suggested body -> the body here holding its pieces
+    new: set[str] = set()
+    for b, keys in bodies.items():
+        old = next((out.pieces[k].body for k in keys if k in kept), None)
+        if old is None:
+            old = unique(sanitize(b), set(out.bodies))
+            out.bodies[old] = BodySettings(parent=root)
+            new.add(old)
+        home[b] = old
+        for k in keys:
+            if k in m.added:
+                out.pieces[k] = _seeded(src, k, PieceSettings(body=old, fp=fps[k]))
+    # a joint, coupling or loop still marked suggested is no choice of the student's: it follows the new suggestion
+    guessed = {n for n, bs in out.bodies.items() if bs.joint is not None and bs.joint.suggested}
+    want: dict[str, object] = {}                # body here -> its suggested joint (the first, if several map here)
+    for sj in sug.joints:
+        body, parent = home[sj.body], home[sj.parent]
+        if parent != body:                      # (else the student put both in one body)
+            want.setdefault(body, sj)
+    for body, sj in want.items():
+        bs, parent = out.bodies[body], home[sj.parent]
+        if body in new or body in guessed:
+            if parent not in _below(out, body):
+                bs.parent = parent
+            bs.joint = _suggested_joint(sj)
+            if sj.kind == "slide" and bs.motor is not None and not bs.motor.spool_diameter:
+                bs.motor = None             # a motor on a slide needs a spool
+                messages.append(i18n.tn("{name}'s {items} was dropped", "{name}'s {items} were dropped", 1,
+                                        name=body, items=body_things(["motor"])[0]))
+        elif not _same_joint(bs, sj, parent):
+            text = i18n.t("Inventor now suggests a different joint for {body}; the joint set here was kept: check it.",
+                          body=body)
+            messages.append(text)
+            if notes is not None:
+                notes.append(Note(text, [k for k, ps in out.pieces.items() if ps.body == body]))
+    for body in guessed - want.keys():          # no joint suggested now: back to welded
+        bs = out.bodies[body]
+        gone = [w for w, has in (("joint", bs.joint), ("motor", bs.motor), ("encoder", bs.encoder)) if has]
+        bs.joint = bs.motor = bs.encoder = None
+        messages.append(i18n.tn("{name}'s {items} was dropped", "{name}'s {items} were dropped", len(gone),
+                                name=body, items=i18n.t(" and ", context="list separator").join(body_things(gone))))
+        drop_couplings(out, body)
+    # couplings and loops: the suggested ones are replaced by the new suggestion's; a suggested one is added for a
+    # new or still guessed body, or where one was suggested before (one the student removed doesn't come back)
+    for attr, ends in (("couplings", ("a", "b")), ("loops", ("body1", "body2"))):
+        # (pairs either way round: a -> b and b -> a link the same two bodies)
+        before = {frozenset(c.get(e) for e in ends) for c in getattr(out, attr) if c.get("suggested")}
+        setattr(out, attr, [c for c in getattr(out, attr) if not c.get("suggested")])
+        have = {frozenset(c.get(e) for e in ends) for c in getattr(out, attr)}
+        for c in getattr(sug, attr):
+            pair = tuple(home[c[e]] for e in ends)
+            jointed = attr == "loops" or all(out.bodies[n].joint is not None for n in pair)
+            fresh = set(pair) & (new | guessed) or frozenset(pair) in before
+            if fresh and pair[0] != pair[1] and frozenset(pair) not in have and jointed:
+                getattr(out, attr).append({**c, **dict(zip(ends, pair)), "suggested": True})
+                have.add(frozenset(pair))
     order = {p.key: i for i, p in enumerate(src.pieces)}
     out.pieces = dict(sorted(out.pieces.items(), key=lambda kv: order[kv[0]]))
     out, more = remove_empty_bodies(out)

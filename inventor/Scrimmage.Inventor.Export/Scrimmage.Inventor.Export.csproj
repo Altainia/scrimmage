@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UsesInventor>true</UsesInventor>
+    <RootNamespace>Scrimmage.Inventor.Export</RootNamespace>
+    <AssemblyName>ScrimmageInventorExport</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Scrimmage.Inventor.Core\Scrimmage.Inventor.Core.csproj" />
+  </ItemGroup>
+  <!-- BUILT_AGAINST.txt: the Inventor year and interop assembly version these binaries reference -->
+  <Target Name="ScrimmageBuiltAgainst" AfterTargets="Build">
+    <GetAssemblyIdentity AssemblyFiles="$(InventorInteropDir)\Autodesk.Inventor.Interop.dll">
+      <Output TaskParameter="Assemblies" ItemName="_ScrimmageInterop" />
+    </GetAssemblyIdentity>
+    <PropertyGroup>
+      <_ScrimmageInvYear>$([System.Text.RegularExpressions.Regex]::Match('$(InventorInteropDir)', 'Inventor 20\d\d').Value)</_ScrimmageInvYear>
+      <_ScrimmageInvYear Condition="'$(_ScrimmageInvYear)' == ''">Inventor unknown</_ScrimmageInvYear>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(OutDir)BUILT_AGAINST.txt" Lines="$(_ScrimmageInvYear) %(_ScrimmageInterop.Version)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+</Project>

@@ -1,0 +1,179 @@
+{
+ "format": 1,
+ "inventor_version": "2027.1",
+ "assembly": {
+  "name": "loose",
+  "file": "loose.iam"
+ },
+ "units_note": "meters, kilograms, kg m^2",
+ "pieces": [
+  {
+   "key": "Base:1",
+   "name": "Base",
+   "part_file": "Base.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Base.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.1901588499176536,
+   "com": [
+    1.166259675957652e-14,
+    0,
+    0.01
+   ],
+   "inertia": [
+    6.46321211477088e-05,
+    6.463212114086215e-05,
+    0.000116586985627394,
+    3.069544618483633e-20,
+    -2.5849394142282117e-33,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": true,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Pin:1",
+   "name": "Pin",
+   "part_file": "Pin.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Pin.stl",
+   "material": "Steel",
+   "density": 7850,
+   "mass": 0.03082687791334852,
+   "com": [
+    1.0456798681779133e-12,
+    0,
+    0.015
+   ],
+   "inertia": [
+    6.614934231347315e-06,
+    6.6149341815821846e-06,
+    3.8533594903429176e-07,
+    -8.715250743307479e-23,
+    7.843725668811295e-22,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  }
+ ],
+ "groups": [],
+ "constraints": [
+  {
+   "name": "Mate:1",
+   "type": "mate",
+   "a": "Pin:1",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "line",
+    "point": [
+     0,
+     0,
+     -0.01
+    ],
+    "direction": [
+     0,
+     0,
+     1
+    ]
+   },
+   "geom_b": {
+    "kind": "line",
+    "point": [
+     0,
+     0,
+     0
+    ],
+    "direction": [
+     0,
+     0,
+     1
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "mate",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  }
+ ],
+ "joints": [],
+ "dof": [
+  {
+   "key": "Base:1",
+   "translations": [],
+   "rotations": [],
+   "center": [
+    0,
+    0,
+    0.01
+   ]
+  },
+  {
+   "key": "Pin:1",
+   "translations": [
+    [
+     0,
+     0,
+     1
+    ]
+   ],
+   "rotations": [
+    [
+     0,
+     0,
+     1
+    ]
+   ],
+   "center": [
+    0,
+    0,
+    0.015
+   ]
+  }
+ ],
+ "problems": []
+}

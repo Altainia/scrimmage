@@ -72,6 +72,11 @@ export const buttons = (label, ...btns) => h("div", { class: "row part-btns", ro
 export const btn = (id, text, onclick, title = null) => h("button", { type: "button", class: "btn btn-small", id, title, onclick,
   disabled: !!(part.state && part.state.read_only_reason) }, text);
 
+// A suggestion from Inventor not confirmed yet: what was guessed, and "Looks right" (the confirm edit with `args`).
+// Changing the suggestion confirms it too.
+export const looksRight = (id, text, args) => h("p", { class: "part-suggest" }, text + " ",
+  btn(id, t("Looks right"), () => editOp("confirm", args)));
+
 export function descendants(name) {
   const out = new Set();
   let grew = true;

@@ -8,7 +8,7 @@ import pytest
 from scrimmage.cad.build import build_parts
 from scrimmage.cad.checklist import Item, checklist
 from scrimmage.cad.edits import apply_edit
-from scrimmage.cad.settings import new_import
+from scrimmage.cad.settings import JointSettings, new_import
 from scrimmage.cad.source import Source, load_source
 
 DATA = Path(__file__).parent / "data" / "cad"
@@ -161,3 +161,29 @@ def test_typed_weights_message_targets_its_body(imp, src):
     items = run(imp, src)
     msg = [i for i in items if i.text.startswith("The weights typed in ")]
     assert msg and msg[0].target == {"kind": "body", "keys": ["base_plate"]}   # the part's root body
+
+
+def test_suggestions_are_checks(imp, src):
+    imp.bodies["arm_A"].joint.suggested = True
+    imp.bodies["hook_assy"].joint = JointSettings("slide", [0, 0, 0], [0, 1, 0], suggested=True)
+    imp.couplings = [{"a": "arm_A", "b": "arm_B", "ratio": 1.0, "suggested": True}]
+    imp.loops = [{"body1": "arm_A", "body2": "hook_assy_2", "point": [0, 0, 0], "suggested": True},
+                 {"body1": "arm_B", "body2": "hook_assy", "point": [0, 0, 0]}]
+    items = run(imp, src)
+    assert items[:4] == [
+        Item("check", "Check the hinge Scrimmage guessed from Inventor: arm_A turns about y (left)",
+             {"kind": "body", "keys": ["arm_A"]}),
+        Item("check", "Check the slide Scrimmage guessed from Inventor: hook_assy slides along y (left)",
+             {"kind": "body", "keys": ["hook_assy"]}),
+        Item("check", "Check the coupling Scrimmage guessed from Inventor between arm_A and arm_B",
+             {"kind": "body", "keys": ["arm_A", "arm_B"]}),
+        Item("check", "Check the loop Scrimmage guessed from Inventor between arm_A and hook_assy_2",
+             {"kind": "body", "keys": ["arm_A", "hook_assy_2"]})]
+    assert all("guessed from Inventor" not in i.text for i in items[4:])
+
+
+def test_engine_notes_are_checks(imp, src):
+    from scrimmage.cad.inventor_suggest import Note
+    items = run(imp, src, notes=[Note("Look at the arm.", ["Climber/arm_A", "gone"]), Note("Look at it all.")])
+    assert items == [Item("check", "Look at the arm.", {"kind": "piece", "keys": ["Climber/arm_A"]}),
+                     Item("check", "Look at it all.", {"kind": "frame", "keys": []})]

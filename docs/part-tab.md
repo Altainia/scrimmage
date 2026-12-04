@@ -25,8 +25,14 @@ says `Reading CAD files needs the cad extra: pip install "scrimmage[cad]"`.
 
 ## Starting it
 
-Export your robot (or one mechanism) from your CAD program. In Inventor, save a copy as a **STEP** file (`.stp` or
-`.step`) from an assembly; each part in the assembly becomes a piece. Then:
+**From Inventor** (2025 or newer), use the add-in instead of a STEP file: open the assembly and press **Send to
+Scrimmage** ([inventor.md](inventor.md)). It writes `<assembly>.scrimmage-inventor\` beside the assembly and opens this
+tab on it, with Inventor's part names, materials, typed-in masses and Y up already filled in. Its import file goes in
+the `parts` folder of this computer's CAD team folder when one is set, else in `parts\` beside the assembly.
+`scrimmage edit "Flywheel.scrimmage-inventor"` opens one by hand.
+
+Export your robot (or one mechanism) from your CAD program. In other CAD programs, save a copy as a **STEP** file
+(`.stp` or `.step`) from an assembly; each part in the assembly becomes a piece. Then:
 
 ```bash
 scrimmage edit my_robot.step                      # a STEP file (or .stp)
@@ -149,6 +155,12 @@ Once the joint has a range, **Stops** says how hard its ends are:
 A file with other numbers shows them as **As set** and keeps them until you pick one of the three. Clearing the range
 also clears the stops' setting (a stop needs a range).
 
+**From Inventor,** the joints come already guessed from your constraints and Joints
+([Inventor add-in](inventor.md#what-comes-across)). A guessed joint's axis is drawn dashed in the 3D view, and the
+Inspector says "Scrimmage guessed this hinge from Inventor." with a **Looks right** button. Check the axis (**Try it**
+helps), then press **Looks right**, or change the joint: any change to it counts as checked. Guessed couplings and
+loops (below) have a **Looks right** button of their own, and **More** opens by itself while one is waiting.
+
 **Try it** gives you a slider that moves the drawing in the 3D view, so you can check the axis is right. It only moves
 the picture. Nothing is saved.
 
@@ -189,6 +201,8 @@ is: **To do** is work left, **Check** is worth a look, **Problem** means the par
 - pieces matched by shape after importing again: check them;
 - welded bodies that probably move: give them a joint if they do;
 - a body with a joint but no motor;
+- from Inventor: each joint, coupling and loop Scrimmage guessed, until you press **Looks right** or change it, and
+  what Scrimmage couldn't work out from the constraints (such as pieces that move loosely);
 - the robot frame, until you press **Looks right** or **This isn't a whole robot**.
 
 When it says "Nothing left to do." you are done. Items about choices you made on purpose (like leaving a piece out)
@@ -196,7 +210,9 @@ are never listed.
 
 ## Importing again
 
-You changed the CAD? Export it again, then:
+You changed the CAD? From Inventor, press **Send to Scrimmage** again: the tab reads the new export by itself and
+matches pieces by their Inventor names (`Frame:1`, `Shooter:1/Gear1:1`), so there is nothing to press here. From
+other CAD programs, export it again, then:
 
 - **If you opened the file with Browse or `scrimmage edit`,** export it over the same file and press **Import
   again**. Scrimmage reads that file again.
@@ -204,11 +220,12 @@ You changed the CAD? Export it again, then:
   choose the new export in the window that opens (for STL files, choose all of them). You can also drop the new export
   on the page.
 
-Either way, Scrimmage keeps your settings: it matches each piece by its **name** first,
-then by its **shape**. A piece matched only by shape goes on the checklist so you can check it. New pieces get
-guessed bodies. A piece that is gone is dropped, and a joint or mount that belonged only to it is dropped with a
-message saying "no longer in the CAD". Nothing else is lost. Your choices are stored in CAD coordinates, so
-re-importing does not move your axes.
+Either way, Scrimmage keeps your settings: it matches each piece by its **name** first, then by its **shape**. A piece
+matched only by shape goes on the checklist so you can check it. New pieces get guessed bodies. A piece that is gone is
+dropped, and a joint or mount that belonged only to it is dropped with a message saying "no longer in the CAD". Nothing
+else is lost. From Inventor, a guess you haven't confirmed follows the new send, and a joint you confirmed or changed
+stays even if Inventor now suggests a different one; the checklist says so ([Sending again](inventor.md#sending-again)).
+Your choices are stored in CAD coordinates, so re-importing does not move your axes.
 
 ## Parts made by a CAD plugin
 

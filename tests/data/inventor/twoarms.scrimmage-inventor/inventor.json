@@ -1,0 +1,316 @@
+{
+ "format": 1,
+ "inventor_version": "2027.1",
+ "assembly": {
+  "name": "twoarms",
+  "file": "twoarms.iam"
+ },
+ "units_note": "meters, kilograms, kg m^2",
+ "pieces": [
+  {
+   "key": "Plate:1",
+   "name": "Plate",
+   "part_file": "Plate.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Plate.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.22255884991765362,
+   "com": [
+    0.04000000000000996,
+    0,
+    0.005
+   ],
+   "inertia": [
+    6.98681498997674e-05,
+    0.0003654823097611669,
+    0.00043164114549564014,
+    -6.139089236967266e-20,
+    0,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": true,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Left:1",
+   "name": "Left",
+   "part_file": "Left.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0.01,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Left.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.0356794249588268,
+   "com": [
+    3.107340289727058e-14,
+    0.026485852871522098,
+    0.015
+   ],
+   "inertia": [
+    1.4314943986295335e-05,
+    1.5440749464603911e-06,
+    1.526436185010861e-05,
+    2.93643657379207e-17,
+    0,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Right:1",
+   "name": "Right",
+   "part_file": "Right.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0.08,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0.01,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Right.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.0356794249588268,
+   "com": [
+    0.08000000000003107,
+    0.026485852871522098,
+    0.015
+   ],
+   "inertia": [
+    1.4314943986295335e-05,
+    1.5440749464603871e-06,
+    1.5264361850108614e-05,
+    2.9365310183493426e-17,
+    5.684341886080802e-21,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  }
+ ],
+ "groups": [],
+ "constraints": [
+  {
+   "name": "Insert:1",
+   "type": "insert",
+   "a": "Left:1",
+   "b": "Plate:1",
+   "geom_a": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.005
+   },
+   "geom_b": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ],
+    "radius": 0.005
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "opposed",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Insert:2",
+   "type": "insert",
+   "a": "Right:1",
+   "b": "Plate:1",
+   "geom_a": {
+    "kind": "circle",
+    "point": [
+     0.08,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.005
+   },
+   "geom_b": {
+    "kind": "circle",
+    "point": [
+     0.08,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ],
+    "radius": 0.005
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "opposed",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Flush:1",
+   "type": "flush",
+   "a": "Left:1",
+   "b": "Right:1",
+   "geom_a": {
+    "kind": "plane",
+    "point": [
+     0,
+     0.025,
+     0.02
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     0.08,
+     0.025,
+     0.02
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "flush",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  }
+ ],
+ "joints": [],
+ "dof": [
+  {
+   "key": "Plate:1",
+   "translations": [],
+   "rotations": [],
+   "center": [
+    0.04,
+    0,
+    0.005
+   ]
+  },
+  {
+   "key": "Left:1",
+   "translations": [],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0,
+    0,
+    0.015
+   ]
+  },
+  {
+   "key": "Right:1",
+   "translations": [],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0.08,
+    0,
+    0.015
+   ]
+  }
+ ],
+ "problems": []
+}

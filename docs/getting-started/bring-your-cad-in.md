@@ -5,6 +5,11 @@ use: weights, a center of gravity, and joints that turn or slide. No programming
 
 [← All guides](README.md) · Needs: [the install](install.md), steps 1 to 3
 
+**Inventor?** Start with the button: run `scrimmage inventor install` once, restart Inventor, open your assembly
+and press **Send to Scrimmage** on the Assemble tab ([the Inventor add-in](../inventor.md)). The Part tab opens with
+every part and its Inventor material already in it, so skip steps 2 and 3 below and start at step 4. Sending again
+after a CAD change is the same button.
+
 ## Your first ten minutes
 
 **1. Add the CAD reader.** In the `scrimmage` folder, with the venv on:
@@ -15,8 +20,8 @@ pip install -e ".[cad]"
 
 This adds the two small libraries that read CAD files. Without them, the page tells you the exact command to run.
 
-**2. Save your CAD as a STEP file.** In Inventor, open the assembly and use **Save Copy As**, then choose **STEP**.
-Other CAD programs have the same thing under Export. (A folder of STL files also works.) To try it first without
+**2. Save your CAD as a STEP file.** (Inventor: use the button above instead.) In most CAD programs it is under
+Export or **Save Copy As**: choose **STEP**. (A folder of STL files also works.) To try it first without
 your own file, use the climber that ships with Scrimmage, `tests/data/cad/climber.step`.
 
 **3. Open it.**

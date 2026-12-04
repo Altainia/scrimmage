@@ -1,0 +1,417 @@
+{
+ "format": 1,
+ "inventor_version": "2027.1",
+ "assembly": {
+  "name": "mirrored",
+  "file": "mirrored.iam"
+ },
+ "units_note": "meters, kilograms, kg m^2",
+ "pieces": [
+  {
+   "key": "Base:1",
+   "name": "Base",
+   "part_file": "Base.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Base.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.432,
+   "com": [
+    0,
+    0,
+    0.005
+   ],
+   "inertia": [
+    0.00023399999999999994,
+    0.0014435999999999989,
+    0.0016703999999999988,
+    0,
+    0,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": true,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Bracket:1",
+   "name": "Bracket",
+   "part_file": "Bracket.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    -0.1,
+    0,
+    1,
+    0,
+    -0.04,
+    0,
+    0,
+    1,
+    0.01,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Bracket.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.03366159298517769,
+   "com": [
+    -0.08933307601621639,
+    -0.02499999999999645,
+    0.025723621167964252
+   ],
+   "inertia": [
+    1.0884392509195869e-05,
+    1.3042464931466204e-05,
+    7.2802167397430826e-06,
+    -4.2941644583982e-08,
+    3.635327793053716e-06,
+    5.248423226732087e-08
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Bracket:2",
+   "name": "Bracket",
+   "part_file": "Bracket.ipt",
+   "group": [],
+   "transform": [
+    -1,
+    0,
+    0,
+    0.1,
+    0,
+    1,
+    0,
+    -0.04,
+    0,
+    0,
+    1,
+    0.01,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Bracket.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.03366159298517769,
+   "com": [
+    0.08933307601621639,
+    -0.02499999999999645,
+    0.025723621167964252
+   ],
+   "inertia": [
+    1.0884392509195869e-05,
+    1.3042464931466204e-05,
+    7.2802167397430826e-06,
+    4.2941644583982e-08,
+    -3.635327793053716e-06,
+    5.248423226732087e-08
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  }
+ ],
+ "groups": [],
+ "constraints": [
+  {
+   "name": "Mate:1",
+   "type": "mate",
+   "a": "Bracket:1",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "plane",
+    "point": [
+     -0.06,
+     -0.04,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ]
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "mate",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Flush:1",
+   "type": "flush",
+   "a": "Bracket:1",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "plane",
+    "point": [
+     -0.1,
+     -0.04,
+     0.01
+    ],
+    "normal": [
+     -1,
+     0,
+     0
+    ]
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     -0.1,
+     0.04,
+     0
+    ],
+    "normal": [
+     -1,
+     0,
+     0
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "flush",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Flush:2",
+   "type": "flush",
+   "a": "Bracket:1",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "plane",
+    "point": [
+     -0.08875,
+     -0.04,
+     0.02625
+    ],
+    "normal": [
+     0,
+     -1,
+     0
+    ]
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     -0.1,
+     -0.04,
+     0
+    ],
+    "normal": [
+     0,
+     -1,
+     0
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "flush",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Mate:2",
+   "type": "mate",
+   "a": "Bracket:2",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "plane",
+    "point": [
+     0.06,
+     -0.04,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ]
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "mate",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Flush:3",
+   "type": "flush",
+   "a": "Bracket:2",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "plane",
+    "point": [
+     0.1,
+     -0.04,
+     0.01
+    ],
+    "normal": [
+     1,
+     0,
+     0
+    ]
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     0.1,
+     -0.04,
+     0
+    ],
+    "normal": [
+     1,
+     0,
+     0
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "flush",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Flush:4",
+   "type": "flush",
+   "a": "Bracket:2",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "plane",
+    "point": [
+     0.08875,
+     -0.04,
+     0.02625
+    ],
+    "normal": [
+     0,
+     -1,
+     0
+    ]
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     -0.1,
+     -0.04,
+     0
+    ],
+    "normal": [
+     0,
+     -1,
+     0
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "flush",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  }
+ ],
+ "joints": [],
+ "dof": [
+  {
+   "key": "Base:1",
+   "translations": [],
+   "rotations": [],
+   "center": [
+    0,
+    0,
+    0.005
+   ]
+  },
+  {
+   "key": "Bracket:1",
+   "translations": [],
+   "rotations": [],
+   "center": [
+    0,
+    0,
+    0.01
+   ]
+  },
+  {
+   "key": "Bracket:2",
+   "translations": [],
+   "rotations": [],
+   "center": [
+    0,
+    0,
+    0.01
+   ]
+  }
+ ],
+ "problems": []
+}

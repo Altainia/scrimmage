@@ -286,6 +286,22 @@ def main(argv: list[str] | None = None) -> None:
     fe.add_argument("file", type=Path, help="the .FCStd file holding the Assembly")
     fe.add_argument("out_dir", type=Path, help="the part folder to write (replaced if it already holds a part.toml)")
 
+    np_ = sub.add_parser("inventor", help="Inventor add-in: install it into Inventor 2025 or later, remove it, or "
+                                          "export an assembly through the running Inventor (docs/inventor.md)")
+    np_.add_argument("-v", "--verbose", action="store_true")
+    nsub = np_.add_subparsers(dest="inventor_command", required=True)
+    ni = nsub.add_parser("install", help="copy the Send to Scrimmage add-in into Inventor's ApplicationPlugins "
+                                         "folder (replacing an older copy); restart Inventor afterwards")
+    ni.add_argument("--to", type=Path, help="the ApplicationPlugins folder to install into (default: "
+                                            r"%%APPDATA%%\Autodesk\ApplicationPlugins)")
+    nu = nsub.add_parser("uninstall", help="remove the add-in from Inventor's ApplicationPlugins folder")
+    nu.add_argument("--to", type=Path, help="the ApplicationPlugins folder it was installed into")
+    ne = nsub.add_parser("export", help="export an assembly through the running Inventor, as the add-in's button "
+                                        "does (exit 2 with Inventor's reason when it can't)")
+    ne.add_argument("file", type=Path, help="the assembly (.iam)")
+    ne.add_argument("out_dir", type=Path, help="the export folder to write, <name>.scrimmage-inventor (replaced if it "
+                                               "already holds an export)")
+
     ep = sub.add_parser("edit", help="edit a robot config, a scenario, an idea session or a part from CAD in a local "
                                      "web app (3D view, validation, runs); with no FILE, a start page")
     ep.add_argument("file", type=Path, nargs="?",
@@ -365,6 +381,8 @@ def _command(args, rp) -> int | None:
         _java(args)
     elif args.command == "freecad":
         _freecad(args)
+    elif args.command == "inventor":
+        _inventor(args)
     elif args.command == "launcher":
         _launcher(args)
     elif args.command == "disc":
@@ -428,6 +446,30 @@ def _freecad(args) -> None:
         sys.exit(2)
     except (freecad_tools.FreeCADError, OSError) as e:
         print(f"scrimmage: {e}", file=sys.stderr)
+        sys.exit(2)
+
+
+def _inventor(args) -> None:
+    from . import inventor_tools
+    try:
+        if args.inventor_command == "install":
+            dest = inventor_tools.install(args.to)
+            print(i18n.t("Installed the Inventor add-in in {folder}.", folder=dest))
+            exe = inventor_tools.scrimmage_executable()
+            if exe is None:
+                print(i18n.t("Scrimmage itself wasn't found, so the button will look for scrimmage on PATH."))
+            else:
+                print(i18n.t("The button starts {exe}.", exe=exe))
+            print(i18n.t("Restart Inventor, open an assembly, and press Send to Scrimmage on the Assemble tab."))
+        elif args.inventor_command == "uninstall":
+            if inventor_tools.uninstall(args.to):
+                print(i18n.t("Removed the Inventor add-in. Restart Inventor to drop the button."))
+            else:
+                print(i18n.t("The Inventor add-in wasn't installed."))
+        else:
+            print(inventor_tools.export(args.file, args.out_dir))
+    except (inventor_tools.InventorError, OSError) as e:
+        print(i18n.t("scrimmage: {problem}", problem=e), file=sys.stderr)
         sys.exit(2)
 
 
@@ -982,9 +1024,11 @@ def _edit(args) -> None:
     import os
     import threading
     from .assembler import scenario_validate
+    from .assembler.part_files import parts_dir_for
     from .assembler.server import App, remember_opened
     from .blocks.program import TestFileError
     from .cad import CadError
+    from .cad.inventor_export import is_export
     from .assembler.templates import new_config, new_scenario
 
     def fail(msg: str) -> None:
@@ -996,7 +1040,8 @@ def _edit(args) -> None:
         fail(f"{'--new' if args.new else '--new-scenario'} needs FILE, the file to write")
     if args.new and args.new_scenario:
         fail("use --new (a robot config) or --new-scenario (a scenario), not both")
-    cad = args.file is not None and args.file.suffix.lower() in (".step", ".stp", ".stl", ".obj")
+    inventor = args.file is not None and args.file.is_dir() and is_export(args.file)   # an Inventor export folder
+    cad = inventor or (args.file is not None and args.file.suffix.lower() in (".step", ".stp", ".stl", ".obj"))
     if args.robot is not None and not args.new_scenario and not cad:
         fail("--robot goes with --new-scenario or a CAD file")
     if cad and args.robot is not None and not args.robot.is_file():
@@ -1032,9 +1077,12 @@ def _edit(args) -> None:
                  f"config, so the editor can't open it. Check it with: scrimmage range check {args.file}; see it "
                  f"with: scrimmage range view {args.file}; use it from a robot config's [range] file = "
                  f"\"{args.file.name}\" (docs/test-range.md)")
+    parts_dir = (args.robot.resolve().parent / "parts" if cad and args.robot is not None
+                 else parts_dir_for(args.file.resolve()) if inventor else None)
+    if args.file is not None and not args.new and not args.new_scenario and _hand_over(args, parts_dir, inventor):
+        return
     try:
-        app = App(args.file, open_browser=not args.no_browser, port=args.port,
-                  parts_dir=args.robot.resolve().parent / "parts" if cad and args.robot is not None else None)
+        app = App(args.file, open_browser=not args.no_browser, port=args.port, parts_dir=parts_dir)
         url = app.start()
         if args.file is not None:
             remember_opened(args.file)
@@ -1060,6 +1108,42 @@ def _edit(args) -> None:
         pass
     finally:
         app.stop()
+
+
+HANDOVER_PAUSE = 2.0   # s the hand-over's line stays on screen before its console window closes
+HANDOVER_ERROR_PAUSE = 10.0   # ... and when it went wrong: long enough to read the reason
+
+
+def _hand_over(args, parts_dir, inventor: bool) -> bool:
+    """`scrimmage edit` on a part another Scrimmage already has open (a second Send to Scrimmage): that one reads it
+    again and shows it, and this one says so and is done (assembler/running.py). False when there is none to hand
+    over to: edit as usual."""
+    from .assembler import running
+    from .assembler.part_files import SUFFIX, part_path
+    target = part_path(args.file, parts_dir)
+    if target is None:
+        return False
+    rec = running.find(target)
+    if rec is None:
+        return False
+    outcome, why = running.hand_over(rec, open_browser=not args.no_browser, inventor=inventor)
+    if outcome == "gone":
+        return False
+    name = target.name[:-len(SUFFIX)] if target.name.endswith(SUFFIX) else target.name
+    if outcome == "sent":
+        print(i18n.t("Sent to the Scrimmage already open for {name}.", name=name), flush=True)
+        if args.no_browser:
+            print(running.url(rec), flush=True)
+    elif outcome == "failed":
+        print(i18n.t("The Scrimmage already open for {name} couldn't read the new export: {why}", name=name, why=why),
+              file=sys.stderr, flush=True)
+    else:       # alive but not answering: never a second Scrimmage on the same part
+        print(i18n.t("The Scrimmage already open for {name} didn't answer. Look at its window: close it to start "
+                     "again, then send again.", name=name), file=sys.stderr, flush=True)
+    time.sleep(HANDOVER_PAUSE if outcome == "sent" else HANDOVER_ERROR_PAUSE)
+    if outcome != "sent":
+        sys.exit(1)
+    return True
 
 
 def _log_warnings(world) -> None:

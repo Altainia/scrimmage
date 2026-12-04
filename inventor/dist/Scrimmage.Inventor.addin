@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Inventor reads this from %APPDATA%\Autodesk\ApplicationPlugins\Scrimmage.bundle\Contents (scrimmage inventor install).
+     ClassId is AddInServer's [Guid]. Software version 29 is Inventor 2025, the first to load .NET 8 add-ins. -->
+<Addin Type="Standard">
+  <ClassId>{51522835-59AB-4455-8AA1-E3A18E29AC78}</ClassId>
+  <ClientId>{51522835-59AB-4455-8AA1-E3A18E29AC78}</ClientId>
+  <DisplayName>Scrimmage</DisplayName>
+  <Description>Send to Scrimmage: opens the active assembly in Scrimmage's Part tab.</Description>
+  <Assembly>Scrimmage.Inventor.AddIn.dll</Assembly>
+  <SupportedSoftwareVersionGreaterThan>28..</SupportedSoftwareVersionGreaterThan>
+  <LoadOnStartUp>1</LoadOnStartUp>
+  <UserUnloadable>1</UserUnloadable>
+  <Hidden>0</Hidden>
+  <DataVersion>1</DataVersion>
+  <UserInterfaceVersion>1</UserInterfaceVersion>
+  <LoadBehavior>0</LoadBehavior>
+</Addin>

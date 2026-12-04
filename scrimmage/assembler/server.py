@@ -54,6 +54,13 @@ App (`/api/app/*`; in every mode):
         progress, or this editor's bench job (below) is queued or running (never because another process, the
         agent or the CLI, holds the session's run lock). Every version keeps counting up across the switch, so
         open long polls return; the page reloads itself after it. Opening remembers the path in the recent list (a bench file as its folder).
+  POST /api/app/handover           -> body {path, open_browser, inventor}: another `scrimmage edit` on the part open
+        here (`path`, its import file or plugin part folder, as running.py's registry has it). The source is read
+        again first (import mode, as /api/part/reimport). Read: {ok: true}; then the part state's `sent` {count,
+        inventor} goes up (the page says "New export from Inventor."), and when no page polls on within PAGE_WAIT s
+        and open_browser, the browser opens on this server (at most once per OPEN_AGAIN s). Not read: 200 {ok:
+        false, error} (the reason; the part's state shows its error, `sent` stays). 409 when that part isn't open
+        here.
   POST /api/app/new                -> body {kind: robot|scenario|session|measure|import, path, template?, robot?,
         measure?}: writes a robot config from a template (template: swerve|swerve-rev|differential), a scenario for
         the robot config `robot` (its `config` relative to the scenario's folder), a measurement file (kind measure:
@@ -597,15 +604,16 @@ field errors use "scenario/<key>", "step<i>/<key>", "step<i>/check<j>/<key>", "s
 
 from __future__ import annotations
 
+import logging
 import math
 import secrets
 import threading
+import time
 import webbrowser
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from .. import i18n
-from . import part_session, recent, scenario_validate, validate
+from . import part_session, recent, running, scenario_validate, validate
 from .app_attach import AttachMixin
 from .app_code import CodeMixin
 from .app_files import FilesMixin
@@ -614,9 +622,9 @@ from .app_robot import RobotMixin
 from .app_scenario import ScenarioMixin
 from .app_tests import TestMeasureMixin
 from .bench_jobs import BenchJobs
-from .bench_session import BenchSession
+from .bench_session import BenchSession, SessionError
 from .doc import ConfigDoc
-from .http_handler import _Handler
+from .http_handler import _Handler, _Server
 from .live import LiveManager
 from .runs import RunManager
 from .server_common import FRAME_PERIOD, STATE_PERIOD, ApiError, classify
@@ -633,6 +641,8 @@ NO_SESSION = i18n.N_("no idea session is open")
 NO_PART = i18n.N_("no part is open")
 NO_TEST = i18n.N_("no test is open")
 NO_MEASURE = i18n.N_("no measurement file is open")
+PAGE_WAIT = 3.0       # s a hand-over waits for an open page to answer before opening the browser
+OPEN_AGAIN = 15.0     # s after a hand-over opened the browser, another doesn't open it again (the tab is loading)
 
 
 class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMeasureMixin, LiveMixin):
@@ -642,6 +652,8 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
         self.open_browser = open_browser
         self.port = port
         self.token = secrets.token_urlsafe(24)
+        self.url: str | None = None               # the page's address, once started
+        self._opened_at = -math.inf               # when a hand-over last opened the browser
         self.extra_folders: list[Path] = []
         self.robot: ConfigDoc | None = None
         self.robot_missing: str | None = None     # why there is no robot document (scenario mode only)
@@ -673,7 +685,7 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
         self._changed = threading.Condition(self._lock)
         # run progress has its own condition: the run's worker never waits for the app lock (edit validation)
         self._runs_cond = threading.Condition()
-        self._httpd: ThreadingHTTPServer | None = None
+        self._httpd: _Server | None = None
         self._thread: threading.Thread | None = None
         # one simulation at a time: a drive session or a scenario run; both stream to the page through the hub
         self.simlock = SimLock()
@@ -762,6 +774,8 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
             self._point_test_robot(initial=initial)
         self._revalidate()
         self._revalidate_scenario()
+        if self._httpd is not None:
+            self._register()
         if old is not None:
             old.close()
         if old_part is not None:
@@ -825,6 +839,52 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
         if self.test is not None and self.test.busy:
             raise ApiError(409, i18n.t("a test run is in progress; stop it first"))
 
+    # -- a second `scrimmage edit` on the open part (running.py) ------------------------------
+    def _register(self) -> None:
+        """The open part in the registry of running Scrimmages (none while no part is open)."""
+        running.register(self.part.path if self.part is not None else None, self.port, self.token)
+
+    def handover(self, body: dict) -> dict:
+        """POST /api/app/handover: another `scrimmage edit` on the part open here. The source is read again before
+        the answer (import mode; under the session's version rule and file lock, as Import again does). Read: {ok:
+        true}, then the state says a new export arrived (`sent`), and when no page answers within PAGE_WAIT s and
+        body.open_browser, the browser opens on this server. Not read: {ok: false, error: why}, and nothing more
+        (the part's state shows its own error). 409 when that part isn't open here (any more)."""
+        path = body.get("path")
+        if not isinstance(path, str) or not path:
+            raise ApiError(400, i18n.t("path must be {what}", what="the part's path"))
+        with self._lock:
+            part = self.part
+            if part is None or running._key(part.path) != running._key(path):
+                raise ApiError(409, i18n.t("that part isn't open here any more"))
+        if part.mode == "import":
+            try:
+                part.reimport({})       # not under the App's lock: a big source takes a while
+            except SessionError as e:   # read-only, the file changed meanwhile, the source unreadable
+                return {"ok": False, "error": e.message}
+        threading.Thread(target=self._tell_page, args=(part, bool(body.get("open_browser")),
+                                                       bool(body.get("inventor"))),
+                         daemon=True, name="handover").start()
+        return {"ok": True}
+
+    def _tell_page(self, part, open_browser: bool, inventor: bool) -> None:
+        """After a hand-over read the new export: the state says so; no page polling on -> the browser opens."""
+        try:
+            seen = part.page_saw(part.export_sent(inventor), PAGE_WAIT)
+        except Exception:
+            logging.getLogger("scrimmage.assembler").exception("hand-over")
+            return
+        if seen or not open_browser:
+            return
+        with self._lock:
+            if self.part is not part or time.monotonic() - self._opened_at < OPEN_AGAIN:
+                return
+            self._opened_at = time.monotonic()
+        try:
+            webbrowser.open(self.url)
+        except Exception:
+            pass
+
     # -- lifecycle --------------------------------------------------------------------------
     def start(self) -> str:
         app = self
@@ -832,13 +892,14 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
         class Handler(_Handler):
             pass
         Handler.app = app
-        self._httpd = ThreadingHTTPServer(("127.0.0.1", self.port), Handler)
-        self._httpd.daemon_threads = True
+        self._httpd = _Server(("127.0.0.1", self.port), Handler)
         self.port = self._httpd.server_address[1]
         self.hub.start()
         self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True, name="assembler-http")
         self._thread.start()
-        url = f"http://127.0.0.1:{self.port}/#token={self.token}"
+        url = self.url = f"http://127.0.0.1:{self.port}/#token={self.token}"
+        with self._lock:
+            self._register()
         if self.open_browser:
             try:
                 webbrowser.open(url)
@@ -847,6 +908,8 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
         return url
 
     def stop(self) -> None:
+        if self._httpd is not None:
+            running.unregister(self.port)    # first: a window closing may not give us long
         self._fix_cancel.set()      # a running fix's program is stopped; its worker then finishes
         if self._fix_thread is not None:
             self._fix_thread.join(timeout=10)

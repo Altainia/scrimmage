@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "inventor_version": "2025.1",
+  "assembly": {"name": "Tiny", "file": "C:/Robots/Tiny.iam"},
+  "units_note": "meters, kilograms, kg m^2",
+  "pieces": [
+    {"key": "Base:1", "name": "Base", "part_file": "C:/Robots/Base.ipt", "group": [],
+     "transform": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1], "mesh": "Base.stl",
+     "material": "Aluminum 6061", "density": 2700.0, "mass": 2.7, "com": [0.05, 0.05, 0.05],
+     "inertia": [0.003, 0.003, 0.003, 0, 0, 0], "mass_overridden": false, "grounded": true,
+     "suppressed": false, "content_center": false},
+    {"key": "Arm Assy:1/Arm:1", "name": "Arm", "part_file": "C:/Robots/Arm.ipt", "group": ["Arm Assy:1"],
+     "transform": [1,0,0,0.1, 0,1,0,0, 0,0,1,0, 0,0,0,1], "mesh": "Arm.stl",
+     "material": "Generic", "density": null, "mass": 0.5, "com": [0.125, 0.025, 0.025],
+     "inertia": [0.0002, 0.0002, 0.0002, 0, 0, 0], "mass_overridden": true, "grounded": false,
+     "suppressed": false, "content_center": false}
+  ],
+  "groups": [{"key": "Arm Assy:1", "name": "Arm Assy", "flexible": true, "grounded": false}],
+  "constraints": [
+    {"name": "Mate1", "type": "mate", "a": "Base:1", "b": "Arm Assy:1/Arm:1",
+     "geom_a": {"kind": "plane", "point": [0.1, 0, 0], "normal": [1, 0, 0]},
+     "geom_b": {"kind": "plane", "point": [0.1, 0, 0], "normal": [-1, 0, 0]},
+     "offset": 0.0, "angle": null, "solution": "mate", "suppressed": false,
+     "ratio": null, "distance": null, "reverse": false}
+  ],
+  "joints": [],
+  "dof": [{"key": "Arm Assy:1/Arm:1", "translations": [[0, 1, 0], [0, 0, 1]], "rotations": [[1, 0, 0]],
+           "center": [0.125, 0.025, 0.025]}],
+  "problems": []
+}

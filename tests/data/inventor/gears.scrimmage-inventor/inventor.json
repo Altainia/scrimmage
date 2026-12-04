@@ -1,0 +1,318 @@
+{
+ "format": 1,
+ "inventor_version": "2027.1",
+ "assembly": {
+  "name": "gears",
+  "file": "gears.iam"
+ },
+ "units_note": "meters, kilograms, kg m^2",
+ "pieces": [
+  {
+   "key": "Plate:1",
+   "name": "Plate",
+   "part_file": "Plate.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Plate.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.3752856639472983,
+   "com": [
+    0.019927672801991998,
+    0,
+    0.005
+   ],
+   "inertia": [
+    0.00031811652319076384,
+    0.0006178002239320925,
+    0.000929661986057068,
+    -4.911271389573813e-19,
+    0,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": true,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Gear:1",
+   "name": "Gear",
+   "part_file": "Gear.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0.01,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Gear.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.13435963460873407,
+   "com": [
+    -4.220749557084512e-12,
+    0,
+    0.015
+   ],
+   "inertia": [
+    5.5400945488233704e-05,
+    5.5400959508812734e-05,
+    0.00010856257775356753,
+    6.139089236967266e-20,
+    1.3234889800848444e-30,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Pinion:1",
+   "name": "Pinion",
+   "part_file": "Pinion.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0.06,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0.01,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Pinion.stl",
+   "material": "Steel",
+   "density": 7850,
+   "mass": 0.0947001689498148,
+   "com": [
+    0.05999999999783893,
+    0,
+    0.015
+   ],
+   "inertia": [
+    1.0637983737438277e-05,
+    1.0637986281337225e-05,
+    1.9697633869611948e-05,
+    5.5777604757167865e-21,
+    0,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  }
+ ],
+ "groups": [],
+ "constraints": [
+  {
+   "name": "Insert:1",
+   "type": "insert",
+   "a": "Gear:1",
+   "b": "Plate:1",
+   "geom_a": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.004
+   },
+   "geom_b": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ],
+    "radius": 0.004
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "opposed",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Insert:2",
+   "type": "insert",
+   "a": "Pinion:1",
+   "b": "Plate:1",
+   "geom_a": {
+    "kind": "circle",
+    "point": [
+     0.06,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.004
+   },
+   "geom_b": {
+    "kind": "circle",
+    "point": [
+     0.06,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ],
+    "radius": 0.004
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "opposed",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Rotation:1",
+   "type": "rotate_rotate",
+   "a": "Gear:1",
+   "b": "Pinion:1",
+   "geom_a": {
+    "kind": "cylinder",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "direction": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.04
+   },
+   "geom_b": {
+    "kind": "cylinder",
+    "point": [
+     0.06,
+     0,
+     0.01
+    ],
+    "direction": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.02
+   },
+   "offset": null,
+   "angle": null,
+   "solution": null,
+   "suppressed": false,
+   "ratio": 2,
+   "distance": null,
+   "reverse": true
+  }
+ ],
+ "joints": [],
+ "dof": [
+  {
+   "key": "Plate:1",
+   "translations": [],
+   "rotations": [],
+   "center": [
+    0.02,
+    0,
+    0.005
+   ]
+  },
+  {
+   "key": "Gear:1",
+   "translations": [],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "key": "Pinion:1",
+   "translations": [],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0.06,
+    0,
+    0
+   ]
+  }
+ ],
+ "problems": []
+}

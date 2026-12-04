@@ -1,0 +1,455 @@
+{
+ "format": 1,
+ "inventor_version": "2027.1",
+ "assembly": {
+  "name": "carriage",
+  "file": "carriage.iam"
+ },
+ "units_note": "meters, kilograms, kg m^2",
+ "pieces": [
+  {
+   "key": "Base:1",
+   "name": "Base",
+   "part_file": "Base.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Base.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.0950794249588268,
+   "com": [
+    1.166259675957652e-14,
+    0,
+    0.005
+   ],
+   "inertia": [
+    2.9939074949883728e-05,
+    2.99390749464604e-05,
+    5.8293492813697e-05,
+    1.5347723092418165e-20,
+    -6.462348535570529e-34,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": true,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Carriage:1",
+   "name": "Carriage",
+   "part_file": "Carriage.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0.05,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Carriage.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.0950794249588268,
+   "com": [
+    1.166259675957652e-14,
+    0,
+    0.055
+   ],
+   "inertia": [
+    2.993907494988371e-05,
+    2.9939074946460417e-05,
+    5.8293492813697e-05,
+    1.5347723092418165e-20,
+    0,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Hub:1",
+   "name": "Hub",
+   "part_file": "Hub.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0.01,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Hub.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.0464794249588268,
+   "com": [
+    2.3853159712510816e-14,
+    0.036596838310861406,
+    0.015
+   ],
+   "inertia": [
+    3.0462852983108477e-05,
+    1.9940749464603913e-06,
+    3.168227084692176e-05,
+    4.057806160175402e-17,
+    0,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Lever:1",
+   "name": "Lever",
+   "part_file": "Lever.ipt",
+   "group": [],
+   "transform": [
+    -2.220446049250313e-16,
+    -1.0000000000000002,
+    0,
+    0,
+    1.0000000000000002,
+    -2.220446049250313e-16,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0.02,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Lever.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.0356794249588268,
+   "com": [
+    -0.0264858528715221,
+    3.1067521856533633e-14,
+    0.025
+   ],
+   "inertia": [
+    1.5440749464603956e-06,
+    1.431494398629535e-05,
+    1.52643618501086e-05,
+    -2.936720144049121e-17,
+    0,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  }
+ ],
+ "groups": [],
+ "constraints": [
+  {
+   "name": "Flush:1",
+   "type": "flush",
+   "a": "Carriage:1",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "plane",
+    "point": [
+     -0.03,
+     0.03,
+     0.05
+    ],
+    "normal": [
+     -1,
+     0,
+     0
+    ]
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     -0.03,
+     0.03,
+     0
+    ],
+    "normal": [
+     -1,
+     0,
+     0
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "flush",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Flush:2",
+   "type": "flush",
+   "a": "Carriage:1",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "plane",
+    "point": [
+     -0.03,
+     -0.03,
+     0.05
+    ],
+    "normal": [
+     0,
+     -1,
+     0
+    ]
+   },
+   "geom_b": {
+    "kind": "plane",
+    "point": [
+     -0.03,
+     -0.03,
+     0
+    ],
+    "normal": [
+     0,
+     -1,
+     0
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "flush",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Insert:1",
+   "type": "insert",
+   "a": "Hub:1",
+   "b": "Base:1",
+   "geom_a": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.005
+   },
+   "geom_b": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.01
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ],
+    "radius": 0.005
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "opposed",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Insert:2",
+   "type": "insert",
+   "a": "Lever:1",
+   "b": "Hub:1",
+   "geom_a": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.02
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.005
+   },
+   "geom_b": {
+    "kind": "circle",
+    "point": [
+     0,
+     0,
+     0.02
+    ],
+    "normal": [
+     0,
+     0,
+     -1
+    ],
+    "radius": 0.005
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "opposed",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  },
+  {
+   "name": "Mate:1",
+   "type": "mate",
+   "a": "Lever:1",
+   "b": "Carriage:1",
+   "geom_a": {
+    "kind": "line",
+    "point": [
+     0,
+     0,
+     0.02
+    ],
+    "direction": [
+     0,
+     0,
+     1
+    ]
+   },
+   "geom_b": {
+    "kind": "line",
+    "point": [
+     0,
+     0,
+     0.05
+    ],
+    "direction": [
+     0,
+     0,
+     1
+    ]
+   },
+   "offset": 0,
+   "angle": null,
+   "solution": "mate",
+   "suppressed": false,
+   "ratio": null,
+   "distance": null,
+   "reverse": false
+  }
+ ],
+ "joints": [],
+ "dof": [
+  {
+   "key": "Base:1",
+   "translations": [],
+   "rotations": [],
+   "center": [
+    0,
+    0,
+    0.005
+   ]
+  },
+  {
+   "key": "Carriage:1",
+   "translations": [
+    [
+     0,
+     0,
+     1
+    ]
+   ],
+   "rotations": [],
+   "center": [
+    -0.03,
+    0,
+    0
+   ]
+  },
+  {
+   "key": "Hub:1",
+   "translations": [],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0,
+    0,
+    0.015
+   ]
+  },
+  {
+   "key": "Lever:1",
+   "translations": [],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0,
+    0,
+    0.025
+   ]
+  }
+ ],
+ "problems": []
+}

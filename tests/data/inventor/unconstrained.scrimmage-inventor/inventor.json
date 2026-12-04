@@ -1,0 +1,246 @@
+{
+ "format": 1,
+ "inventor_version": "2027.1",
+ "assembly": {
+  "name": "unconstrained",
+  "file": "unconstrained.iam"
+ },
+ "units_note": "meters, kilograms, kg m^2",
+ "pieces": [
+  {
+   "key": "Base:1",
+   "name": "Base",
+   "part_file": "Base.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Base.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.27,
+   "com": [
+    0.05,
+    0.05,
+    0.005
+   ],
+   "inertia": [
+    0.00022725,
+    0.00022725,
+    0.00045000000000000004,
+    0,
+    0,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": true,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Box:1",
+   "name": "Box",
+   "part_file": "Box.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0.02,
+    0,
+    1,
+    0,
+    0.02,
+    0,
+    0,
+    1,
+    0.04,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Box.stl",
+   "material": "ABS Plastic",
+   "density": 1060,
+   "mass": 0.02862,
+   "com": [
+    0.035,
+    0.035,
+    0.055
+   ],
+   "inertia": [
+    4.292999999999984e-06,
+    4.292999999999984e-06,
+    4.292999999999995e-06,
+    0,
+    0,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Rod:1",
+   "name": "Rod",
+   "part_file": "Rod.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0.01,
+    0,
+    1,
+    0,
+    0.08,
+    0,
+    0,
+    1,
+    0.06,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Rod.stl",
+   "material": "Steel",
+   "density": 7850,
+   "mass": 0.049323004661361865,
+   "com": [
+    0.05000000000000001,
+    0.07999999999947716,
+    0.06
+   ],
+   "inertia": [
+    6.165375187128121e-07,
+    2.661387120573286e-05,
+    2.6613871285099235e-05,
+    0,
+    0,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  }
+ ],
+ "groups": [],
+ "constraints": [],
+ "joints": [],
+ "dof": [
+  {
+   "key": "Base:1",
+   "translations": [],
+   "rotations": [],
+   "center": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "key": "Box:1",
+   "translations": [
+    [
+     1,
+     0,
+     0
+    ],
+    [
+     0,
+     1,
+     0
+    ],
+    [
+     0,
+     0,
+     1
+    ]
+   ],
+   "rotations": [
+    [
+     1,
+     0,
+     0
+    ],
+    [
+     0,
+     1,
+     0
+    ],
+    [
+     0,
+     0,
+     1
+    ]
+   ],
+   "center": [
+    0.035,
+    0.035,
+    0.055
+   ]
+  },
+  {
+   "key": "Rod:1",
+   "translations": [
+    [
+     1,
+     0,
+     0
+    ],
+    [
+     0,
+     1,
+     0
+    ],
+    [
+     0,
+     0,
+     1
+    ]
+   ],
+   "rotations": [
+    [
+     1,
+     0,
+     0
+    ],
+    [
+     0,
+     1,
+     0
+    ],
+    [
+     0,
+     0,
+     1
+    ]
+   ],
+   "center": [
+    0.05,
+    0.08,
+    0.06
+   ]
+  }
+ ],
+ "problems": []
+}
