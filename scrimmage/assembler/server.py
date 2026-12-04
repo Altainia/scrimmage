@@ -610,7 +610,6 @@ import secrets
 import threading
 import time
 import webbrowser
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from .. import i18n
@@ -625,7 +624,7 @@ from .app_tests import TestMeasureMixin
 from .bench_jobs import BenchJobs
 from .bench_session import BenchSession, SessionError
 from .doc import ConfigDoc
-from .http_handler import _Handler
+from .http_handler import _Handler, _Server
 from .live import LiveManager
 from .runs import RunManager
 from .server_common import FRAME_PERIOD, STATE_PERIOD, ApiError, classify
@@ -686,7 +685,7 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
         self._changed = threading.Condition(self._lock)
         # run progress has its own condition: the run's worker never waits for the app lock (edit validation)
         self._runs_cond = threading.Condition()
-        self._httpd: ThreadingHTTPServer | None = None
+        self._httpd: _Server | None = None
         self._thread: threading.Thread | None = None
         # one simulation at a time: a drive session or a scenario run; both stream to the page through the hub
         self.simlock = SimLock()
@@ -893,8 +892,7 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
         class Handler(_Handler):
             pass
         Handler.app = app
-        self._httpd = ThreadingHTTPServer(("127.0.0.1", self.port), Handler)
-        self._httpd.daemon_threads = True
+        self._httpd = _Server(("127.0.0.1", self.port), Handler)
         self.port = self._httpd.server_address[1]
         self.hub.start()
         self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True, name="assembler-http")

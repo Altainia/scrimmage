@@ -9,7 +9,8 @@ import json
 import logging
 import re
 import secrets
-from http.server import BaseHTTPRequestHandler
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, unquote, urlparse
@@ -118,7 +119,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(e.status, {"ok": False, "error": e.message,
                                   "errors": [{"field": getattr(e, "field", "status"), "message": e.message,
                                               **getattr(e, "detail", {})}]})
-        except (BrokenPipeError, ConnectionResetError):
+        except ConnectionError:   # the page went away (a closed tab): normal, nothing to report
             pass
         except Exception as e:   # never take the server down on a request
             logging.getLogger("scrimmage.assembler").exception("unexpected error handling %s", self.path)
@@ -382,3 +383,12 @@ class _Handler(BaseHTTPRequestHandler):
         if rel == "index.html":    # the page starts in the Theme setting: no light flash before theme.js runs
             body = body.replace(b'data-theme="system"', f'data-theme="{settings.load().theme}"'.encode(), 1)
         self._send(200, body, _TYPES.get(target.suffix.lower(), "application/octet-stream"))
+
+
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address) -> None:
+        if isinstance(sys.exc_info()[1], ConnectionError):   # a closed tab dropped a kept-alive connection
+            return
+        super().handle_error(request, client_address)
