@@ -11,7 +11,7 @@ wrong (offline pip install, the examples copy, the Inventor add-in) and is testa
 `tools/installer/build.py` stages the payload (Python NuGet package, wheelhouse, app tree). Scrimmage learns it is an
 installed copy from a marker file and stops telling students to `pip install` or `git pull`.
 
-**Tech Stack:** Python 3.13 (python.org NuGet package), pip, Inno Setup 6, GitHub Actions (`windows-latest`), pytest.
+**Tech Stack:** Python 3.13 (python.org NuGet package), pip, Inno Setup 7, GitHub Actions (`windows-latest`), pytest.
 
 **Spec:** `docs/superpowers/specs/2026-12-04-windows-installer-design.md`
 
@@ -21,8 +21,11 @@ installed copy from a marker file and stops telling students to `pip install` or
   `%APPDATA%\Autodesk\ApplicationPlugins`, real Apps-list keys, real `%APPDATA%\scrimmage` or
   `%LOCALAPPDATA%\scrimmage`: every script takes its locations as arguments and tests pass temp folders, temp
   `SCRIMMAGE_FOLDERS`/`SCRIMMAGE_CACHE`, and test key names they delete. Never run or restart Inventor.
-- Never push, tag, or run GitHub workflows: the controller asks the user for that (the installer can only be compiled
-  on GitHub's runners; Inno Setup isn't installed here and agents don't install it).
+- Never push, tag, or run GitHub workflows: the controller asks the user for that.
+- Inno Setup 7 is installed here: `C:\Program Files\Inno Setup 7\ISCC.exe`. Agents compile the `.iss` with it but
+  never run the compiled installer on this machine (it would write the real Start menu, Documents and Apps list); the
+  install/uninstall smoke test runs only on GitHub's runner. The workflow installs Inno Setup 7 (the runner image has
+  6), so local and CI compiles agree.
 - Downloading public packages (python.org NuGet, PyPI wheels) in the opt-in end-to-end test is allowed; nothing is
   committed from them (`wheels/`, `python/`, staging folders are git-ignored).
 - Run Python tests with `SCRIMMAGE_SKIP_INVENTOR=1`, only the files a task names (the full suite takes ~1.5 h here).
@@ -161,7 +164,7 @@ def test_end_to_end_stage_install_update(tmp_path)               # stage; instal
   `scrimmage java build` after a line saying it needs the internet once and WPILib; guides: the URL);
   desktop icon task; finish page text naming `Documents\Scrimmage` and, with inventor, "restart Inventor".
 - Create: `.github/workflows/windows-installer.yml` — on `push: tags: ["v*"]` and `workflow_dispatch`;
-  `windows-latest`; checkout; Python 3.13 for staging; fail unless the tag equals `v` + `pyproject.toml` version;
+  `windows-latest`; checkout; Python 3.13 for staging; install Inno Setup 7 (pinned, e.g. `choco install innosetup --version 7.x`); fail unless the tag equals `v` + `pyproject.toml` version;
   `python tools/installer/build.py tools/installer/out`; `iscc /DAppVersion=<version> tools\installer\scrimmage.iss`;
   smoke test: `ScrimmageSetup-<version>.exe /VERYSILENT /CURRENTUSER /COMPONENTS="scrimmage,robot"` then the installed
   `scrimmage.exe bench run` on the installed examples, `python -c "import scrimmage_lockstep"`, check
@@ -176,8 +179,10 @@ def test_end_to_end_stage_install_update(tmp_path)               # stage; instal
   `test_workflow_checks_tag_against_pyproject`, `test_workflow_smoke_tests_install_and_uninstall`).
 - [ ] **Step 2:** Run. Expected: FAIL.
 - [ ] **Step 3:** Implement.
-- [ ] **Step 4:** `pytest tests/test_installer_script.py tests/test_installer_tools.py -q`. Expected: PASS. (Compiling
-  the `.iss` happens on GitHub; the controller asks the user to push the branch and run the workflow by hand.)
+- [ ] **Step 4:** `pytest tests/test_installer_script.py tests/test_installer_tools.py -q`. Expected: PASS. Then compile
+  locally from a staged `out\` (Task 2's `build.py`): `"C:\Program Files\Inno Setup 7\ISCC.exe" /DAppVersion=<version>
+  tools\installer\scrimmage.iss` succeeds with no warnings; do not run the result. (The silent install/uninstall smoke
+  test runs on GitHub; the controller asks the user to push the branch and run the workflow.)
 - [ ] **Step 5: Commit** `git commit -m "Installer: Inno Setup script and the GitHub workflow that builds and smoke-tests it"`
 
 ### Task 4: Docs
