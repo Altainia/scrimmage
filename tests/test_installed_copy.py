@@ -197,7 +197,8 @@ def test_dash_s_reaches_what_scrimmage_starts(monkeypatch):
     """The installer's shortcut runs `python -s -P -m scrimmage edit` (no cmd to set PYTHONNOUSERSITE, Ruling W14):
     -s reaches the robot program and the other Pythons Scrimmage starts as PYTHONNOUSERSITE=1."""
     from scrimmage import __main__ as cli
-    monkeypatch.delenv("PYTHONNOUSERSITE", raising=False)
+    monkeypatch.setenv("PYTHONNOUSERSITE", "")  # recorded, so main() setting it is undone after the test
+    monkeypatch.delenv("PYTHONNOUSERSITE")
     monkeypatch.setattr(cli.sys, "flags", SimpleNamespace(no_user_site=1))
     with pytest.raises(SystemExit):
         cli.main(["--version"])
