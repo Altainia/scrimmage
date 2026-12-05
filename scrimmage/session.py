@@ -1002,6 +1002,10 @@ class Session:
         self._require_started()
         link = self.bridge.nt_link
         if link is None:
+            from . import installed
+            if (how := installed.how_to_get("robot code")) is not None:
+                raise SessionError(t("NetworkTables isn't available in this session ({how}, and don't start the "
+                                     "session with {nt_off})", how=how, nt_off="nt=False"))
             raise SessionError(t("NetworkTables isn't available in this session (install {nt_extra}, and don't start "
                                  "the session with {nt_off})", nt_extra="scrimmage[nt]", nt_off="nt=False"))
         return link

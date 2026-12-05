@@ -668,6 +668,36 @@ def _interrupted(at: float) -> Said:
     return Said(f"step interrupted at t={at:.3f}", lambda: t("step interrupted at t={t}", t=f"{at:.3f}"))
 
 
+def nt_checks_unavailable(config_off: bool, session_off: bool) -> Said:
+    """The error for a scenario whose checks need NetworkTables when the session has none: the config turned it off,
+    the session was started without it, or pyntcore is missing (in an installed copy, the installer's Robot code)."""
+    from . import installed
+    if config_off:
+        why = "the config sets [telemetry] nt = false, and these checks need NetworkTables"
+    elif session_off:
+        why = "this session was started without NetworkTables (nt=False)"
+    else:
+        with i18n.fixed():
+            how = installed.how_to_get("robot code")
+        why = ("NetworkTables isn't available: install scrimmage[nt] (pyntcore)" if how is None
+               else f"NetworkTables isn't available: {how}")
+
+    def words() -> str:
+        if config_off:
+            return t("this scenario checks NetworkTables values (nt: signals or odometry_error), but the config "
+                     "sets {telemetry_table} {nt_setting}, and these checks need NetworkTables",
+                     telemetry_table="[telemetry]", nt_setting="nt = false")
+        if session_off:
+            return t("this scenario checks NetworkTables values (nt: signals or odometry_error), but this session "
+                     "was started without NetworkTables ({nt_off})", nt_off="nt=False")
+        if (how := installed.how_to_get("robot code")) is not None:
+            return t("this scenario checks NetworkTables values (nt: signals or odometry_error), but NetworkTables "
+                     "isn't available: {how}", how=how)
+        return t("this scenario checks NetworkTables values (nt: signals or odometry_error), but NetworkTables "
+                 "isn't available: install {nt_extra} (pyntcore)", nt_extra="scrimmage[nt]")
+    return Said(f"this scenario checks NetworkTables values (nt: signals or odometry_error), but {why}", words)
+
+
 async def _run_steps(session: Session, scenario: Scenario, report: Report, out_dir: Path, console_start: int,
                      hooks: _Hooks) -> None:
     report.lockstep = session.lockstep
@@ -676,26 +706,7 @@ async def _run_steps(session: Session, scenario: Scenario, report: Report, out_d
         return
     if session.bridge.nt_link is None and any(build_check(c, session.world, s.name).uses_nt
                                               for s in scenario.steps for c in s.checks):
-        if not session.config.nt:
-            why = "the config sets [telemetry] nt = false, and these checks need NetworkTables"
-        elif not session.nt:
-            why = "this session was started without NetworkTables (nt=False)"
-        else:
-            why = "NetworkTables isn't available: install scrimmage[nt] (pyntcore)"
-        config_off, session_off = not session.config.nt, not session.nt
-
-        def words() -> str:
-            if config_off:
-                return t("this scenario checks NetworkTables values (nt: signals or odometry_error), but the config "
-                         "sets {telemetry_table} {nt_setting}, and these checks need NetworkTables",
-                         telemetry_table="[telemetry]", nt_setting="nt = false")
-            if session_off:
-                return t("this scenario checks NetworkTables values (nt: signals or odometry_error), but this session "
-                         "was started without NetworkTables ({nt_off})", nt_off="nt=False")
-            return t("this scenario checks NetworkTables values (nt: signals or odometry_error), but NetworkTables "
-                     "isn't available: install {nt_extra} (pyntcore)", nt_extra="scrimmage[nt]")
-        report.error = Said(f"this scenario checks NetworkTables values (nt: signals or odometry_error), but {why}",
-                            words)
+        report.error = nt_checks_unavailable(not session.config.nt, not session.nt)
         return
     noted: dict = {}
     inspected = _InspectionNotes(session.world, report.notes)
