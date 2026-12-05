@@ -596,7 +596,7 @@ async def bench_sweep(path: str, out_dir: str | None = None) -> list:
         info = {"rows": _metric_rows(rows), "out_dir": str(out.resolve()), "warnings": _warnings([bench]),
                 "uncalibrated": bench_uncalibrated(bench)}
         if charts is None:
-            info["charts"] = report.NO_MATPLOTLIB
+            info["charts"] = report.no_matplotlib()
         return info, [p.read_bytes() for p in charts or []][:MAX_IMAGES]
 
     info, pngs = await _bench_call(work)

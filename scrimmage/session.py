@@ -95,6 +95,26 @@ def lockstep_install(python: str | None = None) -> str:
     return f"{shlex.quote(python or sys.executable)} -m pip install {shlex.quote(str(folder))}"
 
 
+def lockstep_installer_step(python: str | None = None) -> str | None:
+    """In an installed copy, what to do instead of lockstep_install(python) when `python` is Scrimmage's own (the
+    installer's, which only the installer fills): run the installer and tick Robot code. None in a checkout, and for
+    another Python (a robot project's own .venv), whose pip command stays."""
+    from . import installed
+    if python is not None:
+        try:
+            if os.path.normcase(Path(python).resolve()) != os.path.normcase(Path(sys.executable).resolve()):
+                return None
+        except OSError:
+            return None
+    return installed.how_to_get("robot code")
+
+
+# why lockstep_version_problem asks for scrimmage-lockstep, in an installed copy's message (said with t())
+LOCKSTEP_WHY = {"ph": N_("binds valves on a REV Pneumatic Hub"), "java": N_("runs a Java robot"),
+                "rev": N_("binds REV SPARKs on a RobotPy robot"),
+                "lockstep": N_("runs a RobotPy robot with --scrimmage-lockstep")}
+
+
 def lockstep_version_problem(config: Config) -> str | None:
     """Why a RobotPy robot run with `--scrimmage-lockstep` (or binding REV SPARKs, whose helper the package carries), or a
     Java robot while scrimmage-lockstep is installed (the Gradle init script then loads it), can't be simulated:
@@ -117,13 +137,17 @@ def lockstep_version_problem(config: Config) -> str | None:
         why = "lockstep"
     else:
         return None
-    said = {"config": config.path, "need": ".".join(map(str, need_version)),
-            "install": lockstep_install(rp.command[0] if language == "python" and rp.command else None)}
+    python = rp.command[0] if language == "python" and rp.command else None
+    said = {"config": config.path, "need": ".".join(map(str, need_version)), "install": lockstep_install(python)}
+    how = lockstep_installer_step(python)
     try:
         have = metadata.version("scrimmage-lockstep")
     except metadata.PackageNotFoundError:
         if language == "java" and not ph:
             return None
+        if how is not None:
+            return t("{config} {why}, which needs scrimmage-lockstep {need} or later, but it isn't installed: {how}",
+                     config=config.path, why=translated(LOCKSTEP_WHY[why]), need=said["need"], how=how)
         if why == "ph":
             return t("{config} binds valves on a REV Pneumatic Hub, which needs scrimmage-lockstep {need} or later, but "
                      "it isn't installed: `{install}`", **said)
@@ -137,6 +161,9 @@ def lockstep_version_problem(config: Config) -> str | None:
                  "later, but it isn't installed: `{install}`", **said)
     if _version_tuple(have) < need_version:
         said["have"] = have
+        if how is not None:
+            return t("{config} {why}, which needs scrimmage-lockstep {need} or later (installed: {have}): {how}",
+                     config=config.path, why=translated(LOCKSTEP_WHY[why]), need=said["need"], have=have, how=how)
         if why == "ph":
             return t("{config} binds valves on a REV Pneumatic Hub, which needs scrimmage-lockstep {need} or later "
                      "(installed: {have}): reinstall it with `{install}`", **said)
@@ -169,10 +196,15 @@ def lockstep_update_note(config: Config) -> str | None:
         return None
     if _version_tuple(have) >= WINDOWS_LOCKSTEP_VERSION:
         return None
+    python = rp.command[0] if language == "python" and rp.command else None
+    if (how := lockstep_installer_step(python)) is not None:
+        return t("{config} runs in real time: scrimmage-lockstep {have} has no lockstep for Windows. Update it to {need} "
+                 "or later to run faster than real time: {how}", config=config.path, have=have,
+                 need=".".join(map(str, WINDOWS_LOCKSTEP_VERSION)), how=how)
     return t("{config} runs in real time: scrimmage-lockstep {have} has no lockstep for Windows. Update it to {need} "
              "or later to run faster than real time: `{install}`", config=config.path, have=have,
              need=".".join(map(str, WINDOWS_LOCKSTEP_VERSION)),
-             install=lockstep_install(rp.command[0] if language == "python" and rp.command else None))
+             install=lockstep_install(python))
 
 
 # A real-time advance of s seconds gives up after ADVANCE_FACTOR s + ADVANCE_EXTRA seconds of wall time, plus the time

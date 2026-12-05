@@ -15,7 +15,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from . import i18n
+from . import i18n, installed
 
 DIST = Path(__file__).resolve().parent.parent / "inventor" / "dist"
 EXPORTER = "ScrimmageInventorExport.exe"
@@ -70,6 +70,9 @@ def scrimmage_executable() -> Path | None:
 def _dist_files() -> list[Path]:
     files = [DIST / n for n in ADDIN_FILES if (DIST / n).is_file()]
     if not (DIST / PACKAGE).is_file() or not any(p.suffix == ".addin" for p in files):
+        if (how := installed.how_to_get("scrimmage")) is not None:
+            raise InventorError(i18n.t("The Inventor add-in is missing from this Scrimmage ({folder}): {how}.",
+                                       folder=DIST, how=how))
         raise InventorError(i18n.t("The Inventor add-in isn't built in {folder}: it ships with the Scrimmage git "
                                    "checkout (install Scrimmage with pip install -e <checkout>).", folder=DIST))
     return files
@@ -179,6 +182,9 @@ def export(file: Path, out_dir: Path) -> Path:
         raise InventorError(i18n.t("Exporting from Inventor works on Windows only (Inventor runs on Windows)."))
     exe = DIST / EXPORTER
     if not exe.is_file():
+        if (how := installed.how_to_get("scrimmage")) is not None:
+            raise InventorError(i18n.t("The Inventor exporter is missing from this Scrimmage ({folder}): {how}.",
+                                       folder=DIST, how=how))
         raise InventorError(i18n.t("The Inventor exporter isn't built in {folder}: it ships with the Scrimmage git "
                                    "checkout (install Scrimmage with pip install -e <checkout>).", folder=DIST))
     file, out_dir = Path(file).resolve(), Path(out_dir).resolve()

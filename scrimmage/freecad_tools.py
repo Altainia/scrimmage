@@ -26,10 +26,17 @@ class FreeCADError(RuntimeError):
     pass
 
 
+def _not_found() -> str:
+    """_NOT_FOUND, or in an installed copy (which carries the add-on) its installer step."""
+    from .installed import how_to_get
+    how = how_to_get("scrimmage")
+    return _NOT_FOUND if how is None else f"the FreeCAD add-on is missing from this Scrimmage: {how}"
+
+
 def addon_dir() -> Path:
     d = Path(__file__).resolve().parent.parent / "freecad" / ADDON_NAME
     if not (d / "package.xml").is_file():
-        raise FreeCADError(_NOT_FOUND)
+        raise FreeCADError(_not_found())
     return d
 
 

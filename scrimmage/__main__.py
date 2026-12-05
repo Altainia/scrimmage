@@ -80,6 +80,8 @@ def main(argv: list[str] | None = None) -> None:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
     ap = argparse.ArgumentParser(prog="scrimmage", description="Simulate a WPILib robot program in a MuJoCo world.")
+    from . import __version__
+    ap.add_argument("--version", action="version", version=f"scrimmage {__version__}")
     ap.add_argument("--units", choices=SYSTEMS,
                     help="show values in imperial or metric units for this run (default: the Units setting, which "
                          "the editor's Settings menu sets)")
@@ -547,7 +549,7 @@ def _launcher(args) -> None:
         print(f"scrimmage: {e}", file=sys.stderr)
         sys.exit(2)
     if paths is None:
-        print(report.NO_MATPLOTLIB)
+        print(report.no_matplotlib())
     else:
         for p in paths:
             print(f"wrote {p}")
@@ -582,8 +584,8 @@ def _disc(args) -> None:
         print(f"scrimmage: {e}", file=sys.stderr)
         sys.exit(2)
     if paths is None:
-        from .launcher.report import NO_MATPLOTLIB
-        print(NO_MATPLOTLIB)
+        from .launcher.report import no_matplotlib
+        print(no_matplotlib())
     else:
         for p in paths:
             print(f"wrote {p}")
@@ -684,7 +686,7 @@ def _bench_many(args) -> None:
                 from .bench.fields import key_kind
                 paths = report.write_charts(rows, charts, out, None, compare.BENCH_METRICS, compare.CHART_KINDS,
                                             footer=bench_estimates(bench), shown=compare.SHOWN, swept=key_kind)
-                print(report.NO_MATPLOTLIB if paths is None else "\n".join(f"wrote {p}" for p in paths))
+                print(report.no_matplotlib() if paths is None else "\n".join(f"wrote {p}" for p in paths))
             elif args.bench_command == "compare":
                 from .bench.run import run_bench
                 benches = compare.same_feed(args.files, args.feed_from)  # all checked before the first runs
@@ -1102,12 +1104,27 @@ def _edit(args) -> None:
         # Ctrl+C stops the server even when the parent started us with SIGINT ignored (Python then keeps it ignored).
         # Set before the URL is printed, inside the try: a Ctrl+C right after the URL appears must stop us cleanly.
         signal.signal(signal.SIGINT, signal.default_int_handler)
+        _console_title("Scrimmage")
+        # first, for a student who started Scrimmage from its shortcut: this console window is Scrimmage
+        print(i18n.t("Scrimmage is running. Keep this window open while you use it; close it to stop Scrimmage."),
+              flush=True)
         print(url, flush=True)
         threading.Event().wait()
     except KeyboardInterrupt:
         pass
     finally:
         app.stop()
+
+
+def _console_title(title: str) -> None:
+    """Name the console window (Windows, when stdout is one: the Start-menu shortcut's window reads "Scrimmage")."""
+    if sys.platform != "win32" or sys.stdout is None or not sys.stdout.isatty():
+        return
+    try:
+        import ctypes
+        ctypes.windll.kernel32.SetConsoleTitleW(title)
+    except (AttributeError, OSError):
+        pass
 
 
 HANDOVER_PAUSE = 2.0   # s the hand-over's line stays on screen before its console window closes

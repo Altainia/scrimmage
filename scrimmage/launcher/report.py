@@ -6,7 +6,7 @@ import re
 import textwrap
 from pathlib import Path
 
-from .. import i18n
+from .. import i18n, installed
 from .. import units
 from ..measure import labels
 from .inputs import Goal, LauncherConfigError
@@ -18,7 +18,14 @@ def uncalibrated() -> str:
 
 FOOTER_WIDTH = 135   # characters: a longer chart footer wraps, below the chart, so it doesn't widen the PNG; every
 #   no-measurement line (the launcher's 122, the disc's 127) fits on one, as before measurements
-NO_MATPLOTLIB = "charts need matplotlib: pip install matplotlib"
+NO_MATPLOTLIB = "charts need matplotlib: pip install matplotlib"   # a checkout's line; say no_matplotlib()
+
+
+def no_matplotlib() -> str:
+    """The line printed instead of charts without matplotlib: NO_MATPLOTLIB, or in an installed copy (which carries
+    matplotlib) its installer step."""
+    how = installed.how_to_get("scrimmage")
+    return NO_MATPLOTLIB if how is None else f"charts need matplotlib: {how}"
 
 Rows = list[tuple[dict, RunResult]]
 

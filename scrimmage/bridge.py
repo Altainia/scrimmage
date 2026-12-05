@@ -14,7 +14,7 @@ from typing import Any, Callable
 import websockets
 from websockets.protocol import State as WsState
 
-from . import i18n
+from . import i18n, installed
 from .bindings import CTRE_DEVICES, REV_DEVICES, resolve_device_key
 from .config import DEFAULT_ODOMETRY
 from . import foreign_writes as fwn
@@ -63,6 +63,15 @@ REV_AGENT_FIX = ("run the robot program through scrimmage or its Gradle init scr
 REVLIB_NEEDED = "2026.0.5"
 ROBOTPY_REV_FIX = ("add `--scrimmage-lockstep` to `[robot_program] command`, or update scrimmage-lockstep "
                    "(`pip install ./lockstep`)")
+
+
+def robotpy_rev_fix() -> str:
+    """ROBOTPY_REV_FIX, or in an installed copy (no checkout to `pip install ./lockstep` from) its installer step."""
+    how = installed.how_to_get("robot code")
+    if how is None:
+        return ROBOTPY_REV_FIX
+    return i18n.t("add {flag} to {command_key}, or update scrimmage-lockstep ({how})",
+                  flag="`--scrimmage-lockstep`", command_key="`[robot_program] command`", how=how)
 
 
 # Message types halsim_ws_client's built-in providers use (WPILib 2026); every other message comes from a SimDevice.
@@ -234,7 +243,7 @@ def missing_rev_warnings(hal: HalState, expected: list[DeviceKey], motors=None, 
         elif python:
             out.append(f"config expects {names}, but the scrimmage REV helper isn't driving the robot's REV "
                        f"SPARKs: the robot program created {sparks} with no scrimmage helper "
-                       f"({rev_agent_reason(agent, language)}); {ROBOTPY_REV_FIX}")
+                       f"({rev_agent_reason(agent, language)}); {robotpy_rev_fix()}")
         else:
             out.append(f"config expects {names}, but the scrimmage agent isn't driving the "
                        f"robot's REV SPARKs: the robot program created {sparks} with no scrimmage helper "
@@ -280,6 +289,9 @@ def rev_unavailable_message(state: str, language: str | None = None) -> str:
     """The agent's "unavailable: <reason>" as a scrimmage error (bridge log, scenario check, Drive notice)."""
     reason = state.removeprefix("unavailable:").strip()
     if language == "python":
+        if (how := installed.how_to_get("robot code")) is not None:
+            return i18n.t("REV simulation unavailable in the robot program ({reason}): update robotpy-rev ({how})",
+                          reason=reason, how=how)
         return i18n.t("REV simulation unavailable in the robot program ({reason}): update robotpy-rev "
                       "(`{pip_install_robotpy}`)", reason=reason,
                       pip_install_robotpy="pip install \"robotpy-rev>=2026.0.4,<2027\"")

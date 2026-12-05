@@ -215,6 +215,22 @@ def _check_robotpy_helpers(info: ProjectInfo) -> Check:
 
 
 def _check_lockstep(info: ProjectInfo) -> Check:
+    """_lockstep_check, but an installed copy never offers to pip-install into its own Python (the installer's): its
+    message says to run the installer instead, with no fix button. A project's own .venv keeps its button."""
+    check = _lockstep_check(info)
+    if check.fix == "install_lockstep" and info.python is None and (how := _own_python_step()) is not None:
+        return Check(check.id, check.ok, i18n.t("{problem} To get it, {how}.", problem=check.message, how=how))
+    return check
+
+
+def _own_python_step() -> str | None:
+    """In an installed copy, what to do instead of pip-installing into Scrimmage's own Python (the installer's);
+    None in a checkout."""
+    from . import installed
+    return installed.how_to_get("robot code")
+
+
+def _lockstep_check(info: ProjectInfo) -> Check:
     """Linux and Windows x64 alike, but Windows needs WINDOWS_LOCKSTEP_VERSION (the first with its prebuilt extension;
     an older one still drives the helpers, in real time) and its compiled part is that DLL, not a build."""
     from .session import LOCKSTEP_VERSION, WINDOWS_LOCKSTEP_VERSION, lockstep_platform
@@ -264,6 +280,8 @@ def _check_robotpy(info: ProjectInfo) -> Check:
         ok = False
     if ok:
         return Check("robotpy", True, i18n.t("RobotPy is installed in {own}", own=own))
+    if info.python is None and (how := _own_python_step()) is not None:
+        return Check("robotpy", False, i18n.t("RobotPy isn't installed in {own}: {how}", own=own, how=how))
     return Check("robotpy", False, i18n.t("RobotPy isn't installed in {own}: run {command}", own=own,
                                           command=f'{python} -m pip install "robotpy[sim]"'))
 
@@ -386,6 +404,8 @@ def run_fix(fix: str, info: ProjectInfo, out: Callable[[str], None], cancel: thr
                                           "Java. The last lines are below."), tail, fix, code)
         return _check_gradle_built(info)
     if fix == "install_lockstep":
+        if info.python is None and _own_python_step() is not None:   # never pip into the installer's Python
+            return _check_lockstep(info)
         python = str(info.python or sys.executable)
         by_hand = f'{python} -m pip install "{LOCKSTEP_DIR}"'
         if not (LOCKSTEP_DIR / "pyproject.toml").is_file():

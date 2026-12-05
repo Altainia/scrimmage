@@ -30,7 +30,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from .. import i18n
+from .. import i18n, installed
 from ..parts.assemble import AXIS_TURN, TREAD_STIFFNESS
 from ..parts.model import Body, Part, PartError, load_part, quat_from_rpy
 from .spec import UNITS, Bench, BenchError, Cad, Piece
@@ -204,6 +204,11 @@ def _write_pieces(folder: Path, pieces) -> list[Path]:
     return _cached(folder)
 
 
+def coacd_install() -> str:
+    """How a student gets coacd (the bench extra): the pip command in a checkout, the installer in an installed copy."""
+    return installed.how_to_get("scrimmage") or "pip install scrimmage[bench]"
+
+
 def convex_pieces(mesh_path: Path, units: str) -> list[Path]:
     """The mesh's convex pieces, as mesh files in the mesh's own units: [mesh_path] itself when it is convex,
     else coacd's split, cached (see the module's notes). `units` keys the cache: it is "m", "mm" or "in"."""
@@ -229,7 +234,7 @@ def convex_pieces(mesh_path: Path, units: str) -> list[Path]:
             i18n.t("far bigger")
         raise BenchError(i18n.t("mesh {path} is concave (its hull is {how} than it), so it has to be split into "
                                 "convex pieces, which needs coacd: {install}. (Run as it is, its hollows would be "
-                                "filled in.)", path=mesh_path, how=how, install="pip install scrimmage[bench]"),
+                                "filled in.)", path=mesh_path, how=how, install=coacd_install()),
                          code="no_coacd") from None
     if not pieces:
         raise BenchError(i18n.t("mesh {path}: coacd found no convex pieces in it", path=mesh_path),

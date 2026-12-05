@@ -49,7 +49,7 @@ from dataclasses import dataclass
 import mujoco
 import numpy as np
 
-from .. import i18n
+from .. import i18n, installed
 from ..bindings import Update
 from ..checks import Said, worded
 from ..protocol import HalState
@@ -104,7 +104,8 @@ def _missing_device_words(name: str, device: str, device_id: int, after: float, 
                       reason=grapple.removeprefix("unavailable:").strip(), **p)
     fix = dict(java_path="scrimmage java path", java_build="scrimmage java build",
                lockstep_flag="--scrimmage-lockstep", command_key="[robot_program] command",
-               lockstep_package="scrimmage-lockstep", pip_install="pip install ./lockstep")
+               lockstep_package="scrimmage-lockstep",
+               pip_install=installed.how_to_get("robot code") or "pip install ./lockstep")
     if language == "java":
         return i18n.t('{sensor_table} "{name}" is {device} {device_id}, but the robot program hasn\'t created it '
                       "{after} s after connecting; check that the robot code creates {device} {device_id}. If it "

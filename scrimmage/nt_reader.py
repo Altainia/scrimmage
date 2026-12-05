@@ -15,12 +15,19 @@ class NTUnavailable(RuntimeError):
     pass
 
 
+def no_ntcore() -> str:
+    """Why NetworkTables can't run here: pyntcore is missing (the nt extra; in an installed copy, Robot code)."""
+    from . import installed
+    how = installed.how_to_get("robot code")
+    return "NetworkTables needs pyntcore: pip install 'scrimmage[nt]'" if how is None else         f"NetworkTables needs pyntcore: {how}"
+
+
 class NetworkTablesLink:
     def __init__(self, odometry_topic: str | None, server: str = "localhost", port: int = 5810):
         try:
             import ntcore
         except ImportError:
-            raise NTUnavailable("NetworkTables needs pyntcore: pip install 'scrimmage[nt]'") from None
+            raise NTUnavailable(no_ntcore()) from None
         self._ntcore = ntcore
         self.inst = ntcore.NetworkTableInstance.create()
         self._all = self._odo = self._truth = self._Pose2d = self._geometry = self._balls = self._last_balls = None
