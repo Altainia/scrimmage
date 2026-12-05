@@ -26,3 +26,6 @@ examples/bench/**/gallery.html
 *.convex/
 .scrimmage-bench/
 examples/blocks/**/*-runs/
+
+# the Windows installer's staging (tools/installer/build.py): Python, wheels, app, download cache
+tools/installer/out/

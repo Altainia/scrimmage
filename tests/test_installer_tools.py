@@ -1,0 +1,362 @@
+"""The Windows installer's payload and install step (tools/installer), without Inno Setup: constraints.txt pins
+everything the installer installs, build.py's app list covers every folder the code reaches by path, and
+postinstall.py installs offline (pip stubbed here; the opt-in end-to-end test stages and installs for real), copies
+the examples to Documents once, takes over the Inventor-only installer's add-in, and removes only its own add-in."""
+from __future__ import annotations
+
+import importlib.metadata
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+import uuid
+from pathlib import Path
+
+import pytest
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
+
+from scrimmage import installed, inventor_tools, robotcode
+
+ROOT = Path(__file__).resolve().parent.parent
+INSTALLER = ROOT / "tools" / "installer"
+
+
+def _load(name: str):
+    spec = importlib.util.spec_from_file_location(f"scrimmage_installer_{name}", INSTALLER / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@pytest.fixture(scope="module")
+def build():
+    return _load("build")
+
+
+@pytest.fixture
+def postinstall():
+    return _load("postinstall")
+
+
+def _pins() -> dict[str, str]:
+    pins = {}
+    for line in (INSTALLER / "constraints.txt").read_text(encoding="utf-8").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        name, sep, version = line.partition("==")
+        assert sep and version.strip(), f"constraints.txt: not a name==version line: {line!r}"
+        pins[canonicalize_name(name.strip())] = version.strip()
+    return pins
+
+
+def _wanted(postinstall) -> list[tuple[Requirement, set[str]]]:
+    """Every top-level requirement the installer installs, with the extras it asks of each."""
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    lockstep = tomllib.loads((ROOT / "lockstep" / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    reqs = list(project["dependencies"])
+    for extra in ("mcp", "cad", "bench", "robotpy", "nt"):
+        reqs += project["optional-dependencies"][extra]
+    reqs += ["matplotlib", "setuptools", "wheel"] + list(lockstep["dependencies"]) + list(postinstall.ROBOT_PACKAGES)
+    out = []
+    for r in reqs:
+        req = Requirement(r)
+        out.append((req, set(req.extras)))
+    return out
+
+
+def test_constraints_pin_everything_the_installer_installs(postinstall):
+    pins = _pins()
+    # every vendor robotcode recognises is installed with Robot code, by its PyPI name
+    assert {postinstall.PYPI_NAMES.get(p, p) for p in robotcode._PIP_VENDORS} == set(postinstall.ROBOT_PACKAGES)
+    env = {"sys_platform": "win32", "platform_system": "Windows", "platform_machine": "AMD64", "os_name": "nt",
+           "python_version": "3.13", "python_full_version": "3.13.0", "implementation_name": "cpython",
+           "platform_python_implementation": "CPython"}
+    seen: set[str] = set()
+    todo = _wanted(postinstall)
+    while todo:
+        req, extras = todo.pop()
+        name = canonicalize_name(req.name)
+        assert name in pins, f"constraints.txt doesn't pin {req.name} (needed for {req})"
+        assert req.specifier.contains(pins[name], prereleases=True), f"{req} isn't met by {name}=={pins[name]}"
+        key = f"{name}[{','.join(sorted(extras))}]"
+        if key in seen:
+            continue
+        seen.add(key)
+        # follow the dependencies of what the dev venv has at the pinned version (the same wheels)
+        try:
+            dist = importlib.metadata.distribution(req.name)
+        except importlib.metadata.PackageNotFoundError:
+            continue
+        if dist.version != pins[name]:
+            continue
+        for r in dist.requires or ():
+            sub = Requirement(r)
+            if sub.marker is None or any(sub.marker.evaluate({**env, "extra": e}) for e in (extras or {""}) | {""}):
+                todo.append((sub, set(sub.extras)))
+    assert {"mujoco", "robotpy-hal", "phoenix6", "matplotlib", "coacd", "setuptools"} <= {k.split("[")[0] for k in seen}
+
+
+_REACH = re.compile(r"Path\(__file__\)\.resolve\(\)((?:\.parent)+|\.parents\[(\d)\])")
+_NAMES = re.compile(r'\s*/\s*"([^"]+)"')
+
+
+def _reaches() -> set[str]:
+    """Each `Path(__file__)...parent(s) / "x" / "y"` in scrimmage/ that leaves the package, as "x/y" from the root
+    (a reach kept in a variable, `root = Path(__file__)...`, is followed through `root / "x"` in that file)."""
+    found = set()
+    for py in (ROOT / "scrimmage").rglob("*.py"):
+        text = py.read_text(encoding="utf-8")
+        for m in _REACH.finditer(text):
+            up = int(m.group(2)) + 1 if m.group(2) is not None else m.group(1).count(".parent")
+            if py.parents[up - 1] != ROOT:
+                continue
+            names = []
+            rest = text[m.end():]
+            while (n := _NAMES.match(rest)):
+                names.append(n.group(1))
+                rest = rest[n.end():]
+            if names:
+                found.add("/".join(names))
+                continue
+            before = text[:m.start()].rsplit("\n", 1)[-1]
+            if before.strip() == "return":   # installed._root(): the root itself, for the installer's marker
+                continue
+            var = re.search(r"(\w+)\s*=\s*$", before)
+            assert var, f"{py}: a reach to the root that isn't followed by names or kept in a variable"
+            for v in re.finditer(rf"\b{var.group(1)}((?:\s*/\s*\"[^\"]+\")+)", text):
+                found.add("/".join(_NAMES.findall(v.group(1))))
+    return found
+
+
+def test_app_files_cover_checkout_reaches(build):
+    reaches = _reaches()
+    assert {"lockstep", "inventor/dist", "examples/bench", "docs/bench.md", "freecad"} <= reaches, reaches
+    for reach in reaches:
+        assert any(reach == entry or reach.startswith(entry + "/") for entry in build.APP_FILES), \
+            f"scrimmage reaches {reach}, which build.APP_FILES doesn't copy"
+    for entry in build.APP_FILES:
+        assert (ROOT / entry).exists(), entry
+    assert {"scrimmage", "pyproject.toml", "LICENSE", "README.md"} <= set(build.APP_FILES)
+
+
+def test_python_pin_file_well_formed(build):
+    pin = build.python_pin()
+    assert set(pin) == {"version", "sha256"}
+    assert re.fullmatch(r"3\.13\.\d+", pin["version"]), pin
+    assert re.fullmatch(r"[0-9a-f]{64}", pin["sha256"]), pin
+
+
+def _root(tmp_path: Path) -> Path:
+    root = tmp_path / "José Ortiz" / "Programs" / "Scrimmage"
+    (root / "app" / "examples" / "bench").mkdir(parents=True)
+    (root / "app" / "examples" / "bench" / "pinch_car.toml").write_text("original\n", encoding="utf-8")
+    (root / "python" / "Scripts").mkdir(parents=True)
+    _wheels(root)
+    return root
+
+
+def _wheels(root: Path) -> None:
+    (root / "wheels").mkdir(exist_ok=True)
+    (root / "wheels" / "constraints.txt").write_text("numpy==2.5.5\n", encoding="utf-8")
+    (root / "wheels" / "scrimmage_lockstep-0.8.0-py3-none-any.whl").write_bytes(b"")
+
+
+@pytest.fixture
+def pip_calls(postinstall, monkeypatch):
+    calls = []
+
+    def fake(root, args, log):
+        calls.append(list(args))
+        return 0
+    monkeypatch.setattr(postinstall, "_run_pip", fake)
+    return calls
+
+
+def test_postinstall_copies_examples_once(tmp_path, postinstall, pip_calls):
+    root, documents = _root(tmp_path), tmp_path / "José Ortiz" / "Documents"
+    argv = ["install", "--root", str(root), "--components", "scrimmage", "--documents", str(documents),
+            "--plugins-to", str(tmp_path / "plugins")]
+    assert postinstall.main(argv) == 0
+    copied = documents / "Scrimmage" / "examples" / "bench" / "pinch_car.toml"
+    assert copied.read_text(encoding="utf-8") == "original\n"
+    assert (root / "app" / installed.MARKER).is_file()
+    assert not (root / "wheels").exists()
+    args = pip_calls[-1]
+    assert args[:2] == ["install", "--no-index"]
+    assert args[args.index("--find-links") + 1] == str(root / "wheels")
+    assert args[args.index("--constraint") + 1] == str(root / "wheels" / "constraints.txt")
+    assert args[args.index("-e") + 1] == f"{root / 'app'}[mcp,cad,bench]"
+    assert "matplotlib" in args and not any("lockstep" in a or a in postinstall.ROBOT_PACKAGES for a in args)
+
+    copied.write_text("changed by a student\n", encoding="utf-8")
+    _wheels(root)
+    assert postinstall.main(argv[:4] + ["scrimmage,robot"] + argv[5:]) == 0
+    assert copied.read_text(encoding="utf-8") == "changed by a student\n"
+    args = pip_calls[-1]
+    assert args[args.index("-e") + 1] == f"{root / 'app'}[mcp,cad,bench,robotpy,nt]"
+    assert str(root / "wheels" / "scrimmage_lockstep-0.8.0-py3-none-any.whl") in args
+    assert set(postinstall.ROBOT_PACKAGES) <= set(args)
+
+
+def test_postinstall_pip_failure_keeps_wheels_and_shows_log(tmp_path, postinstall, monkeypatch, capsys):
+    root, documents = _root(tmp_path), tmp_path / "Documents"
+    log = tmp_path / "install.log"
+
+    def failing(root_, args, log_):
+        log_.write_text("".join(f"line {i}\n" for i in range(40)) + "ERROR: No matching distribution\n",
+                        encoding="utf-8")
+        return 1
+    monkeypatch.setattr(postinstall, "_run_pip", failing)
+    rc = postinstall.main(["install", "--root", str(root), "--components", "scrimmage", "--documents", str(documents),
+                           "--plugins-to", str(tmp_path / "plugins"), "--log", str(log)])
+    err = capsys.readouterr().err
+    assert rc == 1
+    assert "ERROR: No matching distribution" in err and "line 21" in err and "line 20\n" not in err
+    assert str(log) in err
+    assert (root / "wheels").is_dir() and not (root / "app" / installed.MARKER).exists()
+    assert not (documents / "Scrimmage").exists()
+
+
+def test_scrimmage_executable_in_scripts_beside_a_base_python(tmp_path, monkeypatch):
+    """The installer's Python is a base install: its console scripts are in python\\Scripts, not beside python.exe."""
+    (tmp_path / "python" / "Scripts").mkdir(parents=True)
+    exe = tmp_path / "python" / "Scripts" / "scrimmage.exe"
+    exe.write_bytes(b"")
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "python" / "python.exe"))
+    assert inventor_tools.scrimmage_executable() == exe.resolve()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the Apps list is the Windows registry")
+def test_postinstall_inventor_takeover_and_uninstall_rule(tmp_path, postinstall, pip_calls, monkeypatch):
+    import winreg
+    root, documents, plugins = _root(tmp_path), tmp_path / "Documents", tmp_path / "plugins"
+    ours = root / "python" / "Scripts" / "scrimmage.exe"
+    bundle = plugins / inventor_tools.BUNDLE
+    key = f"ScrimmageInventorTest-{uuid.uuid4().hex[:8]}"
+    path = inventor_tools.APPS_LIST + "\\" + key
+    # inventor_tools as the installed Python runs it, minus the Inventor check; the Scrimmage it names is ours
+    monkeypatch.setattr(inventor_tools, "_check_computer", lambda program_files: None)
+    monkeypatch.setattr(inventor_tools, "scrimmage_executable", lambda: ours)
+    ran = []
+
+    def run_inventor(root_, action, plugins_to, key_, log):
+        ran.append(action)
+        monkeypatch.setattr(sys, "argv", ["-c", action, str(plugins_to), key_])
+        exec(compile(postinstall.INVENTOR_SCRIPT, "<inventor>", "exec"), {"__name__": "__main__"})
+        return 0
+    monkeypatch.setattr(postinstall, "_run_inventor", run_inventor)
+
+    def key_exists() -> bool:
+        try:
+            winreg.OpenKey(winreg.HKEY_CURRENT_USER, path).Close()
+            return True
+        except FileNotFoundError:
+            return False
+
+    def install(components: str) -> int:
+        _wheels(root)
+        return postinstall.main(["install", "--root", str(root), "--components", components, "--documents",
+                                 str(documents), "--plugins-to", str(plugins), "--key", key])
+
+    def settings(names: Path) -> None:
+        (bundle / "Contents").mkdir(parents=True, exist_ok=True)
+        (bundle / "Contents" / inventor_tools.SETTINGS).write_text(json.dumps({"scrimmage": str(names)}),
+                                                                   encoding="utf-8")
+    try:
+        # the Inventor-only installer's add-in and Apps entry, taken over
+        settings(tmp_path / "elsewhere" / "scrimmage.exe")
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, path) as k:
+            winreg.SetValueEx(k, "InstallLocation", 0, winreg.REG_SZ, str(bundle))
+        assert install("scrimmage,inventor") == 0
+        assert ran == ["install"] and not key_exists()
+        names = json.loads((bundle / "Contents" / inventor_tools.SETTINGS).read_text(encoding="utf-8"))["scrimmage"]
+        assert Path(names) == ours
+        assert all((bundle / "Contents" / f).is_file() for f in inventor_tools.ADDIN_FILES)
+
+        # unticked on an update: ours is removed
+        assert install("scrimmage") == 0
+        assert ran == ["install", "uninstall"] and not bundle.exists()
+
+        # someone else's add-in (the Inventor-only installer's, or another Scrimmage's) is left alone
+        settings(tmp_path / "elsewhere" / "scrimmage.exe")
+        assert install("scrimmage") == 0
+        assert postinstall.main(["uninstall", "--root", str(root), "--plugins-to", str(plugins), "--key", key]) == 0
+        assert ran == ["install", "uninstall"] and (bundle / "Contents" / inventor_tools.SETTINGS).is_file()
+
+        # the full installer's uninstall removes its own
+        settings(ours)
+        assert postinstall.main(["uninstall", "--root", str(root), "--plugins-to", str(plugins), "--key", key]) == 0
+        assert ran == ["install", "uninstall", "uninstall"] and not bundle.exists()
+    finally:
+        try:
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, path)
+        except FileNotFoundError:
+            pass
+
+
+@pytest.fixture
+def short_home():
+    """A user folder with a space and a non-ASCII letter, as short a path as a real one (C:\\Users\\José Ortiz): the
+    deepest example file is ~140 characters below the install folder, and pytest's tmp_path would pass MAX_PATH."""
+    top = Path(tempfile.mkdtemp(prefix="si-"))
+    yield top / "José Ortiz"
+    shutil.rmtree(top, ignore_errors=True)
+
+
+@pytest.mark.skipif(not os.environ.get("SCRIMMAGE_INSTALLER_E2E"), reason="downloads ~hundreds of MB")
+def test_end_to_end_stage_install_update(tmp_path, build, short_home):
+    out = build.stage(tmp_path / "out")
+    home = short_home
+    root, documents = home / "Programs" / "Scrimmage", home / "Documents"
+    for d in ("Roaming", "Local", "plugins"):
+        (home / d).mkdir(parents=True)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PIP_", "PYTHON", "VIRTUAL_ENV"))}
+    # no network for the install: an unreachable index and proxy (postinstall.py drops PIP_* itself; the proxy stays)
+    nowhere = "http://127.0.0.1:9"
+    env.update(PIP_INDEX_URL=nowhere + "/simple", HTTP_PROXY=nowhere, HTTPS_PROXY=nowhere, APPDATA=str(home / "Roaming"),
+               LOCALAPPDATA=str(home / "Local"), SCRIMMAGE_FOLDERS=str(home / "Local" / "folders.json"),
+               SCRIMMAGE_CACHE=str(home / "Local" / "cache"), PYTHONIOENCODING="utf-8")
+    python = root / "python" / "python.exe"
+
+    def lay_out() -> None:
+        """What the installer does on every install and update: python\\ and app\\ fresh, the wheels beside them."""
+        for d in ("python", "app"):
+            shutil.rmtree(root / d, ignore_errors=True)
+        for d in ("python", "app", "wheels"):
+            shutil.copytree(out / d, root / d)
+        shutil.copy2(out / "postinstall.py", root / "postinstall.py")
+
+    def install(components: str) -> None:
+        r = subprocess.run([str(python), str(root / "postinstall.py"), "install", "--root", str(root), "--components",
+                            components, "--documents", str(documents), "--plugins-to", str(home / "plugins"),
+                            "--key", f"ScrimmageInventorTest-{uuid.uuid4().hex[:8]}"],
+                           env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+
+    def lockstep() -> subprocess.CompletedProcess:
+        return subprocess.run([str(python), "-c", "import scrimmage_lockstep"], env=env, capture_output=True,
+                              text=True, encoding="utf-8", errors="replace")
+
+    lay_out()
+    install("scrimmage,robot")
+    assert (root / "app" / installed.MARKER).is_file() and not (root / "wheels").exists()
+    r = subprocess.run([str(root / "python" / "Scripts" / "scrimmage.exe"), "bench", "run",
+                        str(root / "app" / "examples" / "bench" / "pinch_car.toml")], env=env, capture_output=True,
+                       text=True, encoding="utf-8", errors="replace", cwd=documents)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert lockstep().returncode == 0, lockstep().stderr
+    example = documents / "Scrimmage" / "examples" / "bench" / "pinch_car.toml"
+    example.write_text(example.read_text(encoding="utf-8") + "# a student's edit\n", encoding="utf-8")
+
+    lay_out()
+    install("scrimmage")
+    assert lockstep().returncode != 0
+    assert example.read_text(encoding="utf-8").endswith("# a student's edit\n")
+    assert (root / "app" / installed.MARKER).is_file()

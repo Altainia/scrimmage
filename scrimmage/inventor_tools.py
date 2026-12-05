@@ -57,12 +57,13 @@ def plugins_dir() -> Path:
 
 
 def scrimmage_executable() -> Path | None:
-    """The `scrimmage` console script of this Scrimmage: beside the running interpreter (a venv's Scripts folder),
-    else `scrimmage` on PATH."""
+    """The `scrimmage` console script of this Scrimmage: beside the running interpreter (a venv's Scripts folder), or
+    in Scripts\\ beside it (a base Python such as the Windows installer's python\\), else `scrimmage` on PATH."""
     here = Path(sys.executable).parent
-    for name in ("scrimmage.exe", "scrimmage"):
-        if (here / name).is_file():
-            return (here / name).resolve()
+    for folder in (here, here / "Scripts"):
+        for name in ("scrimmage.exe", "scrimmage"):
+            if (folder / name).is_file():
+                return (folder / name).resolve()
     found = shutil.which("scrimmage")
     return Path(found).resolve() if found else None
 

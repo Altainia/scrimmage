@@ -1,0 +1,6 @@
+# The private Python the Windows installer carries: python.org's NuGet package "python"
+# (https://www.nuget.org/packages/python), whose tools\ folder is a complete CPython for Windows x64.
+# build.py downloads https://api.nuget.org/v3-flatcontainer/python/<version>/python.<version>.nupkg and checks its
+# SHA-256. Keep it 3.13.x (constraints.txt is pinned for cp313); when changing it, put the new .nupkg's SHA-256 here.
+version 3.13.17
+sha256 dce409744b088f94c6e37ba41f8100c384c27e029e843237364c602d30d475e5
