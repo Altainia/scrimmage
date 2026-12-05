@@ -119,7 +119,7 @@ mkdir -p ideas/kickoff
 scrimmage edit ideas/kickoff
 ```
 
-Put the browser tab on the projector. Start Claude Code in the `scrimmage` folder, in a second terminal beside it.
+Put the browser tab on the projector. (This needs the source-code install, not the Windows installer.) Start Claude Code in the `scrimmage` folder, in a second terminal beside it.
 Nobody has to ask the agent to open pictures: whatever the agent writes or runs shows up on the page by itself.
 
 **For each idea:**

@@ -13,7 +13,7 @@ sends back encoder counts, gyro angles and battery voltage from the physics.
 
 Before your own code, make sure an example runs on your computer. In the `scrimmage` folder, with the venv active:
 
-**Installed with the Windows installer?** Use **Scrimmage terminal**. The `configs` and `scenarios` folders are in the install folder, `%LOCALAPPDATA%\Programs\Scrimmage\app`, so in the commands below write that folder in front: `scrimmage run $env:LOCALAPPDATA\Programs\Scrimmage\app\scenarios\kitbot_auto.toml`. Java teams: run **Build Scrimmage's Java support** from the Start menu once first.
+**Installed with the Windows installer?** Use **Scrimmage terminal**. The `configs` and `scenarios` folders are in the install folder, `%LOCALAPPDATA%\Programs\Scrimmage\app`, so in every command in this guide that names `configs/` or `scenarios/` (the table below and `scrimmage edit configs/swerve.toml`), write that folder in front: `scrimmage run $env:LOCALAPPDATA\Programs\Scrimmage\app\scenarios\kitbot_auto.toml`. Java teams: run **Build Scrimmage's Java support** from the Start menu once first. Copy a config or scenario into `Documents\Scrimmage` before you change it: the program folder is replaced on every update.
 
 | Your team uses | Run | Takes about |
 |---|---|---|

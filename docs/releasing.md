@@ -38,8 +38,8 @@ Students then download `ScrimmageSetup-<version>.exe` from the
 To build without releasing, start the workflow by hand (**Run workflow**, `workflow_dispatch`). It does everything
 above except the release: the installer is only an artifact of that run, on its page, for you to download and test.
 
-A silent update (`ScrimmageSetup-<version>.exe /VERYSILENT`) removes the desktop shortcut unless it is also given
-`/TASKS=desktopicon`. Interactive installs keep whatever the person ticked.
+A silent update (`ScrimmageSetup-<version>.exe /VERYSILENT`) may remove the desktop shortcut unless it is also given
+`/TASKS=desktopicon` (not verified). Interactive installs keep whatever the person ticked.
 
 ## Hand checks after the first real release
 

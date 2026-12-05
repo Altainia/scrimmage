@@ -72,7 +72,7 @@ Then open **Scrimmage** from the Start menu. A browser tab opens on a start page
 explained in [Try a mechanism idea](try-a-mechanism.md) and [the Bench tab guide](../bench-tab.md). Next: pick the
 guide for what you want to do in [Getting started](README.md).
 
-To connect Claude Code, see [step 5 below](#5-optional-connect-claude-code).
+Connecting Claude Code needs the [From the source code](#from-the-source-code) install, not this installer.
 
 ### Updating
 
@@ -190,6 +190,8 @@ terminal to stop it. (If no tab opens, copy the link the command printed into a 
 
 ### 5. Optional: connect Claude Code
 
+This step needs the source-code install above: the Windows installer doesn't set up Claude Code.
+
 If a mentor will drive Scrimmage through an AI agent (the kickoff brainstorm in
 [Try a mechanism idea](try-a-mechanism.md) works this way), Claude Code connects to Scrimmage by itself. The agent then
 works beside the page: what it writes and runs appears there. You need Claude Code installed and signed in first,
@@ -229,20 +231,21 @@ that doesn't ask again for this folder, so the questions don't interrupt the roo
 
 ## If something goes wrong
 
-- **`scrimmage: command not found`**: the venv isn't active in this terminal. Run `source .venv/bin/activate`
+- **From the source code: `scrimmage: command not found`**: the venv isn't active in this terminal. Run `source .venv/bin/activate`
   in the `scrimmage` folder.
-- **`ensurepip is not available`** at step 2: run `sudo apt install python3-venv`, delete the `.venv` folder, and
+- **From the source code: `ensurepip is not available`** at step 2: run `sudo apt install python3-venv`, delete the `.venv` folder, and
   try step 2 again.
-- **`ERROR: Package 'scrimmage' requires a different Python`**: your Python is older than 3.11 (Ubuntu 22.04 has
+- **From the source code: `ERROR: Package 'scrimmage' requires a different Python`**: your Python is older than 3.11 (Ubuntu 22.04 has
   3.10). Ask your mentor to help install a newer one, then delete the `.venv` folder and start again at step 2.
-- **Pictures fail with a GL or "could not create context" error** (usually a computer with no graphics card, or a
+- **From the source code: pictures fail with a GL or "could not create context" error** (usually a computer with no graphics card, or a
   remote server): install Mesa's software renderer (`sudo apt-get install libosmesa6`), then
   `export MUJOCO_GL=osmesa` before running.
 - **A file "isn't a usable path" or "isn't valid TOML" with a Windows path in it** (`C:\Users\...`): in double
   quotes TOML reads a backslash as the start of an escape. Write the path with forward slashes (`"C:/team/robot.toml"`)
   or in single quotes (`'C:\team\robot.toml'`). The **Browse…** buttons write paths that work.
-- **`scrimmage java build` can't find Java**: install WPILib, or set `JAVA_HOME` to a Java 17.
+- **From the source code: `scrimmage java build` can't find Java**: install WPILib, or set `JAVA_HOME` to a Java 17.
 - **Windows installer: "Scrimmage won't work until this finishes"**: the install stopped partway. Run the installer
   again. A second failure comes with a message and a log file: send them to the mentor who runs Scrimmage.
+- **Windows installer: `scrimmage` isn't found**: open **Scrimmage terminal** from the Start menu and type it there.
 - **The installer says "Windows protected your PC"**: click **More info**, then **Run anyway**.
 - Anything else: copy the whole error message to the mentor who runs Scrimmage (or paste it into Claude Code).

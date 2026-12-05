@@ -16,7 +16,7 @@ want to do.
 | Run our robot code on a simulated robot, and drive it | [Run your robot code](run-your-robot-code.md) | programmers | a little: you edit a text file |
 | Check automatically that our autos and mechanisms still work | [Test your robot code](test-your-robot-code.md) | programmers | a little |
 
-**With an AI agent.** A mentor can connect Claude Code to Scrimmage ([install step 5](install.md#5-optional-connect-claude-code))
+**With an AI agent.** A mentor can connect Claude Code to Scrimmage (needs the source-code install: [install step 5](install.md#5-optional-connect-claude-code))
 and ask it in plain words: "make a bench file for Ava's idea and run it", "run our auto and show me the top view",
 "why does the elevator overshoot?". The kickoff brainstorm in [Try a mechanism idea](try-a-mechanism.md#in-the-room-at-kickoff-ideas-voiced-to-an-agent)
 works this way, with the Bench tab (`scrimmage edit`) beside it so the room sees every run.
