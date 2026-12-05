@@ -107,9 +107,11 @@ def test_iss_names_components_shortcuts_and_lowest_privileges():
     assert "scrimmage bench run" in terminal["parameters"]
     assert terminal["workingdir"] == r"{userdocs}\Scrimmage"
     java = icons["Build Scrimmage's Java support"]
-    assert java["filename"] == "{cmd}" and java["parameters"].startswith("/k ")
-    assert "java build" in java["parameters"] and "internet" in java["parameters"] and "WPILib" in java[
-        "parameters"]
+    # the first line says it needs WPILib and the internet once; the window stays open until a key is pressed
+    params = java["parameters"]
+    assert java["filename"] == "{cmd}" and params.startswith("/c ")
+    assert "WPILib" in params and params.index("internet") < params.index("java build")
+    assert params.rstrip('"').endswith("java build & pause")
     assert java["components"] == "robot"
     assert icons["Scrimmage guides"]["filename"] == GUIDES
     # no student's user-site packages mix into the installed Python (Ruling W3)
@@ -142,6 +144,11 @@ def test_iss_calls_postinstall_with_its_arguments():
     assert "WizardSelectedComponents(False)" in code and "'{userdocs}'" in code
     assert "ExecAndCaptureOutput(" in code and "RaiseException(" in code   # exit 1: shown, install fails
     assert re.search(r"ResultCode\s*=\s*2", code)                          # exit 2: a warning, the install goes on
+    # exit 1, however it fails, tells the student the way out (Ruling W8)
+    again = re.search(r"^RunAgain=(.*)$", "\n".join(_sections()["custommessages"]), re.M)
+    assert again and again.group(1) == "Scrimmage won't work until this finishes: run the Scrimmage installer again."
+    raises = re.findall(r"RaiseException\((.*?)\);", code, re.S)
+    assert len(raises) >= 2 and all("CustomMessage('RunAgain')" in r for r in raises), raises
 
     postinstall = (ROOT / "tools" / "installer" / "postinstall.py").read_text(encoding="utf-8")
     for opt in ('"--root"', '"--components"', '"--documents"'):
@@ -159,6 +166,14 @@ def test_iss_calls_postinstall_with_its_arguments():
 
 def test_iss_replaces_python_and_app_on_update():
     deleted = {e["name"]: e["type"] for e in _entries("installdelete")}
+    # unticked on an update, a component or task takes its shortcut with it
+    shortcuts = {e["name"]: e for e in _entries("installdelete") if e["name"].endswith(".lnk")}
+    java = shortcuts[r"{group}\Build Scrimmage's Java support.lnk"]
+    assert java["type"] == "files" and java["components"] == "not robot"
+    desktop = shortcuts[r"{userdesktop}\Scrimmage.lnk"]
+    assert desktop["type"] == "files" and desktop["tasks"] == "not desktopicon"
+    icons = {e["name"] + ".lnk" for e in _entries("icons")}
+    assert set(shortcuts) <= icons
     assert deleted.get(r"{app}\python") == "filesandordirs"
     assert deleted.get(r"{app}\app") == "filesandordirs"
     sources = {e["source"]: e for e in _entries("files")}

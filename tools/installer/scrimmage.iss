@@ -55,6 +55,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 InstallingPackages=Installing Scrimmage's Python packages (a few minutes)...
 StepNotStarted=Scrimmage's install step couldn't start: %1
 StepFailed=Installing Scrimmage failed, and Setup didn't finish. The install log is %1.
+RunAgain=Scrimmage won't work until this finishes: run the Scrimmage installer again.
 InventorWarning=Scrimmage is installed, but its Inventor add-in isn't:
 FinishedDocuments=The examples are in Documents\Scrimmage (%1), where Scrimmage starts.
 FinishedInventor=To see Send to Scrimmage in Inventor, restart Inventor.
@@ -81,6 +82,9 @@ Name: "{userdocs}\Scrimmage"; Flags: uninsneveruninstall
 Type: filesandordirs; Name: "{app}\python"
 Type: filesandordirs; Name: "{app}\app"
 Type: filesandordirs; Name: "{app}\wheels"
+; a component or task unticked on an update takes its shortcut with it
+Type: files; Name: "{group}\Build Scrimmage's Java support.lnk"; Components: not robot
+Type: files; Name: "{userdesktop}\Scrimmage.lnk"; Tasks: not desktopicon
 
 [Files]
 Source: "{#Stage}\python\*"; DestDir: "{app}\python"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -95,7 +99,7 @@ Source: "{#Stage}\postinstall.py"; DestDir: "{app}"; Flags: ignoreversion; After
 Name: "{group}\Scrimmage"; Filename: "{cmd}"; Parameters: "/c ""set PYTHONNOUSERSITE=1&& ""{app}\python\Scripts\scrimmage.exe"" edit"""; WorkingDir: "{userdocs}\Scrimmage"; IconFilename: "{app}\python\python.exe"; Comment: "Start Scrimmage"
 Name: "{userdesktop}\Scrimmage"; Filename: "{cmd}"; Parameters: "/c ""set PYTHONNOUSERSITE=1&& ""{app}\python\Scripts\scrimmage.exe"" edit"""; WorkingDir: "{userdocs}\Scrimmage"; IconFilename: "{app}\python\python.exe"; Comment: "Start Scrimmage"; Tasks: desktopicon
 Name: "{group}\Scrimmage terminal"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoExit -NoLogo -Command ""$env:PYTHONNOUSERSITE='1'; $env:PATH='{code:PsApp}\python\Scripts;{code:PsApp}\python;' + $env:PATH; $Host.UI.RawUI.WindowTitle='Scrimmage terminal'; Write-Host 'Scrimmage commands work here, e.g. scrimmage bench run examples\bench\pinch_car.toml'"""; WorkingDir: "{userdocs}\Scrimmage"; Comment: "A PowerShell window where Scrimmage's commands work"
-Name: "{group}\Build Scrimmage's Java support"; Filename: "{cmd}"; Parameters: "/k ""title Build Scrimmage's Java support&& set PYTHONNOUSERSITE=1&& echo This builds Scrimmage's Java support. Install WPILib first. It needs the internet this once: it downloads ASM and Gradle.&& echo.&& ""{app}\python\Scripts\scrimmage.exe"" java build"""; WorkingDir: "{userdocs}\Scrimmage"; Comment: "Build Scrimmage's Java support for Java robot code (needs WPILib and the internet once)"; Components: robot
+Name: "{group}\Build Scrimmage's Java support"; Filename: "{cmd}"; Parameters: "/c ""title Build Scrimmage's Java support&& set PYTHONNOUSERSITE=1&& echo This builds Scrimmage's Java support. Install WPILib first. It needs the internet this once: it downloads ASM and Gradle.&& echo.&& ""{app}\python\Scripts\scrimmage.exe"" java build & pause"""; WorkingDir: "{userdocs}\Scrimmage"; Comment: "Build Scrimmage's Java support for Java robot code (needs WPILib and the internet once)"; Components: robot
 Name: "{group}\Scrimmage guides"; Filename: "https://github.com/Altainia/scrimmage/tree/main/docs/getting-started"; Comment: "Scrimmage's getting-started guides"
 
 [UninstallRun]
@@ -179,7 +183,8 @@ begin
   Log('Running: ' + ExpandConstant('{app}\python\python.exe') + ' ' + Params);
   if not ExecAndCaptureOutput(ExpandConstant('{app}\python\python.exe'), Params, ExpandConstant('{app}'), SW_HIDE,
                               ewWaitUntilTerminated, ResultCode, Output) then
-    RaiseException(FmtMessage(CustomMessage('StepNotStarted'), [SysErrorMessage(ResultCode)]));
+    RaiseException(FmtMessage(CustomMessage('StepNotStarted'), [SysErrorMessage(ResultCode)]) + #13#10#13#10
+      + CustomMessage('RunAgain'));
   for I := 0 to GetArrayLength(Output.StdOut) - 1 do
     Log('postinstall: ' + Output.StdOut[I]);
   for I := 0 to GetArrayLength(Output.StdErr) - 1 do
@@ -195,7 +200,7 @@ begin
   begin
     if Message = '' then
       Message := FmtMessage(CustomMessage('StepFailed'), [ExpandConstant('{app}\install.log')]);
-    RaiseException(Message);
+    RaiseException(Message + #13#10#13#10 + CustomMessage('RunAgain'));
   end;
 end;
 
