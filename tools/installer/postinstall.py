@@ -199,6 +199,13 @@ def _uninstall(a) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # what it prints holds paths with the user's name; through a pipe the default is the ANSI code page, and a name
+    # outside it must not fail the install
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
     p = argparse.ArgumentParser(prog="postinstall.py", description="The Scrimmage installer's install step.")
     sub = p.add_subparsers(dest="command", required=True)
     i = sub.add_parser("install")

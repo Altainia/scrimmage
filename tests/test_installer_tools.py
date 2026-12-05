@@ -360,3 +360,34 @@ def test_end_to_end_stage_install_update(tmp_path, build, short_home):
     assert lockstep().returncode != 0
     assert example.read_text(encoding="utf-8").endswith("# a student's edit\n")
     assert (root / "app" / installed.MARKER).is_file()
+
+
+_DRIVER = r'''
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("postinstall", sys.argv[1])
+p = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(p)
+p._run_pip = lambda root, args, log: 0
+def inventor(root, action, plugins_to, key, log):
+    print("Installed the Inventor add-in in C:/Users/王伟/AppData/Roaming/Autodesk/ApplicationPlugins")
+    print("warning for 王伟", file=sys.stderr)
+    return 0
+p._run_inventor = inventor
+sys.exit(p.main(sys.argv[2:]))
+'''
+
+
+def test_postinstall_output_never_fails_on_a_user_name(tmp_path):
+    """The installer may read postinstall's output through a pipe, where Python's default encoding is the ANSI code
+    page: a user name outside it (王伟) in a path postinstall prints must not fail the install."""
+    root = _root(tmp_path)
+    driver = tmp_path / "driver.py"
+    driver.write_text(_DRIVER, encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
+    r = subprocess.run([sys.executable, str(driver), str(INSTALLER / "postinstall.py"), "install", "--root", str(root),
+                        "--components", "scrimmage,inventor", "--documents", str(tmp_path / "Documents"),
+                        "--plugins-to", str(tmp_path / "plugins"), "--key", "ScrimmageInventorTest-unused"],
+                       capture_output=True, env=env)
+    assert r.returncode == 0, r.stderr.decode("utf-8", "replace")
+    assert "王伟" in r.stdout.decode("utf-8") and "王伟" in r.stderr.decode("utf-8")
+    assert not (root / "wheels").exists()
