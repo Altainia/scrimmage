@@ -29,3 +29,5 @@ examples/blocks/**/*-runs/
 
 # the Windows installer's staging (tools/installer/build.py): Python, wheels, app, download cache
 tools/installer/out/
+# the installer ISCC compiles from tools/installer/scrimmage.iss (ScrimmageSetup-<version>.exe)
+tools/installer/dist/

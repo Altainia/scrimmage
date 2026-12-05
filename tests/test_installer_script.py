@@ -1,0 +1,216 @@
+"""The Windows installer's Inno Setup script (tools/installer/scrimmage.iss) and the workflow that builds and
+smoke-tests it (.github/workflows/windows-installer.yml), read as text: the names, components, shortcuts and settings
+the spec fixes, the install step's command line matching postinstall.py's, and the tag/version check. Compiling and
+running the installer is the workflow's job (and ISCC's, by hand)."""
+from __future__ import annotations
+
+import re
+import tomllib
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+ISS = ROOT / "tools" / "installer" / "scrimmage.iss"
+WORKFLOW = ROOT / ".github" / "workflows" / "windows-installer.yml"
+GUIDES = "https://github.com/Altainia/scrimmage/tree/main/docs/getting-started"
+
+
+def _sections() -> dict[str, list[str]]:
+    """The .iss's sections: name (lowercase) -> its non-comment lines ([Code] keeps every line)."""
+    sections: dict[str, list[str]] = {}
+    current = None
+    for line in ISS.read_text(encoding="utf-8").splitlines():
+        m = re.fullmatch(r"\s*\[(\w+)\]\s*", line)
+        if m:
+            current = sections.setdefault(m.group(1).lower(), [])
+            continue
+        if current is None or (not line.strip()) or (line.lstrip().startswith(";") and current is not
+                                                       sections.get("code")):
+            continue
+        current.append(line)
+    return sections
+
+
+def _entry(line: str) -> dict[str, str]:
+    """One section entry (`Name: "a ""b"" c"; Flags: x y`) as {parameter (lowercase): value, unquoted}."""
+    out: dict[str, str] = {}
+    for m in re.finditer(r'\s*(\w+)\s*:\s*("(?:[^"]|"")*"|[^;]*)\s*(?:;|$)', line):
+        value = m.group(2).strip()
+        if value.startswith('"'):
+            value = value[1:-1].replace('""', '"')
+        out[m.group(1).lower()] = value
+    return out
+
+
+def _entries(section: str) -> list[dict[str, str]]:
+    return [_entry(line) for line in _sections().get(section, [])]
+
+
+def _setup() -> dict[str, str]:
+    setup = {}
+    for line in _sections()["setup"]:
+        key, _, value = line.partition("=")
+        setup[key.strip().lower()] = value.strip()
+    return setup
+
+
+def _code() -> str:
+    return "\n".join(_sections()["code"])
+
+
+def _workflow() -> dict:
+    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+
+
+def _steps_text() -> str:
+    steps = []
+    for job in _workflow()["jobs"].values():
+        for step in job["steps"]:
+            steps.append(" ".join(str(v) for v in step.values()))
+    return "\n".join(steps)
+
+
+def test_iss_names_components_shortcuts_and_lowest_privileges():
+    setup = _setup()
+    assert re.fullmatch(r"\{\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}", setup["appid"])
+    assert setup["appname"] == "Scrimmage"
+    assert setup["appversion"] == "{#AppVersion}"
+    assert setup["privilegesrequired"] == "lowest"
+    assert setup["defaultdirname"] == r"{localappdata}\Programs\Scrimmage"
+    assert setup["disabledirpage"] == "yes"
+    assert setup["closeapplications"] == "yes"
+    assert setup["outputbasefilename"] == "ScrimmageSetup-{#AppVersion}"
+
+    components = {e["name"]: e for e in _entries("components")}
+    assert {n: e["description"] for n, e in components.items()} == {
+        "scrimmage": "Scrimmage", "robot": "Robot code", "inventor": "Inventor add-in"}
+    assert "fixed" in components["scrimmage"]["flags"].split()
+    check = components["inventor"]["check"]
+    # find_inventor's rule: a folder <Program Files 64-bit>\Autodesk\Inventor 20xx, 2025 or later
+    m = re.search(r"function " + re.escape(check) + r"\b.*?\nend;", _code(), re.S)
+    assert m, f"the Check function {check} is missing from [Code]"
+    body = m.group(0)
+    assert r"{commonpf64}\Autodesk\Inventor 20" in body and "FILE_ATTRIBUTE_DIRECTORY" in body
+    assert "Year >= OLDEST_INVENTOR" in body and re.search(r"OLDEST_INVENTOR = 2025;", _code())
+
+    icons = {e["name"].removeprefix("{group}\\"): e for e in _entries("icons") if e["name"].startswith("{group}\\")}
+    assert set(icons) == {"Scrimmage", "Scrimmage terminal", "Build Scrimmage's Java support", "Scrimmage guides"}
+    scrimmage = icons["Scrimmage"]
+    assert r"{app}\python\Scripts\scrimmage.exe" in scrimmage["parameters"] and " edit" in scrimmage["parameters"]
+    assert scrimmage["workingdir"] == r"{userdocs}\Scrimmage"
+    terminal = icons["Scrimmage terminal"]
+    assert terminal["filename"].lower().endswith("powershell.exe")
+    assert "-NoExit" in terminal["parameters"] and "-Command" in terminal["parameters"]
+    assert "$env:PATH" in terminal["parameters"] and r"\python\Scripts" in terminal["parameters"]
+    assert "scrimmage bench run" in terminal["parameters"]
+    assert terminal["workingdir"] == r"{userdocs}\Scrimmage"
+    java = icons["Build Scrimmage's Java support"]
+    assert java["filename"] == "{cmd}" and java["parameters"].startswith("/k ")
+    assert "java build" in java["parameters"] and "internet" in java["parameters"] and "WPILib" in java[
+        "parameters"]
+    assert java["components"] == "robot"
+    assert icons["Scrimmage guides"]["filename"] == GUIDES
+    # no student's user-site packages mix into the installed Python (Ruling W3)
+    for name in ("Scrimmage", "Build Scrimmage's Java support"):
+        assert "set PYTHONNOUSERSITE=1&&" in icons[name]["parameters"], name
+    assert "$env:PYTHONNOUSERSITE='1'" in terminal["parameters"]
+
+    desktop = [e for e in _entries("icons") if e["name"].startswith("{userdesktop}")]
+    assert len(desktop) == 1 and desktop[0]["tasks"] == "desktopicon"
+    assert desktop[0]["parameters"] == scrimmage["parameters"]
+    assert any(e["name"] == "desktopicon" and e["description"] == "Create a desktop shortcut"
+               for e in _entries("tasks"))
+    # the finish page names Documents\Scrimmage and, with the add-in, restarting Inventor
+    text = ISS.read_text(encoding="utf-8")
+    assert r"Documents\Scrimmage" in text and "restart Inventor" in text
+
+
+def test_iss_calls_postinstall_with_its_arguments():
+    files = _entries("files")
+    post = [e for e in files if e["source"].endswith(r"\postinstall.py")]
+    assert len(post) == 1 and post[0]["destdir"] == "{app}"
+    # last: it runs after every file is in place, and its exception rolls the install back
+    assert files[-1] is post[0] and post[0]["afterinstall"]
+    code = _code()
+    assert re.search(r"procedure " + re.escape(post[0]["afterinstall"]) + r"\b", code)
+    # install --root --components (the wizard's) --documents {userdocs}, with the private Python (Ruling W1)
+    assert r"'{app}\python\python.exe'" in code and r"{app}\postinstall.py" in code
+    for arg in ("install --root ", " --components ", " --documents "):
+        assert arg in code, arg
+    assert "WizardSelectedComponents(False)" in code and "'{userdocs}'" in code
+    assert "ExecAndCaptureOutput(" in code and "RaiseException(" in code   # exit 1: shown, install fails
+    assert re.search(r"ResultCode\s*=\s*2", code)                          # exit 2: a warning, the install goes on
+
+    postinstall = (ROOT / "tools" / "installer" / "postinstall.py").read_text(encoding="utf-8")
+    for opt in ('"--root"', '"--components"', '"--documents"'):
+        assert opt in postinstall
+    assert re.search(r"\{\s*\"scrimmage\",\s*\"robot\",\s*\"inventor\"\s*\}", postinstall)
+
+    uninstall = _entries("uninstallrun")
+    assert len(uninstall) == 1
+    assert uninstall[0]["filename"] == r"{app}\python\python.exe"
+    assert re.search(r'"\{app\}\\postinstall\.py" uninstall --root "\{app\}"', uninstall[0]["parameters"])
+    assert uninstall[0].get("runonceid")
+    gone = {e["name"] for e in _entries("uninstalldelete")}
+    assert {r"{app}\wheels", r"{app}\install.log", r"{app}\python", r"{app}\app"} <= gone  # Ruling W5
+
+
+def test_iss_replaces_python_and_app_on_update():
+    deleted = {e["name"]: e["type"] for e in _entries("installdelete")}
+    assert deleted.get(r"{app}\python") == "filesandordirs"
+    assert deleted.get(r"{app}\app") == "filesandordirs"
+    sources = {e["source"]: e for e in _entries("files")}
+    for d in ("python", "app", "wheels"):
+        e = sources["{#Stage}\\" + d + "\\*"]
+        assert e["destdir"] == "{app}\\" + d
+        assert {"recursesubdirs", "createallsubdirs", "ignoreversion"} <= set(e["flags"].split())
+    # Documents\Scrimmage is never the installer's to remove
+    assert not any("userdocs" in e["name"] for e in _entries("uninstalldelete"))
+    assert all("uninsneveruninstall" in e.get("flags", "") for e in _entries("dirs") if "userdocs" in e["name"])
+
+
+def test_workflow_checks_tag_against_pyproject():
+    wf = _workflow()
+    on = wf.get("on", wf.get(True))   # YAML 1.1 reads `on` as true
+    assert on["push"]["tags"] == ["v*"] and "workflow_dispatch" in on
+    job = next(iter(wf["jobs"].values()))
+    assert job["runs-on"] == "windows-latest"
+    text = _steps_text()
+    assert "pyproject.toml" in text and "GITHUB_REF_NAME" in text
+    # Inno Setup 7, pinned by version and SHA-256 (Chocolatey's package stops at 6.x)
+    env = job.get("env", {})
+    assert re.fullmatch(r"7\.\d+\.\d+", env.get("INNO_VERSION", "")) and re.fullmatch(r"[0-9a-f]{64}",
+                                                                                       env.get("INNO_SHA256", ""))
+    assert "jrsoftware/issrc/releases/download" in text and "Get-FileHash" in text
+    assert "python tools/installer/build.py tools/installer/out" in text
+    assert re.search(r"/DAppVersion=", text) and r"tools\installer\scrimmage.iss" in text
+    assert any(s.get("with", {}).get("python-version") == "3.13" for s in job["steps"])
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    assert re.fullmatch(r"\d+\.\d+\.\d+", version)
+
+
+def test_workflow_smoke_tests_install_and_uninstall():
+    wf = _workflow()
+    job = next(iter(wf["jobs"].values()))
+    text = _steps_text()
+    assert '/VERYSILENT' in text and '/COMPONENTS="scrimmage,robot"' in text and "/SUPPRESSMSGBOXES" in text
+    assert re.search(r"scrimmage\.exe\W+bench run", text) and r"examples\bench\pinch_car.toml" in text
+    assert 'import scrimmage_lockstep' in text
+    assert 'GetFolderPath("MyDocuments")) "Scrimmage"' in text and r'"$docs\examples"' in text
+    assert "unins000.exe" in text
+    assert "INSTALLED_BY_SETUP" in text
+    uses = [s.get("uses", "") for s in job["steps"]]
+    assert any(u.startswith("actions/upload-artifact@") for u in uses)
+    release = [s for s in job["steps"] if s.get("uses", "").startswith("softprops/action-gh-release@")]
+    assert len(release) == 1 and "refs/tags/" in release[0]["if"]
+    assert "ScrimmageSetup-" in str(release[0]["with"]["files"])
+    perms = wf.get("permissions", {}) | job.get("permissions", {})
+    assert perms.get("contents") == "write"
+
+
+@pytest.mark.parametrize("path", [ISS, WORKFLOW])
+def test_installer_files_are_utf8_without_tabs(path):
+    text = path.read_bytes().decode("utf-8")
+    assert "\t" not in text

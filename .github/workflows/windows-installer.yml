@@ -1,0 +1,111 @@
+name: Windows installer
+
+# Builds ScrimmageSetup-<version>.exe (tools/installer: build.py stages the private Python, the wheels and app\;
+# scrimmage.iss packs them with Inno Setup 7), smoke-tests it with a silent install and uninstall, and uploads it.
+# On a tag v<version> (which must match pyproject.toml's version) it is also attached to that release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # attach the installer to the release
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      # the runner image has Inno Setup 6, and Chocolatey's package stops at 6.x: install 7 from its release,
+      # pinned (GitHub's asset digest), so local and CI compiles agree
+      INNO_VERSION: "7.1.1"
+      INNO_SHA256: 8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0
+    steps:
+      - uses: actions/checkout@v7
+      # runs build.py; the installer's own Python is the NuGet package build.py fetches (python.txt pins it)
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: The version (a tag must be v + pyproject.toml's version)
+        id: version
+        shell: pwsh
+        run: |
+          $version = python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])"
+          if ($LASTEXITCODE -ne 0 -or -not $version) { throw "couldn't read the version from pyproject.toml" }
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "v$version") {
+            Write-Output "::error::The tag $env:GITHUB_REF_NAME doesn't match pyproject.toml's version $version (expected v$version)."
+            exit 1
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Output "Scrimmage $version"
+      - name: Install Inno Setup 7
+        shell: pwsh
+        run: |
+          $exe = "$env:RUNNER_TEMP\innosetup-$env:INNO_VERSION-x64.exe"
+          $tag = "is-" + $env:INNO_VERSION.Replace(".", "_")
+          Invoke-WebRequest -Uri "https://github.com/jrsoftware/issrc/releases/download/$tag/innosetup-$env:INNO_VERSION-x64.exe" -OutFile $exe
+          $got = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLowerInvariant()
+          if ($got -ne $env:INNO_SHA256) { throw "Inno Setup's SHA-256 is $got, not $env:INNO_SHA256" }
+          $dir = "$env:RUNNER_TEMP\InnoSetup7"
+          $p = Start-Process -FilePath $exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/ALLUSERS", "/DIR=`"$dir`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Inno Setup's installer exited with $($p.ExitCode)" }
+          if (-not (Test-Path "$dir\ISCC.exe")) { throw "ISCC.exe isn't in $dir" }
+          "ISCC=$dir\ISCC.exe" >> $env:GITHUB_ENV
+      - name: Stage the payload (Python, wheels, app)
+        run: python tools/installer/build.py tools/installer/out
+      - name: Compile the installer
+        shell: pwsh
+        run: |
+          & $env:ISCC "/DAppVersion=${{ steps.version.outputs.version }}" tools\installer\scrimmage.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
+      # Silent per-user install into a folder whose path has a space and a non-ASCII letter (as C:\Users\José Ortiz
+      # would), with the components that apply on a runner (no Inventor), then use it, then uninstall it.
+      - name: Smoke test (install, use, uninstall)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $setup = "tools\installer\dist\ScrimmageSetup-${{ steps.version.outputs.version }}.exe"
+          $dir = Join-Path $env:RUNNER_TEMP ("Jos" + [char]0x00E9 + " Ortiz\Scrimmage")
+          $docs = Join-Path ([Environment]::GetFolderPath("MyDocuments")) "Scrimmage"
+          $menu = Join-Path ([Environment]::GetFolderPath("Programs")) "Scrimmage"
+          $log = "$env:RUNNER_TEMP\setup.log"
+          $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", '/COMPONENTS="scrimmage,robot"', "/DIR=`"$dir`"", "/LOG=`"$log`"" -Wait -PassThru
+          Get-Content -Encoding utf8 $log
+          if ($p.ExitCode -ne 0) { throw "Setup exited with $($p.ExitCode)" }
+
+          if (-not (Test-Path "$dir\app\INSTALLED_BY_SETUP")) { throw "no INSTALLED_BY_SETUP marker in $dir\app" }
+          if (Test-Path "$dir\wheels") { throw "the wheels folder is still there after the install" }
+          if (-not (Test-Path "$docs\examples")) { throw "$docs\examples is missing" }
+          foreach ($name in "Scrimmage.lnk", "Scrimmage terminal.lnk", "Build Scrimmage's Java support.lnk", "Scrimmage guides.url") {
+            if (-not (Test-Path -LiteralPath "$menu\$name")) { throw "the Start menu shortcut $name is missing" }
+          }
+
+          $env:PYTHONNOUSERSITE = "1"
+          & "$dir\python\Scripts\scrimmage.exe" bench run "$dir\app\examples\bench\pinch_car.toml"
+          if ($LASTEXITCODE -ne 0) { throw "scrimmage bench run failed ($LASTEXITCODE)" }
+          & "$dir\python\python.exe" -c "import scrimmage_lockstep; print(scrimmage_lockstep.__file__)"
+          if ($LASTEXITCODE -ne 0) { throw "import scrimmage_lockstep failed" }
+          & "$dir\python\Scripts\scrimmage.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "scrimmage --version failed" }
+
+          $p = Start-Process -FilePath "$dir\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=`"$env:RUNNER_TEMP\uninstall.log`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "the uninstaller exited with $($p.ExitCode)" }
+          # the uninstaller finishes in a copy of itself: wait for the folder to go
+          for ($i = 0; $i -lt 120 -and (Test-Path $dir); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path "$env:RUNNER_TEMP\uninstall.log") { Get-Content -Encoding utf8 "$env:RUNNER_TEMP\uninstall.log" }
+          if (Test-Path $dir) { Get-ChildItem -Recurse $dir | Select-Object -First 50 | Out-String | Write-Output; throw "$dir is still there after the uninstall" }
+          if (Test-Path $menu) { throw "the Start menu folder $menu is still there after the uninstall" }
+          if (-not (Test-Path "$docs\examples")) { throw "the uninstall removed $docs" }
+          Write-Output "installed, ran, uninstalled; $docs stays"
+      - name: Upload the installer
+        uses: actions/upload-artifact@v5
+        with:
+          name: ScrimmageSetup-${{ steps.version.outputs.version }}
+          path: tools/installer/dist/ScrimmageSetup-${{ steps.version.outputs.version }}.exe
+          if-no-files-found: error
+      - name: Attach the installer to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: tools/installer/dist/ScrimmageSetup-${{ steps.version.outputs.version }}.exe
+          fail_on_unmatched_files: true
