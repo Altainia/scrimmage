@@ -109,6 +109,8 @@ def test_edit_without_file_starts(tmp_path):
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
         line = p.stdout.readline()
+        if line.startswith("Scrimmage is running."):    # the console line comes first, then the address
+            line = p.stdout.readline()
         assert line.startswith("http://127.0.0.1:") and "#token=" in line, p.stderr.read() if p.poll() else line
     finally:
         p.terminate()
