@@ -189,3 +189,35 @@ def test_version_matches_pyproject():
     r = subprocess.run([sys.executable, "-m", "scrimmage", "--version"], capture_output=True, text=True, timeout=120,
                        stdin=subprocess.DEVNULL)
     assert r.returncode == 0 and r.stdout.strip() == f"scrimmage {version}", (r.stdout, r.stderr)
+
+
+PY = [sys.executable, "-m", "robotpy", "sim"]
+PH = {"part": [{"ids": {"valve": "PH:1"}}]}
+
+
+@pytest.mark.parametrize("command, raw, words", [
+    (PY, PH, "binds valves on a REV Pneumatic Hub"),
+    (["gradlew.bat", "simulateJava"], {}, "runs a Java robot"),
+    (PY, {"rev": "SparkMax:3"}, "binds REV SPARKs on a RobotPy robot"),
+    (PY + ["--scrimmage-lockstep"], {}, "runs a RobotPy robot with --scrimmage-lockstep"),
+])
+@pytest.mark.parametrize("have", [None, "0.1.0"])
+def test_every_lockstep_reason_has_its_installed_sentence(installed_copy, monkeypatch, command, raw, words, have):
+    """Each reason (Pneumatic Hub, Java, REV, --scrimmage-lockstep), missing or too old, is a whole sentence of its own
+    with the installer step where the checkout's pip command goes."""
+    from importlib import metadata
+    from scrimmage import session
+
+    def version(name):
+        if have is None:
+            raise metadata.PackageNotFoundError(name)
+        return have
+    monkeypatch.setattr(metadata, "version", version)
+    cfg = SimpleNamespace(robot_program=SimpleNamespace(command=command), raw=raw, path="robot.toml")
+    text = session.lockstep_version_problem(cfg)
+    if have is None and words == "runs a Java robot":
+        assert text is None   # a Java robot without the package runs in real time, as before
+        return
+    tail = "but it isn't installed: " if have is None else f"(installed: {have}): "
+    assert text.startswith(f"robot.toml {words}, which needs scrimmage-lockstep ") and text.endswith(tail + ROBOT), text
+    assert "pip" not in text and "`" not in text, text

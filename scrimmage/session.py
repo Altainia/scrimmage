@@ -109,12 +109,6 @@ def lockstep_installer_step(python: str | None = None) -> str | None:
     return installed.how_to_get("robot code")
 
 
-# why lockstep_version_problem asks for scrimmage-lockstep, in an installed copy's message (said with t())
-LOCKSTEP_WHY = {"ph": N_("binds valves on a REV Pneumatic Hub"), "java": N_("runs a Java robot"),
-                "rev": N_("binds REV SPARKs on a RobotPy robot"),
-                "lockstep": N_("runs a RobotPy robot with --scrimmage-lockstep")}
-
-
 def lockstep_version_problem(config: Config) -> str | None:
     """Why a RobotPy robot run with `--scrimmage-lockstep` (or binding REV SPARKs, whose helper the package carries), or a
     Java robot while scrimmage-lockstep is installed (the Gradle init script then loads it), can't be simulated:
@@ -145,9 +139,20 @@ def lockstep_version_problem(config: Config) -> str | None:
     except metadata.PackageNotFoundError:
         if language == "java" and not ph:
             return None
-        if how is not None:
-            return t("{config} {why}, which needs scrimmage-lockstep {need} or later, but it isn't installed: {how}",
-                     config=config.path, why=translated(LOCKSTEP_WHY[why]), need=said["need"], how=how)
+        if how is not None:     # an installed copy: the installer, not pip
+            del said["install"]
+            said["how"] = how
+            if why == "ph":
+                return t("{config} binds valves on a REV Pneumatic Hub, which needs scrimmage-lockstep {need} or later, "
+                         "but it isn't installed: {how}", **said)
+            if why == "java":
+                return t("{config} runs a Java robot, which needs scrimmage-lockstep {need} or later, but it isn't "
+                         "installed: {how}", **said)
+            if why == "rev":
+                return t("{config} binds REV SPARKs on a RobotPy robot, which needs scrimmage-lockstep {need} or later, "
+                         "but it isn't installed: {how}", **said)
+            return t("{config} runs a RobotPy robot with --scrimmage-lockstep, which needs scrimmage-lockstep {need} or "
+                     "later, but it isn't installed: {how}", **said)
         if why == "ph":
             return t("{config} binds valves on a REV Pneumatic Hub, which needs scrimmage-lockstep {need} or later, but "
                      "it isn't installed: `{install}`", **said)
@@ -161,9 +166,20 @@ def lockstep_version_problem(config: Config) -> str | None:
                  "later, but it isn't installed: `{install}`", **said)
     if _version_tuple(have) < need_version:
         said["have"] = have
-        if how is not None:
-            return t("{config} {why}, which needs scrimmage-lockstep {need} or later (installed: {have}): {how}",
-                     config=config.path, why=translated(LOCKSTEP_WHY[why]), need=said["need"], have=have, how=how)
+        if how is not None:     # an installed copy: the installer, not pip
+            del said["install"]
+            said["how"] = how
+            if why == "ph":
+                return t("{config} binds valves on a REV Pneumatic Hub, which needs scrimmage-lockstep {need} or later "
+                         "(installed: {have}): {how}", **said)
+            if why == "java":
+                return t("{config} runs a Java robot, which needs scrimmage-lockstep {need} or later (installed: {have}): "
+                         "{how}", **said)
+            if why == "rev":
+                return t("{config} binds REV SPARKs on a RobotPy robot, which needs scrimmage-lockstep {need} or later "
+                         "(installed: {have}): {how}", **said)
+            return t("{config} runs a RobotPy robot with --scrimmage-lockstep, which needs scrimmage-lockstep {need} or "
+                     "later (installed: {have}): {how}", **said)
         if why == "ph":
             return t("{config} binds valves on a REV Pneumatic Hub, which needs scrimmage-lockstep {need} or later "
                      "(installed: {have}): reinstall it with `{install}`", **said)
