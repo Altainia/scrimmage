@@ -26,6 +26,7 @@ works this way, with the Bench tab (`scrimmage edit`) beside it so the room sees
 | Word | Means |
 |---|---|
 | **terminal** | The window where you type commands. On Linux, open "Terminal" from the app menu. |
+| **Scrimmage terminal** | On Windows, installed with the installer: a Start-menu shortcut that opens a terminal where Scrimmage's commands work. Use it wherever a guide says "type in a terminal". |
 | **venv** | The Python environment Scrimmage is installed in. Turn it on in each new terminal with `cd scrimmage`, then `source .venv/bin/activate`. |
 | **TOML file** | A plain text file of `key = value` lines, such as `diameter = 0.1016`. Open it in any text editor. Everything you describe to Scrimmage is one. |
 | **Bench tab** | The page `scrimmage edit` opens to try mechanism ideas: change a number, press Run, see the picture. See [the Bench tab guide](../bench-tab.md). |

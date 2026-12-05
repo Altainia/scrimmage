@@ -13,6 +13,8 @@ sends back encoder counts, gyro angles and battery voltage from the physics.
 
 Before your own code, make sure an example runs on your computer. In the `scrimmage` folder, with the venv active:
 
+**Installed with the Windows installer?** Use **Scrimmage terminal**. The `configs` and `scenarios` folders are in the install folder, `%LOCALAPPDATA%\Programs\Scrimmage\app`, so in the commands below write that folder in front: `scrimmage run $env:LOCALAPPDATA\Programs\Scrimmage\app\scenarios\kitbot_auto.toml`. Java teams: run **Build Scrimmage's Java support** from the Start menu once first.
+
 | Your team uses | Run | Takes about |
 |---|---|---|
 | Java with CTRE (Kraken, Talon FX, CANcoder, Pigeon 2) | `scrimmage run scenarios/swerve_auto.toml` | 20 s (the first time, a few minutes of Gradle downloads) |
@@ -54,7 +56,7 @@ which CAN ID each part has. Where it lives depends on your team:
   do this).
 
 **Make one from a template.** In a terminal in your robot project's folder (with Scrimmage's venv active: run
-`source <path to scrimmage>/.venv/bin/activate` first):
+`source <path to scrimmage>/.venv/bin/activate` first; installed with the Windows installer? Use **Scrimmage terminal** and `cd` to your robot project's folder):
 
 ```bash
 mkdir sim

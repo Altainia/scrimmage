@@ -12,7 +12,7 @@ after a CAD change is the same button.
 
 ## Your first ten minutes
 
-**1. Add the CAD reader.** In the `scrimmage` folder, with the venv on:
+**1. Add the CAD reader.** (Installed with the Windows installer? The CAD reader is already installed: skip to step 2.) In the `scrimmage` folder, with the venv on:
 
 ```bash
 pip install -e ".[cad]"
@@ -22,13 +22,16 @@ This adds the two small libraries that read CAD files. Without them, the page te
 
 **2. Save your CAD as a STEP file.** (Inventor: use the button above instead.) In most CAD programs it is under
 Export or **Save Copy As**: choose **STEP**. (A folder of STL files also works.) To try it first without
-your own file, use the climber that ships with Scrimmage, `tests/data/cad/climber.step`.
+your own file, use the climber that ships with Scrimmage, `tests/data/cad/climber.step`. (With the Windows installer there is no `tests` folder: use `examples/blocks/ladder_climber/climber.step` in
+**Scrimmage terminal** instead.)
 
 **3. Open it.**
 
 ```bash
 scrimmage edit tests/data/cad/climber.step
 ```
+
+(With the installer: `scrimmage edit examples/blocks/ladder_climber/climber.step`.)
 
 A browser tab opens on the **Part** tab. On the left are the **bodies** (pieces that move together) with their pieces,
 in the middle the 3D view, on the right the Inspector.

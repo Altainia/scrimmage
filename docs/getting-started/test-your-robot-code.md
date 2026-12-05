@@ -9,7 +9,7 @@ against your real robot code with no window and checks the results.
 
 ## 1. Make a scenario
 
-In your robot project's folder (venv active):
+In your robot project's folder (venv active; installed with the Windows installer? Use **Scrimmage terminal**, and `cd` to your robot project's folder first):
 
 ```bash
 mkdir sim/scenarios

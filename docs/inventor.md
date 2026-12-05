@@ -18,7 +18,12 @@ Contents: [Install](#install), [The buttons](#the-buttons), [What comes across](
 
 ## Install
 
-You need Scrimmage on the computer you do CAD on ([the install](getting-started/install.md)), installed from the git
+**With the Windows installer.** The Scrimmage installer has an **Inventor add-in** box. It appears, ticked, when
+Inventor 2025 or newer is installed. Tick it, finish the installer, and restart Inventor: **Send to Scrimmage** is
+there. To add it later, close Inventor, open **Scrimmage terminal** from the Start menu and type
+`scrimmage inventor install`. See [Install Scrimmage](getting-started/install.md#on-windows-the-installer).
+
+**From the source code.** You need Scrimmage on the computer you do CAD on ([the install](getting-started/install.md)), installed from the git
 checkout with `pip install -e ".[cad]"`: the add-in ships prebuilt in the checkout's `inventor/dist/` folder, so you
 don't need Visual Studio or the .NET SDK. Then, with the venv on:
 

@@ -7,7 +7,7 @@ reach the next bar? You snap blocks together, press **Run**, and watch a replay.
 
 ## 1. Open an example
 
-In the `scrimmage` folder, with the venv active:
+In the `scrimmage` folder, with the venv active (installed with the Windows installer? Use **Scrimmage terminal** from the Start menu instead):
 
 ```bash
 scrimmage edit examples/blocks/intake/intake.test.toml

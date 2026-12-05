@@ -1,6 +1,6 @@
 # Install Scrimmage
 
-You do this once per computer. It takes about five minutes, most of it downloading.
+You do this once per computer. On Windows it takes about five minutes, most of it downloading.
 
 [← All guides](README.md)
 
@@ -9,14 +9,94 @@ You do this once per computer. It takes about five minutes, most of it downloadi
 - **A computer running Linux or Windows.** Scrimmage is developed on Linux, and its whole test suite also passes on
   Windows 10 x64. On macOS the component bench should work, but nobody has tried it yet, and robot code runs only in
   real time (see [What works where](#what-works-where)).
-- **Python 3.11 or newer.** Type `python3 --version` in a terminal to check.
-- **git**, a GitHub account, and access to the Scrimmage repository (it is private: ask the mentor who runs it to
-  add you).
+- **On Windows (10 or 11, 64-bit): nothing else.** The installer brings its own Python and needs no administrator.
+- **On Linux, or to work on Scrimmage itself:** Python 3.11 or newer (type `python3 --version` in a terminal to
+  check) and **git**. Go to [From the source code](#from-the-source-code).
 
-The commands in these guides are for Linux. On Windows they work in Git Bash (it comes with Git for Windows) with
-the changes noted where they differ, and with `python` for `python3`. On macOS, ask your mentor first.
+## On Windows: the installer
 
-## 1. Get the code
+**1. Download it.** Open the [Releases page](https://github.com/Altainia/scrimmage/releases). Under the newest
+release, under **Assets**, click `ScrimmageSetup-<version>.exe` (the version is a number such as `0.1.0`).
+
+**2. Run it.** Open the file from your Downloads folder. Windows says "Windows protected your PC", because the
+installer isn't signed. Click **More info**, then **Run anyway**. You only see this the first time you run a new
+installer. You don't need an administrator password: it installs for you only.
+
+**3. Pick what to install.** The installer asks which parts you want:
+
+| Part | What it is |
+|---|---|
+| **Scrimmage** | Everything for the Bench tab, the Part tab, CAD and the reports. Always installed. |
+| **Robot code** | What you need to run your team's robot code on a simulated robot, Python or Java. Tick it if you will use [Run your robot code](run-your-robot-code.md). It makes the download bigger. |
+| **Inventor add-in** | The **Send to Scrimmage** button in Inventor. Only offered when Inventor 2025 or newer is installed on this computer, and then ticked for you. |
+
+It also asks whether to **Create a desktop shortcut**. Then press **Install** and wait. It installs everything from
+the file you downloaded and doesn't need the internet while it works. A few minutes is normal.
+
+**4. Finish.** The last page tells you where your examples are: `Documents\Scrimmage`. If you installed the Inventor
+add-in, restart Inventor to see **Send to Scrimmage**.
+
+### What you get
+
+Open the Start menu and look under **Scrimmage**:
+
+- **Scrimmage** starts Scrimmage. A window opens and says "Scrimmage is running", and a page opens in your browser.
+  **Keep that window open while you use Scrimmage. Close it to stop Scrimmage.** On the start page, press
+  **Browse…** to open a file: it starts in `Documents\Scrimmage`, where the installer put the `examples` folder.
+- **Scrimmage terminal** opens a window where Scrimmage's commands work, such as `scrimmage bench run
+  examples/bench/pinch_car.toml`. The guides say "type in a terminal": on Windows, use this one. You don't need to
+  turn anything on first.
+- **Build Scrimmage's Java support** (only with **Robot code**) is for Java teams. Install WPILib first (the normal
+  WPILib installer). This needs the internet once. Press a key in its window when it's done. If it can't download,
+  connect to the internet and run it again.
+- **Scrimmage guides** opens these guides in your browser.
+
+### Check that it works
+
+Open **Scrimmage terminal** and type:
+
+```bash
+scrimmage bench run examples/bench/pinch_car.toml
+```
+
+In about a second you should see lines ending like this:
+
+```
+3 of 3 left through `shot` at 22.7 ft/s ± 0.0, 5° down
+...
+wrote examples/bench/pinch_car-results/ (summary.txt, the CSVs, path_side.png, pass.png, pass.gif)
+```
+
+Then open **Scrimmage** from the Start menu. A browser tab opens on a start page. Press **Browse…**, go into
+`examples`, `bench`, and open `pinch_car.toml`. You should see the Bench tab with "pinch car" at the top. The page is
+explained in [Try a mechanism idea](try-a-mechanism.md) and [the Bench tab guide](../bench-tab.md). Next: pick the
+guide for what you want to do in [Getting started](README.md).
+
+To connect Claude Code, see [step 5 below](#5-optional-connect-claude-code).
+
+### Updating
+
+Download the newest `ScrimmageSetup-<version>.exe` from the [Releases page](https://github.com/Altainia/scrimmage/releases)
+and run it. It updates Scrimmage in place and keeps which parts you ticked. Your settings, your team folders and
+everything in `Documents\Scrimmage` stay as they are. If Scrimmage is open, the installer asks to close it first:
+say yes. Java teams: run **Build Scrimmage's Java support** again after an update.
+
+If an install or update fails partway, Scrimmage may not work until you run the installer again. The installer says
+so. Run it again, and if it fails twice, send the message it shows to the mentor who runs Scrimmage.
+
+### Uninstalling
+
+Open Windows **Settings > Apps**, find **Scrimmage** and click **Uninstall**. It removes Scrimmage and its shortcuts
+and keeps `Documents\Scrimmage`, so your files stay. Delete that folder yourself if you don't want it.
+
+## From the source code
+
+For Linux, and for anyone who works on Scrimmage itself or wants to follow its newest changes. You need Python 3.11
+or newer and **git**. The commands in these guides are for Linux. On Windows they work in Git Bash (it comes with
+Git for Windows) with the changes noted where they differ, and with `python` for `python3`. On macOS, ask your
+mentor first. If you used the installer instead, skip to [What works where](#what-works-where).
+
+### 1. Get the code
 
 Open a terminal. It starts in your home folder, which is a fine place for it. Then:
 
@@ -25,14 +105,10 @@ git clone https://github.com/Altainia/scrimmage.git
 cd scrimmage
 ```
 
-Because the repository is private, the clone asks you to sign in, and GitHub doesn't accept your normal password
-there. The easiest fix is the GitHub CLI: install it (`sudo apt install gh`), run `gh auth login` once and follow its
-prompts, then run the clone again. Or ask your mentor for a personal access token and paste it as the password.
-
 `cd scrimmage` moves the terminal into the new folder. Every command in these guides is typed in this `scrimmage`
 folder unless a guide says otherwise.
 
-## 2. Make a Python environment
+### 2. Make a Python environment
 
 A Python environment (a "venv") keeps Scrimmage's libraries apart from everything else on the computer.
 
@@ -55,7 +131,7 @@ On Windows the activate line is `source .venv/Scripts/activate` in Git Bash, or 
 PowerShell. Python from python.org is fine: tick "Add python.exe to PATH" in its installer. Git for Windows (which
 brings Git Bash) checks the repository out with the line ends Scrimmage needs, whatever its line-ending setting.
 
-## 3. Install the parts you need
+### 3. Install the parts you need
 
 Pick the line for what you are going to do. Each line includes the ones above it, so you can always add more later.
 
@@ -84,7 +160,7 @@ folder" instead of one laptop's path, so the same file works on every computer. 
 folder this computer hasn't set, the page asks for it. (`SCRIMMAGE_CAD` and `SCRIMMAGE_CODE` set them from the terminal
 instead and win over the page.)
 
-## 4. Check that it works
+### 4. Check that it works
 
 ```bash
 scrimmage bench run examples/bench/pinch_car.toml
@@ -112,7 +188,7 @@ should see the Bench tab with "pinch car" at the top, a **Run** button and a **C
 terminal to stop it. (If no tab opens, copy the link the command printed into a browser.) The page is explained in
 [Try a mechanism idea](try-a-mechanism.md) and [the Bench tab guide](../bench-tab.md).
 
-## 5. Optional: connect Claude Code
+### 5. Optional: connect Claude Code
 
 If a mentor will drive Scrimmage through an AI agent (the kickoff brainstorm in
 [Try a mechanism idea](try-a-mechanism.md) works this way), Claude Code connects to Scrimmage by itself. The agent then
@@ -166,4 +242,7 @@ that doesn't ask again for this folder, so the questions don't interrupt the roo
   quotes TOML reads a backslash as the start of an escape. Write the path with forward slashes (`"C:/team/robot.toml"`)
   or in single quotes (`'C:\team\robot.toml'`). The **Browse…** buttons write paths that work.
 - **`scrimmage java build` can't find Java**: install WPILib, or set `JAVA_HOME` to a Java 17.
+- **Windows installer: "Scrimmage won't work until this finishes"**: the install stopped partway. Run the installer
+  again. A second failure comes with a message and a log file: send them to the mentor who runs Scrimmage.
+- **The installer says "Windows protected your PC"**: click **More info**, then **Run anyway**.
 - Anything else: copy the whole error message to the mentor who runs Scrimmage (or paste it into Claude Code).

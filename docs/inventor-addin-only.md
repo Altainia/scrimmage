@@ -3,7 +3,8 @@
 For students who do CAD in Autodesk Inventor (2025 or newer) but don't have Scrimmage on their computer. The add-in
 puts an **Export for Scrimmage** button in Inventor. It writes your assembly's export into the team's CAD folder,
 where a teammate with Scrimmage opens it. You don't need Python, Scrimmage or an administrator. If you do have
-Scrimmage, install the add-in with `scrimmage inventor install` instead ([the Inventor add-in](inventor.md#install)).
+Scrimmage, install the add-in with the Scrimmage installer's **Inventor add-in** box, or with
+`scrimmage inventor install` ([the Inventor add-in](inventor.md#install)).
 
 1. **Get the installer.** Your team's Scrimmage person sends you `ScrimmageInventorSetup.exe`. It is in their
    Scrimmage checkout at `inventor\dist\ScrimmageInventorSetup.exe`. Save it anywhere, for example in Downloads.

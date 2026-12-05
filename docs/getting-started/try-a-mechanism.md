@@ -16,7 +16,7 @@ setting, Imperial unless you pick Metric in **Settings**: see [settings](../sett
 
 ## Your first five minutes
 
-**1. Open the page.** In the `scrimmage` folder, with the venv active:
+**1. Open the page.** In the `scrimmage` folder, with the venv active (installed with the Windows installer? Use **Scrimmage terminal** from the Start menu instead: it is already in the right place, with Scrimmage turned on):
 
 ```bash
 mkdir my-ideas
