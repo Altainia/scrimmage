@@ -9,6 +9,9 @@ Students then download `ScrimmageSetup-<version>.exe` from the
 1. **Bump the version** in both places, to the same number:
    - `version` in `pyproject.toml`
    - `__version__` in `scrimmage/__init__.py` (what `scrimmage --version` prints)
+
+   A pre-release such as `0.2.0rc1` works too: the installer is `ScrimmageSetup-0.2.0rc1.exe`, and its Windows file
+   version (which takes only numbers) is `0.2.0`.
 2. **If `lockstep/` changed, bump its version** in `lockstep/pyproject.toml`, and the lockstep versions in
    `scrimmage/session.py` (`LOCKSTEP_VERSION`, `PH_LOCKSTEP_VERSION`, `WINDOWS_LOCKSTEP_VERSION`) when Scrimmage now
    needs the newer one. The installer builds the lockstep wheel from whatever `lockstep/` holds at the tag.
@@ -30,8 +33,10 @@ Students then download `ScrimmageSetup-<version>.exe` from the
    while (it downloads every wheel). It installs Inno Setup 7.1.1 (the runner has an older one), stages the
    Python, wheels and app, compiles `tools/installer/scrimmage.iss`, then smoke-tests the installer on the runner:
    a silent install into a folder with a space and an accented letter in its name, `scrimmage bench run` on an
-   example, `import scrimmage_lockstep`, `Documents\Scrimmage\examples` exists, then a silent uninstall that leaves
-   `Documents\Scrimmage`. When all of that passes it attaches `ScrimmageSetup-<version>.exe` to the release.
+   example, `import scrimmage_lockstep`, `Documents\Scrimmage\examples` exists, the Scrimmage shortcut runs the
+   private Python; then a silent update with **Robot code** unticked (the Java-build shortcut and `scrimmage_lockstep`
+   go, a file in `Documents\Scrimmage\examples` stays, `scrimmage bench run` still works); then a silent uninstall
+   that leaves `Documents\Scrimmage`. When all of that passes it attaches `ScrimmageSetup-<version>.exe` to the release.
 7. **Check the release.** On the Releases page, the release for the tag has `ScrimmageSetup-<version>.exe` among its
    assets. Then do the hand checks below.
 
@@ -59,3 +64,6 @@ account (no administrator):
   the Inventor add-in is still there and your settings and `Documents\Scrimmage` are unchanged.
 - **Uninstall** from Windows **Settings > Apps**: the program folder and shortcuts go, `Documents\Scrimmage` stays,
   and the Inventor add-in is gone.
+- **Uninstall while Scrimmage is open:** start Scrimmage from its shortcut, then uninstall from **Settings > Apps**.
+  Note whether the uninstaller closes Scrimmage, asks you to, or finishes and leaves files behind in
+  `%LOCALAPPDATA%\Programs\Scrimmage` (then close Scrimmage and check whether the folder goes, or delete it).

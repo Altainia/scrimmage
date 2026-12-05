@@ -8,6 +8,7 @@ import dataclasses
 import errno
 import logging
 import math
+import os
 import re
 import signal
 import sys
@@ -79,6 +80,9 @@ def main(argv: list[str] | None = None) -> None:
     for stream in (sys.stdout, sys.stderr):  # Windows pipes use the code page: print what it can't show as "?"
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
+    if sys.flags.no_user_site:
+        # started with -s (the installer's Scrimmage shortcut): what Scrimmage starts keeps user-site packages out too
+        os.environ["PYTHONNOUSERSITE"] = "1"
     ap = argparse.ArgumentParser(prog="scrimmage", description="Simulate a WPILib robot program in a MuJoCo world.")
     from . import __version__
     ap.add_argument("--version", action="version", version=f"scrimmage {__version__}")

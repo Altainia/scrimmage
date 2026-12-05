@@ -27,7 +27,7 @@ installer. You don't need an administrator password: it installs for you only.
 | Part | What it is |
 |---|---|
 | **Scrimmage** | Everything for the Bench tab, the Part tab, CAD and the reports. Always installed. |
-| **Robot code** | What you need to run your team's robot code on a simulated robot, Python or Java. Tick it if you will use [Run your robot code](run-your-robot-code.md). It makes the download bigger. |
+| **Robot code** | What you need to run your team's robot code on a simulated robot, Python or Java, as in [Run your robot code](run-your-robot-code.md). It is ticked for you. Untick it if you won't run robot code: the install is then quicker and takes less disk space (the download is the same size). |
 | **Inventor add-in** | The **Send to Scrimmage** button in Inventor. Only offered when Inventor 2025 or newer is installed on this computer, and then ticked for you. |
 
 It also asks whether to **Create a desktop shortcut**. Then press **Install** and wait. It installs everything from

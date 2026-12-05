@@ -1,7 +1,7 @@
 name: Windows installer
 
 # Builds ScrimmageSetup-<version>.exe (tools/installer: build.py stages the private Python, the wheels and app\;
-# scrimmage.iss packs them with Inno Setup 7), smoke-tests it with a silent install and uninstall, and uploads it.
+# scrimmage.iss packs them with Inno Setup 7), smoke-tests it with a silent install, an update and an uninstall, and uploads it.
 # On a tag v<version> (which must match pyproject.toml's version) it is also attached to that release.
 on:
   push:
@@ -59,8 +59,9 @@ jobs:
           & $env:ISCC "/DAppVersion=${{ steps.version.outputs.version }}" tools\installer\scrimmage.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
       # Silent per-user install into a folder whose path has a space and a non-ASCII letter (as C:\Users\José Ortiz
-      # would), with the components that apply on a runner (no Inventor), then use it, then uninstall it.
-      - name: Smoke test (install, use, uninstall)
+      # would), with the components that apply on a runner (no Inventor), then use it, update it with Robot code unticked,
+      # then uninstall it.
+      - name: Smoke test (install, use, update, uninstall)
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -87,6 +88,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "import scrimmage_lockstep failed" }
           & "$dir\python\Scripts\scrimmage.exe" --version
           if ($LASTEXITCODE -ne 0) { throw "scrimmage --version failed" }
+          # the Scrimmage shortcut runs the private Python itself, not cmd (cmd can't start in a UNC Documents)
+          $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut("$menu\Scrimmage.lnk")
+          if ($lnk.TargetPath -ne "$dir\python\python.exe" -or $lnk.Arguments -ne "-s -P -m scrimmage edit") { throw "the Scrimmage shortcut runs $($lnk.TargetPath) $($lnk.Arguments)" }
+
+          # An update with Robot code unticked: python\ and app\ are replaced, the Java-build shortcut and the
+          # robot packages go, and what a student put in Documents\Scrimmage stays.
+          $sentinel = "$docs\examples\student-work.txt"
+          Set-Content -Encoding utf8 -LiteralPath $sentinel -Value "a student's file"
+          $log = "$env:RUNNER_TEMP\update.log"
+          $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", '/COMPONENTS="scrimmage"', "/DIR=`"$dir`"", "/LOG=`"$log`"" -Wait -PassThru
+          Get-Content -Encoding utf8 $log
+          if ($p.ExitCode -ne 0) { throw "Setup (the update) exited with $($p.ExitCode)" }
+          if (Test-Path -LiteralPath "$menu\Build Scrimmage's Java support.lnk") { throw "the Java-build shortcut is still there with Robot code unticked" }
+          & "$dir\python\python.exe" -s -c "import scrimmage_lockstep" 2>$null
+          if ($LASTEXITCODE -eq 0) { throw "scrimmage_lockstep still imports with Robot code unticked" }
+          if (-not (Test-Path -LiteralPath $sentinel)) { throw "the update removed $sentinel" }
+          & "$dir\python\Scripts\scrimmage.exe" bench run "$dir\app\examples\bench\pinch_car.toml"
+          if ($LASTEXITCODE -ne 0) { throw "scrimmage bench run failed after the update ($LASTEXITCODE)" }
 
           $p = Start-Process -FilePath "$dir\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=`"$env:RUNNER_TEMP\uninstall.log`"" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "the uninstaller exited with $($p.ExitCode)" }
@@ -96,7 +115,7 @@ jobs:
           if (Test-Path $dir) { Get-ChildItem -Recurse $dir | Select-Object -First 50 | Out-String | Write-Output; throw "$dir is still there after the uninstall" }
           if (Test-Path $menu) { throw "the Start menu folder $menu is still there after the uninstall" }
           if (-not (Test-Path "$docs\examples")) { throw "the uninstall removed $docs" }
-          Write-Output "installed, ran, uninstalled; $docs stays"
+          Write-Output "installed, ran, updated, uninstalled; $docs stays"
       - name: Upload the installer
         uses: actions/upload-artifact@v5
         with:

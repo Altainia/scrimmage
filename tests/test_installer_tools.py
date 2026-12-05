@@ -224,6 +224,29 @@ def test_postinstall_pip_failure_keeps_wheels_and_shows_log(tmp_path, postinstal
     assert not (documents / "Scrimmage").exists()
 
 
+@pytest.mark.parametrize("components, failing, code, says, never", [
+    # installing the add-in failed: exit 2, install it later
+    ("scrimmage,inventor", "install", 2, "scrimmage inventor install", "scrimmage inventor uninstall"),
+    # removing it (Inventor add-in unticked on an update) failed: exit 3, the add-in is still there
+    ("scrimmage", "uninstall", 3, "scrimmage inventor uninstall", "scrimmage inventor install"),
+])
+def test_postinstall_inventor_step_failure_says_what_failed(tmp_path, postinstall, pip_calls, monkeypatch, capsys,
+                                                            components, failing, code, says, never):
+    root, documents, plugins = _root(tmp_path), tmp_path / "Documents", tmp_path / "plugins"
+    ran = []
+    monkeypatch.setattr(postinstall, "_run_inventor", lambda root_, action, *a: ran.append(action) or 1)
+    monkeypatch.setattr(postinstall, "_ours", lambda root_, bundle: True)
+    (plugins / postinstall.BUNDLE).mkdir(parents=True)
+    rc = postinstall.main(["install", "--root", str(root), "--components", components, "--documents",
+                           str(documents), "--plugins-to", str(plugins)])
+    err = capsys.readouterr().err
+    assert ran == [failing] and rc == code, (ran, rc, err)
+    assert says in err and never not in err, err
+    if failing == "uninstall":
+        assert "run the Scrimmage installer again" in err and "isn't installed" not in err
+    assert (root / "app" / installed.MARKER).is_file() and not (root / "wheels").exists()   # Scrimmage installed
+
+
 def test_scrimmage_executable_in_scripts_beside_a_base_python(tmp_path, monkeypatch):
     """The installer's Python is a base install: its console scripts are in python\\Scripts, not beside python.exe."""
     (tmp_path / "python" / "Scripts").mkdir(parents=True)

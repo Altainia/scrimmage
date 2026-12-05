@@ -98,8 +98,13 @@ def test_iss_names_components_shortcuts_and_lowest_privileges():
     icons = {e["name"].removeprefix("{group}\\"): e for e in _entries("icons") if e["name"].startswith("{group}\\")}
     assert set(icons) == {"Scrimmage", "Scrimmage terminal", "Build Scrimmage's Java support", "Scrimmage guides"}
     scrimmage = icons["Scrimmage"]
-    assert r"{app}\python\Scripts\scrimmage.exe" in scrimmage["parameters"] and " edit" in scrimmage["parameters"]
+    # the private Python itself, no cmd: cmd can't start in a UNC folder (Documents redirected to \\server\...) and
+    # would run Scrimmage in C:\Windows (Ruling W14); -s keeps user-site packages out, -P the working folder
+    assert scrimmage["filename"] == r"{app}\python\python.exe"
+    assert scrimmage["parameters"] == "-s -P -m scrimmage edit"
     assert scrimmage["workingdir"] == r"{userdocs}\Scrimmage"
+    assert scrimmage["iconfilename"] == r"{app}\python\python.exe"
+    assert not any(e["filename"] == "{cmd}" and "userdocs" in e.get("workingdir", "") for e in _entries("icons"))
     terminal = icons["Scrimmage terminal"]
     assert terminal["filename"].lower().endswith("powershell.exe")
     assert "-NoExit" in terminal["parameters"] and "-Command" in terminal["parameters"]
@@ -112,16 +117,20 @@ def test_iss_names_components_shortcuts_and_lowest_privileges():
     assert java["filename"] == "{cmd}" and params.startswith("/c ")
     assert "WPILib" in params and params.index("internet") < params.index("java build")
     assert params.rstrip('"').endswith("java build & pause")
+    assert r"{app}\python\Scripts\scrimmage.exe" in params
+    # cmd needs a drive-path working folder; java build doesn't use it
+    assert java["workingdir"] == "{app}"
     assert java["components"] == "robot"
     assert icons["Scrimmage guides"]["filename"] == GUIDES
     # no student's user-site packages mix into the installed Python (Ruling W3)
-    for name in ("Scrimmage", "Build Scrimmage's Java support"):
-        assert "set PYTHONNOUSERSITE=1&&" in icons[name]["parameters"], name
+    assert "set PYTHONNOUSERSITE=1&&" in java["parameters"]
+    assert scrimmage["parameters"].split()[0] == "-s"
     assert "$env:PYTHONNOUSERSITE='1'" in terminal["parameters"]
 
     desktop = [e for e in _entries("icons") if e["name"].startswith("{userdesktop}")]
     assert len(desktop) == 1 and desktop[0]["tasks"] == "desktopicon"
-    assert desktop[0]["parameters"] == scrimmage["parameters"]
+    for k in ("filename", "parameters", "workingdir", "iconfilename"):
+        assert desktop[0][k] == scrimmage[k], k
     assert any(e["name"] == "desktopicon" and e["description"] == "Create a desktop shortcut"
                for e in _entries("tasks"))
     # the finish page names Documents\Scrimmage and, with the add-in, restarting Inventor
@@ -144,6 +153,13 @@ def test_iss_calls_postinstall_with_its_arguments():
     assert "WizardSelectedComponents(False)" in code and "'{userdocs}'" in code
     assert "ExecAndCaptureOutput(" in code and "RaiseException(" in code   # exit 1: shown, install fails
     assert re.search(r"ResultCode\s*=\s*2", code)                          # exit 2: a warning, the install goes on
+    # exit 3 (removing the add-in failed) has its own warning and finish-page line, not exit 2's "isn't installed"
+    assert re.search(r"ResultCode\s*=\s*3", code)
+    messages = dict(line.split("=", 1) for line in _sections()["custommessages"])
+    assert "couldn't be removed" in messages["InventorRemoveWarning"]
+    assert "scrimmage inventor uninstall" in messages["FinishedInventorStill"]
+    assert "installer again" in messages["FinishedInventorStill"]
+    assert "CustomMessage('InventorRemoveWarning')" in code and "CustomMessage('FinishedInventorStill')" in code
     # exit 1, however it fails, tells the student the way out (Ruling W8)
     again = re.search(r"^RunAgain=(.*)$", "\n".join(_sections()["custommessages"]), re.M)
     assert again and again.group(1) == "Scrimmage won't work until this finishes: run the Scrimmage installer again."
@@ -160,6 +176,8 @@ def test_iss_calls_postinstall_with_its_arguments():
     assert uninstall[0]["filename"] == r"{app}\python\python.exe"
     assert re.search(r'"\{app\}\\postinstall\.py" uninstall --root "\{app\}"', uninstall[0]["parameters"])
     assert uninstall[0].get("runonceid")
+    # after a failed update there is no python.exe: no "Unable to execute file" on uninstall
+    assert "skipifdoesntexist" in uninstall[0]["flags"].split()
     gone = {e["name"] for e in _entries("uninstalldelete")}
     assert {r"{app}\wheels", r"{app}\install.log", r"{app}\python", r"{app}\app"} <= gone  # Ruling W5
 
@@ -215,6 +233,18 @@ def test_workflow_smoke_tests_install_and_uninstall():
     assert 'import scrimmage_lockstep' in text
     assert 'GetFolderPath("MyDocuments")) "Scrimmage"' in text and r'"$docs\examples"' in text
     assert "unins000.exe" in text
+    # the Scrimmage shortcut runs the private Python (Ruling W14)
+    assert '"-s -P -m scrimmage edit"' in text and "CreateShortcut(" in text
+    # an update with Robot code unticked, between the install's checks and the uninstall
+    smoke = next(s["run"] for s in job["steps"] if "unins000.exe" in s.get("run", ""))
+    update = smoke.index("""'/COMPONENTS="scrimmage"'""")
+    assert smoke.index('/COMPONENTS="scrimmage,robot"') < smoke.index("import scrimmage_lockstep;") < update
+    assert update < smoke.index("unins000.exe")
+    before, after = smoke[:update], smoke[update:smoke.index("unins000.exe")]
+    assert "$sentinel" in before and r"$docs\examples" in before                        # dropped before the update
+    assert "Build Scrimmage's Java support.lnk" in after and "Test-Path -LiteralPath $sentinel" in after
+    assert re.search(r'import scrimmage_lockstep"[^\n]*\n\s*if \(\$LASTEXITCODE -eq 0\)', after)   # must fail now
+    assert re.search(r"scrimmage\.exe\W+bench run", after)
     assert "INSTALLED_BY_SETUP" in text
     uses = [s.get("uses", "") for s in job["steps"]]
     assert any(u.startswith("actions/upload-artifact@") for u in uses)
@@ -223,6 +253,34 @@ def test_workflow_smoke_tests_install_and_uninstall():
     assert "ScrimmageSetup-" in str(release[0]["with"]["files"])
     perms = wf.get("permissions", {}) | job.get("permissions", {})
     assert perms.get("contents") == "write"
+
+
+def test_version_info_is_numeric():
+    """VersionInfoVersion takes numbers and dots only: the .iss cuts a pre-release's version (0.2.0rc1 -> 0.2.0)."""
+    assert _setup()["versioninfoversion"] == "{#NumericVersion}"
+    text = ISS.read_text(encoding="utf-8")
+    assert re.search(r'Pos\(Copy\(AppVersion, I, 1\), "0123456789\."\)', text)
+    assert "#define NumericVersion Copy(AppVersion, 1, VersionEnd)" in text
+
+
+ISCC = Path(r"C:\Program Files\Inno Setup 7\ISCC.exe")
+
+
+@pytest.mark.skipif(not ISCC.is_file(), reason="Inno Setup 7 isn't installed")
+@pytest.mark.parametrize("version, numeric", [("0.1.0", "0.1.0"), ("0.2.0rc1", "0.2.0"), ("0.2.0a1", "0.2.0"),
+                                              ("1.0.0b2", "1.0.0"), ("0.2.0.dev1", "0.2.0"), ("2.1", "2.1")])
+def test_numeric_version_from_iscc(tmp_path, version, numeric):
+    """The .iss's version block, run by ISCC's preprocessor alone (it stops at the #error after it)."""
+    import subprocess
+    text = ISS.read_text(encoding="utf-8")
+    start = text.index("#define VersionEnd")
+    end = text.index("#endif", text.index('#if NumericVersion == ""')) + len("#endif")
+    probe = tmp_path / "probe.iss"
+    probe.write_text(text[start:end] + '\n#pragma message "NumericVersion=[" + NumericVersion + "]"\n#error done\n',
+                     encoding="utf-8")
+    out = subprocess.run([str(ISCC), f"/DAppVersion={version}", str(probe)], capture_output=True, text=True,
+                         timeout=60).stdout
+    assert f"NumericVersion=[{numeric}]" in out, out
 
 
 @pytest.mark.parametrize("path", [ISS, WORKFLOW])

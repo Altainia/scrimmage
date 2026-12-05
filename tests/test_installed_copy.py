@@ -100,6 +100,14 @@ def _messages(monkeypatch, tmp_path) -> dict[str, tuple[str, str]]:
 
     out["launcher report matplotlib"] = (report.no_matplotlib(), NEWEST)
     out["nt_reader"] = (nt_reader.no_ntcore(), ROBOT)
+    from scrimmage import scenario_runner
+    said = scenario_runner.nt_checks_unavailable(False, False)
+    out["scenario nt checks (machine)"] = (str(said), ROBOT)
+    out["scenario nt checks (shown)"] = (said.words(), ROBOT)
+    no_nt = SimpleNamespace(_require_started=lambda: None, bridge=SimpleNamespace(nt_link=None))
+    with pytest.raises(session.SessionError) as e:
+        session.Session._nt(no_nt)
+    out["session nt"] = (str(e.value), ROBOT)
     out["cad missing extra"] = (cad.missing_extra(), NEWEST)
 
     monkeypatch.setattr(freecad_tools, "__file__", str(tmp_path / "nowhere" / "freecad_tools.py"))
@@ -136,6 +144,9 @@ def test_checkout_messages_unchanged(checkout, monkeypatch, tmp_path):
     assert f" -m pip install {ROOT / 'lockstep'}" in texts["session lockstep missing"][0]
     assert "pip install scrimmage[bench]" in texts["bench coacd"][0]
     assert "pip install -e <checkout>" in texts["inventor add-in"][0]
+    assert "install scrimmage[nt] (pyntcore)" in texts["scenario nt checks (machine)"][0]
+    assert "install scrimmage[nt] (pyntcore)" in texts["scenario nt checks (shown)"][0]
+    assert "install scrimmage[nt]" in texts["session nt"][0]
     for site, (text, says) in texts.items():
         assert says not in text, (site, text)
 
@@ -180,6 +191,18 @@ def test_edit_prints_keep_window_open_line_first():
         p.wait(30)
     assert first == KEEP_OPEN
     assert second.startswith("http://127.0.0.1:")
+
+
+def test_dash_s_reaches_what_scrimmage_starts(monkeypatch):
+    """The installer's shortcut runs `python -s -P -m scrimmage edit` (no cmd to set PYTHONNOUSERSITE, Ruling W14):
+    -s reaches the robot program and the other Pythons Scrimmage starts as PYTHONNOUSERSITE=1."""
+    from scrimmage import __main__ as cli
+    monkeypatch.delenv("PYTHONNOUSERSITE", raising=False)
+    monkeypatch.setattr(cli.sys, "flags", SimpleNamespace(no_user_site=1))
+    with pytest.raises(SystemExit):
+        cli.main(["--version"])
+    import os
+    assert os.environ.get("PYTHONNOUSERSITE") == "1"
 
 
 def test_version_matches_pyproject():

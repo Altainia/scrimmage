@@ -11,7 +11,8 @@ root\\app\\examples to documents\\Scrimmage\\examples when that isn't there yet,
 over from the Inventor-only installer: its Apps-list entry `--key`, default ScrimmageInventor, is removed when it
 names the same bundle) or, without inventor, removes this Scrimmage's add-in, and deletes root\\wheels.
 Exit 0 when done; 1 when it failed (pip's last log lines and the log's path on stderr; root\\wheels is kept); 2 when
-Scrimmage is installed but the Inventor add-in step failed (its reason on stderr, e.g. Inventor is running).
+Scrimmage is installed but installing the Inventor add-in failed; 3 when Scrimmage is installed but removing its add-in
+(inventor unticked on an update) failed (for 2 and 3, the reason and what to do on stderr, e.g. Inventor is running).
 
 uninstall: removes the add-in bundle only when its Contents\\settings.json names this Scrimmage
 (root\\python\\Scripts\\scrimmage.exe); someone else's add-in is left alone.
@@ -184,10 +185,15 @@ def _install(a) -> int:
     except OSError as e:
         print(f"Installing Scrimmage failed: {e}. The log: {log}", file=sys.stderr)
         return 1
-    if addin != 0:
+    if addin != 0 and "inventor" in components:
         print("Scrimmage is installed, but the Inventor add-in step didn't finish (above). Close Inventor, then in "
               "the Scrimmage terminal run: scrimmage inventor install", file=sys.stderr)
         return 2
+    if addin != 0:
+        print("Scrimmage is installed, but removing its Inventor add-in didn't finish (above). Close Inventor, then "
+              "run the Scrimmage installer again, or in the Scrimmage terminal run: scrimmage inventor uninstall",
+              file=sys.stderr)
+        return 3
     return 0
 
 
