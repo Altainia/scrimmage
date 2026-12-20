@@ -124,7 +124,7 @@ jobs:
           if (-not (Test-Path "$docs\examples")) { throw "the uninstall removed $docs" }
           Write-Output "installed, ran, updated, uninstalled; $docs stays"
       - name: Upload the installer
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: ScrimmageSetup-${{ steps.version.outputs.version }}
           path: tools/installer/dist/ScrimmageSetup-${{ steps.version.outputs.version }}.exe

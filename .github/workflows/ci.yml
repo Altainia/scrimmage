@@ -136,7 +136,7 @@ jobs:
         run: pytest -v -rs --ignore=tests/test_lockstep_windows_dll.py
       - name: Upload the Windows lockstep extension
         if: matrix.python-version == '3.13'
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: lockstep-win-dll
           path: lockstep-win-dll/
