@@ -219,12 +219,12 @@ begin
   if ResultCode = 2 then
   begin
     InventorProblem := Message;
-    SuppressibleMsgBox(CustomMessage('InventorWarning') + #13#10#13#10 + Message, mbError, MB_OK, IDOK);
+    SuppressibleMsgBox(CustomMessage('InventorWarning') + #13#10#13#10 + Message, mbInformation, MB_OK, IDOK);
   end
   else if ResultCode = 3 then
   begin
     InventorProblem := Message;
-    SuppressibleMsgBox(CustomMessage('InventorRemoveWarning') + #13#10#13#10 + Message, mbError, MB_OK, IDOK);
+    SuppressibleMsgBox(CustomMessage('InventorRemoveWarning') + #13#10#13#10 + Message, mbInformation, MB_OK, IDOK);
   end
   else if ResultCode <> 0 then
   begin

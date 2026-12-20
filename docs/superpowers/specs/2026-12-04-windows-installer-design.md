@@ -104,8 +104,10 @@ removes the bundle only if its `settings.json` names this installed Scrimmage; o
 ### The shortcuts
 
 - **Scrimmage** (Start menu; desktop when **Create a desktop shortcut** is ticked): runs
-  `python\Scripts\scrimmage.exe edit` with the working folder `Documents\Scrimmage`. The console window is titled
-  "Scrimmage" and its first lines say: "Scrimmage is running. Keep this window open while you use it; close it to
+  `python\python.exe -s -P -m scrimmage edit` with the working folder `Documents\Scrimmage` (the private Python
+  itself, not through cmd, which can't start in a Documents folder a school keeps on a network share; `-s` keeps a
+  student's own Python packages out, `-P` keeps files in `Documents\Scrimmage` from standing in for Scrimmage's).
+  The console window is titled "Scrimmage" and its first lines say: "Scrimmage is running. Keep this window open while you use it; close it to
   stop Scrimmage." then the page's address (as today), for every `scrimmage edit`, not only the shortcut. The start
   page's **Browse…** starts in `Documents\Scrimmage` when the working folder is that.
 - **Scrimmage terminal** (Start menu): PowerShell with `python\Scripts` first on `PATH` for that window only, in

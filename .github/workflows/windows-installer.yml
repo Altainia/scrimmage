@@ -69,6 +69,7 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP ("Jos" + [char]0x00E9 + " Ortiz\Scrimmage")
           $docs = Join-Path ([Environment]::GetFolderPath("MyDocuments")) "Scrimmage"
           $menu = Join-Path ([Environment]::GetFolderPath("Programs")) "Scrimmage"
+          $desktop = Join-Path ([Environment]::GetFolderPath("Desktop")) "Scrimmage.lnk"
           $log = "$env:RUNNER_TEMP\setup.log"
           $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", '/COMPONENTS="scrimmage,robot"', "/DIR=`"$dir`"", "/LOG=`"$log`"" -Wait -PassThru
           Get-Content -Encoding utf8 $log
@@ -80,6 +81,7 @@ jobs:
           foreach ($name in "Scrimmage.lnk", "Scrimmage terminal.lnk", "Build Scrimmage's Java support.lnk", "Scrimmage guides.url") {
             if (-not (Test-Path -LiteralPath "$menu\$name")) { throw "the Start menu shortcut $name is missing" }
           }
+          if (-not (Test-Path -LiteralPath $desktop)) { throw "the desktop shortcut is missing (its box starts ticked)" }
 
           $env:PYTHONNOUSERSITE = "1"
           & "$dir\python\Scripts\scrimmage.exe" bench run "$dir\app\examples\bench\pinch_car.toml"
@@ -104,6 +106,8 @@ jobs:
           & "$dir\python\python.exe" -s -c "import scrimmage_lockstep" 2>$null
           if ($LASTEXITCODE -eq 0) { throw "scrimmage_lockstep still imports with Robot code unticked" }
           if (-not (Test-Path -LiteralPath $sentinel)) { throw "the update removed $sentinel" }
+          # a silent update keeps the previous install's tasks (UsePreviousTasks), so the desktop shortcut stays
+          if (-not (Test-Path -LiteralPath $desktop)) { throw "the silent update removed the desktop shortcut" }
           & "$dir\python\Scripts\scrimmage.exe" bench run "$dir\app\examples\bench\pinch_car.toml"
           if ($LASTEXITCODE -ne 0) { throw "scrimmage bench run failed after the update ($LASTEXITCODE)" }
 
@@ -114,6 +118,7 @@ jobs:
           if (Test-Path "$env:RUNNER_TEMP\uninstall.log") { Get-Content -Encoding utf8 "$env:RUNNER_TEMP\uninstall.log" }
           if (Test-Path $dir) { Get-ChildItem -Recurse $dir | Select-Object -First 50 | Out-String | Write-Output; throw "$dir is still there after the uninstall" }
           if (Test-Path $menu) { throw "the Start menu folder $menu is still there after the uninstall" }
+          if (Test-Path -LiteralPath $desktop) { throw "the desktop shortcut is still there after the uninstall" }
           if (-not (Test-Path "$docs\examples")) { throw "the uninstall removed $docs" }
           Write-Output "installed, ran, updated, uninstalled; $docs stays"
       - name: Upload the installer
