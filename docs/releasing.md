@@ -16,9 +16,12 @@ Students then download `ScrimmageSetup-<version>.exe` from the
    `scrimmage/session.py` (`LOCKSTEP_VERSION`, `PH_LOCKSTEP_VERSION`, `WINDOWS_LOCKSTEP_VERSION`) when Scrimmage now
    needs the newer one. The installer builds the lockstep wheel from whatever `lockstep/` holds at the tag.
 3. **Update the pinned packages only on purpose.** `tools/installer/constraints.txt` pins every package the installer
-   carries (the steps to regenerate it are in its header). `tools/installer/python.txt` pins the private Python (a 3.13
-   NuGet package and its SHA-256). A test checks that every package the installer needs is pinned. Change them in
-   their own commit, so a release doesn't pick up new versions by accident.
+   carries (the steps to regenerate it are in its header), and `tools/installer/wheels.sha256` pins each of those
+   wheels by its SHA-256: the build stops if a downloaded wheel doesn't match. After changing `constraints.txt`, run
+   `python tools/installer/build.py --update-hashes` on Windows with Python 3.13; it rewrites `wheels.sha256` from
+   the digests PyPI publishes. `tools/installer/python.txt` pins the private Python (a 3.13 NuGet package and its
+   SHA-256). Tests check that every package the installer needs is pinned, and that `wheels.sha256` has exactly one
+   wheel per pin. Change them in their own commit, so a release doesn't pick up new versions by accident.
 4. **Commit, and let the tests pass.**
 5. **Tag and push the tag.** The tag is `v` and the version, exactly: for version `0.2.0`, tag `v0.2.0`.
 
@@ -43,8 +46,8 @@ Students then download `ScrimmageSetup-<version>.exe` from the
 To build without releasing, start the workflow by hand (**Run workflow**, `workflow_dispatch`). It does everything
 above except the release: the installer is only an artifact of that run, on its page, for you to download and test.
 
-A silent update (`ScrimmageSetup-<version>.exe /VERYSILENT`) may remove the desktop shortcut unless it is also given
-`/TASKS=desktopicon` (not verified). Interactive installs keep whatever the person ticked.
+A silent update (`ScrimmageSetup-<version>.exe /VERYSILENT`) keeps the choices of the install before it, the desktop
+shortcut included (the workflow's smoke test checks this); give `/TASKS=...` only to change them.
 
 ## Hand checks after the first real release
 

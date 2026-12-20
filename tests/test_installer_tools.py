@@ -153,6 +153,41 @@ def test_python_pin_file_well_formed(build):
     assert re.fullmatch(r"[0-9a-f]{64}", pin["sha256"]), pin
 
 
+def test_wheel_hashes_cover_exactly_the_pins(build):
+    """wheels.sha256 holds one SHA-256 per pinned package, for that pin's version and a wheel the installer's
+    Python (CPython 3.13, win_amd64) can install; and nothing else."""
+    from packaging.tags import compatible_tags, cpython_tags
+    from packaging.utils import parse_wheel_filename
+    hashes, pins = build.wheel_hashes(), _pins()
+    ok = set(cpython_tags((3, 13), platforms=["win_amd64"])) | set(compatible_tags((3, 13), "cp313", ["win_amd64"]))
+    seen = {}
+    for file, digest in hashes.items():
+        assert re.fullmatch(r"[0-9a-f]{64}", digest), file
+        name, version, _, tags = parse_wheel_filename(file)
+        assert pins.get(name) == str(version), f"{file} isn't the version constraints.txt pins"
+        assert tags & ok, f"{file} doesn't install on CPython 3.13 win_amd64"
+        assert name not in seen, f"two wheels for {name}: {seen.get(name)}, {file}"
+        seen[name] = file
+    assert set(seen) == set(pins), f"pinned without a hash: {sorted(set(pins) - set(seen))}"
+
+
+def test_check_wheels_finds_unpinned_changed_and_missing(build, tmp_path):
+    good, changed, extra = (tmp_path / n for n in ("a-1.0-py3-none-any.whl", "b-1.0-py3-none-any.whl",
+                                                   "c-1.0-py3-none-any.whl"))
+    for w in (good, changed, extra):
+        w.write_bytes(w.name.encode())
+    (tmp_path / "scrimmage_lockstep-0.5.0-py3-none-any.whl").write_bytes(b"built here")   # never pinned
+    pins = {good.name: build._sha256(good), changed.name: "0" * 64, "d-1.0-py3-none-any.whl": "1" * 64}
+    problems = build.check_wheels(tmp_path, pins)
+    assert len(problems) == 3
+    assert any(extra.name in p and "isn't in" in p for p in problems)
+    assert any(changed.name in p and "SHA-256" in p for p in problems)
+    assert any("d-1.0" in p and "wasn't downloaded" in p for p in problems)
+    del pins[changed.name], pins["d-1.0-py3-none-any.whl"]
+    changed.unlink(), extra.unlink()
+    assert build.check_wheels(tmp_path, pins) == []
+
+
 def _root(tmp_path: Path) -> Path:
     root = tmp_path / "José Ortiz" / "Programs" / "Scrimmage"
     (root / "app" / "examples" / "bench").mkdir(parents=True)

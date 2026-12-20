@@ -7,6 +7,7 @@
 #     robotpy-commands-v2 robotpy-pathplannerlib libgrapplefrc-py setuptools wheel
 # then one name==version line per report.json install entry (scrimmage itself left out). robotpy-pathplannerlib is
 # PathPlanner's PyPI name (robotcode._PIP_VENDORS knows it as pathplannerlib, which is not on PyPI).
+# Then pin each wheel's SHA-256: python tools/installer/build.py --update-hashes (rewrites wheels.sha256).
 annotated-types==0.8.0
 anyio==4.16.0
 attrs==26.1.0
