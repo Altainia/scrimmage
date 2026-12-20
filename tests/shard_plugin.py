@@ -64,7 +64,7 @@ def assign(files: list[str], seconds: dict[str, float], n: int) -> list[list[str
 
 
 def apply_reruns(items) -> None:
-    """Two reruns for each `browser` or `realtime` test when SCRIMMAGE_RERUN_FLAKY=1."""
+    """Two reruns for each `browser` or `realtime` test when SCRIMMAGE_RERUN_FLAKY=1 (CI); none otherwise."""
     if os.environ.get("SCRIMMAGE_RERUN_FLAKY") != "1":
         return
     for item in items:

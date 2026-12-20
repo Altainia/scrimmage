@@ -144,6 +144,7 @@ def test_start_fails_when_robot_exits_immediately(tmp_path):
     run(main())
 
 
+@pytest.mark.realtime
 def test_realtime_fallback_session(tmp_path, monkeypatch):
     """Without the lockstep extension the session runs in real time: simulated time never gets ahead of the wall
     clock since the robot connected (when it starts at 0). An advance alone can take less wall time than it
@@ -335,6 +336,7 @@ def test_stopped_session_rejects_calls():
     run(main())
 
 
+@pytest.mark.realtime
 def test_nt_reads_through_session(tmp_path, monkeypatch):
     ntcore = pytest.importorskip("ntcore")
     # srv stands in for the robot program's own NT server, so it isn't "another robot program" on the port

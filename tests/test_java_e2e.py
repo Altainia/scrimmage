@@ -42,6 +42,7 @@ def warm_gradle(built_agent):
     assert r.returncode == 0, "gradlew build failed:\n" + (r.stdout + r.stderr)[-3000:]
 
 
+@pytest.mark.realtime
 def test_java_session_runs_in_real_time_and_loads_agent():
     async def main():
         s = Session(PROBE / "scrimmage.toml", nt=False)
@@ -105,6 +106,7 @@ async def probe_print_at(s: Session, loop: int, timeout: float = 10.0) -> tuple[
     raise AssertionError(f"no probe print at or after loop {loop} within {timeout} s; last output:\n{text[-2000:]}")
 
 
+@pytest.mark.realtime
 def test_phoenix_reads_scrimmage_physics():
     async def main():
         s = Session(PROBE / "scrimmage.toml", nt=False)
@@ -310,6 +312,7 @@ def test_agent_keeps_writes_out_and_reports_them(tmp_path):
     asyncio.run(main())
 
 
+@pytest.mark.realtime
 def test_java_swerve_auto_scenario(tmp_path):
     out = tmp_path / "out"
     r = subprocess.run([sys.executable, "-m", "scrimmage", "run", str(ROOT / "scenarios" / "swerve_auto.toml"),
@@ -325,6 +328,7 @@ def test_java_swerve_auto_scenario(tmp_path):
     assert "scrimmage agent: ignored" in robot_log            # our example's sim thread was blocked
 
 
+@pytest.mark.realtime
 def test_java_maxswerve_auto_scenario(tmp_path):
     """REV's MAXSwerve template (SPARK MAX velocity and absolute-encoder position loops, an ADIS16470) runs its own
     trajectory auto under lockstep: the scenario's pose check is where the robot ends up on the field."""
@@ -434,6 +438,7 @@ def download_tuner_x_project(dest: Path) -> Path:
     return dest
 
 
+@pytest.mark.realtime
 @pytest.mark.network
 def test_tuner_x_project_follows_scrimmage_physics(tmp_path, caplog):
     """CTRE's own Tuner X swerve project (CANivore bus, PathPlanner, its startSimThread() sim model), unmodified."""
@@ -509,6 +514,7 @@ async def motion_magic_run(cfg: Path, hold: float) -> dict:
         await s.stop()
 
 
+@pytest.mark.realtime
 def test_motion_magic_survives_a_held_session(tmp_path):
     """A caller that waits mid-move between advances (as an agent does between calls). A Phoenix robot runs in real
     time, so scrimmage can't hold it: the robot and physics carry on through the wait, and the move ends where one

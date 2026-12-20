@@ -132,3 +132,70 @@ def test_no_option_changes_nothing(pytester):
     _project(pytester)
     result = pytester.runpytest("-p", "shard_plugin")
     assert result.parseoutcomes()["passed"] == 4 * 3
+
+
+# Reruns (apply_reruns): `browser` and `realtime` tests get two more tries on CI, and each rerun is in the report.
+
+_RERUN_CONFTEST = """
+from shard_plugin import apply_reruns
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "browser: b")
+    config.addinivalue_line("markers", "realtime: r")
+
+def pytest_collection_modifyitems(items):
+    apply_reruns(items)
+"""
+
+
+def _flaky_project(pytester, marker: str, fails: int):
+    """A test that fails its first `fails` calls, then passes."""
+    pytester.makeconftest(_RERUN_CONFTEST)
+    mark = f"@pytest.mark.{marker}\n" if marker else ""
+    pytester.makepyfile(test_flaky=f"""
+import pathlib, pytest
+{mark}def test_sometimes(tmp_path_factory):
+    count = pathlib.Path(__file__).with_name("count.txt")
+    n = int(count.read_text()) if count.exists() else 0
+    count.write_text(str(n + 1))
+    assert n >= {fails}, "flaked"
+""")
+
+
+def test_a_flaky_browser_test_passes_on_rerun_and_is_reported(pytester, monkeypatch):
+    monkeypatch.setenv("SCRIMMAGE_RERUN_FLAKY", "1")
+    _flaky_project(pytester, "browser", fails=1)
+    result, rep = _report(pytester)
+    assert result.ret == 0
+    assert [r["nodeid"] for r in rep["reruns"]] == ["test_flaky.py::test_sometimes"]
+    assert "flaked" in rep["reruns"][0]["message"]
+    assert rep["failed"] == []
+
+
+def test_a_realtime_test_is_rerun_too(pytester, monkeypatch):
+    monkeypatch.setenv("SCRIMMAGE_RERUN_FLAKY", "1")
+    _flaky_project(pytester, "realtime", fails=2)
+    result, rep = _report(pytester)
+    assert result.ret == 0 and len(rep["reruns"]) == 2
+
+
+def test_a_test_failing_every_time_still_fails(pytester, monkeypatch):
+    monkeypatch.setenv("SCRIMMAGE_RERUN_FLAKY", "1")
+    _flaky_project(pytester, "browser", fails=99)
+    result, rep = _report(pytester)
+    assert result.ret == 1
+    assert len(rep["reruns"]) == 2 and len(rep["failed"]) == 1
+
+
+def test_unmarked_tests_are_not_rerun(pytester, monkeypatch):
+    monkeypatch.setenv("SCRIMMAGE_RERUN_FLAKY", "1")
+    _flaky_project(pytester, "", fails=1)
+    result, rep = _report(pytester)
+    assert result.ret == 1 and rep["reruns"] == []
+
+
+def test_no_reruns_without_the_env_var(pytester, monkeypatch):
+    monkeypatch.delenv("SCRIMMAGE_RERUN_FLAKY", raising=False)
+    _flaky_project(pytester, "browser", fails=1)
+    result, rep = _report(pytester)
+    assert result.ret == 1 and rep["reruns"] == []

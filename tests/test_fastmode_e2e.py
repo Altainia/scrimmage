@@ -91,6 +91,7 @@ WARM_UP = 2.0     # simulated s before timing: the robot JVM's JIT warm-up isn't
 TIMED = 4.0       # simulated s timed, in autonomous (the drive auto, then the elevator)
 
 
+@pytest.mark.realtime
 def test_fast_mode_is_faster_than_real_time():
     """Measured past the warm-up: a whole 5 s run on a 2-vCPU CI runner is mostly JIT warm-up (1.2x there,
     3.1x locally). Past it, CI runners measured 1.4x to over 1.5x: the spec's claim is faster than real time."""
@@ -145,6 +146,7 @@ def test_fast_mode_arm_cosine_reaches_its_angle_in_time(fast_run):
     assert re.search(r"arm: at 4[4-6]\.\d deg", (out / "robot.log").read_text())
 
 
+@pytest.mark.realtime
 def test_phoenix_mode_auto_scenario_passes(tmp_path):
     r, data = run(PHOENIX, tmp_path / "out")
     # The arm is up 3.4 s into the 4 s auto: a machine too slow for real time may leave it, or the elevator, short.
