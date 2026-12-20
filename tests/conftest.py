@@ -6,6 +6,8 @@ set_default()  # before any mujoco import (scrimmage does the same): GLFW aborts
 
 import pytest
 
+pytest_plugins = ["shard_plugin"]   # --shard K/N and --shard-report (CI runs the suite in shards)
+
 
 def pytest_configure(config):
     # every editor the tests start (in this process or as `scrimmage edit` subprocesses) keeps its recent list in a
