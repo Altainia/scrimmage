@@ -226,7 +226,10 @@ def test_dash_s_reaches_what_scrimmage_starts(monkeypatch):
     from scrimmage import __main__ as cli
     monkeypatch.setenv("PYTHONNOUSERSITE", "")  # recorded, so main() setting it is undone after the test
     monkeypatch.delenv("PYTHONNOUSERSITE")
-    monkeypatch.setattr(cli.sys, "flags", SimpleNamespace(no_user_site=1))
+    # every real flag, with -s on: a first import inside main() reads sys.flags.verbose
+    flags = {n: getattr(sys.flags, n) for n in dir(sys.flags)
+             if not n.startswith("_") and not callable(getattr(sys.flags, n))}
+    monkeypatch.setattr(cli.sys, "flags", SimpleNamespace(**{**flags, "no_user_site": 1}))
     with pytest.raises(SystemExit):
         cli.main(["--version"])
     import os
