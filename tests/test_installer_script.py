@@ -103,7 +103,7 @@ def test_iss_names_components_shortcuts_and_lowest_privileges():
     assert scrimmage["filename"] == r"{app}\python\python.exe"
     assert scrimmage["parameters"] == "-s -P -m scrimmage edit"
     assert scrimmage["workingdir"] == r"{userdocs}\Scrimmage"
-    assert scrimmage["iconfilename"] == r"{app}\python\python.exe"
+    assert scrimmage["iconfilename"] == r"{app}\scrimmage.ico"
     assert not any(e["filename"] == "{cmd}" and "userdocs" in e.get("workingdir", "") for e in _entries("icons"))
     terminal = icons["Scrimmage terminal"]
     assert terminal["filename"].lower().endswith("powershell.exe")
@@ -287,3 +287,22 @@ def test_numeric_version_from_iscc(tmp_path, version, numeric):
 def test_installer_files_are_utf8_without_tabs(path):
     text = path.read_bytes().decode("utf-8")
     assert "\t" not in text
+
+
+def test_scrimmage_icon_for_the_installer_and_its_shortcuts():
+    """icon/scrimmage.ico (made from icon/scrimmage.svg by icon/make_ico.py) is Setup's icon, the Apps list's and the
+    Scrimmage shortcuts', with every size Windows asks for and transparent corners."""
+    from PIL import Image
+    setup = _setup()
+    assert setup["setupiconfile"] == r"icon\scrimmage.ico"
+    assert setup["uninstalldisplayicon"] == r"{app}\scrimmage.ico"
+    assert any(e["source"] == r"icon\scrimmage.ico" and e["destdir"] == "{app}" for e in _entries("files"))
+    ico = ISS.parent / "icon" / "scrimmage.ico"
+    assert (ISS.parent / "icon" / "scrimmage.svg").is_file()
+    with Image.open(ico) as im:
+        assert {(16, 16), (24, 24), (32, 32), (48, 48), (256, 256)} <= set(im.info["sizes"])
+        for s in (16, 256):
+            im.size = (s, s)
+            frame = im.copy().convert("RGBA")
+            assert frame.getpixel((0, 0))[3] < 16, f"{s}px: the rounded corner isn't transparent"
+            assert frame.getpixel((s // 2, s // 2))[3] == 255
