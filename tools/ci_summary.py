@@ -8,7 +8,8 @@ workflow's `needs` object: each job's `result`.
 
 Exit 0 only when every job in NEEDS_JSON succeeded, every expected group has its shards 1/N..N/N, each group's
 shards collected the same files and ran each exactly once, and no shard has a failed test or a collection error.
-Reruns (tests marked browser or realtime, retried on CI) don't fail the run; they are listed so a test that keeps
+A report without a shard (the java jobs' own runs) counts only for its failures and reruns. Reruns (tests marked
+browser or realtime, retried on CI) don't fail the run; they are listed so a test that keeps
 needing one stands out. The summary goes to $GITHUB_STEP_SUMMARY (the run's page) when set, else to stdout.
 Standard library only: the job installs nothing."""
 
@@ -26,7 +27,7 @@ def _group(report: dict) -> str:
 
 
 def _where(report: dict) -> str:
-    return f"{_group(report)} {report['shard']}"
+    return f"{_group(report)} {report['shard'] or 'whole job'}"
 
 
 def summarize(reports: list[dict], expect: dict[str, int], needs: dict) -> tuple[bool, str]:
@@ -41,6 +42,8 @@ def summarize(reports: list[dict], expect: dict[str, int], needs: dict) -> tuple
 
     by_group: dict[str, list[dict]] = {}
     for report in reports:
+        if report.get("shard") is None:   # a whole job's run (java, windows-java): its failures and reruns count below
+            continue
         by_group.setdefault(_group(report), []).append(report)
     for group, n in sorted(expect.items()):
         got = by_group.get(group, [])

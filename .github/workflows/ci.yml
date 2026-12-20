@@ -64,7 +64,7 @@ jobs:
           SCRIMMAGE_SKIP_FREECAD: "1"   # the freecad job below runs the FreeCAD tests
           SCRIMMAGE_REQUIRE_BROWSER: "1"   # fail, not skip, the browser tests when Chromium is missing
           SCRIMMAGE_RERUN_FLAKY: "1"
-        run: pytest -v -r fEs --shard ${{ matrix.shard }}/4 --shard-report shard-report.json
+        run: pytest -v -r sfER --shard ${{ matrix.shard }}/4 --shard-report shard-report.json
       - name: Upload the shard report
         if: always()
         uses: actions/upload-artifact@v7
@@ -72,6 +72,7 @@ jobs:
           name: shard-report-linux-${{ matrix.python-version }}-${{ matrix.shard }}
           path: shard-report.json
           if-no-files-found: ignore
+          overwrite: true   # a re-run of this job replaces the failed attempt's report
 
   # The note-intake example's robustness grids (K6-R10): the intake spike's three grids (one setting at a time, the 16
   # corners, 40 random draws) on examples/blocks/note-intake's own files, about 8 minutes. It gates on the results,
@@ -98,7 +99,7 @@ jobs:
         env:
           MUJOCO_GL: osmesa
           SCRIMMAGE_INTAKE_GRID: "1"
-        run: pytest -v -s -r fEs tests/test_examples_note_intake.py::test_the_intake_grids
+        run: pytest -v -s -r sfER tests/test_examples_note_intake.py::test_the_intake_grids
 
   # The suite on Windows, in shards as the test job runs it on Linux (the Java and FreeCAD tests are the jobs below and
   # windows-java's): the students' laptops run Windows. Python 3.13 on pull requests; 3.11 too on main and weekly, so
@@ -155,7 +156,7 @@ jobs:
           SCRIMMAGE_RERUN_FLAKY: "1"
         # the committed DLL's stamp is the windows-dll job's
         run: >
-          pytest -v -r fEs --shard ${{ matrix.shard }}/6 --shard-report shard-report.json
+          pytest -v -r sfER --shard ${{ matrix.shard }}/6 --shard-report shard-report.json
           --ignore=tests/test_lockstep_windows_dll.py
       - name: Upload the shard report
         if: always()
@@ -164,6 +165,7 @@ jobs:
           name: shard-report-windows-${{ matrix.python-version }}-${{ matrix.shard }}
           path: shard-report.json
           if-no-files-found: ignore
+          overwrite: true   # a re-run of this job replaces the failed attempt's report
 
   # The Windows lockstep extension: built from source with MSVC (against the HAL RobotPy installed) and uploaded with
   # its stamp as the artifact lockstep/tools/update_windows_dll.py takes after a change to the C++; the fresh build's
@@ -202,9 +204,9 @@ jobs:
           python -c "import shutil, scrimmage_lockstep as s; p = s.library_path();
           assert p.is_file() and (p.parent / 'SOURCE.sha256').is_file(), f'pip install ./lockstep left out {p}';
           [shutil.copy('lockstep-win-dll/' + f, p.parent) for f in (p.name, 'SOURCE.sha256')]; print(p)"
-          pytest -v -r fEs tests/test_lockstep_ext.py
+          pytest -v -r sfER tests/test_lockstep_ext.py
       - name: Check the committed DLL's stamp
-        run: pytest -v -r fEs tests/test_lockstep_windows_dll.py
+        run: pytest -v -r sfER tests/test_lockstep_windows_dll.py
 
   # A Java robot in lockstep on Windows: the init script's Windows path (gradlew.bat, the DLL on HALSIM_EXTENSIONS
   # with Windows' path separator, the JNI HAL loaded before it) on REV's MAXSwerve template, the smallest Java test
@@ -256,7 +258,16 @@ jobs:
       # library, which this test doesn't use)
       - name: Java lockstep test
         shell: bash
-        run: pytest -v -r fEs -m java tests/test_java_e2e.py -k test_java_maxswerve_auto_scenario
+        run: pytest -v -r sfER -m java tests/test_java_e2e.py -k test_java_maxswerve_auto_scenario --shard-report shard-report.json
+      # its reruns and failures go on the all tests summary page
+      - name: Upload the job's report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: shard-report-windows-java
+          path: shard-report.json
+          if-no-files-found: ignore
+          overwrite: true
       - name: Stop Gradle daemons
         if: always()
         shell: cmd
@@ -314,7 +325,16 @@ jobs:
       - name: Java tests
         env:
           MUJOCO_GL: osmesa
-        run: pytest -v -r fEs -m java
+        run: pytest -v -r sfER -m java --shard-report shard-report.json
+      # its reruns and failures go on the all tests summary page
+      - name: Upload the job's report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: shard-report-java
+          path: shard-report.json
+          if-no-files-found: ignore
+          overwrite: true
       # don't leave Gradle daemons running (and their caches locked) when the job ends
       - name: Stop Gradle daemons
         if: always()
@@ -374,7 +394,7 @@ jobs:
       - name: FreeCAD tests
         env:
           SCRIMMAGE_SKIP_JAVA: "1"
-        run: pytest -v -r fEs -m freecad
+        run: pytest -v -r sfER -m freecad
 
   # The run's verdict, the one status to check before merging: every job above passed, every shard reported, each
   # platform's shards ran every test file exactly once, nothing failed. Its summary page lists failed tests by shard,

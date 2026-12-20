@@ -126,3 +126,16 @@ def test_the_command_line_reads_a_folder_and_writes_the_summary(tmp_path):
     assert "all passed" in summary.read_text(encoding="utf-8").lower()
     r = subprocess.run(args + ["--expect", "linux-3.11=2"], env=env, capture_output=True, text=True, timeout=60)
     assert r.returncode == 1
+
+
+def test_a_whole_job_report_lists_its_reruns_and_failures_without_joining_a_shard_group():
+    """The java and windows-java jobs run part of the suite unsharded (shard null): their reruns and failures are on
+    the page, and they don't count as unexpected shards of linux-3.13 or windows-3.13."""
+    java = shard(1, 1, ["tests/test_java_e2e.py"], files=["tests/test_java_e2e.py"], shard=None, job="java")
+    java["reruns"] = [{"nodeid": "tests/test_java_e2e.py::test_java_maxswerve_auto_scenario", "message": "pose"}]
+    ok, text = _tool().summarize(two_groups() + [java], EXPECT, GREEN)
+    assert ok, text
+    assert "test_java_maxswerve_auto_scenario" in text and "java" in text
+    java["failed"] = [{"nodeid": "tests/test_java_e2e.py::test_x", "when": "call", "message": "boom"}]
+    ok, text = _tool().summarize(two_groups() + [java], EXPECT, GREEN)
+    assert not ok and "tests/test_java_e2e.py::test_x" in text
