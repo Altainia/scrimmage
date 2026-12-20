@@ -36,7 +36,8 @@ Students then download `ScrimmageSetup-<version>.exe` from the
    while (it downloads every wheel). It installs Inno Setup 7.1.1 (the runner has an older one), stages the
    Python, wheels and app, compiles `tools/installer/scrimmage.iss`, then smoke-tests the installer on the runner:
    a silent install into a folder with a space and an accented letter in its name, `scrimmage bench run` on an
-   example, `import scrimmage_lockstep`, `Documents\Scrimmage\examples` exists, the Scrimmage shortcut runs the
+   example, `import scrimmage_lockstep`, `examples`, `scenarios` and `configs` in `Documents\Scrimmage`, the desktop
+   shortcut, the Scrimmage shortcut runs the
    private Python; then a silent update with **Robot code** unticked (the Java-build shortcut and `scrimmage_lockstep`
    go, a file in `Documents\Scrimmage\examples` stays, `scrimmage bench run` still works); then a silent uninstall
    that leaves `Documents\Scrimmage`. When all of that passes it attaches `ScrimmageSetup-<version>.exe` to the release.

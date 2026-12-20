@@ -123,8 +123,10 @@ removes the bundle only if its `settings.json` names this installed Scrimmage; o
 
 ### Documents\Scrimmage
 
-On first install (when `Documents\Scrimmage\examples` doesn't exist), `app\examples` is copied there. Updates and
-uninstall never touch `Documents\Scrimmage`. The installer's finish page says it's there.
+`app\examples`, `app\scenarios` and `app\configs` are each copied to `Documents\Scrimmage` when that folder isn't
+there yet (side by side, since scenarios name `../configs` and configs `../examples`; the user's call, 2026-12-20, so
+the guides' commands work as written from **Scrimmage terminal**). A folder already there is never touched; uninstall
+never touches `Documents\Scrimmage`. The installer's finish page says it's there.
 
 ### The Inventor add-in component
 

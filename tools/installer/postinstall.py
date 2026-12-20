@@ -137,15 +137,22 @@ def _tail(log: Path) -> str:
     return "\n".join(lines[-LOG_LINES:])
 
 
-def _copy_examples(root: Path, documents: Path) -> None:
-    dest = documents / "Scrimmage" / "examples"
-    if dest.exists():
-        return
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.parent / ".examples.new"
-    shutil.rmtree(tmp, ignore_errors=True)
-    shutil.copytree(root / "app" / "examples", tmp)
-    tmp.rename(dest)
+DOCUMENTS_FOLDERS = ("examples", "scenarios", "configs")   # copied to Documents\Scrimmage for students to change
+
+
+def _copy_to_documents(root: Path, documents: Path) -> None:
+    """Copy each of app\\'s DOCUMENTS_FOLDERS to Documents\\Scrimmage when it isn't there yet (a first install, or an
+    update from a version that copied fewer): one already there is the student's and is never touched. They go side by
+    side because the scenarios name ../configs and the configs ../examples."""
+    for name in DOCUMENTS_FOLDERS:
+        source, dest = root / "app" / name, documents / "Scrimmage" / name
+        if dest.exists() or not source.is_dir():
+            continue
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dest.parent / f".{name}.new"
+        shutil.rmtree(tmp, ignore_errors=True)
+        shutil.copytree(source, tmp)
+        tmp.rename(dest)
 
 
 def _install(a) -> int:
@@ -176,7 +183,7 @@ def _install(a) -> int:
                   f"{_tail(log)}\n\nThe whole log: {log}", file=sys.stderr)
             return 1
         (app / MARKER).write_text("Installed by the Scrimmage installer (ScrimmageSetup).\n", encoding="utf-8")
-        _copy_examples(root, Path(os.path.abspath(a.documents)))
+        _copy_to_documents(root, Path(os.path.abspath(a.documents)))
         if "inventor" in components:
             addin = _run_inventor(root, "install", plugins_to, a.key, log)
         else:

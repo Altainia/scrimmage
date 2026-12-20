@@ -192,6 +192,9 @@ def _root(tmp_path: Path) -> Path:
     root = tmp_path / "José Ortiz" / "Programs" / "Scrimmage"
     (root / "app" / "examples" / "bench").mkdir(parents=True)
     (root / "app" / "examples" / "bench" / "pinch_car.toml").write_text("original\n", encoding="utf-8")
+    for folder, file in (("scenarios", "kitbot_auto.toml"), ("configs", "kitbot.toml")):
+        (root / "app" / folder).mkdir(parents=True)
+        (root / "app" / folder / file).write_text(f"{folder} original\n", encoding="utf-8")
     (root / "python" / "Scripts").mkdir(parents=True)
     _wheels(root)
     return root
@@ -238,6 +241,33 @@ def test_postinstall_copies_examples_once(tmp_path, postinstall, pip_calls):
     assert args[args.index("-e") + 1] == f"{root / 'app'}[mcp,cad,bench,robotpy,nt]"
     assert str(root / "wheels" / "scrimmage_lockstep-0.8.0-py3-none-any.whl") in args
     assert set(postinstall.ROBOT_PACKAGES) <= set(args)
+
+
+def test_postinstall_copies_scenarios_and_configs_beside_examples(tmp_path, postinstall, pip_calls):
+    """The scenarios name ../configs and the configs ../examples, so all three go to Documents\\Scrimmage. An update
+    from a version that copied only examples adds the other two; a folder already there is the student's."""
+    root, documents = _root(tmp_path), tmp_path / "Documents"
+    mine = documents / "Scrimmage" / "examples" / "mine.toml"
+    mine.parent.mkdir(parents=True)
+    mine.write_text("a student's\n", encoding="utf-8")       # an install that copied only examples
+    argv = ["install", "--root", str(root), "--components", "scrimmage", "--documents", str(documents),
+            "--plugins-to", str(tmp_path / "plugins")]
+    assert postinstall.main(argv) == 0
+    scrimmage = documents / "Scrimmage"
+    assert postinstall.DOCUMENTS_FOLDERS == ("examples", "scenarios", "configs")
+    assert (scrimmage / "scenarios" / "kitbot_auto.toml").read_text(encoding="utf-8") == "scenarios original\n"
+    assert (scrimmage / "configs" / "kitbot.toml").read_text(encoding="utf-8") == "configs original\n"
+    assert sorted(p.name for p in (scrimmage / "examples").iterdir()) == ["mine.toml"]    # left alone
+    assert not any(p.name.startswith(".") for p in scrimmage.iterdir())
+    changed = scrimmage / "configs" / "kitbot.toml"
+    changed.write_text("tuned by a student\n", encoding="utf-8")
+    _wheels(root)
+    assert postinstall.main(argv) == 0
+    assert changed.read_text(encoding="utf-8") == "tuned by a student\n"
+
+
+def test_app_holds_what_goes_to_documents(build, postinstall):
+    assert set(postinstall.DOCUMENTS_FOLDERS) <= set(build.APP_FILES)
 
 
 def test_postinstall_pip_failure_keeps_wheels_and_shows_log(tmp_path, postinstall, monkeypatch, capsys):

@@ -42,7 +42,7 @@ Open the Start menu and look under **Scrimmage**:
 
 - **Scrimmage** starts Scrimmage. A window opens and says "Scrimmage is running", and a page opens in your browser.
   **Keep that window open while you use Scrimmage. Close it to stop Scrimmage.** On the start page, press
-  **Browse…** to open a file: it starts in `Documents\Scrimmage`, where the installer put the `examples` folder.
+  **Browse…** to open a file: it starts in `Documents\Scrimmage`, where the installer put the `examples`, `scenarios` and `configs` folders.
 - **Scrimmage terminal** opens a window where Scrimmage's commands work, such as `scrimmage bench run
   examples/bench/pinch_car.toml`. The guides say "type in a terminal": on Windows, use this one. You don't need to
   turn anything on first.
