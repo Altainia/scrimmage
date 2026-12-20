@@ -348,12 +348,13 @@ def test_nt_reads_through_session(tmp_path, monkeypatch):
         s = Session(cfg)
         try:
             await s.start()
-            for _ in range(50):
+            # NT's connection and first value take wall-clock time; a slow CI runner once took over 5 s (2026-11-06)
+            for _ in range(150):
                 if s.nt_value("/SmartDashboard/Battery V") is not None:
                     break
                 await asyncio.sleep(0.1)
             else:
-                pytest.fail("/SmartDashboard/Battery V never arrived over NetworkTables within 5 s")
+                pytest.fail("/SmartDashboard/Battery V never arrived over NetworkTables within 15 s")
             assert s.nt_get(["/SmartDashboard/Battery V", "/missing"]) == {
                 "t": 0.0, "values": {"/SmartDashboard/Battery V": 12.1}, "missing": ["/missing"]}
             assert any(t["name"] == "/SmartDashboard/Battery V" for t in s.nt_list("/SmartDashboard")["topics"])
