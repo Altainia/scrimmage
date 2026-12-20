@@ -8,22 +8,38 @@ on:
   schedule:
     - cron: "0 11 * * 2"
 
+# A new push to a pull request stops the run for its previous push; every push to main is tested to the end.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The suite runs as shards: each `test` and `windows` job runs one share of the test files (tests/shard_plugin.py,
+# balanced on tests/durations.json; refresh it with tools/ci_durations.py) and uploads its report. The `all tests` job
+# at the end is the verdict: every job passed, every shard reported, every test file ran exactly once. Tests marked
+# browser or realtime get two reruns here (SCRIMMAGE_RERUN_FLAKY), each listed on the run's summary page.
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.13"]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-      # headless rendering for screenshots (no GPU on CI): Mesa's software OSMesa
+      # headless rendering for screenshots (no GPU on CI): Mesa's software OSMesa. apt sometimes can't resolve the
+      # archive's name for a moment (2026-11-11): try three times
       - name: Install OSMesa
-        run: sudo apt-get update && sudo apt-get install -y libosmesa6
+        run: |
+          for i in 1 2 3; do
+            sudo apt-get update && sudo apt-get install -y libosmesa6 && break
+            [ "$i" = 3 ] && exit 1; echo "apt failed; trying again in 20 s"; sleep 20
+          done
       - name: Install
         run: |
           pip install -e ".[dev,nt,mcp,cad,bench]"
@@ -34,16 +50,28 @@ jobs:
           python -c "import wpilib, halsim_ws, halsim_ds_socket, scrimmage_lockstep, mcp, ntcore, rev, commands2,
           phoenix6, libgrapplefrc"
       # the assembler's browser tests drive headless Chromium (WebGL through SwiftShader); the playwright version is
-      # pinned in the dev extra, so this downloads the Chromium build that version expects
+      # pinned in the dev extra, so this downloads the Chromium build that version expects (--with-deps uses apt too)
       - name: Install Chromium for the browser tests
-        run: python -m playwright install --with-deps chromium
+        run: |
+          for i in 1 2 3; do
+            python -m playwright install --with-deps chromium && break
+            [ "$i" = 3 ] && exit 1; echo "the Chromium install failed; trying again in 20 s"; sleep 20
+          done
       - name: Test
         env:
           MUJOCO_GL: osmesa
           SCRIMMAGE_SKIP_JAVA: "1"   # the java job below runs the Java tests
           SCRIMMAGE_SKIP_FREECAD: "1"   # the freecad job below runs the FreeCAD tests
           SCRIMMAGE_REQUIRE_BROWSER: "1"   # fail, not skip, the browser tests when Chromium is missing
-        run: pytest -v -rs
+          SCRIMMAGE_RERUN_FLAKY: "1"
+        run: pytest -v -r fEs --shard ${{ matrix.shard }}/4 --shard-report shard-report.json
+      - name: Upload the shard report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: shard-report-linux-${{ matrix.python-version }}-${{ matrix.shard }}
+          path: shard-report.json
+          if-no-files-found: ignore
 
   # The note-intake example's robustness grids (K6-R10): the intake spike's three grids (one setting at a time, the 16
   # corners, 40 random draws) on examples/blocks/note-intake's own files, about 8 minutes. It gates on the results,
@@ -59,27 +87,32 @@ jobs:
           python-version: "3.13"
           cache: pip
       - name: Install OSMesa
-        run: sudo apt-get update && sudo apt-get install -y libosmesa6
+        run: |
+          for i in 1 2 3; do
+            sudo apt-get update && sudo apt-get install -y libosmesa6 && break
+            [ "$i" = 3 ] && exit 1; echo "apt failed; trying again in 20 s"; sleep 20
+          done
       - name: Install
         run: pip install -e ".[dev]"
       - name: The intake grids
         env:
           MUJOCO_GL: osmesa
           SCRIMMAGE_INTAKE_GRID: "1"
-        run: pytest -v -s tests/test_examples_note_intake.py::test_the_intake_grids
+        run: pytest -v -s -r fEs tests/test_examples_note_intake.py::test_the_intake_grids
 
-  # The whole suite on Windows, as the test job runs it on Linux (the Java and FreeCAD tests are the jobs below and
-  # windows-java's): the students' laptops run Windows. Lockstep runs a prebuilt DLL committed in the package
-  # (lockstep/scrimmage_lockstep/lib/win_amd64); this job builds it from source with MSVC (against the HAL RobotPy
-  # installed) and runs the suite on that build, then the 3.13 run uploads it with its stamp as the artifact
-  # lockstep/tools/update_windows_dll.py takes after a change to the C++. Last, the committed DLL itself runs.
+  # The suite on Windows, in shards as the test job runs it on Linux (the Java and FreeCAD tests are the jobs below and
+  # windows-java's): the students' laptops run Windows. Python 3.13 on pull requests; 3.11 too on main and weekly, so
+  # a pull request's jobs stay within the 20 GitHub runs at once. The shards test the lockstep DLL committed in the
+  # package (lockstep/scrimmage_lockstep/lib/win_amd64), the one that ships; the windows-dll job checks it was built
+  # from this source.
   windows:
     runs-on: windows-latest
-    timeout-minutes: 150
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.13"]
+        python-version: ${{ fromJSON(github.event_name == 'pull_request' && '["3.13"]' || '["3.11", "3.13"]') }}
+        shard: [1, 2, 3, 4, 5, 6]
     env:
       MESA_VERSION: "26.0.3"
       GALLIUM_DRIVER: llvmpipe   # Mesa's CPU renderer, never its Direct3D 12 one
@@ -104,7 +137,7 @@ jobs:
       - name: Install Mesa's software OpenGL for Python
         shell: bash
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/mesa.7z" \
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/mesa.7z" \
             "https://github.com/pal1000/mesa-dist-win/releases/download/$MESA_VERSION/mesa3d-$MESA_VERSION-release-msvc.7z"
           7z x -y -o"$RUNNER_TEMP/mesa" "$RUNNER_TEMP/mesa.7z" > /dev/null
           py_dir="$(python -c 'import sys, os; print(os.path.dirname(sys.executable))')"
@@ -113,6 +146,42 @@ jobs:
       # the assembler's browser tests drive headless Chromium; the playwright version is pinned in the dev extra
       - name: Install Chromium for the browser tests
         run: python -m playwright install chromium
+      - name: Test
+        shell: bash
+        env:
+          SCRIMMAGE_SKIP_JAVA: "1"   # the java and windows-java jobs run the Java tests
+          SCRIMMAGE_SKIP_FREECAD: "1"   # the freecad job runs the FreeCAD tests
+          SCRIMMAGE_REQUIRE_BROWSER: "1"   # fail, not skip, the browser tests when Chromium is missing
+          SCRIMMAGE_RERUN_FLAKY: "1"
+        # the committed DLL's stamp is the windows-dll job's
+        run: >
+          pytest -v -r fEs --shard ${{ matrix.shard }}/6 --shard-report shard-report.json
+          --ignore=tests/test_lockstep_windows_dll.py
+      - name: Upload the shard report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: shard-report-windows-${{ matrix.python-version }}-${{ matrix.shard }}
+          path: shard-report.json
+          if-no-files-found: ignore
+
+  # The Windows lockstep extension: built from source with MSVC (against the HAL RobotPy installed) and uploaded with
+  # its stamp as the artifact lockstep/tools/update_windows_dll.py takes after a change to the C++; the fresh build's
+  # own tests; then the check that the committed DLL was built from this source (on a Windows checkout's line
+  # endings), which fails after a C++ change until the artifact is committed.
+  windows-dll:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install
+        run: |
+          pip install -e ".[dev,nt,mcp]"
+          pip install ./lockstep
       - name: Build the lockstep extension from source
         shell: bash
         run: |
@@ -121,35 +190,21 @@ jobs:
           mkdir -p lockstep-win-dll
           cp build-lockstep/Release/halsim_scrimmage_lockstep.dll lockstep-win-dll/
           python lockstep/tools/stamp.py --write lockstep-win-dll
-      - name: Use the fresh build in the installed package
-        run: >
-          python -c "import shutil, scrimmage_lockstep as s; p = s.library_path();
-          assert p.is_file() and (p.parent / 'SOURCE.sha256').is_file(), f'pip install ./lockstep left out {p}';
-          [shutil.copy('lockstep-win-dll/' + f, p.parent) for f in (p.name, 'SOURCE.sha256')]; print(p)"
-      # the committed DLL's stamp is checked after the upload below, so a C++ change still gets its artifact
-      - name: Test
-        shell: bash
-        env:
-          SCRIMMAGE_SKIP_JAVA: "1"   # the java and windows-java jobs run the Java tests
-          SCRIMMAGE_SKIP_FREECAD: "1"   # the freecad job runs the FreeCAD tests
-          SCRIMMAGE_REQUIRE_BROWSER: "1"   # fail, not skip, the browser tests when Chromium is missing
-        run: pytest -v -rs --ignore=tests/test_lockstep_windows_dll.py
       - name: Upload the Windows lockstep extension
-        if: matrix.python-version == '3.13'
         uses: actions/upload-artifact@v7
         with:
           name: lockstep-win-dll
           path: lockstep-win-dll/
           if-no-files-found: error
-      # the committed DLL was built from this source (on a Windows checkout's line endings); fails after a C++ change
-      # until the artifact above is committed
-      - name: Check the committed DLL's stamp
-        run: pytest tests/test_lockstep_windows_dll.py -v
-      - name: Test the committed DLL
+      - name: Test the fresh build
         shell: bash
         run: |
-          python -c "import shutil, scrimmage_lockstep as s; p = s.library_path(); shutil.copy('lockstep/scrimmage_lockstep/lib/win_amd64/' + p.name, p.parent)"
-          pytest tests/test_lockstep_ext.py -v
+          python -c "import shutil, scrimmage_lockstep as s; p = s.library_path();
+          assert p.is_file() and (p.parent / 'SOURCE.sha256').is_file(), f'pip install ./lockstep left out {p}';
+          [shutil.copy('lockstep-win-dll/' + f, p.parent) for f in (p.name, 'SOURCE.sha256')]; print(p)"
+          pytest -v -r fEs tests/test_lockstep_ext.py
+      - name: Check the committed DLL's stamp
+        run: pytest -v -r fEs tests/test_lockstep_windows_dll.py
 
   # A Java robot in lockstep on Windows: the init script's Windows path (gradlew.bat, the DLL on HALSIM_EXTENSIONS
   # with Windows' path separator, the JNI HAL loaded before it) on REV's MAXSwerve template, the smallest Java test
@@ -157,6 +212,9 @@ jobs:
   windows-java:
     runs-on: windows-latest
     timeout-minutes: 45
+    env:
+      SCRIMMAGE_CACHE: ${{ github.workspace }}/.scrimmage-cache
+      SCRIMMAGE_RERUN_FLAKY: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -174,6 +232,12 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ runner.os }}-${{ hashFiles('examples/java_maxswerve/**/*.gradle', 'tests/java_probe/**/*.gradle', '**/vendordeps/*.json', '**/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ runner.os }}-
+      # the sim-write guard agent's ASM jar from Maven Central, which has answered 429 Too Many Requests (2026-11-26)
+      - uses: actions/cache@v6
+        with:
+          path: .scrimmage-cache/asm-*.jar
+          key: asm-${{ hashFiles('scrimmage/java_tools.py') }}
+          restore-keys: asm-
       - name: Install
         run: |
           pip install -e ".[dev,nt,mcp]"
@@ -192,7 +256,7 @@ jobs:
       # library, which this test doesn't use)
       - name: Java lockstep test
         shell: bash
-        run: pytest -v -rs -m java tests/test_java_e2e.py -k test_java_maxswerve_auto_scenario
+        run: pytest -v -r fEs -m java tests/test_java_e2e.py -k test_java_maxswerve_auto_scenario
       - name: Stop Gradle daemons
         if: always()
         shell: cmd
@@ -205,6 +269,9 @@ jobs:
   java:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      SCRIMMAGE_CACHE: ${{ github.workspace }}/.scrimmage-cache
+      SCRIMMAGE_RERUN_FLAKY: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -222,9 +289,19 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ runner.os }}-${{ hashFiles('examples/java_swerve/**/*.gradle', 'examples/java_maxswerve/**/*.gradle', 'examples/java_fastmode/**/*.gradle', 'scrimmage/java/fastmode/**/*.gradle', 'tests/java_probe/**/*.gradle', 'tests/rev_probe/**/*.gradle', '**/vendordeps/*.json', '**/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ runner.os }}-
+      # the sim-write guard agent's ASM jar from Maven Central, which has answered 429 Too Many Requests (2026-11-26)
+      - uses: actions/cache@v6
+        with:
+          path: .scrimmage-cache/asm-*.jar
+          key: asm-${{ hashFiles('scrimmage/java_tools.py') }}
+          restore-keys: asm-
       # headless rendering for the swerve scenario's screenshot
       - name: Install OSMesa
-        run: sudo apt-get update && sudo apt-get install -y libosmesa6
+        run: |
+          for i in 1 2 3; do
+            sudo apt-get update && sudo apt-get install -y libosmesa6 && break
+            [ "$i" = 3 ] && exit 1; echo "apt failed; trying again in 20 s"; sleep 20
+          done
       - name: Install
         run: |
           pip install -e ".[dev,nt,mcp]"
@@ -237,7 +314,7 @@ jobs:
       - name: Java tests
         env:
           MUJOCO_GL: osmesa
-        run: pytest -v -rs -m java
+        run: pytest -v -r fEs -m java
       # don't leave Gradle daemons running (and their caches locked) when the job ends
       - name: Stop Gradle daemons
         if: always()
@@ -297,4 +374,30 @@ jobs:
       - name: FreeCAD tests
         env:
           SCRIMMAGE_SKIP_JAVA: "1"
-        run: pytest -v -rs -m freecad
+        run: pytest -v -r fEs -m freecad
+
+  # The run's verdict, the one status to check before merging: every job above passed, every shard reported, each
+  # platform's shards ran every test file exactly once, nothing failed. Its summary page lists failed tests by shard,
+  # every rerun, and each shard's test minutes (tools/ci_summary.py).
+  all-tests:
+    name: all tests
+    if: always()
+    needs: [test, windows, windows-dll, intake-grid, java, windows-java, freecad]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: shard-report-*
+          path: reports
+      - name: The verdict
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          WINDOWS_311: ${{ github.event_name != 'pull_request' && '--expect windows-3.11=6' || '' }}
+        run: >
+          python tools/ci_summary.py reports --expect linux-3.11=4 --expect linux-3.13=4 --expect windows-3.13=6
+          $WINDOWS_311
