@@ -1110,6 +1110,22 @@ def test_setup_lists_every_field_and_a_start_picker_for_fields_with_more_than_on
     page.wait_for_function("!document.querySelector('#test-start')")             # the plain field has none
 
 
+def test_a_field_picked_after_the_robot_file_changed_elsewhere_still_lands(test_page, tmp_path):
+    """The robot file saved behind the page's back (another tab, an editor, or a robot state answered late): the
+    server turns the stale edit away, and Setup builds it again from the robot as it is now instead of dropping the
+    student's pick (CI saw the pick lost after Test it)."""
+    path = _example(tmp_path, "station", "feed.test.toml")
+    page, _ = test_page(path=path)
+    _open_setup(page)
+    robot = path.parent / "hopper-standin.toml"
+    robot.write_text(robot.read_text(encoding="utf-8") + "\n# saved in another editor\n", encoding="utf-8")
+    page.select_option("#test-field", "ladder")
+    _wait_file(lambda: _toml(robot).get("range", {}).get("file") == "ladder", robot)
+    assert "# saved in another editor" in robot.read_text(encoding="utf-8")       # the other save is kept
+    page.wait_for_function("document.querySelector('#test-field').value === 'ladder'")
+    assert page.is_hidden("#test-setup-error")
+
+
 def test_setup_hopper_ball_and_station_settings_are_saved_in_the_test(test_page, tmp_path):
     path = _example(tmp_path, "station", "feed.test.toml", lambda s: s.replace('hopper = ["hopper.bin"]\n', ""))
     page, _ = test_page(path=path)

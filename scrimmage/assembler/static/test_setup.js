@@ -13,12 +13,23 @@ import { stationBoxes, tipWords, floorAxes, floorKey, floorDraft, floorSpread, f
 import { openSweep } from "./test_dialogs.js";
 
 // -- setup ------------------------------------------------------------------------------------------------------------
-export async function loadRobot() {
-  const [{ status, data }, lib] = await Promise.all([api("GET", "/api/robot/state"),
-    T.stock ? null : api("GET", "/api/robot/library")]);
-  if (lib && lib.status === 200) T.stock = Object.fromEntries((lib.data.stock || []).map((x) => [x.name, x]));
-  T.robot = status === 200 ? data : null;
-  renderSetup();
+// Several things load the robot (the tab opening, Setup opening, an edit, the robot changing) and their answers can
+// come back in any order: only the latest load's answer is kept, so an older one can't put a stale robot (and version)
+// back. Each call resolves once the latest load has.
+let robotLoad = null;
+export function loadRobot() {
+  const mine = (async () => {
+    const [{ status, data }, lib] = await Promise.all([api("GET", "/api/robot/state"),
+      T.stock ? null : api("GET", "/api/robot/library")]);
+    if (lib && lib.status === 200) T.stock = Object.fromEntries((lib.data.stock || []).map((x) => [x.name, x]));
+    if (robotLoad !== mine) return;
+    T.robot = status === 200 ? data : null;
+    renderSetup();
+  })();
+  robotLoad = mine;
+  // done when the load waited on is still the latest; else wait on the one that replaced it
+  const settledAfter = (p) => (robotLoad === p ? undefined : ((q) => q.then(() => settledAfter(q)))(robotLoad));
+  return mine.then(() => settledAfter(mine));
 }
 
 const stockDefault = (stock, name, fallback) => {
@@ -85,16 +96,21 @@ const measured = (label, target, si, kind, extra = {}) => ({ label, target, valu
   unit: units.name(kind), scale: units.fromDisplay(1, kind), ...extra });
 
 // Robot edits go one at a time, each built (`make()`) from the robot as the last one left it, with its version: two
-// boxes changed quickly don't undo each other or come back stale.
+// boxes changed quickly don't undo each other or come back stale. Turned away because the robot file changed since
+// (saved elsewhere, or this page's robot was behind): the robot is read again and the edit built again from it, once.
 let editing = Promise.resolve();
 function robotEdit(make) {
   editing = editing.then(async () => {
-    const body = T.robot && make(T.robot);
-    if (!body) return;
-    const { status, data } = await api("POST", "/api/robot/edit", { version: T.robot.version, ...body });
-    T.setupError = status === 200 && data.ok ? null
-      : (data.errors && data.errors[0] && data.errors[0].message) || answered(status);
-    await loadRobot();
+    for (let tries = 0; ; tries++) {
+      const body = T.robot && make(T.robot);
+      if (!body) return;
+      const { status, data } = await api("POST", "/api/robot/edit", { version: T.robot.version, ...body });
+      if (status === 409 && tries === 0) { await loadRobot(); continue; }
+      T.setupError = status === 200 && data.ok ? null
+        : (data.errors && data.errors[0] && data.errors[0].message) || answered(status);
+      await loadRobot();
+      return;
+    }
   }).catch((e) => { T.setupError = String(e.message || e); renderSetupError(); });
   return editing;
 }
