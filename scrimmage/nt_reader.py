@@ -17,9 +17,11 @@ class NTUnavailable(RuntimeError):
 
 def no_ntcore() -> str:
     """Why NetworkTables can't run here: pyntcore is missing (the nt extra; in an installed copy, Robot code)."""
-    from . import installed
+    from . import i18n, installed
     how = installed.how_to_get("robot code")
-    return "NetworkTables needs pyntcore: pip install 'scrimmage[nt]'" if how is None else         f"NetworkTables needs pyntcore: {how}"
+    if how is None:
+        return i18n.t("NetworkTables needs pyntcore: {pip_install}", pip_install="pip install 'scrimmage[nt]'")
+    return i18n.t("NetworkTables needs pyntcore: {how}", how=how)
 
 
 class NetworkTablesLink:

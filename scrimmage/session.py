@@ -100,13 +100,7 @@ def lockstep_installer_step(python: str | None = None) -> str | None:
     installer's, which only the installer fills): run the installer and tick Robot code. None in a checkout, and for
     another Python (a robot project's own .venv), whose pip command stays."""
     from . import installed
-    if python is not None:
-        try:
-            if os.path.normcase(Path(python).resolve()) != os.path.normcase(Path(sys.executable).resolve()):
-                return None
-        except OSError:
-            return None
-    return installed.how_to_get("robot code")
+    return installed.robot_code_step(python)
 
 
 def lockstep_version_problem(config: Config) -> str | None:
@@ -406,6 +400,7 @@ class Session:
         self.bridge.rev_state = self.rev_state
         self.bridge.grapple_state = self.grapple_state
         self.bridge.robot_language = self.robot_language()
+        self.bridge.robot_python = self.robot_python()
         self._task = asyncio.create_task(self.bridge.run())
         try:
             listening = asyncio.ensure_future(self.bridge.listening.wait())
@@ -904,12 +899,17 @@ class Session:
         if not state or not state.startswith("unavailable") or not binds_rev(self.config.raw):
             return None
         from .bridge import rev_unavailable_message
-        return rev_unavailable_message(state, self.robot_language())
+        return rev_unavailable_message(state, self.robot_language(), self.robot_python())
 
     def robot_language(self) -> str | None:
         """"python" / "java" per the robot program command in the config, None when unknown or absent."""
         rp = self.config.robot_program
         return robot_language(rp.command) if rp is not None else None
+
+    def robot_python(self) -> str | None:
+        """The Python a RobotPy robot program runs with (its command's first word), None for any other robot."""
+        rp = self.config.robot_program
+        return rp.command[0] if rp is not None and rp.command and self.robot_language() == "python" else None
 
     def _released_at(self) -> float | None:
         t = self.bridge.lockstep_released_at if self.bridge is not None else None

@@ -161,6 +161,33 @@ def test_project_venv_messages_keep_pip(installed_copy, monkeypatch, tmp_path):
     assert "-m pip install" in session.lockstep_install(str(venv)) and session.lockstep_installer_step(str(venv)) is None
 
 
+def test_project_venv_robot_rev_and_sensor_advice_keep_pip(installed_copy, tmp_path):
+    """REV and LaserCAN advice for a RobotPy robot on its project's .venv names pip (the installer can't update that
+    Python); on Scrimmage's own Python it names the installer step."""
+    from scrimmage import bridge
+    from scrimmage.sensors import runtime
+    venv = str(tmp_path / ".venv" / "Scripts" / "python.exe")
+    assert installed.robot_code_step(venv) is None and installed.robot_code_step(sys.executable) == ROBOT
+    state = "unavailable: no SparkSim"
+    assert ROBOT not in bridge.rev_unavailable_message(state, "python", venv)
+    assert "pip install" in bridge.rev_unavailable_message(state, "python", venv)
+    assert ROBOT in bridge.rev_unavailable_message(state, "python", sys.executable)
+    assert "pip install ./lockstep" in bridge.robotpy_rev_fix(venv) and ROBOT in bridge.robotpy_rev_fix(sys.executable)
+    words = runtime._missing_device_words("tof", "LaserCAN", 5, 2.0, [], "python", None, venv)
+    assert ROBOT not in words and "pip install ./lockstep" in words
+    assert ROBOT in runtime._missing_device_words("tof", "LaserCAN", 5, 2.0, [], "python", None, sys.executable)
+
+
+def test_session_hands_the_bridge_the_robot_python():
+    from scrimmage import session
+    def fake(command):
+        return SimpleNamespace(config=SimpleNamespace(robot_program=SimpleNamespace(command=command)),
+                               robot_language=lambda: session.robot_language(command))
+    assert session.Session.robot_python(fake([".venv/Scripts/python.exe", "-m", "robotpy", "sim"])) \
+        == ".venv/Scripts/python.exe"
+    assert session.Session.robot_python(fake(["./gradlew", "simulateJava"])) is None
+
+
 def test_lockstep_into_scrimmages_own_python_refused_when_installed(installed_copy, monkeypatch, tmp_path):
     from scrimmage import robotcode, session
 

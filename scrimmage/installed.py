@@ -5,6 +5,8 @@ instead (how_to_get); a checkout keeps its own steps."""
 
 from __future__ import annotations
 
+import os
+import sys
 from pathlib import Path
 
 from . import i18n
@@ -32,3 +34,16 @@ def how_to_get(what: str) -> str | None:
     if what == "robot code":
         return i18n.t("run the Scrimmage installer and tick Robot code")
     return i18n.t("run the newest Scrimmage installer")
+
+
+def robot_code_step(python: str | None = None) -> str | None:
+    """how_to_get("robot code") for a robot program run by `python`: only Scrimmage's own Python (the installer's,
+    which only the installer fills) gets the installer step. None in a checkout, and for another Python (a robot
+    project's own .venv), whose pip command stays. `python` None: unknown, taken as Scrimmage's own."""
+    if python is not None:
+        try:
+            if os.path.normcase(Path(python).resolve()) != os.path.normcase(Path(sys.executable).resolve()):
+                return None
+        except OSError:
+            return None
+    return how_to_get("robot code")

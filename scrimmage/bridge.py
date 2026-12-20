@@ -65,9 +65,10 @@ ROBOTPY_REV_FIX = ("add `--scrimmage-lockstep` to `[robot_program] command`, or 
                    "(`pip install ./lockstep`)")
 
 
-def robotpy_rev_fix() -> str:
-    """ROBOTPY_REV_FIX, or in an installed copy (no checkout to `pip install ./lockstep` from) its installer step."""
-    how = installed.how_to_get("robot code")
+def robotpy_rev_fix(python: str | None = None) -> str:
+    """ROBOTPY_REV_FIX, or in an installed copy (no checkout to `pip install ./lockstep` from) its installer step when
+    the robot program runs on Scrimmage's own Python (`python`; a project .venv keeps the pip command)."""
+    how = installed.robot_code_step(python)
     if how is None:
         return ROBOTPY_REV_FIX
     return i18n.t("add {flag} to {command_key}, or update scrimmage-lockstep ({how})",
@@ -219,7 +220,8 @@ def rev_agent_reason(agent: str | None, language: str | None = None) -> str:
 
 
 def missing_rev_warnings(hal: HalState, expected: list[DeviceKey], motors=None, encoders=(),
-                         agent: str | None = None, language: str | None = None) -> list[str]:
+                         agent: str | None = None, language: str | None = None,
+                         robot_python: str | None = None) -> list[str]:
     """What to say about bound REV SPARKs the robot program hasn't created, worded like the Phoenix check: a SPARK
     of the other kind with the same id gets a hint (in the short form of the binding: "SparkMax:5" for a motor,
     "SparkMaxAbs:5" for an absolute encoder); the rest share one message listing the SPARKs the robot has.
@@ -243,7 +245,7 @@ def missing_rev_warnings(hal: HalState, expected: list[DeviceKey], motors=None, 
         elif python:
             out.append(f"config expects {names}, but the scrimmage REV helper isn't driving the robot's REV "
                        f"SPARKs: the robot program created {sparks} with no scrimmage helper "
-                       f"({rev_agent_reason(agent, language)}); {robotpy_rev_fix()}")
+                       f"({rev_agent_reason(agent, language)}); {robotpy_rev_fix(robot_python)}")
         else:
             out.append(f"config expects {names}, but the scrimmage agent isn't driving the "
                        f"robot's REV SPARKs: the robot program created {sparks} with no scrimmage helper "
@@ -285,11 +287,12 @@ def unbound_rev_message(name: str) -> str:
             f'in REV\'s simulation with no physics (bind it with rev = "{m["kind"]}:{m["id"]}")')
 
 
-def rev_unavailable_message(state: str, language: str | None = None) -> str:
-    """The agent's "unavailable: <reason>" as a scrimmage error (bridge log, scenario check, Drive notice)."""
+def rev_unavailable_message(state: str, language: str | None = None, python: str | None = None) -> str:
+    """The agent's "unavailable: <reason>" as a scrimmage error (bridge log, scenario check, Drive notice). `python`:
+    the RobotPy robot program's Python (the installer step only for Scrimmage's own)."""
     reason = state.removeprefix("unavailable:").strip()
     if language == "python":
-        if (how := installed.how_to_get("robot code")) is not None:
+        if (how := installed.robot_code_step(python)) is not None:
             return i18n.t("REV simulation unavailable in the robot program ({reason}): update robotpy-rev ({how})",
                           reason=reason, how=how)
         return i18n.t("REV simulation unavailable in the robot program ({reason}): update robotpy-rev "
@@ -385,6 +388,7 @@ class Bridge:
         self._heard: dict[DeviceKey, float] = {}
         self._warned: set[str] = set()   # devices warned about this run
         self.robot_language: str | None = None  # "python" / "java" per the robot program command (Session)
+        self.robot_python: str | None = None    # a RobotPy robot program's Python (Session)
         self.agent_state: Callable[[], str | None] = lambda: None  # the Java agent, per the console (Session)
         self.ws: Any = None
         self.conn_id = 0                 # bumped on every connection; drivers stop when it changes
@@ -552,7 +556,7 @@ class Bridge:
             state = self.rev_state()
             if state and state.startswith("unavailable"):
                 self._rev_checked = True
-                log.error("%s", rev_unavailable_message(state, self.robot_language))
+                log.error("%s", rev_unavailable_message(state, self.robot_language, self.robot_python))
         return not self._rev_checked
 
     def _check_inputs(self, dev: DeviceKey, delta: dict[str, Any]) -> None:
@@ -817,14 +821,14 @@ class Bridge:
             if rev_ok:  # otherwise the REVLib error above already says why no SPARK showed up
                 msgs += missing_rev_warnings(self.hal, self._rev_expected, self._rev_motor_keys,
                                              self._rev_encoder_keys, self.agent_state(),
-                                             self.robot_language)
+                                             self.robot_language, self.robot_python)
             msgs += missing_scrimmage_warnings(self.hal, self._scrimmage_expected, self.sim_mode)
             if self.world.pneumatics is not None:
                 msgs += self.world.pneumatics.warn_missing_hubs(self.hal)   # in the run's notes too
             if self.world.sensors is not None:
                 msgs += self.world.sensors.missing_color_sensors(self.hal, MISSING_AFTER)   # in the run's notes too
                 msgs += self.world.sensors.missing_devices(self.hal, MISSING_AFTER, self.robot_language,
-                                                           self.grapple_state())
+                                                           self.grapple_state(), self.robot_python)
             for msg in msgs:
                 log.warning("%s", msg)
         if (not self._fast_phoenix_warned and now >= MISSING_AFTER - 1e-6

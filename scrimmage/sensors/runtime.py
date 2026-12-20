@@ -79,11 +79,12 @@ PORT_WORDS = {"onboard": "onboard", "mxp": "MXP"}
 
 
 def _missing_device_words(name: str, device: str, device_id: int, after: float, made: list[int],
-                          language: str | None, grapple: str | None):
+                          language: str | None, grapple: str | None, python: str | None = None):
     """missing_devices' warning about one CANrange or LaserCAN, built in the Language setting each time it is called
     (worded() calls it once in English for the machine text). `made`: the ids of the LaserCANs the robot program did
     create; `language`: "java" / "python" / None, per the robot program command; `grapple`: the LaserCAN helper's
-    "unavailable: <reason>" from the console, or None."""
+    "unavailable: <reason>" from the console, or None; `python`: a RobotPy robot program's Python (the installer
+    step only for Scrimmage's own)."""
     p = dict(sensor_table="[[sensor]]", name=name, device=device, device_id=device_id, after=f"{after:g}")
     if device == FAST_DEVICE:     # device_id is its name
         return i18n.t('{sensor_table} "{name}" is {device} "{device_id}", but the robot program hasn\'t created it '
@@ -105,7 +106,7 @@ def _missing_device_words(name: str, device: str, device_id: int, after: float, 
     fix = dict(java_path="scrimmage java path", java_build="scrimmage java build",
                lockstep_flag="--scrimmage-lockstep", command_key="[robot_program] command",
                lockstep_package="scrimmage-lockstep",
-               pip_install=installed.how_to_get("robot code") or "pip install ./lockstep")
+               pip_install=installed.robot_code_step(python) or "pip install ./lockstep")
     if language == "java":
         return i18n.t('{sensor_table} "{name}" is {device} {device_id}, but the robot program hasn\'t created it '
                       "{after} s after connecting; check that the robot code creates {device} {device_id}. If it "
@@ -369,7 +370,7 @@ class SensorRuntime:
         return {color_device(s.i2c): s for s in self.specs if s.i2c is not None}
 
     def missing_devices(self, hal: HalState, after: float, language: str | None = None,
-                        grapple: str | None = None) -> list[str]:
+                        grapple: str | None = None, python: str | None = None) -> list[str]:
         """What to say, `after` s from connecting (time for the robot to create its devices), about each CANrange or
         LaserCAN the robot program hasn't created (put in the world's warnings too, once, so run reports show it).
         For a LaserCAN it says what to do: the ids of the LaserCANs the robot did create (a wrong id), else the
@@ -383,7 +384,7 @@ class SensorRuntime:
             if key is None or key in hal.devices:
                 continue
             p = (s.name, s.device, s.device_id if s.device_name is None else s.device_name, after, made, language,
-                 grapple)
+                 grapple, python)
             msg = worded(lambda p=p: _missing_device_words(*p))
             out.append(msg)
             if msg not in self.world.warnings:
