@@ -262,6 +262,21 @@ def test_a_wpilib_2026_project_is_named_before_gradle_starts(tmp_path):
     assert java_tools.java_project_problem("robot.toml", JAVA_RUN, tmp_path) is None
 
 
+def test_wpilib_2026_build_file_reads_only_the_plugin_id_outside_comments(tmp_path):
+    """A 2027 project's comment naming the old id isn't a 2026 project; a 2026 id in Groovy or Kotlin still is."""
+    gradle = tmp_path / "build.gradle"
+    gradle.write_text('// was id "edu.wpi.first.GradleRIO" version "2026.2.1" before the 2027 update\n'
+                      '/* edu.wpi.first.GradleRIO\n   moved to org.wpilib.GradleRIO */\n'
+                      'plugins {\n    id "org.wpilib.GradleRIO" version "2027.1-1.0-beta"  // not edu.wpi.first.GradleRIO\n}\n'
+                      'def url = "https://example.org/edu.wpi.first.GradleRIO"\n')
+    assert java_tools.wpilib_2026_build_file(tmp_path) is None
+    gradle.write_text("plugins {\n    id 'java'\n    id 'edu.wpi.first.GradleRIO' version '2026.2.1'\n}\n")
+    assert java_tools.wpilib_2026_build_file(tmp_path) == "build.gradle"
+    gradle.unlink()
+    (tmp_path / "build.gradle.kts").write_text('plugins {\n    java\n    id("edu.wpi.first.GradleRIO") version "2026.2.1"\n}\n')
+    assert java_tools.wpilib_2026_build_file(tmp_path) == "build.gradle.kts"
+
+
 def test_simulate_java_is_named_as_wpilib_2026s_task(tmp_path):
     """GradleRIO 2027 removed simulateJava (its stub fails with "Use run instead")."""
     (tmp_path / "build.gradle").write_text('plugins { id "org.wpilib.GradleRIO" version "2027.1-1.0-beta" }\n')

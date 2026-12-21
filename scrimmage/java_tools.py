@@ -7,6 +7,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -141,15 +142,22 @@ def agent_missing_message(config_path, command: list[str], rev: bool = False) ->
     return None
 
 
+# A Gradle build file's strings (kept: a URL's "//" isn't a comment) and comments (dropped).
+_GRADLE_STRING_OR_COMMENT = re.compile(r'("(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\')|//[^\n]*|/\*.*?\*/', re.S)
+# A plugins block's `id "edu.wpi.first.GradleRIO"` (Groovy, either quote) or `id("edu.wpi.first.GradleRIO")` (Kotlin)
+_GRADLERIO_2026_ID = re.compile(r'\bid\s*\(?\s*["\']edu\.wpi\.first\.GradleRIO["\']')
+
+
 def wpilib_2026_build_file(folder) -> str | None:
-    """The name of the folder's Gradle build file when it applies GradleRIO 2026 or earlier (plugin id
-    edu.wpi.first.GradleRIO; 2027's is org.wpilib.GradleRIO), else None."""
+    """The name of the folder's Gradle build file when its plugins block applies GradleRIO 2026 or earlier (plugin id
+    edu.wpi.first.GradleRIO; 2027's is org.wpilib.GradleRIO), else None. Comments don't count."""
     for name in ("build.gradle", "build.gradle.kts"):
         try:
             text = (Path(folder) / name).read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        return name if "edu.wpi.first.GradleRIO" in text else None
+        code = _GRADLE_STRING_OR_COMMENT.sub(lambda m: m.group(1) or " ", text)
+        return name if _GRADLERIO_2026_ID.search(code) else None
     return None
 
 
