@@ -154,3 +154,16 @@ def test_a_name_of_another_mode_reads_well():
     with pytest.raises(ValueError) as e:
         pick_opmode(OPTIONS, "auto", "Drive")
     assert "a auto" not in str(e.value) and "teleop" in str(e.value)
+
+
+def test_a_list_that_comes_later_still_picks_the_modes_only_opmode():
+    ds = DriverStationState(active=True)
+    ds.set_mode("teleop")             # before the robot reported its opmodes
+    assert sent(ds) == ""
+    ds.options = OPTIONS
+    assert sent(ds, 0.1) == DRIVE["id"] and ds.opmode == "Drive"
+    ds.set_mode("disabled")
+    ds.options = []
+    ds.set_mode("auto")
+    ds.options = OPTIONS              # two autos: nothing to pick by itself
+    assert sent(ds, 0.2) == "" and ds.opmode is None

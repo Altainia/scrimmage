@@ -126,3 +126,24 @@ def test_a_scenario_step_runs_its_opmode(tmp_path):
     report, lines = asyncio.run(main())
     assert report.steps[0].to_dict()["opmode"] == "Left side"
     assert "opmode=Left side periodic" in lines
+
+
+def test_a_scenario_step_with_an_opmode_the_robot_hasnt_fails_its_opmode_check(tmp_path):
+    from scrimmage.scenario import load_scenario_text
+    from scrimmage.scenario_runner import run_scenario
+    (tmp_path / "probe.toml").write_text(CONFIG)
+    sc = load_scenario_text('config = "probe.toml"\n\n[[step]]\nmode = "auto"\nopmode = "Middle"\nduration = 1.0\n',
+                            tmp_path / "middle.toml")
+
+    async def main():
+        s = Session(tmp_path / "probe.toml", nt=False)
+        await s.start()
+        try:
+            return await run_scenario(sc, tmp_path / "out", session=s)
+        finally:
+            await s.stop()
+    report = asyncio.run(main())
+    assert not report.passed
+    failed = [c for c in report.steps[0].checks if not c.passed]
+    assert [c.check for c in failed] == ["opmode"] and "Middle" in str(failed[0].message), failed
+    assert not any(c.check == "robot program running" and not c.passed for c in report.implicit), report.implicit

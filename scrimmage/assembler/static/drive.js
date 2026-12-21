@@ -71,6 +71,7 @@ const drive = {
   lastFrame: null,
   mode: "teleop",       // the chosen mode (the effective one is "disabled" while not enabled)
   modeSent: null,       // {mode, at}: a mode this page just sent; the server's chosen_mode catches up shortly
+  modeWaiting: null,    // a mode picked while enabled that needs an opmode chosen first: sent with the choice
   matchSent: {},        // key -> {value, at}: a match setting this page just sent, likewise
   port0Default: true,   // port 0 still holds the keyboard it got at load (a gamepad connected later takes it)
   startProblem: null,   // why the robot can't be driven (/api/live/info's start_problem): Start is disabled
@@ -347,6 +348,7 @@ function onState(s) {
 function adoptChosenMode(m) {
   if (!MODES.includes(m)) return;
   const sent = drive.modeSent;
+  if (drive.modeWaiting) return;
   if (sent && m !== sent.mode && performance.now() - sent.at < MODE_SETTLE) return;
   drive.modeSent = null;
   drive.mode = m;
@@ -354,6 +356,14 @@ function adoptChosenMode(m) {
 
 function chooseMode(m, opmode = null) {
   drive.mode = m;
+  drive.modeWaiting = null;
+  // Enabled, a mode with several opmodes and none of them kept: the robot stays in its mode until one is chosen
+  const s = drive.state;
+  const mine = isLive(s) ? (s.opmodes || []).filter((o) => o.mode === m) : [];
+  if (opmode === null && s && s.enabled && mine.length > 1 && !(s.mode === m && mine.some((o) => o.name === s.opmode))) {
+    drive.modeWaiting = m;
+    return;
+  }
   if (cmd("mode", { mode: m, opmode })) drive.modeSent = { mode: m, at: performance.now() };
 }
 

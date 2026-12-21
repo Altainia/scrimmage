@@ -254,6 +254,13 @@ class DriverStationState:
                for p, j in sorted(self.joysticks.items())]
         m = self.mode
         # Disabled keeps the last mode, as a real DS does: the robot sees "disabled, in autonomous".
+        if m != "disabled" and self.opmode is None and self.options:   # a list the robot reported after set_mode
+            try:
+                late = pick_opmode(self.options, m, None)
+            except ValueError:   # several: set_mode's caller chooses
+                late = None
+            if late is not None:
+                self.opmode, self._opmode_mode = late["name"], late["robotMode"]
         chosen = next((o for o in self.options if o.get("name") == self.opmode
                        and o.get("robotMode") == self._opmode_mode), None) if self.opmode else None
         data = {">enabled": m != "disabled", ">robotMode": self._robot_mode,

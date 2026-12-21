@@ -542,3 +542,27 @@ def test_the_opmode_picker_shows_what_enable_will_run(drive_page, tmp_path):
     assert page.evaluate("__scrimmage.live.state.opmode") == page.input_value("#drive-opmode")
     page.click("#drive-disable")
     stop(page)
+
+
+def test_switching_while_enabled_to_a_mode_with_several_opmodes_waits_for_the_choice(drive_page, tmp_path):
+    """Enabled in Teleop, Auto (two opmodes) shows the picker and keeps the robot in Teleop until one is chosen."""
+    pytest.importorskip("wpilib")
+    from test_opmodes_e2e import CONFIG
+    cfg = tmp_path / "opmode_probe.toml"
+    cfg.write_text(CONFIG)
+    page = drive_page(cfg)
+    start(page)
+    page.wait_for_function("__scrimmage.live.state.opmodes.length === 3")
+    page.click("[data-key='mode-teleop']")
+    page.click("#drive-enable")
+    page.wait_for_function("__scrimmage.live.state.enabled && __scrimmage.live.state.opmode === 'Drive'")
+    page.click("[data-key='mode-auto']")
+    page.wait_for_timeout(1500)                # longer than the page's mode settle time
+    assert page.get_attribute("[data-key='mode-auto']", "aria-pressed") == "true"
+    assert page.input_value("#drive-opmode") == ""
+    assert page.evaluate("__scrimmage.live.state.mode") == "teleop"
+    assert not page.query_selector("#notices .notice-error"), page.text_content("#notices")
+    page.select_option("#drive-opmode", "Left side")
+    page.wait_for_function("__scrimmage.live.state.mode === 'auto' && __scrimmage.live.state.opmode === 'Left side'")
+    page.click("#drive-disable")
+    stop(page)

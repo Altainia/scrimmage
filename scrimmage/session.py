@@ -208,6 +208,10 @@ class SessionError(RuntimeError):
         return {"error": str(self), "t": self.t, "console_tail": self.console}
 
 
+class ModeRefused(SessionError):
+    """set_mode refused the mode or opmode itself (driverstation.pick_opmode): the robot program is fine."""
+
+
 def _finite(name: str, value) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         raise SessionError(t("{name} must be a finite number, not {value}", name=name, value=repr(value)))
@@ -655,7 +659,7 @@ class Session:
             self.bridge.ds.options = self._opmodes()
             self.bridge.ds.set_mode(mode, opmode)
         except ValueError as e:
-            raise SessionError(str(e)) from None
+            raise ModeRefused(str(e), t=round(self.t, 4)) from None
         return self.state()
 
     def set_joystick(self, port: int, axes=None, buttons=None, povs=None) -> dict:

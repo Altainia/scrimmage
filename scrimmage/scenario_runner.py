@@ -25,7 +25,7 @@ from .config import ConfigError, build_world, load_config
 from .render import contact_sheet, to_png
 from .scenario_points import ScenarioMatch
 from .scenario import Scenario, ScenarioError, config_for, match_for, no_range_message, range_file, validate
-from .session import Session, SessionError
+from .session import ModeRefused, Session, SessionError
 from .testrange.balls import took_part  # here before; the Test tab's runs (blocks/run_notes.py) use it too
 
 log = logging.getLogger("scrimmage")
@@ -347,6 +347,10 @@ def _balls_md(balls: list[dict], summary: dict) -> list[str]:
     if line := not_listed(summary):
         md += ["", line]
     return md + [""]
+
+
+class _OpmodeRefused(Exception):
+    """The step's opmode isn't one the robot can run: its "opmode" check failed, and the run ends there."""
 
 
 class _Stopped(Exception):
@@ -734,6 +738,9 @@ async def _run_steps(session: Session, scenario: Scenario, report: Report, out_d
             rep.interrupted = _interrupted(session.t)
             report.error = _stopped()
             return
+        except _OpmodeRefused:
+            rep.end_t = round(session.t, 4)
+            break
         except SessionError as e:
             rep.end_t = round(session.t, 4)
             rep.interrupted = _interrupted(session.t)
@@ -804,7 +811,11 @@ async def _run_step(session: Session, step, index: int, out_dir: Path, rep: Step
     if step.game_data is not None:      # it stays until a later step changes it
         session.bridge.ds.set_game_data(step.game_data)
     rep.game_data = session.bridge.ds.game_data
-    session.set_mode(step.mode, step.opmode)
+    try:
+        session.set_mode(step.mode, step.opmode)
+    except ModeRefused as e:
+        rep.checks.append(CheckResult("opmode", False, str(e), first_failure_t=e.t))
+        raise _OpmodeRefused() from None
     rep.opmode = session.bridge.ds.opmode
     consume_peaks(session.world)     # the step's checks see the terrain and climb signals from its start
     for c in checks:
