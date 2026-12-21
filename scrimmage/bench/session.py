@@ -90,7 +90,7 @@ def _log_lines(folder: Path) -> list[dict]:
     return events
 
 
-def log_event(folder: Path, kind: Literal["run", "sweep", "compare", "gallery"], files: list[Path], out: Path,
+def log_event(folder: Path, kind: Literal["run", "sweep", "compare", "gallery", "fit"], files: list[Path], out: Path,
               source: Literal["cli", "agent", "page"], ok: bool, error: str | None = None) -> None:
     """Append one event to the run log. Call it after the results folder is complete."""
     with _short_lock(folder, "log.lock"):
@@ -219,7 +219,7 @@ def lock_holder(folder: Path) -> dict | None:
 
 
 @contextlib.contextmanager
-def recorded(folder: Path, kind: Literal["run", "sweep", "compare", "gallery"], files: list[Path], out: Path,
+def recorded(folder: Path, kind: Literal["run", "sweep", "compare", "gallery", "fit"], files: list[Path], out: Path,
              source: Literal["cli", "agent", "page"], wait: Callable[[dict], None] | None = None) -> Iterator[None]:
     """Run one bench job under the run lock, then log it (after the body, so the results are complete). A failure is
     logged with its message and re-raised."""
