@@ -73,7 +73,7 @@ def test_mcp_sweep_compare_gallery(tmp_path):
     result = asyncio.run(mcp_server.bench_compare([str(fast), str(slow)], out_dir=str(tmp_path / "c")))
     info = json.loads(result[0])
     assert [i["file"] for i in info["ideas"]] == [str(fast.resolve()), str(slow.resolve())]
-    assert info["feed_from"] == str(fast.resolve())
+    assert info["piece_from"] == str(fast.resolve()) and info["feed_from"] is None   # each idea its own feed
     assert _png(result[1])[:4] == b"\x89PNG"
 
     info = json.loads(asyncio.run(mcp_server.bench_gallery(str(tmp_path / "s"))))

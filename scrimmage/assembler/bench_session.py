@@ -33,7 +33,8 @@ from ..bench.report import bench_uncalibrated
 from ..bench.spec import _LISTS, _SECTIONS, _SINGLES, BenchError, _read_toml, _resolve_includes
 from . import bench_edits
 # bench_results' names, used here and re-exported (the tests read _summary, _result_files and _energy_failed here)
-from .bench_results import RESULT_SUFFIXES, _energy_failed, _result_files, _sig, _summary, _table  # noqa: F401
+from .bench_results import (RESULT_SUFFIXES, _energy_failed, _numbers, _result_files, _sig, _summary,  # noqa: F401
+                            _table)
 from .bench_view import bench_view
 from .doc import ConfigDoc, FileChanged
 from .edits import EditError
@@ -378,9 +379,10 @@ class BenchSession:
 
         def pic(name):
             return str(out / name) if out is not None and (out / name).is_file() else None
+        numbers, previous = _numbers(out)
         return {"kind": e.get("kind"), "ok": e.get("ok"), "error": e.get("error"), "t": e.get("t"),
                 "source": e.get("source"), "out": e.get("out"), "headlines": heads, "uncalibrated": unc,
-                "energy_failed": _energy_failed(out),
+                "energy_failed": _energy_failed(out), "numbers": numbers, "previous": previous,
                 "pictures": {"path_side": pic("path_side.png"), "pass_gif": pic("pass.gif")}}
 
     def _result_state(self) -> dict | None:

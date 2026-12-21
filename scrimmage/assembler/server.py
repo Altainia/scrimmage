@@ -160,7 +160,7 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
         speed against `key`); results.csv and the chart in <folder>/<stem>-sweep/. values a non-empty list. The
         file is never changed. {ok: true, id}; 200 {ok: false, errors} (field key or values) as for run.
   POST /api/bench/compare          -> body {files: [two or more different ideas]}: as `bench compare` (the first
-        idea's piece and feed); compare.csv and compare.png in <folder>/compare-results/. {ok: true, id}; 200
+        idea's piece, each idea's own feed); compare.csv and compare.png in <folder>/compare-results/. {ok: true, id}; 200
         {ok: false, errors} as for run.
   POST /api/bench/gallery          -> body {}: as `bench gallery` on the folder; writes <folder>/gallery.html.
         {ok: true, id}.

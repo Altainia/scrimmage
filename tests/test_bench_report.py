@@ -252,3 +252,29 @@ def test_pass_frames_thicken_thin_shapes(hooded_flight):
     (_, img), = pass_frames(hooded_flight, frames=1, width=640, height=360)
     gray = np.array([int(255 * c) for c in SHAPE_RGBA["other"][:3]])
     assert _count(img, gray) > 600
+
+
+def test_summary_keeps_the_last_runs_numbers(pinch, tmp_path):
+    """summary.json holds the run's numbers (SI, no words), and a second run into the same folder keeps the first's as
+    `previous`, so the Bench tab can say what changed since the last run."""
+    import json
+    out = write_results(pinch, tmp_path / "r")
+    first = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    nums = first["numbers"]
+    assert nums["pieces"] == 3 and nums["out"] == 3 and nums["exit_speed"] > 5
+    assert set(nums) >= {"pieces", "out", "jammed", "exit_speed", "elevation_deg"}
+    assert "previous" not in first
+    slower = dataclasses.replace(pinch, pieces=[dataclasses.replace(p, speed=p.speed / 2) for p in pinch.pieces])
+    second = json.loads((write_results(slower, out) / "summary.json").read_text(encoding="utf-8"))
+    assert second["previous"] == nums
+    assert second["numbers"]["exit_speed"] == pytest.approx(nums["exit_speed"] / 2)
+
+
+def test_summary_numbers_are_json_without_nan(pinch, tmp_path):
+    """A run where nothing got out has no exit speed: null, not NaN (which JSON can't hold and the page can't read)."""
+    import json
+    stuck = dataclasses.replace(pinch, pieces=[dataclasses.replace(p, status="jammed", outlet=None)
+                                               for p in pinch.pieces])
+    text = (write_results(stuck, tmp_path) / "summary.json").read_text(encoding="utf-8")
+    nums = json.loads(text)["numbers"]
+    assert "NaN" not in text and nums["exit_speed"] is None and nums["out"] == 0 and nums["jammed"] == 3

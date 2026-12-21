@@ -11,7 +11,8 @@ settings, through units.fixed()). The CSVs stay SI, their columns named by unit 
 names are the CSVs'. The UNCALIBRATED line is measure/labels.py's, as the pictures carry it, all of it in the Language.
 The Bench tab doesn't read summary.txt's words: summary.json, written beside it, holds no words, only how many
 lines summary.txt's title block takes, how many headline lines follow it, whether the last is the UNCALIBRATED line,
-and whether the energy check failed (spec L2, L3).
+and whether the energy check failed (spec L2, L3); and the run's numbers (SI), with the last run's from the same
+folder as `previous`, for the Bench tab's "since the last run" line.
 """
 
 import csv
@@ -570,6 +571,30 @@ def _text_table(header: list[str], rows: list[list[str]]) -> str:
 
 
 SUMMARY_DATA = "summary.json"   # summary.txt's layout as data, for the Bench tab (it never reads their words)
+# the run's numbers kept in summary.json (SI; compare.metrics' names) and the last run's beside them, so the Bench tab
+# can say what changed since the last run of the same idea
+SUMMARY_NUMBERS = ("out", "jammed", "exit_speed", "elevation_deg", "spin_rps", "speed_drop_pct")
+
+
+def _numbers(result: BenchResult) -> dict:
+    """The run's SUMMARY_NUMBERS and how many pieces went in (`pieces`), NaN as null (JSON has no NaN)."""
+    from .compare import metrics   # compare imports this module
+    row = metrics(result)
+    nums = {"pieces": len(result.pieces)}
+    for k in SUMMARY_NUMBERS:
+        v = row[k]
+        nums[k] = None if isinstance(v, float) and math.isnan(v) else v
+    return nums
+
+
+def _last_numbers(out_dir: Path) -> dict | None:
+    """The numbers in the summary.json a run is about to replace; None without one (a first run, an older folder)."""
+    try:
+        old = json.loads((out_dir / SUMMARY_DATA).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None
+    nums = old.get("numbers") if isinstance(old, dict) else None
+    return nums if isinstance(nums, dict) else None
 
 
 def write_results(result: BenchResult, out_dir: Path) -> Path:
@@ -577,6 +602,7 @@ def write_results(result: BenchResult, out_dir: Path) -> Path:
     with [flight] landings.csv."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    previous = _last_numbers(out_dir)
     lands = landings(result)
     tables = _tables(result, lands)
     for name, table in tables.items():
@@ -596,6 +622,9 @@ def write_results(result: BenchResult, out_dir: Path) -> Path:
             "energy_failed": energy_failures(result) > 0}
     if getattr(result.bench.piece, "flex", False):     # a flex run says so; any other keeps the file as it was
         data["flex"] = True
+    data["numbers"] = _numbers(result)
+    if previous is not None:
+        data["previous"] = previous
     (out_dir / SUMMARY_DATA).write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
     return out_dir
 

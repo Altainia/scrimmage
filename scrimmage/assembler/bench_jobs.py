@@ -292,7 +292,7 @@ def _sweep_job(path: Path, sweep: dict, out: Path) -> None:
 
 
 def _compare_job(files: list[Path], out: Path) -> None:
-    """`bench compare`: compare.csv and compare.png, the piece and feed of the first idea."""
+    """`bench compare`: compare.csv and compare.png, the first idea's piece, each idea's own feed."""
     from PIL import Image
 
     from ..bench import compare, gallery

@@ -79,11 +79,18 @@
       <p id="bench-idea" class="bench-idea"></p>
       <p id="bench-changed" class="bench-changed muted"></p>
     </header>
-    <!-- above the picture, so they are always on screen -->
+    <!-- above the picture, so they are always on screen; the result too, before the picture: on a projector or a
+         laptop it is what the room reads first -->
     <p id="bench-running" class="bench-running" role="status" hidden></p>
     <div id="bench-failure" class="bench-failure" role="alert" hidden></div>
-    <p id="bench-uncalibrated" class="bench-uncalibrated" hidden></p>
     <div class="bench-body">
+      <div class="bench-results">
+        <ul id="bench-headlines" class="bench-headlines"></ul>
+        <p id="bench-since" class="bench-since" hidden></p>
+        <p id="bench-uncalibrated" class="bench-uncalibrated" role="button" tabindex="0" aria-expanded="false" hidden></p>
+        <div id="bench-table-wrap" class="bench-table-wrap" hidden><table id="bench-table" class="bench-table"></table></div>
+        <p id="bench-noresult" class="bench-noresult muted" hidden data-i18n="Not run yet. Press Run to see how it does.">Not run yet. Press Run to see how it does.</p>
+      </div>
       <figure class="bench-figure">
         <div class="bench-picture-box">
           <img id="bench-picture" class="bench-picture" alt="" hidden>
@@ -93,11 +100,6 @@
           <button type="button" id="bench-gif" class="btn" aria-pressed="false" title="Show the moving picture of a piece going through" data-i18n-title="Show the moving picture of a piece going through" disabled data-i18n="Pass GIF">Pass GIF</button>
         </div>
       </figure>
-      <div class="bench-results">
-        <ul id="bench-headlines" class="bench-headlines"></ul>
-        <div id="bench-table-wrap" class="bench-table-wrap" hidden><table id="bench-table" class="bench-table"></table></div>
-        <p id="bench-noresult" class="bench-noresult muted" hidden data-i18n="Not run yet. Press Run to see how it does.">Not run yet. Press Run to see how it does.</p>
-      </div>
     </div>
   </section>
   <aside id="bench-change" class="bench-change" aria-labelledby="bench-change-title">
@@ -163,7 +165,7 @@
 <dialog id="bench-compare-dialog" aria-labelledby="bench-compare-title">
   <form method="dialog" novalidate>
     <h2 id="bench-compare-title" data-i18n="Compare ideas">Compare ideas</h2>
-    <p class="hint" data-i18n="Tick two or more. They are run with the first one's piece and feed.">Tick two or more. They are run with the first one's piece and feed.</p>
+    <p class="hint" data-i18n="Tick two or more. They all get the first one's game piece; each is fed its own way.">Tick two or more. They all get the first one's game piece; each is fed its own way.</p>
     <div id="bench-compare-list" class="bench-compare-list"></div>
     <ul id="bench-compare-errors" class="error-list" role="alert" hidden></ul>
     <div class="dialog-actions">

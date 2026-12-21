@@ -1,4 +1,5 @@
-"""`bench sweep`, `bench compare` and `bench gallery`: every combination, one piece and feed, one HTML file."""
+"""`bench sweep`, `bench compare` and `bench gallery`: every combination, one piece (each idea its own feed), one HTML
+file."""
 
 import re
 from pathlib import Path
@@ -7,12 +8,13 @@ import numpy as np
 import pytest
 
 from scrimmage.__main__ import main
-from scrimmage.bench.compare import BENCH_METRICS, compare_benches, metrics, sweep_bench
+from scrimmage.bench.compare import BENCH_METRICS, compare_benches, compare_set, metrics, sweep_bench
 from scrimmage.bench.gallery import compare_picture, write_gallery
-from scrimmage.bench.spec import BenchError
+from scrimmage.bench.spec import BenchError, load_bench
 
 ROOT = Path(__file__).resolve().parent.parent
-PINCH = (ROOT / "examples" / "bench" / "pinch_car.toml").read_text(encoding="utf-8")
+EXAMPLES = ROOT / "examples" / "bench"
+PINCH = (EXAMPLES / "pinch_car.toml").read_text(encoding="utf-8")
 
 
 def _one_car(text: str = PINCH) -> str:
@@ -70,21 +72,21 @@ def test_sweep_cli_writes_table_csv_and_charts(tmp_path, capsys):
     assert e.value.code == 2 and "nope" in capsys.readouterr().err
 
 
-def test_compare_uses_one_feed(tmp_path):
+def test_compare_uses_one_piece_and_each_ideas_own_feed(tmp_path):
     a = _write(tmp_path, "a.toml", _one_car())
     b_text = (PINCH.replace("count = 3", "count = 2").replace("mass = 0.2", "mass = 0.3")
               .replace("velocity = [3.0, 0.0, 0.0]", "velocity = [2.0, 0.0, 0.0]")
               .replace('name = "pinch car"', 'name = "heavy car"').replace("target_rps = 40", "target_rps = 30"))
     b = _write(tmp_path, "b.toml", b_text)
 
-    ra, rb = compare_benches([a, b], None)  # the first file's piece and feed
+    ra, rb = compare_benches([a, b], None)  # the first file's piece; each its own feed (part of its design)
     for r in (ra, rb):
         assert r.bench.piece.mass == pytest.approx(0.2)
-        assert r.bench.inlets[0].count == 1 and r.bench.inlets[0].velocity == (3.0, 0.0, 0.0)
-        assert len(r.pieces) == 1
+    assert ra.bench.inlets[0].count == 1 and ra.bench.inlets[0].velocity == (3.0, 0.0, 0.0) and len(ra.pieces) == 1
+    assert rb.bench.inlets[0].count == 2 and rb.bench.inlets[0].velocity == (2.0, 0.0, 0.0) and len(rb.pieces) == 2
     assert rb.bench.name == "heavy car" and rb.bench.shafts["top"].target_rps == 30  # the rest is b's own
 
-    ra, rb = compare_benches([a, b], b)  # a named file's piece and feed
+    ra, rb = compare_benches([a, b], b)  # asked for: a named file's piece and feed, for both
     for r in (ra, rb):
         assert r.bench.piece.mass == pytest.approx(0.3) and len(r.pieces) == 2
     assert ra.bench.shafts["top"].target_rps == 40
@@ -93,6 +95,25 @@ def test_compare_uses_one_feed(tmp_path):
     assert pic.ndim == 3 and pic.shape[2] == 3 and pic.shape[1] > pic.shape[0]  # side by side
     with pytest.raises(BenchError, match="at least two"):
         compare_benches([a], None)
+
+
+def test_compare_two_different_designs_for_one_piece():
+    """A bounce bar and a curved ramp, both for the 2026 fuel ball, fed in different places: each keeps its own feed
+    (one shared feed dropped the ramp's balls where the bar takes them, never into the ramp) and both get the first's
+    piece."""
+    bar, ramp = EXAMPLES / "bounce_bar.toml", EXAMPLES / "curved_ramp.toml"
+    bb, rb = compare_set([bar, ramp])
+    assert bb.piece == rb.piece == load_bench(bar).piece
+    assert rb.inlets[0].center == load_bench(ramp).inlets[0].center
+    assert bb.inlets[0].center == load_bench(bar).inlets[0].center
+
+
+def test_a_piece_that_doesnt_fit_names_the_ideas_not_their_paths():
+    """A 7 in ball where a toy car goes: the error says which idea can't take whose piece, by file name."""
+    with pytest.raises(BenchError) as e:
+        compare_set([EXAMPLES / "hooded.toml", EXAMPLES / "pinch_car.toml"])
+    msg = str(e.value)
+    assert "pinch_car.toml" in msg and "hooded.toml" in msg and str(EXAMPLES) not in msg
 
 
 def test_gallery_is_self_contained(tmp_path):

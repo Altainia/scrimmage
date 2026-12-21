@@ -433,6 +433,10 @@ export async function initBench() {
   setTab("bench");
   for (const b of ["#bench-run", "#bench-change-run"]) $(b).addEventListener("click", () => run());
   $("#bench-gif").addEventListener("click", () => { bench.gif = !bench.gif; renderStage(); });
+  const unc = $("#bench-uncalibrated");   // one line until opened; a click or Enter/Space opens or closes it
+  const flip = () => unc.setAttribute("aria-expanded", String(unc.getAttribute("aria-expanded") !== "true"));
+  unc.addEventListener("click", flip);
+  unc.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } });
   $("#bench-showall").addEventListener("click", () => { bench.showAll = !bench.showAll; renderChange(); });
   $("#bench-edit").addEventListener("click", () => { if (stageHooks.edit && bench.shown) stageHooks.edit(bench.shown); });
   initDialogs();

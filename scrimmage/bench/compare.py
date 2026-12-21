@@ -3,8 +3,9 @@
 - `check_file`: what `bench check` prints.
 - `sweep_bench`: every combination of a file's `[sweep]` values (the launcher model's `combinations`: the first key
   varies slowest), each parsed and checked before the first runs.
-- `compare_benches`: two or more files run with one piece and feed: `[piece]` and `[[inlet]]` from `feed_from`, or
-  from the first file. Everything else (shapes, shafts, outlets, `[run]`, `[flight]`) is each file's own.
+- `compare_benches`: two or more files run with one piece: the first file's `[piece]`, each file keeping its own
+  `[[inlet]]` (where and how pieces go in is part of a design). With `feed_from`, `[piece]` and `[[inlet]]` both come
+  from that file, for every file. Everything else (shapes, shafts, outlets, `[run]`, `[flight]`) is each file's own.
 - `metrics`: one row of numbers per run, the columns of the sweep and compare tables, the CSVs and the gallery.
   Exit numbers are for the first outlet in the file (put the main one first), over the pieces that left through it.
 """
@@ -117,35 +118,43 @@ def sweep_bench(path: Path, trace_hz: float = 60.0) -> list[tuple[dict, BenchRes
     return [(combo, run_bench(b, trace_hz=trace_hz)) for combo, b in benches]
 
 
-def same_feed(paths: list[Path], feed_from: Path | None = None) -> list[Bench]:
-    """Each file's bench with `[piece]` and `[[inlet]]` replaced by `feed_from`'s (default: the first file's), all
-    checked before anything runs."""
+def compare_set(paths: list[Path], feed_from: Path | None = None) -> list[Bench]:
+    """Each file's bench with the first file's `[piece]` and its own `[[inlet]]`; with `feed_from`, `[piece]` and
+    `[[inlet]]` both from that file. All checked before anything runs; one that can't take the piece (or the feed)
+    raises BenchError naming both files by name."""
     paths = [Path(p) for p in paths]
     if len(paths) < 2:
         raise BenchError(i18n.t("compare needs at least two bench files, got {n}", n=len(paths)))
-    source = load_bench(feed_from if feed_from is not None else paths[0])
+    source_path = Path(feed_from) if feed_from is not None else paths[0]
+    source = load_bench(source_path)
     piece = _absolute_paths({"piece": source.raw["piece"]}, source.base_dir)["piece"]  # a mesh path stays its file's
-    inlets = copy.deepcopy(source.raw.get("inlet", []))
+    inlets = copy.deepcopy(source.raw.get("inlet", [])) if feed_from is not None else None
     out = []
     for p in paths:
         own = load_bench(p)
-        raw = {**own.raw, "piece": copy.deepcopy(piece), "inlet": copy.deepcopy(inlets)}
-        for key in ("sweep", "chart"):  # compare runs each file once; its sweep may name the inlets just replaced
+        raw = {**own.raw, "piece": copy.deepcopy(piece)}
+        if inlets is not None:
+            raw["inlet"] = copy.deepcopy(inlets)
+        for key in ("sweep", "chart"):  # compare runs each file once; its sweep may name a piece or inlet key
             raw.pop(key, None)
         try:
             b = parse_bench(raw, own.base_dir)
             check_clear(build_bench(b))
         except BenchError as e:
-            raise BenchError(i18n.t("{path}, with the piece and feed of {source}: {error}", path=p,
-                                    source=feed_from or paths[0], error=e)) from None
+            what = (i18n.t("{idea} can't take the piece and feed of {source}: {error}", idea=p.name,
+                           source=source_path.name, error=e) if inlets is not None
+                    else i18n.t("{idea} can't take the piece of {source}: {error}", idea=p.name,
+                                source=source_path.name, error=e))
+            raise BenchError(what) from None
         out.append(b)
     return out
 
 
 def compare_benches(paths: list[Path], feed_from: Path | None = None,
                     trace_hz: float = 60.0) -> list[BenchResult]:
-    """Run two or more bench files with one piece and feed (see same_feed), in order."""
-    return [run_bench(b, trace_hz=trace_hz) for b in same_feed(paths, feed_from)]
+    """Run two or more bench files with one piece, each with its own feed unless `feed_from` (see compare_set), in
+    order."""
+    return [run_bench(b, trace_hz=trace_hz) for b in compare_set(paths, feed_from)]
 
 
 # ----------------------------------------------------------------------------------------------------- metrics

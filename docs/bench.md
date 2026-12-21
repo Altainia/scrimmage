@@ -915,8 +915,8 @@ preset's) print as `scrimmage: warning: ...`, go in `summary.txt`, and come back
 
 ```bash
 scrimmage bench sweep pinch_sweep.toml                            # every [sweep] combination: table, CSV, charts
-scrimmage bench compare examples/bench/hood_shapes/*.toml         # the same ball and feed: table and one picture
-scrimmage bench compare a.toml b.toml --feed-from maya.toml       # piece and feed from another file
+scrimmage bench compare examples/bench/hood_shapes/*.toml         # the same ball, each its own feed: table, picture
+scrimmage bench compare a.toml b.toml --feed-from maya.toml       # piece and feed both from another file
 scrimmage bench gallery examples/bench/hood_shapes                # one HTML page of every idea in a folder
 ```
 
@@ -924,9 +924,12 @@ scrimmage bench gallery examples/bench/hood_shapes                # one HTML pag
   one runs, so a bad value fails at once, named (`wheel.top.diameter=-1: ...`). `results.csv` is SI; the printed
   table and the charts show exit speeds and the peak load in the Units setting (`exit_speed (ft/s)`), and a chart's
   swept length, weight or speed key too (`wheel.top.diameter (in)`, for a `diameter_in` key as well).
-- **compare** runs two or more files with **one piece and feed**: `[piece]` and `[[inlet]]` from `--feed-from`, or
-  from the first file; everything else (shapes, shafts, outlets, `[run]`) is each file's own. So the inlet must fit
-  every design. It prints each idea's headlines and one table, and writes `compare.csv` and `compare.png` (the side
+- **compare** runs two or more files with **one piece**: the first file's `[piece]`. Each file keeps its own
+  `[[inlet]]`, because where and how the pieces go in is part of a design (a hood shooter and a bounce bar take the
+  ball in different places), and everything else (shapes, shafts, outlets, `[run]`) is each file's own too. So the
+  piece must fit every design: one that can't take it is named before anything runs. `--feed-from maya.toml` gives
+  every file Maya's `[piece]` and `[[inlet]]` instead, for variants of one design that should get exactly the same
+  feed. It prints each idea's headlines and one table, and writes `compare.csv` and `compare.png` (the side
   pictures side by side, three to a row) to `<first file's folder>/compare-results/` or `--out`. Each picture keeps
   its own scale bar.
 - **gallery** runs every `*.toml` in the folder once (not subfolders; `[sweep]` is ignored) and writes
@@ -1021,7 +1024,7 @@ last line still says UNCALIBRATED, since it can't tell a typed number from an es
 ## CAD
 
 When the room has picked an idea, its rough shapes can be swapped for CAD one at a time, so the rough and the
-detailed versions run on the same bench with the same piece and feed (`bench compare` them). Students mostly draw in
+detailed versions run on the same bench with the same piece (`bench compare` them). Students mostly draw in
 Autodesk Inventor; there are two ways in.
 
 **A part that doesn't move** (a hood, a ramp, a guide, a bracket): save a copy from Inventor as STL (Save Copy As,

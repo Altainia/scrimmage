@@ -314,7 +314,7 @@ edit the robot code, `restart_robot()`, repeat. The agent launches your robot wi
 | `run_scenario` | Run a scenario file and return its report and up to 6 screenshots. |
 | `inspect_robot` | Inspect the session's robot against a season's size and weight rules, as `scrimmage inspect` does: built fresh from the session's config at its start pose, `season` like `--season`; each line in SI with its rule, the Not checked list and the advice, and with `[inspection]` the live session's breach notes ([docs/inspection.md](docs/inspection.md)). |
 | `bench_check`, `bench_run` | Check or run a [component bench](docs/bench.md) file: headlines, the side path picture and the pass contact sheet. No session needed; an open one is left alone. |
-| `bench_sweep`, `bench_compare`, `bench_gallery`, `bench_focus` | Sweep a bench file's `[sweep]`, compare ideas with one piece and feed, or write a folder's gallery page; `bench_focus` pins the numbers being discussed on the [Bench tab](docs/bench-tab.md). |
+| `bench_sweep`, `bench_compare`, `bench_gallery`, `bench_focus` | Sweep a bench file's `[sweep]`, compare ideas with one piece, or write a folder's gallery page; `bench_focus` pins the numbers being discussed on the [Bench tab](docs/bench-tab.md). |
 
 `run_scenario` uses the open session if its config matches the scenario's (the robot is restarted).
 With no session open it runs standalone in its own session; with a session open on another config it
