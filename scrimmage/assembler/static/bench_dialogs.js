@@ -222,7 +222,7 @@ async function showFit(file) {
   if (status !== 200) return;
   $("#bench-fit-status").hidden = true;
   drawFit($("#bench-fit-chart"), data.points);
-  $("#bench-fit-file").textContent = t("The table is in {file}. In the robot config's [shooter]:", { file: data.path });
+  $("#bench-fit-file").textContent = t("The table is in {file}. In the robot config's {shooter_table}:", { file: data.path, shooter_table: "[shooter]" });
   $("#bench-fit-line").textContent = data.line;
   $("#bench-fit-note").textContent = data.note;
 }

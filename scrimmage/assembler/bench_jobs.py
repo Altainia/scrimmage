@@ -368,8 +368,8 @@ def fit_view(s: BenchSession, file) -> dict:
     return {"points": [{k: clean(v) for k, v in dataclasses.asdict(p).items()} for p in fit.points],
             "rps_range": list(fit.rps_range), "hood_range": list(hood) if hood is not None else None,
             "path": str(path), "file": rel, "line": f'fit = "{rel}"',
-            "note": i18n.t("The path is from the idea session's folder: in a robot config's [shooter], make it the "
-                           "path from the robot config to {file}.", file=rel)}
+            "note": i18n.t("The path is from the idea session's folder: in a robot config's {shooter_table}, make it "
+                           "the path from the robot config to {file}.", file=rel, shooter_table="[shooter]")}
 
 
 def _compare_job(files: list[Path], out: Path) -> None:
