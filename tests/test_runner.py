@@ -343,6 +343,7 @@ def test_a_phoenix_run_that_falls_behind_real_time_says_so(tmp_path, monkeypatch
     assert speed is not None and 0.15 < speed < 0.75, speed
 
 
+@pytest.mark.realtime
 def test_a_phoenix_run_whose_physics_skips_ahead_once_says_so(tmp_path, monkeypatch):
     """One stall (a step taking 0.5 s of wall time) makes physics skip ahead; averaged over the run it still keeps
     up with more than PHOENIX_SLOW of real time, and the report says it fell behind, by how much."""

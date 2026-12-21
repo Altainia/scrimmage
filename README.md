@@ -1068,8 +1068,20 @@ puts one ahead of your robot without editing the config: see [docs/test-tab.md](
 
 ```bash
 pip install -e ".[dev,nt,mcp]"
-pytest            # ~25 s: unit tests plus two end-to-end runs against real RobotPy robot programs
+pytest            # the whole suite, one test at a time: about 47 minutes on a fast desktop
+pytest --shard 2/4   # one CI shard's share of the test files, to reproduce a shard's failure
 ```
+
+**CI runs the suite in shards.** Each Linux and Windows test job runs one share of the test files
+(`--shard K/N`, balanced on the seconds per file in `tests/durations.json`), so a pull request is checked in about
+20 minutes. The **all tests** check at the end is the one to look at before merging: it passes only when every job
+passed and every test file ran in exactly one shard, and its summary page lists failed tests by shard, every rerun and
+each shard's minutes. When the shards drift apart by more than a few minutes, refresh the times from a green run on
+main with `python tools/ci_durations.py --write` (it uses the GitHub CLI) and commit `tests/durations.json`.
+
+Tests marked `browser` (headless Chromium) or `realtime` (the robot runs at wall-clock speed, as Phoenix 6 does, or
+the test checks wall-clock pacing) get two reruns on CI, where `SCRIMMAGE_RERUN_FLAKY=1` is set; locally a failure is
+a failure. A rerun is listed on the run's summary page: a test that needs one every week is a flake to fix.
 
 The dev extra's `libgrapplefrc-py` (Grapple's LaserCAN) has wheels only for Linux with glibc 2.34 or newer
 (manylinux_2_34), Windows x64 and macOS on Apple silicon.

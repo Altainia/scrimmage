@@ -225,8 +225,15 @@ def _edit(page, fn):
 
 
 def _type(page, sel, text):
-    """Type into a box as a student does (keys, then Enter): a redraw while typing keeps the text."""
+    """Type into a box as a student does (keys, then Enter): a redraw while typing keeps the text. The keys go in only
+    once the box has the focus with all its text selected, as a student would see it: a redraw just after the click
+    (the previous edit's build finishing) once left the old "0" in front of the typed "-100" on CI."""
+    selected = ("(s) => { const e = document.querySelector(s); return e && document.activeElement === e"
+                " && e.selectionStart === 0 && e.selectionEnd === e.value.length; }")
     page.click(sel, click_count=3)
+    if not page.evaluate(selected, sel):
+        page.click(sel, click_count=3)
+        page.wait_for_function(selected, arg=sel, timeout=5000)
     page.keyboard.type(text)
     page.keyboard.press("Enter")
 

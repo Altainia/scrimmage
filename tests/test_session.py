@@ -144,6 +144,7 @@ def test_start_fails_when_robot_exits_immediately(tmp_path):
     run(main())
 
 
+@pytest.mark.realtime
 def test_realtime_fallback_session(tmp_path, monkeypatch):
     """Without the lockstep extension the session runs in real time: simulated time never gets ahead of the wall
     clock since the robot connected (when it starts at 0). An advance alone can take less wall time than it
@@ -335,6 +336,7 @@ def test_stopped_session_rejects_calls():
     run(main())
 
 
+@pytest.mark.realtime
 def test_nt_reads_through_session(tmp_path, monkeypatch):
     ntcore = pytest.importorskip("ntcore")
     # srv stands in for the robot program's own NT server, so it isn't "another robot program" on the port
@@ -346,12 +348,13 @@ def test_nt_reads_through_session(tmp_path, monkeypatch):
         s = Session(cfg)
         try:
             await s.start()
-            for _ in range(50):
+            # NT's connection and first value take wall-clock time; a slow CI runner once took over 5 s (2026-11-06)
+            for _ in range(150):
                 if s.nt_value("/SmartDashboard/Battery V") is not None:
                     break
                 await asyncio.sleep(0.1)
             else:
-                pytest.fail("/SmartDashboard/Battery V never arrived over NetworkTables within 5 s")
+                pytest.fail("/SmartDashboard/Battery V never arrived over NetworkTables within 15 s")
             assert s.nt_get(["/SmartDashboard/Battery V", "/missing"]) == {
                 "t": 0.0, "values": {"/SmartDashboard/Battery V": 12.1}, "missing": ["/missing"]}
             assert any(t["name"] == "/SmartDashboard/Battery V" for t in s.nt_list("/SmartDashboard")["topics"])

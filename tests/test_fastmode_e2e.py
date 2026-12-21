@@ -5,7 +5,6 @@ an arm) under scrimmage, in fast mode (the fast-mode library's simulated devices
 import asyncio
 import json
 import math
-import os
 import re
 import shutil
 import subprocess
@@ -15,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from fs_helpers import gradlew
+from fs_helpers import gradle_build
 
 from phoenix_runs import machine_too_slow
 from scrimmage import java_tools
@@ -36,8 +35,7 @@ def built():
     # the committed vendordep must be the library this scrimmage builds (re-run `scrimmage java vendordep`)
     vendordep = json.loads((PROJECT / "vendordeps" / "Scrimmage.json").read_text())
     assert vendordep == java_tools.vendordep_json()
-    r = subprocess.run([gradlew(PROJECT), "build"], cwd=PROJECT, env=dict(os.environ, JAVA_HOME=str(java_tools.find_jdk())),
-                       capture_output=True, text=True, timeout=900)   # a cold Gradle cache: keep it out of start_timeout
+    r = gradle_build(PROJECT)   # a download failure is tried again
     assert r.returncode == 0, "gradlew build failed:\n" + (r.stdout + r.stderr)[-3000:]
 
 
@@ -91,6 +89,7 @@ WARM_UP = 2.0     # simulated s before timing: the robot JVM's JIT warm-up isn't
 TIMED = 4.0       # simulated s timed, in autonomous (the drive auto, then the elevator)
 
 
+@pytest.mark.realtime
 def test_fast_mode_is_faster_than_real_time():
     """Measured past the warm-up: a whole 5 s run on a 2-vCPU CI runner is mostly JIT warm-up (1.2x there,
     3.1x locally). Past it, CI runners measured 1.4x to over 1.5x: the spec's claim is faster than real time."""
@@ -145,6 +144,7 @@ def test_fast_mode_arm_cosine_reaches_its_angle_in_time(fast_run):
     assert re.search(r"arm: at 4[4-6]\.\d deg", (out / "robot.log").read_text())
 
 
+@pytest.mark.realtime
 def test_phoenix_mode_auto_scenario_passes(tmp_path):
     r, data = run(PHOENIX, tmp_path / "out")
     # The arm is up 3.4 s into the 4 s auto: a machine too slow for real time may leave it, or the elevator, short.

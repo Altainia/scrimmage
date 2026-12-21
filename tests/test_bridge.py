@@ -501,6 +501,7 @@ def _last_sent(robot: FakeRobot, dev: tuple[str, str], key: str):
 REASON = "Phoenix 6 simulation runs on the wall clock, so this robot runs in real time (not lockstep)"
 
 
+@pytest.mark.realtime
 def test_phoenix_releases_lockstep_and_runs_in_real_time(caplog):
     """A Phoenix 6 device appearing while held: scrimmage frees the robot's clock (>engage false) and keeps physics
     on the wall clock. The extension's <engaged false that follows isn't a watchdog release."""
@@ -1053,6 +1054,7 @@ def test_one_warning_per_device_naming_keys_in_words(caplog):
     assert "without going through the Phoenix SimState setters" in warns[1]
 
 
+@pytest.mark.realtime
 def test_pacing_switches_to_real_time_when_phoenix_appears_mid_run():
     async def main():
         port = next_port()

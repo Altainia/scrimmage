@@ -3,13 +3,14 @@
 import asyncio
 import json
 import math
-import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+from fs_helpers import gradle_build
 
 from fake_ds import FakeDS
 from phoenix_runs import machine_too_slow
@@ -24,9 +25,6 @@ PROBE = TESTS / "java_probe"
 pytestmark = pytest.mark.java
 
 
-def gradlew(project: Path) -> str:
-    """The project's Gradle wrapper to run with cwd=project (Windows: gradlew.bat, by its full path)."""
-    return str(project / "gradlew.bat") if sys.platform == "win32" else "./gradlew"
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -37,11 +35,11 @@ def built_agent():
 @pytest.fixture(scope="module", autouse=True)
 def warm_gradle(built_agent):
     """Download dependencies and compile once, so the timed session starts don't race a cold Gradle cache."""
-    r = subprocess.run([gradlew(PROBE), "build"], cwd=PROBE, env=dict(os.environ, JAVA_HOME=str(java_tools.find_jdk())),
-                       capture_output=True, text=True, timeout=900)
+    r = gradle_build(PROBE)   # a download failure is tried again
     assert r.returncode == 0, "gradlew build failed:\n" + (r.stdout + r.stderr)[-3000:]
 
 
+@pytest.mark.realtime
 def test_java_session_runs_in_real_time_and_loads_agent():
     async def main():
         s = Session(PROBE / "scrimmage.toml", nt=False)
@@ -105,6 +103,7 @@ async def probe_print_at(s: Session, loop: int, timeout: float = 10.0) -> tuple[
     raise AssertionError(f"no probe print at or after loop {loop} within {timeout} s; last output:\n{text[-2000:]}")
 
 
+@pytest.mark.realtime
 def test_phoenix_reads_scrimmage_physics():
     async def main():
         s = Session(PROBE / "scrimmage.toml", nt=False)
@@ -310,6 +309,7 @@ def test_agent_keeps_writes_out_and_reports_them(tmp_path):
     asyncio.run(main())
 
 
+@pytest.mark.realtime
 def test_java_swerve_auto_scenario(tmp_path):
     out = tmp_path / "out"
     r = subprocess.run([sys.executable, "-m", "scrimmage", "run", str(ROOT / "scenarios" / "swerve_auto.toml"),
@@ -325,13 +325,12 @@ def test_java_swerve_auto_scenario(tmp_path):
     assert "scrimmage agent: ignored" in robot_log            # our example's sim thread was blocked
 
 
+@pytest.mark.realtime
 def test_java_maxswerve_auto_scenario(tmp_path):
     """REV's MAXSwerve template (SPARK MAX velocity and absolute-encoder position loops, an ADIS16470) runs its own
     trajectory auto under lockstep: the scenario's pose check is where the robot ends up on the field."""
     project = ROOT / "examples" / "java_maxswerve"
-    r = subprocess.run([gradlew(project), "build"], cwd=project,
-                       env=dict(os.environ, JAVA_HOME=str(java_tools.find_jdk())),
-                       capture_output=True, text=True, timeout=900)   # a cold Gradle cache: keep it out of start_timeout
+    r = gradle_build(project)   # a download failure is tried again
     assert r.returncode == 0, "gradlew build failed:\n" + (r.stdout + r.stderr)[-3000:]
     out = tmp_path / "out"
     r = subprocess.run([sys.executable, "-m", "scrimmage", "run", str(ROOT / "scenarios" / "maxswerve_auto.toml"),
@@ -434,15 +433,14 @@ def download_tuner_x_project(dest: Path) -> Path:
     return dest
 
 
+@pytest.mark.realtime
 @pytest.mark.network
 def test_tuner_x_project_follows_scrimmage_physics(tmp_path, caplog):
     """CTRE's own Tuner X swerve project (CANivore bus, PathPlanner, its startSimThread() sim model), unmodified."""
     import logging
     caplog.set_level(logging.WARNING, logger="scrimmage")
     project = download_tuner_x_project(tmp_path / "SwerveWithPathPlanner")
-    r = subprocess.run([gradlew(project), "build"], cwd=project,
-                       env=dict(os.environ, JAVA_HOME=str(java_tools.find_jdk())),
-                       capture_output=True, text=True, timeout=900)   # PathplannerLib: more vendordeps to fetch
+    r = gradle_build(project)   # a download failure is tried again
     assert r.returncode == 0, "gradlew build failed:\n" + (r.stdout + r.stderr)[-3000:]
     cfg = tuner_x_config(project, tmp_path / "tuner_x.toml")
 
@@ -509,6 +507,7 @@ async def motion_magic_run(cfg: Path, hold: float) -> dict:
         await s.stop()
 
 
+@pytest.mark.realtime
 def test_motion_magic_survives_a_held_session(tmp_path):
     """A caller that waits mid-move between advances (as an agent does between calls). A Phoenix robot runs in real
     time, so scrimmage can't hold it: the robot and physics carry on through the wait, and the move ends where one

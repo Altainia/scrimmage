@@ -6,6 +6,8 @@ set_default()  # before any mujoco import (scrimmage does the same): GLFW aborts
 
 import pytest
 
+pytest_plugins = ["shard_plugin"]   # --shard K/N and --shard-report (CI runs the suite in shards)
+
 
 def pytest_configure(config):
     # every editor the tests start (in this process or as `scrimmage edit` subprocesses) keeps its recent list in a
@@ -27,10 +29,13 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "freecad: needs headless FreeCAD (skipped when SCRIMMAGE_SKIP_FREECAD=1 or none is found)")
     config.addinivalue_line("markers", "browser: drives the assembler in headless Chromium via Playwright (skipped when SCRIMMAGE_SKIP_BROWSER=1, or without playwright / a Chromium)")
     config.addinivalue_line("markers", "inventor: drives the running Autodesk Inventor (skipped when SCRIMMAGE_SKIP_INVENTOR=1, no Inventor 2025+ is installed, or none is running)")
+    config.addinivalue_line("markers", "realtime: the robot runs at wall-clock speed (Phoenix 6, fast mode) or the test asserts wall-clock pacing; rerun twice on CI (SCRIMMAGE_RERUN_FLAKY=1)")
     config.addinivalue_line("markers", "freecad_gui: opens the FreeCAD GUI on this desktop (skipped unless SCRIMMAGE_FREECAD_GUI=1)")
 
 
 def pytest_collection_modifyitems(config, items):
+    from shard_plugin import apply_reruns
+    apply_reruns(items)   # browser and realtime tests: two reruns on CI only
     if os.environ.get("SCRIMMAGE_SKIP_JAVA") == "1":
         skip = pytest.mark.skip(reason="SCRIMMAGE_SKIP_JAVA=1")
         for item in items:

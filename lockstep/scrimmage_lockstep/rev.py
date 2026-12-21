@@ -23,12 +23,11 @@ import functools
 import math
 import sys
 import threading
-import time
 import weakref
 
 HELPER_PREFIX = "scrimmage rev helper: "
-REPORT_FIRST_DELAY = 0.1  # s after the first ignored write, so even short runs have a summary
-REPORT_PERIOD = 5.0
+REPORT_FIRST_DELAY = 0.1  # robot s after the first ignored write, so even short runs have a summary
+REPORT_PERIOD = 5.0       # robot s between summaries, while the count changes
 _GUARD_KEY = "SparkSim.iterate"  # the same key as the Java agent's
 
 _lock = threading.Lock()
@@ -50,7 +49,7 @@ _last_failure: str | None = None
 _counts: dict[str, int] = {}
 _first_caller: dict[str, str] = {}
 _last_printed = -1
-_reporter_started = False
+_next_report: float | None = None   # robot time the summary may next print (robot thread only)
 
 
 def _say(text: str) -> None:
@@ -245,6 +244,7 @@ def loop_once(now: float) -> None:
                 s.publish()
             except Exception as e:
                 _drop(s, e)
+        _maybe_report(now)
     except Exception as e:
         _fail("the REV robot-loop step", e)
     finally:
@@ -463,16 +463,27 @@ class _Spark:
 
 
 def _blocked(key: str) -> None:
-    """A robot-side sim write was ignored: count it, note its first caller, and make sure summaries get printed."""
-    global _reporter_started
+    """A robot-side sim write was ignored: count it and note its first caller. The robot loop prints the summary."""
     with _lock:
         _counts[key] = _counts.get(key, 0) + 1
-        start = not _reporter_started
-        _reporter_started = True
     if key not in _first_caller:
         _first_caller[key] = _caller()
-    if start:
-        _start_reporter()
+
+
+def _maybe_report(now: float) -> None:
+    """From the robot loop (its own thread, between loops): the summary, REPORT_FIRST_DELAY after the first ignored
+    write, then at most every REPORT_PERIOD while the count changes. Never from another thread: a line printed there
+    can land between a robot print's text and its newline."""
+    global _next_report
+    with _lock:
+        if not _counts:
+            return
+    if _next_report is None:
+        _next_report = now + REPORT_FIRST_DELAY
+    if now + 1e-9 < _next_report:
+        return
+    if report():
+        _next_report = now + REPORT_PERIOD
 
 
 def _caller() -> str:
@@ -489,27 +500,18 @@ def _caller() -> str:
     return "?"
 
 
-def _start_reporter() -> None:
-    def run():
-        time.sleep(REPORT_FIRST_DELAY)
-        while True:
-            report()
-            time.sleep(REPORT_PERIOD)
-
-    threading.Thread(target=run, name="scrimmage-rev-report", daemon=True).start()
-
-
-def report() -> None:
-    """Print the ignored-writes summary if it changed since the last one."""
+def report() -> bool:
+    """Print the ignored-writes summary if it changed since the last one; True when it printed."""
     global _last_printed
     with _lock:
         total = sum(_counts.values())
         if total == 0 or total == _last_printed:
-            return
+            return False
         _last_printed = total
         top = sorted(_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
     listed = "; ".join(f"{k} from {_first_caller.get(k, '?')}" for k, _ in top)
     _say(f"ignored {total} robot-side sim writes ({listed})")
+    return True
 
 
 # -------------------------------------------------------------------------------------------- robotpy-rev / WPILib
