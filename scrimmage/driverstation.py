@@ -292,7 +292,7 @@ def real_ds_report(hal, quiet: float | None = None) -> dict:
     elif not d.get(">enabled"):
         mode = "disabled"
     else:
-        mode = {v: k for k, v in ROBOT_MODES.items()}.get(d.get(">robotMode"), "teleop")
+        mode = {v: k for k, v in ROBOT_MODES.items()}.get(d.get(">robotMode"), "unknown")   # HAL_RobotMode 0
     out = {"connected": connected, "mode": mode, "estop": bool(d.get(">estop", False)),
            "opmode": opmode_name(d.get("<opModes") or [], d.get(">opMode")),
            "station": d.get(">station"), "fms": bool(d.get(">fms", False)), "match_time": d.get(">match_time", -1.0),
@@ -303,12 +303,14 @@ def real_ds_report(hal, quiet: float | None = None) -> dict:
 
 
 def real_ds_line(report: dict) -> str:
-    """One log line for a real_ds_report: "Driver Station: teleop enabled", "... disabled", REAL_DS_SILENT or
-    REAL_DS_WAITING."""
+    """One log line for a real_ds_report: "Driver Station: teleop enabled", "... disabled", "... enabled, mode unknown",
+    REAL_DS_SILENT or REAL_DS_WAITING."""
     if not report["connected"]:
         return REAL_DS_WAITING
     if report.get("silent"):
         return REAL_DS_SILENT
     if report["mode"] == "disabled":
         return "Driver Station: disabled (E-stopped)" if report["estop"] else "Driver Station: disabled"
+    if report["mode"] == "unknown":
+        return "Driver Station: enabled, mode unknown"
     return f"Driver Station: {report['mode']} enabled"

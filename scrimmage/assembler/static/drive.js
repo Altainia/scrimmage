@@ -51,7 +51,7 @@ const realDsWhy = () => t("The FRC Driver Station app is driving: use it instead
 const realDsNoPause = () => t("The FRC Driver Station runs the robot in real time, so it can't be paused");
 const realDsNoRecord = () => t("Recording doesn't work while the FRC Driver Station app is driving");
 const REAL_DS_OFF = new Set(["mode", "enable", "disable", "match", "pause", "resume", "step", "record_start"]);
-const REAL_DS_MODE_TEXT = { teleop: () => t("Teleop enabled"), auto: () => t("Auto enabled"), utility: () => t("Utility enabled"), disabled: () => t("Disabled") };
+const REAL_DS_MODE_TEXT = { teleop: () => t("Teleop enabled"), auto: () => t("Auto enabled"), utility: () => t("Utility enabled"), disabled: () => t("Disabled"), unknown: () => t("Enabled (mode unknown)") };
 const STATE_TEXT = {
   idle: () => t("Not started"), starting: () => t("Starting the robot program…"), running: () => t("Running"),
   paused: () => t("Paused"), stopped: () => t("Stopped"), error: () => t("Error"),

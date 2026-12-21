@@ -1,0 +1,7 @@
+# A step written before WPILib 2027 renamed test mode to utility (editor tests).
+config = "../fake_robot.toml"
+
+[[step]]
+name = "check the arm"
+mode = "test"
+duration = 0.5

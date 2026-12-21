@@ -404,3 +404,12 @@ def test_sensor_checks_open_as_forms_and_write_the_file(browser, tmp_path):
         close_context(ctx)
         srv.stop()
     assert not logs, logs
+
+
+def test_a_step_in_test_mode_shows_as_utility(scenario_page):
+    """mode = "test" is 2027's utility under its old name (normalize_mode): the editor selects Utility for it."""
+    page, _ = scenario_page("fake_old_test_mode.toml")
+    page.click("#step-row-0")
+    page.wait_for_selector("[data-key='mode-utility'][aria-pressed='true']")
+    assert page.locator("[data-fields='step0/mode'] [aria-pressed='true']").count() == 1
+    assert page.locator("text=The file says").count() == 0
