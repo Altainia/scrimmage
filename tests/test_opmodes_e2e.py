@@ -106,3 +106,23 @@ def test_teleop_picks_its_only_opmode(run):
 def test_disabling_keeps_the_opmode_and_enabling_runs_it_again(run):
     assert run["disabled"]["opmode"] == "Drive"
     assert "opmode=Drive periodic" in run["again_printed"]
+
+
+def test_a_scenario_step_runs_its_opmode(tmp_path):
+    from scrimmage.scenario import load_scenario_text
+    from scrimmage.scenario_runner import run_scenario
+    (tmp_path / "probe.toml").write_text(CONFIG)
+    sc = load_scenario_text('config = "probe.toml"\n\n[[step]]\nmode = "auto"\nopmode = "Left side"\n'
+                            'duration = 1.5\n', tmp_path / "left.toml")
+
+    async def main():
+        s = Session(tmp_path / "probe.toml", nt=False)
+        await s.start()
+        try:
+            report = await run_scenario(sc, tmp_path / "out", session=s)
+            return report, printed(s, 0)
+        finally:
+            await s.stop()
+    report, lines = asyncio.run(main())
+    assert report.steps[0].to_dict()["opmode"] == "Left side"
+    assert "opmode=Left side periodic" in lines

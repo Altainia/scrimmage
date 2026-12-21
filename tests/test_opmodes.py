@@ -98,3 +98,24 @@ def test_the_real_ds_report_names_the_opmode():
     assert real_ds_report(hal)["opmode"] == "Right side"
     hal.devices[("DriverStation", "")][">opMode"] = "0"
     assert real_ds_report(hal)["opmode"] is None
+
+
+# ------------------------------------------------------------------------------------------------------ scenarios
+def scenario(step: str, tmp_path):
+    from scrimmage.scenario import load_scenario_text
+    return load_scenario_text(f'config = "x.toml"\n\n[[step]]\nduration = 1.0\n{step}\n', tmp_path / "s.toml")
+
+
+def test_a_scenario_step_names_its_opmode(tmp_path):
+    assert scenario('mode = "auto"\nopmode = "Left side"', tmp_path).steps[0].opmode == "Left side"
+    assert scenario('mode = "auto"', tmp_path).steps[0].opmode is None
+
+
+def test_a_scenario_opmode_must_be_a_name_on_an_enabled_step(tmp_path):
+    from scrimmage.scenario import ScenarioError
+    with pytest.raises(ScenarioError) as e:
+        scenario('mode = "auto"\nopmode = 3', tmp_path)
+    assert e.value.field == "step0/opmode"
+    with pytest.raises(ScenarioError) as e:
+        scenario('mode = "disabled"\nopmode = "Left side"', tmp_path)
+    assert e.value.field == "step0/opmode"

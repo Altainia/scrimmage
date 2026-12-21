@@ -140,6 +140,7 @@ class StepReport:
     skipped: list[str] = field(default_factory=list)
     interrupted: str | None = None   # "step interrupted at t=..." when the robot program failed mid-step
     game_data: str = ""              # the game data the robot had during the step
+    opmode: str | None = None        # the opmode selected during the step (WPILib 2027 OpModeRobot)
 
     @property
     def passed(self) -> bool:
@@ -148,7 +149,7 @@ class StepReport:
     def to_dict(self, shown: bool = False) -> dict:
         say = _shown if shown else _plain
         return {"name": self.name, "mode": self.mode, "start_t": self.start_t, "end_t": self.end_t,
-                "game_data": self.game_data, "passed": self.passed, "interrupted": say(self.interrupted),
+                "game_data": self.game_data, "opmode": self.opmode, "passed": self.passed, "interrupted": say(self.interrupted),
                 "checks": [c.to_dict(shown) for c in self.checks], "screenshots": self.screenshots,
                 "skipped": [say(x) for x in self.skipped]}
 
@@ -803,7 +804,8 @@ async def _run_step(session: Session, step, index: int, out_dir: Path, rep: Step
     if step.game_data is not None:      # it stays until a later step changes it
         session.bridge.ds.set_game_data(step.game_data)
     rep.game_data = session.bridge.ds.game_data
-    session.set_mode(step.mode)
+    session.set_mode(step.mode, step.opmode)
+    rep.opmode = session.bridge.ds.opmode
     consume_peaks(session.world)     # the step's checks see the terrain and climb signals from its start
     for c in checks:
         c.begin(session)

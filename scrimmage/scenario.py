@@ -23,7 +23,7 @@ from . import tomltext
 TOP_KEYS = {"config", "description", "speed", "require_lockstep", "range", "robot_env", "match", "step"}
 RANGE_KEYS = ("file", "start", "preload", "floor_balls")   # a scenario's [range]: the config's, for this run
 STEP_KEYS = {"name", "mode", "duration", "game_data", "axes", "buttons", "povs", "check", "screenshot",
-             "contact_sheet", "inputs"}
+             "contact_sheet", "inputs", "opmode"}
 SHOT_KEYS = {"view", "at", "width", "height", "camera"}
 SHEET_KEYS = {"frames", "view", "width", "height"}
 
@@ -74,6 +74,7 @@ class Step:
     inputs: Track | None = None
     game_data: str | None = None    # sent when the step starts; None leaves the robot's as it was
     named: bool = True              # the file names it (else `name` is the loader's "step <n>")
+    opmode: str | None = None       # the WPILib 2027 opmode to select (None: the mode's only one, or none)
 
 
 @dataclass
@@ -213,6 +214,13 @@ def load_scenario_raw(raw: dict, path: str | Path, *, first_step: int = 1) -> Sc
         if not _is_num(dur) or dur <= 0:
             raise bad(sw, t("duration must be a positive number of seconds, not {value}", value=repr(dur)),
                       field=f"{at_step}duration")
+        opmode = s.get("opmode")
+        if opmode is not None:
+            if not isinstance(opmode, str) or not opmode:
+                raise bad(sw, t("opmode must be the name of one of the robot's opmodes, not {value}",
+                                value=repr(opmode)), field=f"{at_step}opmode")
+            if normalize_mode(s["mode"]) == "disabled":
+                raise bad(sw, t("an opmode is chosen with an enabled mode, not disabled"), field=f"{at_step}opmode")
         game_data = None
         if "game_data" in s:
             try:
@@ -307,7 +315,7 @@ def load_scenario_raw(raw: dict, path: str | Path, *, first_step: int = 1) -> Sc
         steps.append(Step(name, normalize_mode(s["mode"]), float(dur), _ports(s.get("axes", {}), sw, "axes", at_step),
                           _ports(s.get("buttons", {}), sw, "buttons", at_step),
                           _ports(s.get("povs", {}), sw, "povs", at_step), checks, shots, sheet, track, game_data,
-                          "name" in s))
+                          "name" in s, opmode))
     return Scenario(path, (path.parent / config_ref).resolve(), str(raw.get("description", "")), speed, req, steps,
                     _range(raw, path, where), _robot_env(raw, where), _match(raw, where))
 
