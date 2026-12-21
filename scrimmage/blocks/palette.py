@@ -95,8 +95,19 @@ def _joints(world) -> dict[str, str]:
     return out
 
 
-def _entry(name: str, kind: str) -> dict:
-    return {"name": name, "unit": "in" if kind == "slide" else "deg", "kind": kind}
+def _entry(name: str, kind: str, turns: bool = False) -> dict:
+    """A joint as the page knows it; `turns` marks a hinge with no limits (a roller, a flywheel): its angle counts up
+    without end, so the Test tab charts its speed."""
+    out = {"name": name, "unit": "in" if kind == "slide" else "deg", "kind": kind}
+    if turns:
+        out["turns"] = True
+    return out
+
+
+def _turns(world, kinds: dict[str, str]) -> set[str]:
+    """The hinges (not the drive's wheels) that turn freely: no joint limits."""
+    m = world.model
+    return {n for n, k in kinds.items() if k == "hinge" and not int(m.jnt_limited[m.joint(n).id])}
 
 
 def _targets(world, named: set[str]) -> list[str]:
@@ -216,7 +227,8 @@ def palette(world, hooks: list[str], setup: dict | None = None) -> dict:
     bar_set = set(bars)
     elements = sorted(e.name for e in rng.elements) if rng is not None else []
     pieces = sorted(layout.ball_names[:layout.n_floor]) if layout is not None else []   # on the field
-    signals = ["tilt", *motors, *(f"{n}.current" for n in motors)]
+    # each motor's speed: rpm (a hinge or a wheel) or in/s (a slide)
+    signals = ["tilt", *motors, *(f"{n}.current" for n in motors), *(f"{n}.speed" for n in motors)]
     if hook_list:
         signals.append("hook_load")
     rods = sorted(layout.rods) if layout is not None else []
@@ -241,9 +253,10 @@ def palette(world, hooks: list[str], setup: dict | None = None) -> dict:
     stations = sorted(rng.stations, key=lambda st: st.name) if rng is not None else []
     ball = floor_ball(world)
     floor_names = layout.ball_names[:layout.n_floor] if layout is not None else []
+    turning = _turns(world, kinds)
     return {
-        "motors": [_entry(n, kinds[n]) for n in motors],
-        "joints": [_entry(n, k) for n, k in sorted(kinds.items())],
+        "motors": [_entry(n, kinds[n], n in turning) for n in motors],
+        "joints": [_entry(n, k, n in turning) for n, k in sorted(kinds.items())],
         "bodies": sorted(m.body(b).name for b in _robot_bodies(world)),
         "parts": sorted(i.name for i in parts.instances) if parts is not None else [],
         "hooks": hook_list,

@@ -65,8 +65,8 @@ def test_a_broken_entry_falls_back_with_one_console_warning(page):
                                                "{count} part|{count} parts": "not an object", "Color": "Colour"})
         route.fulfill(response=res, body=json.dumps(data))
     page.route("**/api/settings*", broken)
-    page.evaluate("import('./settings.js').then((m) => m.load())")
-    assert page.evaluate("I.i18n.lang") == "en-GB"
+    page.evaluate("import('./settings.js').then((m) => { m.load(); })")     # not awaited: evaluate has no timeout
+    page.wait_for_function("I.i18n.lang === 'en-GB'")
     for _ in range(3):
         assert page.evaluate("I.t('Saved {name}', { name: 'x' })") == "Saved x"
         assert page.evaluate("I.tn('{count} part', '{count} parts', 2)") == "2 parts"
@@ -92,8 +92,8 @@ def test_a_typed_values_refusal_is_in_the_language(page):
     page.evaluate("async () => { window.U = await import('./units.js'); }")
     assert page.evaluate("U.parse('x', 'length').error") == "Type a number in in"
     page.route("**/api/settings*", gb)
-    page.evaluate("import('./settings.js').then((m) => m.load())")
-    assert page.evaluate("I.i18n.lang") == "en-GB"
+    page.evaluate("import('./settings.js').then((m) => { m.load(); })")     # not awaited: evaluate has no timeout
+    page.wait_for_function("I.i18n.lang === 'en-GB'")
     assert page.evaluate("U.parse('x', 'length').error") == "Enter a number in in"
     assert page.evaluate("U.parse('3 mm', 'length', 'metric') && U.parse('3 in', 'length', 'metric').error") == \
         "Units: Metrisch, so mm, not in"

@@ -20,18 +20,26 @@ pytestmark = pytest.mark.browser
 def catalog(page, entries):
     """Answer the page's settings requests as en-GB with these entries (and their own catalog_version), and load."""
     def answer(route):
-        res = route.fetch()
-        data = res.json()
+        # a fetch that fails (a dropped connection on a slow runner) lets the request through as it is: an exception
+        # here would leave it unanswered, and the page's fetch would wait forever; the page asks again in 2 s
+        try:
+            res = route.fetch()
+            data = res.json()
+        except Exception:      # noqa: BLE001 (any failure: the next poll asks again)
+            route.continue_()
+            return
         data.update(language="en-GB", catalog=entries, catalog_version="test-" + str(len(entries)))
         route.fulfill(response=res, body=json.dumps(data))
     page.route("**/api/settings*", answer)
-    page.evaluate("import('./settings.js').then((m) => m.load())")
+    # not awaiting load(): page.evaluate has no timeout, so a request never answered would hang the test (once 26
+    # minutes on a Windows runner); the wait below gives up after the page's timeout instead
+    page.evaluate("import('./settings.js').then((m) => { m.load(); })")
     page.wait_for_function("document.documentElement.lang === 'en-GB'")
 
 
 def english(page):
     page.unroute("**/api/settings*")
-    page.evaluate("import('./settings.js').then((m) => m.load())")
+    page.evaluate("import('./settings.js').then((m) => { m.load(); })")      # not awaited: see catalog()
     page.wait_for_function("document.documentElement.lang === 'en-US'")
 
 

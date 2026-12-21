@@ -805,10 +805,12 @@ run early. Then:
 - **The replay.** A 3D view of the run. **Play**, the time slider and a speed box. If the browser can't draw 3D (WebGL is the browser's 3D drawing) it says
   so and the rest still works. When a piece slipped out of a grabber, a cross under the time slider marks the moment:
   point at it to read what happened, or click it to jump there with the piece outlined.
-- **The chart.** Tick the signals to draw (tilt, joint positions, hook load, motor current and more). It starts with
-  the signals the test names in its `chart` line, or else the tilt and the joints a block drives. Motor currents, hook
-  load and the drive wheels' angles are in the picker but not drawn at first (the wheel angles just keep growing, which
-  tells you little about a mechanism). A seated depth (`seated.branch_l2`, in inches) has a gap while no piece is on
+- **The chart.** Tick the signals to draw (tilt, joint positions, motor speeds, hook load, motor current and more).
+  It starts with the signals the test names in its `chart` line, or else the tilt and the joints a block drives. A
+  joint that turns freely, such as a roller or a flywheel, is drawn by its speed (`intake.roller.speed`, in rpm)
+  instead of its angle, which only keeps growing. Each motor has a speed: rpm, or in/s (ft/s or m/s on the chart) for
+  a slide. Motor currents, other speeds, hook load and the drive wheels' angles are in the picker but not drawn at
+  first (the wheel angles just keep growing, which tells you little about a mechanism). A seated depth (`seated.branch_l2`, in inches) has a gap while no piece is on
   its rod. A field's moving elements (`element.<name>`), a partner robot (`partner.height`, `partner.tilt`,
   `partner.moved`), the robot's sensors (`sensor.<name>`) and the clearances (`clearance.<element>`, listed under
   **From the next run:**) are there too: see [Moving field elements](#moving-field-elements),
