@@ -16,8 +16,9 @@ BASE = {"name": "base", "stock": "chassis", "mass": 200.0}      # heavy, so mech
 TEST_WORLD = {"battery": {"nominal_voltage": 12.0, "resistance": 0.0}, "field": {"obstacle": False}}
 
 
-def world(*parts, start=(2.0, 4.0)):
-    return World({"part": list(parts), "robot": {"start_pose": [*start, 0.0]}, **TEST_WORLD}, None)
+def world(*parts, start=(6.27, 0.035)):
+    """start is a field-frame point; the robot faces world +x (field heading 180): the default is world (2.0, 4.0)."""
+    return World({"part": list(parts), "robot": {"start_pose": [*start, 180.0]}, **TEST_WORLD}, None)
 
 
 def drive(w, seconds, **pwm):
@@ -178,7 +179,7 @@ def test_swerve_robot_rests_on_its_four_wheels():
 
 
 def test_swerve_free_speed_matches_the_ratio():
-    w = world(*SWERVE, start=(1.0, 4.0))             # ~12 m of room before the red wall
+    w = world(*SWERVE, start=(7.27, 0.035))          # world (1.0, 4.0): ~12 m of room before the red wall
     drive(w, 3.0, p0=1.0, p1=1.0, p2=1.0, p3=1.0)
     m = get_motor("KrakenX60")
     free = m.Kv * w.vbatt / 6.75 * 0.0508            # m/s at the wheel, no load
@@ -249,7 +250,7 @@ def rack_and_pinion_world(tmp_path, radius, driven="rack"):
         "motor": [{"slot": "lift", "joint": driven, "motor": "KrakenX60",
                    "gearing": 500.0 if driven == "rack" else 10.0}]}))
     return World({"part": [BASE, {"name": "rp", "path": ".", "attach": "base.top", "ids": {"lift": "PWM:0"}}],
-                  "robot": {"start_pose": [2.0, 4.0, 0.0]}, **TEST_WORLD}, tmp_path)
+                  "robot": {"start_pose": [6.27, 0.035, 180.0]}, **TEST_WORLD}, tmp_path)
 
 
 @pytest.mark.parametrize("radius", [0.020, 0.010, 0.005, 0.003])

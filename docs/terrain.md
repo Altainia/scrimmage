@@ -25,7 +25,8 @@ safely: the "bump speed limit" a team puts in its auto.
 ## Field elements in range files
 
 A [range file](test-range.md#the-range-file) lists its elements as `[[element]]` tables. SI units, angles in
-degrees. `center` is the element's (x, y) in field coordinates; `yaw_deg` turns it about z from the field's +x. Its
+degrees. `center` is the element's (x, y) in the range file's field coordinates (WPILib 2026's, from the blue alliance wall's
+right corner); `yaw_deg` turns it about z from that frame's +x. Its
 `depth` or `length` runs along its own x, the direction robots drive over it, and `width` across. Every length key
 has an inch form, `<key>_in` (give one of the two). `friction` (default 0.6) is the surface's sliding friction.
 

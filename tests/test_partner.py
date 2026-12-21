@@ -59,7 +59,7 @@ def _push(folder, brake: bool, seconds: float = 2.0) -> tuple[World, object, lis
 
 
 def test_partner_builds_and_settles(tmp_path):
-    w = _world(tmp_path, "\n[partner]\nstart = [4, 4, 0]\n")
+    w = _world(tmp_path, "\n[partner]\nstart = [4.27, 0.035, 180]\n")   # world (4, 4, 0)
     m = w.model
     bodies = [m.body(b).name for b in range(m.nbody) if m.body(b).name.startswith("partner.")]
     assert bodies == ["partner.chassis", "partner.rails", *(f"partner.{s}_{i}" for s in ("left", "right")
@@ -131,11 +131,12 @@ def test_partner_overlap_errors(tmp_path):
     """Review Focus 3: a partner placed overlapping the robot's start or an element on the carpet is refused. A
     config's [partner] is refused in meters, as its start is written, whatever the Units setting (an agent's
     start_session and report.json see it so); the Test tab words Setup's partner in the setting (below)."""
-    # the stand-in starts at (2.0, 4.035), heading 0: a 0.9 m outline; the partner's frame plus bumpers is 0.86 m
+    # the stand-in starts at world (2.0, 4.035), heading 0: a 0.9 m outline; the partner's frame plus bumpers is 0.86 m.
+    # [partner] start is in the field frame: world (2.68, 4.035) is field (5.59, 0), world (2.88, 4.035) field (5.39, 0)
     with pytest.raises(PartError) as e:
-        _world(tmp_path, "\n[partner]\nstart = [2.68, 4.035, 0]\n")
+        _world(tmp_path, "\n[partner]\nstart = [5.59, 0.0, 180]\n")
     assert str(e.value) == "[partner] starts inside the robot (their outlines overlap by 0.20 m)"
-    _world(tmp_path, "\n[partner]\nstart = [2.88, 4.035, 0]\n")     # just touching: allowed
+    _world(tmp_path, "\n[partner]\nstart = [5.39, 0.0, 180]\n")     # just touching: allowed
 
     (tmp_path / "gate.toml").write_text("""
 [range]
@@ -166,9 +167,9 @@ mass = 1
 """, encoding="utf-8")
     on_range = '\n[range]\nfile = "gate.toml"\nstart = "here"\n'
     with pytest.raises(PartError) as e:
-        _world(tmp_path, on_range + "\n[partner]\nstart = [5.2, 4.0, 0]\n")
+        _world(tmp_path, on_range + "\n[partner]\nstart = [3.07, 0.035, 180]\n")   # world (5.2, 4.0)
     assert str(e.value) == "[partner] starts inside element portcullis (their outlines overlap by 0.10 m)"
-    _world(tmp_path, on_range + "\n[partner]\nstart = [5.0, 6.0, 0]\n")     # under a raised panel: allowed
+    _world(tmp_path, on_range + "\n[partner]\nstart = [3.27, -1.965, 180]\n")     # world (5.0, 6.0), under a raised panel: allowed
 
     for bad, msg in (("start = [4, 4, 0]\nmass_kg = 50", "unknown key 'mass_kg'; allowed: length, width, mass, "
                       "bumper_clearance, brake, start, hang"),
@@ -200,8 +201,8 @@ def test_setup_partner_ahead(tmp_path):
     program = _program(tmp_path, "partner = { ahead_in = 60 }")
     assert program.setup["partner"] == {"ahead_in": 60.0}
     assert loads(dumps(program), program.path) == program
-    raw = tomllib.loads(new_config("standin").replace("[robot]\n", "[robot]\nstart_pose = [3.0, 4.0, 30.0]\n", 1))
-    out = setup_config(raw, program.setup)
+    raw = tomllib.loads(new_config("standin").replace("[robot]\n", "[robot]\nstart_pose = [5.27, 0.035, -150.0]\n", 1))
+    out = setup_config(raw, program.setup)       # start_pose is in the field frame: world (3.0, 4.0, 30 deg)
     assert "partner" not in raw
     w = World(out, tmp_path)
     x, y, _ = w.data.xpos[w.partner.body]
@@ -213,7 +214,7 @@ def test_setup_partner_ahead(tmp_path):
     # turned from the robot's heading, braked as asked, and the config's own [partner] keeps its other settings
     out = setup_config({**raw, **tomllib.loads(robot)}, {"partner": {"ahead_in": 60.0, "heading_deg": 180.0,
                                                                       "brake": True}})
-    assert out["partner"]["start"][2] == pytest.approx(210.0)
+    assert out["partner"]["start"][2] == pytest.approx(30.0)      # written in the field frame: -150 + 180
     assert out["partner"]["mass"] == 50 and out["partner"]["brake"] is True
     assert "partner" not in setup_config({**raw, **tomllib.loads(robot)}, {"partner": False})
     (tmp_path / "f").mkdir()
@@ -256,7 +257,7 @@ mass = 2.27
                             "3.94 in)")
     # the config's own [partner], with Setup leaving it alone, keeps the [partner] words
     with pytest.raises(ValueError, match=r"\[partner\] starts inside the robot"):
-        world_for(_program(tmp_path, "", robot="\n[partner]\nstart = [2.68, 4.035, 0]\n"))
+        world_for(_program(tmp_path, "", robot="\n[partner]\nstart = [5.59, 0.0, 180]\n"))
 
 
 def test_a_partner_on_a_floor_piece_or_a_spread_placement_is_refused(tmp_path):
@@ -272,10 +273,10 @@ def test_a_partner_on_a_floor_piece_or_a_spread_placement_is_refused(tmp_path):
     assert str(e.value) == ("the partner robot (Setup) starts inside a floor piece (fuel) (their outlines overlap by "
                             "19.83 in)")
     with pytest.raises(PartError) as e:
-        _world(tmp_path, intake + "\n[partner]\nstart = [3.5, 4.0, 0]\n")
+        _world(tmp_path, intake + "\n[partner]\nstart = [4.77, 0.035, 180]\n")   # world (3.5, 4.0)
     assert isinstance(e.value, PartnerOverlap) and e.value.what == "a floor piece (fuel)"
     assert str(e.value) == "[partner] starts inside a floor piece (fuel) (their outlines overlap by 0.51 m)"
-    _world(tmp_path, intake + '\nfloor_balls = false\n\n[partner]\nstart = [3.5, 4.0, 0]\n')   # no ball: allowed
+    _world(tmp_path, intake + '\nfloor_balls = false\n\n[partner]\nstart = [4.77, 0.035, 180]\n')   # no ball: allowed
 
     # 80 in ahead clears the ball where it lies; a spread placement 66 in ahead puts it under the partner
     spread = "partner = { ahead_in = 80 }\nfloor_spread = { distance_in = [30, 66] }"

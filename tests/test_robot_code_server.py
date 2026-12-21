@@ -304,7 +304,7 @@ def test_existing_range_start_counts_as_picked(tmp_path, start):
     c = start(cfg)
     st = c.get("/api/robot/code")[1]["start"]
     assert st["picked"] is True and st["range"] == "2026" and st["named"] == "blue_center"
-    assert st["pose"] == [3.55, 4.035, 0.0] and "blue_center" in st["named_starts"]
+    assert st["pose"] == [4.72, 0.0, 180.0] and "blue_center" in st["named_starts"]
     assert st["sentence"] == "Starts on the blue side, facing the red wall"
     assert c.get("/api/live/info")[1]["start_picked"] is True
 
@@ -318,19 +318,19 @@ def test_start_named_and_free_pose_exclusive(tmp_path, start):
     raw = _raw(cfg)
     assert raw["range"] == {"file": "2026", "start": "blue_left"} and "start_pose" not in raw.get("robot", {})
     st = c.get("/api/robot/code")[1]["start"]
-    assert st == {"picked": True, "pose": [3.42, 5.56, 0.0], "range": "2026", "named": "blue_left",
+    assert st == {"picked": True, "pose": [4.85, -1.525, 180.0], "range": "2026", "named": "blue_left",
                   "named_starts": ["blue_left", "blue_center", "blue_right", "blue_outpost"], "floor_balls": True,
                   "fields": ["2026", None], "range_read_only": False,
                   "sentence": "Starts on the blue side, facing the red wall"}
     # a free placement replaces the named start; the field stays
-    s, b = c.post("/api/robot/edit", {"op": "start", "pose": [12.0, 2.0, 180.0], "range": "2026",
+    s, b = c.post("/api/robot/edit", {"op": "start", "pose": [-3.73, 2.0, 0.0], "range": "2026",
                                       "floor_balls": False})
     assert s == 200 and b["ok"] is True, b
     raw = _raw(cfg)
-    assert raw["robot"]["start_pose"] == [12.0, 2.0, 180.0]
+    assert raw["robot"]["start_pose"] == [-3.73, 2.0, 0.0]
     assert raw["range"] == {"file": "2026", "floor_balls": False}
     st = c.get("/api/robot/code")[1]["start"]
-    assert st["named"] is None and st["pose"] == [12.0, 2.0, 180.0] and st["floor_balls"] is False
+    assert st["named"] is None and st["pose"] == [-3.73, 2.0, 0.0] and st["floor_balls"] is False
     assert st["sentence"] == "Starts on the red side, facing the blue wall"
     # the plain field: no [range]
     s, b = c.post("/api/robot/edit", {"op": "start", "pose": [4.0, 4.0, 90.0], "range": None})

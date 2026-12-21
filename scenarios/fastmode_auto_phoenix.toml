@@ -10,8 +10,8 @@ duration = 1.0
 name = "auto"
 mode = "auto"
 duration = 4.0            # the deadline: the elevator and the arm must be up by the end of this step
-  # Over 6 runs the robot ended at x = 4.038-4.039, heading 0.0 (fast mode: 4.030). Runs on the wall clock vary a
-  # little, so the tolerance is wider than fast mode's.
+  # Over 6 runs the robot ended at x = 4.231-4.232, heading 180.0 (fast mode: 4.240), in WPILib 2027 field
+  # coordinates. Runs on the wall clock vary a little, so the tolerance is wider than fast mode's.
   [[step.check]]
   pose = { x = 4.27, y = 0.0, heading = 180.0, tol_xy = 0.1, tol_heading = 3 }
   # Over the same 6 runs the elevator held at 0.7513 m (fast mode: 0.7515 m).

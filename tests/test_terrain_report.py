@@ -65,10 +65,10 @@ def test_notes_text_stranded_and_moved_joints_and_reset():
     w = World(range_cfg(range={"file": "2026-bump"}), None)
     mon = w.terrain_monitor()
     mon.first_stranded = (1.234, "ball.3")
-    mon.first_tipped = (3.2, 71.4, (2.5, 4.0, 10.0))
+    mon.first_tipped = (3.2, 71.4, (2.27, 2.035, 10.0))      # a world point; the note gives it in the field frame
     noted: dict = {}
     notes = terrain_notes(w, noted)
-    assert notes == ["the robot tipped over at t=3.20 s (tilt 71°, at x=2.50, y=4.00)",
+    assert notes == ["the robot tipped over at t=3.20 s (tilt 71°, at x=6.00, y=2.00)",
                      "the robot was stranded at t=1.23 s, resting on ball.3"]
     assert terrain_notes(w, noted) == []          # once per latch
     mon.reset()                                   # a world reset: a later tipping is a new first

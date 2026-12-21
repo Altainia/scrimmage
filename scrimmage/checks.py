@@ -515,7 +515,9 @@ class PoseCheck(Check):
         ok = dist <= self.tol_xy and dh <= self.tol_h
         measured = {"x": round(x, 3), "y": round(y, 3), "heading": round(hdg, 1)}
         expected = {k: v for k, v in (("x", self.x), ("y", self.y), ("heading", self.h)) if v is not None}
-        where = f"(x={x:.2f}, y={y:.2f}, heading={hdg:.1f}°)"
+        def r(v, d):    # rounded, and never "-0.00" for a robot a hair off a center line
+            return f"{round(v, d) + 0.0:.{d}f}"
+        where = f"(x={r(x, 2)}, y={r(y, 2)}, heading={r(hdg, 1)}°)"
         msg = (f"pose within {dist:.2f} m and {dh:.1f}° of target {where}" if ok else
                f"pose: {dist:.2f} m from target, heading off by {dh:.1f}° {where}; "
                f"allowed {self.tol_xy:g} m, {self.tol_h:g}°")

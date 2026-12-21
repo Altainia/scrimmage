@@ -94,7 +94,7 @@ def _heading(w):
 
 
 def test_reset_keeps_the_root_offset():
-    w = _root_world(start_pose=[2, 4, 30])
+    w = _root_world(start_pose=[6.27, 0.035, -150.0])   # world (2, 4, 30 deg)
     x, y = w.data.xpos[w.robot_body][:2]
     assert (x, y) == pytest.approx((2 + 0.5 * math.cos(math.radians(30)), 4 + 0.5 * math.sin(math.radians(30))))
     assert _heading(w) == pytest.approx(120)
@@ -102,7 +102,7 @@ def test_reset_keeps_the_root_offset():
 
 
 def test_set_robot_pose_moves_the_start_pose_frame():
-    w = _root_world(start_pose=[2, 4, 30])
+    w = _root_world(start_pose=[6.27, 0.035, -150.0])   # world (2, 4, 30 deg)
     w.set_robot_pose(1.0, 1.0, 90.0)
     x, y = w.data.xpos[w.robot_body][:2]
     assert (x, y) == pytest.approx((1.0, 1.5), abs=1e-6)     # +0.5 along the new heading (+y)
@@ -157,7 +157,7 @@ def test_set_robot_pose_includes_the_root_bodys_own_pos_and_rot(tmp_path):
         '[part]\nname = "p"\nformat = 1\n[[body]]\nname = "b"\nmass = 5\npos = [0.3, 0, 0.1]\nrot = [0, 0, 45]\n'
         'geom = [{ box = [0.2, 0.2, 0.2], collide = false }]\n')
     w = World({"part": [{"name": "p", "path": "p", "pos": [0.5, -0.2, 0], "rot": [10, 0, 20]}],
-               "robot": {"start_pose": [2, 4, 30]},
+               "robot": {"start_pose": [6.27, 0.035, -150.0]},   # world (2, 4, 30 deg)
                "battery": {"resistance": 0.0}}, tmp_path)
     q = w.free_qadr
     want = w.data.qpos[q:q + 7].copy()

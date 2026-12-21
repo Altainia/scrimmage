@@ -90,7 +90,7 @@ def write_cfg(tmp_path, text):
 
 PARTS_CFG = f'''
 [robot]
-start_pose = [2.0, 4.035, 0.0]
+start_pose = [6.27, 0.0, 180.0]   # field frame: world (2.0, 4.035, 0)
 [[part]]
 name = "drive"
 stock = "chassis"

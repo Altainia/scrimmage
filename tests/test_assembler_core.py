@@ -226,8 +226,8 @@ def test_mount_pose_with_rotated_root_and_rotated_mount(tmp_path):
     (part / "part.toml").write_text(
         '[part]\nname = "p"\nformat = 1\n[[body]]\nname = "b"\nmass = 1\npos = [0.1, 0, 0]\nrot = [0, 0, 30]\n'
         'geom = [{ box = [0.2, 0.2, 0.2] }]\n[[mount]]\nname = "m"\nbody = "b"\npos = [0.3, 0.1, 0]\nrot = [0, 0, 90]\n')
-    text = '[robot]\nstart_pose = [1.0, 2.0, 90.0]\n[[part]]\nname = "p"\npath = "p"\nrot = [0, 0, 45]\n'
-    res = check(text, tmp_path)
+    text = '[robot]\nstart_pose = [7.27, 2.035, -90.0]\n[[part]]\nname = "p"\npath = "p"\nrot = [0, 0, 45]\n'
+    res = check(text, tmp_path)     # start_pose is in the field frame: world (1.0, 2.0, 90 deg)
     assert res.ok, res.errors
     m = model_view(res.world)["mounts"][0]
     # independent composition: world = frame(start pose heading) * root rot * body(pos, rot) * mount(pos, rot)

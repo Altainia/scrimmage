@@ -27,7 +27,7 @@ SWERVE = [{"name": "drive", "stock": "chassis"}] + [
      "ids": {"drive": f"PWM:{i}", "steer": f"PWM:{i + 4}"}}
     for i, (c, m) in enumerate((("fl", "front_left"), ("fr", "front_right"), ("bl", "back_left"),
                                 ("br", "back_right")))]
-PLAIN = {"field": {"obstacle": False}, "robot": {"start_pose": [2.0, 4.0, 0.0]}}
+PLAIN = {"field": {"obstacle": False}, "robot": {"start_pose": [6.27, 0.035, 180.0]}}   # field frame: world (2.0, 4.0, 0)
 
 
 def swerve_world() -> World:

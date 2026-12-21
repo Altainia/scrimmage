@@ -239,3 +239,13 @@ def test_tipped_note_says_where_in_the_field_frame():
     w = SimpleNamespace(terrain=terrain, parts=None)
     notes = terrain_notes(w, {})
     assert "at x=6.27, y=0.00" in str(notes[0])
+
+
+def test_pose_check_never_says_minus_zero():
+    # the field frame puts the center line at y = 0: a robot a hair off it reads 0.00, not -0.00
+    from types import SimpleNamespace
+    from scrimmage.checks import PoseCheck
+    w = SimpleNamespace(robot_pose=lambda: (8.27 - 5.2895, 4.035 + 0.0038, math.radians(89.9)))
+    r = PoseCheck({"x": 5.27, "y": 0.0, "heading": -90, "tol_xy": 0.2, "tol_heading": 6}, "c").end(
+        SimpleNamespace(world=w))
+    assert "(x=5.29, y=0.00, heading=-90.1°)" in r.message, r.message

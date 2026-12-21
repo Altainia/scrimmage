@@ -47,7 +47,7 @@ def test_start_holds_at_zero_and_advance_steps_exactly():
             assert s.t == 0.0                                 # held: no time passes on its own
             r = await s.advance(0.1)
             assert r["t"] == pytest.approx(0.1)
-            assert r["pose"]["x"] == pytest.approx(2.0, abs=0.01)
+            assert r["pose"]["x"] == pytest.approx(6.27, abs=0.01)   # the field frame's
             assert set(r["motors"]) == {"left_drive", "right_drive"}
             assert "left_center" in r["joints"]
             assert any("fake robot connected" in line["text"] for line in s.console()["lines"])

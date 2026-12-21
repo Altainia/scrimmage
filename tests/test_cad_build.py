@@ -245,7 +245,7 @@ def test_y_up_part_stands_on_floor(tmp_path):
     imp = edit(imp, "set_frame", up="+y", front="+x", floor=lo)
     _, paths = write(imp, src, tmp_path)
     b = assemble({"part": [{"name": "climber", "path": str(paths[0])}],
-                  "robot": {"start_pose": [2.0, 4.0, 0.0]}}, tmp_path)
+                  "robot": {"start_pose": [6.27, 0.035, 180.0]}}, tmp_path)
     m = b.model
     d = mujoco.MjData(m)
     mujoco.mj_forward(m, d)
@@ -264,7 +264,7 @@ def test_attach_to_stock_chassis_lands_where_cad_says(tmp_path, src):
     _, paths = write(imp, src, tmp_path)
     b = assemble({"part": [{"name": "drive", "stock": "chassis"},
                            {"name": "climber", "path": str(paths[0]), "attach": "drive.chassis"}],
-                  "robot": {"start_pose": [2.0, 4.0, 90.0]}}, tmp_path)
+                  "robot": {"start_pose": [6.27, 0.035, -90.0]}}, tmp_path)   # world (2.0, 4.0, 90 deg)
     m = b.model
     d = mujoco.MjData(m)
     mujoco.mj_forward(m, d)

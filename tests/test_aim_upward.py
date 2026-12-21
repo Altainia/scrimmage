@@ -14,6 +14,7 @@ import pytest
 import tomlkit
 
 from range_fixtures import SHOOTER, shooter_cfg
+from scrimmage import fieldframe
 from scrimmage.motors import get_motor
 from scrimmage.protocol import HalState, pwm_key
 from scrimmage.world import World
@@ -94,7 +95,9 @@ def _fly_in_world(cfg_path, distance: float, rps: float, hood: float) -> dict:
     before the feed), then runs the hopper floor and the feeder: the ball's log once it has scored, or after 2.5 s of feeding."""
     cfg = tomllib.loads(cfg_path.read_text(encoding="utf-8"))
     cfg["range"] = {**{k: v for k, v in cfg["range"].items() if k != "start"}, "preload": 1}
-    cfg.setdefault("robot", {})["start_pose"] = [0.2293 + distance, 4.0, 180.0]
+    # the pose is a world one (the goal's 0.2293 m off the blue wall); [robot] start_pose reads the field frame
+    size = fieldframe.size_for_config(cfg, cfg_path.parent)
+    cfg.setdefault("robot", {})["start_pose"] = list(fieldframe.to_field(0.2293 + distance, 4.0, 180.0, size))
     w = World(cfg, cfg_path.parent)
     rt, m, d = w.test_range, w.model, w.data
     joint = m.joint("launcher.hood")

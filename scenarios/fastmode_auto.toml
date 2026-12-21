@@ -11,9 +11,9 @@ duration = 1.0
 name = "auto"
 mode = "auto"
 duration = 4.0            # the deadline: the elevator and the arm must be up by the end of this step
-  # Fast mode repeats exactly: every run ends at x = 4.030 (the path follower stops 3 cm past the path's end),
-  # heading 0.0 (re-measured with library 0.2.0: x = 4.0302). The tolerance leaves room for small changes to the
-  # robot, not for run-to-run variation.
+  # Fast mode repeats exactly: every run ends at x = 4.240 (the path follower stops 3 cm past the path's end), heading
+  # 180.0 (re-measured with library 0.2.0: x = 4.2398; WPILib 2027 field coordinates). The tolerance leaves room for
+  # small changes to the robot, not for run-to-run variation.
   [[step.check]]
   pose = { x = 4.27, y = 0.0, heading = 180.0, tol_xy = 0.05, tol_heading = 3 }
   # The path ends 1.7 s into auto and the elevator is within 1 cm of 0.75 m 2.8 s in; it holds at 0.7515 m
