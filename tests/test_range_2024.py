@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 import tomlkit
 
+from scrimmage import fieldframe
 from scrimmage.bench import report
 from scrimmage.bench.run import run_bench
 from scrimmage.bench.spec import parse_bench
@@ -222,7 +223,10 @@ def _fly_in_world(distance: float, rps: float, tilt: float) -> dict:
     cfg = tomllib.loads(ROBOT.read_text(encoding="utf-8"))
     goal = next(g for g in load_range("2024", ROOT).goals if g.name == "speaker_blue")
     cfg["range"] = {k: v for k, v in cfg["range"].items() if k != "start"}
-    cfg["robot"] = {**cfg["robot"], "start_pose": [goal.pos[0] + distance, goal.pos[1], 180.0]}
+    # the goal is in world coordinates; [robot] start_pose reads the field frame, the 2024 range's own field
+    size = fieldframe.size_for_config(cfg, EXAMPLE)
+    cfg["robot"] = {**cfg["robot"], "start_pose": list(fieldframe.to_field(goal.pos[0] + distance, goal.pos[1], 180.0,
+                                                                           size))}
     w = World(cfg, EXAMPLE)
     rt, m, d = w.test_range, w.model, w.data
     joint = m.joint("shooter.tilt")

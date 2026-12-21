@@ -38,7 +38,7 @@ SIMPLE = """
 mode = "auto"
 duration = 0.5
   [[step.check]]
-  pose = { x = 2.0, y = 4.035, tol_xy = 0.05 }
+  pose = { x = 6.27, y = 0.0, tol_xy = 0.05 }
   [[step.check]]
   always = { signal = "battery", min = 12.0 }
   [[step.screenshot]]
@@ -65,7 +65,7 @@ def test_runner_passes_and_writes_report(tmp_path):
 
 
 def test_runner_failure_has_measured_values(tmp_path):
-    rep = asyncio.run(run_scenario(load_scenario(scenario(tmp_path, SIMPLE.replace("x = 2.0", "x = 3.0"))),
+    rep = asyncio.run(run_scenario(load_scenario(scenario(tmp_path, SIMPLE.replace("x = 6.27", "x = 5.27"))),
                                    tmp_path / "out"))
     assert rep.exit_code == 1
     pose = rep.steps[0].checks[0]
@@ -634,7 +634,7 @@ def test_run_takes_several_scenarios(tmp_path, monkeypatch, capsys):
     good = scenario(tmp_path, SIMPLE)
     (tmp_path / "far").mkdir()
     bad_pose = tmp_path / "far" / "s.toml"           # the same stem as `good`: its folder gets a -2
-    bad_pose.write_text(good.read_text().replace("x = 2.0", "x = 3.0"))
+    bad_pose.write_text(good.read_text().replace("x = 6.27", "x = 5.27"))
     broken = tmp_path / "broken.toml"
     broken.write_text('config = "nope.toml"\n')
     out = tmp_path / "out"

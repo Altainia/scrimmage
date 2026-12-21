@@ -1,14 +1,14 @@
 {
   "_language": "English (UK)",
   "{line} In {flight_table}, the drag coefficient ({cd}) is an estimate unless you measured it, and lift isn't modeled.": "{line} In {flight_table}, the drag coefficient ({cd}) is an estimate unless you measured it, and lift isn't modelled.",
-  "the start must be [x, y, heading]: meters from the blue corner, and degrees": "the start must be [x, y, heading]: metres from the blue corner, and degrees",
+  "the start must be [x, y, heading]: meters from the field's center, and degrees": "the start must be [x, y, heading]: metres from the field's centre, and degrees",
   "The robot's center of gravity at its start pose, from the floor at the frame's center": "The robot's centre of gravity at its start pose, from the floor at the frame's centre",
   "millimeters": "millimetres",
   "Keep the turret pointed at the goal's center, even while the robot drives and turns, until a later block spins, moves or stops it.": "Keep the turret pointed at the goal's centre, even while the robot drives and turns, until a later block spins, moves or stops it.",
   "The turret points at the goal's center, off by no more than this many degrees.": "The turret points at the goal's centre, off by no more than this many degrees.",
   "The partner robot's center has gone at least this far across the floor from where it rested.": "The partner robot's centre has gone at least this far across the floor from where it rested.",
   "One of the robot's sensors: a beam break is on while something breaks its beam, a distance sensor while something is closer than its threshold. A color sensor is seeing a piece within its range (of this color, when you pick one).": "One of the robot's sensors: a beam break is on while something breaks its beam, a distance sensor while something is closer than its threshold. A colour sensor is seeing a piece within its range (of this colour, when you pick one).",
-  "Measured from the blue alliance's corner of the field; facing 0° is toward the red wall, 90° to the left.": "Measured from the blue alliance's corner of the field; facing 0° is towards the red wall, 90° to the left.",
+  "Measured from the field's center, as WPILib 2027 does: x toward the blue alliance wall, y toward the left side as seen from the red wall; facing 0° is toward the blue wall, 90° toward that left side.": "Measured from the field's centre, as WPILib 2027 does: x towards the blue alliance wall, y towards the left side as seen from the red wall; facing 0° is towards the blue wall, 90° towards that left side.",
   "center of gravity": "centre of gravity",
   "Weight {weight} · center of gravity {cg}": "Weight {weight} · centre of gravity {cg}",
   "Not chosen yet (counted as aluminum)": "Not chosen yet (counted as aluminium)",
@@ -100,5 +100,8 @@
   "{name} (not a named color)": "{name} (not a named colour)",
   "a color sensor only": "a colour sensor only",
   "a named color": "a named colour",
-  "{mass} modeled": "{mass} modelled"
+  "{mass} modeled": "{mass} modelled",
+  "x (toward the blue wall)": "x (towards the blue wall)",
+  "y (toward the left side, seen from red)": "y (towards the left side, seen from red)",
+  "Field direction: 0° is +x (toward the blue wall), 90° is +y": "Field direction: 0° is +x (towards the blue wall), 90° is +y"
 }

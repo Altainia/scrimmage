@@ -204,7 +204,7 @@ axes = { 0 = [0.0, 0.5] }               # optional joysticks, by port 0-5: axes,
 game_data = "R"                         # optional: the field's game data from this step on ("" clears it)
 
   [[step.check]]                        # one check per [[step.check]], each with exactly one key from the table
-  pose = { x = 4.0, y = 5.035, heading = 90, tol_xy = 0.3, tol_heading = 4 }
+  pose = { x = 4.27, y = -1.0, heading = -90, tol_xy = 0.3, tol_heading = 4 }
   [[step.screenshot]]
   view = "top"
   at = "end"                            # "end" or seconds into the step
@@ -250,7 +250,8 @@ Signal values are compared as plain values: a true/false value (an NT boolean, f
 number), so a failing 4.9999996 is never shown as its bound 5, and arrays as plain lists such as `[1.5, 2, 3.25]`.
 
 **Screenshots** (`[[step.screenshot]]`) take `view` (`follow`, `top`, `camera:<name>` for a camera in the
-model, or `free` with `camera = { lookat = [x, y, z], distance, azimuth, elevation }`), `at`, `width` and
+model, or `free` with `camera = { lookat = [x, y, z], distance, azimuth, elevation }`, lookat and azimuth in field
+coordinates, azimuth 45 when left out), `at`, `width` and
 `height`. A **contact sheet** (`[step.contact_sheet]`: `frames` 1-16, `view`, `width`, `height` per frame)
 is one grid image of frames spread evenly over the step. The `top` view draws the ground-truth path in
 green and the robot's odometry in orange.
@@ -303,9 +304,9 @@ edit the robot code, `restart_robot()`, repeat. The agent launches your robot wi
 | `get_hal` | Raw HAL values the robot reported, with an optional device filter. |
 | `get_console` | Robot console lines with simulated timestamps. |
 | `nt_list`, `nt_get` | List and read NetworkTables topics. |
-| `set_pose` | Teleport the robot (physics only; its odometry isn't told). For a parts robot the pose is where the start-pose frame goes; `get_state` reports the root body, which may be offset from it. |
-| `push` | Push the robot with a horizontal force for some simulated time. |
-| `move_body` | Move a free body or a named static geom such as `obstacle`. |
+| `set_pose` | Teleport the robot to a pose in field coordinates (physics only; its odometry isn't told). For a parts robot the pose is where the start-pose frame goes; `get_state` reports the root body, which may be offset from it. |
+| `push` | Push the robot with a horizontal force (its direction in field coordinates) for some simulated time. |
+| `move_body` | Move a free body or a named static geom such as `obstacle` (to a place in field coordinates; its height and heading stay unless given). |
 | `screenshot` | A picture: `follow`, `top`, `camera:<name>` or `free`. |
 | `contact_sheet` | Advance and capture several frames as one grid image. |
 | `run_scenario` | Run a scenario file and return its report and up to 6 screenshots. |
@@ -388,11 +389,20 @@ The config is TOML, a plain text format of `key = value` lines. Each `[[part]]` 
 Two words to know: a **slot** is a place on a part where a device plugs in (the elevator has a `lift` motor
 slot and an `encoder` slot), and a **mount** is a named spot on a part that other parts bolt onto (the chassis
 has `front_left`, `center`, `top`...). Parts and their slots and mounts are listed by `scrimmage parts`.
+**Field coordinates.** Every position you give scrimmage or read from it (`[robot] start_pose`, `[partner] start`,
+scenario `pose` checks, the MCP tools, `/MuJoCo/GroundTruthPose`, `run.csv`, reports and the web app's numbers) is in
+WPILib 2027's field coordinates: meters from the field's center, +x toward the blue alliance wall, +y to the left when
+facing +x, and headings in degrees counterclockwise from +x. So `[6.27, 0.0, 180.0]` on the 16.54 m field is 2 m from
+the blue wall on the center line, facing the red wall. The web app draws the field with the blue wall on the left.
+Range files (`[[element]]` centers, named starts, goals) keep the 2026 corner coordinates they were written in; scrimmage
+converts at its edges. A hand-written `[model] mjcf` robot with no range is placed on a 16.54 × 8.07 m field whose center is at
+MuJoCo (8.27, 4.035); the web app takes the center from the floor plane, so center a hand-written floor there too.
+
 This is a swerve robot, shortened from `configs/swerve.toml`:
 
 ```toml
 [robot]
-start_pose = [2.0, 4.035, 0.0]        # x (m), y (m), heading (degrees) on the field (the Robot code panel writes this)
+start_pose = [6.27, 0.0, 180.0]       # x (m), y (m), heading (degrees) on the field (the Robot code panel writes this)
 
 [[part]]
 name = "drive"                        # your name for it; joints and bodies get it as a prefix
@@ -425,7 +435,7 @@ ids = { drive = "TalonFX:3", steer = "TalonFX:4", encoder = "CANcoder:10" }
   defaults, slots and mounts.
 - **`attach = "<part>.<mount>"`** bolts the part to another part's mount. `pos = [x, y, z]` (meters) and
   `rot = [roll, pitch, yaw]` (degrees) offset it from that mount. Exactly one part, the root, has no `attach`;
-  `[robot] start_pose` places it (default `[2.0, 4.035, 0.0]`, inside the field). The chassis origin is on the floor and its corner mounts are at the module
+  `[robot] start_pose` places it (default `[6.27, 0.0, 180.0]`, on the blue side facing the red wall). The chassis origin is on the floor and its corner mounts are at the module
   centers, so modules sit with their wheels on the carpet.
 - **`ids`** gives each of the part's slots a device. The short forms are `"PWM:0"`, `"TalonFX:3"`,
   `"CANcoder:9"`, `"Pigeon2:13"`, `"DIO:4"` (the first channel of an `Encoder(4, 5)`) and REV's `"SparkMax:3"`,
@@ -1032,7 +1042,7 @@ Your robot must be built from `[[part]]` entries.
 
 ```toml
 [partner]
-start = [4.0, 4.0, 0.0]     # x (m), y (m), heading (deg), field coordinates like [robot] start_pose
+start = [4.27, 0.035, 180.0]     # x (m), y (m), heading (deg), field coordinates like [robot] start_pose
 brake = true
 ```
 

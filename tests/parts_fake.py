@@ -10,7 +10,7 @@ def parts_config(tmp_path) -> Path:
     p.write_text(f'''[model]
 timestep = 0.001
 [robot]
-start_pose = [2.0, 4.035, 0.0]
+start_pose = [6.27, 0.0, 180.0]
 [lockstep]
 step = 0.005
 [robot_program]

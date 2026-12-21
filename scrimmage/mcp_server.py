@@ -38,6 +38,9 @@ start_session(config=<robot config .toml>) -> set_mode("auto") -> advance(second
 so take your time (except robots with Phoenix 6 devices, and sessions the FRC Driver Station app drives
 (start_session(real_ds=true)): they run in real time and keep running between calls). Every result includes t, the simulated time in seconds. Pokes (set_pose, push, move_body) change
 physics only; the robot's own odometry isn't told. run_scenario runs a scenario file's checks and returns its report.
+Field positions and directions (get_state's pose, set_pose, push, move_body, a camera's lookat and azimuth, scenario
+pose checks) are in WPILib 2027's field frame: meters from the field's center, +x toward the blue alliance wall,
+degrees counterclockwise from +x.
 
 The component bench (bench_check, bench_run, bench_sweep, bench_compare, bench_gallery, bench_focus) tries a mechanism idea with
 game pieces, no robot or session needed: write a bench file (TOML) with your own file tools, following {bench_docs}
@@ -283,7 +286,7 @@ async def set_joystick(port: int, axes: list[float] | None = None, buttons: list
 
 @_tool()
 async def get_state() -> str:
-    """Ground-truth pose (m, degrees CCW), speed, battery voltage, motor commands/currents, joint positions, the
+    """Ground-truth pose (the field frame: m from the field's center, degrees CCW from +x), speed, battery voltage, motor commands/currents, joint positions, the
     match data the Driver Station sends (see set_match); with pneumatic cylinders, the air (stored and working psi,
     compressor on, each rod's extension_m in meters); with a [partner] robot, its height_in, tilt_deg and moved_in
     from where it settled; with [[sensor]]s, each one's reading (kind, on, distance_m in meters, the named color a
@@ -332,8 +335,9 @@ async def nt_get(topics: list[str]) -> str:
 
 @_tool()
 async def set_pose(x: float, y: float, heading_deg: float) -> str:
-    """Teleport the robot (physics only; the robot's odometry isn't reset). For a parts robot the pose is where the
-    start-pose frame goes; get_state reports the root body, which may be offset from it."""
+    """Teleport the robot to (x, y, heading_deg) in the field frame (physics only; the robot's odometry isn't reset).
+    For a parts robot the pose is where the start-pose frame goes; get_state reports the root body, which may be
+    offset from it."""
     try:
         return _json(_need().set_pose(x, y, heading_deg))
     except SessionError as e:
@@ -342,7 +346,7 @@ async def set_pose(x: float, y: float, heading_deg: float) -> str:
 
 @_tool()
 async def push(force_n: float, direction_deg: float, duration_s: float) -> str:
-    """Push the robot with a horizontal force (N) toward direction_deg (field frame, CCW from +x) for duration_s
+    """Push the robot with a horizontal force (N) toward direction_deg (the field frame's, CCW from +x) for duration_s
     of simulated time (at most 60). This advances time."""
     _check_seconds(duration_s)
     try:
@@ -352,8 +356,9 @@ async def push(force_n: float, direction_deg: float, duration_s: float) -> str:
 
 
 @_tool()
-async def move_body(name: str, x: float, y: float, z: float | None = None, yaw_deg: float = 0.0) -> str:
-    """Move an object in the world (a free body or a named static geom such as "obstacle")."""
+async def move_body(name: str, x: float, y: float, z: float | None = None, yaw_deg: float | None = None) -> str:
+    """Move an object in the world (a free body or a named static geom such as "obstacle") to x, y (the field frame)
+    and yaw_deg (CCW from the field's +x); z, its height, and its heading stay when not given."""
     try:
         return _json(_need().move_body(name, x, y, z, yaw_deg))
     except SessionError as e:
@@ -365,7 +370,7 @@ async def screenshot(view: str = "follow", width: int = 960, height: int = 600, 
                      camera: dict | None = None) -> list:
     """A picture of the world (width/height 16-4096). view: "follow" (camera behind the robot), "top" (whole field;
     ground-truth path in green, odometry in orange), "camera:<name>" (a camera in the model), or "free"
-    (camera={lookat:[x,y,z], distance, azimuth, elevation})."""
+    (camera={lookat:[x,y,z], distance, azimuth, elevation}; lookat and azimuth in the field frame)."""
     s = _need()
     try:
         png = await s.screenshot_png(view, width=width, height=height, paths=paths, camera=camera)

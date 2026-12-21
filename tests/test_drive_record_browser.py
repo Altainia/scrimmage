@@ -14,7 +14,12 @@ from test_live import TESTS, config_copy
 
 pytestmark = pytest.mark.browser
 
-START = (2.0, 4.035)   # tests/fake_robot.toml's start pose
+START = (6.27, 0.0)   # tests/fake_robot.toml's start pose (WPILib 2027 field frame)
+
+
+def field(x, y):
+    """A world point (the kitbot world's corner frame, as the mini-field's objects have them) in the field frame."""
+    return 8.27 - x, 4.035 - y
 
 
 def pose(page):
@@ -50,9 +55,9 @@ def test_set_pose_on_the_mini_field_push_and_reset(drive_page):
     assert pose(page)["heading_deg"] == pytest.approx(90, abs=3)
 
     # a click keeps the current heading: the one the mini-field shows, from the frames (a state message with the
-    # new pose can arrive before the next frame does)
+    # new pose can arrive before the next frame does); the frames are the world's, where field 90° is -90°
     page.wait_for_function("(() => { const r = __scrimmage.miniField.robot; "
-                           "return r && Math.abs(r.heading - 90) < 3; })()")
+                           "return r && Math.abs(r.heading + 90) < 3; })()")
     p = field_point(page, 6, 3)
     page.mouse.click(p["x"], p["y"])
     wait_pose_near(page, 6, 3)
@@ -96,17 +101,17 @@ def test_drag_a_free_body_but_not_a_wall(drive_page, tmp_path):
     assert (ball["x"], ball["y"]) == (pytest.approx(5, abs=0.05), pytest.approx(5, abs=0.05))
 
     # drag the ball from a point off its center: it keeps that offset
-    drag_on_field(page, (5.1, 5), (7.1, 3))
+    drag_on_field(page, field(5.1, 5), field(7.1, 3))
     page.wait_for_function("(() => { const b = __scrimmage.miniField.objects[0]; "
                            "return Math.abs(b.x - 7) < 0.1 && Math.abs(b.y - 3) < 0.1; })()")
     p = pose(page)
     assert (p["x"], p["y"]) == (pytest.approx(START[0], abs=0.1), pytest.approx(START[1], abs=0.1))   # the robot stayed
 
     # a drag starting on a wall sets the robot's pose (facing the drag) instead of moving the wall
-    drag_on_field(page, (5, 8.12), (5, 7.12))
+    drag_on_field(page, field(5, 8.12), field(5, 7.12))
     page.wait_for_function("(() => { const p = __scrimmage.live.state.readouts.pose; "
-                           "return Math.abs(p.x - 5) < 0.3 && p.y > 7; })()")
-    assert pose(page)["heading_deg"] == pytest.approx(-90, abs=5)
+                           "return Math.abs(p.x - 3.27) < 0.3 && p.y < -3; })()")
+    assert pose(page)["heading_deg"] == pytest.approx(90, abs=5)
     stop(page)
 
 

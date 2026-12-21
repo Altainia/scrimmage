@@ -103,12 +103,13 @@ def stub(world):
 
 def test_pose_check_reports_measured_values(world, units):
     s = stub(world)
-    c = build_check({"pose": {"x": 4.0, "y": 4.035, "tol_xy": 0.25}}, world, "auto")
+    # the check's numbers are WPILib 2027 field-frame ones; set_robot_pose is the world's (field x = 8.27 - world x)
+    c = build_check({"pose": {"x": 4.27, "y": 0.0, "tol_xy": 0.25}}, world, "auto")
     world.set_robot_pose(3.6, 4.035, 0.0)
     units("metric")
     r = c.end(s)
-    assert not r.passed and "0.40 m from target" in r.message and "x=3.60" in r.message   # report.json's, as always
-    assert "0.4 m from target" in r.shown() and "x=3.6 m" in r.shown()   # report.md's: the Units setting
+    assert not r.passed and "0.40 m from target" in r.message and "x=4.67" in r.message   # report.json's, as always
+    assert "0.4 m from target" in r.shown() and "x=4.67 m" in r.shown()   # report.md's: the Units setting
     world.set_robot_pose(4.1, 4.0, 0.0)
     assert c.end(s).passed
 

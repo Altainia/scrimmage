@@ -12,7 +12,7 @@ TESTS = Path(__file__).parent
 
 
 def cfg(*parts, **extra):
-    d = {"part": list(parts), "robot": {"start_pose": [2.0, 4.0, 90.0]}}
+    d = {"part": list(parts), "robot": {"start_pose": [6.27, 0.035, -90.0]}}   # world (2.0, 4.0, 90 deg)
     d.update(extra)
     return d
 
@@ -121,8 +121,10 @@ def write_part(tmp_path, text, name="p"):
     return d
 
 
-def one(tmp_path, text, start=(0.0, 0.0, 0.0), **entry):
-    """chassis + the part at tmp_path/p attached to the chassis top (or the root when entry says so)."""
+def one(tmp_path, text, start=(8.27, 4.035, 180.0), **entry):
+    """chassis + the part at tmp_path/p attached to the chassis top (or the root when entry says so).
+
+    start is in the field frame; the default is the world's origin, heading 0."""
     write_part(tmp_path, text)
     return assemble({"part": [{"name": "drive", "stock": "chassis"},
                               {"name": "p", "path": "p", "attach": "drive.top", **entry}],
@@ -260,7 +262,7 @@ def test_mount_with_rotation(tmp_path):
     b = assemble({"part": [{"name": "drive", "stock": "chassis"},
                            {"name": "p", "path": "p", "attach": "drive.top"},
                            {"name": "q", "path": "q", "attach": "p.side", "pos": [0.0, 0.05, 0.0]}],
-                  "robot": {"start_pose": [0, 0, 0]}}, tmp_path)
+                  "robot": {"start_pose": [8.27, 4.035, 180.0]}}, tmp_path)
     p, _ = body_pos(b, "p.f")
     g, d = body_pos(b, "q.g")
     # mount rot 90 about z: q's x is p's y; offset (0, .05, 0) in the mount frame is p's -x, on top of the mount at +0.1
@@ -337,7 +339,7 @@ body1 = "coupler"
 body2 = "rocker"
 pos = [{b!r}, 0, 0]
 """, name="fb")
-    built = assemble({"part": [{"name": "fb", "path": "fb"}], "robot": {"start_pose": [0, 0, 0]}}, tmp_path)
+    built = assemble({"part": [{"name": "fb", "path": "fb"}], "robot": {"start_pose": [8.27, 4.035, 180.0]}}, tmp_path)
     m = built.model
     eqs = [i for i in range(m.neq) if int(m.eq_type[i]) == int(mujoco.mjtEq.mjEQ_CONNECT)]
     assert len(eqs) == 1
@@ -366,7 +368,7 @@ pos = [{b!r}, 0, 0]
 def test_inertia_rot_orients_the_inertial_frame(tmp_path):
     write_part(tmp_path, '[[body]]\nname = "f"\nmass = 1\ncom = [0, 0, 0.05]\ninertia = [0.001, 0.002, 0.003]\n'
                          'inertia_rot = [10, 20, 30]\n')
-    b = assemble({"part": [{"name": "p", "path": "p"}], "robot": {"start_pose": [0, 0, 0]}}, tmp_path)
+    b = assemble({"part": [{"name": "p", "path": "p"}], "robot": {"start_pose": [8.27, 4.035, 180.0]}}, tmp_path)
     i = mujoco.mj_name2id(b.model, mujoco.mjtObj.mjOBJ_BODY, "p.f")
     assert b.model.body_iquat[i] == pytest.approx(quat_from_rpy([10, 20, 30]), abs=1e-9)
 

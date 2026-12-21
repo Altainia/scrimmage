@@ -6,7 +6,7 @@ timestep = 0.001
 
 [robot]
 standin = true
-start_pose = [1.6, 7.0016, 0.0]   # the AMP-side blue WING NOTE is 1.3 m ahead (its center); the intake's mouth 0.7 m from it
+start_pose = [6.671, -2.896, 180.0]   # the AMP-side blue WING NOTE is 1.3 m ahead (its center); the intake's mouth 0.7 m from it
 
 [battery]
 nominal_voltage = 12.5

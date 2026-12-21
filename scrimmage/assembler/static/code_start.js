@@ -10,7 +10,7 @@ import { h, api, edit, undo, notice, store, fmt, showMeasure, readMeasure, measu
 import { units } from "./units.js";
 import { theme } from "./theme.js";
 import { i18n, t } from "./i18n.js";
-import { fieldGeometry, drawField, drawSides, fieldPoly, robotFootprint } from "./fieldpick.js";
+import { fieldGeometry, fieldFrame, drawField, drawSides, fieldPoly, robotFootprint } from "./fieldpick.js";
 import { code, els, loadState, loadView, FIELD_NAME } from "./code.js";
 
 // The robot is drawn in a color nothing on a field uses (dark slate with a white triangle; light gray with a dark one
@@ -77,11 +77,12 @@ export function drawPicture() {
   const ctx = els.canvas.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const toPx = (x, y) => [(x - b.minx) * scale, (b.maxy - y) * scale];
+  const ff = fieldFrame(geo), fpx = (x, y) => toPx(ff.x(x), ff.y(y));   // the start is in the field frame
   ctx.fillStyle = theme.color("--field-surround"); ctx.fillRect(0, 0, W, H);
   drawField(ctx, geo, toPx);
   const labels = labelBoxes(ctx, geo, toPx);
   if (s.start.range === null) drawSides(ctx, geo, toPx);
-  const pic = drawRobot(ctx, toPx, foot, s.start.pose);
+  const pic = drawRobot(ctx, fpx, foot, s.start.pose);
   els.canvas.setAttribute("aria-label", t("{start}: the field seen from above, with the robot at its real size and a triangle pointing the way it faces.", { start: s.start.sentence }));
   window.__scrimmage.code.picture = { pose: [...s.start.pose], ...pic, labels };
 }
@@ -97,6 +98,7 @@ export function pickStart() {
 }
 
 const round = (v, d) => Math.round(v * 10 ** d) / 10 ** d;
+const within = (v, half) => Math.max(-half, Math.min(half, v));   // on the field: |x| <= L/2, |y| <= W/2
 const normDeg = (d) => { let a = ((d + 180) % 360 + 360) % 360 - 180; if (a === -180) a = 180; return a; };
 
 async function openPicker() {
@@ -113,7 +115,7 @@ async function openPicker() {
   const d = dlg;
   const st0 = code.state.start;
   const cur = { x: st0.pose ? st0.pose[0] : null, y: st0.pose ? st0.pose[1] : null, heading: st0.pose ? st0.pose[2] : 0 };
-  let view = await loadView(), geo = null, foot = [], W = 0, H = 0, scale = 1, b = null;
+  let view = await loadView(), geo = null, foot = [], W = 0, H = 0, scale = 1, b = null, ff = null;
   let changingField = false;
 
   return new Promise((resolve) => {
@@ -167,8 +169,8 @@ async function openPicker() {
       const u = h("span", { class: "unit" }, unit);
       return [el, h("label", { class: "fp-field", for: id }, h("span", { class: "fp-label sp-label" }, W_(label)), h("span", { class: "with-unit" }, el, u)), u];
     };
-    const [xIn, xF, xU] = num("sp-x", () => t("x (from the blue wall)"), units.name("field"), null, "field");
-    const [yIn, yF, yU] = num("sp-y", () => t("y (from the right side, seen from blue)"), units.name("field"), null, "field");
+    const [xIn, xF, xU] = num("sp-x", () => t("x (toward the blue wall)"), units.name("field"), null, "field");
+    const [yIn, yF, yU] = num("sp-y", () => t("y (toward the left side, seen from red)"), units.name("field"), null, "field");
     const [hIn, hF] = num("sp-heading", () => t("facing"), "°", "1");
     // a box being typed in (its text isn't what it showed): kept across a change of units
     const typing = (el) => document.activeElement === el && el.value.trim() !== el.dataset.shown;
@@ -199,18 +201,19 @@ async function openPicker() {
           if (typeof v !== "number") return;
           cur[k] = v;
         } else cur[k] = Number(el.value);
-        if (k !== "heading" && cur.x !== null && cur.y === null) cur.y = (geo.floor.miny + geo.floor.maxy) / 2;
-        if (k !== "heading" && cur.y !== null && cur.x === null) cur.x = (geo.floor.minx + geo.floor.maxx) / 2;
+        if (k !== "heading" && cur.x !== null && cur.y === null) cur.y = 0;     // the field's center line
+        if (k !== "heading" && cur.y !== null && cur.x === null) cur.x = 0;
         draw();
       });
     }
     const exact = h("details", { id: "sp-exact", class: "sp-exact" }, h("summary", {}, W_(() => t("Exact position"))),
       h("div", { class: "fp-row" }, xF, yF, hF),
-      h("p", { class: "hint" }, W_(() => t("Measured from the blue alliance's corner of the field; facing 0° is toward the red wall, 90° to the left."))));
+      h("p", { class: "hint" }, W_(() => t("Measured from the field's center, as WPILib 2027 does: x toward the blue alliance wall, y toward the left side as seen from the red wall; facing 0° is toward the blue wall, 90° toward that left side."))));
     const top = h("div", { class: "sp-top" });
 
     function layout() {
       ({ geo, foot } = fieldFor(view));
+      ff = fieldFrame(geo);
       b = geo.floor.bounds;
       const maxW = Math.min(980, window.innerWidth * 0.92 - 48), maxH = Math.max(220, window.innerHeight * 0.92 - 330);
       scale = Math.min(maxW / (b.maxx - b.minx), maxH / (b.maxy - b.miny));
@@ -220,15 +223,18 @@ async function openPicker() {
       canvas.style.width = `${W}px`; canvas.style.height = `${H}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    const toPx = (x, y) => [(x - b.minx) * scale, (b.maxy - y) * scale];
-    const toField = (px, py) => [b.minx + px / scale, b.maxy - py / scale];
+    // the drawing is the world's (wpx: world meters to pixels); cur and the boxes are in the field frame (fieldFrame):
+    // toPx and toField take and give field-frame meters
+    const wpx = (x, y) => [(x - b.minx) * scale, (b.maxy - y) * scale];
+    const toPx = (x, y) => wpx(ff.x(x), ff.y(y));
+    const toField = (px, py) => [ff.x(b.minx + px / scale), ff.y(b.maxy - py / scale)];
 
     function draw() {
       ctx.clearRect(0, 0, W, H);
       ctx.fillStyle = theme.color("--field-surround"); ctx.fillRect(0, 0, W, H);
-      drawField(ctx, geo, toPx);
-      labelBoxes(ctx, geo, toPx);
-      if (code.state.start.range === null) drawSides(ctx, geo, toPx);
+      drawField(ctx, geo, wpx);
+      labelBoxes(ctx, geo, wpx);
+      if (code.state.start.range === null) drawSides(ctx, geo, wpx);
       if (cur.x !== null && cur.y !== null) drawRobot(ctx, toPx, foot, [cur.x, cur.y, cur.heading], { ghost: !placed });
     }
     let placed = !!st0.pose;
@@ -299,7 +305,7 @@ async function openPicker() {
       canvas.focus();
       const [px, py] = at(e);
       const [x, y] = toField(px, py);
-      cur.x = round(x, 2); cur.y = round(y, 2);
+      cur.x = within(round(x, 2), ff.cx); cur.y = within(round(y, 2), ff.cy);
       placed = true;
       drag = { px, py, aiming: false };
       canvas.setPointerCapture(e.pointerId);
@@ -311,7 +317,7 @@ async function openPicker() {
       if (!drag.aiming && Math.hypot(px - drag.px, py - drag.py) < 6) return;
       drag.aiming = true;
       const [tx, ty] = toPx(cur.x, cur.y);
-      cur.heading = round(normDeg(Math.atan2(-(py - ty), px - tx) * 180 / Math.PI), 0);
+      cur.heading = normDeg(round(ff.heading(Math.atan2(-(py - ty), px - tx) * 180 / Math.PI), 0));
       sync(); draw();
     });
     const endDrag = () => { drag = null; };
@@ -319,10 +325,11 @@ async function openPicker() {
     canvas.addEventListener("pointercancel", endDrag);
     canvas.addEventListener("keydown", (e) => {
       const stepM = e.shiftKey ? 0.5 : 0.05, stepD = e.shiftKey ? 15 : 5;
-      const move = { ArrowLeft: [-stepM, 0], ArrowRight: [stepM, 0], ArrowUp: [0, stepM], ArrowDown: [0, -stepM] }[e.key];
+      // the arrows move the robot on the screen: the field frame's +x is the drawing's left, +y its down
+      const move = { ArrowLeft: [stepM, 0], ArrowRight: [-stepM, 0], ArrowUp: [0, -stepM], ArrowDown: [0, stepM] }[e.key];
       if (move) {
-        if (cur.x === null) { cur.x = (geo.floor.minx + geo.floor.maxx) / 4; cur.y = (geo.floor.miny + geo.floor.maxy) / 2; }
-        cur.x = round(cur.x + move[0], 3); cur.y = round(cur.y + move[1], 3);
+        if (cur.x === null) { cur.x = round(ff.cx / 2, 3); cur.y = 0; }     // the blue half's middle
+        cur.x = within(round(cur.x + move[0], 3), ff.cx); cur.y = within(round(cur.y + move[1], 3), ff.cy);
       } else if (e.key === "[" || e.key === "]") {
         if (cur.x === null) return;
         cur.heading = normDeg(cur.heading + (e.key === "[" ? stepD : -stepD));

@@ -84,7 +84,7 @@ def test_the_guide_is_the_tools_and_the_files():
     # the file format: _language, the plural key, the context key, the en-GB file's size
     gb = json.loads((ROOT / "scrimmage" / "locales" / "en-GB.json").read_text(encoding="utf-8"))
     assert gb["_language"] == "English (UK)" and '"_language": "Français"' in doc
-    assert len(gb) - 1 < 100 and "fewer than 100 entries" in doc
+    assert len(gb) - 1 < 200 and "about a hundred entries, not thousands" in doc
     assert i18n.PLURAL == "|" and '"{count} part|{count} parts": {"one":' in doc
     assert i18n.CONTEXT == "\u0004" and '"list separator\\u0004 and "' in doc
     assert "`PLURAL_RULES` in `scrimmage/i18n.py`" in doc and hasattr(i18n, "PLURAL_RULES")

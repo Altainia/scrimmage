@@ -688,7 +688,7 @@ def test_get_state_has_the_sensors_only_with_sensors_and_reads_them_again_after_
     first, turned = asyncio.run(states(with_sensor))
     assert set(first["sensors"]) == {"front"} and first["sensors"]["front"]["kind"] == "distance"
     assert set(first["sensors"]["front"]) == {"kind", "on", "distance_m", "color"}
-    # at (2, 4.035) facing +x nothing is within 3 m; turned round, the wall behind is 1.55 m off
+    # at world (2, 4.035) facing the red wall nothing is within 3 m; turned round, the wall behind is 1.55 m off
     assert first["sensors"]["front"]["distance_m"] == 3.0
     assert turned["sensors"]["front"]["distance_m"] == pytest.approx(1.55, abs=0.01)
 

@@ -116,6 +116,8 @@ public class DriveCommands {
                   linearVelocity.getX() * drive.getMaxLinearSpeedMetersPerSec(),
                   linearVelocity.getY() * drive.getMaxLinearSpeedMetersPerSec(),
                   omega * drive.getMaxAngularSpeedRadPerSec());
+          // TODO(2027 port, P3): in the 2027 field frame blue's forward is -x, so this flip
+          // belongs to Blue, not Red. Recheck once the Java examples build.
           boolean isFlipped =
               DriverStation.getAlliance().isPresent()
                   && DriverStation.getAlliance().get() == Alliance.Red;
@@ -167,6 +169,8 @@ public class DriveCommands {
                       linearVelocity.getX() * drive.getMaxLinearSpeedMetersPerSec(),
                       linearVelocity.getY() * drive.getMaxLinearSpeedMetersPerSec(),
                       omega);
+              // TODO(2027 port, P3): in the 2027 field frame blue's forward is -x, so this flip
+              // belongs to Blue, not Red. Recheck once the Java examples build.
               boolean isFlipped =
                   DriverStation.getAlliance().isPresent()
                       && DriverStation.getAlliance().get() == Alliance.Red;

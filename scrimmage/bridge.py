@@ -14,6 +14,7 @@ from typing import Any, Callable
 import websockets
 from websockets.protocol import State as WsState
 
+from . import fieldframe
 from . import i18n, installed
 from .bindings import CTRE_DEVICES, REV_DEVICES, resolve_device_key
 from .config import DEFAULT_ODOMETRY
@@ -774,21 +775,23 @@ class Bridge:
 
     def _log_row(self, now: float, mode: str) -> None:
         w = self.world
-        x, y, yaw = w.robot_pose()
+        x, y, yaw = w.robot_pose()          # the world frame; robot programs and run.csv get the field frame
+        size = fieldframe.field_size(w)
+        fx, fy, fh = fieldframe.to_field(x, y, math.degrees(yaw), size)
         odo = None
         if self.nt_link is not None:
-            self.nt_link.publish_truth(x, y, yaw)
+            self.nt_link.publish_truth(fx, fy, math.radians(fh))
             if w.test_range is not None:
-                self.nt_link.publish_balls(w.test_range.ball_poses())
+                self.nt_link.publish_balls(fieldframe.poses_to_field(w.test_range.ball_poses(), size))
             cams = w.sensors.cameras if w.sensors is not None else None
             if cams is not None and cams.layout is not None:      # a camera on a range with tags
                 for s in cams.specs:
                     self.nt_link.publish_camera_tags(s.name, list(w.sensors.reading(s.name).tags))
             odo = self.nt_link.odometry()
-        self.recorder.sample(now, x, y, odo)
+        self.recorder.sample(now, x, y, None if odo is None else fieldframe.to_world(*odo, size))
         if self._writer:
             vals = list(odo) if odo is not None else [math.nan] * 3
-            self._writer.writerow([f"{now:.3f}", mode, f"{x:.4f}", f"{y:.4f}", f"{math.degrees(yaw):.2f}",
+            self._writer.writerow([f"{now:.3f}", mode, fieldframe.fixed(fx, 4), fieldframe.fixed(fy, 4), fieldframe.fixed(fh, 2),
                                    f"{w.robot_speed():.3f}", f"{w.vbatt:.2f}",
                                    *[f"{v:.4f}" for v in vals],
                                    *[f"{m.command:.3f}" for m in w.motors],

@@ -41,12 +41,12 @@ public class Shooter extends SubsystemBase {
   public static final double HEADING_TOLERANCE = 2.0;
 
   /**
-   * The hubs' centers on the field (m): the 2026 field CAD, as scrimmage's 2026 range file has
-   * them.
+   * The hubs' centers on the field (m, WPILib 2027 field coordinates): the 2026 field CAD, as
+   * scrimmage's 2026 range file has them.
    */
-  public static final Translation2d BLUE_HUB = new Translation2d(4.625, 4.035);
+  public static final Translation2d BLUE_HUB = new Translation2d(3.645, 0.0);
 
-  public static final Translation2d RED_HUB = new Translation2d(11.916, 4.035);
+  public static final Translation2d RED_HUB = new Translation2d(-3.646, 0.0);
 
   // AimTable.ROWS columns
   private static final int DISTANCE = 0;

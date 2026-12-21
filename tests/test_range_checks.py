@@ -204,7 +204,7 @@ preload = 3
 mode = "disabled"
 duration = 0.3
   [[step.check]]
-  pose = { x = 3.42, y = 2.51, heading = 0, tol_xy = 0.05 }
+  pose = { x = 4.85, y = 1.525, heading = 180, tol_xy = 0.05 }   # blue_right, in the WPILib 2027 field frame
   [[step.check]]
   at_end = { signal = "held", equals = 3 }
 """
@@ -212,7 +212,7 @@ duration = 0.3
 
 def test_scenario_range_overrides_config(tmp_path):
     # the config places the robot itself (start_pose) and preloads nothing: the scenario's start replaces both
-    cfg = write_config(tmp_path, shooter_cfg(robot={"start_pose": [2.0, 4.035, 0.0]}))
+    cfg = write_config(tmp_path, shooter_cfg(robot={"start_pose": [6.27, 0.0, 180.0]}))
     scn = load_scenario(write_scenario(tmp_path, cfg, OVERRIDE))
     assert scn.range == {"start": "blue_right", "preload": 3}
     rep = asyncio.run(run_scenario(scn, tmp_path / "own"))
@@ -353,7 +353,9 @@ def test_log_row_publishes_ball_poses():
     b.nt_link = Link()
     b._log_row(0.0, "disabled")
     assert len(b.nt_link.balls) == 1 and b.nt_link.balls[0].shape == (1, 7)
-    np.testing.assert_array_equal(b.nt_link.balls[0], w.test_range.ball_poses())
+    from scrimmage import fieldframe     # published in the WPILib 2027 field frame
+    np.testing.assert_array_equal(b.nt_link.balls[0],
+                                  fieldframe.poses_to_field(w.test_range.ball_poses(), fieldframe.field_size(w)))
     rangeless = Bridge(World({"part": KITBOT}, None), "127.0.0.1", 0, nt=False)
     rangeless.nt_link = Link()
     rangeless._log_row(0.0, "disabled")

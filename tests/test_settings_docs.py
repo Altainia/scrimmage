@@ -162,24 +162,27 @@ def test_the_readme_and_the_agents_are_told():
 
 def test_the_quoted_pose_lines_are_what_the_check_prints():
     """The getting-started scenario's printed lines and the scenario editor's example are the pose check's own words
-    in Imperial (the default), for a robot at (2.9805, 4.0388) facing 89.9° (the docs' 0.02 m, x=2.98, y=4.04)."""
+    in Imperial (the default), for a robot at the WPILib 2027 field frame's (5.2895, -0.0038) facing -90.1° (the docs'
+    0.02 m, x=5.29, y=0.00); robot_pose() gives the world's frame, as World does."""
     import math
     from types import SimpleNamespace
 
     from scrimmage.checks import PoseCheck
 
     def words(at, spec):
-        session = SimpleNamespace(world=SimpleNamespace(robot_pose=lambda: at))
+        x, y, h = at      # field frame, h in degrees
+        world = (8.27 - x, 4.035 - y, math.radians(h + 180.0))
+        session = SimpleNamespace(world=SimpleNamespace(robot_pose=lambda: world))
         return PoseCheck(spec, "doc").end(session)
 
-    at = (2.9805, 4.0388, math.radians(89.9))
-    target = {"x": 3.0, "y": 4.035, "heading": 90, "tol_xy": 0.2, "tol_heading": 6}
-    ok, fail = words(at, target), words(at, {**target, "x": 4.0})
-    assert ok.message == "pose within 0.02 m and 0.1° of target (x=2.98, y=4.04, heading=89.9°)"   # report.json
+    at = (5.2895, -0.0038, -90.1)
+    target = {"x": 5.27, "y": 0.0, "heading": -90, "tol_xy": 0.2, "tol_heading": 6}
+    ok, fail = words(at, target), words(at, {**target, "x": 4.27})
+    assert ok.message == "pose within 0.02 m and 0.1° of target (x=5.29, y=0.00, heading=-90.1°)"   # report.json
     assert fail.message.startswith("pose: 1.02 m from target")
     doc = (ROOT / "docs" / "getting-started" / "test-your-robot-code.md").read_text(encoding="utf-8")
     assert f"  ok   [auto] {ok.shown()}\n" in doc
     assert f"  FAIL [auto] {fail.shown()}\n" in doc
-    far = words((2.0, 4.035, 0.0), {"x": 68.46, "y": 4.035, "heading": 0})
+    far = words((6.27, 0.0, 180.0), {"x": -60.19, "y": 0.0, "heading": 180})
     assert far.message.startswith("pose: 66.46 m from target")
     assert f"`{far.shown()}`" in flat((ROOT / "docs" / "scenario-editor.md").read_text(encoding="utf-8"))

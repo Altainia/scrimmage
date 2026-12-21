@@ -18,6 +18,7 @@ import numpy as np
 import pytest
 
 import scrimmage.scenario_runner as runner_mod
+from scrimmage import fieldframe
 from scrimmage.checks import ScenarioError, resolve_signal, tick_checks
 from scrimmage.protocol import HalState
 from scrimmage.scenario import load_scenario_raw
@@ -74,10 +75,12 @@ def bar(name: str, x: float, y: float, height: float, level: str | None = None, 
 
 
 def world(rng: str, start, climb: dict | None = None, drive: list[dict] = ()) -> World:
-    """A chassis (with `drive` parts on it) and `climb`, MASS kg in all, on range `rng` at `start`."""
+    """A chassis (with `drive` parts on it) and `climb`, MASS kg in all, on range `rng` at `start`, a world pose (the
+    range's bars are in world coordinates), given to [robot] start_pose in the field frame."""
     parts = [dict(CHASSIS), *copy.deepcopy(list(drive)), climb or climber()]
     cfg = {"part": parts, "range": {"file": rng, "floor_balls": False},
-           "battery": {"nominal_voltage": 12.0, "resistance": 0.0}, "robot": {"start_pose": list(start)}}
+           "battery": {"nominal_voltage": 12.0, "resistance": 0.0}}
+    cfg["robot"] = {"start_pose": list(fieldframe.to_field(*start, fieldframe.size_for_config(cfg, Path("."))))}
     w = World(cfg, Path("."))
     parts[0]["mass"] = 50.0 + MASS - float(w.model.body_subtreemass[w.robot_body])
     assert parts[0]["mass"] > 0.0
@@ -468,7 +471,7 @@ def test_extension_and_height_signals():
     cfg = {"part": [{"name": "drive", "stock": "chassis"},
                     {"name": "climb", "stock": "climber", "attach": "drive.top", "pivot": "articulated",
                      "ids": {"extend": "PWM:2", "pivot": "PWM:3"}}],
-           "field": {"obstacle": False}, "robot": {"start_pose": [2.0, 4.0, 0.0]}}
+           "field": {"obstacle": False}, "robot": {"start_pose": [6.27, 0.035, 180.0]}}   # world (2.0, 4.0, 0)
     w = World(cfg, None)
     assert w.climb is None
     m, d = w.model, w.data

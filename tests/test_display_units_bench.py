@@ -150,8 +150,12 @@ def test_mcp_bench_headlines_are_in_meters_whatever_the_setting(pinch, hooded_fl
 # ----------------------------------------------------------------------------------------- scenario reports
 
 class _World:
+    """A world whose robot is at `pose` (x, y, yaw in radians) in the WPILib 2027 field frame: robot_pose() gives it
+    in the world's frame, as World does."""
     def __init__(self, pose):
-        self.pose = pose
+        import math
+        x, y, yaw = pose
+        self.pose = (8.27 - x, 4.035 - y, yaw + math.pi)
 
     def robot_pose(self):
         return self.pose

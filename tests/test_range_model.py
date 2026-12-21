@@ -205,7 +205,7 @@ def robot_qpos(w) -> np.ndarray:
 
 def test_named_start_sets_pose():
     named = World(range_cfg(range={"start": "blue_left"}), None)
-    posed = World(range_cfg(robot={"start_pose": [3.42, 5.56, 0.0]}), None)
+    posed = World(range_cfg(robot={"start_pose": [4.85, -1.525, 180.0]}), None)
     np.testing.assert_allclose(robot_qpos(named), robot_qpos(posed), atol=1e-12)
     x, y, _ = named.robot_pose()
     assert (x, y) == pytest.approx((3.42, 5.56), abs=0.05)

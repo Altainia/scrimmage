@@ -24,6 +24,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from range_fixtures import drive, shooter_cfg  # noqa: E402
+from scrimmage import fieldframe  # noqa: E402
 from scrimmage.world import World  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -48,7 +49,9 @@ def run_2026() -> dict:
 
 
 def run_2026_shooter() -> dict:
-    w = World(shooter_cfg(range={"preload": 2, "floor_balls": True}, robot={"start_pose": [6.4, 2.6, 0.0]}), None)
+    # world (6.4, 2.6, 0) given in the field frame [robot] start_pose reads (computed, so it turns back exactly)
+    start = list(fieldframe.to_field(6.4, 2.6, 0.0, fieldframe.DEFAULT_SIZE))
+    w = World(shooter_cfg(range={"preload": 2, "floor_balls": True}, robot={"start_pose": start}), None)
     drive(w, 3.0, p0=0.4, p1=-0.4, p2=0.8, p3=0.0, p5=1.0, p6=1.0, p7=1.0)
     return _record(w)
 

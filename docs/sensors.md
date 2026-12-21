@@ -526,7 +526,11 @@ the next section.
 scrimmage publishes the robot's true pose as `/MuJoCo/GroundTruthPose`, a `Pose2d` struct on NetworkTables. PhotonLib's
 own simulation, `VisionSystemSim`, takes a robot pose and a tag layout and simulates each camera, its noise and its
 latency inside your robot program, so your pose estimator gets results as on the real robot. Feed it scrimmage's true
-pose and the same tag layout the range uses. For a layout scrimmage ships, WPILib ships the same file:
+pose and the same tag layout the range uses, in the same frame: `/MuJoCo/GroundTruthPose` is in WPILib 2027's field
+frame (from the field's center, +x toward the blue wall), which is the frame of WPILib 2027's own `Field` tag poses
+(scrimmage's `2024-crescendo` tag 1 and WPILib 2027's `FRC_2024_CRESCENDO` tag 1 are the same place, checked
+2026-12-21). The 2026 snippets below load WPILib 2026's corner-origin layout; with WPILib 2027 load its `Field`
+instead. For a layout scrimmage ships, WPILib ships the same file:
 `2024-crescendo` is the JSON of WPILib's `AprilTagFields.k2024Crescendo` byte for byte, so load it with
 `AprilTagFieldLayout.loadField(AprilTagFields.k2024Crescendo)` in Java or
 `AprilTagFieldLayout.loadField(AprilTagField.k2024Crescendo)` in Python (`robotpy_apriltag`), as the snippets do, and

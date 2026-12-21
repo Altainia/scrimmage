@@ -196,8 +196,9 @@ def body(p, name):
     return next(b for b in p.bodies if b.name == name)
 
 
-def world(*parts, start=(2.0, 4.0)):
-    return World({"part": list(parts), "robot": {"start_pose": [*start, 0.0]}, **TEST_WORLD}, Path("."))
+def world(*parts, start=(6.27, 0.035)):
+    """start is a field-frame point; the robot faces world +x (field heading 180): the default is world (2.0, 4.0)."""
+    return World({"part": list(parts), "robot": {"start_pose": [*start, 180.0]}, **TEST_WORLD}, Path("."))
 
 
 def drive(w, seconds, until=None, **pwm):
@@ -441,7 +442,7 @@ def test_two_wheel_base_rests_on_its_wheel_cylinders(ex):
     # two of them, front and back, under a chassis: the robot sits on the four wheel cylinders
     parts = [BASE] + [{"name": n, "path": ex["base2w"]["out_dir"], "attach": "base.center", "pos": [x, 0, 0.0508]}
                       for n, x in (("front", 0.2), ("back", -0.2))]
-    w = World({"part": parts, "robot": {"start_pose": [2.0, 4.0, 0.0]}, **TEST_WORLD}, Path("."))
+    w = World({"part": parts, "robot": {"start_pose": [6.27, 0.035, 180.0]}, **TEST_WORLD}, Path("."))
     z0 = w.data.xpos[w.robot_body][2]
     assert settle_contacts(w) == {f"{n}.{wh}" for n in ("front", "back") for wh in ("WheelL", "WheelR")}
     assert abs(w.data.xpos[w.robot_body][2] - z0) < 0.005

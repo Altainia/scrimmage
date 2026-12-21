@@ -863,8 +863,10 @@ apriltag_size_in = 6.5         # the tags' side in inches; default 6.5, the 2024
 - **Built-in layouts:** `2024-crescendo`, `2026-rebuilt-welded` and `2026-rebuilt-andymark`, copied from WPILib
   v2026.2.2 (the source, commit and license are in `scrimmage/testrange/apriltags/`). Any other value is a path to a
   JSON file in WPILib's format.
-- **Frames:** the layout is used as it is. scrimmage's field frame is WPILib's: the origin at the blue alliance wall's
-  right corner, x toward red, y toward the left guardrail, z up. A tag's pose puts its outward normal along the tag's
+- **Frames:** the layout is used as it is, in the frame range files use: WPILib 2026's, the origin at the blue
+  alliance wall's right corner, x toward red, y toward the left guardrail, z up (what people and robot programs see is
+  WPILib 2027's field frame, converted at scrimmage's edges: see the README's field coordinates). A WPILib 2027
+  layout file, with its origin at the field's center, isn't read yet. A tag's pose puts its outward normal along the tag's
   +x, so a tag on the blue wall facing the field has no rotation, and tag 7 of 2024 (the blue SPEAKER's) is at
   y = 5.55 m, in line with the SPEAKER.
 - **Checks:** `range check` stops with an error when the layout's field length and width differ from the range's by
@@ -1084,8 +1086,8 @@ its line, or says it is an estimate or our choice).
 A range file describes a season's field elements: the ball, the goals, the floor balls, the starting positions,
 the carpet and the elements robots drive over or work (bumps, ramps, a tilting platform, doors and other moving
 panels: `[[element]]` tables, described in
-[docs/terrain.md](terrain.md#field-elements-in-range-files)). SI units, angles in degrees (keys end in `_deg`), WPILib field coordinates (blue alliance wall at
-x = 0, z up) on the generated field of 16.54 by 8.07 m. The built-in `2026` is
+[docs/terrain.md](terrain.md#field-elements-in-range-files)). SI units, angles in degrees (keys end in `_deg`), WPILib 2026 field coordinates (blue alliance wall at
+x = 0, z up; scrimmage shows positions in WPILib 2027's, from the field's center) on the generated field of 16.54 by 8.07 m. The built-in `2026` is
 [`scrimmage/testrange/ranges/2026.toml`](../scrimmage/testrange/ranges/2026.toml); copy it to make your own and
 point `[range] file` at the copy.
 

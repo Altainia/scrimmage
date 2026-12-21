@@ -93,13 +93,15 @@ class CodeMixin:
         starts = (self._named_starts(rng, self.robot.path.parent) or {}) if rng is not None else {}
         written = robot.get("start_pose")
         pose = None
-        if named is not None:
-            pose = starts.get(named)
+        if named is not None and starts.get(named) is not None:      # world geometry, shown in the field frame
+            from .. import fieldframe
+            pose = [round(v, 6) + 0.0 for v in fieldframe.to_field(
+                *starts[named], edits.field_size(raw, self.robot.path.parent))]
         elif isinstance(written, list) and len(written) == 3 and all(_is_num(a) for a in written):
             pose = [float(a) for a in written]
         picked = written is not None or named is not None
         if pose is not None:
-            sentence = start_sentence(pose, edits.field_size(raw, self.robot.path.parent)[0])
+            sentence = start_sentence(pose)
         else:
             sentence = (i18n.t("Starts at {name}", name=named) if named is not None else i18n.t("Not picked yet") if not picked
                         else i18n.t("Starts as written"))

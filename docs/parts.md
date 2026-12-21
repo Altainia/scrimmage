@@ -89,8 +89,8 @@ ids = { roller = "TalonFX:5" }
 | `grip` | A `path` part only: `grip = { pad_left = "grip-tape", pad_right = 1.05 }`, a grip material or a measured friction for some of the folder's bodies. It overrides the folder's own (`scrimmage-edits.toml`, below). See "Grip". A `stock` part with `grip` is an error. |
 
 **The root part.** The part without `attach` is the robot's root. It gets the free joint (`<name>.free`), and
-`[robot] start_pose = [x, y, heading_deg]` places it; without one a parts robot spawns at `(2.0, 4.035, 0)`
-(inside the field, facing +x). The root's `pos` is measured in the start-pose frame,
+`[robot] start_pose = [x, y, heading_deg]` (WPILib 2027 field coordinates: from the field's center, +x toward the blue
+wall) places it; without one a parts robot spawns at `(6.27, 0, 180)` (on the blue side, facing the red wall). The root's `pos` is measured in the start-pose frame,
 and `rot` is applied below it. Scenario checks (`pose`, `speed`) track the root's first body. Every other
 part attaches, directly or through other parts, to the root. A chain like `chassis`, `elevator`, `arm` is
 fine. An attach loop, or a part attached to a name that doesn't exist, is an error that names the parts involved.

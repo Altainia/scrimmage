@@ -22,7 +22,7 @@ close the page (Ctrl+C in the terminal) and edit the file in a text editor. The 
 
 ```toml
 config = "../robot.toml"         # the robot config, relative to this file
-description = "our auto drives 1 m forward and turns to face 90 degrees"
+description = "our auto drives 1 m toward the red wall and turns to face -90 degrees"
 
 [[step]]
 name = "idle"
@@ -34,7 +34,7 @@ name = "auto"
 mode = "auto"
 duration = 5.0
   [[step.check]]                  # where the robot really is at the end of the step
-  pose = { x = 3.0, y = 4.035, heading = 90, tol_xy = 0.2, tol_heading = 6 }
+  pose = { x = 5.27, y = 0.0, heading = -90, tol_xy = 0.2, tol_heading = 6 }
   [[step.check]]                  # the battery never sagged below 7 V during the step
   always = { signal = "battery", min = 7.0 }
   [[step.screenshot]]             # a picture from above, with the path drawn on it
@@ -42,7 +42,8 @@ duration = 5.0
   at = "end"
 ```
 
-Positions in the file are in meters on the field (the Scenario tab shows them in your Units setting). The robot starts where you picked in the Robot tab's **Robot code** panel
+Positions in the file are in meters in WPILib 2027's field coordinates: from the field's center, +x toward the blue
+alliance wall, headings counterclockwise from +x (the Scenario tab shows them in your Units setting). The robot starts where you picked in the Robot tab's **Robot code** panel
 (**Where it starts**; a new robot file has no start until you pick one, and the Scenario tab's **Run** asks first). A **starter scenario has no checks, so it always passes** (its report says so): add at least
 one.
 
@@ -54,17 +55,17 @@ scrimmage run sim/scenarios/auto.toml
 
 ```
 PASS  auto.toml
-  ok   [auto] pose within 0.065 ft and 0.1° of target (x=9.779 ft, y=13.251 ft, heading=89.9°)
+  ok   [auto] pose within 0.065 ft and 0.1° of target (x=17.354 ft, y=-0.012 ft, heading=-90.1°)
   ok   [auto] battery stayed >= 7
 report: runs/auto-20261031-114956/report.md
 ```
 
-When a check fails, it says what it measured. If the target had been `x = 4.0`, a meter further than the robot
+When a check fails, it says what it measured. If the target had been `x = 4.27`, a meter further than the robot
 drove:
 
 ```
 FAIL  auto.toml
-  FAIL [auto] pose: 3.345 ft from target, heading off by 0.1° (x=9.779 ft, y=13.251 ft, heading=89.9°); allowed 0.656 ft, 6°
+  FAIL [auto] pose: 3.345 ft from target, heading off by 0.1° (x=17.354 ft, y=-0.012 ft, heading=-90.1°); allowed 0.656 ft, 6°
 ```
 
 The printed lines and `report.md` are in the **Units** setting (feet unless you pick Metric: see

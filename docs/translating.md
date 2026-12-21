@@ -55,7 +55,7 @@ These stay in American English for now:
 
 3. **Translate.** Fill in the entries you can. An entry left `""` isn't translated yet: the page shows the American
    English text, and nothing breaks. You can also delete entries you won't translate. A file only needs the entries
-   that are different from American English. That is why `en-GB.json` has fewer than 100 entries.
+   that are different from American English. That is why `en-GB.json` has about a hundred entries, not thousands.
 
 4. **Check it** with `scrimmage i18n check fr` ([below](#check-your-file)), and **try it** in the web app.
 

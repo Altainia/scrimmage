@@ -165,8 +165,10 @@ def piece_log(tr) -> list[dict]:
     """Each game piece that took part in the run on range runtime `tr` (testrange/balls.py took_part: a preload, a fed
     piece, a floor piece that moved): its ball log (log_dict: SI, None for unset), its kind, and its last position as
     a list (as result.json keeps it). Spares and untouched floor pieces are left out."""
+    from .. import fieldframe
     from ..testrange.balls import took_part
     starts, radius, kinds = tr.range.floor_balls, tr.balls.radius, tr.layout.kinds
+    size = fieldframe.size_of_range(tr.range)
     out = []
     for b in tr.ball_log():
         i = b["id"]
@@ -174,7 +176,7 @@ def piece_log(tr) -> list[dict]:
         lift = float(tr.range.floor_heights[i]) if start is not None and i < len(tr.range.floor_heights) else 0.0
         if not took_part(b, start, float(radius[i]), lift):
             continue
-        row = {**b, "kind": kinds[i] if i < len(kinds) else None}
+        row = {**fieldframe.ball_row_to_field(b, size), "kind": kinds[i] if i < len(kinds) else None}
         for k in ("last_pos", "robot_pose", "robot_velocity"):
             if row.get(k) is not None:
                 row[k] = [float(v) for v in row[k]]

@@ -271,10 +271,11 @@ def set_battery(doc, values: dict) -> None:
 def _pose(v, size: tuple[float, float] = (FIELD_LENGTH, FIELD_WIDTH)) -> list[float]:
     if not isinstance(v, (list, tuple)) or len(v) != 3 or not all(
             isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in v):
-        raise EditError("start/pose", i18n.t("the start must be [x, y, heading]: meters from the blue corner, and degrees"))
+        raise EditError("start/pose", i18n.t("the start must be [x, y, heading]: meters from the field's center, and "
+                                             "degrees"))
     x, y, h = (float(a) for a in v)
     length, width = size
-    if not (0.0 <= x <= length and 0.0 <= y <= width):
+    if not (abs(x) <= length / 2 and abs(y) <= width / 2):
         raise EditError("start/pose", i18n.t("({x}, {y}) is off the field ({length} m by {width} m)", x=f"{x:g}",
                                              y=f"{y:g}", length=f"{length:g}", width=f"{width:g}"))
     h %= 360.0

@@ -635,8 +635,8 @@ def test_scenario_run_fail_fix_with_field_picker_then_pass(scenario_page):
     # pick the pose on the field: click the robot's start point, drag toward +y for a 90 degree heading
     page.click("[data-key='pick-1-1']")
     page.wait_for_selector("#field-dialog[open]")
-    p = page.evaluate("__scrimmage.fieldPick.toScreen(2.0, 4.035)")
-    q = page.evaluate("__scrimmage.fieldPick.toScreen(2.0, 5.0)")
+    p = page.evaluate("__scrimmage.fieldPick.toScreen(6.27, 0.0)")   # the start, in the field frame
+    q = page.evaluate("__scrimmage.fieldPick.toScreen(6.27, 1.0)")
     page.mouse.move(p["x"], p["y"])
     page.mouse.down()
     page.mouse.move(q["x"], q["y"], steps=5)
@@ -644,14 +644,14 @@ def test_scenario_run_fail_fix_with_field_picker_then_pass(scenario_page):
     assert abs(float(page.input_value("#fp-heading")) - 90) < 1
     page.fill("#fp-heading", "")          # no heading: the fake robot doesn't turn, so check only x and y
     page.fill("#fp-tol-xy", "0.3")
-    page.fill("#fp-x", "2")
-    page.fill("#fp-y", "4.035")
+    page.fill("#fp-x", "6.27")
+    page.fill("#fp-y", "0")
     v = page.evaluate("__scrimmage.scenario.state.version")
     page.click("#fp-ok")
     page.wait_for_function(f"__scrimmage.scenario.state.version === {v + 1}")
     spec = page.evaluate("__scrimmage.scenario.state.steps[1].checks[1].spec")
-    assert spec == {"x": 2, "y": 4.035, "tol_xy": 0.3}, spec
-    assert "x = 2" in scn.read_text() and "50.0" not in scn.read_text()
+    assert spec == {"x": 6.27, "y": 0, "tol_xy": 0.3}, spec
+    assert "x = 6.27" in scn.read_text() and "50.0" not in scn.read_text()
 
     # pick a signal from the signal picker
     page.select_option("#ck-1-2-signal-pick", "motor.left_drive.current")

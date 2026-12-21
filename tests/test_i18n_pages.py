@@ -169,11 +169,11 @@ def test_a_server_validation_message_in_en_gb(start, tmp_path, language):
     bad = {"op": "start", "pose": [1.0, 2.0], "range": None}
     s, b = c.post("/api/robot/edit", bad)
     assert b["errors"] == [{"field": "start/pose",
-                            "message": "the start must be [x, y, heading]: meters from the blue corner, and degrees"}]
+                            "message": "the start must be [x, y, heading]: meters from the field's center, and degrees"}]
     language("en-GB")
     s, b = c.post("/api/robot/edit", bad)
     assert b["errors"] == [{"field": "start/pose",
-                            "message": "the start must be [x, y, heading]: metres from the blue corner, and degrees"}]
+                            "message": "the start must be [x, y, heading]: metres from the field's centre, and degrees"}]
 
 
 @pytest.fixture

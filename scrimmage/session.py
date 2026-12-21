@@ -23,6 +23,7 @@ from typing import Callable
 
 import mujoco
 
+from . import fieldframe
 from .bindings import binds_ph, binds_rev
 from .bridge import Bridge, robot_language
 from .config import Config, ConfigError, RobotProgram, build_world, load_config, set_sim_mode, sim_mode_unused
@@ -680,33 +681,47 @@ class Session:
 
     # ------------------------------------------------------------------ pokes (physics only; robot code isn't told)
     def set_pose(self, x: float, y: float, heading_deg: float) -> dict:
-        """Teleport the robot. Physics only: robot code isn't told directly, but its gyro sees the heading jump."""
+        """Teleport the robot to (x, y, heading_deg) in the WPILib 2027 field frame. Physics only: robot code isn't
+        told directly, but its gyro sees the heading jump."""
         self._require_started()
         x, y, heading_deg = _finite("x", x), _finite("y", y), _finite("heading_deg", heading_deg)
         try:
-            self.world.set_robot_pose(x, y, heading_deg)
+            self.world.set_robot_pose(*fieldframe.to_world(x, y, heading_deg, fieldframe.field_size(self.world)))
         except ValueError as e:
             raise SessionError(str(e)) from None
         return self.state()
 
     async def push(self, force_n: float, direction_deg: float, duration_s: float) -> dict:
-        """Push the robot with a horizontal force for duration_s of simulated time (this advances time)."""
+        """Push the robot with a horizontal force for duration_s of simulated time (this advances time); direction_deg
+        is in the WPILib 2027 field frame."""
         self._require_started()
         force_n, direction_deg = _finite("force_n", force_n), _finite("direction_deg", direction_deg)
         duration_s = _finite("duration_s", duration_s)
         if duration_s <= 0:
             raise SessionError(t("duration_s must be a positive number, not {value}", value=repr(duration_s)))
-        a = math.radians(direction_deg)
-        self.world.set_robot_force(force_n * math.cos(a), force_n * math.sin(a))
+        self.push_force(force_n, direction_deg)
         try:
             return await self.advance(duration_s)
         finally:
             self.world.set_robot_force(0.0, 0.0)
 
-    def move_body(self, name: str, x: float, y: float, z: float | None = None, yaw_deg: float = 0.0) -> dict:
+    def push_force(self, force_n: float, direction_deg: float) -> None:
+        """Apply a horizontal force (N) on the robot toward direction_deg (the WPILib 2027 field frame's), until
+        changed (world.set_robot_force(0, 0) ends it)."""
+        a = math.radians(fieldframe.heading_to_world(direction_deg))
+        self.world.set_robot_force(force_n * math.cos(a), force_n * math.sin(a))
+
+    def move_body(self, name: str, x: float, y: float, z: float | None = None, yaw_deg: float | None = None) -> dict:
+        """Move a field object to (x, y, yaw_deg) in the WPILib 2027 field frame (z, height, and yaw_deg, its heading,
+        unchanged when None)."""
         self._require_started()
-        x, y, yaw_deg = _finite("x", x), _finite("y", y), _finite("yaw_deg", yaw_deg)
+        x, y = _finite("x", x), _finite("y", y)
         w = self.world
+        kept = yaw_deg is None
+        x, y, yaw_deg = fieldframe.to_world(x, y, 0.0 if kept else _finite("yaw_deg", yaw_deg),
+                                            fieldframe.field_size(w))
+        if kept:
+            yaw_deg = w.object_yaw(name) or 0.0   # not movable: move_object raises the "no movable object" error
         if z is None:
             z = w.object_z(name)
             if z is None:
@@ -760,10 +775,16 @@ class Session:
         if self.bridge is not None:
             self.bridge.speed = speed
 
+    @staticmethod
+    def _field_pose(w) -> dict:
+        """The robot's pose in the WPILib 2027 field frame, rounded for a reply."""
+        x, y, yaw = w.robot_pose()
+        x, y, h = fieldframe.to_field(x, y, math.degrees(yaw), fieldframe.field_size(w))
+        return {"x": round(x, 4) + 0.0, "y": round(y, 4) + 0.0, "heading_deg": round(h, 2) + 0.0}
+
     def state(self) -> dict:
         w = self.world
         self._require_started()
-        x, y, yaw = w.robot_pose()
         if self.real_ds:    # what the real DS is doing, per the robot program's own reports
             # match.silent says the DS went quiet; driver_station keeps its two values (agents compare them)
             report = real_ds_report(self.bridge.hal, self.bridge.ds_quiet())
@@ -779,7 +800,7 @@ class Session:
             **ds,
             "lockstep": self.lockstep,
             "lockstep_released_at": self._released_at(),
-            "pose": {"x": round(x, 4), "y": round(y, 4), "heading_deg": round(math.degrees(yaw), 2)},
+            "pose": self._field_pose(w),
             "speed": round(w.robot_speed(), 3),
             "battery": round(w.vbatt, 3),
             "motors": {m.name: {"command": round(m.command, 4), "current": round(m.current, 2)} for m in w.motors},

@@ -15,7 +15,7 @@ duration = 5.0
   # template's own behavior, not a simulation error: its own odometry also ends about 0.20 m past the end, and
   # agrees with the simulated position to within about 5 cm.
   [[step.check]]
-  pose = { x = 5.0, y = 4.035, heading = 0, tol_xy = 0.30, tol_heading = 6 }
+  pose = { x = 3.27, y = 0.0, heading = 180.0, tol_xy = 0.30, tol_heading = 6 }
   [[step.screenshot]]
   view = "top"
   at = "end"

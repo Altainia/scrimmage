@@ -200,7 +200,7 @@ def test_pokes(running):
     note = notices(pub)[-1]
     assert note["kind"] == "error" and "no_such_body" in note["text"]
     mgr.command({"cmd": "reset"})
-    wait_for(lambda: abs(readouts(pub)["pose"]["x"] - 2.0) < 0.01 and abs(readouts(pub)["pose"]["y"] - 4.035) < 0.01)
+    wait_for(lambda: abs(readouts(pub)["pose"]["x"] - 6.27) < 0.01 and abs(readouts(pub)["pose"]["y"]) < 0.01)
     assert mgr.status()["state"] == "running"
 
 
@@ -215,7 +215,7 @@ def test_reset_ends_a_push(running):
     t = mgr.status()["t"]
     wait_for(lambda: mgr.status()["t"] > t + 0.3)
     pose = readouts(pub)["pose"]
-    assert abs(pose["x"] - 2.0) < 0.01 and abs(pose["y"] - 4.035) < 0.01
+    assert abs(pose["x"] - 6.27) < 0.01 and abs(pose["y"]) < 0.01
 
 
 def test_signals(running):
@@ -563,8 +563,8 @@ def test_the_fake_robot_drives_straight_on_the_shared_config(running):
     port 0's axis 1 forward drives the robot straight ahead."""
     mgr, pub, _ = running
     mgr.command({"cmd": "pause"})
-    mgr.command({"cmd": "set_pose", "x": 3.0, "y": 4.0, "heading_deg": 0})
-    wait_for(lambda: readouts(pub)["pose"]["x"] == 3.0, 5, "the pose")
+    mgr.command({"cmd": "set_pose", "x": 5.27, "y": 0.035, "heading_deg": 180})
+    wait_for(lambda: readouts(pub)["pose"]["x"] == 5.27, 5, "the pose")
     mgr.command({"cmd": "resume"})
     mgr.command({"cmd": "mode", "mode": "teleop"})
     mgr.command({"cmd": "enable"})
@@ -577,7 +577,7 @@ def test_the_fake_robot_drives_straight_on_the_shared_config(running):
     mgr.input({"0": {"axes": [0.0, 0.0]}})
     wait_for(lambda: not mgr.status()["enabled"], 5, "disabled")
     p = readouts(pub)["pose"]
-    assert p["x"] - 3.0 > 0.1 and abs(p["y"] - 4.0) < 0.05 and abs(p["heading_deg"]) < 5, p
+    assert 5.27 - p["x"] > 0.1 and abs(p["y"] - 0.035) < 0.05 and abs(abs(p["heading_deg"]) - 180) < 5, p
 
 
 def test_rev_problem_is_published_as_an_error_notice_once():

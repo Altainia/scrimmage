@@ -275,7 +275,9 @@ class _FailureWords:
             return t("expected the partner lifted {want}, but it was {up} up, {tilt}° from level", want=want, up=up,
                      tilt=f"{p.tilt():.1f}")
         if k == "in_zone":
-            x, y = (float(c) for c in self.world.data.xpos[self.world.robot_body][:2])
+            from .. import fieldframe     # said in the WPILib 2027 field frame
+            x, y = fieldframe.point_to_field(*self.world.data.xpos[self.world.robot_body][:2],
+                                             fieldframe.field_size(self.world))
             at = (f"({x:.2f} m, {y:.2f} m)" if units.is_machine()
                   else f"({units.fmt(x, 'field', fewer=1)}, {units.fmt(y, 'field', fewer=1)})")
             if a["is"] == "in":

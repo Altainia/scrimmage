@@ -10,7 +10,7 @@ name = "auto"
 mode = "auto"
 duration = 5.0
   [[step.check]]
-  pose = { x = 3.0, y = 4.035, heading = 90, tol_xy = 0.2, tol_heading = 6 }
+  pose = { x = 5.27, y = 0.0, heading = -90.0, tol_xy = 0.2, tol_heading = 6 }
   [[step.check]]
   console = { contains = "auto: done" }
   [[step.screenshot]]

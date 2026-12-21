@@ -133,7 +133,11 @@ class World:
         self.robot_body = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, body_name)
         if self.robot_body < 0:
             raise ValueError(t("robot body '{body_name}' not in model", body_name=body_name))
-        self.start_pose = start_pose  # (x, y, heading_deg) or None to use the MJCF pose; parts bake it into qpos0
+        # (x, y, heading_deg) in the world frame, or None to use the MJCF pose; parts bake it into qpos0
+        if start_pose is not None:
+            from . import fieldframe
+            start_pose = fieldframe.to_world(*start_pose, fieldframe.field_size(self))
+        self.start_pose = start_pose
         jnt = self.model.body_jntadr[self.robot_body]
         self.free_qadr = int(self.model.jnt_qposadr[jnt]) if (
             jnt >= 0 and int(self.model.jnt_type[jnt]) == int(mujoco.mjtJoint.mjJNT_FREE)) else None
@@ -371,6 +375,21 @@ class World:
         if g >= 0 and m.geom_bodyid[g] == 0:
             return float(m.geom_pos[g][2])
         return None
+
+    def object_yaw(self, name: str) -> float | None:
+        """Current yaw (deg, world frame) of a movable object (free body's qpos, or static geom's); None if not
+        movable."""
+        m = self.model
+        b = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, name)
+        j = int(m.body_jntadr[b]) if b >= 0 else -1
+        if b != self.robot_body and j >= 0 and int(m.jnt_type[j]) == int(mujoco.mjtJoint.mjJNT_FREE):
+            w, x, y, z = self.data.qpos[int(m.jnt_qposadr[j]) + 3:int(m.jnt_qposadr[j]) + 7]
+        else:
+            g = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, name)
+            if g < 0 or m.geom_bodyid[g] != 0:
+                return None
+            w, x, y, z = m.geom_quat[g]
+        return math.degrees(math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)))
 
     def move_object(self, name: str, x: float, y: float, z: float, yaw_deg: float) -> None:
         m = self.model

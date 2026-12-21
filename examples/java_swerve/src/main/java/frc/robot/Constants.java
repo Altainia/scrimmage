@@ -24,8 +24,11 @@ import edu.wpi.first.math.geometry.Rotation2d;
 public final class Constants {
   private Constants() {}
 
-  /** Where scrimmage places the robot ([robot] start_pose), so odometry starts on the field. */
-  public static final Pose2d START_POSE = new Pose2d(2.0, 4.035, Rotation2d.kZero);
+  /**
+   * Where scrimmage places the robot ([robot] start_pose, WPILib 2027 field coordinates: from the
+   * field's center, facing the red wall), so odometry starts on the field.
+   */
+  public static final Pose2d START_POSE = new Pose2d(6.27, 0.0, new Rotation2d(Math.PI));
 
   public static final String CAN_BUS = "rio";
   public static final int PIGEON_ID = 13;

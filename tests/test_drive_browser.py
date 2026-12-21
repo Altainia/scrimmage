@@ -67,7 +67,9 @@ def start(page):
 
 
 def x_now(page):
-    return page.evaluate("__scrimmage.live.state.readouts.pose.x")
+    """How far the robot is toward the red wall: the fake robot faces it, and WPILib 2027's field frame has +x toward
+    the blue wall, so this is -x."""
+    return -page.evaluate("__scrimmage.live.state.readouts.pose.x")
 
 
 def stop(page):
@@ -165,7 +167,7 @@ def test_a_virtual_gamepad_on_port_0_drives(drive_page):
     page.click("#drive-hud")
     page.keyboard.press("Enter")
     page.wait_for_function("__scrimmage.live.state.enabled")
-    page.wait_for_function(f"__scrimmage.live.state.readouts.pose.x - {x0} > 0.05", timeout=10000)
+    page.wait_for_function(f"-__scrimmage.live.state.readouts.pose.x - ({x0}) > 0.05", timeout=10000)
     page.keyboard.press("Space")
     page.wait_for_function("!__scrimmage.live.state.enabled")
     stop(page)
@@ -214,7 +216,7 @@ def test_readme_screenshot(drive_page, tmp_path):
     page.click("#drive-hud")   # focus out of any text box
     page.keyboard.down("w")
     page.wait_for_timeout(1000)
-    page.wait_for_function("__scrimmage.live.state.readouts.pose.x > 0.02")
+    page.wait_for_function("__scrimmage.live.state.readouts.pose.x < 6.25")   # driven from 6.27 toward red
     page.wait_for_timeout(300)
     shown = page.inner_text("body")   # what the picture can show (title tooltips never appear in it)
     for bad in (str(tmp_path), str(REPO)):

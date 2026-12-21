@@ -138,7 +138,7 @@ def test_view_root_mover_is_the_robot_body():
 
 def test_reset_robot_applies_the_configs_start_pose():
     raw = tomllib.loads((TESTS / "fake_robot.toml").read_text())
-    raw["robot"]["start_pose"] = [5.0, 2.0, 90.0]     # not the MJCF's pose
+    raw["robot"]["start_pose"] = [3.27, 2.035, -90.0]     # not the MJCF's pose: world (5.0, 2.0, 90)
     w = World(raw, TESTS)
     w.reset()
     q = w.free_qadr

@@ -17,6 +17,7 @@ import mujoco
 import numpy as np
 import pytest
 
+from scrimmage import fieldframe
 from scrimmage.parts.stock.climber import HOOK_FRICTION, HOOK_RADIUS, LATCH_RADIUS, hook_seat
 from scrimmage.protocol import HalState, pwm_key
 from scrimmage.testrange.elements import IN, Bar
@@ -58,8 +59,10 @@ def robot(climb: dict, rng: str = "2022-hangar") -> tuple[World, Bar]:
     """A World with the chassis and `climb`, MASS kg in all, standing on the range just short of the MID rung."""
     mid = mid_rung()
     cfg = {"part": [{"name": "drive", "stock": "chassis", "mass": 50.0}, climb],
-           "range": {"file": rng, "floor_balls": False}, "battery": {"nominal_voltage": 12.0, "resistance": 0.0},
-           "robot": {"start_pose": [mid.center[0] - 0.1, mid.center[1], 0.0]}}
+           "range": {"file": rng, "floor_balls": False}, "battery": {"nominal_voltage": 12.0, "resistance": 0.0}}
+    # just short of the rung (a world point), in the field frame [robot] start_pose reads
+    cfg["robot"] = {"start_pose": list(fieldframe.to_field(mid.center[0] - 0.1, mid.center[1], 0.0,
+                                                           fieldframe.size_for_config(cfg, Path("."))))}
     w = World(cfg, Path("."))
     cfg["part"][0]["mass"] = 50.0 + MASS - float(w.model.body_subtreemass[w.robot_body])
     w = World(cfg, Path("."))

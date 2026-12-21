@@ -14,7 +14,7 @@ timestep = 0.001
 
 [robot]
 # Where the robot starts: pick it in the Robot tab ("Where it starts"), which writes
-# start_pose = [x (m), y (m), heading (deg)], field coordinates from the blue corner.
+# start_pose = [x (m), y (m), heading (deg)], WPILib 2027 field coordinates: from the field's center.
 
 [battery]
 nominal_voltage = 12.5

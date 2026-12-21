@@ -16,7 +16,7 @@ SWERVE = [{"name": "drive", "stock": "chassis"}] + [
 KITBOT = [{"name": "drive", "stock": "chassis", "length": 0.66, "width": 0.6, "mass": 47.0, "frame_height": 0.1},
           {"name": "dt", "stock": "differential", "attach": "drive.center"}]
 BUMPER_CLEARANCE = 0.019     # m: the stock chassis's bumpers above the carpet, resting
-TEST_WORLD = {"field": {"obstacle": False}, "robot": {"start_pose": [2.0, 4.0, 0.0]}}
+TEST_WORLD = {"field": {"obstacle": False}, "robot": {"start_pose": [6.27, 0.035, 180.0]}}   # field frame: world (2.0, 4.0, 0)
 
 
 def world(parts) -> World:

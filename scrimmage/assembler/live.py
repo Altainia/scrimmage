@@ -631,8 +631,7 @@ class LiveManager:
             session.set_pose(cmd["x"], cmd["y"], cmd["heading_deg"])
             self._poked()
         elif name == "push":
-            a = math.radians(cmd["direction_deg"])
-            session.world.set_robot_force(cmd["force_n"] * math.cos(a), cmd["force_n"] * math.sin(a))
+            session.push_force(cmd["force_n"], cmd["direction_deg"])
             self._push_until = session.t + cmd["duration_s"]
             self._poked()
         elif name == "move_body":

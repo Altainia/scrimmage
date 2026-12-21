@@ -18,7 +18,7 @@ from wpimath import DifferentialDriveOdometry, Pose2d, Rotation2d
 
 WHEEL_RADIUS_M = 0.0762
 ENCODER_CPR = 2048
-START_POSE = Pose2d(2.0, 4.035, Rotation2d(0))
+START_POSE = Pose2d(6.27, 0.0, Rotation2d(math.pi))   # configs/kitbot.toml's start_pose: WPILib 2027 field coordinates
 
 
 class MyRobot(wpilib.TimedRobot):

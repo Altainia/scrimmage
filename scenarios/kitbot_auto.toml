@@ -12,7 +12,7 @@ name = "auto"
 mode = "auto"
 duration = 9.0
   [[step.check]]
-  pose = { x = 4.0, y = 5.035, heading = 90, tol_xy = 0.3, tol_heading = 4 }
+  pose = { x = 4.27, y = -1.0, heading = -90.0, tol_xy = 0.3, tol_heading = 4 }
   [[step.check]]
   always = { signal = "battery", min = 7.0 }
   [[step.check]]
