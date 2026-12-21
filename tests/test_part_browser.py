@@ -160,13 +160,13 @@ def test_leave_out_hides_the_piece(part_page):
 def test_checklist_asks_for_materials_until_they_are_set(part_page):
     page, _ = part_page
     items = page.locator("#part-checklist li", has_text="still guessed as aluminum")
-    assert items.count() == 5
-    for _ in range(5):
-        items.first.locator("button").click()
-        page.wait_for_selector("#part-material")
-        v0 = page.evaluate("__scrimmagePart.store.state.version")
-        page.select_option("#part-material", "aluminum")
-        _changed(page, v0)
+    assert items.count() == 1                       # five bodies: one item, and one pick settles them all
+    assert "in 5 bodies" in items.first.text_content()
+    items.first.locator("button").click()
+    page.wait_for_selector("#part-material")
+    v0 = page.evaluate("__scrimmagePart.store.state.version")
+    page.select_option("#part-material", "aluminum")
+    _changed(page, v0)
     page.wait_for_function("!document.querySelector('#part-checklist').textContent.includes('still guessed as aluminum')")
     assert all(p["material"] == "aluminum" for p in page.evaluate("__scrimmagePart.store.state.pieces"))
 
@@ -1046,3 +1046,21 @@ def test_a_second_send_shows_in_the_open_page(browser, tmp_path, monkeypatch):
     finally:
         close_context(ctx)
         srv.stop()
+
+
+def test_test_it_and_the_part_lead_back_to_each_other_in_the_page(part_page):
+    """Part -> Test it -> "Back to the part" -> tweak -> "Back to the test": one click each way, no start page."""
+    page, imp = part_page
+    page.wait_for_function("__scrimmagePart.store.state.build.state === 'idle'"
+                           " && !document.querySelector('#part-test-it').disabled")
+    page.click("#part-test-it")
+    page.wait_for_function("window.__scrimmageTest && __scrimmageTest.state && __scrimmage.tab === 'test'")
+    page.wait_for_selector("#notices .notice:has-text('Nothing on your part moves yet: it has no motor.')")
+    page.wait_for_selector("#back-robot:visible")
+    assert page.text_content("#back-robot").strip() == "Back to the part"
+    page.click("#back-robot")
+    page.wait_for_function("window.__scrimmagePart && __scrimmagePart.store.state && __scrimmage.mode === 'part'")
+    page.wait_for_selector("#back-robot:visible")
+    assert page.text_content("#back-robot").strip() == "Back to the test"
+    page.click("#back-robot")
+    page.wait_for_function("window.__scrimmageTest && __scrimmageTest.state && __scrimmage.tab === 'test'")

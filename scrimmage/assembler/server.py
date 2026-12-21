@@ -673,7 +673,7 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
         self.bench: BenchSession | None = None    # the idea session (bench mode)
         self.part = None                          # the PartSession or PluginSession (part mode)
         self.measure: MeasureSession | None = None   # the measurement file (measure mode)
-        self.back: Path | None = None             # part mode: the robot config (or scenario) the part was opened from
+        self.back: Path | None = None             # part mode: the robot config (scenario, test) the part was opened from
         self._back_parts: Path | None = None      # ... and that robot's parts/ folder, where its imports go
         self._com: tuple | None = None            # (world, its CG) for the robot state
         self._view: dict | None = None
@@ -744,7 +744,9 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
         # does) leads back to it; another import opened from the part leads back too while it is made for that robot
         back = robot_parts = None
         if kind == "import" and self.mode == "robot" and (self.scenario or self.robot) is not None:
-            back, robot_parts = (self.scenario or self.robot).path, (self.robot or self.scenario).path.parent / "parts"
+            # from a test (Test it's, say): back to that test, the robot it runs on loaded with it
+            back = (self.test or self.scenario or self.robot).path
+            robot_parts = (self.robot or self.scenario).path.parent / "parts"
         elif kind == "import" and self.mode == "part" and self.back is not None:
             back, robot_parts = self.back, self._back_parts
         bench = part = None

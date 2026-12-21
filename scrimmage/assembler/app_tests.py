@@ -117,7 +117,8 @@ class TestMeasureMixin:
         built parts on it where the CAD has them (test_session.standin_config), and `<import name>.test.toml` beside
         it with starter blocks, then open the test. Pressed again it opens the same test: nothing is made twice.
         `plain_field` is true when it made the stand-in on the plain field (no body like a hook or a hopper picked a
-        field for it), so the page can say where it starts."""
+        field for it), so the page can say where it starts; `no_motors` when none of the import's parts has a motor, so
+        the page can say nothing on it moves yet (a test of it would only watch pieces fall)."""
         with self._lock:
             part = self.part
             if self.mode != "part" or not isinstance(part, part_session.PartSession):
@@ -163,9 +164,9 @@ class TestMeasureMixin:
             if test_session.write_new(standin, new):
                 plain = "range" not in tomltext.loads(new)
             else:
-                text, added = test_session.add_to_standin(standin.read_text(encoding="utf-8"), parts,
-                                                          _chassis_root_body(), slots)
-                if added:
+                old = standin.read_text(encoding="utf-8")
+                text, added = test_session.add_to_standin(old, parts, _chassis_root_body(), slots)
+                if text != old:      # a part added, or a motor given since an ID
                     test_session.replace_text(standin, text)
             if not test.exists():
                 test_session.write_new(test, self._starter_test(standin, home))
@@ -174,4 +175,5 @@ class TestMeasureMixin:
                                        why=e.strerror or e)) from None
         except (ValueError, KeyError, TypeError) as e:   # a hand-edited stand-in that can't be read as one
             raise ApiError(409, i18n.t("can't add the new parts to {name}: {why}", name=standin.name, why=e)) from None
-        return {**self.open_path(str(test)), "added": added, "plain_field": plain}
+        no_motors = not any(slots.values())   # nothing on the part can move a piece yet (the page says so)
+        return {**self.open_path(str(test)), "added": added, "plain_field": plain, "no_motors": no_motors}

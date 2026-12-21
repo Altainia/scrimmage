@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from .. import i18n, settings, teamfolders, units
+from .. import i18n, settings, teamfolders, tomltext, units
 from ..blocks.program import TestFileError
 from ..cad import CadError
 from ..cad.names import sanitize
@@ -20,6 +20,26 @@ from .server_common import ApiError, unset_folder, classify, remember_opened
 
 
 ROBOT_TEMPLATES = ("swerve", "swerve-rev", "differential")
+
+
+def _test_part(test: Path, robot: Path) -> Path | None:
+    """The CAD import a test was made from by the Part tab's Test it (app_tests.test_from_part): the test is
+    `<name>.test.toml` beside its stand-in `<name>-standin.toml`, and the import, named `<name>`, is in `parts/` there
+    (or beside them). None for any other test: the Test tab then has no "Back to the part"."""
+    end = ".test.toml"
+    if not test.name.endswith(end):
+        return None
+    name = test.name[:-len(end)]
+    if robot.name != f"{name}-standin.toml" or robot.parent.resolve() != test.parent.resolve():
+        return None
+    for cand in sorted((test.parent / "parts").glob("*.import.toml")) + sorted(test.parent.glob("*.import.toml")):
+        try:
+            head = tomltext.loads(cand.read_text(encoding="utf-8")).get("import")
+        except (OSError, UnicodeDecodeError, ValueError):
+            continue
+        if isinstance(head, dict) and isinstance(head.get("name"), str) and (sanitize(head["name"]) or "part") == name:
+            return cand.resolve()
+    return None
 
 
 class FilesMixin:
@@ -34,9 +54,18 @@ class FilesMixin:
             unset = self._needs_folder()
             back = self.back if mode == "part" else None
             test = str(self.test.path) if self.test is not None else None
+            if mode == "robot" and self.test is not None:
+                back = _test_part(self.test.path, self.test.robot_path)
+            # a part's way back to the test Test it made for it is Test it again (it gives a motor added since an ID)
+            via = mode == "part" and back is not None and back.name.endswith(".test.toml") \
+                and _test_part(back, back.parent / f"{back.name[:-len('.test.toml')]}-standin.toml") \
+                == Path(self.part.path).resolve()
+        kind = None if back is None else "test" if back.name.endswith(".test.toml") \
+            else "part" if back.name.endswith(".import.toml") else "robot"
         return {"mode": mode, "test": test, "path": str(p) if p is not None else None,
                 "display_path": self._display(p) if p is not None else "", "recent": recent.recent(),
-                "back": {"path": str(back), "display_path": self._display(back)} if back is not None else None,
+                "back": {"path": str(back), "display_path": self._display(back), "kind": kind,
+                         "via_test_it": via} if back is not None else None,
                 "examples": bench_session.examples(), "needs_folder": unset[0] if unset else None,
                 "measure_kinds": measure_session.kinds()}
 

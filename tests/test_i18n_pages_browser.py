@@ -144,3 +144,29 @@ def test_the_start_page_follows_the_language_and_keeps_a_typed_name(browser, tmp
     finally:
         close_context(ctx)
         srv.stop()
+
+
+def test_every_recent_kind_has_a_word_and_both_cad_pickers_say_what_they_do(browser, tmp_path, monkeypatch):
+    """Recent tags are words, never a file kind's key ("test"); the CAD form's two pickers differ: one sends a copy of
+    the file, the other uses it where it is (and opens a part made already)."""
+    from scrimmage.assembler import recent
+    monkeypatch.setenv("SCRIMMAGE_RECENT", str(tmp_path / "recent.json"))
+    monkeypatch.setenv("SCRIMMAGE_FOLDERS", str(tmp_path / "folders.json"))
+    (tmp_path / "intake.test.toml").write_text("")
+    (tmp_path / "ideas").mkdir()
+    recent.remember(tmp_path / "intake.test.toml", "test")
+    recent.remember(tmp_path / "ideas", "session")
+    srv = Server(None, cwd=tmp_path)
+    ctx = browser.new_context(viewport={"width": 1400, "height": 900})
+    try:
+        page = ctx.new_page()
+        page.goto(srv.url)
+        page.wait_for_selector("#start-recent .start-kind")
+        assert page.eval_on_selector_all("#start-recent .start-kind", "xs => xs.map(x => x.textContent)") == \
+            ["Idea session", "Test"]
+        page.click("[data-key='new-part']")
+        assert page.text_content("#start-cad-browse-btn").strip() == "Use a file where it is…"
+        assert page.text_content("#start-drop button").strip() == "Choose a file to copy in…"
+    finally:
+        close_context(ctx)
+        srv.stop()

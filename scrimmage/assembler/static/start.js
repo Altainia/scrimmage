@@ -12,7 +12,7 @@ import { api, h, notice, sessionToken } from "./app.js";
 import { baseName, dirName } from "./paths.js";
 import { t, tn, live as L } from "./i18n.js";
 
-const KIND = { robot: () => t("Robot"), scenario: () => t("Scenario"), session: () => t("Idea session"), bench: () => t("Idea"),
+const KIND = { robot: () => t("Robot"), scenario: () => t("Scenario"), session: () => t("Idea session"), bench: () => t("Idea"), test: () => t("Test"),
   folder: () => t("Folder"), import: () => t("Part"), cad: () => t("CAD file"), measure: () => t("Measurement") };
 const kindText = (kind) => (KIND[kind] ? L(KIND[kind]) : kind);
 export const CAD_FILE = /\.(step|stp|stl|obj)$/i;
@@ -152,7 +152,7 @@ export async function showStart(root, { canGoBack, onBack, cadFor = null }) {
       onchange: (e) => send(e.target.files) });
     const drop = h("div", { id: "start-drop", class: "start-drop" },
       h("p", {}, L(dropText)),
-      h("button", { type: "button", class: "btn btn-small", onclick: () => chooser.click() }, L(() => t("Choose a file…"))), chooser);
+      h("button", { type: "button", class: "btn btn-small", onclick: () => chooser.click() }, L(() => t("Choose a file to copy in…"))), chooser);
     drop.addEventListener("dragover", (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; drop.classList.add("drop-here"); });
     drop.addEventListener("dragleave", () => drop.classList.remove("drop-here"));
     drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("drop-here"); send(e.dataTransfer.files); });
@@ -164,7 +164,8 @@ export async function showStart(root, { canGoBack, onBack, cadFor = null }) {
       drop,
       h("div", { class: "start-buttons" },
         h("button", { type: "button", class: "btn", id: "start-cad-browse-btn", onclick: () => browseList(list, null, { onFile: (e) => (e.kind === "import" ? open(e.path) : pick(e.path)), kinds: ["cad", "import"],
-          folderButton: { key: "stl", label: t("Use its STL files"), title: t("Make one part from the STL or OBJ files in this folder"), onclick: (e) => pick(e.path) } }) }, L(() => t("Browse…"))),
+          folderButton: { key: "stl", label: t("Use its STL files"), title: t("Make one part from the STL or OBJ files in this folder"), onclick: (e) => pick(e.path) } }), title: t("Pick a CAD file in its folder and use it there (Import again reads it there), or open a part made already") },
+        L(() => t("Use a file where it is…"))),
         h("button", { type: "button", class: "btn", onclick: () => newBox.replaceChildren() }, L(() => t("Cancel")))),
       list));
   }

@@ -4,7 +4,7 @@ still has to settle.
 Each `Item` has a `level` ("todo" is work left, "check" is worth a look, "error" is a problem that makes the part
 wrong), a plain-words `text`, and a `target` the GUI selects when the item is clicked: `{"kind": "piece" | "body" |
 "frame", "keys": [...]}` where keys are piece keys or body names (none for the frame). Order: pieces still guessed as
-aluminum (one item per body), pieces with no volume, guessed re-import matches, the joints, couplings and loops
+aluminum (one item per body, or one for them all from GUESSED_TOGETHER bodies up), pieces with no volume, guessed re-import matches, the joints, couplings and loops
 suggested from an Inventor export and not confirmed yet (one each), the suggestion engine's notes (`notes`:
 inventor_suggest.Note, kept by the session; one each, on their pieces), welded bodies (one item), jointed bodies with
 no motor, an unconfirmed robot frame, then the build's own messages. Unconfirmed suggestions build as they are.
@@ -27,6 +27,8 @@ from .frame import to_robot
 from .mass import mesh_inertial
 from .settings import ImportFile
 from .source import Source
+
+GUESSED_TOGETHER = 3   # this many bodies with pieces still guessed as aluminum make one checklist item
 
 
 @dataclass
@@ -78,12 +80,22 @@ def checklist(imp: ImportFile, src: Source, result: BuildResult, guessed: Iterab
         return mesh_inertial(by_key[k].v, by_key[k].f, 1.0).mass
     live = [(k, ps) for k, ps in imp.pieces.items() if not ps.left_out and ps.body in imp.bodies]
 
-    # still guessed as aluminum, per body (a typed weight on the piece or its body settles it)
+    # still guessed as aluminum, per body (a typed weight on the piece or its body settles it); GUESSED_TOGETHER or more
+    # bodies make one item naming them, so a fresh import's list isn't all this one line
+    guesses = []
     for name, bs in imp.bodies.items():
         if bs.mass:
             continue
         keys = [k for k, ps in live if ps.body == name and ps.material is None and not ps.mass]
         if keys:
+            guesses.append((name, keys))
+    if len(guesses) >= GUESSED_TOGETHER:
+        keys = [k for _, ks in guesses for k in ks]
+        items.append(Item("todo", i18n.t("{count} pieces in {bodies} bodies are still guessed as aluminum: {names}",
+                                         count=len(keys), bodies=len(guesses), names=_and([n for n, _ in guesses])),
+                          {"kind": "piece", "keys": keys}))
+    else:
+        for name, keys in guesses:
             items.append(Item("todo", i18n.tn("{count} piece in {body} is still guessed as aluminum",
                                               "{count} pieces in {body} are still guessed as aluminum", len(keys), body=name),
                               {"kind": "piece", "keys": keys}))

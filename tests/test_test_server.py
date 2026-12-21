@@ -547,6 +547,73 @@ def test_test_it_from_the_part_tab_puts_the_part_on_a_stand_in_where_the_cad_has
     assert c.get("/api/app/state")[1]["test"] == str(test.resolve())
 
 
+def test_test_it_and_the_part_lead_back_to_each_other(tmp_path, test_app):
+    """The kickoff loop: Part -> Test it -> run -> back to the part to tweak -> back to the test. The test Test it made
+    shows "Back to the part" (its stand-in's import), and that part, opened from the test, "Back to the test"."""
+    import shutil
+    step = tmp_path / "climber.step"
+    shutil.copy(CAD / "climber.step", step)
+    c = test_app(step)
+    _built_part(c)
+    imp = c.get("/api/part/state")[1]["path"]
+    s, b = c.call("POST", "/api/test/new", {"from_part": True})
+    assert s == 200 and b["no_motors"] is True, b      # a fresh import: no joint, no motor, nothing moves yet
+    test = tmp_path / "climber.test.toml"
+    app = c.get("/api/app/state")[1]
+    assert app["test"] == str(test.resolve())
+    assert app["back"] == {"path": str(Path(imp).resolve()), "display_path": app["back"]["display_path"], "kind": "part",
+                           "via_test_it": False}
+    assert c.call("POST", "/api/app/open", {"path": app["back"]["path"]})[0] == 200
+    app = c.get("/api/app/state")[1]
+    assert app["mode"] == "part"
+    assert app["back"]["path"] == str(test.resolve()) and app["back"]["kind"] == "test"
+    assert c.call("POST", "/api/app/open", {"path": app["back"]["path"]})[0] == 200
+    assert c.get("/api/app/state")[1]["back"]["kind"] == "part"     # and round again
+
+
+def test_a_motor_given_after_test_it_runs_when_the_student_goes_back_to_the_test(tmp_path, test_app):
+    """Test it on a part with no motor; back to the part, give a body a hinge and a motor; back to the test. The back
+    button there is Test it again ("via_test_it"), which gives the new motor a free ID: the test has no problems."""
+    import shutil
+    import tomllib
+    step = tmp_path / "climber.step"
+    shutil.copy(CAD / "climber.step", step)
+    c = test_app(step)
+    _built_part(c)
+    assert c.call("POST", "/api/test/new", {"from_part": True})[1]["no_motors"] is True
+    back = c.get("/api/app/state")[1]["back"]
+    assert c.call("POST", "/api/app/open", {"path": back["path"]})[0] == 200
+    back = c.get("/api/app/state")[1]["back"]
+    assert back["kind"] == "test" and back["via_test_it"] is True
+    _built_part(c)
+    _part_edit(c, "set_joint", body="arm_A", parent="base_plate",
+               joint={"kind": "hinge", "anchor": [0.06, 0.1, 0.01], "axis": [0, 1, 0]})
+    _part_edit(c, "set_motor", body="arm_A", settings={"motor": "NEO", "count": 1, "ratio": 50.0})
+    end = time.monotonic() + 60
+    while "arm_A_motor" not in _text_or_empty(tmp_path / "parts" / "climber" / "part.toml") \
+            or c.get("/api/part/state")[1]["build"]["state"] != "idle":
+        assert time.monotonic() < end
+        time.sleep(0.05)
+    s, b = c.call("POST", "/api/test/new", {"from_part": True})      # what "Back to the test" does here
+    assert s == 200 and b["no_motors"] is False and b["added"] == [], b
+    raw = tomllib.loads((tmp_path / "climber-standin.toml").read_text(encoding="utf-8"))
+    assert {p["name"]: p for p in raw["part"]}["climber"]["ids"] == {"arm_A_motor": "PWM:2"}
+    assert _state(c)["problems"] == []
+
+
+def test_a_test_not_made_from_a_part_has_no_way_back(tmp_path, test_app):
+    import shutil
+    step = tmp_path / "climber.step"
+    shutil.copy(CAD / "climber.step", step)
+    c = test_app(step)
+    _built_part(c)
+    assert c.call("POST", "/api/test/new", {"from_part": True})[0] == 200
+    own = tmp_path / "other.test.toml"         # another test of the same stand-in: not Test it's, no part named for it
+    own.write_text((tmp_path / "climber.test.toml").read_text(encoding="utf-8"), encoding="utf-8")
+    assert c.call("POST", "/api/app/open", {"path": str(own)})[0] == 200
+    assert c.get("/api/app/state")[1]["back"] is None
+
+
 def _part_edit(c, op, **args):
     v = c.get("/api/part/state")[1]["version"]
     s, b = c.call("POST", "/api/part/edit", {"version": v, "op": op, "args": args})
@@ -580,7 +647,7 @@ def test_test_it_gives_the_parts_motors_free_ids_so_the_starter_test_runs(tmp_pa
         assert time.monotonic() < end
         time.sleep(0.05)
     s, b = c.call("POST", "/api/test/new", {"from_part": True})
-    assert s == 200, b
+    assert s == 200 and b["no_motors"] is False, b
     raw = tomllib.loads((tmp_path / "climber-standin.toml").read_text(encoding="utf-8"))
     parts = {p["name"]: p for p in raw["part"]}
     assert parts["climber"]["ids"] == {"arm_A_motor": "PWM:2"}           # the drive has PWM 0 and 1
@@ -618,6 +685,26 @@ def test_free_motor_ids_never_reuse_one_the_robot_has():
     full = tomlkit.parse(f'[[part]]\nname = "a"\nids = {{ {pwm} }}\n')
     with pytest.raises(ValueError, match="no free PWM channels left for 1 more motor"):
         free_motor_ids(full, ["x_motor"])
+
+
+def test_test_it_again_gives_a_motor_added_since_a_free_id():
+    """The kickoff loop: Test it, back to the part to give a body a motor, Test it again. The part is on the stand-in
+    already; its new motor slot gets a free ID (the IDs it had stay), so the test can spin it at once."""
+    import tomllib
+
+    from scrimmage.assembler.test_session import add_to_standin, standin_config
+    lift = {"import_id": "x", "part": "lift", "origins": {"frame": [0.0, 0.0, 0.0]}, "attach": None}
+    text = standin_config([("parts/lift", lift)], "chassis", {"lift": ["frame_motor"]})
+    new, added = add_to_standin(text, [("parts/lift", lift)], "chassis", {"lift": ["frame_motor", "roller_motor"]})
+    assert added == []
+    assert {p["name"]: p for p in tomllib.loads(new)["part"]}["lift"]["ids"] == {"frame_motor": "PWM:2",
+                                                                                 "roller_motor": "PWM:3"}
+    none = standin_config([("parts/lift", lift)], "chassis", {})        # Test it before the part had a motor
+    assert "ids" not in {p["name"]: p for p in tomllib.loads(none)["part"]}["lift"]
+    new, _ = add_to_standin(none, [("parts/lift", lift)], "chassis", {"lift": ["roller_motor"]})
+    assert {p["name"]: p for p in tomllib.loads(new)["part"]}["lift"]["ids"] == {"roller_motor": "PWM:2"}
+    same, _ = add_to_standin(new, [("parts/lift", lift)], "chassis", {"lift": ["roller_motor"]})
+    assert same == new                                                  # nothing to give: the file is unchanged
 
 
 def test_a_robot_edit_puts_the_stand_in_by_the_ladder_and_the_test_sees_its_bars(tmp_path, test_app):

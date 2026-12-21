@@ -645,17 +645,21 @@ function initDrop() {
 }
 
 // Test it: the server makes the stand-in robot and the test (once) and opens the test; the page then reloads on it.
-async function testIt() {
+// "Back to the test" to the test Test it made is this too (app.js), so a motor given since gets its ID.
+export async function testIt() {
   testing = true;
   renderStatus();
   const { status, data } = await api("POST", "/api/test/new", { from_part: true });
   if (status === 200 && data.ok) {
     const added = data.added || [];
     // said by the Test tab once the page has reloaded on it
-    const text = added.length ? tn("Added to the stand-in robot where the CAD has it: {parts}.", "Added to the stand-in robot where the CAD has them: {parts}.",
+    const where = added.length ? tn("Added to the stand-in robot where the CAD has it: {parts}.", "Added to the stand-in robot where the CAD has them: {parts}.",
       added.length, { parts: added.join(", ") })
       : data.plain_field ? t("No body is named like a hook or a hopper, so the stand-in robot starts on the plain field. Pick another field in Setup.")
         : null;
+    // a part with no motor can't move a piece: say so before a run times out with nothing in
+    const still = data.no_motors ? t("Nothing on your part moves yet: it has no motor. Back to the part, give the body that should move a hinge or a slide and a motor.") : null;
+    const text = [where, still].filter(Boolean).join(" ") || null;
     if (text) {
       try { sessionStorage.setItem("scrimmage-test-notice", text); } catch { /* the notice is lost, nothing else */ }
     }

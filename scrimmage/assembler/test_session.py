@@ -47,7 +47,7 @@ from ..climb.run import SETTLE_S
 from ..parts.model import PartError
 from ..testrange.spec import BALL_CHOICE_RANGES, BUILTIN_RANGES, load_range
 from .bench_session import SessionError
-from .edits import add_part, cad_offset
+from .edits import _ids_table, add_part, cad_offset
 from .simlock import SimBusy, SimLock
 from .templates import new_config
 from .. import tomltext
@@ -265,19 +265,36 @@ def free_motor_ids(doc, slots: list[str]) -> dict[str, str]:
     return {slot: f"{kind}:{n}" for slot, n in zip(slots, free)}
 
 
+def _give_ids(doc, table, slots: list[str]) -> None:
+    """A part already on the robot gets free device IDs (free_motor_ids) for its motor slots that have none: a motor
+    given to the part in the Part tab after Test it put it there. The IDs it has stay."""
+    have = table.get("ids")
+    missing = [s for s in slots if not isinstance(have, dict) or s not in have]
+    if not missing:
+        return
+    ids = free_motor_ids(doc, missing)
+    if not isinstance(have, dict):
+        table["ids"] = _ids_table(ids)
+    else:
+        for k, v in ids.items():
+            have[k] = v
+
+
 def _place(doc, parts: list[tuple[str, dict]], root_body: str, motor_slots: dict | None = None) -> list[str]:
     """Add to the robot document `doc` the part folders `parts` [(path as the config writes it, cad_marker)] of one
     CAD import that it doesn't have yet (a [[part]] with that path), where the CAD has them (edits.cad_offset): a part
     the robot carries on the stock chassis's root body at zero offset, a part the CAD hangs on another's body on that
     body (the other one first). Each is named after its part (made unique), and its motor slots (`motor_slots`: part
     name -> slot names) get device IDs the robot doesn't use yet (free_motor_ids), so they run at once. Returns the
-    names added."""
+    names added. A part it has already keeps its place; its motor slots that have no ID yet get one (_give_ids)."""
     have = {str(p.get("path")).replace("\\", "/"): str(p["name"]) for p in doc.get("part", []) if p.get("path")}
     taken = {str(p["name"]) for p in doc.get("part", [])}
     names: dict = {}            # part name -> instance name
+    tables = {str(p.get("path")).replace("\\", "/"): p for p in doc.get("part", []) if p.get("path")}
     for path, m in parts:
         if path in have:
             names[m["part"]] = have[path]
+            _give_ids(doc, tables[path], list((motor_slots or {}).get(m["part"]) or []))
             continue
         base = re.sub(r"[^A-Za-z0-9_]", "_", m["part"] or "part") or "part"
         name, k = base, 2
