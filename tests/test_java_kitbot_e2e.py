@@ -74,13 +74,15 @@ MATCH_LINE = re.compile(r"match data='([^']*)' alliance=(\w+)")
 
 
 async def prints_until(s: Session, want: tuple, timeout: float = 10.0) -> list[tuple]:
-    """MatchProbe's prints, once `want` (game data, alliance) is among them."""
+    """MatchProbe's prints, once `want` (game data, alliance) is among them. Each try also waits 50 ms of wall time:
+    in lockstep 0.1 s of robot time can pass faster than the console reaches scrimmage."""
     got = []
-    for _ in range(int(timeout / 0.1)):   # Gradle forwards the JVM's output a little behind
+    for _ in range(int(timeout / 0.1)):
         got = MATCH_LINE.findall("\n".join(l["text"] for l in s.console()["lines"]))
         if want in got:
             return got
         await s.advance(0.1)
+        await asyncio.sleep(0.05)
     raise AssertionError(f"no {want} print within {timeout} s; got {got}")
 
 
