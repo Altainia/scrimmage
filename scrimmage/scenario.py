@@ -12,7 +12,7 @@ from pathlib import Path
 import mujoco
 
 from .checks import CHECK_KINDS, ScenarioError, bad, build_check
-from .driverstation import MODES, MatchSettings, check_game_data
+from .driverstation import MODES, MatchSettings, check_game_data, normalize_mode
 from .i18n import t, translated
 from .lockstep import parse_speed
 from .render import check_camera, check_sheet_size, check_size, views_help
@@ -206,7 +206,7 @@ def load_scenario_raw(raw: dict, path: str | Path, *, first_step: int = 1) -> Sc
         _keys(s, STEP_KEYS, sw, at_step)
         name = str(s.get("name", f"step {i}"))     # data: report.json's step name
         sw = _step_where(where, i, name) if "name" in s else sw
-        if s.get("mode") not in MODES:
+        if normalize_mode(s.get("mode")) not in MODES:
             raise bad(sw, t("mode must be one of {modes}, not {value}", modes=", ".join(MODES),
                             value=repr(s.get("mode"))), field=f"{at_step}mode")
         dur = s.get("duration")
@@ -304,7 +304,7 @@ def load_scenario_raw(raw: dict, path: str | Path, *, first_step: int = 1) -> Sc
                 check_sheet_size(sheet.frames, sheet.width, sheet.height)
             except ValueError as e:
                 raise bad(csw, str(e), field=f"{at_sheet}frames") from None
-        steps.append(Step(name, s["mode"], float(dur), _ports(s.get("axes", {}), sw, "axes", at_step),
+        steps.append(Step(name, normalize_mode(s["mode"]), float(dur), _ports(s.get("axes", {}), sw, "axes", at_step),
                           _ports(s.get("buttons", {}), sw, "buttons", at_step),
                           _ports(s.get("povs", {}), sw, "povs", at_step), checks, shots, sheet, track, game_data,
                           "name" in s))

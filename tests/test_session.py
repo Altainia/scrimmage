@@ -62,7 +62,7 @@ def test_set_mode_rejects_unknown_modes():
         try:
             await s.start()
             assert s.set_mode("teleop")["mode"] == "teleop"
-            with pytest.raises(SessionError, match="disabled, auto, teleop, test"):
+            with pytest.raises(SessionError, match="disabled, auto, teleop, utility"):
                 s.set_mode("autonomous")
             s.set_joystick(0, axes=[0.0, -0.5])
             with pytest.raises(SessionError, match="0-5"):
@@ -362,14 +362,14 @@ def test_nt_reads_through_session(tmp_path, monkeypatch):
             await s.stop()
     pub = None
     try:
-        srv.startServer(str(tmp_path / "nt.json"), "", 0, 5892)
-        pub = srv.getDoubleTopic("/SmartDashboard/Battery V").publish()  # a dropped publisher unpublishes
+        srv.start_server(str(tmp_path / "nt.json"), "", "", 5892)
+        pub = srv.get_double_topic("/SmartDashboard/Battery V").publish()  # a dropped publisher unpublishes
         pub.set(12.1)
         run(main(pub))
     finally:
         if pub is not None:     # before the instance goes: a freed stale handle would hit a later instance's
             pub.close()
-        srv.stopServer()
+        srv.stop_server()
         ntcore.NetworkTableInstance.destroy(srv)
 
 
@@ -670,7 +670,7 @@ def test_serve_launch_checks_the_lockstep_version_for_robotpy(tmp_path, monkeypa
         main(["serve", str(cfg), "--launch"])
     err = capsys.readouterr().err
     # the install command works from any folder: the robot's Python and the checkout's lockstep folder, in full
-    assert e.value.code == 2 and f" -m pip install {ROOT / 'lockstep'}`" in err, err
+    assert e.value.code == 2 and f" {ROOT / 'tools' / 'robotpy_wheels.py'} lockstep`" in err, err
 
 
 def test_rev_check_detail_names_the_robotpy_helper_for_robotpy(tmp_path):
@@ -783,8 +783,8 @@ def test_robotpy_lockstep_config_refuses_old_or_missing_lockstep(tmp_path, monke
         return installed
     monkeypatch.setattr(metadata, "version", fake_version)
     cfg = fake_config(tmp_path, ROBOTPY_COMMAND, extra)
-    install = r"-m pip install " + re.escape(str(ROOT / "lockstep"))
-    with pytest.raises(SessionError, match=why + r".*0\.6\.0 or later.*" + install):
+    install = re.escape(f" {ROOT / 'tools' / 'robotpy_wheels.py'} lockstep")
+    with pytest.raises(SessionError, match=why + r".*0\.9\.0 or later.*" + install):
         asyncio.run(Session(cfg, nt=False).start())
 
 
@@ -800,9 +800,9 @@ def test_lockstep_version_is_not_checked_without_robotpy_lockstep_or_rev(tmp_pat
 
 
 @pytest.mark.parametrize("extra", [REV_MOTOR, ""])
-def test_lockstep_version_ok_at_0_6_0(tmp_path, monkeypatch, extra):
+def test_lockstep_version_ok_at_0_9_0(tmp_path, monkeypatch, extra):
     from importlib import metadata
-    monkeypatch.setattr(metadata, "version", lambda name: "0.6.0")
+    monkeypatch.setattr(metadata, "version", lambda name: "0.9.0")
     cfg = Session(fake_config(tmp_path, ROBOTPY_COMMAND, extra), nt=False).config
     assert session_mod.lockstep_version_problem(cfg) is None
     monkeypatch.setattr(metadata, "version", lambda name: "0.10.1")
@@ -816,36 +816,15 @@ def windows_x64(monkeypatch):
     monkeypatch.setattr(platform, "machine", lambda: "AMD64")
 
 
-@pytest.mark.parametrize("command", [ROBOTPY_COMMAND, '["./gradlew", "-I", "{scrimmage_java}/scrimmage.init.gradle", '
-                                                      '"simulateJava"]'])
-def test_on_windows_an_older_lockstep_runs_in_real_time_with_a_note(tmp_path, monkeypatch, windows_x64, command):
-    """Windows x64 asks for 0.8.0, the first with the prebuilt extension; an older one (not too old for Linux) doesn't
-    stop the session, it says the robot runs in real time and how to update."""
+def test_on_windows_an_older_lockstep_is_refused_like_on_linux(tmp_path, monkeypatch, windows_x64):
+    """Every scrimmage-lockstep before 0.9.0 was built for WPILib 2026: Windows x64 refuses it as Linux does."""
     from importlib import metadata
-    monkeypatch.setattr(metadata, "version", lambda name: "0.7.0")
-    monkeypatch.setattr(java_tools, "agent_missing_message", lambda *a, **k: None)  # no built agent in CI
-    cfg = Session(fake_config(tmp_path, command), nt=False).config
-    assert session_mod.lockstep_version_problem(cfg) is None
-    note = session_mod.lockstep_update_note(cfg)
-    assert note.startswith(f"{cfg.path} runs in real time: scrimmage-lockstep 0.7.0 has no lockstep for Windows. "
-                           "Update it to 0.8.0 or later to run faster than real time: `") and "pip install" in note
     monkeypatch.setattr(metadata, "version", lambda name: "0.8.0")
-    assert session_mod.lockstep_update_note(cfg) is None
-
-
-def test_the_windows_note_is_for_windows_x64_lockstep_robots_only(tmp_path, monkeypatch):
-    import platform
-    from importlib import metadata
-    monkeypatch.setattr(metadata, "version", lambda name: "0.7.0")
     cfg = Session(fake_config(tmp_path, ROBOTPY_COMMAND), nt=False).config
-    for plat, machine in (("linux", "x86_64"), ("win32", "ARM64"), ("darwin", "arm64")):
-        monkeypatch.setattr(session_mod.sys, "platform", plat)
-        monkeypatch.setattr(platform, "machine", lambda: machine)
-        assert session_mod.lockstep_update_note(cfg) is None, plat
-    monkeypatch.setattr(session_mod.sys, "platform", "win32")
-    monkeypatch.setattr(platform, "machine", lambda: "AMD64")
-    real_time = '["{python}", "-m", "robotpy", "sim", "--nogui", "--ws-client"]'
-    assert session_mod.lockstep_update_note(Session(fake_config(tmp_path, real_time), nt=False).config) is None
+    problem = session_mod.lockstep_version_problem(cfg)
+    assert problem and "0.9.0 or later (installed: 0.8.0)" in problem
+    monkeypatch.setattr(metadata, "version", lambda name: "0.9.0")
+    assert session_mod.lockstep_version_problem(cfg) is None
 
 
 def test_session_sim_mode_sets_the_robots_env():
@@ -913,14 +892,14 @@ JAVA_COMMAND = '["./gradlew", "-I", "{scrimmage_java}/scrimmage.init.gradle", "s
 
 
 def test_java_robot_refuses_an_installed_old_lockstep(tmp_path, monkeypatch):
-    """The init script loads whatever extension is installed; before 0.6.0 its clock starts at 0, where AdvantageKit's
+    """The init script loads whatever extension is installed; before 0.9.0 its clock starts at 0, where AdvantageKit's
     LoggedRobot quits at once."""
     from importlib import metadata
     cfg = session_mod.load_config(fake_config(tmp_path, JAVA_COMMAND))   # no Session: CI's Python jobs have no agent jar
     monkeypatch.setattr(metadata, "version", lambda name: "0.5.0")
     problem = session_mod.lockstep_version_problem(cfg)
-    assert problem and "runs a Java robot" in problem and "0.6.0 or later (installed: 0.5.0)" in problem
-    monkeypatch.setattr(metadata, "version", lambda name: "0.6.0")
+    assert problem and "runs a Java robot" in problem and "0.9.0 or later (installed: 0.5.0)" in problem
+    monkeypatch.setattr(metadata, "version", lambda name: "0.9.0")
     assert session_mod.lockstep_version_problem(cfg) is None
 
     def missing(name):
@@ -940,16 +919,16 @@ ids = { valve = "PH:4,5" }
 @pytest.mark.parametrize("command", [ROBOTPY_COMMAND, JAVA_COMMAND,
                                      '["{python}", "-m", "robotpy", "sim", "--nogui", "--ws-client"]'])
 @pytest.mark.parametrize("valve", [PH_VALVE, PH_VALVE.replace('"PH:4,5"', "{ ph = 2, channel = 1 }")])
-def test_valves_on_a_pneumatic_hub_need_lockstep_0_7_0(tmp_path, monkeypatch, command, valve):
-    """Only the 0.7.0 extension relays a REV Pneumatic Hub, so a RobotPy or Java robot with a valve on one needs it
-    (installed, even for Java); other robots keep the 0.6.0 floor."""
+def test_valves_on_a_pneumatic_hub_need_lockstep_0_9_0(tmp_path, monkeypatch, command, valve):
+    """Only the extension relays a REV Pneumatic Hub, so a RobotPy or Java robot with a valve on one needs 0.9.0
+    installed, even for Java."""
     from importlib import metadata
     cfg = session_mod.load_config(fake_config(tmp_path, command, valve))
-    monkeypatch.setattr(metadata, "version", lambda name: "0.6.0")
+    monkeypatch.setattr(metadata, "version", lambda name: "0.8.0")
     problem = session_mod.lockstep_version_problem(cfg)
     assert problem and "binds valves on a REV Pneumatic Hub" in problem
-    assert "0.7.0 or later (installed: 0.6.0)" in problem and f"pip install {ROOT / 'lockstep'}" in problem
-    monkeypatch.setattr(metadata, "version", lambda name: "0.7.0")
+    assert "0.9.0 or later (installed: 0.8.0)" in problem and f"{ROOT / 'tools' / 'robotpy_wheels.py'} lockstep" in problem
+    monkeypatch.setattr(metadata, "version", lambda name: "0.9.0")
     assert session_mod.lockstep_version_problem(cfg) is None
 
     def missing(name):
@@ -960,10 +939,10 @@ def test_valves_on_a_pneumatic_hub_need_lockstep_0_7_0(tmp_path, monkeypatch, co
 
 
 @pytest.mark.parametrize("command", [ROBOTPY_COMMAND, JAVA_COMMAND])
-def test_valves_on_a_pcm_keep_the_0_6_0_floor(tmp_path, monkeypatch, command):
+def test_valves_on_a_pcm_keep_the_0_9_0_floor(tmp_path, monkeypatch, command):
     from importlib import metadata
     cfg = session_mod.load_config(fake_config(tmp_path, command, PH_VALVE.replace("PH:", "PCM:")))
-    monkeypatch.setattr(metadata, "version", lambda name: "0.6.0")
+    monkeypatch.setattr(metadata, "version", lambda name: "0.9.0")
     assert session_mod.lockstep_version_problem(cfg) is None
 
 
@@ -971,5 +950,37 @@ def test_lockstep_install_command_quotes_for_cmd_on_windows(monkeypatch):
     """The "isn't installed" errors send Windows users to this command: cmd.exe needs double quotes, not shlex's."""
     monkeypatch.setattr(session_mod.sys, "platform", "win32")
     cmd = session_mod.lockstep_install(r"C:\Program Files\Python313\python.exe")
-    assert cmd.startswith('"C:\\Program Files\\Python313\\python.exe" -m pip install ')
+    assert cmd.startswith('"C:\\Program Files\\Python313\\python.exe" ') and cmd.endswith(" lockstep")
     assert "'" not in cmd
+
+
+@pytest.mark.parametrize("platform", ["linux", "win32"])
+def test_lockstep_install_goes_through_the_wheels_tool(monkeypatch, platform):
+    """The lockstep extension builds against RobotPy 2027's HAL wheel, which PyPI doesn't have: the command is
+    tools/robotpy_wheels.py's `lockstep`, run by the robot's Python, which gives pip the wheels' folder."""
+    monkeypatch.setattr(session_mod.sys, "platform", platform)
+    cmd = session_mod.lockstep_install("/usr/bin/python3")
+    assert str(ROOT / "tools" / "robotpy_wheels.py") in cmd and cmd.endswith(" lockstep")
+    assert cmd.startswith("/usr/bin/python3 ")
+
+
+def test_a_physics_error_ends_the_start_with_that_error(tmp_path, monkeypatch):
+    """When the bridge's physics task raises (here, setting up NetworkTables), start fails at once with that error, not
+    after the connect timeout with "didn't connect"."""
+    from scrimmage import bridge as bridge_mod
+    cfg = fake_config(tmp_path, '["{python}", "fake_robot_main.py", "--lockstep"]')
+
+    def boom(self):
+        raise RuntimeError("boom in physics")
+    monkeypatch.setattr(bridge_mod.Bridge, "_setup_nt", boom)
+
+    async def main():
+        s = Session(cfg)
+        t0 = time.monotonic()
+        try:
+            with pytest.raises(SessionError, match="boom in physics"):
+                await s.start()
+            assert time.monotonic() - t0 < 10
+        finally:
+            await s.stop()
+    run(main())

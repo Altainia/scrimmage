@@ -42,7 +42,7 @@ const INPUT_PERIOD = 20;          // ms between input messages (50 Hz)
 const SIGNALS = 4;
 const SHOWN_AXES = 6, SHOWN_BUTTONS = 10;
 const MAX_AXES = 12, MAX_BUTTONS = 32, MAX_POVS = 12;   // what the server takes per port
-const MODES = ["teleop", "auto", "test"];
+const MODES = ["teleop", "auto", "utility"];
 const RTF_WINDOW = 1000;          // ms of wall time the real-time factor is measured over
 const MODE_SETTLE = 1000;         // ms a mode sent from this page outranks an older chosen_mode from the server
 const MATCH_CONTROLS = { station: "#drive-station", fms: "#drive-fms", timer: "#drive-timer", game_data: "#drive-game-data" };
@@ -51,13 +51,13 @@ const realDsWhy = () => t("The FRC Driver Station app is driving: use it instead
 const realDsNoPause = () => t("The FRC Driver Station runs the robot in real time, so it can't be paused");
 const realDsNoRecord = () => t("Recording doesn't work while the FRC Driver Station app is driving");
 const REAL_DS_OFF = new Set(["mode", "enable", "disable", "match", "pause", "resume", "step", "record_start"]);
-const REAL_DS_MODE_TEXT = { teleop: () => t("Teleop enabled"), auto: () => t("Auto enabled"), test: () => t("Test enabled"), disabled: () => t("Disabled") };
+const REAL_DS_MODE_TEXT = { teleop: () => t("Teleop enabled"), auto: () => t("Auto enabled"), utility: () => t("Utility enabled"), disabled: () => t("Disabled") };
 const STATE_TEXT = {
   idle: () => t("Not started"), starting: () => t("Starting the robot program…"), running: () => t("Running"),
   paused: () => t("Paused"), stopped: () => t("Stopped"), error: () => t("Error"),
 };
 // The session's mode (a key) in words
-const MODE_WORD = { teleop: () => t("Teleop"), auto: () => t("Auto"), test: () => t("Test"), disabled: () => t("Disabled") };
+const MODE_WORD = { teleop: () => t("Teleop"), auto: () => t("Auto"), utility: () => t("Utility"), disabled: () => t("Disabled") };
 const modeWord = (m) => (MODE_WORD[m] ? MODE_WORD[m]() : m);
 
 const drive = {

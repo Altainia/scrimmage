@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from scrimmage.__main__ import main
+from scrimmage.protocol import pwm_key
 from scrimmage.climb.run import ClimbRun, run_climb
 from scrimmage.climb.script import G107_EXTENSION, ScriptError, load_script, parse_script
 from scrimmage.config import build_world, load_config
@@ -323,4 +324,4 @@ def test_every_motor_on_a_joint_is_driven(tmp_path, monkeypatch):
                                            "wait": {"time": 0.05}}]}, "test"))
     assert len(run._drive["mid.stage1"]) == 2
     run.run()
-    assert {("PWM", "2"), ("PWM", "5")} <= written
+    assert {pwm_key(2), pwm_key(5)} <= written

@@ -194,3 +194,30 @@ def test_engage_after_watchdog_release_engages_again():
         await sim.engage()                                               # a fresh engage must not be swallowed
         assert sim.get(DEV, "<engaged") is True
     asyncio.run(with_robot(body))
+
+
+IMU = ("SimDevice", "ScrimmageIMU")
+
+
+def test_imu_values_reach_onboard_imu():
+    async def body(sim):
+        await sim.until(lambda: IMU in sim.hal.devices, 10)
+        await sim.engage()
+        await sim.send(IMU, {">yaw": 0.5, ">rate_z": 1.25, ">accel_z": 9.81})
+        for n in range(1, 11):                     # 50 ms: two robot loops after the values arrived
+            await sim.step(n)
+        assert sim.get(PROBE, "<imu_yaw") == pytest.approx(0.5, abs=1e-9)
+        assert sim.get(PROBE, "<imu_rate_z") == pytest.approx(1.25, abs=1e-9)
+        assert sim.get(PROBE, "<imu_accel_z") == pytest.approx(9.81, abs=1e-9)
+    asyncio.run(with_robot(body, {"PROBE_IMU": "1"}))
+
+
+def test_imu_device_exists_without_an_imu():
+    async def body(sim):
+        await sim.until(lambda: IMU in sim.hal.devices, 10)
+        await sim.send(IMU, {">yaw": 0.5})           # nothing reads it: harmless
+        await sim.engage()
+        for n in range(1, 11):
+            await sim.step(n)
+        assert (sim.get(PROBE, "<loops") or 0) >= 2
+    asyncio.run(with_robot(body))

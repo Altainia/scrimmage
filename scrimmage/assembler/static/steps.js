@@ -32,7 +32,7 @@ export function renderTimeline(st) {
   const list = h("ol", { class: "steps", role: "listbox", "aria-label": t("Steps") });
   steps.forEach((step, i) => {
     const mode = typeof step.mode === "string" ? step.mode : "?";
-    const known = ["disabled", "auto", "teleop", "test"].includes(mode);
+    const known = ["disabled", "auto", "teleop", "utility", "test"].includes(mode);
     const d = dur(step.duration);
     const left = total ? (step.start_t / total) * 100 : 0;
     const width = total ? (d / total) * 100 : 0;
@@ -145,7 +145,7 @@ async function addStep() {
   const s = sc.state;
   const sel = sc.selected;
   const cur = sel !== null ? s.steps[sel] : null;
-  const mode = cur && ["disabled", "auto", "teleop", "test"].includes(cur.mode) ? cur.mode : "teleop";
+  const mode = cur && ["disabled", "auto", "teleop", "utility"].includes(cur.mode) ? cur.mode : "teleop";
   const after = sel === null ? null : sel;
   sc.pendingSelect = after === null ? s.steps.length : after + 1;
   const r = await scEdit("add_step", { after, mode, duration: 1.0 });

@@ -22,7 +22,7 @@ from scrimmage.__main__ import main
 from scrimmage.motors import get_motor
 from scrimmage.parts.assemble import assemble
 from scrimmage.parts.model import load_part
-from scrimmage.protocol import HalState
+from scrimmage.protocol import HalState, pwm_key
 from scrimmage.world import World
 
 pytestmark = needs_freecad
@@ -203,7 +203,7 @@ def world(*parts, start=(2.0, 4.0)):
 def drive(w, seconds, until=None, **pwm):
     hal = HalState()
     for port, speed in pwm.items():
-        hal.devices[("PWM", port.removeprefix("p"))] = {"<init": True, "<speed": speed}
+        hal.devices[pwm_key(port.removeprefix("p"))] = {"<Throttle": speed}
     for _ in range(int(seconds / w.model.opt.timestep)):
         w.step(hal)
         if until is not None and until(w):

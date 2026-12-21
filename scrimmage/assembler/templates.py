@@ -30,7 +30,7 @@ step = 0.005
 # Or use the Robot code panel in `scrimmage edit`: it writes this for Java or Python.
 
 [telemetry]
-odometry = "/SmartDashboard/Field/Robot"   # NT topic with the robot's own pose estimate (Field2d)
+odometry = "/Telemetry/Field/Robot"   # NT topic with the robot's own pose estimate (Field2d)
 
 # ---- Parts ---------------------------------------------------------------------------
 # Each [[part]] is a stock part (or path = "<part folder>") with its parameters, where it attaches
@@ -123,7 +123,7 @@ _DIFFERENTIAL = """\
 [[part]]
 name = "drive"
 stock = "chassis"
-ids = { gyro = { device = "ADXRS450[0]", axis = "x", cw_positive = true } }
+ids = { gyro = { onboard = true } }       # Systemcore's own IMU (WPILib 2027's OnboardIMU)
 
 [[part]]
 name = "dt"

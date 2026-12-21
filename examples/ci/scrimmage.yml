@@ -34,11 +34,14 @@ jobs:
           java-version: "17"
       # the reports' pictures are drawn without a GPU
       - name: Install OSMesa
-        run: sudo apt-get update && sudo apt-get install -y libosmesa6
+        # a third-party apt source on the image can fail the update while Ubuntu's own index is fine
+        run: |
+          sudo apt-get update || echo "apt-get update had errors; installing anyway"
+          sudo apt-get install -y libosmesa6
       - name: Install Scrimmage
         run: |
           pip install -e "./.scrimmage[robotpy,nt]"
-          pip install ./.scrimmage/lockstep
+          python .scrimmage/tools/robotpy_wheels.py install   # RobotPy 2027's beta and the lockstep extension
       # Java robots only: the agent that keeps the robot code's own simulation out of the way, and the fast-mode
       # library
       - name: Build Scrimmage's Java helpers

@@ -75,16 +75,16 @@ def robotpy_rev_fix(python: str | None = None) -> str:
                   flag="`--scrimmage-lockstep`", command_key="`[robot_program] command`", how=how)
 
 
-# Message types halsim_ws_client's built-in providers use (WPILib 2026); every other message comes from a SimDevice.
-# "Accel" is also a SimDevice type ("Accel:ADXL345_I2C[...]"): only its device "BuiltInAccel" is built in.
-BUILTIN_WS_TYPES = frozenset({"AI", "AO", "AddressableLED", "CTREPCM", "DIO", "DriverStation", "Encoder", "HAL",
-                              "Joystick", "PWM", "Relay", "RoboRIO", "Solenoid", "dPWM"})
+# Message types halsim_ws_client's built-in providers use (WPILib 2027, halsim_ws_core's doc/hardware_ws_api.md);
+# every other message comes from a SimDevice.
+BUILTIN_WS_TYPES = frozenset({"AI", "AddressableLED", "CTREPCM", "DIO", "DriverStation", "DutyCycle", "Encoder",
+                              "Gyro", "HAL", "Joystick", "PWM", "Solenoid", "Systemcore"})
 
 
 def from_sim_device(key: DeviceKey) -> bool:
     """Whether halsim_ws_client relays this (type, device) for a SimDevice, not a built-in provider."""
     typ, dev = key
-    return not (typ in BUILTIN_WS_TYPES or (typ == "Accel" and dev == "BuiltInAccel"))
+    return typ not in BUILTIN_WS_TYPES
 
 
 def robot_language(command: list[str]) -> str | None:
@@ -394,6 +394,7 @@ class Bridge:
         self.conn_id = 0                 # bumped on every connection; drivers stop when it changes
         self.exit_code = 0
         self.done = asyncio.Event()
+        self.physics_error: Exception | None = None   # what stopped the physics loop, if anything did
         self._ticks = _Ticks()
         self._viewer = self._logf = self._writer = None
         self._log_mark = 0               # log file position when the current connection began
@@ -897,6 +898,16 @@ class Bridge:
         return "disconnected"
 
     async def _physics(self) -> None:
+        """The physics loop. An error in it ends the bridge (`done`) and stays in `physics_error` for the session to
+        report: without that the robot would look like it never connected."""
+        try:
+            await self._physics_loop()
+        except Exception as e:
+            log.exception("the simulation stopped with an error")
+            self.physics_error = e
+            self.done.set()
+
+    async def _physics_loop(self) -> None:
         try:
             self.nt_link = self._setup_nt()
             self._viewer = self._setup_viewer()
@@ -930,6 +941,8 @@ class Bridge:
                 await physics
             except asyncio.CancelledError:
                 pass
+            if self.physics_error is not None:
+                raise self.physics_error
             ws = self.ws  # the robot program may disconnect while we release its clock
             if ws is not None:
                 if LOCKSTEP_DEVICE in self.hal.devices:

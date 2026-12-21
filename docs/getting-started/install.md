@@ -10,7 +10,7 @@ You do this once per computer. On Windows it takes about five minutes, most of i
   Windows 10 x64. On macOS the component bench should work, but nobody has tried it yet, and robot code runs only in
   real time (see [What works where](#what-works-where)).
 - **On Windows (10 or 11, 64-bit): nothing else.** The installer brings its own Python and needs no administrator.
-- **On Linux, or to work on Scrimmage itself:** Python 3.11 or newer (type `python3 --version` in a terminal to
+- **On Linux, or to work on Scrimmage itself:** Python 3.12 or newer (type `python3 --version` in a terminal to
   check) and **git**. Go to [From the source code](#from-the-source-code).
 
 ## On Windows: the installer
@@ -91,7 +91,7 @@ and keeps `Documents\Scrimmage`, so your files stay. Delete that folder yourself
 
 ## From the source code
 
-For Linux, and for anyone who works on Scrimmage itself or wants to follow its newest changes. You need Python 3.11
+For Linux, and for anyone who works on Scrimmage itself or wants to follow its newest changes. You need Python 3.12
 or newer and **git**. The commands in these guides are for Linux. On Windows they work in Git Bash (it comes with
 Git for Windows) with the changes noted where they differ, and with `python` for `python3`. On macOS, ask your
 mentor first. If you used the installer instead, skip to [What works where](#what-works-where).
@@ -139,10 +139,14 @@ Pick the line for what you are going to do. Each line includes the ones above it
 |---|---|---|
 | Try mechanism ideas (the component bench) | `pip install -e .` | 1 minute |
 | ...with an AI agent (Claude Code) | `pip install -e ".[mcp]"` | 1 minute more |
-| Run robot code (RobotPy or Java) | `pip install -e ".[robotpy,nt,mcp]"` and then `pip install ./lockstep` | 3 minutes more |
+| Run robot code (RobotPy) | `pip install -e ".[robotpy,nt,mcp]"`, then `python tools/robotpy_wheels.py install` | 3 minutes more |
+
+`tools/robotpy_wheels.py install` brings RobotPy 2027's beta (WPILib 2027) from PyPI, every package pinned to the version
+in `tools/robotpy2027.toml`, and then the lockstep extension. Java robots wait for WPILib 2027's Java support in
+Scrimmage, which comes next.
 
 The `-e` matters: it makes scrimmage run from this folder, so `git pull` updates it without reinstalling. After a
-`git pull` that changes `lockstep/`, run `pip install ./lockstep` again (Scrimmage tells you when it is needed, and
+`git pull` that changes `lockstep/`, run `python tools/robotpy_wheels.py lockstep` again (Scrimmage tells you when it is needed, and
 gives the whole command to paste, which works from any folder).
 
 **Java teams** also need WPILib installed (the normal WPILib installer, which brings its own Java), and then once:
@@ -235,7 +239,7 @@ that doesn't ask again for this folder, so the questions don't interrupt the roo
   in the `scrimmage` folder.
 - **From the source code: `ensurepip is not available`** at step 2: run `sudo apt install python3-venv`, delete the `.venv` folder, and
   try step 2 again.
-- **From the source code: `ERROR: Package 'scrimmage' requires a different Python`**: your Python is older than 3.11 (Ubuntu 22.04 has
+- **From the source code: `ERROR: Package 'scrimmage' requires a different Python`**: your Python is older than 3.12 (Ubuntu 22.04 has
   3.10). Ask your mentor to help install a newer one, then delete the `.venv` folder and start again at step 2.
 - **From the source code: pictures fail with a GL or "could not create context" error** (usually a computer with no graphics card, or a
   remote server): install Mesa's software renderer (`sudo apt-get install libosmesa6`), then

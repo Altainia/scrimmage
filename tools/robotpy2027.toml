@@ -1,0 +1,16 @@
+# The RobotPy 2027 beta scrimmage runs on: 2027.1.0b1 is RobotPy's number for WPILib v2027.1-1.0-beta.
+# Every package is pinned (PyPI's 2027.0.0a8.post1 builds don't work with the beta, and the robotpy meta package that
+# would pin them isn't published for it). Install: python tools/robotpy_wheels.py install
+version = "2027.1.0b1"
+pythons = ["3.12", "3.13", "3.14"]
+packages = [
+  "pyntcore", "robotpy-apriltag", "robotpy-commands-v2", "robotpy-cscore", "robotpy-fields", "robotpy-hal",
+  "robotpy-halsim-ds-socket", "robotpy-halsim-gui", "robotpy-halsim-ws", "robotpy-native-apriltag",
+  "robotpy-native-datalog", "robotpy-native-fields", "robotpy-native-halsim-gui", "robotpy-native-ntcore",
+  "robotpy-native-romi", "robotpy-native-telemetry", "robotpy-native-tunables", "robotpy-native-wpihal",
+  "robotpy-native-wpilib", "robotpy-native-wpilib-drivers", "robotpy-native-wpimath", "robotpy-native-wpinet",
+  "robotpy-native-wpiutil", "robotpy-native-xrp", "robotpy-romi", "robotpy-telemetry", "robotpy-tunables",
+  "robotpy-wpilog", "robotpy-wpimath", "robotpy-wpinet", "robotpy-wpiutil", "robotpy-xrp", "wpilib", "wpilib-drivers",
+]
+# what the packages need that RobotPy doesn't build with them
+pypi = ["robotpy-cli==2027.0.1b2", "pytest-reraise"]

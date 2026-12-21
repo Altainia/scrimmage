@@ -13,7 +13,7 @@ from scrimmage.launcher.inputs import Shaft
 from scrimmage.launcher.shaft import ShaftModel
 from scrimmage.parts.model import PartError
 from scrimmage.parts.stock import build_stock, stock_params
-from scrimmage.protocol import HalState
+from scrimmage.protocol import HalState, pwm_key
 from scrimmage.world import World
 
 TALON = "Talon FX (v6)[1]"
@@ -22,7 +22,7 @@ TALON = "Talon FX (v6)[1]"
 def pwm_hal(**pwm) -> HalState:
     hal = HalState()
     for port, speed in pwm.items():
-        hal.devices[("PWM", port.removeprefix("p"))] = {"<init": True, "<speed": speed}
+        hal.devices[pwm_key(port.removeprefix("p"))] = {"<Throttle": speed}
     return hal
 
 

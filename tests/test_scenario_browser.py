@@ -42,9 +42,9 @@ def test_add_step_set_mode_duration_axis_and_signal_check(scenario_page):
 
     # mode and duration
     v = _version(page)
-    page.click("[data-key='mode-test']")
+    page.click("[data-key='mode-utility']")
     _wait_edit(page, v)
-    assert page.evaluate("__scrimmage.scenario.state.steps[2].mode") == "test"
+    assert page.evaluate("__scrimmage.scenario.state.steps[2].mode") == "utility"
     v = _version(page)
     page.fill("#ed-duration", "2.5")
     page.keyboard.press("Enter")
@@ -74,7 +74,7 @@ def test_add_step_set_mode_duration_axis_and_signal_check(scenario_page):
     assert spec["signal"] == "motor.left_drive.current"
 
     text = scn.read_text()
-    assert 'mode = "test"' in text and "duration = 2.5" in text and "0.5" in text
+    assert 'mode = "utility"' in text and "duration = 2.5" in text and "0.5" in text
     assert "motor.left_drive.current" in text
 
     # the edited scenario still runs and passes (the new step has no failing check)

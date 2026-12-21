@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from scrimmage.motors import get_motor
-from scrimmage.protocol import HalState
+from scrimmage.protocol import HalState, pwm_key
 from scrimmage.world import World
 
 BASE = {"name": "base", "stock": "chassis", "mass": 200.0}      # heavy, so mechanisms don't rock it
@@ -23,7 +23,7 @@ def world(*parts, start=(2.0, 4.0)):
 def drive(w, seconds, **pwm):
     hal = HalState()
     for port, speed in pwm.items():
-        hal.devices[("PWM", port.removeprefix("p"))] = {"<init": True, "<speed": speed}
+        hal.devices[pwm_key(port.removeprefix("p"))] = {"<Throttle": speed}
     for _ in range(int(seconds / w.model.opt.timestep)):
         w.step(hal)
 

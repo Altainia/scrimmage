@@ -340,7 +340,7 @@ def test_the_match_controls_start_from_the_config_and_set_the_station(drive_page
 
 # ---- the FRC Driver Station app drives (sub-project 28) -------------------------------------------------------
 
-REAL_DS_OFF = ["[data-key='mode-teleop']", "[data-key='mode-auto']", "[data-key='mode-test']", "#drive-enable",
+REAL_DS_OFF = ["[data-key='mode-teleop']", "[data-key='mode-auto']", "[data-key='mode-utility']", "#drive-enable",
                "#drive-disable", "#drive-station", "#drive-fms", "#drive-timer", "#drive-game-data", "#drive-port-0",
                "#drive-pause", "#drive-step", "#drive-record", "#drive-ds-source"]
 
@@ -382,6 +382,7 @@ def test_the_frc_driver_station_choice_turns_the_page_controls_off(drive_page):
     assert page.input_value("#drive-ds-source") == "real"   # the student's pick stays for the next Start
 
 
+@pytest.mark.real_ds
 @pytest.mark.usefixtures("ds_ports")
 def test_the_bar_follows_the_frc_driver_station(drive_page, tmp_path):
     """A real RobotPy program with the DS socket and tests/fake_ds.py as the FRC Driver Station app: the choice starts

@@ -157,8 +157,8 @@ def test_build_agent_and_lockstep_fixes_use_commands(tmp_path, monkeypatch):
     monkeypatch.setattr(robotcode, "_stream", fake)
     info = ProjectInfo(tmp_path, "robotpy", [], False, Path("/x/python"), "")
     run_fix("install_lockstep", info, lambda s: None)
-    assert seen[-1][:4] == [str(Path("/x/python")), "-m", "pip", "install"]
-    assert Path(seen[-1][-1]).name == "lockstep"
+    # through tools/robotpy_wheels.py, which points pip at RobotPy 2027's HAL wheel for the extension's build
+    assert seen[-1] == [str(Path("/x/python")), str(robotcode.WHEELS_TOOL), "lockstep"]
     r = run_fix("build_agent", info, lambda s: None)
     assert r.id == "agent" and seen[-1][-3:] == ["scrimmage", "java", "build"]
 
@@ -180,6 +180,19 @@ def test_robotpy_check_falls_back_to_scrimmage_python(tmp_path, monkeypatch):
     assert c.ok is True and seen[0][0] == sys.executable
 
 
+def test_a_missing_robotpy_points_at_the_2027_wheels(tmp_path, monkeypatch):
+    """RobotPy 2027's beta isn't on PyPI (pip would bring alpha 8): the fix is tools/robotpy_wheels.py."""
+    (tmp_path / "robot.py").write_text("")
+
+    class R:
+        returncode = 1
+        stdout = ""
+    monkeypatch.setattr(robotcode.subprocess, "run", lambda cmd, **k: R())
+    monkeypatch.setattr(robotcode, "_own_python_step", lambda: None)
+    c = [x for x in checklist(detect(tmp_path)) if x.id == "robotpy"][0]
+    assert c.ok is False and f'"{robotcode.WHEELS_TOOL}" install' in c.message and "robotpy[sim]" not in c.message
+
+
 def test_lockstep_installed_but_import_fails(monkeypatch):
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(robotcode, "_lockstep_state", lambda py: ("9.0.0", False))
@@ -192,9 +205,9 @@ def test_lockstep_state_runs_import_in_target_python(monkeypatch):
 
     class R:
         returncode = 1
-        stdout = "0.6.0\n"
+        stdout = "0.9.0\n"
     monkeypatch.setattr(robotcode.subprocess, "run", lambda cmd, **k: seen.append(cmd) or R())
-    assert robotcode._lockstep_state(Path("/p/python")) == ("0.6.0", False)
+    assert robotcode._lockstep_state(Path("/p/python")) == ("0.9.0", False)
     assert seen[0][0] == str(Path("/p/python")) and "scrimmage_lockstep" in seen[0][2] and "library_path" in seen[0][2]
 
 
@@ -216,7 +229,7 @@ def test_install_lockstep_failure_gives_command(tmp_path, monkeypatch):
     monkeypatch.setattr(robotcode, "_stream", lambda *a, **k: (1, ["boom"]))
     info = ProjectInfo(tmp_path, "robotpy", [], False, Path("/x/python"), "")
     r = run_fix("install_lockstep", info, lambda s: None)
-    assert f'{Path("/x/python")} -m pip install "{robotcode.LOCKSTEP_DIR}"' in r.message
+    assert f'{Path("/x/python")} "{robotcode.WHEELS_TOOL}" lockstep' in r.message
 
 
 def test_install_lockstep_failure_off_linux_asks_for_no_compiler(tmp_path, monkeypatch):
@@ -225,7 +238,7 @@ def test_install_lockstep_failure_off_linux_asks_for_no_compiler(tmp_path, monke
     info = ProjectInfo(tmp_path, "robotpy", [], False, Path("/x/python"), "")
     r = run_fix("install_lockstep", info, lambda s: None)
     assert "compiler" not in r.message and "RobotPy add-on" in r.message
-    assert f'{Path("/x/python")} -m pip install "{robotcode.LOCKSTEP_DIR}"' in r.message
+    assert f'{Path("/x/python")} "{robotcode.WHEELS_TOOL}" lockstep' in r.message
 
 
 def test_install_lockstep_on_windows_while_a_robot_holds_the_dll_says_to_stop_it(tmp_path, monkeypatch):
@@ -239,39 +252,39 @@ def test_install_lockstep_on_windows_while_a_robot_holds_the_dll_says_to_stop_it
 
 
 @pytest.mark.parametrize("example", ["robotpy_kitbot", "java_swerve"])
-def test_checklist_on_windows_x64_needs_0_8_0_for_lockstep(monkeypatch, example):
-    """Windows x64 runs in lockstep from 0.8.0's prebuilt DLL: older is "too old" (it still runs, in real time), and
+def test_checklist_on_windows_x64_needs_0_9_0_for_lockstep(monkeypatch, example):
+    """Windows x64 runs in lockstep from 0.9.0's prebuilt DLL: older is "too old" (it still runs, in real time), and
     installed it's checked like Linux (the DLL there, not a build). Java too; Phoenix 6 still says real time."""
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(platform, "machine", lambda: "AMD64")
     info = detect(EXAMPLES / example)
-    monkeypatch.setattr(robotcode, "_lockstep_state", lambda py: ("0.7.0", False))
-    c = {x.id: x for x in checklist(info)}
-    assert c["lockstep"].ok is False and c["lockstep"].fix == "install_lockstep"
-    assert c["lockstep"].message == ("The fast-simulation add-on is too old (0.7.0; this scrimmage needs 0.8.0 or "
-                                     "newer): update it to run faster than real time.")
     monkeypatch.setattr(robotcode, "_lockstep_state", lambda py: ("0.8.0", False))
     c = {x.id: x for x in checklist(info)}
-    assert c["lockstep"].ok is False and "doesn't load" in c["lockstep"].message
-    monkeypatch.setattr(robotcode, "_lockstep_state", lambda py: ("0.8.0", True))
+    assert c["lockstep"].ok is False and c["lockstep"].fix == "install_lockstep"
+    assert c["lockstep"].message == ("The fast-simulation add-on is too old (0.8.0; this scrimmage needs 0.9.0 or "
+                                     "newer): update it to run faster than real time.")
+    monkeypatch.setattr(robotcode, "_lockstep_state", lambda py: ("0.9.0", False))
     c = {x.id: x for x in checklist(info)}
-    assert c["lockstep"].ok is True and "fast-simulation add-on is installed (0.8.0)" in c["lockstep"].message
+    assert c["lockstep"].ok is False and "doesn't load" in c["lockstep"].message
+    monkeypatch.setattr(robotcode, "_lockstep_state", lambda py: ("0.9.0", True))
+    c = {x.id: x for x in checklist(info)}
+    assert c["lockstep"].ok is True and "fast-simulation add-on is installed (0.9.0)" in c["lockstep"].message
     if example == "java_swerve":
         assert "Phoenix" in c["realtime"].message
     else:
         assert c["realtime"].message == "This robot can be paused and run faster than real time."
 
 
-def test_checklist_on_linux_keeps_the_0_6_0_floor(monkeypatch):
+def test_checklist_on_linux_keeps_the_0_9_0_floor(monkeypatch):
     monkeypatch.setattr(sys, "platform", "linux")
-    monkeypatch.setattr(robotcode, "_lockstep_state", lambda py: ("0.6.0", True))
+    monkeypatch.setattr(robotcode, "_lockstep_state", lambda py: ("0.9.0", True))
     c = {x.id: x for x in checklist(detect(EXAMPLES / "robotpy_kitbot"))}
     assert c["lockstep"].ok is True
 
 
 def test_checklist_on_macos_runs_in_real_time(monkeypatch):
     monkeypatch.setattr(sys, "platform", "darwin")
-    monkeypatch.setattr(robotcode, "_lockstep_state", lambda py: ("0.8.0", False))
+    monkeypatch.setattr(robotcode, "_lockstep_state", lambda py: ("0.9.0", False))
     c = {x.id: x for x in checklist(detect(EXAMPLES / "robotpy_kitbot"))}
     assert c["lockstep"].ok is True and "RobotPy add-on" in c["lockstep"].message
     assert "real time" in c["realtime"].message and "paused" not in c["realtime"].message
@@ -291,7 +304,7 @@ def test_install_lockstep_missing_folder_runs_nothing(tmp_path, monkeypatch):
     monkeypatch.setattr(robotcode, "_stream", lambda *a, **k: (_ for _ in ()).throw(AssertionError("ran")))
     info = ProjectInfo(tmp_path, "robotpy", [], False, Path("/x/python"), "")
     r = run_fix("install_lockstep", info, lambda s: None)
-    assert r.ok is False and "pip install" in r.message and "lockstep folder" in r.message
+    assert r.ok is False and "robotpy_wheels.py\" lockstep" in r.message and "lockstep folder" in r.message
 
 
 def test_a_robotpy_project_with_libgrapplefrc_py_lists_the_laser_can(tmp_path):

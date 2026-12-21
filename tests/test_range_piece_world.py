@@ -11,7 +11,7 @@ import pytest
 
 from range_fixtures import range_cfg, shooter_cfg
 from scrimmage.assembler.view import model_view
-from scrimmage.protocol import HalState
+from scrimmage.protocol import HalState, pwm_key
 from scrimmage.testrange.balls import AT_REST_SPEED, BallState
 from scrimmage.testrange.build import BALL_BITS
 from scrimmage.world import World
@@ -164,7 +164,7 @@ def test_the_intake_ball_path_ignores_a_coral(tmp_path):
     w = mixed_world(tmp_path, ball="2026-fuel", coral=(3.45, 4.0), make=shooter_cfg,
                     robot={"start_pose": [3.0, 4.0, 0.0]})
     hal = HalState()
-    hal.devices[("PWM", "7")] = {"<init": True, "<speed": 1.0}
+    hal.devices[pwm_key("7")] = {"<Throttle": 1.0}
     step(w, 1.0, hal)
     assert w.test_range.ball_path.held() == 0 and w.test_range.balls.state[1] == BallState.FIELD
 

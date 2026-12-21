@@ -6,6 +6,8 @@ wall-clock flush timer (~100 ms), so at --speed max values lag the simulation; s
 
 from __future__ import annotations
 
+import math
+import struct
 from typing import Any
 
 import numpy as np
@@ -24,6 +26,27 @@ def no_ntcore() -> str:
     return i18n.t("NetworkTables needs pyntcore: {how}", how=how)
 
 
+def _pose_from(v, type_string: str = "") -> tuple[float, float, float] | None:
+    """x, y (m) and heading (deg) from an odometry topic's value: WPILib 2027's Field2d robot (struct:Pose2d[], its
+    first pose; a Pose2d struct is x, y and the rotation in radians, three little-endian doubles) or a double[3]
+    of x, y and heading in degrees (the 2026 Field2d form, still what a hand-made topic often is). Another struct
+    (a Pose3d, say) is None, never read as if it were a Pose2d."""
+    if not v.is_valid():
+        return None
+    val = v.value()
+    if isinstance(val, (bytes, bytearray)):
+        if not type_string.startswith("struct:Pose2d") or len(val) < 24:
+            return None
+        x, y, rad = struct.unpack_from("<3d", val)
+        return (x, y, math.degrees(rad))
+    if isinstance(val, (list, tuple)) and len(val) >= 3:
+        try:
+            return (float(val[0]), float(val[1]), float(val[2]))
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
 class NetworkTablesLink:
     def __init__(self, odometry_topic: str | None, server: str = "localhost", port: int = 5810):
         try:
@@ -36,26 +59,26 @@ class NetworkTablesLink:
         self._cameras: dict = {}    # a camera's name -> its TagIds publisher (publish_camera_tags)
         self._last_tags: dict[str, list[int]] = {}      # a camera's name -> the IDs it last sent
         try:
-            self.inst.addConnectionListener(False, self._on_connection)   # a new server gets the balls again
-            self.inst.startClient4("scrimmage")
-            self.inst.setServer(server, port)
+            self.inst.add_connection_listener(False, self._on_connection)   # a new server gets the balls again
+            self.inst.start_client("scrimmage")
+            self.inst.set_server(server, port)
             self._all = ntcore.MultiSubscriber(self.inst, ["/"])  # every topic's values arrive, not just ones we ask for
-            self._odo = self.inst.getDoubleArrayTopic(odometry_topic).subscribe([]) if odometry_topic else None
+            self._odo = self.inst.get_entry(odometry_topic) if odometry_topic else None  # any type; _all brings the value
             try:
-                from wpimath import geometry
+                import wpimath as geometry   # WPILib 2027's flat wpimath: Pose2d, Pose3d, ...
             except ImportError:
                 pass
             else:
                 self._Pose2d = geometry.Pose2d
                 self._geometry = geometry   # Pose3d for the test range's balls (publish_balls)
-                self._truth = self.inst.getStructTopic("/MuJoCo/GroundTruthPose", geometry.Pose2d).publish()
+                self._truth = self.inst.get_struct_topic("/MuJoCo/GroundTruthPose", geometry.Pose2d).publish()
         except BaseException:
             self.close()
             raise
 
     @property
     def connected(self) -> bool:
-        return self.inst.isConnected()
+        return self.inst.is_connected()
 
     def publish_truth(self, x: float, y: float, yaw: float) -> None:
         if self._truth is not None:
@@ -67,7 +90,7 @@ class NetworkTablesLink:
         self._last_tags = {}
 
     def _on_connection(self, event) -> None:
-        if event.is_(self._ntcore.EventFlags.kConnected):
+        if event.is_(self._ntcore.EventFlags.CONNECTED):
             self.reset_balls()
 
     def publish_balls(self, poses) -> None:
@@ -79,7 +102,7 @@ class NetworkTablesLink:
         if g is None:
             return
         if self._balls is None:
-            self._balls = self.inst.getStructArrayTopic("/MuJoCo/Balls", g.Pose3d).publish()
+            self._balls = self.inst.get_struct_array_topic("/MuJoCo/Balls", g.Pose3d).publish()
         if self._last_balls is not None and np.array_equal(poses, self._last_balls):
             return
         self._last_balls = poses.copy()
@@ -95,23 +118,22 @@ class NetworkTablesLink:
             return
         pub = self._cameras.get(name)
         if pub is None:
-            pub = self._cameras[name] = self.inst.getIntegerArrayTopic(f"/MuJoCo/Camera/{name}/TagIds").publish()
+            pub = self._cameras[name] = self.inst.get_integer_array_topic(f"/MuJoCo/Camera/{name}/TagIds").publish()
         self._last_tags[name] = ids
         pub.set(ids)
 
     def odometry(self) -> tuple[float, float, float] | None:
         if self._odo is None:
             return None
-        val = self._odo.get()
-        return (float(val[0]), float(val[1]), float(val[2])) if len(val) >= 3 else None
+        return _pose_from(self._odo.get_value(), self._odo.get_topic().get_type_string())
 
     def topics(self, prefix: str = "/") -> list[dict]:
-        return sorted(({"name": t.getName(), "type": t.getTypeString()} for t in self.inst.getTopics(prefix)),
+        return sorted(({"name": t.get_name(), "type": t.get_type_string()} for t in self.inst.get_topics(prefix)),
                       key=lambda d: d["name"])
 
     def get(self, topic: str) -> Any:
-        v = self.inst.getEntry(topic).getValue()
-        if not v.isValid():
+        v = self.inst.get_entry(topic).get_value()
+        if not v.is_valid():
             raise KeyError(f"no NetworkTables topic {topic!r} (or it has no value yet)")
         val = v.value()
         if isinstance(val, (bytes, bytearray)):
@@ -123,10 +145,10 @@ class NetworkTablesLink:
         # number and handles, so a handle object left to the garbage collector would, when it is finally freed,
         # unpublish or unsubscribe whatever now has the same handle: another session's link, or a server in
         # this process (the tests' stand-in robot program lost its topics that way).
-        for handle in (self._all, self._odo, self._truth, self._balls, *self._cameras.values()):
+        for handle in (self._all, self._truth, self._balls, *self._cameras.values()):   # _odo, an entry, has none
             if handle is not None:
                 handle.close()
         self._all = self._odo = self._truth = self._balls = None
         self._cameras = {}
-        self.inst.stopClient()
+        self.inst.stop_client()
         self._ntcore.NetworkTableInstance.destroy(self.inst)  # otherwise NT threads keep the process alive

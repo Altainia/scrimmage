@@ -25,11 +25,17 @@ the protocol lives below WPILib.
 ## Quick start
 
 ```bash
-# needs Python 3.11 or newer (and MuJoCo 4.0.x, which pip installs: 4.1 removed an option scrimmage uses)
+# needs Python 3.12 or newer (and MuJoCo 4.0.x, which pip installs: 4.1 removed an option scrimmage uses)
 python3 -m venv .venv && source .venv/bin/activate
-pip install -e ".[robotpy,nt]"          # mujoco, websockets, plus RobotPy for the example
-pip install ./lockstep                  # Linux, Windows x64: lets scrimmage drive the robot's clock; everywhere: RobotPy's REV and LaserCAN helpers
+pip install -e ".[robotpy,nt]"          # mujoco, websockets and the robotpy command
+python tools/robotpy_wheels.py install  # RobotPy 2027's beta and the lockstep extension
 ```
+
+Scrimmage runs on **WPILib 2027** (RobotPy 2027.1.0b1, its beta). `tools/robotpy_wheels.py install` installs it from
+PyPI into the Python that runs it, every package pinned to the version in `tools/robotpy2027.toml` (PyPI also has older
+2027 builds that don't work with the beta). It then installs the lockstep extension (Linux, Windows x64: it lets scrimmage
+drive the robot's clock), which builds against that RobotPy. To reinstall only the extension, after updating
+Scrimmage: `python tools/robotpy_wheels.py lockstep`.
 
 Updating a checkout that has MuJoCo 3 installed: run `pip uninstall -y mujoco` first, then the `pip install -e`
 line again. MuJoCo 4 moved its files into a new `mujoco-core` package, and upgrading in place can remove some
@@ -133,7 +139,7 @@ then the robot program steps 5 ms (running any loops that fall due), and so on. 
   they can differ between runs. Every other column repeats exactly. Devices robot code creates mid-run (a
   SPARK in `teleopInit`, say) count too: the extension tells Scrimmage how many simulated device values exist,
   and Scrimmage waits until it has heard from all of them before using a step's outputs. Reinstall the
-  extension (`pip install ./lockstep`) after updating Scrimmage; it must be 0.6.0 or later for this. A robot
+  extension (`python tools/robotpy_wheels.py lockstep`) after updating Scrimmage; it must be 0.6.0 or later for this. A robot
   with valves on a REV Pneumatic Hub needs 0.7.0 or later, which relays the hub (see
   [docs/pneumatics.md](docs/pneumatics.md#robot-code)); robots with valves only on a CTRE PCM keep working with 0.6.0.
   One exception on Windows: a RobotPy robot with REV SPARKs runs in lockstep, but REV's simulated sensor noise isn't
@@ -154,9 +160,9 @@ then the robot program steps 5 ms (running any loops that fall due), and so on. 
 While the extension holds the robot's clock paused, the robot program doesn't react to Ctrl+C until the
 clock is released, which takes at most 5 s (grace period) or 2 s (after Scrimmage stops). Stop
 Scrimmage first, or wait a few seconds.
-If robot code calls `Timer.delay` in robotInit, lockstep waits for it, because the clock is paused.
+If robot code calls `Timer.delay` while it starts (in its constructor), lockstep waits for it, because the clock is paused.
 
-Install it with `pip install ./lockstep` (Linux and Windows x64) and add `--scrimmage-lockstep` to
+Install it with `python tools/robotpy_wheels.py lockstep` (Linux and Windows x64) and add `--scrimmage-lockstep` to
 `python -m robotpy sim` (the kitbot config already does). Scrimmage logs `lockstep engaged` once it has taken over. Set the step with
 `[lockstep] step = 0.005` in the config or with `--step`.
 Reinstall it after updating Scrimmage: if the installed extension is older than Scrimmage needs, the run stops at
@@ -228,7 +234,7 @@ Signals for `at_end` and `always`:
 - `motor.<name>.current`, `motor.<name>.command` (the `name` from the config's `[[motor]]`; for a robot built from parts it is `<part>.<slot>`, such as `motor.fl.drive.current`; see [Building a robot from parts](#building-a-robot-from-parts))
 - `joint.<name>.position`, `joint.<name>.velocity`
 - `hal:<type>/<device>/<key>`, a raw HAL value such as `hal:PWM/0/<speed` (`<` is robot output, `>` is input)
-- `nt:<topic>`, a NetworkTables value such as `nt:/SmartDashboard/Gyro deg`
+- `nt:<topic>`, a NetworkTables value such as `nt:/Telemetry/Gyro deg`
 - on a range with field elements, the terrain signals (`robot.tilt`, `robot.tipped`, ...) and `element.<name>`: a
   door's or other hinged element's angle (degrees) or a sliding one's travel (inches), 0 at rest
   ([docs/terrain.md](docs/terrain.md#the-terrain-signals)); on a test range, `score`, `fired`, `held` and `on_field`
@@ -272,7 +278,7 @@ advance the simulation a few seconds, take a picture or read the robot's state, 
 Between calls the simulation is held, robot code included, so the agent can take its time.
 
 ```bash
-pip install -e ".[robotpy,nt,mcp]"       # plus `pip install ./lockstep`, as in the setup above
+pip install -e ".[robotpy,nt,mcp]"       # plus `python tools/robotpy_wheels.py lockstep`, as in the setup above
 claude mcp add --scope user scrimmage -- $(pwd)/.venv/bin/scrimmage-mcp   # optional: Claude Code in any folder
 ```
 
@@ -426,9 +432,9 @@ ids = { drive = "TalonFX:3", steer = "TalonFX:4", encoder = "CANcoder:10" }
   `"SparkFlex:3"`, `"SparkMaxAbs:3"`, `"SparkFlexAbs:3"` (see [docs/rev.md](docs/rev.md)), and for a cylinder's
   valve `"PCM:3"` or `"PH:3,4"` (a single or a double solenoid; see
   [docs/parts.md](docs/parts.md#valve-ids)). A slot with more than
-  one motor takes a list, `["TalonFX:3", "TalonFX:4"]`. For anything else (an ADXRS450 gyro, `counts_per_rev`,
+  one motor takes a list, `["TalonFX:3", "TalonFX:4"]`. For anything else (the onboard IMU, `counts_per_rev`,
   `neutral = "brake"`) give a table of the binding keys from the next section:
-  `{ can = "VictorSPX[3]" }`, `{ channel_a = 0, counts_per_rev = 2048 }`. Fast-mode devices take a name, not a
+  `{ onboard = true }`, `{ can = "VictorSPX[3]" }`, `{ channel_a = 0, counts_per_rev = 2048 }`. Fast-mode devices take a name, not a
   number: `"SimMotor:fl_drive"`, `"SimEncoder:fl_turn"` and `"SimGyro:imu"` (no spaces) become `scrimmage = "<name>"`.
 - **Warnings.** A slot with no ID still works, but it's reported when the simulation starts, for example
   `dt.left has no device ID, so it won't move`. They show up in the terminal log of `serve` and `run`
@@ -485,11 +491,12 @@ ones an `ids` table accepts.) `configs/kitbot.toml` is fully commented. In brief
 
 | Binding | Robot side | World side |
 |---|---|---|
-| `[[motor]] pwm = 0` | `PWMSparkMax(0)` etc., reads `<speed` | applies `Kt·I·gear_ratio·efficiency` to `joint` |
+| `[[motor]] pwm = 0` | `PWMSparkMax(0)` etc. (`wpilib_drivers`): the `PWMMotorController[0]` SimDevice's `<Throttle` | applies `Kt·I·gear_ratio·efficiency` to `joint` |
 | `[[motor]] can = "TalonFX[3]"` | `CANMotor` SimDevice `<percentOutput`, `<brakeMode` | same, and reports `motorCurrent` and `busVoltage` |
 | `[[encoder]] channel_a = 0` | `Encoder(0, 1)`: sets `>count` and signed `>period` | joint angle × `ratio` × `counts_per_rev` |
 | `[[encoder]] can = "TalonFX[3]"` | `CANEncoder` `>position` (rot) and `>velocity` (rps) | joint angle × `ratio` |
-| `[[gyro]] device = "ADXRS450[0]"` | `Gyro` SimDevice angle/rate (CW+ like the real part) | body yaw, unwrapped |
+| `[[gyro]] onboard = true` | `OnboardIMU`: the lockstep extension's `ScrimmageIMU` device (rad, rad/s, m/s²) | body yaw (unwrapped), roll, pitch, rates, gravity |
+| `[[gyro]] device = "<name>"` | a `Gyro` SimDevice's angle/rate (CW+ by default) | body yaw, unwrapped |
 | `[[analog]] port = 0` | `AnalogInput` voltage | `offset + volts_per_unit · joint position` |
 | `[[digital]] channel = 9` | `DigitalInput`, active-low by default | true while the joint is in `[min, max]` |
 | a cylinder's `valve = "PCM:3"` (or `"PCM:4,5"`) | `Solenoid(PneumaticsModuleType.CTREPCM, 3)` (or a `DoubleSolenoid`) reads `<output`; the PCM's `<closed_loop` (on once the module is made; `Compressor.disable()` turns it off) runs the compressor | the cylinder's valve: extend, retract or hold; sends the PCM `>pressure_switch`, `>on` and `>current` |
@@ -519,7 +526,7 @@ sim_mode = "phoenix"             # "fast" also sets SCRIMMAGE_MODE=fast in the r
 not_modeled = ["SimMotor:intake", "elevator.encoder"]   # example only: left out on purpose (below)
 
 [telemetry]
-odometry = "/SmartDashboard/Field/Robot"   # NT topic with the robot's own pose estimate
+odometry = "/Telemetry/Field/Robot"   # NT topic with the robot's own pose estimate
 nt_port = 5810                   # the robot's NetworkTables server port
 nt = true                        # false: the robot program serves no NetworkTables (no NT client, no 5 s wait for one)
 
@@ -597,7 +604,7 @@ writes the `[robot_program]` section for you; the hand-written version follows.
 ### One-time setup
 
 1. Install WPILib (the JDK 17 that ships with it is found at `~/wpilib/<year>/jdk`, or on Windows `C:\Users\Public\wpilib\<year>\jdk`; `JAVA_HOME` wins if set).
-2. `pip install ./lockstep` (Linux and Windows x64), as in the quick start.
+2. `python tools/robotpy_wheels.py lockstep` (Linux and Windows x64), as in the quick start.
 3. `scrimmage java build` compiles the sim-write guard agent (see below) into `~/.cache/scrimmage/java`
    (on Windows `%LOCALAPPDATA%\scrimmage\java`; `SCRIMMAGE_CACHE` changes the directory) and downloads ASM once. Run it again after upgrading scrimmage.
 4. The first Gradle run in your robot repo downloads GradleRIO, WPILib and Phoenix, which can take minutes.
@@ -782,7 +789,7 @@ robot, and `scrimmage run scenarios/maxswerve_auto.toml` runs REV's MAXSwerve Ja
 2026.0.5 or later and an agent built by `scrimmage java build` (re-run it if you built it before REV support).
 
 RobotPy robots using robotpy-rev (2026.0.4 or later) work the same way through the lockstep extension: keep
-`--scrimmage-lockstep` in `[robot_program] command` and reinstall the extension (`pip install ./lockstep`) after
+`--scrimmage-lockstep` in `[robot_program] command` and reinstall the extension (`python tools/robotpy_wheels.py lockstep`) after
 updating scrimmage. Their runs repeat too: Scrimmage pins REV's sensor noise by preloading a small library
 from the extension. `scrimmage run scenarios/maxswerve_py_auto.toml` runs robotpy-rev's MAXSwerve example.
 Everything is in [docs/rev.md](docs/rev.md).
@@ -1106,9 +1113,8 @@ The end-to-end tests launch the bridge and a RobotPy program and check four thin
   compiler), and a RobotPy robot with REV SPARKs isn't bit-identical from run to run there: REV's simulated sensor
   noise isn't pinned ([docs/rev.md](docs/rev.md#limitations)). On macOS and Windows on ARM Scrimmage runs in real time: the
   robot program runs on the wall clock and physics keeps pace (about 0.5 ms of CPU per 20 ms robot loop for
-  the kitbot). `pip install ./lockstep` works there too, without a C++ compiler: it installs the RobotPy REV SPARK
-  and LaserCAN helpers (which work everywhere, in real time) but not the lockstep extension, so a RobotPy command with
-  `--scrimmage-lockstep` loads the helpers and the robot runs in real time.
+  the kitbot). For now that is waiting too: the RobotPy 2027 beta wheels `tools/robotpy_wheels.py` installs are
+  pinned for Linux and Windows x64 only, until RobotPy publishes the beta to PyPI.
 - **Brownout is reported, not enforced.** Battery voltage reaches the robot code, but outputs are not
   disabled below 6.8 V the way a roboRIO would.
 - **One robot** per bridge, the same as Synthesis, and **one session per MCP server**.
@@ -1122,8 +1128,9 @@ The end-to-end tests launch the bridge and a RobotPy program and check four thin
 - **Viewer not tested here.** The `--viewer` window couldn't be opened in the headless environment
   this was built in. The model renders offscreen (the images above), and the viewer is MuJoCo's
   standard passive viewer.
-- **Built against WPILib/RobotPy 2026.2.2.** The 2027 Systemcore libraries are still in alpha; the
-  HALSim WebSocket protocol is expected to carry over, but that is unverified.
+- **Built against WPILib 2027 (RobotPy 2027's beta, built against WPILib v2027.1-1.0-beta).** RobotPy robots run
+  on it now. Java robots, the FRC Driver Station app and the vendor libraries (REV, CTRE Phoenix 6, Grapple,
+  PhotonVision) follow as their 2027 releases come; until then their tests skip and say what they wait for.
 
 ## Layout
 

@@ -65,7 +65,7 @@ def hal(**ds) -> HalState:
     return h
 
 
-SPIKE = {">enabled": True, ">autonomous": False, ">test": False, ">estop": False, ">fms": True, ">ds": True,
+SPIKE = {">enabled": True, ">robotMode": 2, ">estop": False, ">fms": True, ">ds": True,
          ">new_data": True, ">station": "red2", ">match_time": -1.0}
 
 
@@ -79,9 +79,9 @@ def test_the_report_follows_the_robots_driver_station_values():
     r = real_ds_report(hal(**SPIKE))
     assert r == {"connected": True, "mode": "teleop", "estop": False, "station": "red2", "fms": True,
                  "match_time": -1.0, "silent": False}
-    assert real_ds_report(hal(**{**SPIKE, ">autonomous": True}))["mode"] == "auto"
-    assert real_ds_report(hal(**{**SPIKE, ">test": True}))["mode"] == "test"
-    assert real_ds_report(hal(**{**SPIKE, ">enabled": False, ">autonomous": True}))["mode"] == "disabled"
+    assert real_ds_report(hal(**{**SPIKE, ">robotMode": 1}))["mode"] == "auto"
+    assert real_ds_report(hal(**{**SPIKE, ">robotMode": 3}))["mode"] == "utility"
+    assert real_ds_report(hal(**{**SPIKE, ">enabled": False, ">robotMode": 1}))["mode"] == "disabled"
     stopped = real_ds_report(hal(**{**SPIKE, ">enabled": False, ">estop": True}))
     assert stopped["mode"] == "disabled" and stopped["estop"] is True
     assert real_ds_report(hal(**{**SPIKE, ">game_data": "B"}))["game_data"] == "B"
@@ -150,8 +150,8 @@ def test_the_report_stays_connected_across_the_extensions_per_packet_reset():
 def test_the_log_line_says_what_the_real_ds_is_doing():
     assert real_ds_line(real_ds_report(HalState())) == REAL_DS_WAITING
     assert real_ds_line(real_ds_report(hal(**SPIKE))) == "Driver Station: teleop enabled"
-    assert real_ds_line(real_ds_report(hal(**{**SPIKE, ">autonomous": True}))) == "Driver Station: auto enabled"
-    assert real_ds_line(real_ds_report(hal(**{**SPIKE, ">test": True}))) == "Driver Station: test enabled"
+    assert real_ds_line(real_ds_report(hal(**{**SPIKE, ">robotMode": 1}))) == "Driver Station: auto enabled"
+    assert real_ds_line(real_ds_report(hal(**{**SPIKE, ">robotMode": 3}))) == "Driver Station: utility enabled"
     assert real_ds_line(real_ds_report(hal(**{**SPIKE, ">enabled": False}))) == "Driver Station: disabled"
     assert (real_ds_line(real_ds_report(hal(**{**SPIKE, ">enabled": False, ">estop": True})))
             == "Driver Station: disabled (E-stopped)")

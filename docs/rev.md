@@ -34,8 +34,8 @@ RobotPy robots that use `robotpy-rev` work too, through Scrimmage's RobotPy lock
 
 1. Install robotpy-rev 2026.0.4 or later (below 2027): `pip install robotpy-rev`, or install Scrimmage with its
    `robotpy` extra (`pip install -e ".[robotpy]"`), which also brings RobotPy itself and commands2.
-2. Install the extension: `pip install ./lockstep`, on any computer. It must be version 0.6.0 or later; **reinstall it
-   after updating Scrimmage** (`pip install ./lockstep` again). On Windows no C++ compiler is needed: it carries the
+2. Install the extension: `python tools/robotpy_wheels.py lockstep`, on any computer. It must be version 0.6.0 or later; **reinstall it
+   after updating Scrimmage** (`python tools/robotpy_wheels.py lockstep` again). On Windows no C++ compiler is needed: it carries the
    extension prebuilt (Windows x64; 0.8.0 or later). On macOS and Windows on ARM it installs the REV helper only,
    without lockstep: the robot runs in real time there. A RobotPy config run with `--scrimmage-lockstep` refuses to start with
    an older one and says so. A robot with valves on a REV Pneumatic Hub needs 0.7.0 or later (see
@@ -211,7 +211,7 @@ A robot with both kinds of device runs in real time, not lockstep (the notice na
   (`scrimmage java path`).
 - **RobotPy: REV helper not loaded or too old.** A RobotPy robot run without `--scrimmage-lockstep` gets the "isn't
   driving the robot's REV SPARKs" warning with the fix: add `--scrimmage-lockstep` to `[robot_program] command`, or
-  update scrimmage-lockstep (`pip install ./lockstep`). An extension older than 0.6.0 stops the run at the start
+  update scrimmage-lockstep (`python tools/robotpy_wheels.py lockstep`). An extension older than 0.6.0 stops the run at the start
   with "reinstall it with `<python> -m pip install <scrimmage>/lockstep`", the robot's Python and the folder in full. If robotpy-rev lacks something the helper needs, the console
   says `scrimmage rev helper: REV sim unavailable: <reason>` and the "REV simulation available" check fails.
 

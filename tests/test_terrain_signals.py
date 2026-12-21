@@ -15,7 +15,7 @@ import pytest
 from range_fixtures import range_cfg, spares_world
 from scrimmage.bindings import pigeon_attitude
 from scrimmage.checks import ScenarioError, SignalCheck, resolve_signal, tick_checks
-from scrimmage.protocol import HalState
+from scrimmage.protocol import HalState, pwm_key
 from scrimmage.terrain.monitor import STRANDED_S, TIP_DEG
 from scrimmage.testrange.build import BALL_BITS
 from scrimmage.world import World
@@ -37,7 +37,7 @@ def swerve_world() -> World:
 def hal_for(**pwm) -> HalState:
     hal = HalState()
     for port, speed in pwm.items():
-        hal.devices[("PWM", port.removeprefix("p"))] = {"<init": True, "<speed": speed}
+        hal.devices[pwm_key(port.removeprefix("p"))] = {"<Throttle": speed}
     return hal
 
 

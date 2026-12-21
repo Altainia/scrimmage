@@ -28,15 +28,16 @@
 #include <thread>
 #include <vector>
 
-#include <hal/Extensions.h>
-#include <hal/Notifier.h>
-#include <hal/Ports.h>
-#include <hal/SimDevice.h>
-#include <hal/Value.h>
-#include <hal/simulation/MockHooks.h>
-#include <hal/simulation/NotifierData.h>
-#include <hal/simulation/REVPHData.h>
-#include <hal/simulation/SimDeviceData.h>
+#include <wpi/hal/Extensions.h>
+#include <wpi/hal/Notifier.h>
+#include <wpi/hal/Ports.h>
+#include <wpi/hal/SimDevice.h>
+#include <wpi/hal/Value.h>
+#include <wpi/hal/simulation/IMUData.h>
+#include <wpi/hal/simulation/MockHooks.h>
+#include <wpi/hal/simulation/NotifierData.h>
+#include <wpi/hal/simulation/REVPHData.h>
+#include <wpi/hal/simulation/SimDeviceData.h>
 
 // HALSIM_InitExtension must be visible outside the library (the build hides everything else).
 #ifdef _WIN32
@@ -102,7 +103,7 @@ void OnPHSolenoid(const char*, void* param, const HAL_Value* value) {
 
 void OnPHConfigType(const char*, void* param, const HAL_Value* value) {
   auto* hub = static_cast<PneumaticHub*>(param);
-  HAL_SetSimValueBoolean(hub->closedLoop, value->data.v_enum != HAL_REVPHCompressorConfigType_kDisabled);
+  HAL_SetSimValueBoolean(hub->closedLoop, value->data.v_enum != HAL_REVPH_COMPRESSOR_CONFIG_DISABLED);
 }
 
 void OnPHPressureSwitch(const char*, void* param, HAL_SimValueHandle, int32_t, const HAL_Value* value) {
@@ -129,11 +130,11 @@ void OnPHInitialized(const char*, void* param, const HAL_Value* value) {
     return;
   }
   hub->device = dev;
-  hub->solenoids = HAL_CreateSimValueInt(dev, "solenoids", HAL_SimValueOutput, 0);
-  hub->closedLoop = HAL_CreateSimValueBoolean(dev, "closed_loop", HAL_SimValueOutput, false);
-  hub->pressureSwitch = HAL_CreateSimValueBoolean(dev, "pressure_switch", HAL_SimValueInput, false);
-  hub->compressorOn = HAL_CreateSimValueBoolean(dev, "compressor_on", HAL_SimValueInput, false);
-  hub->compressorCurrent = HAL_CreateSimValueDouble(dev, "compressor_current", HAL_SimValueInput, 0.0);
+  hub->solenoids = HAL_CreateSimValueInt(dev, "solenoids", HAL_SIM_VALUE_OUTPUT, 0);
+  hub->closedLoop = HAL_CreateSimValueBoolean(dev, "closed_loop", HAL_SIM_VALUE_OUTPUT, false);
+  hub->pressureSwitch = HAL_CreateSimValueBoolean(dev, "pressure_switch", HAL_SIM_VALUE_INPUT, false);
+  hub->compressorOn = HAL_CreateSimValueBoolean(dev, "compressor_on", HAL_SIM_VALUE_INPUT, false);
+  hub->compressorCurrent = HAL_CreateSimValueDouble(dev, "compressor_current", HAL_SIM_VALUE_INPUT, 0.0);
   const int32_t n = HAL_GetNumREVPHChannels();
   hub->channels.reserve(n);  // never reallocated: each callback keeps a pointer to its channel
   for (int32_t ch = 0; ch < n; ++ch) {
@@ -302,7 +303,7 @@ void WorkerLoop(State* s) {
       if (seq > done) {
         engage();  // a step request always gets its step, even after the watchdog released the clock
         int64_t us = HAL_GetSimValueLong(s->stepUs);
-        if (us > 0) HALSIM_StepTiming(static_cast<uint64_t>(us));
+        if (us > 0) HALSIM_StepTiming(static_cast<int64_t>(us) * 1000);
         HAL_SetSimValueLong(s->simValues, gValueCount.load());  // relayed before done_seq (same device, in order)
         HAL_SetSimValueLong(s->doneSeq, seq);
         done = seq;
@@ -331,7 +332,7 @@ bool WaitExited(State* s, std::chrono::milliseconds timeout) {
   return s->cv.wait_for(lock, timeout, [&] { return s->exited; });
 }
 
-// Stop every notifier, which wakes a HALSIM_StepTiming that is waiting for one of them to finish.
+// Cancel (and acknowledge) every notifier's alarm, which wakes a HALSIM_StepTiming waiting for one of them to finish.
 void StopNotifiers() {
   std::vector<HALSIM_NotifierInfo> infos(64);
   int32_t n = HALSIM_GetNotifierInfo(infos.data(), static_cast<int32_t>(infos.size()));
@@ -342,7 +343,7 @@ void StopNotifiers() {
   if (n > static_cast<int32_t>(infos.size())) n = static_cast<int32_t>(infos.size());
   for (int32_t i = 0; i < n; ++i) {
     int32_t status = 0;
-    HAL_StopNotifier(infos[i].handle, &status);
+    HAL_CancelNotifierAlarm(infos[i].handle, true, &status);
   }
 }
 
@@ -369,6 +370,35 @@ void Shutdown(void* param) {
   s->worker.join();
 }
 
+// The onboard IMU (WPILib 2027's OnboardIMU) has no WebSocket type: scrimmage writes the ScrimmageIMU SimDevice's
+// values, in the HAL's own units (rad, rad/s, m/s^2), and each change goes straight into the HAL's sim IMU data.
+struct ImuValue {
+  const char* name;
+  void (*set)(double);
+};
+constexpr ImuValue kImuValues[] = {
+    {"yaw", HALSIM_SetIMUYaw},           {"angle_x", HALSIM_SetIMUAngleX},   {"angle_y", HALSIM_SetIMUAngleY},
+    {"angle_z", HALSIM_SetIMUAngleZ},    {"rate_x", HALSIM_SetIMUGyroRateX}, {"rate_y", HALSIM_SetIMUGyroRateY},
+    {"rate_z", HALSIM_SetIMUGyroRateZ},  {"accel_x", HALSIM_SetIMUAccelX},   {"accel_y", HALSIM_SetIMUAccelY},
+    {"accel_z", HALSIM_SetIMUAccelZ},
+};
+
+void OnImuValue(const char*, void* param, HAL_SimValueHandle, int32_t, const HAL_Value* value) {
+  if (value->type == HAL_DOUBLE) static_cast<const ImuValue*>(param)->set(value->data.v_double);
+}
+
+void CreateImu() {
+  HAL_SimDeviceHandle dev = HAL_CreateSimDevice("ScrimmageIMU");
+  if (dev == 0) {
+    Log("could not create the ScrimmageIMU SimDevice; the onboard IMU will read zero");
+    return;
+  }
+  for (const auto& v : kImuValues) {
+    HAL_SimValueHandle h = HAL_CreateSimValueDouble(dev, v.name, HAL_SIM_VALUE_INPUT, 0.0);
+    HALSIM_RegisterSimValueChangedCallback(h, const_cast<ImuValue*>(&v), OnImuValue, false);
+  }
+}
+
 }  // namespace
 
 extern "C" {
@@ -380,15 +410,16 @@ SCRIMMAGE_EXPORT int HALSIM_InitExtension(void) {
     return 0;
   }
   auto* s = new State;  // lives for the whole process
-  s->engage = HAL_CreateSimValueBoolean(dev, "engage", HAL_SimValueInput, false);
-  s->stepUs = HAL_CreateSimValueLong(dev, "step_us", HAL_SimValueInput, 5000);
-  s->stepSeq = HAL_CreateSimValueLong(dev, "step_seq", HAL_SimValueInput, 0);
-  s->engaged = HAL_CreateSimValueBoolean(dev, "engaged", HAL_SimValueOutput, false);
-  s->doneSeq = HAL_CreateSimValueLong(dev, "done_seq", HAL_SimValueOutput, 0);
-  s->keepalive = HAL_CreateSimValueLong(dev, "keepalive", HAL_SimValueInput, 0);
-  s->simValues = HAL_CreateSimValueLong(dev, "sim_values", HAL_SimValueOutput, 0);
+  s->engage = HAL_CreateSimValueBoolean(dev, "engage", HAL_SIM_VALUE_INPUT, false);
+  s->stepUs = HAL_CreateSimValueLong(dev, "step_us", HAL_SIM_VALUE_INPUT, 5000);
+  s->stepSeq = HAL_CreateSimValueLong(dev, "step_seq", HAL_SIM_VALUE_INPUT, 0);
+  s->engaged = HAL_CreateSimValueBoolean(dev, "engaged", HAL_SIM_VALUE_OUTPUT, false);
+  s->doneSeq = HAL_CreateSimValueLong(dev, "done_seq", HAL_SIM_VALUE_OUTPUT, 0);
+  s->keepalive = HAL_CreateSimValueLong(dev, "keepalive", HAL_SIM_VALUE_INPUT, 0);
+  s->simValues = HAL_CreateSimValueLong(dev, "sim_values", HAL_SIM_VALUE_OUTPUT, 0);
   HALSIM_RegisterSimDeviceCreatedCallback("", nullptr, OnDeviceCreated, true);  // counts its own values too
   WatchPneumaticHubs();  // after the line above, so the ScrimmagePH devices' values are counted
+  CreateImu();
 
   HALSIM_PauseTiming();  // before the robot's first loop, so every run starts on the same step grid
   // RobotPy loads extensions after importing robot.py, so its clock has already run a little: restart it, so the
@@ -397,7 +428,7 @@ SCRIMMAGE_EXPORT int HALSIM_InitExtension(void) {
   // to 1 us: AdvantageKit's LoggedRobot sets its first loop's notifier alarm at 0 and takes a wake-up at FPGA time 0
   // for "notifier stopped", so at 0 it would quit at once. Steps are relative, so loops keep their step grid.
   HALSIM_RestartTiming();
-  HALSIM_StepTimingAsync(1);
+  HALSIM_StepTimingAsync(1000);
   HALSIM_RegisterSimValueChangedCallback(s->engage, s, OnEngage, false);
   HALSIM_RegisterSimValueChangedCallback(s->stepSeq, s, OnStepSeq, false);
   HALSIM_RegisterSimValueChangedCallback(s->keepalive, s, OnKeepalive, false);

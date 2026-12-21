@@ -5,7 +5,7 @@ from __future__ import annotations
 import copy
 from pathlib import Path
 
-from scrimmage.protocol import HalState
+from scrimmage.protocol import HalState, pwm_key
 
 # The kitbot of tests/test_part_physics.py: a chassis on a PWM differential drive (left PWM 0, right PWM 1, the
 # right side inverted).
@@ -74,7 +74,7 @@ def drive(w, seconds, **pwm):
     """Step `w` for `seconds` with PWM speeds given as p<port>=speed."""
     hal = HalState()
     for port, speed in pwm.items():
-        hal.devices[("PWM", port.removeprefix("p"))] = {"<init": True, "<speed": speed}
+        hal.devices[pwm_key(port.removeprefix("p"))] = {"<Throttle": speed}
     for _ in range(int(seconds / w.model.opt.timestep)):
         w.step(hal)
 

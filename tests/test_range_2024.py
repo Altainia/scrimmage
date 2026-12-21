@@ -23,7 +23,7 @@ from scrimmage.blocks.palette import problems
 from scrimmage.blocks.program import TestFileError, load
 from scrimmage.blocks.run import TestRun, world_for
 from scrimmage.motors import get_motor
-from scrimmage.protocol import HalState
+from scrimmage.protocol import HalState, pwm_key
 from scrimmage.testrange import aim, check
 from scrimmage.testrange.game import score
 from scrimmage.testrange.chain import lowest_vertex
@@ -241,7 +241,7 @@ def _fly_in_world(distance: float, rps: float, tilt: float) -> dict:
         pwm["5"] = 1.0 if feeding else 0.0
         hal = HalState()
         for port, value in pwm.items():
-            hal.devices[("PWM", port)] = {"<init": True, "<speed": float(np.clip(value, -1.0, 1.0))}
+            hal.devices[pwm_key(port)] = {"<Throttle": float(np.clip(value, -1.0, 1.0))}
         w.step(hal)
         if rt.counts()["goals"].get("speaker_blue"):
             break

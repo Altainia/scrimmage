@@ -136,15 +136,15 @@ if (alliance.isPresent() && alliance.get() == Alliance.Red && gameData.startsWit
 Python (RobotPy):
 
 ```python
-from wpilib import DriverStation
+from wpilib import Alliance, MatchState, RobotState
 
-game_data = DriverStation.getGameSpecificMessage()   # "" until the field sends it
-alliance = DriverStation.getAlliance()               # DriverStation.Alliance.kRed or kBlue, or None
-match_time = DriverStation.getMatchTime()            # seconds left in the phase, or -1
-fms = DriverStation.isFMSAttached()
-station = DriverStation.getLocation()                # 1, 2 or 3, or None
+game_data = MatchState.get_game_data()               # "" until the field sends it
+alliance = MatchState.get_alliance()                 # Alliance.RED or BLUE, or None
+match_time = MatchState.get_match_time()             # seconds left in the phase, or -1
+fms = RobotState.is_fms_attached()
+station = MatchState.get_location()                  # 1, 2 or 3, or None
 
-if alliance == DriverStation.Alliance.kRed and game_data.startswith("R"):
+if alliance == Alliance.RED and game_data.startswith("R"):
     pass   # our hub is inactive first
 ```
 

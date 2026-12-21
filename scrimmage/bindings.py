@@ -14,7 +14,7 @@ import numpy as np
 
 from . import i18n
 from .motors import DCMotor, MOTORS, _m, get_motor
-from .protocol import HalState
+from .protocol import PWM_THROTTLE, HalState, pwm_key
 
 Update = tuple[str, str, dict[str, Any]]
 NEUTRAL_EPS = 1e-3
@@ -198,6 +198,9 @@ def resolve_device_key(hal: HalState, key: tuple[str, str]) -> str | None:
     return dev if (typ, dev) in hal.devices else None
 
 
+IMU_DEVICE = ("SimDevice", "ScrimmageIMU")   # the lockstep extension's; it feeds WPILib 2027's onboard IMU
+
+
 def pigeon_attitude(quat, omega_world) -> tuple[float, float, float, np.ndarray]:
     """(yaw, pitch, roll) in degrees and body-frame angular rates (deg/s) for a Pigeon 2.
 
@@ -323,8 +326,8 @@ class MotorBinding:
                                     pwm_setting="pwm = <port>", can_setting="can = \"<Device[id]>\"",
                                     ctre_setting="ctre = \"TalonFX:<id>\"", rev_setting="rev = \"SparkMax:<id>\"",
                                     scrimmage_setting="scrimmage = \"<name>\""))
-        self.device_key = ({"REV": "ScrimmageREV", "Scrimmage": "ScrimmageMotor", "PWM": "PWM"}.get(self.kind, "CANMotor"),
-                           self.device)
+        self.device_key = (pwm_key(self.device) if self.kind == "PWM" else
+                           ({"REV": "ScrimmageREV", "Scrimmage": "ScrimmageMotor"}.get(self.kind, "CANMotor"), self.device))
         self.model = model
         self.qadr, self.dadr = _joint(model, cfg["joint"])
         self.damping_dofs = _coupled_dofs(model, cfg["joint"])
@@ -373,9 +376,7 @@ class MotorBinding:
 
     def read_command(self, hal: HalState) -> float:
         if self.kind == "PWM":
-            if not hal.get("PWM", self.device, "<init", False):
-                return 0.0
-            return float(hal.get("PWM", self.device, "<speed", 0.0) or 0.0)
+            return float(hal.get(*self.device_key, PWM_THROTTLE, 0.0) or 0.0)
         cmd = float(hal.get("CANMotor", self.device, "<percentOutput", 0.0) or 0.0)
         brake = hal.get("CANMotor", self.device, "<brakeMode", None)
         if brake is not None:
@@ -602,13 +603,23 @@ class GyroBinding:
     `rate` name them outright for devices that use other names, e.g. WPILib's ADIS16470_IMU
     (`device = "ADIS16470[0]", angle = "gyro_angle_z", rate = "gyro_rate_z", cw_positive = false`).
 
-    Fast mode (`scrimmage = "<name>"`): `>yaw` (degrees, unwrapped) and `>rate` (deg/s), both CCW positive."""
+    Fast mode (`scrimmage = "<name>"`): `>yaw` (degrees, unwrapped) and `>rate` (deg/s), both CCW positive.
+
+    The onboard IMU (`onboard = true`, WPILib 2027's OnboardIMU): the lockstep extension's ScrimmageIMU device, in the
+    HAL's units. `>yaw` and `>angle_z` are the unwrapped yaw in radians (CCW positive, from 0 wherever the robot
+    points), `>angle_x`/`>angle_y` roll and pitch (right-hand rule about the body's X forward and Y left), `>rate_*`
+    the body-frame rates in rad/s, and `>accel_*` gravity alone (m/s^2, +Z up): the robot's own acceleration isn't
+    modeled."""
 
     def __init__(self, cfg: dict, model: mujoco.MjModel):
         self.name = cfg.get("name")
-        _one_of(cfg, ("ctre", "scrimmage", "device"), i18n.t("gyro"))
+        _one_of(cfg, ("ctre", "scrimmage", "device", "onboard"), i18n.t("gyro"))
         self.scrimmage = "scrimmage" in cfg
-        if "ctre" in cfg:
+        self.onboard = bool(cfg.get("onboard", False))
+        if self.onboard:
+            self.typ, self.device = IMU_DEVICE
+            self.ctre = False
+        elif "ctre" in cfg:
             self.typ, self.device = "CANGyro", _ctre_device(cfg, "gyro")
             self.ctre = True
         elif self.scrimmage:
@@ -623,6 +634,7 @@ class GyroBinding:
         if bid < 0:
             raise ValueError(i18n.t("Body '{body}' not found", body=cfg['body']))
         self.body = bid
+        self.gravity = -float(model.opt.gravity[2])   # m/s^2: what a level IMU's Z accelerometer reads
         axis = cfg.get("axis", "x")  # which angle_*/rate_* values the device uses for yaw
         self.angle_value = str(cfg.get("angle", f"angle_{axis}"))
         self.rate_value = str(cfg.get("rate", f"rate_{axis}"))
@@ -647,6 +659,13 @@ class GyroBinding:
 
     def updates(self, data: mujoco.MjData) -> list[Update]:
         ang = self.yaw(data)
+        if self.onboard:
+            _, pitch, roll, rates = pigeon_attitude(data.xquat[self.body], data.cvel[self.body][:3])
+            rx, ry, rz = (math.radians(float(r)) for r in rates)
+            return [(*IMU_DEVICE, {
+                ">yaw": ang, ">angle_z": ang, ">angle_x": math.radians(roll), ">angle_y": math.radians(pitch),
+                ">rate_x": rx, ">rate_y": ry, ">rate_z": rz, ">accel_x": 0.0, ">accel_y": 0.0, ">accel_z": self.gravity,
+            })]
         if self.scrimmage:
             return [("ScrimmageGyro", self.device, {">yaw": math.degrees(ang),
                                                  ">rate": math.degrees(float(data.cvel[self.body][2]))})]

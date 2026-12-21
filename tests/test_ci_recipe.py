@@ -68,7 +68,10 @@ def test_its_scrimmage_commands_exist_with_their_arguments(monkeypatch):
 def test_its_installs_name_real_folders_and_extras():
     extras = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["optional-dependencies"]
     installs = [c for c in _commands() if c[:2] == ["pip", "install"]]
-    assert len(installs) == 2
+    assert len(installs) == 1
+    tools = [c for c in _commands() if c[:1] == ["python"]]      # RobotPy 2027's beta and lockstep, by the checkout's tool
+    assert [c[1:] for c in tools] == [[f"{CHECKOUT}/tools/robotpy_wheels.py", "install"]]
+    assert (ROOT / "tools" / "robotpy_wheels.py").is_file()
     for cmd in installs:
         target = [a for a in cmd[2:] if not a.startswith("-")][0]
         folder, _, wanted = target.partition("[")
@@ -76,3 +79,14 @@ def test_its_installs_name_real_folders_and_extras():
         assert (here / "pyproject.toml").is_file(), target
         for extra in filter(None, wanted.rstrip("]").split(",")):
             assert extra in extras, extra
+
+
+@pytest.mark.parametrize("workflow", [RECIPE, ROOT / ".github" / "workflows" / "ci.yml"], ids=["recipe", "ci"])
+def test_a_failing_apt_source_doesnt_stop_the_install(workflow):
+    """GitHub's Ubuntu images list third-party apt sources (packages.microsoft.com answered 403 on 2026-12-21):
+    `apt-get update` fails on one of those while Ubuntu's own index is fine, so it must not gate the install."""
+    flow = yaml.safe_load(workflow.read_text(encoding="utf-8"))
+    runs = [s["run"] for job in flow["jobs"].values() for s in job.get("steps", []) if "apt-get install" in s.get("run", "")]
+    assert runs
+    for run in runs:
+        assert "apt-get update &&" not in run.replace("\n", " "), run

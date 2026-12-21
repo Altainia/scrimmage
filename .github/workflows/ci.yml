@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.13"]
+        python-version: ["3.12", "3.13"]   # RobotPy 2027's wheels start at 3.12
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
@@ -33,22 +33,26 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
       # headless rendering for screenshots (no GPU on CI): Mesa's software OSMesa. apt sometimes can't resolve the
-      # archive's name for a moment (2026-11-11): try three times
+      # archive's name for a moment (2026-11-11): try three times. The image's third-party sources can fail the update
+      # while Ubuntu's own index is fine (packages.microsoft.com 403, 2026-12-21): only the install decides
       - name: Install OSMesa
         run: |
           for i in 1 2 3; do
-            sudo apt-get update && sudo apt-get install -y libosmesa6 && break
+            sudo apt-get update || echo "apt-get update had errors; installing anyway"
+            sudo apt-get install -y libosmesa6 && break
             [ "$i" = 3 ] && exit 1; echo "apt failed; trying again in 20 s"; sleep 20
           done
+      # RobotPy 2027's beta from PyPI, pinned (tools/robotpy2027.toml), then the lockstep extension built against it
       - name: Install
         run: |
           pip install -e ".[dev,nt,mcp,cad,bench]"
-          pip install ./lockstep
+          python tools/robotpy_wheels.py install
       # the e2e and extension tests skip themselves without these; fail here instead so CI never passes on skipped tests
-      - name: Check RobotPy, the DS socket, the vendor libraries, commands2 and the lockstep extension are importable
+      # (the vendor libraries wait for their WPILib 2027 releases: tests/test_vendor_skips.py)
+      - name: Check RobotPy, the DS socket, commands2 and the lockstep extension are importable
         run: >
-          python -c "import wpilib, halsim_ws, halsim_ds_socket, scrimmage_lockstep, mcp, ntcore, rev, commands2,
-          phoenix6, libgrapplefrc"
+          python -c "import wpilib, wpilib_drivers, telemetry, halsim_ws, halsim_ds_socket, scrimmage_lockstep, mcp,
+          ntcore, commands2"
       # the assembler's browser tests drive headless Chromium (WebGL through SwiftShader); the playwright version is
       # pinned in the dev extra, so this downloads the Chromium build that version expects (--with-deps uses apt too)
       - name: Install Chromium for the browser tests
@@ -60,7 +64,6 @@ jobs:
       - name: Test
         env:
           MUJOCO_GL: osmesa
-          SCRIMMAGE_SKIP_JAVA: "1"   # the java job below runs the Java tests
           SCRIMMAGE_SKIP_FREECAD: "1"   # the freecad job below runs the FreeCAD tests
           SCRIMMAGE_REQUIRE_BROWSER: "1"   # fail, not skip, the browser tests when Chromium is missing
           SCRIMMAGE_RERUN_FLAKY: "1"
@@ -90,7 +93,8 @@ jobs:
       - name: Install OSMesa
         run: |
           for i in 1 2 3; do
-            sudo apt-get update && sudo apt-get install -y libosmesa6 && break
+            sudo apt-get update || echo "apt-get update had errors; installing anyway"
+            sudo apt-get install -y libosmesa6 && break
             [ "$i" = 3 ] && exit 1; echo "apt failed; trying again in 20 s"; sleep 20
           done
       - name: Install
@@ -101,9 +105,9 @@ jobs:
           SCRIMMAGE_INTAKE_GRID: "1"
         run: pytest -v -s -r sfER tests/test_examples_note_intake.py::test_the_intake_grids
 
-  # The suite on Windows, in shards as the test job runs it on Linux (the Java and FreeCAD tests are the jobs below and
-  # windows-java's): the students' laptops run Windows. Python 3.13 on pull requests; 3.11 too on main and weekly, so
-  # a pull request's jobs stay within the 20 GitHub runs at once. The shards test the lockstep DLL committed in the
+  # The suite on Windows, in shards as the test job runs it on Linux (the FreeCAD tests are the job below; the Java
+  # tests wait for WPILib 2027's Java in P3): the students' laptops run Windows. Python 3.13 on pull requests; 3.12
+  # too on main and weekly, so a pull request's jobs stay within the 20 GitHub runs at once. The shards test the lockstep DLL committed in the
   # package (lockstep/scrimmage_lockstep/lib/win_amd64), the one that ships; the windows-dll job checks it was built
   # from this source.
   windows:
@@ -112,7 +116,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ${{ fromJSON(github.event_name == 'pull_request' && '["3.13"]' || '["3.11", "3.13"]') }}
+        python-version: ${{ fromJSON(github.event_name == 'pull_request' && '["3.13"]' || '["3.12", "3.13"]') }}
         shard: [1, 2, 3, 4, 5, 6]
     env:
       MESA_VERSION: "26.0.3"
@@ -123,15 +127,17 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
+      # RobotPy 2027's beta from PyPI, pinned (tools/robotpy2027.toml), then the lockstep extension built against it
       - name: Install
         run: |
           pip install -e ".[dev,nt,mcp,cad,bench]"
-          pip install ./lockstep
+          python tools/robotpy_wheels.py install
       # the e2e and extension tests skip themselves without these; fail here instead so CI never passes on skipped tests
-      - name: Check RobotPy, the DS socket, the vendor libraries, commands2 and the lockstep extension are importable
+      # (the vendor libraries wait for their WPILib 2027 releases: tests/test_vendor_skips.py)
+      - name: Check RobotPy, the DS socket, commands2 and the lockstep extension are importable
         run: >
-          python -c "import wpilib, halsim_ws, halsim_ds_socket, scrimmage_lockstep, mcp, ntcore, rev, commands2,
-          phoenix6, libgrapplefrc"
+          python -c "import wpilib, wpilib_drivers, telemetry, halsim_ws, halsim_ds_socket, scrimmage_lockstep, mcp,
+          ntcore, commands2"
       # Pictures need OpenGL 1.5, and a runner has no GPU: Windows' own opengl32.dll is 1.1. Mesa's software one
       # (llvmpipe; pal1000/mesa-dist-win's build, the Windows counterpart of the test job's OSMesa) goes beside
       # python.exe, which loads it before System32's, so only Python uses it.
@@ -150,7 +156,6 @@ jobs:
       - name: Test
         shell: bash
         env:
-          SCRIMMAGE_SKIP_JAVA: "1"   # the java and windows-java jobs run the Java tests
           SCRIMMAGE_SKIP_FREECAD: "1"   # the freecad job runs the FreeCAD tests
           SCRIMMAGE_REQUIRE_BROWSER: "1"   # fail, not skip, the browser tests when Chromium is missing
           SCRIMMAGE_RERUN_FLAKY: "1"
@@ -183,7 +188,7 @@ jobs:
       - name: Install
         run: |
           pip install -e ".[dev,nt,mcp]"
-          pip install ./lockstep
+          python tools/robotpy_wheels.py install
       - name: Build the lockstep extension from source
         shell: bash
         run: |
@@ -207,144 +212,6 @@ jobs:
           pytest -v -r sfER tests/test_lockstep_ext.py
       - name: Check the committed DLL's stamp
         run: pytest -v -r sfER tests/test_lockstep_windows_dll.py
-
-  # A Java robot in lockstep on Windows: the init script's Windows path (gradlew.bat, the DLL on HALSIM_EXTENSIONS
-  # with Windows' path separator, the JNI HAL loaded before it) on REV's MAXSwerve template, the smallest Java test
-  # that checks lockstep stayed engaged. Like the windows job it builds the extension from source and tests that.
-  windows-java:
-    runs-on: windows-latest
-    timeout-minutes: 45
-    env:
-      SCRIMMAGE_CACHE: ${{ github.workspace }}/.scrimmage-cache
-      SCRIMMAGE_RERUN_FLAKY: "1"
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-          cache: pip
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: actions/cache@v6
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('examples/java_maxswerve/**/*.gradle', 'tests/java_probe/**/*.gradle', '**/vendordeps/*.json', '**/gradle-wrapper.properties') }}
-          restore-keys: gradle-${{ runner.os }}-
-      # the sim-write guard agent's ASM jar from Maven Central, which has answered 429 Too Many Requests (2026-11-26)
-      - uses: actions/cache@v6
-        with:
-          path: .scrimmage-cache/asm-*.jar
-          key: asm-${{ hashFiles('scrimmage/java_tools.py') }}
-          restore-keys: asm-
-      - name: Install
-        run: |
-          pip install -e ".[dev,nt,mcp]"
-          pip install ./lockstep
-      - name: Build the lockstep extension from source
-        shell: bash
-        run: |
-          cmake -S lockstep -B build-lockstep -DPython_EXECUTABLE="$(python -c 'import sys; print(sys.executable)')"
-          cmake --build build-lockstep --config Release
-      - name: Use the fresh build in the installed package
-        run: >
-          python -c "import shutil, scrimmage_lockstep as s; p = s.library_path();
-          assert p.is_file(), f'pip install ./lockstep left out {p}'; shutil.copy('build-lockstep/Release/' + p.name,
-          p.parent); print(p)"
-      # the test module builds the sim-write guard agent itself (`scrimmage java build` also builds the fast-mode
-      # library, which this test doesn't use)
-      - name: Java lockstep test
-        shell: bash
-        run: pytest -v -r sfER -m java tests/test_java_e2e.py -k test_java_maxswerve_auto_scenario --shard-report shard-report.json
-      # its reruns and failures go on the all tests summary page
-      - name: Upload the job's report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: shard-report-windows-java
-          path: shard-report.json
-          if-no-files-found: ignore
-          overwrite: true
-      - name: Stop Gradle daemons
-        if: always()
-        shell: cmd
-        run: |
-          cd examples\java_maxswerve && call gradlew.bat --stop
-          cd %GITHUB_WORKSPACE%\tests\java_probe && call gradlew.bat --stop
-          exit /b 0
-
-  # Java robots (Phoenix 6, REVLib): needs a JDK 17; downloads WPILib and the vendor libraries (no ~/wpilib on CI)
-  java:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      SCRIMMAGE_CACHE: ${{ github.workspace }}/.scrimmage-cache
-      SCRIMMAGE_RERUN_FLAKY: "1"
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-          cache: pip
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: actions/cache@v6
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('examples/java_swerve/**/*.gradle', 'examples/java_maxswerve/**/*.gradle', 'examples/java_fastmode/**/*.gradle', 'scrimmage/java/fastmode/**/*.gradle', 'tests/java_probe/**/*.gradle', 'tests/rev_probe/**/*.gradle', '**/vendordeps/*.json', '**/gradle-wrapper.properties') }}
-          restore-keys: gradle-${{ runner.os }}-
-      # the sim-write guard agent's ASM jar from Maven Central, which has answered 429 Too Many Requests (2026-11-26)
-      - uses: actions/cache@v6
-        with:
-          path: .scrimmage-cache/asm-*.jar
-          key: asm-${{ hashFiles('scrimmage/java_tools.py') }}
-          restore-keys: asm-
-      # headless rendering for the swerve scenario's screenshot
-      - name: Install OSMesa
-        run: |
-          for i in 1 2 3; do
-            sudo apt-get update && sudo apt-get install -y libosmesa6 && break
-            [ "$i" = 3 ] && exit 1; echo "apt failed; trying again in 20 s"; sleep 20
-          done
-      - name: Install
-        run: |
-          pip install -e ".[dev,nt,mcp]"
-          pip install ./lockstep
-          scrimmage java build   # the sim-write guard agent and the fast-mode library
-      # the fast-mode library's own tests (Talon-style control, devices); they download WPILib's linux-x86-64 HAL
-      # natives from frcmaven
-      - name: Fast-mode library tests
-        run: cd scrimmage/java/fastmode && ./gradlew test
-      - name: Java tests
-        env:
-          MUJOCO_GL: osmesa
-        run: pytest -v -r sfER -m java --shard-report shard-report.json
-      # its reruns and failures go on the all tests summary page
-      - name: Upload the job's report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: shard-report-java
-          path: shard-report.json
-          if-no-files-found: ignore
-          overwrite: true
-      # don't leave Gradle daemons running (and their caches locked) when the job ends
-      - name: Stop Gradle daemons
-        if: always()
-        run: |
-          (cd examples/java_swerve && ./gradlew --stop) || true
-          (cd examples/java_maxswerve && ./gradlew --stop) || true
-          (cd examples/java_fastmode && ./gradlew --stop) || true
-          (cd scrimmage/java/fastmode && ./gradlew --stop) || true
-          (cd tests/java_probe && ./gradlew --stop) || true
-          (cd tests/rev_probe && ./gradlew --stop) || true
 
   # The FreeCAD exporter tests run the add-on inside headless FreeCAD (the official AppImage, extracted: runners have
   # no FUSE). Verified headless on a bare ubuntu:24.04 (no extra packages) and against the whole `-m freecad` suite.
@@ -392,8 +259,6 @@ jobs:
             exit 1
           fi
       - name: FreeCAD tests
-        env:
-          SCRIMMAGE_SKIP_JAVA: "1"
         run: pytest -v -r sfER -m freecad
 
   # The run's verdict, the one status to check before merging: every job above passed, every shard reported, each
@@ -402,7 +267,7 @@ jobs:
   all-tests:
     name: all tests
     if: always()
-    needs: [test, windows, windows-dll, intake-grid, java, windows-java, freecad]
+    needs: [test, windows, windows-dll, intake-grid, freecad]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -417,7 +282,7 @@ jobs:
       - name: The verdict
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
-          WINDOWS_311: ${{ github.event_name != 'pull_request' && '--expect windows-3.11=6' || '' }}
+          WINDOWS_312: ${{ github.event_name != 'pull_request' && '--expect windows-3.12=6' || '' }}
         run: >
-          python tools/ci_summary.py reports --expect linux-3.11=4 --expect linux-3.13=4 --expect windows-3.13=6
-          $WINDOWS_311
+          python tools/ci_summary.py reports --expect linux-3.12=4 --expect linux-3.13=4 --expect windows-3.13=6
+          $WINDOWS_312

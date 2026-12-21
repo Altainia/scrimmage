@@ -103,7 +103,7 @@ def test_the_shown_texts_are_the_codes():
         line = real_ds_line({"connected": True, "mode": mode, "estop": estop})
         assert f"`{line}`" in doc, line
     assert real_ds_line({"connected": True, "mode": "auto", "estop": False}) == "Driver Station: auto enabled"
-    assert "(or `auto enabled`, `test enabled`)" in flat(doc)
+    assert "(or `auto enabled`, `utility enabled`)" in flat(doc)
     assert real_ds_line({"connected": False}) == REAL_DS_WAITING
     js = (STATIC / "drive.js").read_text(encoding="utf-8")
     chips = re.search(r"REAL_DS_MODE_TEXT = \{(.*?)\}", js).group(1)

@@ -3,17 +3,18 @@ WebSocket protocol's standard CANMotor / CANEncoder devices so scrimmage can dri
 
     from ws_can_shim import WsCanShim
 
-    def robotInit(self):
+    def __init__(self):
+        super().__init__()
         ...
         sim = self.arm_talon.sim_state          # phoenix6 TalonFX (create shims only in simulation:
-                                                #  `if wpilib.RobotBase.isSimulation():`)
+                                                #  `if wpilib.RobotBase.is_simulation():`)
         self.shims = [WsCanShim("TalonFX[3]",
                                 applied_volts=lambda: sim.motor_voltage,
                                 set_supply_voltage=sim.set_supply_voltage,
                                 set_rotor_rotations=sim.set_raw_rotor_position,
                                 set_rotor_rps=sim.set_rotor_velocity)]
 
-    def _simulationPeriodic(self):              # RobotPy spells WPILib's simulationPeriodic this way
+    def simulation_periodic(self):
         for s in self.shims:
             s.update()
 
@@ -44,13 +45,13 @@ class WsCanShim:
         # "CANMotor:<name>" shows up on the socket as {"type": "CANMotor", "device": "<name>"}
         self._motor = hal.SimDevice(f"CANMotor:{name}")
         self._encoder = hal.SimDevice(f"CANEncoder:{name}")
-        self.percent_output = self._motor.createDouble("percentOutput", _D.kOutput, 0.0)
-        self.brake_mode = self._motor.createBoolean("brakeMode", _D.kOutput, True)
-        self.motor_current = self._motor.createDouble("motorCurrent", _D.kInput, 0.0)
-        self.supply_current = self._motor.createDouble("supplyCurrent", _D.kInput, 0.0)
-        self.bus_voltage = self._motor.createDouble("busVoltage", _D.kInput, 12.0)
-        self.position = self._encoder.createDouble("position", _D.kInput, 0.0)
-        self.velocity = self._encoder.createDouble("velocity", _D.kInput, 0.0)
+        self.percent_output = self._motor.create_double("percentOutput", _D.OUTPUT, 0.0)
+        self.brake_mode = self._motor.create_boolean("brakeMode", _D.OUTPUT, True)
+        self.motor_current = self._motor.create_double("motorCurrent", _D.INPUT, 0.0)
+        self.supply_current = self._motor.create_double("supplyCurrent", _D.INPUT, 0.0)
+        self.bus_voltage = self._motor.create_double("busVoltage", _D.INPUT, 12.0)
+        self.position = self._encoder.create_double("position", _D.INPUT, 0.0)
+        self.velocity = self._encoder.create_double("velocity", _D.INPUT, 0.0)
 
     def update(self) -> None:
         vbus = self.bus_voltage.get()

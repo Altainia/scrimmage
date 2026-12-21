@@ -22,7 +22,7 @@ command = ["{python}", "-m", "robotpy", "sim", "--nogui", "--ws-client", "--scri
 cwd = "../examples/robotpy_kitbot"
 
 [telemetry]
-odometry = "/SmartDashboard/Field/Robot"   # NT topic with the robot's own pose estimate (Field2d)
+odometry = "/Telemetry/Field/Robot"   # NT topic with the robot's own pose estimate (Field2d)
 
 # ---- Parts ---------------------------------------------------------------------------
 # The robot is a list of parts. Each [[part]] has an instance name (joints and bodies get it as a
@@ -39,9 +39,8 @@ length = 0.66             # m, frame front to back (without bumpers)
 width = 0.6               # m, frame side to side
 mass = 47.0               # kg: frame, battery, electronics and superstructure
 frame_height = 0.1        # m, height of the frame's middle above the floor
-# The ADXRS450 is the SimDevice WPILib's ADXRS450_Gyro registers. It reports its single axis as angle_x
-# and is clockwise-positive, like the real sensor.
-ids = { gyro = { device = "ADXRS450[0]", axis = "x", cw_positive = true } }
+# The gyro is Systemcore's own IMU (WPILib 2027's OnboardIMU): scrimmage sets its yaw, counterclockwise-positive.
+ids = { gyro = { onboard = true } }
 
 [[part]]
 name = "dt"

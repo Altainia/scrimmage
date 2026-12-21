@@ -333,7 +333,7 @@ function stepBlock(r, s, i) {
   const ok = s.passed;
   const cut = r.state === "stopped" && s.interrupted;   // stopped mid-step: neither passed nor failed
   const res = cut ? "stopped" : ok ? "pass" : "fail";
-  const known = ["disabled", "auto", "teleop", "test"].includes(s.mode);
+  const known = ["disabled", "auto", "teleop", "utility", "test"].includes(s.mode);
   const shots = s.screenshots.filter((n) => !/contact-sheet/.test(n));
   const sheets = s.screenshots.filter((n) => /contact-sheet/.test(n));
   return h("div", { class: `rp-step rp-step-${res}` },

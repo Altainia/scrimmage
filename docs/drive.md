@@ -139,7 +139,7 @@ The right column shows the robot's pose, speed, battery voltage, each motor's co
 position and speed, and the console tail of the robot program.
 
 **Signals** plot up to four values over the last few seconds of simulation time. Type a name or pick one from the
-list: `battery`, a motor, a joint, a contact or a NetworkTables entry such as `nt:/SmartDashboard/Speed`. These are the
+list: `battery`, a motor, a joint, a contact or a NetworkTables entry such as `nt:/Telemetry/Speed`. These are the
 same names the scenario checks use.
 
 ## Recording and saving

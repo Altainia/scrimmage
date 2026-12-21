@@ -5,8 +5,8 @@ one letter of game data, `R` or `B`: the alliance whose hub goes inactive first.
 the match time and its own alliance to know whether its hub is active right now.
 
 `robot.py` does that with `is_hub_active()`. It follows WPILib's example on the "2026 Game Data Details" page
-(docs.wpilib.org), written in Python. It reads `DriverStation.getGameSpecificMessage()`, `DriverStation.getMatchTime()`
-and `DriverStation.getAlliance()`, and each time its answer changes it prints one line, such as
+(docs.wpilib.org), written in Python for WPILib 2027. It reads `MatchState.get_game_data()`,
+`MatchState.get_match_time()` and `MatchState.get_alliance()`, and each time its answer changes it prints one line, such as
 `hub inactive (match time 130.000 s)`.
 
 The question the scenario answers: as red1, with the field's letter `R`, does the robot say its hub is inactive in

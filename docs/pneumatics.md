@@ -243,18 +243,20 @@ pressure switch whether or not a valve is wired to it.
 ```python
 import wpilib
 
-PCM = wpilib.PneumaticsModuleType.CTREPCM
+PCM = wpilib.PneumaticsModuleType.CTRE_PCM
+BUS = wpilib.CANPort.CAN_S0                                 # the CAN bus the PCM is on
 
 class MyRobot(wpilib.TimedRobot):
-    def robotInit(self):
-        self.kicker = wpilib.Solenoid(PCM, 3)               # ids = { valve = "PCM:3" }
-        self.claw = wpilib.DoubleSolenoid(PCM, 4, 5)        # ids = { valve = "PCM:4,5" }
-        self.compressor = wpilib.Compressor(PCM)            # optional: to read it back, or to disable() it
-        self.compressor.enableDigital()                     # optional: the closed loop is already on
+    def __init__(self):
+        super().__init__()
+        self.kicker = wpilib.Solenoid(BUS, PCM, 3)          # ids = { valve = "PCM:3" }
+        self.claw = wpilib.DoubleSolenoid(BUS, PCM, 4, 5)   # ids = { valve = "PCM:4,5" }
+        self.compressor = wpilib.Compressor(BUS, PCM)       # optional: to read it back, or to disable() it
+        self.compressor.enable_digital()                    # optional: the closed loop is already on
 
-    def teleopPeriodic(self):
+    def teleop_periodic(self):
         self.kicker.set(True)                               # extend
-        self.claw.set(wpilib.DoubleSolenoid.Value.kReverse) # retract
+        self.claw.set(wpilib.DoubleSolenoid.Value.REVERSE)  # retract
 ```
 
 Java is the same:
@@ -267,7 +269,7 @@ private final Compressor compressor = new Compressor(PneumaticsModuleType.CTREPC
 ```
 
 **A REV Pneumatic Hub needs the lockstep extension, version 0.7.0 or later**, for RobotPy and Java alike: the HALSim
-WebSocket client carries nothing for a hub, so the extension relays it. Install it with `pip install ./lockstep`
+WebSocket client carries nothing for a hub, so the extension relays it. Install it with `python tools/robotpy_wheels.py lockstep`
 (reinstall it after updating Scrimmage). RobotPy also needs `--scrimmage-lockstep` in the `[robot_program]` command;
 Java's Gradle init script loads the extension when it is installed. A robot with valves on a hub refuses to start
 with an older extension, or with none, and says how to install it. The code is the same with `REVPH` in place of
@@ -322,7 +324,7 @@ Robots with valves only on a PCM keep working with lockstep 0.6.0.
 | `kicker.valve has no device ID, so robot code can't move it (the Test tab's blocks still can)` | Robot code can't reach a valve without an ID: give the slot one. Under the Test tab the valve needs none. |
 | `... is on a PCM and ... is on a PH: one robot's valves must all be on one kind of module` | Put every valve on PCMs, or every valve on Pneumatic Hubs. |
 | `...: both of the double solenoid's channels (4 and 5) are on, so the valve holds where it is; turn one off` | The robot code set both coils of a double solenoid. Set one. |
-| `... is on a REV Pneumatic Hub, which needs the lockstep extension` | Install it (`pip install ./lockstep`), and for RobotPy add `--scrimmage-lockstep` to the command. |
+| `... is on a REV Pneumatic Hub, which needs the lockstep extension` | Install it (`python tools/robotpy_wheels.py lockstep`), and for RobotPy add `--scrimmage-lockstep` to the command. |
 | `...: the robot never opened Pneumatic Hub 2 (it opened Pneumatic Hub 1)` | The hub's number in the valve's ID doesn't match the robot code's. |
 | `The working pressure is 80 psi; FRC allows at most 60 psi on the working side` | Keep `working_psi` at 60 or below (and stored pressures at 120 or below). |
 | `the tanks fell below the 60 psi working pressure at 2.0 s: the cylinders pushed weaker from then on` | A Test-tab run used the air faster than the compressor made it. Use a smaller bore, fewer strokes, or more tanks; `scrimmage air` shows the budget. |

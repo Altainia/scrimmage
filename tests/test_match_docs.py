@@ -110,8 +110,9 @@ def test_the_game_data_message_is_the_codes():
 def test_the_robot_code_matches_the_live_probes():
     doc = text()
     py = (ROOT / "tests" / "match_probe_py" / "robot.py").read_text(encoding="utf-8")
-    for call in ("getGameSpecificMessage()", "getAlliance()", "getLocation()", "isFMSAttached()", "getMatchTime()"):
-        assert call in py and doc.count(f"DriverStation.{call}") >= 2, call   # once in Java, once in Python
+    for call in ("MatchState.get_game_data()", "MatchState.get_alliance()", "MatchState.get_location()",
+                 "RobotState.is_fms_attached()", "MatchState.get_match_time()"):     # WPILib 2027 (RobotPy)
+        assert call in py and call in doc, call
     java = (ROOT / "tests" / "java_probe" / "src" / "main" / "java" / "frc" / "robot" / "Robot.java").read_text()
     for call in ("DriverStation.getGameSpecificMessage()", "DriverStation.getAlliance()"):
         assert call in java and call in doc, call

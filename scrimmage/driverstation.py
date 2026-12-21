@@ -9,7 +9,9 @@ from dataclasses import dataclass, field, replace
 from .i18n import t
 from .protocol import frame
 
-MODES = ("disabled", "auto", "teleop", "test")
+MODES = ("disabled", "auto", "teleop", "utility")
+MODE_ALIASES = {"test": "utility"}   # 2026's test mode is WPILib 2027's utility mode; files and tools may say either
+ROBOT_MODES = {"auto": 1, "teleop": 2, "utility": 3}   # halsim_ws's >robotMode (HAL_RobotMode); 0 is unknown
 PHASES = ("auto", "teleop")   # the modes with a match timer
 STATIONS = ("red1", "red2", "red3", "blue1", "blue2", "blue3")
 MATCH_KEYS = ("station", "fms", "timer", "auto_seconds", "teleop_seconds")
@@ -17,6 +19,11 @@ GAME_DATA_MAX = 64            # the HAL keeps up to 64 bytes
 REAL_DS_DRIVING = "the FRC Driver Station is driving"   # the words every real-DS refusal ends with (tests check them)
 REAL_DS_WAITING = "waiting for the Driver Station"      # a real-DS session before (or without) a connected DS
 REAL_DS_SILENT = "connected (Driver Station silent)"    # connected, but no DS packet for over SILENT_S
+
+
+def normalize_mode(mode):
+    """`mode` with an old name replaced by its WPILib 2027 one ("test" -> "utility"); anything else as it is."""
+    return MODE_ALIASES.get(mode, mode) if isinstance(mode, str) else mode
 
 
 class SettingError(ValueError):
@@ -104,12 +111,16 @@ class DriverStationState:
     _time: float = -1.0                     # the match time in the last frame (timer on)
     _extra_keys: bool = False               # >game_data and >fms go out once either has been set (M2)
     _last_now: float | None = None          # sim time of the last frame: a later frame before it is a clock reset
+    _robot_mode: int = ROBOT_MODES["teleop"]   # >robotMode: the last enabled mode's (teleop before any)
 
     def set_mode(self, mode: str) -> None:
+        mode = normalize_mode(mode)
         if mode not in MODES:
             raise ValueError(t("mode must be one of {modes}, not {mode}", modes=", ".join(MODES), mode=repr(mode)))
         if mode in PHASES and mode != self.mode:
             self._entering = True
+        if mode in ROBOT_MODES:
+            self._robot_mode = ROBOT_MODES[mode]
         self.mode = mode
         self.changed = True
 
@@ -182,7 +193,7 @@ class DriverStationState:
         if m in PHASES and (self._entering or m != before):
             self._entry = now
             self._length = self.match.auto_seconds if m == "auto" else self.match.teleop_seconds
-        elif m == "test":
+        elif m == "utility":
             self._entry, self._time = None, -1.0
         self._entering = False
         self._seen_mode = m
@@ -196,7 +207,8 @@ class DriverStationState:
         out = [frame("Joystick", str(p), {">axes": j.axes, ">buttons": j.buttons, ">povs": j.povs})
                for p, j in sorted(self.joysticks.items())]
         m = self.mode
-        data = {">enabled": m != "disabled", ">autonomous": m == "auto", ">test": m == "test",
+        # Disabled keeps the last mode, as a real DS does: the robot sees "disabled, in autonomous".
+        data = {">enabled": m != "disabled", ">robotMode": self._robot_mode, ">opMode": "",
                 ">ds": True, ">station": self.match.station, ">match_time": self.sent_match_time}
         if self._extra_keys or self.match.fms or self.game_data:
             self._extra_keys = True
@@ -223,12 +235,8 @@ def real_ds_report(hal, quiet: float | None = None) -> dict:
         mode = "waiting"
     elif not d.get(">enabled"):
         mode = "disabled"
-    elif d.get(">autonomous"):
-        mode = "auto"
-    elif d.get(">test"):
-        mode = "test"
     else:
-        mode = "teleop"
+        mode = {v: k for k, v in ROBOT_MODES.items()}.get(d.get(">robotMode"), "teleop")
     out = {"connected": connected, "mode": mode, "estop": bool(d.get(">estop", False)),
            "station": d.get(">station"), "fms": bool(d.get(">fms", False)), "match_time": d.get(">match_time", -1.0),
            "silent": connected and quiet is not None and quiet > SILENT_S}

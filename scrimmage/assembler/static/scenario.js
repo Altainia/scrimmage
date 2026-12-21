@@ -17,7 +17,7 @@ import { initRunPanel, runs } from "./report.js";
 import { units } from "./units.js";
 import { t, tn, onChange } from "./i18n.js";
 
-export const MODES = ["disabled", "auto", "teleop", "test"];
+export const MODES = ["disabled", "auto", "teleop", "utility"];
 
 export const sc = {
   state: null,        // /api/scenario/state

@@ -6,6 +6,7 @@ Needs robotpy[sim], robotpy-halsim-ws and the lockstep extension (pip install ./
 import asyncio
 import csv
 import json
+import os
 import re
 import subprocess
 import sys
@@ -48,10 +49,13 @@ def test_kitbot_auto_scenario_passes(tmp_path):
     assert any("top" in s for s in shots) and any("contact-sheet" in s for s in shots)
     assert all((out / s).read_bytes()[:4] == b"\x89PNG" for s in shots)
     m = re.search(r"\(([\d.]+)x real time\)", r.stderr)
-    # faster than real time even where screenshots are drawn in software (CI's OSMesa runs at about 1.9x; its Windows
-    # runners, drawing with Mesa's llvmpipe, at 1.4x to 1.5x)
-    assert m and float(m.group(1)) >= (1.5 if sys.platform == "linux" else 1.2), r.stderr[-2000:]
+    assert m, r.stderr[-2000:]
     print(f"lockstep rate {m.group(1)}x")
+    # faster than real time even where screenshots are drawn in software (CI's OSMesa runs at 1.9x to 2.8x). CI's
+    # Windows runners, drawing with Mesa's llvmpipe, measured 0.9x to 1.3x on 2026-12-21, 2026's code as much as
+    # 2027's: their rate is checked only when timed on purpose (SCRIMMAGE_TIMING=1)
+    if sys.platform == "linux" or os.environ.get("SCRIMMAGE_TIMING") == "1":
+        assert float(m.group(1)) >= (1.5 if sys.platform == "linux" else 1.2), r.stderr[-2000:]
 
 
 def test_wrong_target_fails_with_measured_values(tmp_path):
@@ -76,18 +80,35 @@ def test_runs_are_repeatable(tmp_path):
 
 
 def test_realtime_scenario_without_extension(tmp_path):
+    """Without the lockstep extension the robot runs in real time. The onboard IMU is fed only through the extension
+    (WPILib 2027's WebSocket protocol has no IMU), so this drives straight in teleop rather than running the auto,
+    which steers by heading."""
     cfg = variant(tmp_path, ROOT / "configs" / "kitbot.toml", (', "--scrimmage-lockstep"]', "]"))
     sc = tmp_path / "rt.toml"
-    text = (ROOT / "scenarios" / "kitbot_auto.toml").read_text()
     # no screenshots: drawing one stalls a real-time run (seconds per frame with CI's software GL), and this test is
     # about the robot keeping up with the wall clock
-    shots = text[text.index("  [[step.screenshot]]"):text.index("[[step]]", text.index("  [[step.screenshot]]"))]
-    sc.write_text(text.replace(shots, "\n")
-                  .replace('config = "../configs/kitbot.toml"', f'config = "{cfg.as_posix()}"\nspeed = 1\nrequire_lockstep = false'))
+    sc.write_text(f'''config = "{cfg.as_posix()}"
+speed = 1
+require_lockstep = false
+
+[[step]]
+mode = "disabled"
+duration = 2.0
+
+[[step]]
+name = "drive"
+mode = "teleop"
+duration = 3.0
+axes = {{ 0 = [0.0, -0.6] }}
+  [[step.check]]
+  always = {{ signal = "battery", min = 7.0 }}
+''')
     r = cli("run", sc, "--out", tmp_path / "out")
     assert r.returncode == 0, r.stdout + r.stderr[-3000:]
     assert json.loads((tmp_path / "out" / "report.json").read_text(encoding="utf-8"))["lockstep"] is False
     assert "behind real time" not in r.stderr
+    rows = list(csv.DictReader(open(tmp_path / "out" / "run.csv")))
+    assert float(rows[-1]["x"]) - float(rows[0]["x"]) > 1.0, (rows[0], rows[-1])
 
 
 def test_can_shim_round_trip_via_session():
@@ -130,10 +151,10 @@ def test_session_on_real_kitbot_reads_nt_and_screenshots():
             # connect to the robot's NT server (3 s of simulation at max speed may take less than that)
             for _ in range(50):
                 await asyncio.sleep(0.1)
-                gyro = s.nt_get(["/SmartDashboard/Gyro deg"])["values"]
+                gyro = s.nt_get(["/Telemetry/Gyro deg"])["values"]
                 if gyro:
                     break
-            assert "/SmartDashboard/Gyro deg" in gyro
+            assert "/Telemetry/Gyro deg" in gyro
             assert s.screenshot("top", width=480, height=300)[:4] == b"\x89PNG"
         finally:
             await s.stop()
@@ -183,12 +204,11 @@ def test_elevator_arm_scenario_passes(tmp_path):
     assert all(c["passed"] for c in data["steps"][1]["checks"]) and len(data["steps"][1]["checks"]) == 4
 
 
+@pytest.mark.vendor("REV")
 def test_robotpy_maxswerve_auto_scenario(tmp_path):
     """robotpy-rev's MAXSwerve example (SPARK MAX velocity and absolute-encoder position loops, an ADIS16448) runs its
     own trajectory auto under lockstep, driven by REV's simulated SPARKs through the scrimmage REV helper."""
     pytest.importorskip("scrimmage_lockstep")
-    pytest.importorskip("rev")
-    pytest.importorskip("commands2")
     out = tmp_path / "out"
     r = cli("run", ROOT / "scenarios" / "maxswerve_py_auto.toml", "--out", out, timeout=300)
     assert r.returncode == 0, r.stdout + r.stderr[-3000:]

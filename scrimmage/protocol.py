@@ -16,6 +16,13 @@ from collections import deque
 from typing import Any, Callable, Iterable
 
 DeviceKey = tuple[str, str]  # (type, device)
+
+PWM_THROTTLE = "<Throttle"   # a PWM motor controller's output, -1..1 (WPILib 2027's PWMMotorController SimDevice)
+
+
+def pwm_key(channel: int | str) -> DeviceKey:
+    """The device a WPILib 2027 PWM motor controller on `channel` reports as: a SimDevice, not the bare PWM port."""
+    return ("SimDevice", f"PWMMotorController[{channel}]")
 # Sent values remembered per input, to recognize the robot program relaying them back: always the last
 # SENT_HISTORY, and any sent within a window of wall time, at most SENT_CAP. The window is SENT_WINDOW (a JVM GC or
 # JIT pause holds echoes back for many real-time sends, 5 ms apart) plus twice the longest the robot program has been

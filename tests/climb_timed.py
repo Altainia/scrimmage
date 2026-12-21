@@ -41,7 +41,7 @@ def joints_table(config: Path, script) -> list[dict]:
             raise ScriptError(f"{config}: joint {name!r} needs a PWM motor and a quadrature encoder (channel_a) on "
                               "the same joint for the fake robot to drive it")
         per = 1.0 if enc.is_slide else 2.0 * math.pi
-        out.append({"name": name, "pwm": int(motor.device_key[1]), "inverted": motor.sign < 0,
+        out.append({"name": name, "pwm": int(motor.device), "inverted": motor.sign < 0,
                     "encoder": enc.channel_a, "counts_per_unit": enc.cpr * enc.ratio * enc.sign / per,
                     "kp": KP_SLIDE if enc.is_slide else KP_HINGE, "unit": "m" if enc.is_slide else "rad"})
     return out

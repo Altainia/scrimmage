@@ -7,7 +7,7 @@ name = "scrimmage"
 version = "0.1.0"
 description = "Run real WPILib robot code against a MuJoCo physics world over the HALSim WebSocket protocol"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = { text = "BSD-3-Clause" }
 # tomlkit: assembler/tomlutil.py uses private Container APIs (_insert_at, _raw_append, _map; 0.15.3 dropped _insert_after), so the range is the tested one
 # (tests/test_assembler_edits.py guards them); before 0.15.1 tomlkit parses some invalid TOML ("[[step]" unclosed)
@@ -26,9 +26,9 @@ mcp = ["mcp>=2.3,<3"]
 bench = ["coacd"]
 # reading STEP/STL/OBJ files into parts, in the browser (CAD to part)
 cad = ["cascadio>=0.1.1", "trimesh>=4.0"]
-robotpy = ["robotpy[sim,commands2]", "robotpy-halsim-ws", "robotpy-rev>=2026.0.4,<2027"]
+robotpy = ["robotpy-cli==2027.0.1b2", "pytest-reraise"]
 # dev: websockets 15 for the tests' sync client (proxy=None), newer than the product needs
-dev = ["pytest", "pytest-rerunfailures>=16,<17", "websockets>=15", "pyyaml", "matplotlib", "mcp>=2.3,<3", "pillow", "robotpy[sim,commands2]", "robotpy-halsim-ws", "robotpy-rev>=2026.0.4,<2027", "phoenix6>=26.3.0,<2027", "libgrapplefrc-py>=2026.0.0,<2027", "playwright==1.63.0", "cascadio>=0.1.1", "trimesh>=4.0"]
+dev = ["pytest", "pytest-rerunfailures>=16,<17", "websockets>=15", "pyyaml", "matplotlib", "mcp>=2.3,<3", "pillow", "robotpy-cli==2027.0.1b2", "pytest-reraise", "playwright==1.63.0", "cascadio>=0.1.1", "trimesh>=4.0"]
 
 [project.scripts]
 scrimmage = "scrimmage.__main__:main"
