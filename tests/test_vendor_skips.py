@@ -30,3 +30,20 @@ def test_no_test_waits_on_a_vendor_import():
     found = [f"{p.name}: {m.group(0)}" for p in sorted(TESTS.glob("test_*.py"))
              for m in VENDOR_IMPORT.finditer(p.read_text(encoding="utf-8"))]
     assert found == []
+
+
+def test_no_waiting_test_has_a_skipif_of_its_own():
+    """pytest reports a test's skipif before the wait the conftest adds, so on a platform where the skipif holds (no
+    taskset on Windows) the run says that instead of the wait. A waiting test keeps such a check in its body."""
+    code = (
+        "import pytest\n"
+        "class P:\n"
+        "    def pytest_collection_modifyitems(self, items):\n"
+        "        for it in items:\n"
+        "            wait = it.get_closest_marker('vendor') or 'java' in it.keywords or 'real_ds' in it.keywords\n"
+        "            if wait and any(True for _ in it.iter_markers('skipif')):\n"
+        "                print('HIT', it.nodeid)\n"
+        "pytest.main(['--collect-only', '-q', '-p', 'no:randomly', '-p', 'no:cacheprovider', 'tests'], plugins=[P()])\n")
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT, timeout=600)
+    assert "tests/test_vendor_skips.py::test_no_waiting_test_has_a_skipif_of_its_own" in r.stdout, r.stdout[-2000:]
+    assert [line for line in r.stdout.splitlines() if line.startswith("HIT")] == []

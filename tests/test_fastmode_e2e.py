@@ -73,10 +73,11 @@ def test_fast_mode_runs_repeat_exactly(fast_run, tmp_path):
     assert len((out1 / "run.csv").read_text().splitlines()) > 150   # 5 s of rows
 
 
-@pytest.mark.skipif(shutil.which("taskset") is None, reason="needs taskset (util-linux)")
 def test_fast_mode_repeats_on_one_cpu(fast_run, tmp_path):
     """On one CPU the robot loop and the control tick, woken together, interleave differently; the library's
     time-stamped requests and readings keep the run the same."""
+    if shutil.which("taskset") is None:   # in the body: a skipif would hide the Java wait (tests/test_vendor_skips.py)
+        pytest.skip("needs taskset (util-linux)")
     _, _, out1 = fast_run
     out2 = tmp_path / "out"
     r = subprocess.run(["taskset", "-c", "0", sys.executable, "-m", "scrimmage", "run", str(FAST), "--out", str(out2)],
