@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from .. import i18n, settings
 from ..measure import forms
 from . import part_session
+from .bench_jobs import fit_view
 from .bench_session import BenchSession, SessionError
 from .server_common import ApiError
 
@@ -288,6 +289,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return 200, f.read_bytes(), _TYPES.get(f.suffix.lower(), "application/octet-stream")
             if path == "/api/bench/jobs":
                 return 200, self.app.bench_jobs.wait_jobs(self._since(url))
+            if path == "/api/bench/fit":
+                return 200, fit_view(bench, q.get("file", [None])[0])
         elif method == "POST":
             body = self._body()
             if path == "/api/bench/edit":
@@ -296,7 +299,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return bench.history(path.rsplit("/", 1)[1], body)
             if path == "/api/bench/new_idea":
                 return bench.new_idea(body)
-            if path in ("/api/bench/run", "/api/bench/sweep", "/api/bench/compare", "/api/bench/gallery"):
+            if path in ("/api/bench/run", "/api/bench/sweep", "/api/bench/fit", "/api/bench/compare",
+                        "/api/bench/gallery"):
                 return self.app.bench_jobs.submit(bench, path.rsplit("/", 1)[1], body)
         raise ApiError(404, i18n.t("no such endpoint"))
 

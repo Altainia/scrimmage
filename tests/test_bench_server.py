@@ -832,3 +832,33 @@ def test_a_page_edit_is_one_change_not_two(tmp_path):
         assert s.state()["version"] == body["version"]
     finally:
         s.close()
+
+
+def test_a_fit_job_writes_the_fit_and_serves_it(bench):
+    c, folder = bench()
+    shutil.copy(BENCH / "hooded.toml", folder / "hooded.toml")
+    st = _wait_for(c, lambda st: any(i["file"] == "hooded.toml" for i in st["ideas"]))
+    fit = _idea(st, "hooded.toml")["fit"]
+    assert fit["ok"] and [s["name"] for s in fit["shafts"]] == ["shooter"]
+    assert {"name": "hood", "exit_deg": 50.0} in fit["curves"]
+    assert c.get("/api/bench/fit?file=hooded.toml")[0] == 404          # none yet
+    s, body = c.call("POST", "/api/bench/fit", {"file": "hooded.toml", "speeds": "fast"})
+    assert s == 200 and body["ok"] is False and [e["field"] for e in body["errors"]] == ["speeds"]
+    s, body = c.call("POST", "/api/bench/fit", {"file": "hooded.toml", "speeds": [50.0, 66.7], "pieces": 1})
+    assert s == 200 and body["ok"], body
+    job = _wait_job(c, body["id"], timeout=180.0)
+    assert job["state"] == "done", job
+    assert job["out"] == str(folder / "hooded.fit.toml") and (folder / "hooded.fit.toml").is_file()
+    s, got = c.get("/api/bench/fit?file=hooded.toml")
+    assert s == 200 and len(got["points"]) == 2 and got["rps_range"] == [50.0, 66.7]
+    assert got["line"].startswith('fit = "') and "hooded.fit.toml" in got["line"]
+    assert all(isinstance(p["exit_speed"], float) for p in got["points"])
+
+
+def test_a_fit_is_refused_for_an_idea_with_no_ball(bench):
+    c, folder = bench()
+    st = _state(c)
+    fit = _idea(st, "pinch_car.toml")["fit"]
+    assert not fit["ok"] and fit["why"]
+    s, body = c.call("POST", "/api/bench/fit", {"file": "pinch_car.toml", "speeds": [10.0, 20.0]})
+    assert s == 200 and body["ok"] is False and body["errors"][0]["message"] == fit["why"]

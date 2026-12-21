@@ -148,6 +148,10 @@ export function renderStage() {
   ro.hidden = !(i && i.read_only_reason);
   ro.textContent = i && i.read_only_reason ? t("This idea can't be changed here until its file is fixed: {why}", { why: i.read_only_reason }) : "";
   for (const b of ["#bench-run", "#bench-change-run", "#bench-sweep"]) $(b).disabled = !i || !!i.read_only_reason;
+  const fit = i && i.fit;   // Fit for a robot: an idea with a ball and an outlet
+  $("#bench-fit").disabled = !fit || !fit.ok || !!i.read_only_reason;
+  $("#bench-fit").title = fit && !fit.ok ? t("Can't fit this idea for a robot: {why}", { why: fit.why })
+    : t("Run the idea at several wheel speeds for a table a robot's shooter can shoot from");
   $("#bench-compare").disabled = s.ideas.length < 2;
   $("#bench-edit").disabled = !i || !stageHooks.edit;
   $("#bench-edit").title = stageHooks.edit ? t("Edit the shape in 3D") : t("Edit the shape in 3D (coming next)");

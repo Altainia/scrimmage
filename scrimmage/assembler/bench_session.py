@@ -431,7 +431,15 @@ class BenchSession:
         return {"file": idea.file, "name": b.get("name") or idea.doc.path.stem, "author": b.get("author"),
                 "idea": b.get("idea"), "read_only_reason": idea.doc.read_only_reason, "problems": idea.problems,
                 "focus": list(dict.fromkeys(focus)), "can_undo": idea.doc.can_undo, "can_redo": idea.doc.can_redo,
-                "latest": self._latest_of(idea)}
+                "latest": self._latest_of(idea), "fit": self._fit_of(idea)}
+
+    @staticmethod
+    def _fit_of(idea: _Idea) -> dict:
+        """"Fit for a robot"'s options for the idea (bench.fit.fit_options); none while it has errors."""
+        from ..bench.fit import fit_options
+        if idea.bench is None:
+            return {"ok": False, "why": i18n.t("fix the idea's problems first"), "shafts": [], "curves": []}
+        return fit_options(idea.bench)
 
     def state(self) -> dict:
         with self._lock:

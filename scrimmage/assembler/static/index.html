@@ -127,6 +127,7 @@
   <div class="bench-tools" role="group" aria-label="Session tools" data-i18n-aria-label="Session tools">
     <button type="button" id="bench-new" class="btn btn-primary-soft" data-i18n="New idea">New idea</button>
     <button type="button" id="bench-sweep" class="btn" data-i18n="Sweep">Sweep</button>
+    <button type="button" id="bench-fit" class="btn" data-i18n="Fit for a robot…">Fit for a robot…</button>
     <button type="button" id="bench-compare" class="btn" data-i18n="Compare">Compare</button>
     <button type="button" id="bench-gallery" class="btn" data-i18n="Gallery">Gallery</button>
   </div>
@@ -163,6 +164,41 @@
     <div class="dialog-actions">
       <button type="button" class="btn" data-close data-i18n="Cancel">Cancel</button>
       <button type="submit" id="bench-sweep-go" class="btn btn-primary" data-i18n="Sweep">Sweep</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="bench-fit-dialog" class="bench-fit-dialog" aria-labelledby="bench-fit-title">
+  <form method="dialog" novalidate>
+    <h2 id="bench-fit-title" data-i18n="Fit for a robot: the idea at each wheel speed">Fit for a robot: the idea at each wheel speed</h2>
+    <p class="hint" data-i18n="The idea runs at each wheel speed (and hood angle); the robot's shooter then shoots from the table instead of the launcher model.">The idea runs at each wheel speed (and hood angle); the robot's shooter then shoots from the table instead of the launcher model.</p>
+    <div class="field" id="bench-fit-shaft-field"><label for="bench-fit-shaft" data-i18n="The shaft the robot's shooter motor drives">The shaft the robot's shooter motor drives</label><select id="bench-fit-shaft"></select></div>
+    <div class="row bench-sweep-range">
+      <div class="field"><label for="bench-fit-from" data-i18n="From (rps)">From (rps)</label><input id="bench-fit-from" inputmode="decimal" autocomplete="off"></div>
+      <div class="field"><label for="bench-fit-to" data-i18n="To (rps)">To (rps)</label><input id="bench-fit-to" inputmode="decimal" autocomplete="off"></div>
+      <div class="field"><label for="bench-fit-steps" data-i18n="Steps">Steps</label><input id="bench-fit-steps" inputmode="numeric" value="6" autocomplete="off"></div>
+      <div class="field"><label for="bench-fit-pieces" data-i18n="Balls at each">Balls at each</label><input id="bench-fit-pieces" inputmode="numeric" autocomplete="off"></div>
+    </div>
+    <label class="bench-fit-check"><input type="checkbox" id="bench-fit-hood"> <span data-i18n="The hood moves on the robot">The hood moves on the robot</span></label>
+    <div id="bench-fit-hood-field" hidden>
+      <div class="field"><label for="bench-fit-curve" data-i18n="Which curve is the hood?">Which curve is the hood?</label><select id="bench-fit-curve"></select></div>
+      <div class="row bench-sweep-range">
+        <div class="field"><label for="bench-fit-angle-from" data-i18n="Exit angle from (deg)">Exit angle from (deg)</label><input id="bench-fit-angle-from" inputmode="decimal" autocomplete="off"></div>
+        <div class="field"><label for="bench-fit-angle-to" data-i18n="To (deg)">To (deg)</label><input id="bench-fit-angle-to" inputmode="decimal" autocomplete="off"></div>
+        <div class="field"><label for="bench-fit-angle-steps" data-i18n="Steps">Steps</label><input id="bench-fit-angle-steps" inputmode="numeric" value="5" autocomplete="off"></div>
+      </div>
+    </div>
+    <ul id="bench-fit-errors" class="error-list" role="alert" hidden></ul>
+    <p id="bench-fit-status" class="hint" role="status" hidden></p>
+    <section id="bench-fit-result" class="bench-fit-result" hidden>
+      <canvas id="bench-fit-chart" class="bench-fit-chart" width="520" height="240" role="img"></canvas>
+      <p id="bench-fit-file" class="hint"></p>
+      <div class="bench-fit-copyrow"><code id="bench-fit-line"></code> <button type="button" id="bench-fit-copy" class="btn" data-i18n="Copy">Copy</button></div>
+      <p id="bench-fit-note" class="hint"></p>
+    </section>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close data-i18n="Close">Close</button>
+      <button type="submit" id="bench-fit-go" class="btn btn-primary" data-i18n="Run the fit">Run the fit</button>
     </div>
   </form>
 </dialog>

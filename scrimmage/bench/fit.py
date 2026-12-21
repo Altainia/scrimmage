@@ -101,6 +101,22 @@ def _check(bench: Bench, hood: tuple[str, list[float]] | None) -> None:
             raise BenchError(i18n.t("the hood needs at least one exit angle"))
 
 
+def fit_options(bench: Bench) -> dict:
+    """What the Bench tab's "Fit for a robot" offers for an idea: whether it can be fitted (and why not, in the
+    words make_fit would refuse it with), its speed-controlled shafts with their target_rps (the lead is asked for
+    when there are several) and its curves with their exit angle now (end_deg - 90), for a hood that moves."""
+    try:
+        _check(bench, None)
+        speed = [n for n, sh in bench.shafts.items() if sh.control == "speed" and sh.target_rps]
+        if len(speed) <= 1:
+            _lead(bench, None)
+    except BenchError as e:
+        return {"ok": False, "why": str(e), "shafts": [], "curves": []}
+    return {"ok": True, "why": None,
+            "shafts": [{"name": n, "target_rps": bench.shafts[n].target_rps} for n in speed],
+            "curves": [{"name": c.name, "exit_deg": round(c.end_deg - 90.0, 6)} for c in bench.curves]}
+
+
 def _median(xs: list[float]) -> float:
     return float(np.median(xs)) if xs else math.nan
 
