@@ -53,6 +53,7 @@ from ..config import load_config
 from ..launcher import flight6, rigid_aero
 from ..launcher.flight import Landing, fly, fly_path, launch_state
 from ..launcher.inputs import Setup
+from ..launcher.model import Energy, ExitedBall
 from ..launcher.pinch import PinchSetup, single_shot
 from ..launcher.single import single_pass
 from ..parts.assemble import assemble
@@ -225,11 +226,32 @@ def _setup(model: AimModel, hood_deg: float, distance: float) -> Setup:
         goal=dataclasses.replace(s.goal, distance=distance - model.forward, height=model.rim_height))
 
 
+def _fit_shot(fit: Fit, hood_deg: float, rps: float, lane: float) -> ExitedBall | None:
+    """The fit's shot at rps and hood_deg, as the launcher's: None where the table has nothing out, or where the
+    point is beyond its edge (clamped: an edge value is not a solution)."""
+    p = fit.at(rps, hood_deg if fit.hood == "articulated" else None)
+    if p.clamped or not math.isfinite(p.exit_speed):
+        return None
+    nan = math.nan
+    return ExitedBall(index=0, status="launched", t_enter=0.0, t_exit=0.0, speed=p.exit_speed,
+                      spin=p.backspin_rps * 2.0 * math.pi, launch_deg=p.elevation_deg, yaw_deg=p.yaw_deg,
+                      lane=lane, energy=Energy(p.energy_j, 0.0, nan, nan, 0.0, nan, 0.0))
+
+
+def _shot(model: AimModel, setup: Setup, hood_deg: float, rps: float) -> ExitedBall | None:
+    """One ball through the launcher with the shaft held at rps (a fitted shooter: the fit's), None if it does not
+    come out."""
+    if model.fit is not None:
+        return _fit_shot(model.fit, hood_deg, rps, model.lane)
+    shot = single_pass(setup, rps, model.lane, kP=AIM_KP)
+    return shot if shot is not None and shot.status == "launched" else None
+
+
 def _land(model: AimModel, hood_deg: float, rps: float, distance: float = 0.0) -> Landing | None:
     """One ball through the launcher with the shaft held at rps, then flown; None if it does not come out."""
     setup = _setup(model, hood_deg, distance)
-    shot = single_pass(setup, rps, model.lane, kP=AIM_KP)
-    if shot is None or shot.status != "launched":
+    shot = _shot(model, setup, hood_deg, rps)
+    if shot is None:
         return None
     return fly(shot, setup, setup.ball)
 
@@ -313,6 +335,13 @@ def aim_table(config_path: Path, goal: str, distances: list[float], *, hood_step
         raise AimError(i18n.t("no distances"))
     if model is None:
         model = load_model(config_path, goal, hood_step_deg)
+    if model.fit is not None:       # the table's shots are the fit's: only its speeds
+        lo, hi = model.fit.rps_range
+        rps_range = (max(rps_range[0], lo), min(rps_range[1], hi))
+        if rps_range[0] > rps_range[1]:
+            raise AimError(i18n.t("the wheel speeds {low}..{high} rps are outside the Bench fit's {fit_low}..{fit_high} "
+                                  "rps", low=f"{rps_range[0]:g}", high=f"{rps_range[1]:g}", fit_low=f"{lo:g}",
+                                  fit_high=f"{hi:g}"))
     surface = None if model.level else surface_aim(model)
     rows = []
     previous = None     # the last reachable row
@@ -337,6 +366,8 @@ def aim_table(config_path: Path, goal: str, distances: list[float], *, hood_step
                          "{far} m", distances=", ".join(f"{d:g}" for d in missed), low=f"{rps_range[0]:g}",
                          high=f"{rps_range[1]:g}", lowest=f"{model.hood_angles[0]:g}",
                          highest=f"{model.hood_angles[-1]:g}", goal=goal, near=f"{near:.2f}", far=f"{far:.2f}")
+            if model.fit is not None and max(missed) > far:
+                msg = i18n.t("{message}; the fit's speeds don't reach it: fit to higher speeds", message=msg)
         elif model.piece is not None:     # a pinch shooter turns its channel, not a hood
             msg = i18n.t("{distances} m can't be scored with wheels at {low}..{high} rps and channel tilts "
                          "{lowest}..{highest} deg: no shot found crosses the center of the {goal} opening from the "
@@ -420,9 +451,9 @@ class _SurfaceAim:
         key = (hood_deg, rps)
         if key not in self._paths:
             setup = _setup(self.model, hood_deg, 0.0)
-            shot = single_pass(setup, rps, self.model.lane, kP=AIM_KP)
+            shot = _shot(self.model, setup, hood_deg, rps)
             below = self.height - self.radius
-            self._paths[key] = None if shot is None or shot.status != "launched" else fly_path(
+            self._paths[key] = None if shot is None else fly_path(
                 *launch_state(shot, setup), shot.spin, setup.ball, setup.air,
                 stop=lambda row: row[6] < 0.0 and row[3] < below)
         return self._paths[key]
