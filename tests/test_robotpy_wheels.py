@@ -99,12 +99,34 @@ def test_lockstep_installs_isolated_with_the_cached_wheels(lock, tmp_path, monke
     monkeypatch.setattr(rw.shutil, "which", lambda name: None)     # plain pip
     monkeypatch.setattr(rw.platform, "system", lambda: "Linux")
     monkeypatch.setattr(rw, "this_python", lambda: "3.13")
+    envs = []
+    _fake_gh(monkeypatch, lock, calls)
+    real = rw._run
+    monkeypatch.setattr(rw, "_run", lambda cmd, **kw: (envs.append(kw.get("env")), real(cmd, **kw)))
     rw.install_lockstep(lock, tmp_path, python="/x/python")
     pip = calls[-1]
     assert pip[:4] == ["/x/python", "-m", "pip", "install"]
     assert pip[pip.index("--find-links") + 1] == str(tmp_path)
     assert "--no-build-isolation" not in pip and "--no-index" not in pip
     assert pip[-1] == str(rw.LOCKSTEP)
+    # PyPI has its own, different 2027.0.0a8.post1 wheels: every cached wheel is pinned by file, for the install and
+    # (PIP_CONSTRAINT reaches pip's build subprocess) for the isolated build
+    cons = Path(envs[-1]["PIP_CONSTRAINT"]).read_text(encoding="utf-8").splitlines()
+    wheels = sorted(tmp_path.glob("*.whl"))
+    assert sorted(cons) == sorted(f"{w.name.split('-')[0].replace('_', '-').lower()} @ {w.as_uri()}" for w in wheels)
+
+
+def test_lockstep_under_uv_pins_the_build_too(lock, tmp_path, monkeypatch):
+    calls = []
+    _fake_gh(monkeypatch, lock, calls)
+    monkeypatch.setattr(rw.shutil, "which", lambda name: "/u/uv" if name == "uv" else None)
+    monkeypatch.setattr(rw.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(rw, "this_python", lambda: "3.13")
+    rw.install_lockstep(lock, tmp_path, python="/x/python")
+    uv = calls[-1]
+    assert uv[:3] == ["/u/uv", "pip", "install"]
+    assert uv[uv.index("-c") + 1] == uv[uv.index("--build-constraint") + 1]
+    assert Path(uv[uv.index("-c") + 1]).read_text(encoding="utf-8").count(" @ file:") == 3
 
 
 def test_lockstep_command_reinstalls_only_the_extension(monkeypatch, tmp_path):
@@ -117,3 +139,24 @@ def test_lockstep_command_reinstalls_only_the_extension(monkeypatch, tmp_path):
     seen.clear()
     assert rw.main(["install"]) == 0      # the quick start's one step: RobotPy, then the extension
     assert [s[0] for s in seen] == ["robotpy", "lockstep"]
+
+
+def test_a_wheel_gone_from_the_cache_is_fetched_again(lock, tmp_path, monkeypatch):
+    calls = []
+    _fake_gh(monkeypatch, lock, calls)
+    wheels = rw.download(lock, tmp_path, "Linux", "3.13")
+    wheels[0].unlink()
+    calls.clear()
+    assert rw.download(lock, tmp_path, "Linux", "3.13") == wheels and wheels[0].is_file()
+    assert sum(c[:3] == ["gh", "run", "download"] for c in calls) == 1
+
+
+@pytest.mark.parametrize("error", [FileNotFoundError("gh"), rw.subprocess.CalledProcessError(4, ["gh"], stderr="auth")])
+def test_without_a_signed_in_gh_it_says_what_to_do(lock, monkeypatch, error):
+    """The Robot code page shows this to a student: one line on what to do, not a traceback."""
+    def fail(cmd, **kw):
+        raise error
+    monkeypatch.setattr(rw, "_run", fail)
+    with pytest.raises(SystemExit) as e:
+        rw.list_artifacts(lock)
+    assert "gh auth login" in str(e.value) and "GH_TOKEN" in str(e.value)

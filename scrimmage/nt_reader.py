@@ -26,15 +26,16 @@ def no_ntcore() -> str:
     return i18n.t("NetworkTables needs pyntcore: {how}", how=how)
 
 
-def _pose_from(v) -> tuple[float, float, float] | None:
+def _pose_from(v, type_string: str = "") -> tuple[float, float, float] | None:
     """x, y (m) and heading (deg) from an odometry topic's value: WPILib 2027's Field2d robot (struct:Pose2d[], its
     first pose; a Pose2d struct is x, y and the rotation in radians, three little-endian doubles) or a double[3]
-    of x, y and heading in degrees (the 2026 Field2d form, still what a hand-made topic often is)."""
+    of x, y and heading in degrees (the 2026 Field2d form, still what a hand-made topic often is). Another struct
+    (a Pose3d, say) is None, never read as if it were a Pose2d."""
     if not v.is_valid():
         return None
     val = v.value()
     if isinstance(val, (bytes, bytearray)):
-        if len(val) < 24:
+        if not type_string.startswith("struct:Pose2d") or len(val) < 24:
             return None
         x, y, rad = struct.unpack_from("<3d", val)
         return (x, y, math.degrees(rad))
@@ -124,7 +125,7 @@ class NetworkTablesLink:
     def odometry(self) -> tuple[float, float, float] | None:
         if self._odo is None:
             return None
-        return _pose_from(self._odo.get_value())
+        return _pose_from(self._odo.get_value(), self._odo.get_topic().get_type_string())
 
     def topics(self, prefix: str = "/") -> list[dict]:
         return sorted(({"name": t.get_name(), "type": t.get_type_string()} for t in self.inst.get_topics(prefix)),

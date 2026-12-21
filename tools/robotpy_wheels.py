@@ -67,9 +67,23 @@ def _run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, check=True, **kw)
 
 
+def _gh(cmd: list[str], **kw) -> subprocess.CompletedProcess:
+    """A GitHub CLI command; without gh, or not signed in, one line on what to do rather than a traceback."""
+    try:
+        return _run(cmd, **kw)
+    except FileNotFoundError:
+        why = "the GitHub CLI (gh) isn't installed"
+    except subprocess.CalledProcessError as e:
+        last = (e.stderr or "").strip().splitlines()[-1:]
+        why = f"gh failed ({last[0] if last else f'exit code {e.returncode}'})"
+    raise SystemExit(f"Downloading RobotPy 2027's beta wheels needs the GitHub CLI signed in to any GitHub account: "
+                     f"{why}. Install gh (https://cli.github.com), run `gh auth login`, or set GH_TOKEN; then "
+                     "try again.")
+
+
 def list_artifacts(lock: dict) -> list[str]:
-    out = _run(["gh", "api", "--paginate", f"repos/{lock['repo']}/actions/runs/{lock['run']}/artifacts",
-                "--jq", ".artifacts[] | select(.expired | not) | .name"], capture_output=True, text=True).stdout
+    out = _gh(["gh", "api", "--paginate", f"repos/{lock['repo']}/actions/runs/{lock['run']}/artifacts",
+               "--jq", ".artifacts[] | select(.expired | not) | .name"], capture_output=True, text=True).stdout
     return out.split()
 
 
@@ -77,11 +91,17 @@ def _marker(dest: Path, name: str) -> Path:
     return dest / f".{name}.wheels"      # the wheel file names an artifact brought: it is here, skip it next time
 
 
+def _have(dest: Path, name: str) -> bool:
+    """The artifact was downloaded and every wheel it brought is still there."""
+    m = _marker(dest, name)
+    return m.is_file() and all((dest / w).is_file() for w in m.read_text(encoding="utf-8").split())
+
+
 def download(lock: dict, dest: Path, system: str, python: str) -> list[Path]:
     """This platform's artifacts' wheels, in `dest` itself (pip's --find-links doesn't look into subfolders): any
     artifact not downloaded before is fetched, after checking every one exists. Returns the wheel files."""
     want = artifacts_for(lock, system, python)
-    todo = [n for n in want if not _marker(dest, n).is_file()]
+    todo = [n for n in want if not _have(dest, n)]
     if todo:
         have = set(list_artifacts(lock))
         missing = [n for n in todo if n not in have]
@@ -91,7 +111,7 @@ def download(lock: dict, dest: Path, system: str, python: str) -> list[Path]:
     for name in todo:
         part = dest / ".download" / name
         shutil.rmtree(part, ignore_errors=True)
-        _run(["gh", "run", "download", str(lock["run"]), "-R", lock["repo"], "-n", name, "-D", str(part)])
+        _gh(["gh", "run", "download", str(lock["run"]), "-R", lock["repo"], "-n", name, "-D", str(part)])
         names = []
         for whl in sorted(part.rglob("*.whl")):
             shutil.move(str(whl), str(dest / whl.name))
@@ -124,11 +144,26 @@ def install(lock: dict, dest: Path, python: str = sys.executable) -> None:
     _run(pip + list(lock["pypi"]))
 
 
+def constraints(dest: Path, wheels: list[Path]) -> Path:
+    """A constraints file pinning each of `wheels` (this platform's and Python's) to its file in the cache. PyPI has
+    its own 2027.0.0a8.post1 wheels, different builds with the same names, and pip prefers an index's copy over
+    --find-links: this makes the downloaded ones the only choice."""
+    lines = [f"{w.name.split('-')[0].replace('_', '-').lower()} @ {w.resolve().as_uri()}" for w in wheels]
+    path = dest / f"constraints-{platform.system()}-{this_python()}.txt"
+    path.write_text("\n".join(sorted(lines)) + "\n", encoding="utf-8")
+    return path
+
+
 def install_lockstep(lock: dict, dest: Path, python: str = sys.executable) -> None:
-    """The lockstep extension into `python`, built in isolation as usual: --find-links lets that build (and the
-    install) find RobotPy 2027's HAL wheel, which PyPI doesn't have."""
-    download(lock, dest, platform.system(), this_python())
-    _run(_pip(python) + ["--find-links", str(dest), str(LOCKSTEP)])
+    """The lockstep extension into `python`, built in isolation as usual, against the downloaded RobotPy 2027 HAL:
+    the constraints file pins every RobotPy package to its cached wheel, for the install and for the build (pip's
+    build subprocess reads PIP_CONSTRAINT; uv takes --build-constraint)."""
+    cons = constraints(dest, download(lock, dest, platform.system(), this_python()))
+    pip = _pip(python)
+    if Path(pip[0]).stem == "uv":
+        _run(pip + ["-c", str(cons), "--build-constraint", str(cons), "--find-links", str(dest), str(LOCKSTEP)])
+    else:
+        _run(pip + ["--find-links", str(dest), str(LOCKSTEP)], env={**os.environ, "PIP_CONSTRAINT": str(cons)})
 
 
 def main(argv: list[str] | None = None) -> int:

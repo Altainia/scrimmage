@@ -79,6 +79,27 @@ def test_link_reads_a_2027_field2d_pose_array(tmp_path):
         ntcore.NetworkTableInstance.destroy(srv)
 
 
+def test_an_odometry_topic_of_another_struct_reads_as_none(tmp_path):
+    """A Pose3d (or any struct but Pose2d) on the odometry topic isn't read as x, y and a heading."""
+    geometry = pytest.importorskip("wpimath")
+    srv = ntcore.NetworkTableInstance.create()
+    srv.start_server(str(tmp_path / "nt.json"), "", "", PORT + 8)
+    link = pub = None
+    try:
+        pub = srv.get_struct_topic("/Telemetry/Pose", geometry.Pose3d).publish()
+        pub.set(geometry.Pose3d(1.0, 2.0, 0.5, geometry.Rotation3d()))
+        link = NetworkTablesLink("/Telemetry/Pose", port=PORT + 8)
+        wait_for(lambda: link.inst.get_entry("/Telemetry/Pose").get_value().is_valid())
+        assert link.odometry() is None
+    finally:
+        if link is not None:
+            link.close()
+        if pub is not None:
+            pub.close()
+        srv.stop_server()
+        ntcore.NetworkTableInstance.destroy(srv)
+
+
 def test_nt_publishes_ball_poses(tmp_path):
     """/MuJoCo/Balls: one Pose3d per ball on the field (the range's ball_poses()), published beside the ground truth."""
     geometry = pytest.importorskip("wpimath")
