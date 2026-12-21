@@ -1,6 +1,6 @@
 """The scrimmage_lockstep HALSim extension against a real RobotPy program, with this test playing scrimmage.
 
-Needs `pip install ./lockstep` (plus robotpy[sim] and robotpy-halsim-ws). Each test starts a robot process (~3 s).
+Needs `python tools/robotpy_wheels.py lockstep` (plus robotpy[sim] and robotpy-halsim-ws). Each test starts a robot process (~3 s).
 """
 
 import asyncio

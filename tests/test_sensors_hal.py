@@ -387,8 +387,8 @@ def test_missing_lasercan_quotes_the_helpers_reason():
 
 @pytest.mark.parametrize("language, words", [
     ("java", ["scrimmage java path", "scrimmage java build", "Java agent"]),
-    ("python", ["--scrimmage-lockstep", "[robot_program] command", "pip install ./lockstep", "robotInit"]),
-    (None, ["scrimmage java build", "--scrimmage-lockstep", "pip install ./lockstep"]),
+    ("python", ["--scrimmage-lockstep", "[robot_program] command", "robotpy_wheels.py", "lockstep", "robotInit"]),
+    (None, ["scrimmage java build", "--scrimmage-lockstep", "robotpy_wheels.py"]),
 ])
 def test_missing_lasercan_says_how_to_load_the_helper(language, words):
     w = world(LASERCAN)

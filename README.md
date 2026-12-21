@@ -233,7 +233,7 @@ Signals for `at_end` and `always`:
 - `battery` (V), `speed` (m/s)
 - `motor.<name>.current`, `motor.<name>.command` (the `name` from the config's `[[motor]]`; for a robot built from parts it is `<part>.<slot>`, such as `motor.fl.drive.current`; see [Building a robot from parts](#building-a-robot-from-parts))
 - `joint.<name>.position`, `joint.<name>.velocity`
-- `hal:<type>/<device>/<key>`, a raw HAL value such as `hal:PWM/0/<speed` (`<` is robot output, `>` is input)
+- `hal:<type>/<device>/<key>`, a raw HAL value such as `hal:SimDevice/PWMMotorController[0]/<Throttle` (`<` is robot output, `>` is input)
 - `nt:<topic>`, a NetworkTables value such as `nt:/Telemetry/Gyro deg`
 - on a range with field elements, the terrain signals (`robot.tilt`, `robot.tipped`, ...) and `element.<name>`: a
   door's or other hinged element's angle (degrees) or a sliding one's travel (inches), 0 at rest

@@ -1,6 +1,6 @@
 """End-to-end: real RobotPy robot programs through `scrimmage run` and Session.
 
-Needs robotpy[sim], robotpy-halsim-ws and the lockstep extension (pip install ./lockstep).
+Needs robotpy[sim], robotpy-halsim-ws and the lockstep extension (python tools/robotpy_wheels.py lockstep).
 """
 
 import asyncio

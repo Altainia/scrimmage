@@ -132,12 +132,12 @@ def test_installed_messages_never_say_pip_or_git(installed_copy, monkeypatch, tm
 
 
 def test_checkout_messages_unchanged(checkout, monkeypatch, tmp_path):
-    from scrimmage import bridge, cad
+    from scrimmage import bridge, cad, session
     from scrimmage.launcher import report
     assert cad.missing_extra() == 'Reading CAD files needs the cad extra: pip install "scrimmage[cad]"'
     assert report.no_matplotlib() == "charts need matplotlib: pip install matplotlib" == report.NO_MATPLOTLIB
     assert bridge.robotpy_rev_fix() == ("add `--scrimmage-lockstep` to `[robot_program] command`, or update "
-                                        "scrimmage-lockstep (`pip install ./lockstep`)")
+                                        f"scrimmage-lockstep (`{session.lockstep_install()}`)")
     texts = _messages(monkeypatch, tmp_path)
     assert f" {ROOT / 'tools' / 'robotpy_wheels.py'} lockstep" in texts["session lockstep missing"][0]
     assert "pip install scrimmage[bench]" in texts["bench coacd"][0]
@@ -155,7 +155,7 @@ def test_project_venv_messages_keep_pip(installed_copy, monkeypatch, tmp_path):
     venv = tmp_path / ".venv" / "python.exe"
     monkeypatch.setattr(robotcode.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(OSError("no")))
     info = robotcode.ProjectInfo(tmp_path, "robotpy", [], False, venv, "")
-    assert "robotpy_wheels.py\" install" in robotcode._check_robotpy(info).message
+    assert "robotpy_wheels.py install" in robotcode._check_robotpy(info).message
     assert "robotpy_wheels.py" in session.lockstep_install(str(venv)) and session.lockstep_installer_step(str(venv)) is None
 
 
@@ -170,9 +170,9 @@ def test_project_venv_robot_rev_and_sensor_advice_keep_pip(installed_copy, tmp_p
     assert ROBOT not in bridge.rev_unavailable_message(state, "python", venv)
     assert "pip install" in bridge.rev_unavailable_message(state, "python", venv)
     assert ROBOT in bridge.rev_unavailable_message(state, "python", sys.executable)
-    assert "pip install ./lockstep" in bridge.robotpy_rev_fix(venv) and ROBOT in bridge.robotpy_rev_fix(sys.executable)
+    assert "robotpy_wheels.py" in bridge.robotpy_rev_fix(venv) and ROBOT in bridge.robotpy_rev_fix(sys.executable)
     words = runtime._missing_device_words("tof", "LaserCAN", 5, 2.0, [], "python", None, venv)
-    assert ROBOT not in words and "pip install ./lockstep" in words
+    assert ROBOT not in words and "robotpy_wheels.py" in words
     assert ROBOT in runtime._missing_device_words("tof", "LaserCAN", 5, 2.0, [], "python", None, sys.executable)
 
 

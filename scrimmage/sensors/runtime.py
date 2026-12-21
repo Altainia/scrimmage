@@ -78,6 +78,11 @@ CAN_SUPPLY_VOLTS = 12.0     # a CANrange's supplyVoltage: the battery, as the si
 PORT_WORDS = {"onboard": "onboard", "mxp": "MXP"}
 
 
+def _lockstep_install(python: str | None) -> str:
+    from ..session import lockstep_install   # session imports the sensors
+    return lockstep_install(python)
+
+
 def _missing_device_words(name: str, device: str, device_id: int, after: float, made: list[int],
                           language: str | None, grapple: str | None, python: str | None = None):
     """missing_devices' warning about one CANrange or LaserCAN, built in the Language setting each time it is called
@@ -106,7 +111,7 @@ def _missing_device_words(name: str, device: str, device_id: int, after: float, 
     fix = dict(java_path="scrimmage java path", java_build="scrimmage java build",
                lockstep_flag="--scrimmage-lockstep", command_key="[robot_program] command",
                lockstep_package="scrimmage-lockstep",
-               pip_install=installed.robot_code_step(python) or "pip install ./lockstep")
+               pip_install=installed.robot_code_step(python) or _lockstep_install(python))
     if language == "java":
         return i18n.t('{sensor_table} "{name}" is {device} {device_id}, but the robot program hasn\'t created it '
                       "{after} s after connecting; check that the robot code creates {device} {device_id}. If it "

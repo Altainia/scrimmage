@@ -1352,8 +1352,8 @@ def test_rev_wording_java_is_unchanged_and_robotpy_names_lockstep_and_robotpy_re
     assert "scrimmage agent isn't driving" in java and "scrimmage java build" in java
     (py,) = missing_rev_warnings(hal, expected, agent="missing", language="python")
     assert "the scrimmage REV helper isn't driving the robot's REV SPARKs" in py
-    assert "add `--scrimmage-lockstep` to `[robot_program] command`, or update scrimmage-lockstep " \
-        "(`pip install ./lockstep`)" in py
+    assert "add `--scrimmage-lockstep` to `[robot_program] command`, or update scrimmage-lockstep (`" in py
+    assert "robotpy_wheels.py" in py and "pip install ./lockstep" not in py
     assert "scrimmage java build" not in py and "Java agent" not in py
     (loaded,) = missing_rev_warnings(hal, expected, agent="loaded", language="python")
     assert "before scrimmage's REV helper loaded" in loaded and "out-of-date" not in loaded

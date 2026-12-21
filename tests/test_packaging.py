@@ -28,3 +28,12 @@ def test_package_data_covers_the_measure_pictures():
     assert found == sorted(f"{t}.svg" for t in forms.TESTS)
     for test in forms.TESTS:
         assert forms.picture(test).startswith("<svg")  # read as package data, not from the repo
+
+
+def test_the_nt_extra_never_installs_a_2026_robotpy():
+    from packaging.requirements import Requirement
+    extra = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["optional-dependencies"]["nt"]
+    for req in map(Requirement, extra):
+        assert not req.specifier.contains("2026.2.1", prereleases=True), req
+        assert req.specifier.contains("2027.1.0b1"), req
+        assert not req.specifier.contains("2027.0.0a8.post1", prereleases=True), req
