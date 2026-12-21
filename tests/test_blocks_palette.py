@@ -44,7 +44,8 @@ def test_palette_of_the_standin_with_a_climber(climber_world):
     assert p["hooks"] == ["climber.hook0"]
     assert p["bars"] == p["elements"] == p["pieces"] == p["levels"] == []
     assert p["signals"] == ["tilt", "climber.stage1", "dt.left_2", "dt.right_2", "climber.stage1.current",
-                            "dt.left_2.current", "dt.right_2.current", "hook_load"]
+                            "dt.left_2.current", "dt.right_2.current", "climber.stage1.speed", "dt.left_2.speed",
+                            "dt.right_2.speed", "hook_load"]
 
 
 def test_touch_targets_are_the_fields_other_surfaces(climber_world):

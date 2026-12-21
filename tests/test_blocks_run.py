@@ -374,3 +374,36 @@ def test_setup_config_leaves_the_original_alone():
     out = setup_config(raw, {"station": {"feeder": {"interval": 2.0}}})
     assert out["range"]["station"] == {"feeder": {"stock": 1, "interval": 2.0}}
     assert raw["range"]["station"] == {"feeder": {"stock": 1}} and setup_config(raw, {}) is raw
+
+
+ROLLER = """
+[[part]]
+name = "intake"
+stock = "roller"
+attach = "drive.top"
+ids = { spin = "PWM:3" }
+"""
+
+
+def test_a_motor_has_a_speed_signal_and_a_roller_turns(tmp_path):
+    """A roller's angle counts up without end (34564° says little); its speed in rpm is what a student reads. Every
+    motor gets <joint>.speed (rpm, or in/s on a slide), and the palette marks a hinge that turns freely."""
+    path = write_test(tmp_path, '[[block]]\ndo = "spin"\nmotor = "intake.spin"\nvolts = 6.0\n\n'
+                                '[[block]]\ndo = "wait"\nseconds = 1.0\n')
+    robot = tmp_path / "robot.toml"
+    robot.write_text(robot.read_text(encoding="utf-8") + ROLLER, encoding="utf-8")
+    program = loads(path.read_text(encoding="utf-8"), path)
+    world = world_for(program)
+    p = palette(world, [])
+    joints = {j["name"]: j for j in p["joints"]}
+    assert joints["intake.spin"].get("turns") is True
+    assert not joints["arm.pivot"].get("turns")                  # an arm stops at its limits
+    assert {"intake.spin.speed", "arm.pivot.speed"} <= set(p["signals"])
+    res = TestRun(world, program).run()
+    assert res.status == "finished", res.outcome
+    speed, turned, ts = res.signals["intake.spin.speed"], res.signals["intake.spin"], res.signals["t"]
+    # rpm from the angle the joint turned in the last half second
+    n = len(speed) // 4
+    dt = ts[-1] - ts[-n]
+    from_angle = (turned[-1] - turned[-n]) / 360.0 / dt * 60.0
+    assert speed[-1] > 100 and speed[-1] == pytest.approx(from_angle, rel=0.05)

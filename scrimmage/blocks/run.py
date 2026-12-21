@@ -323,6 +323,7 @@ class TestRun(_FailureWords):
         self.signal_names += list(self._clearance)
         self._sensors = {f"sensor.{s['name']}": s["name"] for s in pal["sensors"]}     # a sensor signal -> its sensor
         self._qadr = {n: int(m.jnt_qposadr[m.joint(n).id]) for n in kinds}
+        self._dadr = {n: int(m.jnt_dofadr[m.joint(n).id]) for n in kinds}
         self._slide = {n: k == "slide" for n, k in kinds.items()}
         self.feeder = world.test_range.feeder if world.test_range is not None else None
         self.standin = is_standin(Path(program.path).parent / program.robot)
@@ -696,6 +697,9 @@ class TestRun(_FailureWords):
                 row[name] = sensor_value(self.world, self._sensors[name])
             elif name.endswith(".current") and name[:-8] in self.motors:
                 row[name] = float(self.motors[name[:-8]].current)
+            elif name.endswith(".speed") and name[:-6] in self.motors:     # rpm, or in/s on a slide
+                v = float(d.qvel[self._dadr[name[:-6]]])
+                row[name] = v / IN if self._slide[name[:-6]] else v * 60.0 / (2.0 * math.pi)
             else:
                 q = float(d.qpos[self._qadr[name]])
                 row[name] = q / IN if self._slide[name] else math.degrees(q)

@@ -2751,3 +2751,33 @@ def test_the_chart_draws_the_phase_bands_and_names_them_in_the_viewers_words(tes
     page.wait_for_function("window.__texts.includes('Pause GB') && window.__texts.includes('Teleop GB')")
     assert page.evaluate("window.__bands") >= 1                      # the pause is shaded
     expect(page.locator("#test-slip-marks .test-phase-mark").nth(1)).to_have_attribute("aria-label", "Pause GB")
+
+
+def test_a_roller_is_charted_by_its_speed(test_page, tmp_path):
+    """A roller's angle only counts up (34564°); its speed in rpm says whether it is up to speed. By default the chart
+    draws a freely turning joint's speed, and an arm's angle as before."""
+    roller = '\n[[part]]\nname = "intake"\nstock = "roller"\nattach = "drive.top"\nids = { spin = "PWM:3" }\n'
+    path = _write(tmp_path, '[[block]]\ndo = "spin"\nmotor = "intake.spin"\nvolts = 6.0\n\n'
+                            '[[block]]\ndo = "wait"\nseconds = 0.5\n')
+    robot = tmp_path / "robot.toml"
+    robot.write_text(robot.read_text(encoding="utf-8") + roller, encoding="utf-8")
+    page, _ = test_page(path=path)
+    _run(page, "001")
+    assert page.evaluate("__scrimmageTest.replay.chart.signals") == ["tilt", "arm.pivot", "intake.spin.speed"]
+    titles = page.eval_on_selector_all("#test-chart .test-plot-title", "xs => xs.map(x => x.textContent)")
+    assert "intake.spin.speed (rpm)" in titles, titles
+    # the angle and the arm's speed stay in the picker
+    assert page.is_visible("#test-signals [data-signal='intake.spin']")
+    assert page.is_visible("#test-signals [data-signal='arm.pivot.speed']")
+
+
+def test_the_replay_camera_is_close_enough_to_see_the_mechanism(test_page):
+    """The replay box is small and a test is about a mechanism: its follow camera sits nearer the robot than the
+    Drive tab's (2.2 m back, 1.4 m up)."""
+    page, _ = test_page()
+    _run(page, "001")
+    page.wait_for_function("window.__scrimmage.live3d && __scrimmage.live3d.root >= 0")
+    v = page.evaluate("__scrimmage.live3d")
+    assert v["camera"] == "follow"
+    d = sum((a - b) ** 2 for a, b in zip(v["eye"], v["follow"])) ** 0.5
+    assert d < 1.8, d

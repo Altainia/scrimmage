@@ -14,17 +14,22 @@ function available() {
   return rp.run ? Object.keys(rp.run.result.signals).filter((k) => k !== "t") : [];
 }
 
-// The test's own `chart`, else tilt and the driven joints: not the currents or the hook load, and not the drive
-// wheels, whose turning says little about a mechanism (they are in the picker).
+// The test's own `chart`, else tilt and the driven joints: not the currents, the speeds or the hook load, and not the
+// drive wheels, whose turning says little about a mechanism (they are in the picker). A joint that turns freely (a
+// roller, a flywheel) is drawn by its speed: its angle only counts up.
 function defaultSignals() {
   const have = available();
   const chart = rp.state && rp.state.test && rp.state.test.chart;
   const listed = chart ? chart.filter((s) => have.includes(s)) : [];
   if (listed.length) return listed;
   const pal = rp.state && rp.state.palette;
-  const wheels = new Set(((pal && pal.joints) || []).filter((j) => j.kind === "wheel").map((j) => j.name));
+  const joints = (pal && pal.joints) || [];
+  const wheels = new Set(joints.filter((j) => j.kind === "wheel").map((j) => j.name));
+  const turning = new Set(joints.filter((j) => j.turns).map((j) => j.name));
+  const speedOf = (s) => (s.endsWith(".speed") ? s.slice(0, -6) : null);
   // counts and points (climb.harmony, climb.hold.<chain>.robots) stay in the picker, out of the default chart
-  return have.filter((s) => !s.endsWith(".current") && s !== "hook_load" && !s.startsWith("climb.") && !wheels.has(s));
+  return have.filter((s) => !s.endsWith(".current") && s !== "hook_load" && !s.startsWith("climb.") && !wheels.has(s)
+    && !turning.has(s) && (speedOf(s) === null || turning.has(speedOf(s))));
 }
 
 // The names in the test's chart this run has no signal for, but a clearance the next run measures (the picker offers
@@ -41,6 +46,9 @@ export const shownSignals = () => (rp.picked ? available().filter((s) => rp.pick
 function unitOf(name) {
   if (name === "tilt") return "°";
   if (name.endsWith(".current")) return "A";
+  const pal0 = rp.state && rp.state.palette;
+  const sj = name.endsWith(".speed") && pal0 && (pal0.joints || []).find((x) => `${x.name}.speed` === name);
+  if (sj) return sj.kind === "slide" ? "in/s" : "rpm";
   if (name === "hook_load") return "N";
   if (name === "air.psi" || name === "air.working_psi") return "psi";
   if (name.endsWith(".extension")) return "in";
@@ -57,7 +65,8 @@ function unitOf(name) {
   return j ? (j.unit === "deg" ? "°" : j.unit) : "";
 }
 
-const WIRE = { in: ["length", 0.0254], psi: ["pressure", 6894.757293168361], N: ["force", 1] };   // [kind, SI per one]
+const WIRE = { in: ["length", 0.0254], "in/s": ["speed", 0.0254], psi: ["pressure", 6894.757293168361],
+  N: ["force", 1] };   // [kind, SI per one]
 export const shownUnit = (name) => { const u = unitOf(name), w = WIRE[u]; return w ? units.name(w[0]) : u; };
 // a function from the signal's wire value to the value shown (null stays null: no sample)
 export function toShown(name) {

@@ -76,7 +76,7 @@ function hook() {
   if (!v) { delete window.__scrimmage.live3d; return; }
   Object.defineProperty(window.__scrimmage, "live3d", {
     configurable: true, enumerable: true,
-    get: () => ({ groups: v.groups.length, lastSeq: v.lastSeq, camera: v.mode, root: v.rootMover, follow: v.followTarget.toArray(),
+    get: () => ({ groups: v.groups.length, lastSeq: v.lastSeq, camera: v.mode, root: v.rootMover, follow: v.followTarget.toArray(), eye: v.camera.position.toArray(),
                   software: v.software, tagLabels: v.tagLabels.length, background: `#${v.scene.background.getHexString()}`,
                   hiddenMovers: () => v.groups.filter((g) => !g.visible).length }),
   });
@@ -97,8 +97,11 @@ function paintLabel(canvas, id) {   // the ID in the page's text color on a clea
 const yawOf = (q) => Math.atan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] * q[2] + q[3] * q[3]));   // q = w, x, y, z
 
 export class LiveView {
-  constructor(container) {
+  // `near`: the follow camera's distance as a share of the Drive tab's (the Test tab's small replay, about a
+  // mechanism, sits nearer the robot)
+  constructor(container, { near = 1 } = {}) {
     this.container = container;
+    this.near = near;
     this.software = isSoftwareGL();
     this.renderer = new THREE.WebGLRenderer({ antialias: !this.software });
     this.renderer.setPixelRatio(this.software ? 0.5 : window.devicePixelRatio || 1);
@@ -442,7 +445,8 @@ export class LiveView {
         moving = Math.abs(d) > 1e-3 || this.followTarget.distanceTo(r.pos) > 1e-3;
       }
       const t = this.followTarget, y = this.followYaw;
-      cam.position.set(t.x - Math.cos(y) * FOLLOW_BACK, t.y - Math.sin(y) * FOLLOW_BACK, t.z + FOLLOW_UP);
+      const back = FOLLOW_BACK * this.near, up = FOLLOW_UP * this.near;
+      cam.position.set(t.x - Math.cos(y) * back, t.y - Math.sin(y) * back, t.z + up);
       cam.lookAt(t.x, t.y, t.z + FOLLOW_LOOK_UP);
       return moving;
     }
