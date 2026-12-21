@@ -9,6 +9,7 @@ into the selected feedback sensor, the way REVLib does; the sensor sims belong t
 import importlib.util
 import math
 import sys
+import threading
 import types
 from pathlib import Path
 
@@ -315,7 +316,6 @@ def env(monkeypatch, capsys):
         monkeypatch.setitem(sys.modules, name, mod)
     load_package(monkeypatch)
     helper = importlib.import_module("scrimmage_lockstep.rev")
-    monkeypatch.setattr(helper, "_start_reporter", lambda: None)  # tests call report() themselves
     helper.install()
     capsys.readouterr()
     fakes.helper = helper
@@ -749,17 +749,32 @@ def test_the_summary_lists_the_top_three(env, capsys):
     assert "; b from " in out and "; c from " in out and "d from" not in out
 
 
-def test_the_first_blocked_write_starts_the_reporter_once(monkeypatch):
-    fakes = Fakes()
-    for name, mod in fakes.modules().items():
-        monkeypatch.setitem(sys.modules, name, mod)
-    load_package(monkeypatch)
-    helper = importlib.import_module("scrimmage_lockstep.rev")
-    started = []
-    monkeypatch.setattr(helper, "_start_reporter", lambda: started.append(1))
-    helper._blocked("x")
-    helper._blocked("x")
-    assert started == [1]
+def test_the_summary_is_printed_by_the_robot_loop_not_a_thread(env, capsys):
+    """The ignored-writes summary comes from the robot loop's own thread, between loops, never from a timer thread:
+    a line printed from another thread could land between a robot print's text and its newline (CI, 2026-12-20:
+    "0.0000scrimmage rev helper: ..."). First 0.1 s of robot time after the first ignored write, then at most every
+    5 s while the count changes."""
+    s = spark(env, 1)
+    robot_sim = env.rev.SparkSim(s, env.plant.DCMotor.NEO(1))
+    step(env)
+    capsys.readouterr()
+    robot_sim.iterate(100.0, 12.0, 0.02)
+    assert not any(t.name == "scrimmage-rev-report" for t in threading.enumerate())
+    step(env)
+    assert capsys.readouterr().out == ""                        # not yet 0.1 s
+    for _ in range(5):
+        step(env)
+    assert capsys.readouterr().out.startswith(P + "ignored 1 robot-side sim writes (SparkSim.iterate from ")
+    robot_sim.iterate(100.0, 12.0, 0.02)
+    for _ in range(200):                                         # 4 s
+        step(env)
+    assert capsys.readouterr().out == ""
+    for _ in range(60):
+        step(env)
+    assert capsys.readouterr().out.startswith(P + "ignored 2 robot-side sim writes")
+    for _ in range(300):
+        step(env)
+    assert capsys.readouterr().out == ""                        # nothing new: no line
 
 
 def test_math_helpers():
@@ -790,7 +805,6 @@ def install_after(monkeypatch, capsys, build):
         monkeypatch.setitem(sys.modules, name, mod)
     load_package(monkeypatch)
     helper = importlib.import_module("scrimmage_lockstep.rev")
-    monkeypatch.setattr(helper, "_start_reporter", lambda: None)
     fakes.helper = helper
     built = build(fakes)
     helper.install()
