@@ -165,7 +165,7 @@ def test_ds_socket_is_added_once_to_a_robotpy_command_only():
                      "--scrimmage-lockstep"]
     assert with_ds_socket(added) == added
     assert with_ds_socket(["python", "-m", "robotpy", "--main", "bot.py", "sim"])[-1] == "--ds-socket"
-    for other in (["python", "fake_robot_main.py", "--lockstep"], ["./gradlew", "simulateJava"],
+    for other in (["python", "fake_robot_main.py", "--lockstep"], ["./gradlew", "run"],
                   ["python", "-m", "robotpy", "deploy"]):
         assert with_ds_socket(other) == other
 

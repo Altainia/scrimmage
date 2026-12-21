@@ -13,11 +13,21 @@ from scrimmage import java_tools
 from scrimmage.config import load_config
 
 
-def _fake_jdk(path: Path, suffix: str) -> Path:
+def _fake_jdk(path: Path, suffix: str, version: str = "25.0.5.1") -> Path:
     (path / "bin").mkdir(parents=True)
     for tool in ("java", "javac", "jar"):
         (path / "bin" / (tool + suffix)).write_text("#!/bin/sh\n", encoding="utf-8")
+    (path / "release").write_text(f'IMPLEMENTOR="Eclipse Adoptium"\nJAVA_VERSION="{version}"\n', encoding="utf-8")
     return path
+
+
+@pytest.fixture
+def no_wpilib(tmp_path, monkeypatch):
+    """No WPILib JDK anywhere find_jdk looks (the folders are under tmp_path/none)."""
+    monkeypatch.delenv("JAVA_HOME", raising=False)
+    monkeypatch.setattr(java_tools, "WPILIB_GLOB", str(tmp_path / "none" / "wpilib" / "*" / "jdk"))
+    monkeypatch.setattr(java_tools, "XDG_WPILIB_GLOB", str(tmp_path / "none" / "xdg" / "wpilib" / "*" / "jdk"))
+    monkeypatch.setattr(java_tools, "WINDOWS_WPILIB_GLOB", str(tmp_path / "none" / "Public" / "wpilib" / "*" / "jdk"))
 
 
 def test_find_jdk_prefers_java_home(tmp_path, monkeypatch):
@@ -33,12 +43,12 @@ def test_find_jdk_on_windows_looks_where_the_wpilib_installer_puts_it(tmp_path, 
     monkeypatch.setattr(java_tools, "WINDOWS_WPILIB_GLOB", str(tmp_path / "Public" / "wpilib" / "*" / "jdk"))
     with pytest.raises(java_tools.JavaToolError, match=r"Public"):
         java_tools.find_jdk()
-    _fake_jdk(tmp_path / "Public" / "wpilib" / "2025" / "jdk", ".exe")
-    jdk = _fake_jdk(tmp_path / "Public" / "wpilib" / "2026" / "jdk", ".exe")
+    _fake_jdk(tmp_path / "Public" / "wpilib" / "2026" / "jdk", ".exe", "17.0.16")
+    jdk = _fake_jdk(tmp_path / "Public" / "wpilib" / "2027" / "jdk", ".exe")
     assert java_tools.find_jdk() == jdk
 
 
-def test_find_jdk_on_windows_looks_for_exe_files(tmp_path, monkeypatch):
+def test_find_jdk_on_windows_looks_for_exe_files(tmp_path, monkeypatch, no_wpilib):
     monkeypatch.setattr(java_tools.sys, "platform", "win32")
     monkeypatch.setattr(java_tools, "WPILIB_GLOB", str(tmp_path / "wpilib" / "*" / "jdk"))
     monkeypatch.setattr(java_tools, "WINDOWS_WPILIB_GLOB", str(tmp_path / "Public" / "wpilib" / "*" / "jdk"))
@@ -50,11 +60,71 @@ def test_find_jdk_on_windows_looks_for_exe_files(tmp_path, monkeypatch):
     assert java_tools.find_jdk() == jdk
 
 
-def test_find_jdk_reports_where_it_looked(tmp_path, monkeypatch):
+def test_find_jdk_reports_where_it_looked(tmp_path, monkeypatch, no_wpilib):
     monkeypatch.setenv("JAVA_HOME", str(tmp_path / "nope"))
     monkeypatch.setattr(java_tools, "WPILIB_GLOB", str(tmp_path / "wpilib" / "*" / "jdk"))
     with pytest.raises(java_tools.JavaToolError, match=r"JAVA_HOME.*wpilib"):
         java_tools.find_jdk()
+
+
+def test_find_jdk_on_linux_looks_where_wpilib_2027_installs(tmp_path, monkeypatch, no_wpilib):
+    """WPILib 2027's Linux installer puts each year under $XDG_DATA_HOME/wpilib (~/.local/share/wpilib)."""
+    monkeypatch.setattr(java_tools.sys, "platform", "linux")
+    monkeypatch.setattr(java_tools, "XDG_WPILIB_GLOB", str(tmp_path / "xdg" / "wpilib" / "*" / "jdk"))
+    jdk = _fake_jdk(tmp_path / "xdg" / "wpilib" / "2027" / "jdk", "")
+    assert java_tools.find_jdk() == jdk
+
+
+def test_xdg_wpilib_glob_follows_xdg_data_home(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    assert java_tools._xdg_wpilib_glob() == str(tmp_path / "data" / "wpilib" / "*" / "jdk")
+    monkeypatch.setenv("XDG_DATA_HOME", "relative/data")   # not absolute: ignored, as WPILib's installer does
+    assert java_tools._xdg_wpilib_glob() == str(Path.home() / ".local" / "share" / "wpilib" / "*" / "jdk")
+    monkeypatch.delenv("XDG_DATA_HOME")
+    assert java_tools._xdg_wpilib_glob() == str(Path.home() / ".local" / "share" / "wpilib" / "*" / "jdk")
+
+
+def test_find_jdk_takes_the_newest_wpilib_year_wherever_it_is(tmp_path, monkeypatch, no_wpilib):
+    monkeypatch.setattr(java_tools.sys, "platform", "linux")
+    monkeypatch.setattr(java_tools, "WPILIB_GLOB", str(tmp_path / "home" / "wpilib" / "*" / "jdk"))
+    monkeypatch.setattr(java_tools, "XDG_WPILIB_GLOB", str(tmp_path / "xdg" / "wpilib" / "*" / "jdk"))
+    _fake_jdk(tmp_path / "xdg" / "wpilib" / "2027" / "jdk", "")
+    newer = _fake_jdk(tmp_path / "home" / "wpilib" / "2028" / "jdk", "", "25.0.9")
+    assert java_tools.find_jdk() == newer
+
+
+def test_find_jdk_refuses_wpilib_2026s_jdk_17(tmp_path, monkeypatch, no_wpilib):
+    """WPILib 2027 robot code needs JDK 25: an older WPILib's JDK 17 is passed over and named in the error."""
+    monkeypatch.setattr(java_tools, "WPILIB_GLOB", str(tmp_path / "home" / "wpilib" / "*" / "jdk"))
+    old = _fake_jdk(tmp_path / "home" / "wpilib" / "2026" / "jdk", ".exe" if sys.platform == "win32" else "", "17.0.16")
+    with pytest.raises(java_tools.JavaToolError, match=r"JDK 25") as e:
+        java_tools.find_jdk()
+    assert f"{old} is Java 17" in str(e.value)
+    assert "WPILib 2027" in str(e.value)
+
+
+def test_find_jdk_passes_over_a_java_home_that_is_too_old(tmp_path, monkeypatch, no_wpilib):
+    suffix = ".exe" if sys.platform == "win32" else ""
+    monkeypatch.setenv("JAVA_HOME", str(_fake_jdk(tmp_path / "jdk17", suffix, "17.0.16")))
+    monkeypatch.setattr(java_tools, "WPILIB_GLOB", str(tmp_path / "home" / "wpilib" / "*" / "jdk"))
+    jdk = _fake_jdk(tmp_path / "home" / "wpilib" / "2027" / "jdk", suffix)
+    assert java_tools.find_jdk() == jdk
+
+
+def test_find_jdk_says_plainly_when_a_jdk_has_no_release_file(tmp_path, monkeypatch, no_wpilib):
+    jdk = _fake_jdk(tmp_path / "jdk", ".exe" if sys.platform == "win32" else "")
+    (jdk / "release").unlink()
+    monkeypatch.setenv("JAVA_HOME", str(jdk))
+    with pytest.raises(java_tools.JavaToolError) as e:
+        java_tools.find_jdk()
+    assert f"{jdk} has no readable release file, so its Java version is unknown" in str(e.value)
+
+
+def test_jdk_major_reads_the_release_file(tmp_path):
+    assert java_tools._jdk_major(_fake_jdk(tmp_path / "a", "", "25.0.5.1")) == 25
+    assert java_tools._jdk_major(_fake_jdk(tmp_path / "b", "", "17.0.16")) == 17
+    assert java_tools._jdk_major(_fake_jdk(tmp_path / "c", "", "1.8.0_402")) == 8
+    assert java_tools._jdk_major(tmp_path / "nothing") is None
 
 
 def test_scrimmage_java_placeholder(tmp_path):
@@ -138,7 +208,7 @@ def test_cli_java_build_without_jdk_exits_2(tmp_path):
     env.pop("SCRIMMAGE_CACHE", None)
     r = subprocess.run([sys.executable, "-m", "scrimmage", "java", "build"], capture_output=True, text=True, env=env)
     assert r.returncode == 2
-    assert "scrimmage: no JDK found" in r.stderr
+    assert "scrimmage: no JDK 25 found" in r.stderr
 
 
 def test_fetch_asm_truncated_download_is_a_tool_error(tmp_path, monkeypatch):
@@ -172,12 +242,71 @@ def test_written_jars_have_normal_permissions(tmp_path):
 
 def test_agent_missing_message_only_for_java_commands_without_a_built_agent(tmp_path, monkeypatch):
     monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path))
-    java = ["./gradlew", "-I", "/x/scrimmage.init.gradle", "simulateJava"]
+    java = ["./gradlew", "-I", "/x/scrimmage.init.gradle", "run"]
     msg = java_tools.agent_missing_message("robot.toml", java)
     assert msg and "scrimmage java build" in msg and "robot.toml" in msg
     assert java_tools.agent_missing_message("robot.toml", ["python", "robot.py"]) is None
     _fake_agent_jar(tmp_path / "scrimmage-agent.jar", java_tools.AGENT_VERSION)
     assert java_tools.agent_missing_message("robot.toml", java) is None
+
+
+JAVA_RUN = ["./gradlew", "-I", "/x/scrimmage.init.gradle", "run"]
+
+
+def test_a_wpilib_2026_project_is_named_before_gradle_starts(tmp_path):
+    """GradleRIO 2026 (edu.wpi.first.GradleRIO) can't run on JDK 25 nor talk to the 2027 lockstep: say so, by name."""
+    (tmp_path / "build.gradle").write_text('plugins {\n    id "java"\n    id "edu.wpi.first.GradleRIO" version "2026.2.1"\n}\n')
+    msg = java_tools.java_project_problem("robot.toml", JAVA_RUN, tmp_path)
+    assert msg and "robot.toml" in msg and "WPILib 2026" in msg and "org.wpilib.GradleRIO" in msg, msg
+    (tmp_path / "build.gradle").write_text('plugins {\n    id "java"\n    id "org.wpilib.GradleRIO" version "2027.1-1.0-beta"\n}\n')
+    assert java_tools.java_project_problem("robot.toml", JAVA_RUN, tmp_path) is None
+
+
+def test_wpilib_2026_build_file_reads_only_the_plugin_id_outside_comments(tmp_path):
+    """A 2027 project's comment naming the old id isn't a 2026 project; a 2026 id in Groovy or Kotlin still is."""
+    gradle = tmp_path / "build.gradle"
+    gradle.write_text('// was id "edu.wpi.first.GradleRIO" version "2026.2.1" before the 2027 update\n'
+                      '/* edu.wpi.first.GradleRIO\n   moved to org.wpilib.GradleRIO */\n'
+                      'plugins {\n    id "org.wpilib.GradleRIO" version "2027.1-1.0-beta"  // not edu.wpi.first.GradleRIO\n}\n'
+                      'def url = "https://example.org/edu.wpi.first.GradleRIO"\n')
+    assert java_tools.wpilib_2026_build_file(tmp_path) is None
+    gradle.write_text("plugins {\n    id 'java'\n    id 'edu.wpi.first.GradleRIO' version '2026.2.1'\n}\n")
+    assert java_tools.wpilib_2026_build_file(tmp_path) == "build.gradle"
+    gradle.unlink()
+    (tmp_path / "build.gradle.kts").write_text('plugins {\n    java\n    id("edu.wpi.first.GradleRIO") version "2026.2.1"\n}\n')
+    assert java_tools.wpilib_2026_build_file(tmp_path) == "build.gradle.kts"
+
+
+def test_simulate_java_is_named_as_wpilib_2026s_task(tmp_path):
+    """GradleRIO 2027 removed simulateJava (its stub fails with "Use run instead")."""
+    (tmp_path / "build.gradle").write_text('plugins { id "org.wpilib.GradleRIO" version "2027.1-1.0-beta" }\n')
+    msg = java_tools.java_project_problem("robot.toml", [*JAVA_RUN[:-1], "simulateJava"], tmp_path)
+    assert msg and "robot.toml" in msg and "simulateJava" in msg and "`run`" in msg, msg
+
+
+def test_java_project_problem_leaves_other_commands_alone(tmp_path):
+    (tmp_path / "build.gradle").write_text('plugins { id "edu.wpi.first.GradleRIO" version "2026.2.1" }\n')
+    assert java_tools.java_project_problem("robot.toml", ["python", "robot.py"], tmp_path) is None
+    assert java_tools.java_project_problem("robot.toml", JAVA_RUN, tmp_path / "missing") is None
+
+
+def test_session_refuses_a_wpilib_2026_java_project(tmp_path, monkeypatch):
+    from scrimmage.session import Session, SessionError
+    monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path / "cache"))
+    _fake_agent_jar(_ensure(tmp_path / "cache") / "scrimmage-agent.jar", java_tools.AGENT_VERSION)
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    (proj / "build.gradle").write_text('plugins { id "edu.wpi.first.GradleRIO" version "2026.2.1" }\n')
+    p = tmp_path / "r.toml"
+    p.write_text('[robot_program]\ncommand = ["./gradlew", "-I", "{scrimmage_java}/scrimmage.init.gradle", "run"]\n'
+                 'cwd = "proj"\n')
+    with pytest.raises(SessionError, match="WPILib 2026"):
+        Session(p)
+
+
+def _ensure(d):
+    d.mkdir(parents=True, exist_ok=True)
+    return d
 
 
 def _fake_agent_jar(path, version) -> None:
@@ -189,7 +318,7 @@ def _fake_agent_jar(path, version) -> None:
 @pytest.mark.parametrize("version", [None, 1, "garbage"])
 def test_agent_built_by_an_older_scrimmage_must_be_rebuilt(tmp_path, monkeypatch, version):
     monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path))
-    java = ["./gradlew", "-I", "/x/scrimmage.init.gradle", "simulateJava"]
+    java = ["./gradlew", "-I", "/x/scrimmage.init.gradle", "run"]
     _fake_agent_jar(tmp_path / "scrimmage-agent.jar", version)
     msg = java_tools.agent_missing_message("robot.toml", java)
     assert msg and "out of date" in msg and "scrimmage java build" in msg and "robot.toml" in msg
@@ -199,7 +328,7 @@ def test_agent_built_by_an_older_scrimmage_must_be_rebuilt(tmp_path, monkeypatch
 
 def test_agent_missing_message_names_rev_devices_when_the_config_binds_any(tmp_path, monkeypatch):
     monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path))
-    java = ["./gradlew", "-I", "/x/scrimmage.init.gradle", "simulateJava"]
+    java = ["./gradlew", "-I", "/x/scrimmage.init.gradle", "run"]
     assert "REV" not in java_tools.agent_missing_message("robot.toml", java)
     msg = java_tools.agent_missing_message("robot.toml", java, rev=True)
     assert "REV SPARK" in msg and "scrimmage java build" in msg
@@ -223,7 +352,7 @@ def test_session_agent_missing_error_names_rev_devices(tmp_path, monkeypatch):
     monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path / "cache"))
     p = tmp_path / "r.toml"
     p.write_text('[robot_program]\ncommand = ["./gradlew", "-I", "{scrimmage_java}/scrimmage.init.gradle", '
-                 '"simulateJava"]\n[[motor]]\nrev = "SparkMax:3"\njoint = "j"\n')
+                 '"run"]\n[[motor]]\nrev = "SparkMax:3"\njoint = "j"\n')
     with pytest.raises(SessionError, match="REV SPARK"):
         Session(p)
 
@@ -240,7 +369,7 @@ def _fake_fastmode_maven(cache):
 def _robot_project(path):
     """A stand-in GradleRIO robot project folder."""
     path.mkdir(parents=True, exist_ok=True)
-    (path / "build.gradle").write_text('plugins { id "edu.wpi.first.GradleRIO" }\n')
+    (path / "build.gradle").write_text('plugins { id "org.wpilib.GradleRIO" }\n')
     return path
 
 
@@ -255,18 +384,18 @@ def test_vendordep_json_and_maven_folder(tmp_path, monkeypatch):
     assert json.loads(out.read_text()) == {
         "fileName": "Scrimmage.json",
         "name": "Scrimmage",
-        "version": "0.4.0",
+        "version": "0.5.0",
         "uuid": "312a1138-d262-41fe-9cca-bc05120dfa6b",
-        "frcYear": "2026",
+        "wpilibVersion": "2027.1-1",   # WPILib 2027's key (native-utils refuses the old frcYear/wpilibYear)
         "mavenUrls": ["scrimmage-maven"],
         "jsonUrl": "",
         "javaDependencies": [{"groupId": "io.github.altainia.scrimmage", "artifactId": "scrimmage-fastmode",
-                              "version": "0.4.0"}],
+                              "version": "0.5.0"}],
         "jniDependencies": [],
         "cppDependencies": [],
     }
-    jars = list(project.glob("scrimmage-maven/io/github/altainia/scrimmage/scrimmage-fastmode/0.4.0/*.jar"))
-    assert [j.name for j in jars] == ["scrimmage-fastmode-0.4.0.jar"]
+    jars = list(project.glob("scrimmage-maven/io/github/altainia/scrimmage/scrimmage-fastmode/0.5.0/*.jar"))
+    assert [j.name for j in jars] == ["scrimmage-fastmode-0.5.0.jar"]
 
 
 def test_vendordep_replaces_an_older_maven_folder(tmp_path, monkeypatch):

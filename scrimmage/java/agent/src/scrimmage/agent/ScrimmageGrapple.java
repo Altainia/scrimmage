@@ -256,13 +256,13 @@ public final class ScrimmageGrapple {
       roiW = field(roi, "w");
       roiH = field(roi, "h");
       asMilliseconds = method(cls("au.grapplerobotics.interfaces.LaserCanInterface$TimingBudget"), "asMilliseconds");
-      Class<?> simDevice = cls("edu.wpi.first.hal.SimDevice");
-      Class<?> direction = cls("edu.wpi.first.hal.SimDevice$Direction");
+      Class<?> simDevice = cls("org.wpilib.hardware.hal.SimDevice");
+      Class<?> direction = cls("org.wpilib.hardware.hal.SimDevice$Direction");
       simCreate = method(simDevice, "create", String.class);
       createInt = method(simDevice, "createInt", String.class, direction, int.class);
-      kInput = constant(direction, "kInput");
-      intGet = method(cls("edu.wpi.first.hal.SimInt"), "get");
-      registerCallback = method(cls("edu.wpi.first.hal.HAL"), "registerSimPeriodicBeforeCallback", Runnable.class);
+      kInput = constant(direction, "INPUT");
+      intGet = method(cls("org.wpilib.hardware.hal.SimInt"), "get");
+      registerCallback = method(cls("org.wpilib.hardware.hal.HAL"), "registerSimPeriodicBeforeCallback", Runnable.class);
     }
 
     private Class<?> cls(String name) throws Missing {

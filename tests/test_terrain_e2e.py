@@ -22,7 +22,8 @@ ELEVATOR_UP = ROOT / "scenarios" / "fastmode_bump_elevator_up.toml"
 # 2 m/s on the climb and still passes (0.043 m). At 3 m/s it leaves the ground by 0.082 m and doesn't tip.
 TOO_FAST = 3.0
 GAP_CHECK = "always robot.ground_gap"
-pytestmark = pytest.mark.java
+# the sample is a WPILib 2026 project on Phoenix 6 (with AdvantageKit, PathPlanner and Studica)
+pytestmark = [pytest.mark.java, pytest.mark.vendor("CTRE Phoenix 6")]
 
 
 @pytest.fixture(scope="module", autouse=True)

@@ -1,6 +1,7 @@
-"""Tests that wait on a later piece of the WPILib 2027 port say so by name: a vendor library's 2027 release (P5+),
-Java (P3) or the FRC Driver Station 2027 protocol (P4). None skips merely because a vendor module won't import."""
+"""Tests that wait on a later piece of the WPILib 2027 port say so by name: a vendor library's 2027 release (P5+) or
+the FRC Driver Station 2027 protocol (P4). None skips merely because a vendor module won't import."""
 
+import os
 import re
 import subprocess
 import sys
@@ -9,14 +10,13 @@ from pathlib import Path
 TESTS = Path(__file__).resolve().parent
 ROOT = TESTS.parent
 VENDORS = "REV|CTRE Phoenix 6|Grapple|PhotonVision|Studica|AdvantageKit|PathPlanner"
-REASON = re.compile(rf"waiting for ({VENDORS})'s WPILib 2027 release|Java moves to WPILib 2027 in P3"
-                    r"|the FRC Driver Station 2027 protocol comes in P4")
+REASON = re.compile(rf"waiting for ({VENDORS})'s WPILib 2027 release|the FRC Driver Station 2027 protocol comes in P4")
 VENDOR_IMPORT = re.compile(r"""importorskip\(["'](rev|phoenix6|libgrapplefrc|photonlibpy)["']\)""")
 
 
 def test_every_vendor_test_names_its_wait():
     r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", "-p", "no:randomly",
-                        "-m", "vendor or java or real_ds", f"--ignore={Path(__file__).as_posix()}", str(TESTS)],
+                        "-m", "vendor or real_ds", f"--ignore={Path(__file__).as_posix()}", str(TESTS)],
                        capture_output=True, text=True, cwd=ROOT, timeout=900)
     skips = re.findall(r"^SKIPPED \[\d+\] \S+: (.*)$", r.stdout, re.M)
     assert skips, r.stdout[-3000:]
@@ -40,10 +40,24 @@ def test_no_waiting_test_has_a_skipif_of_its_own():
         "class P:\n"
         "    def pytest_collection_modifyitems(self, items):\n"
         "        for it in items:\n"
-        "            wait = it.get_closest_marker('vendor') or 'java' in it.keywords or 'real_ds' in it.keywords\n"
+        "            wait = it.get_closest_marker('vendor') or 'real_ds' in it.keywords\n"
         "            if wait and any(True for _ in it.iter_markers('skipif')):\n"
         "                print('HIT', it.nodeid)\n"
         "pytest.main(['--collect-only', '-q', '-p', 'no:randomly', '-p', 'no:cacheprovider', 'tests'], plugins=[P()])\n")
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT, timeout=600)
     assert "tests/test_vendor_skips.py::test_no_waiting_test_has_a_skipif_of_its_own" in r.stdout, r.stdout[-2000:]
     assert [line for line in r.stdout.splitlines() if line.startswith("HIT")] == []
+
+
+def test_scrimmage_skip_java_skips_the_java_tests_by_name():
+    """CI's shards leave the Java tests to the java jobs (SCRIMMAGE_SKIP_JAVA=1), as can a computer without WPILib
+    2027's JDK; a Java test that waits for a vendor still names the vendor."""
+    env = {**os.environ, "SCRIMMAGE_SKIP_JAVA": "1"}
+    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", "-p", "no:randomly",
+                        "-m", "java", str(TESTS / "test_java_tools.py"), str(TESTS / "test_rev_e2e.py")],
+                       capture_output=True, text=True, cwd=ROOT, env=env, timeout=300)
+    skips = re.findall(r"^SKIPPED \[\d+\] (\S+): (.*)$", r.stdout, re.M)
+    assert {reason for _, reason in skips} == {"SCRIMMAGE_SKIP_JAVA=1", "waiting for REV's WPILib 2027 release"}, r.stdout
+    assert all(reason.startswith("waiting") for where, reason in skips if "test_rev_e2e" in where), r.stdout
+    summary = r.stdout.strip().splitlines()[-1]
+    assert " passed" not in summary and " failed" not in summary and " error" not in summary, r.stdout[-3000:]

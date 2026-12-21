@@ -14,15 +14,16 @@ from fs_helpers import gradle_build
 
 from fake_ds import FakeDS
 from phoenix_runs import machine_too_slow
-from scrimmage import java_tools, robot_process
+from scrimmage import java_tools
 from scrimmage.driverstation import REAL_DS_WAITING
-from scrimmage.robot_process import RUN_TOKEN_ARG
 from scrimmage.session import Session
 
 TESTS = Path(__file__).resolve().parent
 ROOT = TESTS.parent
 PROBE = TESTS / "java_probe"
-pytestmark = pytest.mark.java
+# tests/java_probe is a WPILib 2026 project on Phoenix 6 (and Grapple's LaserCAN); the vendor-free Java tests are in
+# tests/test_java_kitbot_e2e.py
+pytestmark = [pytest.mark.java, pytest.mark.vendor("CTRE Phoenix 6")]
 
 
 
@@ -58,32 +59,6 @@ def test_java_session_runs_in_real_time_and_loads_agent():
             t0 = s.t
             r = await s.advance(0.5)
             assert t0 + 0.5 - 1e-6 <= r["t"] <= t0 + 0.75, (t0, r["t"])   # real time stops just past the target
-        finally:
-            await s.stop()
-    asyncio.run(main())
-
-
-def test_project_port_override_is_ignored_with_a_note(tmp_path):
-    """A project that hard-codes wpi.sim.envVar('HALSIMWS_PORT', ...) still connects: the init script overrides it."""
-    import shutil
-    proj = tmp_path / "proj"
-    shutil.copytree(PROBE, proj, ignore=shutil.ignore_patterns("build", ".gradle"))
-    bg = proj / "build.gradle"
-    bg.write_text(bg.read_text() + '\nwpi.sim.envVar("HALSIMWS_PORT", "3999")\n')
-    cfg = proj / "scrimmage.toml"
-    cfg.write_text(cfg.read_text().replace('"../models/', f'"{(TESTS / "models").as_posix()}/'))
-
-    async def main():
-        s = Session(cfg, nt=False)
-        try:
-            st = await s.start()
-            assert st["realtime_reason"] is not None   # the probe has Phoenix 6 devices
-            for _ in range(100):
-                text = "\n".join(l["text"] for l in s.console()["lines"])
-                if "ignoring the project's Gradle setting HALSIMWS_PORT=3999" in text:
-                    break
-                await asyncio.sleep(0.1)
-            assert "ignoring the project's Gradle setting HALSIMWS_PORT=3999" in text
         finally:
             await s.stop()
     asyncio.run(main())
@@ -164,34 +139,6 @@ async def prints_until(s: Session, want: tuple, timeout: float = 10.0) -> list[t
             return got
         await s.advance(0.1)
     raise AssertionError(f"no {want} print within {timeout} s; got {got}")
-
-
-def test_java_reads_the_match_data(tmp_path):
-    """Spec M7 for Java: PROBE_MODE=match prints DriverStation.getGameSpecificMessage() and the alliance in teleop.
-    The session's set_match(station="red2", game_data="R") reaches it, and a cleared game data does too. The robot
-    JVM's command line carries the run token (the init script's -Dscrimmage.runToken, which Windows looks for)."""
-    cfg = probe_config(tmp_path, PROBE_MODE="match")
-
-    async def main():
-        s = Session(cfg, nt=False)
-        try:
-            await s.start()
-            s.set_mode("teleop")
-            await prints_until(s, ("", "Blue"))      # the defaults: no game data, blue1
-            s.set_match(station="red2", game_data="R")
-            await prints_until(s, ("R", "Red"))
-            assert s.state()["match"]["game_data"] == "R"
-            s.set_match(game_data="")
-            got = await prints_until(s, ("", "Red"))
-            assert got == [("", "Blue"), ("R", "Red"), ("", "Red")], got
-            if sys.platform.startswith("linux"):
-                arg = f"{RUN_TOKEN_ARG}{s.robot._token}".encode()
-                cmdlines = [Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
-                            for pid in robot_process._token_pids(s.robot._token)]
-                assert any(arg in c for c in cmdlines), cmdlines
-        finally:
-            await s.stop()
-    asyncio.run(main())
 
 
 async def follow_the_fake_ds(s: Session, ds: FakeDS, want: tuple | None) -> dict:
@@ -326,6 +273,7 @@ def test_java_swerve_auto_scenario(tmp_path):
 
 
 @pytest.mark.realtime
+@pytest.mark.vendor("REV")
 def test_java_maxswerve_auto_scenario(tmp_path):
     """REV's MAXSwerve template (SPARK MAX velocity and absolute-encoder position loops, an ADIS16470) runs its own
     trajectory auto under lockstep: the scenario's pose check is where the robot ends up on the field."""

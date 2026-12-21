@@ -1,8 +1,8 @@
 package scrimmage.sim;
 
-import edu.wpi.first.hal.SimDevice;
-import edu.wpi.first.hal.SimDevice.Direction;
-import edu.wpi.first.hal.SimDouble;
+import org.wpilib.hardware.hal.SimDevice;
+import org.wpilib.hardware.hal.SimDevice.Direction;
+import org.wpilib.hardware.hal.SimDouble;
 
 /**
  * A simulated CANcoder, the HAL SimDevice {@code ScrimmageEncoder:<name>}. scrimmage writes the magnet's position
@@ -34,8 +34,8 @@ public class ScrimmageCANcoder implements AutoCloseable {
         this.sign = clockwisePositive ? -1 : 1;
         device = Scrimmage.createSimDevice(TYPE, name);
         if (device != null) {
-            position = device.createDouble("position", Direction.kInput, 0);
-            velocity = device.createDouble("velocity", Direction.kInput, 0);
+            position = device.createDouble("position", Direction.INPUT, 0);
+            velocity = device.createDouble("velocity", Direction.INPUT, 0);
         } else {
             position = null;
             velocity = null;

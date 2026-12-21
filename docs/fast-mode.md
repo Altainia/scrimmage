@@ -293,7 +293,7 @@ behavior. `ModuleIOScrimmage` rejects TorqueCurrentFOC closed-loop output.
 **Console:** Gradle's own console passes a task's output on in batches, seconds behind at first, which a fast
 run can outrun. So under Scrimmage the Gradle init script writes the robot's console to a file that Scrimmage reads
 as it grows, and Scrimmage holds the simulation for 0.25 s of wall time before a step's `console` checks (and before
-the "no crash in console" check) so the last lines get through. Run by hand, `./gradlew simulateJava` prints as usual.
+the "no crash in console" check) so the last lines get through. Run by hand, `./gradlew run` prints as usual.
 
 ## The sample robot
 

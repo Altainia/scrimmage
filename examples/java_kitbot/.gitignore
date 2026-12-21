@@ -1,0 +1,6 @@
+.gradle/
+build/
+networktables.json
+simgui*.json
+*-window.json
+logs/

@@ -26,7 +26,7 @@ from scrimmage.session import Session
 
 TESTS = Path(__file__).resolve().parent
 PROBE = TESTS / "rev_probe"
-pytestmark = pytest.mark.java
+pytestmark = [pytest.mark.java, pytest.mark.vendor("REV")]
 
 ZERO_OFFSET = 0.1        # the probe's absoluteEncoder.zeroOffset (rotations)
 UPPER_DEG = 110.0        # the arm's range in rev_probe.toml: the forward limit switch is pressed here

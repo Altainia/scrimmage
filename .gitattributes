@@ -4,9 +4,10 @@
 * text=auto eol=lf
 
 # Files the repository stores with CRLF (the Gradle wrappers' and vendors' own): kept byte for byte as they are. The
-# one batch file stored with LF gets CRLF, which cmd.exe needs to find a batch file's labels reliably.
+# batch files stored with LF get CRLF, which cmd.exe needs to find a batch file's labels reliably.
 *.bat -text
 examples/java_maxswerve/gradlew.bat text eol=crlf
+examples/java_kitbot/gradlew.bat text eol=crlf
 gradle-wrapper.properties -text
 examples/robotpy_maxswerve/LICENSE -text
 examples/java_fastmode/.gitignore -text

@@ -128,7 +128,7 @@ def main(argv: list[str] | None = None) -> None:
     jsub = jp.add_subparsers(dest="java_command", required=True)
     jsub.add_parser("build", help="compile the agent (downloads ASM once) and the fast-mode library (Gradle) with "
                                   "the WPILib JDK")
-    jsub.add_parser("path", help="print the Gradle init script to pass as ./gradlew -I <path> simulateJava")
+    jsub.add_parser("path", help="print the Gradle init script to pass as ./gradlew -I <path> run")
     jv = jsub.add_parser("vendordep", help="copy the built fast-mode library into <project>/scrimmage-maven/ and "
                                            "write <project>/vendordeps/Scrimmage.json (commit both)")
     jv.add_argument("project", type=Path, help="the robot project folder (holding build.gradle)")
@@ -1192,8 +1192,9 @@ def _serve(args, ap) -> None:
         ap.error("--launch needs a [robot_program] section in the config")
     if args.launch:
         from . import java_tools
-        missing = java_tools.agent_missing_message(config.path, config.robot_program.command,
-                                                    rev=binds_rev(config.raw))
+        rp = config.robot_program
+        missing = (java_tools.java_project_problem(config.path, rp.command, rp.cwd)
+                   or java_tools.agent_missing_message(config.path, rp.command, rev=binds_rev(config.raw)))
         if missing:
             ap.error(missing)
         from .session import ds_ports_problem, lockstep_version_problem, real_ds_program
