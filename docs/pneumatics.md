@@ -243,18 +243,20 @@ pressure switch whether or not a valve is wired to it.
 ```python
 import wpilib
 
-PCM = wpilib.PneumaticsModuleType.CTREPCM
+PCM = wpilib.PneumaticsModuleType.CTRE_PCM
+BUS = wpilib.CANPort.CAN_S0                                 # the CAN bus the PCM is on
 
 class MyRobot(wpilib.TimedRobot):
-    def robotInit(self):
-        self.kicker = wpilib.Solenoid(PCM, 3)               # ids = { valve = "PCM:3" }
-        self.claw = wpilib.DoubleSolenoid(PCM, 4, 5)        # ids = { valve = "PCM:4,5" }
-        self.compressor = wpilib.Compressor(PCM)            # optional: to read it back, or to disable() it
-        self.compressor.enableDigital()                     # optional: the closed loop is already on
+    def __init__(self):
+        super().__init__()
+        self.kicker = wpilib.Solenoid(BUS, PCM, 3)          # ids = { valve = "PCM:3" }
+        self.claw = wpilib.DoubleSolenoid(BUS, PCM, 4, 5)   # ids = { valve = "PCM:4,5" }
+        self.compressor = wpilib.Compressor(BUS, PCM)       # optional: to read it back, or to disable() it
+        self.compressor.enable_digital()                    # optional: the closed loop is already on
 
-    def teleopPeriodic(self):
+    def teleop_periodic(self):
         self.kicker.set(True)                               # extend
-        self.claw.set(wpilib.DoubleSolenoid.Value.kReverse) # retract
+        self.claw.set(wpilib.DoubleSolenoid.Value.REVERSE)  # retract
 ```
 
 Java is the same:

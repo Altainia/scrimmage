@@ -154,7 +154,7 @@ then the robot program steps 5 ms (running any loops that fall due), and so on. 
 While the extension holds the robot's clock paused, the robot program doesn't react to Ctrl+C until the
 clock is released, which takes at most 5 s (grace period) or 2 s (after Scrimmage stops). Stop
 Scrimmage first, or wait a few seconds.
-If robot code calls `Timer.delay` in robotInit, lockstep waits for it, because the clock is paused.
+If robot code calls `Timer.delay` while it starts (in its constructor), lockstep waits for it, because the clock is paused.
 
 Install it with `pip install ./lockstep` (Linux and Windows x64) and add `--scrimmage-lockstep` to
 `python -m robotpy sim` (the kitbot config already does). Scrimmage logs `lockstep engaged` once it has taken over. Set the step with
@@ -228,7 +228,7 @@ Signals for `at_end` and `always`:
 - `motor.<name>.current`, `motor.<name>.command` (the `name` from the config's `[[motor]]`; for a robot built from parts it is `<part>.<slot>`, such as `motor.fl.drive.current`; see [Building a robot from parts](#building-a-robot-from-parts))
 - `joint.<name>.position`, `joint.<name>.velocity`
 - `hal:<type>/<device>/<key>`, a raw HAL value such as `hal:PWM/0/<speed` (`<` is robot output, `>` is input)
-- `nt:<topic>`, a NetworkTables value such as `nt:/SmartDashboard/Gyro deg`
+- `nt:<topic>`, a NetworkTables value such as `nt:/Telemetry/Gyro deg`
 - on a range with field elements, the terrain signals (`robot.tilt`, `robot.tipped`, ...) and `element.<name>`: a
   door's or other hinged element's angle (degrees) or a sliding one's travel (inches), 0 at rest
   ([docs/terrain.md](docs/terrain.md#the-terrain-signals)); on a test range, `score`, `fired`, `held` and `on_field`
@@ -520,7 +520,7 @@ sim_mode = "phoenix"             # "fast" also sets SCRIMMAGE_MODE=fast in the r
 not_modeled = ["SimMotor:intake", "elevator.encoder"]   # example only: left out on purpose (below)
 
 [telemetry]
-odometry = "/SmartDashboard/Field/Robot"   # NT topic with the robot's own pose estimate
+odometry = "/Telemetry/Field/Robot"   # NT topic with the robot's own pose estimate
 nt_port = 5810                   # the robot's NetworkTables server port
 nt = true                        # false: the robot program serves no NetworkTables (no NT client, no 5 s wait for one)
 

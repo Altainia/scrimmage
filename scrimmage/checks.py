@@ -379,7 +379,7 @@ def resolve_signal(name: str, world) -> Signal:
     if name.startswith("nt:") and len(name) > 3:
         topic = name[3:]
         if not topic.startswith("/"):
-            raise ScenarioError(t("signal {signal}: NetworkTables topics start with /, e.g. nt:/SmartDashboard/x",
+            raise ScenarioError(t("signal {signal}: NetworkTables topics start with /, e.g. nt:/Telemetry/x",
                                   signal=repr(name)))
         return Signal(name, lambda s: s.nt_value(topic), uses_nt=True)
     raise ScenarioError(t("unknown signal {signal}; signals are {signals}", signal=repr(name), signals=SIGNALS_HELP))

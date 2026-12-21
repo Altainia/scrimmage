@@ -23,7 +23,7 @@ cwd = "../examples/java_swerve"
 start_timeout = 180       # a first Gradle build is slow; pre-build with ./gradlew build
 
 [telemetry]
-odometry = "/SmartDashboard/Field/Robot"   # the example's Field2d ("Field") pose
+odometry = "/Telemetry/Field/Robot"   # the example's Field2d ("Field") pose
 
 # ---- Parts ---------------------------------------------------------------------------
 # Each [[part]] is a stock part with its parameters, where it attaches ("<instance>.<mount>"), and the

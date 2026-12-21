@@ -11,21 +11,21 @@ Nothing here knows it is being simulated. Each time the answer changes, the robo
 """
 
 import wpilib
-from wpilib import DriverStation
+from wpilib import Alliance, MatchState, RobotState
 
 
 def is_hub_active() -> bool:
     """WPILib's isHubActive() example, in Python."""
-    alliance = DriverStation.getAlliance()
+    alliance = MatchState.get_alliance()
     if alliance is None:          # no Driver Station yet: we don't know our alliance
         return False
-    if DriverStation.isAutonomousEnabled():    # both hubs are always active in Auto
+    if RobotState.is_autonomous_enabled():    # both hubs are always active in Auto
         return True
-    if not DriverStation.isTeleopEnabled():    # disabled (or Test): no hub
+    if not RobotState.is_teleop_enabled():    # disabled (or Utility): no hub
         return False
 
-    match_time = DriverStation.getMatchTime()
-    game_data = DriverStation.getGameSpecificMessage()
+    match_time = MatchState.get_match_time()
+    game_data = MatchState.get_game_data()
     if game_data == "":           # no game data yet: it is likely early in Teleop, when both hubs are active
         return True
     if game_data[0] == "R":
@@ -36,7 +36,7 @@ def is_hub_active() -> bool:
         return True
 
     # Is our hub active in Shift 1? Only if the other alliance's hub goes inactive first.
-    if alliance == DriverStation.Alliance.kRed:
+    if alliance == Alliance.RED:
         shift1_active = not red_inactive_first
     else:
         shift1_active = red_inactive_first
@@ -55,17 +55,18 @@ def is_hub_active() -> bool:
 
 
 class MyRobot(wpilib.TimedRobot):
-    def robotInit(self) -> None:
+    def __init__(self) -> None:
+        super().__init__()
         self.hub_active = None
         self.game_data = ""
 
-    def robotPeriodic(self) -> None:
-        game_data = DriverStation.getGameSpecificMessage()
+    def robot_periodic(self) -> None:
+        game_data = MatchState.get_game_data()
         if game_data != self.game_data:
             self.game_data = game_data
             print(f"game data {game_data!r}", flush=True)
         active = is_hub_active()
         if active != self.hub_active:
             self.hub_active = active
-            print(f"hub {'active' if active else 'inactive'} (match time {DriverStation.getMatchTime():.3f} s)",
+            print(f"hub {'active' if active else 'inactive'} (match time {MatchState.get_match_time():.3f} s)",
                   flush=True)

@@ -18,7 +18,7 @@ from . import tomltext
 if TYPE_CHECKING:
     from .world import World
 
-DEFAULT_ODOMETRY = "/SmartDashboard/Field/Robot"  # WPILib Field2d robot pose: double[3] x, y, heading deg
+DEFAULT_ODOMETRY = "/Telemetry/Field/Robot"  # a WPILib 2027 Field2d logged as "Field": struct:Pose2d[] (nt_reader)
 
 
 class ConfigError(ValueError):

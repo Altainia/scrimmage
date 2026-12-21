@@ -20,7 +20,7 @@ command = ["{python}", "-m", "robotpy", "sim", "--nogui", "--ws-client", "--scri
 cwd = "../examples/robotpy_elevator_arm"
 
 [telemetry]
-odometry = "/SmartDashboard/Field/Robot"
+odometry = "/Telemetry/Field/Robot"
 
 [[part]]
 name = "drive"
@@ -29,7 +29,7 @@ length = 0.66
 width = 0.6
 mass = 47.0
 frame_height = 0.1
-ids = { gyro = { device = "ADXRS450[0]", axis = "x", cw_positive = true } }
+ids = { gyro = { onboard = true } }
 
 [[part]]
 name = "dt"

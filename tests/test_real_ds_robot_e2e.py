@@ -122,7 +122,7 @@ def test_the_robot_reads_the_real_ds(run):
     modes = MODE.findall(run["console"])
     assert ("teleop", "0.50") in modes, run["console"][-2000:]
     matches = MATCH.findall(run["console"])
-    assert ("B", "kRed", "2", "True") in matches, run["console"][-2000:]
+    assert ("B", "RED", "2", "True") in matches, run["console"][-2000:]
 
 
 def test_scrimmage_shows_the_real_ds_and_sends_no_ds_frames(run):

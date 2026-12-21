@@ -83,11 +83,11 @@ def run(tmp_path_factory) -> dict:
 def test_the_robot_reads_the_match_data(run):
     assert len(run["first"]) >= 3, (run["console"][-2000:], run["hal"])
     for data, alliance, location, fms, time in run["first"]:
-        assert (data, alliance, location, fms) == ("R", "kRed", "2", "True"), (run["first"], run["hal"])
+        assert (data, alliance, location, fms) == ("R", "RED", "2", "True"), (run["first"], run["hal"])
     times = [float(p[4]) for p in run["first"]]
     assert 130 < times[-1] < 139 and times == sorted(times, reverse=True), times
 
 
 def test_a_restarted_robot_program_gets_the_game_data_back(run):
     assert run["after_restart"], run["console"][-2000:]
-    assert all(p[:4] == ("R", "kRed", "2", "True") for p in run["after_restart"]), run["after_restart"]
+    assert all(p[:4] == ("R", "RED", "2", "True") for p in run["after_restart"]), run["after_restart"]

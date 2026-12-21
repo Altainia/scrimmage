@@ -340,7 +340,7 @@ def test_the_match_controls_start_from_the_config_and_set_the_station(drive_page
 
 # ---- the FRC Driver Station app drives (sub-project 28) -------------------------------------------------------
 
-REAL_DS_OFF = ["[data-key='mode-teleop']", "[data-key='mode-auto']", "[data-key='mode-test']", "#drive-enable",
+REAL_DS_OFF = ["[data-key='mode-teleop']", "[data-key='mode-auto']", "[data-key='mode-utility']", "#drive-enable",
                "#drive-disable", "#drive-station", "#drive-fms", "#drive-timer", "#drive-game-data", "#drive-port-0",
                "#drive-pause", "#drive-step", "#drive-record", "#drive-ds-source"]
 

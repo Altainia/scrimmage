@@ -83,5 +83,5 @@ def test_the_readme_shows_the_runs_console(red1):
     shown = re.findall(r"^hub (active|inactive) \(match time (-?[\d.]+) s\)", readme, re.M)
     assert [(s, float(m)) for s, m in shown] == [(s, m) for _, s, m in red1["flips"]]
     assert "follows WPILib's example" in readme
-    for call in ("getGameSpecificMessage()", "getMatchTime()", "getAlliance()"):
+    for call in ("get_game_data()", "get_match_time()", "get_alliance()"):
         assert call in readme and call in (EXAMPLE / "robot.py").read_text(encoding="utf-8")

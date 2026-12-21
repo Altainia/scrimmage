@@ -76,18 +76,35 @@ def test_runs_are_repeatable(tmp_path):
 
 
 def test_realtime_scenario_without_extension(tmp_path):
+    """Without the lockstep extension the robot runs in real time. The onboard IMU is fed only through the extension
+    (WPILib 2027's WebSocket protocol has no IMU), so this drives straight in teleop rather than running the auto,
+    which steers by heading."""
     cfg = variant(tmp_path, ROOT / "configs" / "kitbot.toml", (', "--scrimmage-lockstep"]', "]"))
     sc = tmp_path / "rt.toml"
-    text = (ROOT / "scenarios" / "kitbot_auto.toml").read_text()
     # no screenshots: drawing one stalls a real-time run (seconds per frame with CI's software GL), and this test is
     # about the robot keeping up with the wall clock
-    shots = text[text.index("  [[step.screenshot]]"):text.index("[[step]]", text.index("  [[step.screenshot]]"))]
-    sc.write_text(text.replace(shots, "\n")
-                  .replace('config = "../configs/kitbot.toml"', f'config = "{cfg.as_posix()}"\nspeed = 1\nrequire_lockstep = false'))
+    sc.write_text(f'''config = "{cfg.as_posix()}"
+speed = 1
+require_lockstep = false
+
+[[step]]
+mode = "disabled"
+duration = 2.0
+
+[[step]]
+name = "drive"
+mode = "teleop"
+duration = 3.0
+axes = {{ 0 = [0.0, -0.6] }}
+  [[step.check]]
+  always = {{ signal = "battery", min = 7.0 }}
+''')
     r = cli("run", sc, "--out", tmp_path / "out")
     assert r.returncode == 0, r.stdout + r.stderr[-3000:]
     assert json.loads((tmp_path / "out" / "report.json").read_text(encoding="utf-8"))["lockstep"] is False
     assert "behind real time" not in r.stderr
+    rows = list(csv.DictReader(open(tmp_path / "out" / "run.csv")))
+    assert float(rows[-1]["x"]) - float(rows[0]["x"]) > 1.0, (rows[0], rows[-1])
 
 
 def test_can_shim_round_trip_via_session():
@@ -130,10 +147,10 @@ def test_session_on_real_kitbot_reads_nt_and_screenshots():
             # connect to the robot's NT server (3 s of simulation at max speed may take less than that)
             for _ in range(50):
                 await asyncio.sleep(0.1)
-                gyro = s.nt_get(["/SmartDashboard/Gyro deg"])["values"]
+                gyro = s.nt_get(["/Telemetry/Gyro deg"])["values"]
                 if gyro:
                     break
-            assert "/SmartDashboard/Gyro deg" in gyro
+            assert "/Telemetry/Gyro deg" in gyro
             assert s.screenshot("top", width=480, height=300)[:4] == b"\x89PNG"
         finally:
             await s.stop()

@@ -23,7 +23,8 @@ class FakeController:
 
 
 class MyRobot(wpilib.TimedRobot):
-    def robotInit(self):
+    def __init__(self):
+        super().__init__()
         self.ctrl = {1: FakeController(), 2: FakeController()}
         self.shims = []
         for cid, c in self.ctrl.items():
@@ -36,23 +37,23 @@ class MyRobot(wpilib.TimedRobot):
         self.limit = wpilib.DigitalInput(9)
         self.pot = wpilib.AnalogInput(0)
 
-    def autonomousPeriodic(self):
+    def autonomous_periodic(self):
         self.ctrl[1].duty = 0.5   # left, normal
         self.ctrl[2].duty = -0.5  # right, mirrored -> also forward
         self.n += 1
         if self.n % 10 == 0:
             a, b = self.ctrl[1], self.ctrl[2]
             print(f"CAN rot={a.rotations:.3f},{b.rotations:.3f} rps={a.rps:.3f},{b.rps:.3f} vbus={a.supply:.2f} "
-                  f"dio={self.limit.get()} ai={self.pot.getVoltage():.3f}",
+                  f"dio={self.limit.get()} ai={self.pot.get_voltage():.3f}",
                   flush=True)
 
-    def disabledPeriodic(self):
+    def disabled_periodic(self):
         for c in self.ctrl.values():
             c.duty = 0.0
         self.n += 1
         if self.n % 10 == 0:
-            print(f"IO dio={self.limit.get()} ai={self.pot.getVoltage():.3f}", flush=True)
+            print(f"IO dio={self.limit.get()} ai={self.pot.get_voltage():.3f}", flush=True)
 
-    def _simulationPeriodic(self):  # RobotPy's name for WPILib's simulationPeriodic()
+    def simulation_periodic(self):
         for s in self.shims:
             s.update()

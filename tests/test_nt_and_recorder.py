@@ -55,6 +55,30 @@ def test_link_reads_topics_and_odometry(tmp_path):
         ntcore.NetworkTableInstance.destroy(srv)
 
 
+def test_link_reads_a_2027_field2d_pose_array(tmp_path):
+    """WPILib 2027's Field2d publishes its robot as struct:Pose2d[] on /Telemetry/<name>/Robot (rotation in
+    radians); odometry() gives its first pose with the heading in degrees, like the double[3] form."""
+    import math
+    geometry = pytest.importorskip("wpimath")
+    srv = ntcore.NetworkTableInstance.create()
+    srv.start_server(str(tmp_path / "nt.json"), "", "", PORT + 7)
+    link = pub = None
+    try:
+        pub = srv.get_struct_array_topic("/Telemetry/Field/Robot", geometry.Pose2d).publish()
+        pub.set([geometry.Pose2d(1.0, 2.0, geometry.Rotation2d(math.radians(30.0)))])
+        link = NetworkTablesLink("/Telemetry/Field/Robot", port=PORT + 7)
+        wait_for(lambda: link.odometry() is not None)
+        x, y, deg = link.odometry()
+        assert (x, y) == (1.0, 2.0) and deg == pytest.approx(30.0)
+    finally:
+        if link is not None:
+            link.close()
+        if pub is not None:
+            pub.close()
+        srv.stop_server()
+        ntcore.NetworkTableInstance.destroy(srv)
+
+
 def test_nt_publishes_ball_poses(tmp_path):
     """/MuJoCo/Balls: one Pose3d per ball on the field (the range's ball_poses()), published beside the ground truth."""
     geometry = pytest.importorskip("wpimath")

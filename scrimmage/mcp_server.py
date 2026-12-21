@@ -323,7 +323,7 @@ async def nt_list(prefix: str = "/") -> str:
 
 @_tool()
 async def nt_get(topics: list[str]) -> str:
-    """Read NetworkTables values (e.g. "/SmartDashboard/Gyro deg"). Values lag the simulation by up to ~0.1 s."""
+    """Read NetworkTables values (e.g. "/Telemetry/Gyro deg"). Values lag the simulation by up to ~0.1 s."""
     try:
         return _json(_need().nt_get(topics))
     except SessionError as e:
