@@ -994,3 +994,11 @@ def test_a_physics_error_ends_the_start_with_that_error(tmp_path, monkeypatch):
         finally:
             await s.stop()
     run(main())
+
+
+def test_lockstep_install_without_the_tool_still_names_the_wheels_tool(monkeypatch, tmp_path):
+    """No checkout next to the package (an installed wheel run on a project's own Python): pip can't build the
+    extension from PyPI, so the advice is still the wheel tool's `lockstep`, from a Scrimmage checkout."""
+    monkeypatch.setattr(session_mod, "__file__", str(tmp_path / "scrimmage" / "session.py"))
+    cmd = session_mod.lockstep_install("/usr/bin/python3")
+    assert "pip install" not in cmd and cmd.endswith("tools/robotpy_wheels.py lockstep")

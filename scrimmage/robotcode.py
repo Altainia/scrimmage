@@ -275,6 +275,14 @@ def _check_realtime(info: ProjectInfo) -> Check:
     return Check("realtime", None, i18n.t("This robot can be paused and run faster than real time."))
 
 
+def _typed(args: list[str]) -> str:
+    """A command to type: quoted for cmd.exe on Windows (no single quotes there), else for a POSIX shell."""
+    if sys.platform == "win32":
+        return subprocess.list2cmdline(args)
+    import shlex
+    return shlex.join(args)
+
+
 def _check_robotpy(info: ProjectInfo) -> Check:
     python = info.python or Path(sys.executable)
     own = i18n.t("this project's Python environment (.venv)") if info.python else i18n.t("scrimmage's Python")
@@ -289,7 +297,7 @@ def _check_robotpy(info: ProjectInfo) -> Check:
     if info.python is None and (how := _own_python_step()) is not None:
         return Check("robotpy", False, i18n.t("RobotPy isn't installed in {own}: {how}", own=own, how=how))
     return Check("robotpy", False, i18n.t("RobotPy isn't installed in {own}: run {command}", own=own,
-                                          command=f'{python} "{WHEELS_TOOL}" install'))
+                                          command=_typed([str(python), str(WHEELS_TOOL), "install"])))
 
 
 def checklist(info: ProjectInfo) -> list[Check]:
@@ -417,7 +425,7 @@ def run_fix(fix: str, info: ProjectInfo, out: Callable[[str], None], cancel: thr
         if info.python is None and _own_python_step() is not None:   # never pip into the installer's Python
             return _check_lockstep(info)
         python = str(info.python or sys.executable)
-        by_hand = f'{python} "{WHEELS_TOOL}" lockstep'
+        by_hand = _typed([python, str(WHEELS_TOOL), "lockstep"])
         if not (LOCKSTEP_DIR / "pyproject.toml").is_file():
             return Check("lockstep", False, i18n.t("scrimmage can't find its lockstep folder (it isn't running from its downloaded copy). From the scrimmage folder, run: {by_hand}",
                                                    by_hand=by_hand), fix=fix)

@@ -88,7 +88,7 @@ def test_pcm_solenoid_extends_a_cylinder(tmp_path):
 
 @pytest.mark.skipif(lockstep_version() < PH_LOCKSTEP,
                     reason="the installed scrimmage-lockstep is older than 0.7.0, which relays the REV Pneumatic Hub: "
-                           "`pip install ./lockstep`")
+                           "`python tools/robotpy_wheels.py lockstep`")
 def test_ph_double_solenoid_extends_a_cylinder(tmp_path):
     # 80 psi stored is below the switch's 95 psi: it calls for air, and the hub's closed loop runs the compressor
     run = run_probe(tmp_path, '"PH:4,5"', "[pneumatics]\nstart_psi = 80")
@@ -100,7 +100,7 @@ def test_ph_double_solenoid_extends_a_cylinder(tmp_path):
 
 @pytest.mark.skipif(lockstep_version() < PH_LOCKSTEP,
                     reason="the installed scrimmage-lockstep is older than 0.7.0, which relays the REV Pneumatic Hub: "
-                           "`pip install ./lockstep`")
+                           "`python tools/robotpy_wheels.py lockstep`")
 def test_ph_valve_on_a_hub_the_robot_never_opened_is_in_the_report(tmp_path):
     # The robot opens hub 1; the config puts the valve on hub 2, so it never moves and the run's notes say why
     run = run_probe(tmp_path, "{ ph = 2, forward = 4, reverse = 5 }")

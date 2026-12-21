@@ -20,7 +20,8 @@ dependencies = ["mujoco>=4.0.1,<4.1", "websockets>=13", "numpy", "pillow", "toml
 
 [project.optional-dependencies]
 # ground-truth pose to NetworkTables/AdvantageScope, the RobotPy example, and the test suite
-nt = ["pyntcore", "robotpy-wpimath"]
+# RobotPy 2027 only: the beta or later, never 2026 or the 2027 alphas
+nt = ["pyntcore>=2027.1.0b1,<2028", "robotpy-wpimath>=2027.1.0b1,<2028"]
 mcp = ["mcp>=2.3,<3"]
 # splitting concave meshes into convex pieces (bench CAD)
 bench = ["coacd"]

@@ -662,9 +662,11 @@ class GyroBinding:
         if self.onboard:
             _, pitch, roll, rates = pigeon_attitude(data.xquat[self.body], data.cvel[self.body][:3])
             rx, ry, rz = (math.radians(float(r)) for r in rates)
+            # a still accelerometer reads gravity's opposite: world up, in the body's own axes (xmat's bottom row)
+            ax, ay, az = (self.gravity * float(v) for v in data.xmat[self.body][6:9])
             return [(*IMU_DEVICE, {
                 ">yaw": ang, ">angle_z": ang, ">angle_x": math.radians(roll), ">angle_y": math.radians(pitch),
-                ">rate_x": rx, ">rate_y": ry, ">rate_z": rz, ">accel_x": 0.0, ">accel_y": 0.0, ">accel_z": self.gravity,
+                ">rate_x": rx, ">rate_y": ry, ">rate_z": rz, ">accel_x": ax, ">accel_y": ay, ">accel_z": az,
             })]
         if self.scrimmage:
             return [("ScrimmageGyro", self.device, {">yaw": math.degrees(ang),

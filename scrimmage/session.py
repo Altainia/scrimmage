@@ -84,7 +84,7 @@ def lockstep_install(python: str | None = None) -> str:
     """The command that installs (or updates) the lockstep extension, typed from any folder: `python -m pip install`
     with the full path of the checkout's lockstep/ folder (where scrimmage was installed from), so it works in a
     team's robot folder too and goes into the Python that needs it (`python`: the robot's; else scrimmage's own).
-    Without the checkout (an installed wheel), the README's `pip install ./lockstep`. It is tools/robotpy_wheels.py's
+    Without the checkout (an installed wheel), the README's `python tools/robotpy_wheels.py lockstep`. It is tools/robotpy_wheels.py's
     `lockstep`: the extension builds against RobotPy 2027's HAL wheel, which PyPI doesn't have, and the tool points
     pip at its downloaded copy."""
     import shlex
@@ -92,7 +92,7 @@ def lockstep_install(python: str | None = None) -> str:
     root = Path(__file__).resolve().parent.parent
     tool = root / "tools" / "robotpy_wheels.py"
     if not (root / "lockstep" / "pyproject.toml").is_file() or not tool.is_file():
-        return "pip install ./lockstep"
+        return "python tools/robotpy_wheels.py lockstep"
     if sys.platform == "win32":   # cmd.exe doesn't take shlex's single quotes
         return subprocess.list2cmdline([python or sys.executable, str(tool), "lockstep"])
     return f"{shlex.quote(python or sys.executable)} {shlex.quote(str(tool))} lockstep"

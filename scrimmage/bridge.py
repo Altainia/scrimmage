@@ -62,16 +62,14 @@ REV_OWN_NAME = re.compile(r"(?P<label>SPARK MAX|SPARK Flex) \[(?P<id>\d+)\]")  #
 REV_AGENT_FIX = ("run the robot program through scrimmage or its Gradle init script (see `scrimmage java path`), "
                  "after `scrimmage java build`")
 REVLIB_NEEDED = "2026.0.5"
-ROBOTPY_REV_FIX = ("add `--scrimmage-lockstep` to `[robot_program] command`, or update scrimmage-lockstep "
-                   "(`pip install ./lockstep`)")
-
-
 def robotpy_rev_fix(python: str | None = None) -> str:
-    """ROBOTPY_REV_FIX, or in an installed copy (no checkout to `pip install ./lockstep` from) its installer step when
-    the robot program runs on Scrimmage's own Python (`python`; a project .venv keeps the pip command)."""
+    """Load the REV helper: the lockstep flag, or update the extension with the wheel tool's `lockstep`
+    (session.lockstep_install), or in an installed copy its installer step when the robot program runs on Scrimmage's
+    own Python (`python`; a project .venv keeps the wheel tool's command)."""
     how = installed.robot_code_step(python)
     if how is None:
-        return ROBOTPY_REV_FIX
+        from scrimmage.session import lockstep_install   # session imports this module
+        how = f"`{lockstep_install(python)}`"
     return i18n.t("add {flag} to {command_key}, or update scrimmage-lockstep ({how})",
                   flag="`--scrimmage-lockstep`", command_key="`[robot_program] command`", how=how)
 
