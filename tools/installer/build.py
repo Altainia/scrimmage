@@ -32,6 +32,7 @@ NUGET = "https://api.nuget.org/v3-flatcontainer/python/{version}/python.{version
 # what goes into app\: every folder and file scrimmage reaches from its package by path (Path(__file__)...parent),
 # plus the project files pip's editable install reads (tests/test_installer_tools.py checks the reaches)
 APP_FILES = ("scrimmage", "examples", "configs", "scenarios", "docs", "lockstep", "freecad", "inventor/dist",
+             "tools/robotpy_wheels.py", "tools/robotpy2027.toml",    # the lockstep command (session.lockstep_install)
              "pyproject.toml", "LICENSE", "README.md")
 _SKIP = ("__pycache__", ".pyc", ".egg-info")
 WHEEL_HASHES = HERE / "wheels.sha256"
