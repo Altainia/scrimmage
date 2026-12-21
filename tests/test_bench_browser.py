@@ -1163,7 +1163,7 @@ def test_recent_switches_to_another_session_from_the_bench(make_bench_page, tmp_
     items = page.eval_on_selector_all("#recent-menu [data-recent]", "xs => xs.map(x => x.textContent)")
     assert any("shooters" in x and "Idea session" in x for x in items), items
     assert not any(x.endswith("kickoff") or "kickoff in" in x for x in items), items   # not the one that is open
-    page.click(f"#recent-menu [data-recent='{shooters.resolve()}']")
+    page.click(f"#recent-menu [data-recent={json.dumps(str(shooters.resolve()))}]")   # a Windows path's \\ quoted
     page.wait_for_function("window.__scrimmageBench && __scrimmageBench.state"
                            " && __scrimmageBench.state.ideas.some((i) => i.file === 'hooded.toml')")
 
@@ -1218,8 +1218,8 @@ def test_new_idea_offers_ideas_from_other_recent_sessions(make_bench_page, tmp_p
     _on_stage(page, "bounce bar")
     page.click("#bench-new")
     value = f"copy:{(shooters / 'hooded.toml').resolve()}"
-    page.wait_for_selector(f"#bench-new-from option[value='{value}']", state="attached")
-    assert page.text_content(f"#bench-new-from option[value='{value}']") == "a copy of hooded"
+    page.wait_for_selector(f"#bench-new-from option[value={json.dumps(value)}]", state="attached")   # \\ quoted
+    assert page.text_content(f"#bench-new-from option[value={json.dumps(value)}]") == "a copy of hooded"
     groups = page.eval_on_selector_all("#bench-new-from optgroup", "xs => xs.map(x => x.label)")
     assert groups == ["This session", "shooters", "Examples"], groups
     assert page.input_value("#bench-new-from") == "copy:bounce_bar.toml"     # the idea on stage stays picked
