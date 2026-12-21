@@ -769,3 +769,22 @@ def test_the_start_picker_shows_and_takes_the_chosen_units(code_page, tmp_path):
     assert page.input_value("#sp-y") == "1.9812"
     ok()
     assert _raw(cfg)["robot"]["start_pose"][1] == 1.9812
+
+
+def test_the_start_picker_keeps_the_robot_on_the_field(code_page, tmp_path):
+    """A click on the field's very edge, or an arrow key past it, stays on the field: the server takes the pose."""
+    from browser_harness import page_units
+    cfg = _robot(tmp_path)
+    page = code_page(cfg)
+    page_units(page, "metric")
+    page.click("#start-pick")
+    page.wait_for_selector("#start-dialog[open]")
+    page.check("#sp-field-plain")
+    page.wait_for_function("window.__scrimmage && __scrimmage.code.state.start.range === null")
+    _place(page, 2.5, 4.035, 1.0, 4.035)       # on the left edge (seen from red): y = W / 2
+    page.keyboard.press("Shift+ArrowDown")       # half a meter further: off the field
+    page.click("#sp-exact summary")
+    assert float(page.input_value("#sp-y")) <= 4.035
+    page.click("#sp-ok")
+    page.wait_for_function("window.__scrimmage && __scrimmage.code.state.start.picked")
+    assert abs(_raw(cfg)["robot"]["start_pose"][1]) <= 4.035

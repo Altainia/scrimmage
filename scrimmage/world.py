@@ -376,6 +376,21 @@ class World:
             return float(m.geom_pos[g][2])
         return None
 
+    def object_yaw(self, name: str) -> float | None:
+        """Current yaw (deg, world frame) of a movable object (free body's qpos, or static geom's); None if not
+        movable."""
+        m = self.model
+        b = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, name)
+        j = int(m.body_jntadr[b]) if b >= 0 else -1
+        if b != self.robot_body and j >= 0 and int(m.jnt_type[j]) == int(mujoco.mjtJoint.mjJNT_FREE):
+            w, x, y, z = self.data.qpos[int(m.jnt_qposadr[j]) + 3:int(m.jnt_qposadr[j]) + 7]
+        else:
+            g = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, name)
+            if g < 0 or m.geom_bodyid[g] != 0:
+                return None
+            w, x, y, z = m.geom_quat[g]
+        return math.degrees(math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)))
+
     def move_object(self, name: str, x: float, y: float, z: float, yaw_deg: float) -> None:
         m = self.model
         h = math.radians(yaw_deg) / 2

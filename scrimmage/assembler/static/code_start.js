@@ -98,6 +98,7 @@ export function pickStart() {
 }
 
 const round = (v, d) => Math.round(v * 10 ** d) / 10 ** d;
+const within = (v, half) => Math.max(-half, Math.min(half, v));   // on the field: |x| <= L/2, |y| <= W/2
 const normDeg = (d) => { let a = ((d + 180) % 360 + 360) % 360 - 180; if (a === -180) a = 180; return a; };
 
 async function openPicker() {
@@ -304,7 +305,7 @@ async function openPicker() {
       canvas.focus();
       const [px, py] = at(e);
       const [x, y] = toField(px, py);
-      cur.x = round(x, 2); cur.y = round(y, 2);
+      cur.x = within(round(x, 2), ff.cx); cur.y = within(round(y, 2), ff.cy);
       placed = true;
       drag = { px, py, aiming: false };
       canvas.setPointerCapture(e.pointerId);
@@ -328,7 +329,7 @@ async function openPicker() {
       const move = { ArrowLeft: [stepM, 0], ArrowRight: [-stepM, 0], ArrowUp: [0, -stepM], ArrowDown: [0, stepM] }[e.key];
       if (move) {
         if (cur.x === null) { cur.x = round(ff.cx / 2, 3); cur.y = 0; }     // the blue half's middle
-        cur.x = round(cur.x + move[0], 3); cur.y = round(cur.y + move[1], 3);
+        cur.x = within(round(cur.x + move[0], 3), ff.cx); cur.y = within(round(cur.y + move[1], 3), ff.cy);
       } else if (e.key === "[" || e.key === "]") {
         if (cur.x === null) return;
         cur.heading = normDeg(cur.heading + (e.key === "[" ? stepD : -stepD));

@@ -114,3 +114,9 @@ def ball_row_to_field(row: dict, size: Size) -> dict:
         vx, vy, w = out["robot_velocity"]
         out["robot_velocity"] = (*vector_to_field(vx, vy), float(w))
     return out
+
+
+def fixed(v: float, places: int) -> str:
+    """`v` to `places` decimals, never "-0.00": the field frame puts the center lines and heading 0 where a robot a hair
+    off them would otherwise read as a negative zero."""
+    return f"{round(v, places) + 0.0:.{places}f}"

@@ -791,7 +791,7 @@ class Bridge:
         self.recorder.sample(now, x, y, None if odo is None else fieldframe.to_world(*odo, size))
         if self._writer:
             vals = list(odo) if odo is not None else [math.nan] * 3
-            self._writer.writerow([f"{now:.3f}", mode, f"{fx:.4f}", f"{fy:.4f}", f"{fh:.2f}",
+            self._writer.writerow([f"{now:.3f}", mode, fieldframe.fixed(fx, 4), fieldframe.fixed(fy, 4), fieldframe.fixed(fh, 2),
                                    f"{w.robot_speed():.3f}", f"{w.vbatt:.2f}",
                                    *[f"{v:.4f}" for v in vals],
                                    *[f"{m.command:.3f}" for m in w.motors],

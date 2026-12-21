@@ -711,12 +711,17 @@ class Session:
         a = math.radians(fieldframe.heading_to_world(direction_deg))
         self.world.set_robot_force(force_n * math.cos(a), force_n * math.sin(a))
 
-    def move_body(self, name: str, x: float, y: float, z: float | None = None, yaw_deg: float = 0.0) -> dict:
-        """Move a field object to (x, y, yaw_deg) in the WPILib 2027 field frame (z, height, unchanged when None)."""
+    def move_body(self, name: str, x: float, y: float, z: float | None = None, yaw_deg: float | None = None) -> dict:
+        """Move a field object to (x, y, yaw_deg) in the WPILib 2027 field frame (z, height, and yaw_deg, its heading,
+        unchanged when None)."""
         self._require_started()
-        x, y, yaw_deg = _finite("x", x), _finite("y", y), _finite("yaw_deg", yaw_deg)
+        x, y = _finite("x", x), _finite("y", y)
         w = self.world
-        x, y, yaw_deg = fieldframe.to_world(x, y, yaw_deg, fieldframe.field_size(w))
+        kept = yaw_deg is None
+        x, y, yaw_deg = fieldframe.to_world(x, y, 0.0 if kept else _finite("yaw_deg", yaw_deg),
+                                            fieldframe.field_size(w))
+        if kept:
+            yaw_deg = w.object_yaw(name) or 0.0   # not movable: move_object raises the "no movable object" error
         if z is None:
             z = w.object_z(name)
             if z is None:

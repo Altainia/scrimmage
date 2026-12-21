@@ -249,3 +249,42 @@ def test_pose_check_never_says_minus_zero():
     r = PoseCheck({"x": 5.27, "y": 0.0, "heading": -90, "tol_xy": 0.2, "tol_heading": 6}, "c").end(
         SimpleNamespace(world=w))
     assert "(x=5.29, y=0.00, heading=-90.1°)" in r.message, r.message
+
+
+def test_a_pose_a_hair_below_zero_heading_reads_zero_everywhere():
+    from types import SimpleNamespace
+    from scrimmage import fieldframe
+    from scrimmage.checks import PoseCheck
+    # field heading -0.01° (world 179.99°), at y a hair below the center line
+    w = SimpleNamespace(robot_pose=lambda: (8.27 - 5.0, 4.035 + 0.0004, math.radians(179.99)))
+    r = PoseCheck({"x": 5.0, "y": 0.0, "heading": 0, "tol_xy": 0.2, "tol_heading": 6}, "c").end(
+        SimpleNamespace(world=w))
+    assert "heading=-0.0°" not in r.message and "heading=-0.0°" not in r.words(), (r.message, r.words())
+    assert math.copysign(1, r.measured["heading"]) == 1 and math.copysign(1, r.measured["y"]) == 1, r.measured
+    assert fieldframe.fixed(-0.004, 2) == "0.00" and fieldframe.fixed(-0.006, 2) == "-0.01"
+
+
+def test_the_default_camera_azimuth_is_the_field_azimuth_45():
+    # leaving the azimuth out is the same view as asking for its default by number
+    from types import SimpleNamespace
+    from scrimmage.render import DEFAULT_AZIMUTH, Renderer
+    w = _kitbot_world()
+    for view, cam in (("follow", {}), ("free", {"lookat": [1.0, -1.0, 0.5]})):
+        left_out = Renderer._camera(SimpleNamespace(world=w), view, cam, 1.6)
+        given = Renderer._camera(SimpleNamespace(world=w), view, {**cam, "azimuth": DEFAULT_AZIMUTH}, 1.6)
+        assert left_out.azimuth == given.azimuth == -135.0
+    assert DEFAULT_AZIMUTH == 45.0
+
+
+def test_move_body_without_a_yaw_keeps_the_objects_heading(monkeypatch):
+    w = _kitbot_world()
+    name = w.movable_objects()[0]
+    s = _bare_session(w, monkeypatch)
+    s.move_body(name, 1.0, -1.0, None, 30.0)
+    s.move_body(name, 2.0, -2.0)
+    assert w.object_yaw(name) == pytest.approx(fieldframe_heading_world(30.0), abs=1e-6)
+
+
+def fieldframe_heading_world(h):
+    from scrimmage import fieldframe
+    return fieldframe.heading_to_world(h)

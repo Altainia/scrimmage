@@ -619,11 +619,12 @@ def terrain_notes(world, noted: dict) -> list[str]:
         at, tilt, (x, y, _) = tip
         x, y = fieldframe.point_to_field(x, y, fieldframe.field_size(world))
         joints = dict(terrain.tipped_joints)
-        notes.append(Said(f"the robot tipped over at t={at:.2f} s (tilt {tilt:.0f}°, at x={x:.2f}, y={y:.2f})"
+        x, y = fieldframe.fixed(x, 2), fieldframe.fixed(y, 2)
+        notes.append(Said(f"the robot tipped over at t={at:.2f} s (tilt {tilt:.0f}°, at x={x}, y={y})"
                           f"{moved_joints(joints)}",
                           lambda at=at, tilt=tilt, x=x, y=y, joints=joints:
                           t("the robot tipped over at t={t} s (tilt {tilt}°, at x={x}, y={y})", t=f"{at:.2f}",
-                            tilt=f"{tilt:.0f}", x=f"{x:.2f}", y=f"{y:.2f}") + moved_joints(joints).words()))
+                            tilt=f"{tilt:.0f}", x=x, y=y) + moved_joints(joints).words()))
     if strand is not None and strand != noted.get("stranded"):
         noted["stranded"] = strand
         at, what = strand

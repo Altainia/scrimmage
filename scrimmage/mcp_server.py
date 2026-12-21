@@ -356,9 +356,9 @@ async def push(force_n: float, direction_deg: float, duration_s: float) -> str:
 
 
 @_tool()
-async def move_body(name: str, x: float, y: float, z: float | None = None, yaw_deg: float = 0.0) -> str:
+async def move_body(name: str, x: float, y: float, z: float | None = None, yaw_deg: float | None = None) -> str:
     """Move an object in the world (a free body or a named static geom such as "obstacle") to x, y (the field frame)
-    and yaw_deg (CCW from the field's +x); z, its height, stays when not given."""
+    and yaw_deg (CCW from the field's +x); z, its height, and its heading stay when not given."""
     try:
         return _json(_need().move_body(name, x, y, z, yaw_deg))
     except SessionError as e:

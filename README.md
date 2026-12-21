@@ -251,7 +251,7 @@ number), so a failing 4.9999996 is never shown as its bound 5, and arrays as pla
 
 **Screenshots** (`[[step.screenshot]]`) take `view` (`follow`, `top`, `camera:<name>` for a camera in the
 model, or `free` with `camera = { lookat = [x, y, z], distance, azimuth, elevation }`, lookat and azimuth in field
-coordinates), `at`, `width` and
+coordinates, azimuth 45 when left out), `at`, `width` and
 `height`. A **contact sheet** (`[step.contact_sheet]`: `frames` 1-16, `view`, `width`, `height` per frame)
 is one grid image of frames spread evenly over the step. The `top` view draws the ground-truth path in
 green and the robot's odometry in orange.
@@ -306,7 +306,7 @@ edit the robot code, `restart_robot()`, repeat. The agent launches your robot wi
 | `nt_list`, `nt_get` | List and read NetworkTables topics. |
 | `set_pose` | Teleport the robot to a pose in field coordinates (physics only; its odometry isn't told). For a parts robot the pose is where the start-pose frame goes; `get_state` reports the root body, which may be offset from it. |
 | `push` | Push the robot with a horizontal force (its direction in field coordinates) for some simulated time. |
-| `move_body` | Move a free body or a named static geom such as `obstacle` (to a place in field coordinates). |
+| `move_body` | Move a free body or a named static geom such as `obstacle` (to a place in field coordinates; its height and heading stay unless given). |
 | `screenshot` | A picture: `follow`, `top`, `camera:<name>` or `free`. |
 | `contact_sheet` | Advance and capture several frames as one grid image. |
 | `run_scenario` | Run a scenario file and return its report and up to 6 screenshots. |
@@ -395,7 +395,8 @@ WPILib 2027's field coordinates: meters from the field's center, +x toward the b
 facing +x, and headings in degrees counterclockwise from +x. So `[6.27, 0.0, 180.0]` on the 16.54 m field is 2 m from
 the blue wall on the center line, facing the red wall. The web app draws the field with the blue wall on the left.
 Range files (`[[element]]` centers, named starts, goals) keep the 2026 corner coordinates they were written in; scrimmage
-converts at its edges.
+converts at its edges. A hand-written `[model] mjcf` robot with no range is placed on a 16.54 × 8.07 m field whose center is at
+MuJoCo (8.27, 4.035); the web app takes the center from the floor plane, so center a hand-written floor there too.
 
 This is a swerve robot, shortened from `configs/swerve.toml`:
 

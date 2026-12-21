@@ -513,17 +513,16 @@ class PoseCheck(Check):
         dist = math.hypot(dx, dy)
         dh = abs((hdg - self.h + 180) % 360 - 180) if self.h is not None else 0.0
         ok = dist <= self.tol_xy and dh <= self.tol_h
-        measured = {"x": round(x, 3), "y": round(y, 3), "heading": round(hdg, 1)}
+        measured = {"x": round(x, 3) + 0.0, "y": round(y, 3) + 0.0, "heading": round(hdg, 1) + 0.0}
         expected = {k: v for k, v in (("x", self.x), ("y", self.y), ("heading", self.h)) if v is not None}
-        def r(v, d):    # rounded, and never "-0.00" for a robot a hair off a center line
-            return f"{round(v, d) + 0.0:.{d}f}"
+        r = fieldframe.fixed
         where = f"(x={r(x, 2)}, y={r(y, 2)}, heading={r(hdg, 1)}°)"
         msg = (f"pose within {dist:.2f} m and {dh:.1f}° of target {where}" if ok else
                f"pose: {dist:.2f} m from target, heading off by {dh:.1f}° {where}; "
                f"allowed {self.tol_xy:g} m, {self.tol_h:g}°")
 
         def words() -> str:
-            at = {"x": _far(x), "y": _far(y), "heading": f"{hdg:.1f}", "dist": _far(dist), "off": f"{dh:.1f}"}
+            at = {"x": _far(x), "y": _far(y), "heading": r(hdg, 1), "dist": _far(dist), "off": f"{dh:.1f}"}
             if ok:
                 return t("pose within {dist} and {off}° of target (x={x}, y={y}, heading={heading}°)", **at)
             return t("pose: {dist} from target, heading off by {off}° (x={x}, y={y}, heading={heading}°); "
