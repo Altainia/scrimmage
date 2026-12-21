@@ -337,11 +337,13 @@ def velocity_runs(tmp_path_factory) -> tuple[Run, Run]:
                  for i in range(2))
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="RobotPy REV's sensor noise isn't pinned on Windows (no seed "
-                    "library there: docs/rev.md), so runs part once velocity control acts on it")
 def test_two_runs_give_identical_physics(velocity_runs):
     """REV's sensor noise repeats (scrimmage preloads the seed library) and the robot's clock starts at exactly 0,
     so velocity control gives bit-identical physics, and the robot reads bit-identical values."""
+    # in the body, not a skipif: pytest reports a skipif before the vendor wait (tests/test_vendor_skips.py)
+    if sys.platform == "win32":
+        pytest.skip("RobotPy REV's sensor noise isn't pinned on Windows (no seed library there: docs/rev.md), so "
+                    "runs part once velocity control acts on it")
     a, b = velocity_runs
     spin = a.phase("spin")
     assert spin[-1]["shooter_v"] > 100.0, spin[-1]          # the flywheel is spinning under velocity control
