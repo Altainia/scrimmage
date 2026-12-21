@@ -1,0 +1,14 @@
+# The RobotPy 2027 beta wheels scrimmage runs on, until RobotPy publishes the beta to PyPI.
+# They come from one mostrobotpy CI run built against WPILib v2027.1-1.0-beta ("dist" workflow on main).
+# The wheels are labelled 2027.0.0a8.post1, the same as PyPI's alpha 8, so they are always installed from the
+# downloaded folder (--no-index), never resolved against PyPI. Artifacts expire 90 days after the run (2027-03-20).
+# Install: python tools/robotpy_wheels.py install   (needs the GitHub CLI, signed in, or GH_TOKEN)
+repo = "robotpy/mostrobotpy"
+run = 50689351030
+pythons = ["3.12", "3.13", "3.14"]
+# From PyPI, after the wheels: what the wheels need that RobotPy doesn't build.
+pypi = ["robotpy-cli==2027.0.1b2", "pytest-reraise"]
+
+[artifacts]
+Linux = ["pypi-meson-Linux-X64-{py}", "pypi-other-Linux-X64", "pypi-pure"]
+Windows = ["pypi-meson-Windows-X64-{py}", "pypi-other-Windows-X64", "pypi-pure"]

@@ -1,6 +1,6 @@
 [build-system]
 # robotpy-native-wpihal: the HAL headers and library the C++ extension builds against (Linux only, see CMakeLists.txt)
-requires = ["scikit-build-core>=0.10", "robotpy-native-wpihal>=2026.2,<2027; sys_platform == 'linux'"]
+requires = ["scikit-build-core>=0.10", "robotpy-native-wpihal>=2027.0.0a8.post1,<2028; sys_platform == 'linux'"]
 build-backend = "scikit_build_core.build"
 
 [project]
@@ -8,11 +8,11 @@ name = "scrimmage-lockstep"
 version = "0.8.0"
 # RobotPy shows this as the help text for --scrimmage-lockstep
 description = "Let scrimmage step the robot program's clock (lockstep simulation)"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = { text = "BSD-3-Clause" }
-dependencies = ["robotpy-hal>=2026.2,<2027"]
+dependencies = ["robotpy-hal>=2027.0.0a8.post1,<2028"]
 
-[project.entry-points."robotpy_sim.2026"]
+[project.entry-points."robotpy_sim.2027"]
 scrimmage-lockstep = "scrimmage_lockstep"
 
 [tool.scikit-build]
