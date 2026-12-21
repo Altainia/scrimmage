@@ -226,6 +226,8 @@ jobs:
     env:
       SCRIMMAGE_CACHE: ${{ github.workspace }}/.scrimmage-cache
       SCRIMMAGE_RERUN_FLAKY: "1"
+      MESA_VERSION: "26.0.3"
+      GALLIUM_DRIVER: llvmpipe   # Mesa's CPU renderer, never its Direct3D 12 one
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -256,6 +258,16 @@ jobs:
         run: |
           pip install -e ".[dev,nt,mcp]"
           python tools/robotpy_wheels.py install
+      # the kitbot scenario's screenshots, as in the windows shards
+      - name: Install Mesa's software OpenGL for Python
+        shell: bash
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/mesa.7z" \
+            "https://github.com/pal1000/mesa-dist-win/releases/download/$MESA_VERSION/mesa3d-$MESA_VERSION-release-msvc.7z"
+          7z x -y -o"$RUNNER_TEMP/mesa" "$RUNNER_TEMP/mesa.7z" > /dev/null
+          py_dir="$(python -c 'import sys, os; print(os.path.dirname(sys.executable))')"
+          cp "$RUNNER_TEMP"/mesa/x64/opengl32.dll "$RUNNER_TEMP"/mesa/x64/libgallium_wgl.dll "$py_dir/"
+          python -c "import mujoco; c = mujoco.GLContext(64, 64); c.make_current(); print('OpenGL ok')"
       - name: Build the lockstep extension from source
         shell: bash
         run: |
