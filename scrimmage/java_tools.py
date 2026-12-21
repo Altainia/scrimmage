@@ -19,8 +19,21 @@ from . import i18n
 from .settings import cache_dir
 
 JAVA_DIR = Path(__file__).resolve().parent / "java"
+# WPILib 2027 robot code builds with Java 25 (GradleRIO 2027's template: JavaVersion.VERSION_25).
+JDK_MAJOR = 25
+# Where the WPILib installer puts each year's JDK: ~/wpilib/<year> on macOS (and on Linux before 2027),
 WPILIB_GLOB = str(Path.home() / "wpilib" / "*" / "jdk")
-# The WPILib installer on Windows puts each year under the Public profile, and sets JAVA_HOME only in its VS Code.
+
+
+def _xdg_wpilib_glob() -> str:
+    """...$XDG_DATA_HOME/wpilib/<year> on Linux from 2027 (~/.local/share when XDG_DATA_HOME is unset or relative),"""
+    xdg = os.environ.get("XDG_DATA_HOME", "").strip()
+    base = Path(xdg) if xdg and Path(xdg).is_absolute() else Path.home() / ".local" / "share"
+    return str(base / "wpilib" / "*" / "jdk")
+
+
+XDG_WPILIB_GLOB = _xdg_wpilib_glob()
+# ...and the Public profile on Windows (the installer sets JAVA_HOME only in its VS Code).
 WINDOWS_WPILIB_GLOB = str(Path(os.environ.get("PUBLIC", r"C:\Users\Public")) / "wpilib" / "*" / "jdk")
 ASM_VERSION = "9.10.1"
 ASM_URL = f"https://repo1.maven.org/maven2/org/ow2/asm/asm/{ASM_VERSION}/asm-{ASM_VERSION}.jar"
@@ -141,22 +154,64 @@ def _is_jdk(p: Path) -> bool:
     return all(_tool(p, t).exists() for t in ("java", "javac", "jar"))
 
 
+def _jdk_major(p: Path) -> int | None:
+    """The Java feature version in a JDK's `release` file (JAVA_VERSION="25.0.5.1" -> 25; "1.8.0_402" -> 8), or None
+    when it can't be read."""
+    try:
+        text = (p / "release").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    for line in text.splitlines():
+        key, _, value = line.partition("=")
+        if key.strip() == "JAVA_VERSION":
+            parts = value.strip().strip('"').split(".")
+            try:
+                return int(parts[1]) if parts[0] == "1" and len(parts) > 1 else int(parts[0])
+            except ValueError:
+                return None
+    return None
+
+
+def _wpilib_year(p: str) -> int:
+    """The year folder a WPILib JDK sits in (.../wpilib/2027/jdk -> 2027), 0 if it isn't a number."""
+    try:
+        return int(Path(p).parent.name)
+    except ValueError:
+        return 0
+
+
 def find_jdk() -> Path:
-    tried = []
+    """A JDK that builds WPILib 2027 robot code (Java 25 or later): JAVA_HOME if it is one, else the newest WPILib
+    year's JDK wherever the installer put it."""
+    tried, too_old = [], []
+
+    def usable(p: Path, label: str) -> bool:
+        tried.append(label)
+        if not _is_jdk(p):
+            return False
+        major = _jdk_major(p)
+        if major is None or major < JDK_MAJOR:
+            too_old.append(f"{p} is Java {major or 'of an unknown version'}")
+            return False
+        return True
+
     home = os.environ.get("JAVA_HOME")
-    if home:
-        tried.append(f"JAVA_HOME={home}")
-        if _is_jdk(Path(home)):
-            return Path(home)
-    globs = [WPILIB_GLOB, WINDOWS_WPILIB_GLOB] if sys.platform == "win32" else [WPILIB_GLOB]
-    for pattern in globs:
-        for cand in sorted(glob.glob(pattern), reverse=True):  # newest WPILib year first
-            tried.append(cand)
-            if _is_jdk(Path(cand)):
-                return Path(cand)
-    tried.extend(globs)
-    raise JavaToolError("no JDK found (looked at: " + ", ".join(tried) + "). Install WPILib "
-                        "(https://docs.wpilib.org) or set JAVA_HOME to a JDK 17.")
+    if home and usable(Path(home), f"JAVA_HOME={home}"):
+        return Path(home)
+    if sys.platform == "win32":
+        globs = [WPILIB_GLOB, WINDOWS_WPILIB_GLOB]
+    elif sys.platform.startswith("linux"):
+        globs = [XDG_WPILIB_GLOB, WPILIB_GLOB]
+    else:
+        globs = [WPILIB_GLOB]
+    found = [c for pattern in globs for c in glob.glob(pattern)]
+    for cand in sorted(found, key=_wpilib_year, reverse=True):  # newest WPILib year first
+        if usable(Path(cand), cand):
+            return Path(cand)
+    tried.extend(g for g in globs if g not in tried)
+    old = (" (" + "; ".join(too_old) + ")") if too_old else ""
+    raise JavaToolError(f"no JDK {JDK_MAJOR} found (looked at: {', '.join(tried)}){old}. Install WPILib 2027 "
+                        f"(https://docs.wpilib.org), or set JAVA_HOME to a JDK {JDK_MAJOR}.")
 
 
 def _fetch_asm() -> Path:

@@ -13,11 +13,21 @@ from scrimmage import java_tools
 from scrimmage.config import load_config
 
 
-def _fake_jdk(path: Path, suffix: str) -> Path:
+def _fake_jdk(path: Path, suffix: str, version: str = "25.0.5.1") -> Path:
     (path / "bin").mkdir(parents=True)
     for tool in ("java", "javac", "jar"):
         (path / "bin" / (tool + suffix)).write_text("#!/bin/sh\n", encoding="utf-8")
+    (path / "release").write_text(f'IMPLEMENTOR="Eclipse Adoptium"\nJAVA_VERSION="{version}"\n', encoding="utf-8")
     return path
+
+
+@pytest.fixture
+def no_wpilib(tmp_path, monkeypatch):
+    """No WPILib JDK anywhere find_jdk looks (the folders are under tmp_path/none)."""
+    monkeypatch.delenv("JAVA_HOME", raising=False)
+    monkeypatch.setattr(java_tools, "WPILIB_GLOB", str(tmp_path / "none" / "wpilib" / "*" / "jdk"))
+    monkeypatch.setattr(java_tools, "XDG_WPILIB_GLOB", str(tmp_path / "none" / "xdg" / "wpilib" / "*" / "jdk"))
+    monkeypatch.setattr(java_tools, "WINDOWS_WPILIB_GLOB", str(tmp_path / "none" / "Public" / "wpilib" / "*" / "jdk"))
 
 
 def test_find_jdk_prefers_java_home(tmp_path, monkeypatch):
@@ -33,12 +43,12 @@ def test_find_jdk_on_windows_looks_where_the_wpilib_installer_puts_it(tmp_path, 
     monkeypatch.setattr(java_tools, "WINDOWS_WPILIB_GLOB", str(tmp_path / "Public" / "wpilib" / "*" / "jdk"))
     with pytest.raises(java_tools.JavaToolError, match=r"Public"):
         java_tools.find_jdk()
-    _fake_jdk(tmp_path / "Public" / "wpilib" / "2025" / "jdk", ".exe")
-    jdk = _fake_jdk(tmp_path / "Public" / "wpilib" / "2026" / "jdk", ".exe")
+    _fake_jdk(tmp_path / "Public" / "wpilib" / "2026" / "jdk", ".exe", "17.0.16")
+    jdk = _fake_jdk(tmp_path / "Public" / "wpilib" / "2027" / "jdk", ".exe")
     assert java_tools.find_jdk() == jdk
 
 
-def test_find_jdk_on_windows_looks_for_exe_files(tmp_path, monkeypatch):
+def test_find_jdk_on_windows_looks_for_exe_files(tmp_path, monkeypatch, no_wpilib):
     monkeypatch.setattr(java_tools.sys, "platform", "win32")
     monkeypatch.setattr(java_tools, "WPILIB_GLOB", str(tmp_path / "wpilib" / "*" / "jdk"))
     monkeypatch.setattr(java_tools, "WINDOWS_WPILIB_GLOB", str(tmp_path / "Public" / "wpilib" / "*" / "jdk"))
@@ -50,11 +60,62 @@ def test_find_jdk_on_windows_looks_for_exe_files(tmp_path, monkeypatch):
     assert java_tools.find_jdk() == jdk
 
 
-def test_find_jdk_reports_where_it_looked(tmp_path, monkeypatch):
+def test_find_jdk_reports_where_it_looked(tmp_path, monkeypatch, no_wpilib):
     monkeypatch.setenv("JAVA_HOME", str(tmp_path / "nope"))
     monkeypatch.setattr(java_tools, "WPILIB_GLOB", str(tmp_path / "wpilib" / "*" / "jdk"))
     with pytest.raises(java_tools.JavaToolError, match=r"JAVA_HOME.*wpilib"):
         java_tools.find_jdk()
+
+
+def test_find_jdk_on_linux_looks_where_wpilib_2027_installs(tmp_path, monkeypatch, no_wpilib):
+    """WPILib 2027's Linux installer puts each year under $XDG_DATA_HOME/wpilib (~/.local/share/wpilib)."""
+    monkeypatch.setattr(java_tools.sys, "platform", "linux")
+    monkeypatch.setattr(java_tools, "XDG_WPILIB_GLOB", str(tmp_path / "xdg" / "wpilib" / "*" / "jdk"))
+    jdk = _fake_jdk(tmp_path / "xdg" / "wpilib" / "2027" / "jdk", "")
+    assert java_tools.find_jdk() == jdk
+
+
+def test_xdg_wpilib_glob_follows_xdg_data_home(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    assert java_tools._xdg_wpilib_glob() == str(tmp_path / "data" / "wpilib" / "*" / "jdk")
+    monkeypatch.setenv("XDG_DATA_HOME", "relative/data")   # not absolute: ignored, as WPILib's installer does
+    assert java_tools._xdg_wpilib_glob() == str(Path.home() / ".local" / "share" / "wpilib" / "*" / "jdk")
+    monkeypatch.delenv("XDG_DATA_HOME")
+    assert java_tools._xdg_wpilib_glob() == str(Path.home() / ".local" / "share" / "wpilib" / "*" / "jdk")
+
+
+def test_find_jdk_takes_the_newest_wpilib_year_wherever_it_is(tmp_path, monkeypatch, no_wpilib):
+    monkeypatch.setattr(java_tools.sys, "platform", "linux")
+    monkeypatch.setattr(java_tools, "WPILIB_GLOB", str(tmp_path / "home" / "wpilib" / "*" / "jdk"))
+    monkeypatch.setattr(java_tools, "XDG_WPILIB_GLOB", str(tmp_path / "xdg" / "wpilib" / "*" / "jdk"))
+    _fake_jdk(tmp_path / "xdg" / "wpilib" / "2027" / "jdk", "")
+    newer = _fake_jdk(tmp_path / "home" / "wpilib" / "2028" / "jdk", "", "25.0.9")
+    assert java_tools.find_jdk() == newer
+
+
+def test_find_jdk_refuses_wpilib_2026s_jdk_17(tmp_path, monkeypatch, no_wpilib):
+    """WPILib 2027 robot code needs JDK 25: an older WPILib's JDK 17 is passed over and named in the error."""
+    monkeypatch.setattr(java_tools, "WPILIB_GLOB", str(tmp_path / "home" / "wpilib" / "*" / "jdk"))
+    old = _fake_jdk(tmp_path / "home" / "wpilib" / "2026" / "jdk", ".exe" if sys.platform == "win32" else "", "17.0.16")
+    with pytest.raises(java_tools.JavaToolError, match=r"JDK 25") as e:
+        java_tools.find_jdk()
+    assert f"{old} is Java 17" in str(e.value)
+    assert "WPILib 2027" in str(e.value)
+
+
+def test_find_jdk_passes_over_a_java_home_that_is_too_old(tmp_path, monkeypatch, no_wpilib):
+    suffix = ".exe" if sys.platform == "win32" else ""
+    monkeypatch.setenv("JAVA_HOME", str(_fake_jdk(tmp_path / "jdk17", suffix, "17.0.16")))
+    monkeypatch.setattr(java_tools, "WPILIB_GLOB", str(tmp_path / "home" / "wpilib" / "*" / "jdk"))
+    jdk = _fake_jdk(tmp_path / "home" / "wpilib" / "2027" / "jdk", suffix)
+    assert java_tools.find_jdk() == jdk
+
+
+def test_jdk_major_reads_the_release_file(tmp_path):
+    assert java_tools._jdk_major(_fake_jdk(tmp_path / "a", "", "25.0.5.1")) == 25
+    assert java_tools._jdk_major(_fake_jdk(tmp_path / "b", "", "17.0.16")) == 17
+    assert java_tools._jdk_major(_fake_jdk(tmp_path / "c", "", "1.8.0_402")) == 8
+    assert java_tools._jdk_major(tmp_path / "nothing") is None
 
 
 def test_scrimmage_java_placeholder(tmp_path):
@@ -138,7 +199,7 @@ def test_cli_java_build_without_jdk_exits_2(tmp_path):
     env.pop("SCRIMMAGE_CACHE", None)
     r = subprocess.run([sys.executable, "-m", "scrimmage", "java", "build"], capture_output=True, text=True, env=env)
     assert r.returncode == 2
-    assert "scrimmage: no JDK found" in r.stderr
+    assert "scrimmage: no JDK 25 found" in r.stderr
 
 
 def test_fetch_asm_truncated_download_is_a_tool_error(tmp_path, monkeypatch):
