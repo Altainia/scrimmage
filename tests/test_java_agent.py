@@ -133,6 +133,44 @@ def test_init_script_warns_without_an_agent_jar_and_finds_it_in_the_cache(tmp_pa
     assert "scrimmage: WARNING" not in gradle_init_output(tmp_path, full)
 
 
+
+# Run before the scrimmage init script's own taskGraph hook (registered first, at the top level): make the `run`
+# task's exec action unfindable by name, as a future Gradle or GradleRIO might. "doLast": a stand-in exec where the
+# exec was, then a doLast after it; "empty": no actions at all. Then print the actions once scrimmage has added its.
+FALLBACK_INIT = """def mode = System.getenv("FALLBACK_MODE")
+gradle.taskGraph.whenReady { g -> g.allTasks.findAll { it.name == "run" }.each { t ->
+  if (mode == "empty") { t.actions.clear(); return }
+  int i = t.actions.findIndexOf { it.displayName == "Execute exec" }
+  t.actions.remove(i)
+  t.doLast("stand-in exec") {}
+  t.actions.add(i, t.actions.remove(t.actions.size() - 1))
+  t.doLast("after exec") {}
+} }
+allprojects { p -> p.plugins.withId("org.wpilib.GradleRIO") { p.afterEvaluate {
+  p.gradle.taskGraph.whenReady { g -> g.allTasks.findAll { it.project == p && it.name == "run" }.each { t ->
+    println "ACTIONS " + t.actions.collect { it.displayName }.join("|") } } } } }
+"""
+
+
+@pytest.mark.parametrize("mode", ["doLast", "empty"])
+def test_init_script_without_the_exec_action_puts_lockstep_before_it_and_never_throws(tmp_path, mode):
+    init = tmp_path / "fallback.init.gradle"
+    init.write_text(FALLBACK_INIT)
+    env = {k: v for k, v in os.environ.items() if k not in ("SCRIMMAGE_AGENT_JAR",)}
+    env.update(JAVA_HOME=str(java_tools.find_jdk()), SCRIMMAGE_LOCKSTEP_SO=str(tmp_path / "lockstep.so"),
+               FALLBACK_MODE=mode)
+    r = subprocess.run([gradlew(KITBOT), "-I", str(java_tools.init_script_path()), "-I", str(init), "run",
+                        "--dry-run"], cwd=KITBOT, env=env, capture_output=True, text=True, timeout=600)
+    out = r.stdout + r.stderr
+    assert r.returncode == 0, out[-3000:]
+    assert "couldn't find the simulation's exec action" in out
+    actions = re.search(r"^ACTIONS (.*)$", out, re.M).group(1).split("|")
+    if mode == "empty":
+        assert actions == ["Execute unnamed action"]   # scrimmage's alone
+    else:
+        assert actions[-3:] == ["Execute unnamed action", "Execute stand-in exec", "Execute after exec"], actions
+
+
 FAKE_REV = {
     "com/revrobotics/spark/SparkBase.java": """package com.revrobotics.spark;
 public abstract class SparkBase {

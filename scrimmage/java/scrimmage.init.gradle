@@ -84,7 +84,10 @@ allprojects { p ->
                     graph.allTasks.findAll { it.project == p && it.name in SIM_TASKS }.each { t ->
                         int exec = t.actions.findIndexOf { it.displayName == "Execute exec" }
                         if (exec < 0) {
-                            exec = t.actions.size() - 1
+                            // doFirsts run first, then the task's own action, then doLasts: go right after the
+                            // doFirsts (an empty list: at 0)
+                            exec = t.actions.findIndexOf { !it.displayName.startsWith("Execute doFirst") }
+                            if (exec < 0) exec = t.actions.size()
                             println "scrimmage: WARNING: couldn't find the simulation's exec action; lockstep may be off"
                         }
                         t.actions.add(exec, { Task task ->
