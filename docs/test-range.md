@@ -191,6 +191,7 @@ inputs** that the part doesn't already fix.
 | key | meaning |
 |---|---|
 | `part` | the stock launcher part's name (required) |
+| `fit` | optional path (relative to the config) to a [Bench fit](#a-bench-fit-as-the-shooter): the shooter shoots from it instead of the launcher model. With it, `setup`, `[wheels]` and `[hood]` are refused |
 | `setup` | optional path (relative to the config) to a [launcher setup file](launcher.md#inputs) to take `[wheels]`, `[hood]` and `[air]` from. Inline sections below win over it |
 | `lanes` | ball positions across the wheels, meters from the launcher's center; default `[0.0]` (one lane) |
 | `[wheels]` | the tread: `preset` (or `durometer` and `friction`), `positions`, `width` (see [`[wheels]`](launcher.md#wheels)). The wheel diameter comes from the part |
@@ -225,6 +226,38 @@ circuit and spins down only as the shaft's losses slow it. Set the neutral mode 
 
 The spin joint, the fast-mode encoder and the rotor sensors report the launcher model's shaft, so what your robot
 code reads is the wheel the balls are squeezed against.
+
+### A Bench fit as the shooter
+
+`fit = "..."` names a fit made on the Bench ([bench.md](bench.md#fit-for-a-robot)): the idea's exit speed,
+elevation, yaw, backspin, contact time and energy at each wheel speed (and hood angle). `configs/fastmode_range_fit.toml`
+is the range sample's robot shooting from `examples/bench/hooded_fuel.fit.toml`, the fit of its own launcher part
+built on the Bench (`examples/bench/hooded_fuel.toml`).
+
+```toml
+[shooter]
+part = "launcher"
+fit = "../examples/bench/hooded_fuel.fit.toml"
+lanes = [-0.08, 0.08]
+[shooter.air]
+preset = "default"
+```
+
+- **Kept from the part:** the mount, the motor, its count and gearing, the shaft's inertia, the hood joint, the
+  picture. The robot code drives the shaft as before, on the world's battery.
+- **Taken from the fit:** each ball fed in is in contact for the table's contact time, loading the shaft so that it
+  gives the table's energy, then leaves at the table's numbers for **the wheel speed when it came in** and the hood
+  angle when it leaves (interpolated between points). `[air]` still flies it.
+- **Checked when the config loads**, each naming both numbers: the part's `wheel_diameter` within 2% of the fit's,
+  the range's ball within 3% in diameter and 10% in mass of the fit's piece, and the hood the same kind (a fit made
+  with `--hood` for an articulated part, without for a fixed one): errors. A part's `hood_range` beyond the fit's
+  angles, the part's inertia (`wheel_moi + added_moi`) more than 20% from the fit's driven shafts', and an idea
+  changed since it was fitted (or gone): warnings, in the log, the session's warnings, the scenario report and the
+  Test tab's notes; the shooter still runs.
+- **Said once per run** (the report's and the Test tab's notes): a shot at a wheel speed or hood angle outside the
+  fit (it used the edge value), a shot at a point where under 90% of the Bench's balls got out, and balls reaching
+  the shooter more than 50% faster or slower than the Bench fed them.
+- **UNCALIBRATED**, always: the aiming table's line names the fit.
 
 ## The launcher part
 
@@ -1526,7 +1559,7 @@ scrimmage launcher aim configs/fastmode_range.toml --goal hub_blue --distances 1
 
 | option | meaning |
 |---|---|
-| `config` | a robot config with a `[range]` and a `[shooter]` |
+| `config` | a robot config with a `[range]` and a `[shooter]` (with `fit`, the table's shots are the [Bench fit's](#a-bench-fit-as-the-shooter), within its wheel speeds) |
 | `--goal` | the range's goal to aim at (its name in the range file) |
 | `--distances FROM:TO:STEP` | robot center to goal center, meters, both ends included (500 at most) |
 | `--hood-step DEG` | hood angles tried every DEG (default 2) |
