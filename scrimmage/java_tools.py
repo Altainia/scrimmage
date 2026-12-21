@@ -45,11 +45,14 @@ ASM_SHA256 = "ed825d10ab1399c8c0cb669e688cf0c8c82629b4c8399b58352b68e92ca10fcb"
 # 5: WPILib 2027: the REV and Grapple helpers look up org.wpilib.* classes.
 AGENT_VERSION = 5
 # The fast-mode library (scrimmage/java/fastmode), published to a file Maven repository a vendordep points at.
-FASTMODE_VERSION = "0.4.0"
+# 0.5.0: WPILib 2027 (org.wpilib.*, Java 25).
+FASTMODE_VERSION = "0.5.0"
 FASTMODE_GROUP = "io.github.altainia.scrimmage"
 FASTMODE_ARTIFACT = "scrimmage-fastmode"
 VENDORDEP_UUID = "312a1138-d262-41fe-9cca-bc05120dfa6b"
 VENDORDEP_MAVEN_DIR = "scrimmage-maven"
+# The WPILib release a 2027 vendordep names (GradleRIO's wpi.wpilibVersion: <year>.<image>-<WPILib breaking>).
+WPILIB_VERSION = "2027.1-1"
 
 
 class JavaToolError(RuntimeError):
@@ -342,7 +345,7 @@ def vendordep_json() -> dict:
         "name": "Scrimmage",
         "version": FASTMODE_VERSION,
         "uuid": VENDORDEP_UUID,
-        "frcYear": "2026",
+        "wpilibVersion": WPILIB_VERSION,
         "mavenUrls": [VENDORDEP_MAVEN_DIR],
         "jsonUrl": "",
         "javaDependencies": [{"groupId": FASTMODE_GROUP, "artifactId": FASTMODE_ARTIFACT,

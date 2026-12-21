@@ -1,6 +1,6 @@
 package scrimmage.sim;
 
-import edu.wpi.first.hal.SimDevice;
+import org.wpilib.hardware.hal.SimDevice;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;

@@ -12,7 +12,7 @@ from fs_helpers import gradle_build
 from scrimmage import java_tools
 
 ROOT = Path(__file__).resolve().parent.parent
-JAVA_SWERVE = ROOT / "examples" / "java_swerve"
+JAVA_KITBOT = ROOT / "examples" / "java_kitbot"
 FASTMODE_SAMPLE = ROOT / "examples" / "java_fastmode"
 LIBRARY_SOURCES = ROOT / "scrimmage" / "java" / "fastmode" / "src" / "main" / "java"
 
@@ -39,11 +39,11 @@ def test_gradlerio_resolves_committed_vendordep(tmp_path, monkeypatch):
     monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path / "cache"))
     java_tools.build_fastmode()
     project = tmp_path / "robot"
-    shutil.copytree(JAVA_SWERVE, project, ignore=shutil.ignore_patterns("build", ".gradle"))
+    shutil.copytree(JAVA_KITBOT, project, ignore=shutil.ignore_patterns("build", ".gradle"))
     java_tools.write_vendordep(project)
-    robot = project / "src" / "main" / "java" / "frc" / "robot" / "Robot.java"
+    robot = project / "src" / "main" / "java" / "first" / "robot" / "Robot.java"
     text = robot.read_text()
-    anchor = "    m_robotContainer = new RobotContainer();\n"
+    anchor = "    right.setInverted(true);\n"
     assert anchor in text
     robot.write_text(text.replace(anchor, anchor + "    System.out.println(scrimmage.sim.Scrimmage.fastMode());\n"))
     r = gradle_build(project)   # a download failure is tried again
