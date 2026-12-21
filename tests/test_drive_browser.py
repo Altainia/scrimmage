@@ -484,3 +484,30 @@ def test_the_readouts_and_the_push_force_follow_the_units(drive_page):
     page.wait_for_function("window.sent.filter((d) => d.includes('\"push\"')).length === 2")
     assert pushes()[-1]["force_n"] == 100
     stop(page)
+
+
+def test_the_opmode_picker_lists_the_modes_opmodes_and_runs_the_one_chosen(drive_page, tmp_path):
+    """A WPILib 2027 OpModeRobot (tests/opmode_probe_py): the Opmode picker shows the robot's opmodes for the chosen
+    mode, and the one chosen runs when enabled. A TimedRobot (the other tests' robot) shows no picker."""
+    pytest.importorskip("wpilib")
+    from test_opmodes_e2e import CONFIG
+    cfg = tmp_path / "opmode_probe.toml"
+    cfg.write_text(CONFIG)
+    page = drive_page(cfg)
+    assert page.is_hidden("#drive-opmode")
+    start(page)
+    page.wait_for_function("__scrimmage.live.state.opmodes.length === 3")
+    page.click("[data-key='mode-teleop']")
+    page.wait_for_function("!document.querySelector('#drive-opmode').hidden")
+    assert [o for o in page.eval_on_selector_all("#drive-opmode option", "os => os.map(o => o.textContent)")] == ["Drive"]
+    page.click("[data-key='mode-auto']")
+    page.wait_for_function("document.querySelectorAll('#drive-opmode option').length === 3")
+    names = page.eval_on_selector_all("#drive-opmode option", "os => os.map(o => o.value)")
+    assert names == ["", "Left side", "Right side"]
+    page.select_option("#drive-opmode", "Right side")
+    page.wait_for_function("__scrimmage.live.state.chosen_opmode === 'Right side'")
+    page.click("#drive-enable")
+    page.wait_for_function("__scrimmage.live.state.enabled && __scrimmage.live.state.opmode === 'Right side'")
+    assert page.input_value("#drive-opmode") == "Right side"
+    page.click("#drive-disable")
+    stop(page)

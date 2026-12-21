@@ -352,9 +352,32 @@ function adoptChosenMode(m) {
   drive.mode = m;
 }
 
-function chooseMode(m) {
+function chooseMode(m, opmode = null) {
   drive.mode = m;
-  if (cmd("mode", { mode: m })) drive.modeSent = { mode: m, at: performance.now() };
+  if (cmd("mode", { mode: m, opmode })) drive.modeSent = { mode: m, at: performance.now() };
+}
+
+// WPILib 2027 opmodes: a robot built on OpModeRobot reports its opmodes (state.opmodes) and runs only the one the
+// Driver Station selects. The picker lists the chosen mode's; with several it starts at "Choose an opmode" (Enable
+// then says which there are), with one the server picks it. A robot that reports none shows no picker.
+function renderOpmode(s, live, real) {
+  const sel = $("#drive-opmode"), label = $("#drive-opmode-label");
+  const mine = live ? (s.opmodes || []).filter((o) => o.mode === drive.mode) : [];
+  const show = mine.length > 0;
+  sel.hidden = label.hidden = !show;
+  if (!show) return;
+  const names = mine.map((o) => o.name).sort((a, b) => a.localeCompare(b));
+  const values = names.length > 1 ? ["", ...names] : names;
+  const have = [...sel.options].map((o) => o.value);
+  if (have.join("\u0000") !== values.join("\u0000")) {
+    sel.replaceChildren(...values.map((v) => h("option", { value: v }, v || t("Choose an opmode"))));
+  }
+  if (document.activeElement !== sel) {
+    const running = names.includes(s.opmode) ? s.opmode : null;
+    sel.value = running || (names.includes(s.chosen_opmode) ? s.chosen_opmode : values[0]);
+  }
+  sel.disabled = real;
+  setWhy(sel, real ? realDsWhy() : "");
 }
 
 // The session has just come up: it starts in teleop with no signals, so the mode picked before Start is sent.
@@ -479,6 +502,7 @@ function render() {
     setWhy(sel, real ? realDsWhy() : "");
   }
   renderRealDs(s, real);
+  renderOpmode(s, live, real);
   const pause = $("#drive-pause");
   pause.disabled = !live || real;
   pause.textContent = live && s.paused ? t("Resume") : t("Pause");
@@ -848,6 +872,10 @@ export function initDrive() {
       render();
     });
   }
+  $("#drive-opmode").addEventListener("change", (e) => {
+    if (e.target.value) chooseMode(drive.mode, e.target.value);
+    e.target.blur();   // the driving keys go back to the robot
+  });
   $("#drive-station").addEventListener("change", (e) => sendMatch("station", e.target.value));
   for (const key of ["fms", "timer"]) $(MATCH_CONTROLS[key]).addEventListener("change", (e) => sendMatch(key, e.target.checked));
   $("#drive-game-data").addEventListener("change", (e) => sendMatch("game_data", e.target.value));
