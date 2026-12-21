@@ -13,7 +13,7 @@ import pytest
 
 pytest.importorskip("wpilib")
 pytest.importorskip("halsim_ws")
-pytest.importorskip("rev")
+pytestmark = pytest.mark.vendor("REV")   # its REV Color Sensor V3
 pytest.importorskip("scrimmage_lockstep")
 
 from scrimmage.scenario import load_scenario_text  # noqa: E402

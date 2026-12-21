@@ -27,7 +27,7 @@ from scrimmage.blocks.run import TestRun, world_for  # noqa: E402
 from scrimmage.blocks.run_notes import run_notes  # noqa: E402
 from scrimmage.flexcontact import contact_ids  # noqa: E402
 from scrimmage.movers import mover_poses, movers  # noqa: E402
-from scrimmage.protocol import HalState  # noqa: E402, pwm_key
+from scrimmage.protocol import HalState, pwm_key  # noqa: E402
 from scrimmage.testrange import pieces, soft  # noqa: E402
 from scrimmage.testrange.build import BALL_BITS, LAUNCHED_BITS, PARK_Z, PARKED_BITS  # noqa: E402
 from scrimmage.testrange.pieces import (SOFT_MIN_HOLE, SOFT_RESTITUTION_RANGE, SOFT_STIFFNESS_RANGE,  # noqa: E402

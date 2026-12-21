@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.real_ds
+
 pytest.importorskip("wpilib")
 pytest.importorskip("halsim_ws")
 pytest.importorskip("halsim_ds_socket")

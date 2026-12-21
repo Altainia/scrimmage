@@ -45,7 +45,7 @@ length = 0.66             # m, the kitbot's (configs/kitbot.toml)
 width = 0.6
 mass = 47.0
 frame_height = 0.1
-ids = { gyro = { device = "ADXRS450[0]", axis = "x", cw_positive = true } }
+ids = { gyro = { onboard = true } }       # Systemcore's own IMU (WPILib 2027's OnboardIMU)
 
 [[part]]
 name = "dt"

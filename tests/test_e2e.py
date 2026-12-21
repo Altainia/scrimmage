@@ -200,12 +200,11 @@ def test_elevator_arm_scenario_passes(tmp_path):
     assert all(c["passed"] for c in data["steps"][1]["checks"]) and len(data["steps"][1]["checks"]) == 4
 
 
+@pytest.mark.vendor("REV")
 def test_robotpy_maxswerve_auto_scenario(tmp_path):
     """robotpy-rev's MAXSwerve example (SPARK MAX velocity and absolute-encoder position loops, an ADIS16448) runs its
     own trajectory auto under lockstep, driven by REV's simulated SPARKs through the scrimmage REV helper."""
     pytest.importorskip("scrimmage_lockstep")
-    pytest.importorskip("rev")
-    pytest.importorskip("commands2")
     out = tmp_path / "out"
     r = cli("run", ROOT / "scenarios" / "maxswerve_py_auto.toml", "--out", out, timeout=300)
     assert r.returncode == 0, r.stdout + r.stderr[-3000:]

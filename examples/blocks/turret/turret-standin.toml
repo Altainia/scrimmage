@@ -37,7 +37,7 @@ stock = "chassis"
 # com_offset to move the robot's center of mass [forward, left, up] in meters.
 mass = 45.0
 com_offset = [0.0, 0.0, 0.0]
-ids = { gyro = { device = "ADXRS450[0]", axis = "x", cw_positive = true } }
+ids = { gyro = { onboard = true } }       # Systemcore's own IMU (WPILib 2027's OnboardIMU)
 
 [[part]]
 name = "dt"

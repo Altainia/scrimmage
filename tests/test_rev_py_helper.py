@@ -371,12 +371,12 @@ def test_load_extension_installs_the_rev_helper(monkeypatch, capsys, tmp_path):
     fakes = Fakes()
     for name, mod in fakes.modules().items():
         monkeypatch.setitem(sys.modules, name, mod)
-    fakes.hal.loadOneExtension = lambda path: 0
+    fakes.hal.load_one_extension = lambda path: 0
     pkg = load_package(monkeypatch)
     lib = tmp_path / "lib.so"
     lib.write_bytes(b"")
     monkeypatch.setattr(pkg, "library_path", lambda: lib)
-    pkg.loadExtension()
+    pkg.load_extension()
     assert capsys.readouterr().out.startswith(P + "loaded (python ")
     spark(fakes, 1)
     assert len(fakes.callbacks) == 1
@@ -386,7 +386,7 @@ def test_load_extension_survives_a_failing_rev_helper(monkeypatch, tmp_path, cap
     fakes = Fakes()
     for name, mod in fakes.modules().items():
         monkeypatch.setitem(sys.modules, name, mod)
-    fakes.hal.loadOneExtension = lambda path: 0
+    fakes.hal.load_one_extension = lambda path: 0
     pkg = load_package(monkeypatch)
     lib = tmp_path / "lib.so"
     lib.write_bytes(b"")
@@ -397,7 +397,7 @@ def test_load_extension_survives_a_failing_rev_helper(monkeypatch, tmp_path, cap
         raise RuntimeError("boom")
 
     monkeypatch.setattr(helper, "install", boom)
-    pkg.loadExtension()  # doesn't raise
+    pkg.load_extension()  # doesn't raise
     assert "boom" in caplog.text
 
 
@@ -799,7 +799,7 @@ def test_robot_iterate_on_the_base_sparksim_is_ignored(env, capsys):
 
 
 def install_after(monkeypatch, capsys, build):
-    """Fakes in place, `build(fakes)` run before install() (robot.py imported before loadExtension), then install."""
+    """Fakes in place, `build(fakes)` run before install() (robot.py imported before load_extension), then install."""
     fakes = Fakes()
     for name, mod in fakes.modules().items():
         monkeypatch.setitem(sys.modules, name, mod)

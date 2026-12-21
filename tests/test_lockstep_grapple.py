@@ -536,10 +536,11 @@ def test_the_helper_constants_match_the_runtime_and_the_java_helper():
 # ---------------------------------------------------------------------------------------------------- the real package
 
 
+@pytest.mark.vendor("Grapple")
 def test_the_real_package_gets_the_stand_in_and_its_own_types(monkeypatch, capsys):
     """With libgrapplefrc-py itself: the module's class (and its native submodule's) is the stand-in, and a
     measurement carries libgrapplefrc's own mode, budget and ROI types."""
-    g = pytest.importorskip("libgrapplefrc")
+    import libgrapplefrc as g
     native = sys.modules.get("libgrapplefrc.libgrapplefrc")
     monkeypatch.setattr(g, "LaserCAN", g.LaserCAN)  # restored after the test
     if native is not None:

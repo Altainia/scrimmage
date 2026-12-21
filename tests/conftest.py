@@ -24,7 +24,9 @@ def pytest_configure(config):
     # likewise the user settings (Units): never the user's own; each test then gets a fresh folder (_settings below)
     import tempfile
     os.environ["SCRIMMAGE_CONFIG"] = tempfile.mkdtemp(prefix="scrimmage-config-")
-    config.addinivalue_line("markers", "java: needs the WPILib JDK and Gradle (skipped when SCRIMMAGE_SKIP_JAVA=1)")
+    config.addinivalue_line("markers", "java: needs the WPILib JDK and Gradle (skipped until Java moves to WPILib 2027 in P3)")
+    config.addinivalue_line("markers", "vendor(name): needs a vendor library that has no WPILib 2027 release yet (skipped)")
+    config.addinivalue_line("markers", "real_ds: talks to the FRC Driver Station socket (skipped until its 2027 protocol, P4)")
     config.addinivalue_line("markers", "network: downloads from the internet (skips itself if the download fails)")
     config.addinivalue_line("markers", "freecad: needs headless FreeCAD (skipped when SCRIMMAGE_SKIP_FREECAD=1 or none is found)")
     config.addinivalue_line("markers", "browser: drives the assembler in headless Chromium via Playwright (skipped when SCRIMMAGE_SKIP_BROWSER=1, or without playwright / a Chromium)")
@@ -36,11 +38,15 @@ def pytest_configure(config):
 def pytest_collection_modifyitems(config, items):
     from shard_plugin import apply_reruns
     apply_reruns(items)   # browser and realtime tests: two reruns on CI only
-    if os.environ.get("SCRIMMAGE_SKIP_JAVA") == "1":
-        skip = pytest.mark.skip(reason="SCRIMMAGE_SKIP_JAVA=1")
-        for item in items:
-            if "java" in item.keywords:
-                item.add_marker(skip)
+    # The WPILib 2027 port's later pieces: each waiting test says what it waits for (tests/test_vendor_skips.py)
+    for item in items:
+        vendor = item.get_closest_marker("vendor")
+        if vendor is not None:
+            item.add_marker(pytest.mark.skip(reason=f"waiting for {vendor.args[0]}'s WPILib 2027 release"))
+        elif "java" in item.keywords:
+            item.add_marker(pytest.mark.skip(reason="Java moves to WPILib 2027 in P3"))
+        elif "real_ds" in item.keywords:
+            item.add_marker(pytest.mark.skip(reason="the FRC Driver Station 2027 protocol comes in P4"))
     if os.environ.get("SCRIMMAGE_FREECAD_GUI") != "1":
         skip = pytest.mark.skip(reason="opens a FreeCAD window; set SCRIMMAGE_FREECAD_GUI=1 to run it")
         for item in items:

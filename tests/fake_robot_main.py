@@ -25,7 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fake_robot import FakeRobot  # noqa: E402
-from scrimmage.protocol import frame  # noqa: E402, pwm_key
+from scrimmage.protocol import frame, pwm_key  # noqa: E402
 
 
 class Robot(FakeRobot):

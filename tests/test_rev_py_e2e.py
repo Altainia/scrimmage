@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip("rev")
+pytestmark = pytest.mark.vendor("REV")
 pytest.importorskip("scrimmage_lockstep")
 
 from scrimmage.scenario import load_scenario_text  # noqa: E402

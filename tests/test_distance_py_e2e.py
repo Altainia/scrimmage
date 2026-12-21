@@ -14,8 +14,7 @@ import pytest
 
 pytest.importorskip("wpilib")
 pytest.importorskip("halsim_ws")
-pytest.importorskip("phoenix6")
-pytest.importorskip("libgrapplefrc")
+pytestmark = pytest.mark.vendor("CTRE Phoenix 6")   # and Grapple's LaserCAN
 pytest.importorskip("scrimmage_lockstep")
 
 from scrimmage.session import Session  # noqa: E402
