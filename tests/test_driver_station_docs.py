@@ -115,7 +115,7 @@ def test_the_shown_texts_are_the_codes():
 
 def test_the_timeouts_are_the_configs(tmp_path):
     py = load_config_text('[robot_program]\ncommand = ["python"]\n', tmp_path / "a.toml")
-    java = load_config_text('[robot_program]\ncommand = ["./gradlew", "simulateJava"]\n', tmp_path / "a.toml")
+    java = load_config_text('[robot_program]\ncommand = ["./gradlew", "run"]\n', tmp_path / "a.toml")
     doc = flat(text())
     assert f"{py.robot_program.start_timeout:g} s, or {java.robot_program.start_timeout:g} s for a Gradle project" in doc
 

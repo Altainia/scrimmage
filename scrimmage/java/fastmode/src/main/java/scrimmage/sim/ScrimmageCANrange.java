@@ -1,8 +1,8 @@
 package scrimmage.sim;
 
-import edu.wpi.first.hal.SimDevice;
-import edu.wpi.first.hal.SimDevice.Direction;
-import edu.wpi.first.hal.SimDouble;
+import org.wpilib.hardware.hal.SimDevice;
+import org.wpilib.hardware.hal.SimDevice.Direction;
+import org.wpilib.hardware.hal.SimDouble;
 
 /**
  * A simulated distance sensor (a CTRE CANrange), the HAL SimDevice {@code ScrimmageCANrange:<name>}. scrimmage
@@ -27,7 +27,7 @@ public class ScrimmageCANrange implements AutoCloseable {
         Scrimmage.claim(TYPE, name);
         this.name = name;
         device = Scrimmage.createSimDevice(TYPE, name);
-        distance = device != null ? device.createDouble("distance", Direction.kInput, 0) : null;
+        distance = device != null ? device.createDouble("distance", Direction.INPUT, 0) : null;
     }
 
     /** The distance to what the sensor sees, meters, in whole millimeters (as Phoenix keeps it). */

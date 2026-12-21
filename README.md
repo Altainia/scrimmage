@@ -74,9 +74,10 @@ quit. In `configs/kitbot.toml` that command is headless (`--nogui`), so there is
 enable the robot: use `--launch` to watch or log a run, or with configs whose command opens its own GUI.
 To drive by hand, use the two-terminal form above.
 
-**Java/C++ projects:** Java robots with Phoenix 6 run through a Gradle init script; see
-[Java robots (Phoenix 6)](#java-robots-phoenix-6). Without Phoenix, two lines in `build.gradle` are enough:
-see [examples/java/README.md](examples/java/README.md).
+**Java/C++ projects:** Java robots (WPILib 2027: GradleRIO 2027 and Java 25) run through a Gradle init script; see
+[Java robots (Phoenix 6)](#java-robots-phoenix-6). `scrimmage run scenarios/java_kitbot_auto.toml` runs the kitbot's
+Java program (`examples/java_kitbot`). Two lines in `build.gradle` can also connect a project by hand: see
+[examples/java/README.md](examples/java/README.md).
 
 `serve` options: `--launch`, `--viewer`, `--speed` (a real-time factor or `max`), `--step`, `--log FILE.csv`,
 `--host`, `--port` (default 3300), `--sim-mode fast|phoenix` (see below), `--no-nt`, `--real-ds`/`--no-real-ds` (the
@@ -593,6 +594,15 @@ directly, with no shim: Phoenix 6 for Java robots, REV for Java and RobotPy robo
 
 ## Java robots (Phoenix 6)
 
+**WPILib 2027.** Scrimmage runs WPILib 2027 Java projects: GradleRIO's plugin `org.wpilib.GradleRIO` (2027.1-1.0-beta),
+Java 25, Gradle 9.4.1, and the robot started with GradleRIO's `run` task (2027 removed `simulateJava`). A WPILib 2026
+project (plugin `edu.wpi.first.GradleRIO`) is refused before Gradle starts, with a message that says so; the Robot
+code panel shows it too. `examples/java_kitbot` is the kitbot's program in Java with no vendor library (PWM drive,
+quadrature encoders, the onboard IMU, odometry logged as a `Field2d`), and `scenarios/java_kitbot_auto.toml` runs it in
+lockstep. The vendor libraries below (Phoenix 6, REVLib, Grapple) have no WPILib 2027 release yet:
+`examples/java_swerve`, `examples/java_maxswerve` and `examples/java_fastmode` are still 2026 projects, and their
+tests skip, naming the vendor they wait for. What follows describes them as they ran on WPILib 2026.
+
 Java robot projects built with GradleRIO run under Scrimmage without changing a line of your repo,
 including ones that use CTRE Phoenix 6 (TalonFX/Kraken X60, CANcoder, Pigeon 2). Phoenix 6 simulates its
 devices inside the robot process. Scrimmage reads the simulated motor voltage from the HALSim WebSocket,
@@ -613,11 +623,14 @@ writes the `[robot_program]` section for you; the hand-written version follows.
 
 ### One-time setup
 
-1. Install WPILib (the JDK 17 that ships with it is found at `~/wpilib/<year>/jdk`, or on Windows `C:\Users\Public\wpilib\<year>\jdk`; `JAVA_HOME` wins if set).
+1. Install WPILib 2027. Scrimmage finds the JDK 25 that ships with it at `~/.local/share/wpilib/2027/jdk` on Linux
+   (under `$XDG_DATA_HOME` when that is set), `~/wpilib/2027/jdk` on macOS, or `C:\Users\Public\wpilib\2027\jdk` on
+   Windows; `JAVA_HOME` wins if it is a JDK 25 or later. An older WPILib's JDK 17 is passed over.
 2. `python tools/robotpy_wheels.py lockstep` (Linux and Windows x64), as in the quick start.
 3. `scrimmage java build` compiles the sim-write guard agent (see below) into `~/.cache/scrimmage/java`
    (on Windows `%LOCALAPPDATA%\scrimmage\java`; `SCRIMMAGE_CACHE` changes the directory) and downloads ASM once. Run it again after upgrading scrimmage.
-4. The first Gradle run in your robot repo downloads GradleRIO, WPILib and Phoenix, which can take minutes.
+4. The first Gradle run in your robot repo downloads Gradle, GradleRIO, WPILib and your vendor libraries, which can
+   take minutes.
    Run `./gradlew build` there once first, or raise `start_timeout` in the config (default 30 s, or 180 s when the command runs `gradlew`).
 
 ### A config for your own robot
@@ -630,8 +643,8 @@ timestep = 0.001
 step = 0.005
 
 [robot_program]
-# The init script runs your project's own simulateJava; {scrimmage_java} is the directory holding it.
-command = ["./gradlew", "-I", "{scrimmage_java}/scrimmage.init.gradle", "simulateJava"]
+# The init script runs your project's own `run` task; {scrimmage_java} is the directory holding it.
+command = ["./gradlew", "-I", "{scrimmage_java}/scrimmage.init.gradle", "run"]
 cwd = "../../my-robot-repo"           # your robot project (relative to this file)
 start_timeout = 180                   # optional: this is already the default for a gradlew command
 
@@ -661,8 +674,8 @@ creates is reported as a fast-mode problem.
 
 ### What the init script does
 
-`scrimmage java path` prints the Gradle init script. It changes nothing in your files. For every GradleRIO
-project it:
+`scrimmage java path` prints the Gradle init script. It changes nothing in your files. For every GradleRIO 2027
+project (`org.wpilib.GradleRIO`) it:
 
 - loads only the HALSim WebSocket client (the sim GUI, DS socket, WS server and XRP extensions are off,
   because Scrimmage is the Driver Station). With `SCRIMMAGE_DS_SOCKET=1`, which Scrimmage sets when the FRC Driver
@@ -671,7 +684,7 @@ project it:
 - appends the lockstep extension to `HALSIM_EXTENSIONS`, so Scrimmage holds the robot clock;
 - puts Scrimmage's host and port in the sim environment, over any `wpi.sim.envVar(...)` in your project
   (it prints a note when it overrides one);
-- adds the sim-write guard agent (below) as a `-javaagent` to the sim task;
+- adds the sim-write guard agent (below) as a `-javaagent` to the `run` task;
 - when Scrimmage launches the robot, writes the robot's console to a file Scrimmage reads as it grows
   (`SCRIMMAGE_CONSOLE_FILE`), because Gradle's own console passes task output on in batches that a fast run outruns.
   Started by hand, the robot prints to your terminal as usual.
@@ -685,7 +698,7 @@ started, so the next run starts a new daemon (a few seconds slower). A daemon th
 alone.
 
 **Hand-run setups.** To start the robot yourself (your own terminal or `serve`), run
-`./gradlew -I "$(scrimmage java path)" simulateJava` in your project. The init script reads
+`./gradlew -I "$(scrimmage java path)" run` in your project. The init script reads
 `SCRIMMAGE_LOCKSTEP_SO` (the path `python -m scrimmage_lockstep` prints) and `SCRIMMAGE_AGENT_JAR`; `scrimmage` sets
 both when it launches the robot for you. Without `SCRIMMAGE_AGENT_JAR` the script looks for the agent where
 `scrimmage java build` puts it (`$SCRIMMAGE_CACHE/scrimmage-agent.jar` if `SCRIMMAGE_CACHE` is set, else
@@ -1087,13 +1100,15 @@ puts one ahead of your robot without editing the config: see [docs/test-tab.md](
 pip install -e ".[dev,nt,mcp]"
 pytest            # the whole suite, one test at a time: about 47 minutes on a fast desktop
 pytest --shard 2/4   # one CI shard's share of the test files, to reproduce a shard's failure
+pytest -m java       # only the Java tests: they need WPILib 2027's JDK 25 (SCRIMMAGE_SKIP_JAVA=1 skips them)
 ```
 
 **CI runs the suite in shards.** Each Linux and Windows test job runs one share of the test files
 (`--shard K/N`, balanced on the seconds per file in `tests/durations.json`), so a pull request is checked in about
 20 minutes. The **all tests** check at the end is the one to look at before merging: it passes only when every job
 passed and every test file ran in exactly one shard, and its summary page lists failed tests by shard, every rerun and
-each shard's minutes. When the shards drift apart by more than a few minutes, refresh the times from a green run on
+each shard's minutes. The Java tests run in their own jobs (`java` on Linux, `windows-java` for the Java kitbot on
+Windows); the shards set `SCRIMMAGE_SKIP_JAVA=1`. When the shards drift apart by more than a few minutes, refresh the times from a green run on
 main with `python tools/ci_durations.py --write` (it uses the GitHub CLI) and commit `tests/durations.json`.
 
 Tests marked `browser` (headless Chromium) or `realtime` (the robot runs at wall-clock speed, as Phoenix 6 does, or
@@ -1138,9 +1153,9 @@ The end-to-end tests launch the bridge and a RobotPy program and check four thin
 - **Viewer not tested here.** The `--viewer` window couldn't be opened in the headless environment
   this was built in. The model renders offscreen (the images above), and the viewer is MuJoCo's
   standard passive viewer.
-- **Built against WPILib 2027 (RobotPy 2027's beta, built against WPILib v2027.1-1.0-beta).** RobotPy robots run
-  on it now. Java robots, the FRC Driver Station app and the vendor libraries (REV, CTRE Phoenix 6, Grapple,
-  PhotonVision) follow as their 2027 releases come; until then their tests skip and say what they wait for.
+- **Built against WPILib 2027 (RobotPy 2027's beta and GradleRIO 2027.1-1.0-beta, both WPILib v2027.1-1.0-beta).**
+  RobotPy and Java robots run on it now. The FRC Driver Station app and the vendor libraries (REV, CTRE Phoenix 6,
+  Grapple, PhotonVision) follow as their 2027 releases come; until then their tests skip and say what they wait for.
 
 ## Layout
 
@@ -1194,7 +1209,7 @@ configs/           robot configs built from parts (kitbot, swerve, elevator_arm,
 scenarios/         scenario files (steps, checks, screenshots)
 examples/          blocks/ (Test tab examples: an intake, an intake that stops on a beam break, a station, a reef
                    grabber, a ladder climber, a turret shooter, a pneumatic arm, a trench, a partner push); RobotPy
-                   kitbot robot program; robotpy_hubshift/ (2026 hub shifts from game data); Java swerve (Phoenix 6) project; Java fast-mode (AdvantageKit) project; Java
+                   kitbot robot program; java_kitbot/ (the kitbot in Java, WPILib 2027); robotpy_hubshift/ (2026 hub shifts from game data); Java swerve (Phoenix 6) project; Java fast-mode (AdvantageKit) project; Java
                    build.gradle notes; launcher/ and disc/ setups; measure/ measurement files; climb/ scripts
 shims/             CANMotor/CANEncoder shims for vendor controllers (Python tested, Java template)
 tools/plot_run.py  plots a --log CSV

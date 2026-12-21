@@ -91,7 +91,7 @@ public final class ScrimmageRev {
   private static void loop() {
     INSIDE.set(Boolean.TRUE);
     try {
-      double now = (double) api.fpgaTime.invoke(null);
+      double now = (double) api.monotonicTime.invoke(null);
       double dt = Double.isNaN(lastTime) ? 0.02 : now - lastTime;
       lastTime = now;
       addPending();
@@ -383,7 +383,7 @@ public final class ScrimmageRev {
     final Method neo, neo550, vortex;
     final Method simCreate, createDouble, createBoolean, simDeviceClose, doubleGet, doubleSet, booleanGet;
     final Object kInput, kOutput;
-    final Method fpgaTime, registerCallback;
+    final Method monotonicTime, registerCallback;   // WPILib 2027: Timer.getFPGATimestamp is gone
     private final ClassLoader loader;
 
     Api(ClassLoader loader) throws Missing {
@@ -410,7 +410,7 @@ public final class ScrimmageRev {
       absPositionFactor = method(abs, "getPositionConversionFactor");
       absVelocityFactor = method(abs, "getVelocityConversionFactor");
       feedbackSensor = method(cls("com.revrobotics.spark.config.ClosedLoopConfigAccessor"), "getFeedbackSensor");
-      Class<?> dcMotor = cls("edu.wpi.first.math.system.plant.DCMotor");
+      Class<?> dcMotor = cls("org.wpilib.math.system.DCMotor");
       maxSim = constructor(cls("com.revrobotics.sim.SparkMaxSim"), max, dcMotor);
       flexSim = constructor(cls("com.revrobotics.sim.SparkFlexSim"), sparkFlex, dcMotor);
       Class<?> sim = cls("com.revrobotics.spark.SparkSim");
@@ -432,23 +432,23 @@ public final class ScrimmageRev {
       relGetPosition = method(relSim, "getPosition");
       relSetPosition = method(relSim, "setPosition", double.class);
       relSetVelocity = method(relSim, "setVelocity", double.class);
-      neo = method(dcMotor, "getNEO", int.class);
+      neo = method(dcMotor, "getNeo", int.class);
       neo550 = method(dcMotor, "getNeo550", int.class);
       vortex = method(dcMotor, "getNeoVortex", int.class);
-      Class<?> simDevice = cls("edu.wpi.first.hal.SimDevice");
-      Class<?> direction = cls("edu.wpi.first.hal.SimDevice$Direction");
+      Class<?> simDevice = cls("org.wpilib.hardware.hal.SimDevice");
+      Class<?> direction = cls("org.wpilib.hardware.hal.SimDevice$Direction");
       simCreate = method(simDevice, "create", String.class);
       createDouble = method(simDevice, "createDouble", String.class, direction, double.class);
       createBoolean = method(simDevice, "createBoolean", String.class, direction, boolean.class);
       simDeviceClose = method(simDevice, "close");
-      kInput = constant(direction, "kInput");
-      kOutput = constant(direction, "kOutput");
-      Class<?> simDouble = cls("edu.wpi.first.hal.SimDouble");
+      kInput = constant(direction, "INPUT");
+      kOutput = constant(direction, "OUTPUT");
+      Class<?> simDouble = cls("org.wpilib.hardware.hal.SimDouble");
       doubleGet = method(simDouble, "get");
       doubleSet = method(simDouble, "set", double.class);
-      booleanGet = method(cls("edu.wpi.first.hal.SimBoolean"), "get");
-      fpgaTime = method(cls("edu.wpi.first.wpilibj.Timer"), "getFPGATimestamp");
-      registerCallback = method(cls("edu.wpi.first.hal.HAL"), "registerSimPeriodicBeforeCallback", Runnable.class);
+      booleanGet = method(cls("org.wpilib.hardware.hal.SimBoolean"), "get");
+      monotonicTime = method(cls("org.wpilib.system.Timer"), "getMonotonicTimestamp");
+      registerCallback = method(cls("org.wpilib.hardware.hal.HAL"), "registerSimPeriodicBeforeCallback", Runnable.class);
     }
 
     private Class<?> cls(String name) throws Missing {

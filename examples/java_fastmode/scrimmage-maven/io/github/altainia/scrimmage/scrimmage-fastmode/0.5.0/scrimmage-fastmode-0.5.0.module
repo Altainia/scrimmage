@@ -1,0 +1,80 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "io.github.altainia.scrimmage",
+    "module": "scrimmage-fastmode",
+    "version": "0.5.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.4.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 25,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "scrimmage-fastmode-0.5.0.jar",
+          "url": "scrimmage-fastmode-0.5.0.jar",
+          "size": 32311,
+          "sha512": "804180fe8d7e867ef69d9c0927ef11fa9f232ff2593a2da3c5cb6dc38a62388b966ed1d6a237c35f932edf889fdfedcba210624df741201433ed6ca6277b1b73",
+          "sha256": "2d3633450e3a8e735b3a8ec1faa699ea94d6a074b212a03fbe71a91d426c0b47",
+          "sha1": "f89762ab9598de52f1bafe6689de782a1a96ecd6",
+          "md5": "b99500c21ea59ca6cd16dc6bb694843c"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 25,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "scrimmage-fastmode-0.5.0.jar",
+          "url": "scrimmage-fastmode-0.5.0.jar",
+          "size": 32311,
+          "sha512": "804180fe8d7e867ef69d9c0927ef11fa9f232ff2593a2da3c5cb6dc38a62388b966ed1d6a237c35f932edf889fdfedcba210624df741201433ed6ca6277b1b73",
+          "sha256": "2d3633450e3a8e735b3a8ec1faa699ea94d6a074b212a03fbe71a91d426c0b47",
+          "sha1": "f89762ab9598de52f1bafe6689de782a1a96ecd6",
+          "md5": "b99500c21ea59ca6cd16dc6bb694843c"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "scrimmage-fastmode-0.5.0-sources.jar",
+          "url": "scrimmage-fastmode-0.5.0-sources.jar",
+          "size": 18240,
+          "sha512": "68fd21b5e311a3c2b62b7ef6b562a35cb0d6e4d158ab5ee7d15fdee3f995bf660484b893448963c377921eb4884998bd410b43b0097d01d6eb58a7997e809d7c",
+          "sha256": "2772bd2e3bc5d39c4041957147762f70582dee7795d5edd640288e4129545678",
+          "sha1": "882a7144e8e81979ba7a141eedf8e0d9e893203e",
+          "md5": "745240b9fdd73299824423c9cd4a5536"
+        }
+      ]
+    }
+  ]
+}

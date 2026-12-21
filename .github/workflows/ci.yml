@@ -64,6 +64,7 @@ jobs:
       - name: Test
         env:
           MUJOCO_GL: osmesa
+          SCRIMMAGE_SKIP_JAVA: "1"   # the java job below runs the Java tests
           SCRIMMAGE_SKIP_FREECAD: "1"   # the freecad job below runs the FreeCAD tests
           SCRIMMAGE_REQUIRE_BROWSER: "1"   # fail, not skip, the browser tests when Chromium is missing
           SCRIMMAGE_RERUN_FLAKY: "1"
@@ -105,9 +106,9 @@ jobs:
           SCRIMMAGE_INTAKE_GRID: "1"
         run: pytest -v -s -r sfER tests/test_examples_note_intake.py::test_the_intake_grids
 
-  # The suite on Windows, in shards as the test job runs it on Linux (the FreeCAD tests are the job below; the Java
-  # tests wait for WPILib 2027's Java in P3): the students' laptops run Windows. Python 3.13 on pull requests; 3.12
-  # too on main and weekly, so a pull request's jobs stay within the 20 GitHub runs at once. The shards test the lockstep DLL committed in the
+  # The suite on Windows, in shards as the test job runs it on Linux (the Java and FreeCAD tests are the jobs below
+  # and windows-java's): the students' laptops run Windows. Python 3.13 on pull requests; 3.12 too on main and weekly,
+  # so a pull request's jobs stay within the 20 GitHub runs at once. The shards test the lockstep DLL committed in the
   # package (lockstep/scrimmage_lockstep/lib/win_amd64), the one that ships; the windows-dll job checks it was built
   # from this source.
   windows:
@@ -156,6 +157,7 @@ jobs:
       - name: Test
         shell: bash
         env:
+          SCRIMMAGE_SKIP_JAVA: "1"   # the java and windows-java jobs run the Java tests
           SCRIMMAGE_SKIP_FREECAD: "1"   # the freecad job runs the FreeCAD tests
           SCRIMMAGE_REQUIRE_BROWSER: "1"   # fail, not skip, the browser tests when Chromium is missing
           SCRIMMAGE_RERUN_FLAKY: "1"
@@ -213,6 +215,157 @@ jobs:
       - name: Check the committed DLL's stamp
         run: pytest -v -r sfER tests/test_lockstep_windows_dll.py
 
+  # A Java robot in lockstep on Windows: the init script's Windows path (gradlew.bat, the DLL on HALSIM_EXTENSIONS
+  # with Windows' path separator, the JNI HAL loaded before it) on the Java kitbot, the smallest Java test that runs a
+  # scenario in lockstep. Like windows-dll it builds the extension from source and tests that build: the committed DLL
+  # waits for its 2027 refresh (lockstep/tools/update_windows_dll.py), and once that lands this job could test the
+  # committed one as the windows shards do.
+  windows-java:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      SCRIMMAGE_CACHE: ${{ github.workspace }}/.scrimmage-cache
+      SCRIMMAGE_RERUN_FLAKY: "1"
+      MESA_VERSION: "26.0.3"
+      GALLIUM_DRIVER: llvmpipe   # Mesa's CPU renderer, never its Direct3D 12 one
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      # WPILib 2027 robot code builds with Java 25 (GradleRIO 2027's template)
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('examples/java_kitbot/**/*.gradle', '**/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+      # the sim-write guard agent's ASM jar from Maven Central, which has answered 429 Too Many Requests (2026-11-26)
+      - uses: actions/cache@v6
+        with:
+          path: .scrimmage-cache/asm-*.jar
+          key: asm-${{ hashFiles('scrimmage/java_tools.py') }}
+          restore-keys: asm-
+      - name: Install
+        run: |
+          pip install -e ".[dev,nt,mcp]"
+          python tools/robotpy_wheels.py install
+      # the kitbot scenario's screenshots, as in the windows shards
+      - name: Install Mesa's software OpenGL for Python
+        shell: bash
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/mesa.7z" \
+            "https://github.com/pal1000/mesa-dist-win/releases/download/$MESA_VERSION/mesa3d-$MESA_VERSION-release-msvc.7z"
+          7z x -y -o"$RUNNER_TEMP/mesa" "$RUNNER_TEMP/mesa.7z" > /dev/null
+          py_dir="$(python -c 'import sys, os; print(os.path.dirname(sys.executable))')"
+          cp "$RUNNER_TEMP"/mesa/x64/opengl32.dll "$RUNNER_TEMP"/mesa/x64/libgallium_wgl.dll "$py_dir/"
+          python -c "import mujoco; c = mujoco.GLContext(64, 64); c.make_current(); print('OpenGL ok')"
+      - name: Build the lockstep extension from source
+        shell: bash
+        run: |
+          cmake -S lockstep -B build-lockstep -DPython_EXECUTABLE="$(python -c 'import sys; print(sys.executable)')"
+          cmake --build build-lockstep --config Release
+      - name: Use the fresh build in the installed package
+        run: >
+          python -c "import shutil, scrimmage_lockstep as s; p = s.library_path();
+          assert p.is_file(), f'the install left out {p}'; shutil.copy('build-lockstep/Release/' + p.name,
+          p.parent); print(p)"
+      # the test module builds the sim-write guard agent itself (`scrimmage java build` also builds the fast-mode
+      # library, which this test doesn't use)
+      - name: Java lockstep test
+        shell: bash
+        run: pytest -v -r sfER -m java tests/test_java_kitbot_e2e.py --shard-report shard-report.json
+      # its reruns and failures go on the all tests summary page
+      - name: Upload the job's report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: shard-report-windows-java
+          path: shard-report.json
+          if-no-files-found: ignore
+          overwrite: true
+      - name: Stop Gradle daemons
+        if: always()
+        shell: cmd
+        run: |
+          cd examples\java_kitbot && call gradlew.bat --stop
+          exit /b 0
+
+  # Java robots on WPILib 2027: needs a JDK 25; GradleRIO downloads WPILib (no WPILib install on CI). The Java tests
+  # that need a vendor library (Phoenix 6, REVLib, ...) skip by name until it has a 2027 release.
+  java:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SCRIMMAGE_CACHE: ${{ github.workspace }}/.scrimmage-cache
+      SCRIMMAGE_RERUN_FLAKY: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('examples/java_kitbot/**/*.gradle', 'scrimmage/java/fastmode/**/*.gradle', '**/vendordeps/*.json', '**/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+      # the sim-write guard agent's ASM jar from Maven Central, which has answered 429 Too Many Requests (2026-11-26)
+      - uses: actions/cache@v6
+        with:
+          path: .scrimmage-cache/asm-*.jar
+          key: asm-${{ hashFiles('scrimmage/java_tools.py') }}
+          restore-keys: asm-
+      # headless rendering for the kitbot scenario's screenshot
+      - name: Install OSMesa
+        run: |
+          for i in 1 2 3; do
+            sudo apt-get update || echo "apt-get update had errors; installing anyway"
+            sudo apt-get install -y libosmesa6 && break
+            [ "$i" = 3 ] && exit 1; echo "apt failed; trying again in 20 s"; sleep 20
+          done
+      # the lockstep extension comes with RobotPy 2027's beta (tools/robotpy2027.toml), as in the test job
+      - name: Install
+        run: |
+          pip install -e ".[dev,nt,mcp]"
+          python tools/robotpy_wheels.py install
+          scrimmage java build   # the sim-write guard agent and the fast-mode library
+      # the fast-mode library's own tests (Talon-style control, devices); they download WPILib's linux-x86-64 HAL
+      # natives from frcmaven
+      - name: Fast-mode library tests
+        run: cd scrimmage/java/fastmode && ./gradlew test
+      - name: Java tests
+        env:
+          MUJOCO_GL: osmesa
+        run: pytest -v -r sfER -m java --shard-report shard-report.json
+      # its reruns and failures go on the all tests summary page
+      - name: Upload the job's report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: shard-report-java
+          path: shard-report.json
+          if-no-files-found: ignore
+          overwrite: true
+      # don't leave Gradle daemons running (and their caches locked) when the job ends
+      - name: Stop Gradle daemons
+        if: always()
+        run: |
+          (cd examples/java_kitbot && ./gradlew --stop) || true
+          (cd scrimmage/java/fastmode && ./gradlew --stop) || true
+
   # The FreeCAD exporter tests run the add-on inside headless FreeCAD (the official AppImage, extracted: runners have
   # no FUSE). Verified headless on a bare ubuntu:24.04 (no extra packages) and against the whole `-m freecad` suite.
   freecad:
@@ -259,6 +412,8 @@ jobs:
             exit 1
           fi
       - name: FreeCAD tests
+        env:
+          SCRIMMAGE_SKIP_JAVA: "1"
         run: pytest -v -r sfER -m freecad
 
   # The run's verdict, the one status to check before merging: every job above passed, every shard reported, each
@@ -267,7 +422,7 @@ jobs:
   all-tests:
     name: all tests
     if: always()
-    needs: [test, windows, windows-dll, intake-grid, freecad]
+    needs: [test, windows, windows-dll, intake-grid, java, windows-java, freecad]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

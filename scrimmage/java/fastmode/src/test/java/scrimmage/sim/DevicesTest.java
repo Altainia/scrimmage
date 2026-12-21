@@ -6,12 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import edu.wpi.first.hal.HAL;
-import edu.wpi.first.hal.SimDevice;
-import edu.wpi.first.hal.DriverStationJNI;
-import edu.wpi.first.hal.simulation.DriverStationDataJNI;
-import edu.wpi.first.wpilibj.simulation.SimDeviceSim;
-import edu.wpi.first.wpilibj.simulation.SimHooks;
+import org.wpilib.hardware.hal.HAL;
+import org.wpilib.hardware.hal.SimDevice;
+import org.wpilib.hardware.hal.DriverStationJNI;
+import org.wpilib.hardware.hal.simulation.DriverStationDataJNI;
+import org.wpilib.simulation.SimDeviceSim;
+import org.wpilib.simulation.SimHooks;
 import java.lang.management.ManagementFactory;
 import java.lang.management.MonitorInfo;
 import java.lang.management.ThreadInfo;
@@ -35,7 +35,7 @@ class DevicesTest {
     @BeforeAll
     static void initHal() {
         try {
-            hal = HAL.initialize(500, 0);
+            hal = HAL.initialize();
             halError = "HAL.initialize returned false";
         } catch (LinkageError e) {
             hal = false;

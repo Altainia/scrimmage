@@ -71,7 +71,7 @@ def _messages(monkeypatch, tmp_path) -> dict[str, tuple[str, str]]:
     from importlib import metadata
     robot = SimpleNamespace(robot_program=SimpleNamespace(
         command=[sys.executable, "-m", "robotpy", "sim", "--scrimmage-lockstep"]), raw={}, path="robot.toml")
-    java = SimpleNamespace(robot_program=SimpleNamespace(command=["gradlew.bat", "simulateJava"]), raw={"rev": 1},
+    java = SimpleNamespace(robot_program=SimpleNamespace(command=["gradlew.bat", "run"]), raw={"rev": 1},
                            path="robot.toml")
 
     def missing(name):
@@ -183,7 +183,7 @@ def test_session_hands_the_bridge_the_robot_python():
                                robot_language=lambda: session.robot_language(command))
     assert session.Session.robot_python(fake([".venv/Scripts/python.exe", "-m", "robotpy", "sim"])) \
         == ".venv/Scripts/python.exe"
-    assert session.Session.robot_python(fake(["./gradlew", "simulateJava"])) is None
+    assert session.Session.robot_python(fake(["./gradlew", "run"])) is None
 
 
 def test_lockstep_into_scrimmages_own_python_refused_when_installed(installed_copy, monkeypatch, tmp_path):
@@ -249,7 +249,7 @@ PH = {"part": [{"ids": {"valve": "PH:1"}}]}
 
 @pytest.mark.parametrize("command, raw, words", [
     (PY, PH, "binds valves on a REV Pneumatic Hub"),
-    (["gradlew.bat", "simulateJava"], {}, "runs a Java robot"),
+    (["gradlew.bat", "run"], {}, "runs a Java robot"),
     (PY, {"rev": "SparkMax:3"}, "binds REV SPARKs on a RobotPy robot"),
     (PY + ["--scrimmage-lockstep"], {}, "runs a RobotPy robot with --scrimmage-lockstep"),
 ])

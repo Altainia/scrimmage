@@ -4,7 +4,7 @@ For programmers who want their team's real robot code (Java or Python) to drive 
 wheels, friction and a sagging battery, before the real robot exists.
 
 [← All guides](README.md) · Needs: [the install](install.md), the robot-code line of step 3 (and, for Java,
-WPILib and `scrimmage java build`)
+WPILib 2027 and `scrimmage java build`)
 
 Your robot code doesn't change. Scrimmage pretends to be the robot's hardware: it reads your motor commands and
 sends back encoder counts, gyro angles and battery voltage from the physics.
@@ -17,16 +17,20 @@ Before your own code, make sure an example runs on your computer. In the `scrimm
 
 | Your team uses | Run | Takes about |
 |---|---|---|
-| Java with CTRE (Kraken, Talon FX, CANcoder, Pigeon 2) | `scrimmage run scenarios/swerve_auto.toml` | 20 s (the first time, a few minutes of Gradle downloads) |
-| Java with REV (SPARK MAX or Flex) | `scrimmage run scenarios/maxswerve_auto.toml` | 10 s (plus Gradle downloads the first time) |
+| Java | `scrimmage run scenarios/java_kitbot_auto.toml` | 10 s (the first time, a few minutes of Gradle downloads) |
 | Python (RobotPy) | `scrimmage run scenarios/kitbot_auto.toml` | a few seconds |
+
+Scrimmage runs WPILib 2027 robot code (Java 25, GradleRIO 2027). A WPILib 2026 Java project is refused with a message
+that says so: update it to WPILib 2027 first. The CTRE and REV examples (`scenarios/swerve_auto.toml`,
+`scenarios/maxswerve_auto.toml`) wait for Phoenix 6's and REVLib's WPILib 2027 releases.
 
 Each runs the example robot's autonomous routine with no window and ends with a verdict:
 
 ```
-PASS  swerve_auto.toml
-  note: Phoenix 6 simulation runs on the wall clock, so this robot runs in real time (not lockstep); ...
-report: runs/swerve_auto-20261031-114318/report.md
+PASS  java_kitbot_auto.toml
+  ok   [auto] pose within 0.2043 m and 1.6° of target (x=4.3551 m, y=-0.8143 m, heading=-91.6°)
+  ...
+report: runs/java_kitbot_auto-20261221-114318/report.md
 ```
 
 Open the `report.md` it names: the checks, and a picture of the path the robot drove from above.
@@ -34,7 +38,7 @@ Open the `report.md` it names: the checks, and a picture of the path the robot d
 ## 2. Drive it yourself
 
 ```bash
-scrimmage edit configs/swerve.toml        # or configs/maxswerve.toml, configs/kitbot.toml
+scrimmage edit configs/java_kitbot.toml   # or configs/kitbot.toml
 ```
 
 A page opens in your web browser. Click the **Drive** tab, then **Start**. Pick **Teleop**, press **Enter** to enable,
@@ -109,7 +113,7 @@ for your language:
 ```toml
 # Java (GradleRIO): the robot project is the folder above sim/
 [robot_program]
-command = ["./gradlew", "-I", "{scrimmage_java}/scrimmage.init.gradle", "simulateJava"]
+command = ["./gradlew", "-I", "{scrimmage_java}/scrimmage.init.gradle", "run"]
 cwd = ".."
 ```
 

@@ -27,11 +27,11 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      # Java robots only: a JDK 17 for Gradle (it downloads WPILib and the vendor libraries itself)
+      # Java robots only: a JDK 25 for Gradle and WPILib 2027 (it downloads WPILib and the vendor libraries itself)
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "25"
       # the reports' pictures are drawn without a GPU
       - name: Install OSMesa
         # a third-party apt source on the image can fail the update while Ubuntu's own index is fine
