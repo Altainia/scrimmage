@@ -606,8 +606,9 @@ function renderBanner() {
   const problem = drive.startProblem, why = problem || drive.startError;
   $("#drive-banner").hidden = !why;
   $("#drive-banner-text").textContent = !why ? "" : problem ? t("Start is unavailable: {why}", { why: problem }) : t("Couldn't start: {why}", { why });
-  // Java code that hasn't built: the button goes to the Robot code panel, where Build now is
-  const toCode = !problem && !!drive.startError && drive.notBuilt;
+  // Java code that hasn't built, or no code named yet: the button goes to the Robot code panel (Build now, or the
+  // folder of the code)
+  const toCode = problem ? !!drive.noProgram : !!drive.startError && drive.notBuilt;
   $("#drive-banner-robot").hidden = !problem && !toCode;
   $("#drive-banner-robot").textContent = toCode ? t("Go to Robot code") : t("Go to the Robot tab");
 }
@@ -685,6 +686,7 @@ async function refreshInfo() {
   const { status, data } = await api("GET", "/api/live/info");
   if (status !== 200) return null;
   drive.startProblem = data.can_start ? null : data.start_problem || t("this robot can't be driven");
+  drive.noProgram = !data.can_start && !!data.no_program;   // the Robot code panel is where it gets its code
   drive.realDsDefault = !!data.real_ds_default;
   // a state message that came meanwhile is newer than this status; else keep the last readouts until the next one
   if (drive.messages === seen) onState({ ...(drive.state || {}), ...data.status });
@@ -697,12 +699,14 @@ const pluralPokes = (n) => tn("{count} poke", "{count} pokes", n);
 
 // The push force box shows the force in the chosen units (it is sent in newtons). A change of units redraws it;
 // what is being typed in it is converted instead.
-let pushForce = 100;   // N
+// Until the first push the box shows a round force in the chosen units (20 lbf, 100 N), not one converted.
+let pushForce = null;   // N, once pushed
 function showPushForce() {
   const el = $("#push-force");
   $("#push-force-unit").textContent = units.name("force");
   if (document.activeElement === el && el.value.trim() !== el.dataset.shown) { convertTyped(el); return; }
-  showMeasure(el, pushForce, "force");
+  const round = units.system === "imperial" ? units.fromDisplay(20, "force") : 100;
+  showMeasure(el, pushForce ?? round, "force");
 }
 
 function push() {
@@ -878,7 +882,7 @@ export function initDrive() {
   $("#discard-cancel").addEventListener("click", () => $("#discard-dialog").close());
   $("#drive-stop").addEventListener("click", stopSession);
   $("#drive-banner-robot").addEventListener("click", async () => {
-    if (drive.notBuilt && !drive.startProblem) (await import("./code.js")).showChecks();
+    if (drive.startProblem ? drive.noProgram : drive.notBuilt) (await import("./code.js")).showChecks();
     else setTab("robot", { focus: true });
   });
   for (const m of MODES) {

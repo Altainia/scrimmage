@@ -129,6 +129,7 @@ class LiveMixin:
             picked = self._start_problem() is None
         return {"port": self.hub.port, "status": self.live.status(), "run_active": self.runs.running,
                 "can_start": problem is None, "start_problem": problem, "start_picked": picked,
+                "no_program": problem is not None and problem == _no_program(),
                 "real_ds_default": cfg is not None and cfg.real_ds}
 
     def _drivable(self):

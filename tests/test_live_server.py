@@ -18,6 +18,9 @@ from websockets.sync.client import connect
 import scrimmage.assembler.stream as stream_mod
 import scrimmage.session as session_mod
 from scrimmage.assembler.server import App
+
+# Start's refusal for a robot config with no [robot_program], in the page's words
+NO_PROGRAM = "this robot doesn't say where its robot code is yet: point it at the code in the Robot tab's Robot code panel"
 from test_assembler_server import Client
 from test_live import UNSAVED, _marked_pids, config_copy, wait_for
 from fs_helpers import try_symlink
@@ -214,8 +217,7 @@ def test_start_refusals(served, robot, work):
     no_program.write_text(head + "[[motor]]" + tail.partition("[[motor]]")[2])
     c2 = served(no_program)
     code, r = c2.call("POST", "/api/live/start", {})
-    assert code == 200 and r["errors"] == [{"field": "status", "message": "this robot config has no [robot_program] "
-                                            "section: add one to drive it"}]
+    assert code == 200 and r["errors"] == [{"field": "status", "message": NO_PROGRAM}]
     broken = work / "robot" / "broken.toml"
     broken.write_text("[[part\n")
     c3 = served(broken)
@@ -226,7 +228,7 @@ def test_start_refusals(served, robot, work):
 
 def test_live_info_says_whether_start_can_work(served, robot, work):
     _, info = served(robot).get("/api/live/info")
-    assert info["can_start"] is True and info["start_problem"] is None
+    assert info["can_start"] is True and info["start_problem"] is None and info["no_program"] is False
 
     text = robot.read_text()
     head, _, tail = text.partition("[robot_program]")
@@ -234,8 +236,8 @@ def test_live_info_says_whether_start_can_work(served, robot, work):
     no_program.write_text(head + "[[motor]]" + tail.partition("[[motor]]")[2])
     c = served(no_program)
     _, info = c.get("/api/live/info")
-    assert info["can_start"] is False and info["start_problem"] == ("this robot config has no [robot_program] "
-                                                                     "section: add one to drive it")
+    assert info["can_start"] is False and info["start_problem"] == NO_PROGRAM
+    assert info["no_program"] is True
     # the same words as Start's refusal
     _, r = c.call("POST", "/api/live/start", {})
     assert r["errors"][0]["message"] == info["start_problem"]
