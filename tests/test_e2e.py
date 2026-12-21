@@ -6,6 +6,7 @@ Needs robotpy[sim], robotpy-halsim-ws and the lockstep extension (pip install ./
 import asyncio
 import csv
 import json
+import os
 import re
 import subprocess
 import sys
@@ -48,10 +49,13 @@ def test_kitbot_auto_scenario_passes(tmp_path):
     assert any("top" in s for s in shots) and any("contact-sheet" in s for s in shots)
     assert all((out / s).read_bytes()[:4] == b"\x89PNG" for s in shots)
     m = re.search(r"\(([\d.]+)x real time\)", r.stderr)
-    # faster than real time even where screenshots are drawn in software (CI's OSMesa runs at about 1.9x; its Windows
-    # runners, drawing with Mesa's llvmpipe, at 1.4x to 1.5x)
-    assert m and float(m.group(1)) >= (1.5 if sys.platform == "linux" else 1.2), r.stderr[-2000:]
+    assert m, r.stderr[-2000:]
     print(f"lockstep rate {m.group(1)}x")
+    # faster than real time even where screenshots are drawn in software (CI's OSMesa runs at 1.9x to 2.8x). CI's
+    # Windows runners, drawing with Mesa's llvmpipe, measured 0.9x to 1.3x on 2026-12-21, 2026's code as much as
+    # 2027's: their rate is checked only when timed on purpose (SCRIMMAGE_TIMING=1)
+    if sys.platform == "linux" or os.environ.get("SCRIMMAGE_TIMING") == "1":
+        assert float(m.group(1)) >= (1.5 if sys.platform == "linux" else 1.2), r.stderr[-2000:]
 
 
 def test_wrong_target_fails_with_measured_values(tmp_path):
