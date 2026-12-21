@@ -24,7 +24,7 @@ def pytest_configure(config):
     # likewise the user settings (Units): never the user's own; each test then gets a fresh folder (_settings below)
     import tempfile
     os.environ["SCRIMMAGE_CONFIG"] = tempfile.mkdtemp(prefix="scrimmage-config-")
-    config.addinivalue_line("markers", "java: needs the WPILib 2027 JDK (25) and Gradle (GradleRIO downloads WPILib)")
+    config.addinivalue_line("markers", "java: needs the WPILib 2027 JDK (25) and Gradle (skipped when SCRIMMAGE_SKIP_JAVA=1)")
     config.addinivalue_line("markers", "vendor(name): needs a vendor library that has no WPILib 2027 release yet (skipped)")
     config.addinivalue_line("markers", "real_ds: talks to the FRC Driver Station socket (skipped until its 2027 protocol, P4)")
     config.addinivalue_line("markers", "network: downloads from the internet (skips itself if the download fails)")
@@ -45,6 +45,8 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(pytest.mark.skip(reason=f"waiting for {vendor.args[0]}'s WPILib 2027 release"))
         elif "real_ds" in item.keywords:
             item.add_marker(pytest.mark.skip(reason="the FRC Driver Station 2027 protocol comes in P4"))
+        elif "java" in item.keywords and os.environ.get("SCRIMMAGE_SKIP_JAVA") == "1":
+            item.add_marker(pytest.mark.skip(reason="SCRIMMAGE_SKIP_JAVA=1"))
     if os.environ.get("SCRIMMAGE_FREECAD_GUI") != "1":
         skip = pytest.mark.skip(reason="opens a FreeCAD window; set SCRIMMAGE_FREECAD_GUI=1 to run it")
         for item in items:
