@@ -649,3 +649,36 @@ def test_stops_stiffness_reaches_the_part_and_the_model(tmp_path, src):
         with pytest.raises(EditError) as e:
             edit(imp, "set_joint", body="arm_B", parent="base_plate", joint=bad_joint)
         assert e.value.field == "limit_solref"
+
+
+def test_two_builds_of_one_part_at_once_both_succeed(src, tmp_path, monkeypatch):
+    """Two tabs open on one import build the same part folder at the same time (the flake in
+    test_cad_inventor_source::test_open_reimports_when_export_newer): neither may pull the other's half-written
+    folder away, so both finish and the folder loads."""
+    import threading
+    imp = make(src, tmp_path)
+    result = build_parts(imp, src)
+    real, inside, go = build.write_obj, threading.Event(), threading.Event()
+    first = threading.current_thread()
+
+    def slow(path, v, f):          # the first build pauses inside its write until the second has had its go
+        if threading.current_thread() is first and not inside.is_set():
+            inside.set()
+            go.wait(5)
+        real(path, v, f)
+    monkeypatch.setattr(build, "write_obj", slow)
+    errors = []
+
+    def second():
+        try:
+            write_parts(build_parts(imp, src), imp, tmp_path / "climber.import.toml")
+        except Exception as e:  # noqa: BLE001 - reported below
+            errors.append(e)
+    other = threading.Thread(target=lambda: (inside.wait(5), second()))
+    other.start()
+    threading.Timer(0.5, go.set).start()      # long enough for the second build to reach the folder
+    paths = write_parts(result, imp, tmp_path / "climber.import.toml")
+    other.join(10)
+    assert not errors, errors
+    for p in paths:
+        load_part(p)
