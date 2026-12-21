@@ -124,6 +124,8 @@ def test_write_results_writes_summary_json_without_words(gb, tmp_path, units):
     heads = headlines(result)
     data = json.loads((out / "summary.json").read_text(encoding="utf-8"))
     title = data.pop("title_lines")
+    numbers = data.pop("numbers")
+    assert all(v is None or isinstance(v, (int, float)) for v in numbers.values()), numbers
     assert data == {"headlines": len(heads), "uncalibrated": True, "energy_failed": False}
     assert (out / "summary.txt").read_text(encoding="utf-8").splitlines()[title:title + 2] == ["", heads[0]]
     assert heads[-1].startswith("NOT YET MEASURED: ")
