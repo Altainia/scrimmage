@@ -362,7 +362,9 @@ function chooseMode(m, opmode = null) {
 // then says which there are), with one the server picks it. A robot that reports none shows no picker.
 function renderOpmode(s, live, real) {
   const sel = $("#drive-opmode"), label = $("#drive-opmode-label");
-  const mine = live ? (s.opmodes || []).filter((o) => o.mode === drive.mode) : [];
+  // with the FRC Driver Station app, the app's mode and opmode; else the page's mode
+  const mode = real ? s.mode : drive.mode;
+  const mine = live ? (s.opmodes || []).filter((o) => o.mode === mode) : [];
   const show = mine.length > 0;
   sel.hidden = label.hidden = !show;
   if (!show) return;
@@ -373,8 +375,11 @@ function renderOpmode(s, live, real) {
     sel.replaceChildren(...values.map((v) => h("option", { value: v }, v || t("Choose an opmode"))));
   }
   if (document.activeElement !== sel) {
-    const running = names.includes(s.opmode) ? s.opmode : null;
-    sel.value = running || (names.includes(s.chosen_opmode) ? s.chosen_opmode : values[0]);
+    // what Enable runs: the opmode the page chose, else the one the Driver Station kept (WPILib keeps the selection
+    // while disabled), else the only one; with the app, the one it selected
+    const kept = names.includes(s.opmode) ? s.opmode : null;
+    if (real) sel.value = kept || "";
+    else sel.value = (names.includes(s.chosen_opmode) ? s.chosen_opmode : kept) || values[0];
   }
   sel.disabled = real;
   setWhy(sel, real ? realDsWhy() : "");

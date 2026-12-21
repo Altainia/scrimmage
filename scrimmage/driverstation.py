@@ -26,27 +26,31 @@ def normalize_mode(mode):
     return MODE_ALIASES.get(mode, mode) if isinstance(mode, str) else mode
 
 
-def pick_opmode(options: list, mode: str, name: str | None) -> dict | None:
+def pick_opmode(options: list, mode: str, name: str | None, kept: str | None = None) -> dict | None:
     """The opmode to select for `mode` among the robot's reported ones (`<opModes`: {id, name, group, description,
-    robotMode}): the one called `name`, or with no name the only one of the mode. None: the robot reports none for
-    the mode (a TimedRobot reports none at all), so the DS selects nothing. ValueError: `name` isn't one of the
-    mode's, or the mode has several and no name says which."""
+    robotMode}). WPILib keys an opmode by its mode and name, so only the mode's own count. With `name`, that one;
+    without, the `kept` one (the DS's last selection) if it is one of the mode's, else the mode's only one. None: the
+    robot reports none for the mode (a TimedRobot reports none at all), so the DS selects nothing. ValueError: `name`
+    isn't one of the mode's, or the mode has several and nothing says which."""
     want = ROBOT_MODES.get(mode)
     of_mode = [o for o in options if o.get("robotMode") == want] if want is not None else []
     if name is None:
-        if len(of_mode) > 1:
-            raise ValueError(t("the robot has {count} {mode} opmodes ({names}): name one with opmode",
-                               count=len(of_mode), mode=mode, names=", ".join(o["name"] for o in of_mode)))
-        return of_mode[0] if of_mode else None
+        name = kept if any(o.get("name") == kept for o in of_mode) else None
+        if name is None:
+            if len(of_mode) > 1:
+                raise ValueError(t("the robot has {count} {mode} opmodes ({names}): choose one",
+                                   count=len(of_mode), mode=mode, names=", ".join(o["name"] for o in of_mode)))
+            return of_mode[0] if of_mode else None
     if not options:
         raise ValueError(t("the robot reports no opmodes, so there is no {name}", name=repr(name)))
-    for o in options:
+    for o in of_mode:
         if o.get("name") == name:
-            if o in of_mode:
-                return o
-            other = {v: k for k, v in ROBOT_MODES.items()}.get(o.get("robotMode"), "unknown")
-            raise ValueError(t("{name} is a {other} opmode, not a {mode} one", name=repr(name), other=other,
-                               mode=mode))
+            return o
+    modes = {v: k for k, v in ROBOT_MODES.items()}
+    others = sorted({modes.get(o.get("robotMode"), "unknown") for o in options if o.get("name") == name})
+    if others:
+        raise ValueError(t("the robot's opmode {name} is for {modes}, not {mode}", name=repr(name),
+                           modes=" and ".join(others), mode=mode))
     raise ValueError(t("the robot has no opmode called {name}; it has {names}", name=repr(name),
                        names=", ".join(o["name"] for o in options)))
 
@@ -144,6 +148,7 @@ class DriverStationState:
     _robot_mode: int = ROBOT_MODES["teleop"]   # >robotMode: the last enabled mode's (teleop before any)
     options: list = field(default_factory=list)   # the robot's reported opmodes (<opModes), kept fresh by the bridge
     opmode: str | None = None               # the selected opmode's name; kept while disabled, as a real DS keeps it
+    _opmode_mode: int | None = None         # and its robotMode: WPILib keys an opmode by mode and name
 
     def set_mode(self, mode: str, opmode: str | None = None) -> None:
         """Change the mode. An enabled mode selects an opmode the robot reports (pick_opmode: `opmode` names it);
@@ -152,8 +157,10 @@ class DriverStationState:
         if mode not in MODES:
             raise ValueError(t("mode must be one of {modes}, not {mode}", modes=", ".join(MODES), mode=repr(mode)))
         if mode != "disabled":
-            picked = pick_opmode(self.options, mode, opmode)
-            self.opmode = picked["name"] if picked is not None else None
+            picked = pick_opmode(self.options, mode, opmode, self.opmode if self._opmode_mode == ROBOT_MODES[mode]
+                                 else None)
+            self.opmode, self._opmode_mode = ((picked["name"], picked["robotMode"]) if picked is not None
+                                              else (None, None))
         elif opmode is not None:
             raise ValueError(t("an opmode is chosen with an enabled mode, not disabled"))
         if mode in PHASES and mode != self.mode:
@@ -247,7 +254,8 @@ class DriverStationState:
                for p, j in sorted(self.joysticks.items())]
         m = self.mode
         # Disabled keeps the last mode, as a real DS does: the robot sees "disabled, in autonomous".
-        chosen = next((o for o in self.options if o.get("name") == self.opmode), None) if self.opmode else None
+        chosen = next((o for o in self.options if o.get("name") == self.opmode
+                       and o.get("robotMode") == self._opmode_mode), None) if self.opmode else None
         data = {">enabled": m != "disabled", ">robotMode": self._robot_mode,
                 ">opMode": str(chosen["id"]) if chosen is not None else "",
                 ">ds": True, ">station": self.match.station, ">match_time": self.sent_match_time}

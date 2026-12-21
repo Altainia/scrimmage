@@ -119,3 +119,38 @@ def test_a_scenario_opmode_must_be_a_name_on_an_enabled_step(tmp_path):
     with pytest.raises(ScenarioError) as e:
         scenario('mode = "disabled"\nopmode = "Left side"', tmp_path)
     assert e.value.field == "step0/opmode"
+
+
+# ------------------------------------------------------------------------------------------------- review fixes
+def test_the_kept_opmode_is_run_again_without_its_name():
+    ds = DriverStationState(active=True)
+    ds.options = OPTIONS
+    ds.set_mode("auto", "Right side")
+    ds.set_mode("disabled")
+    ds.set_mode("teleop")             # another mode's own opmode
+    ds.set_mode("disabled")
+    with pytest.raises(ValueError, match="choose one"):
+        ds.set_mode("auto")           # the kept one is Drive now: two autos again need a choice
+    ds.set_mode("auto", "Left side")
+    ds.set_mode("disabled")
+    ds.set_mode("auto")
+    assert ds.opmode == "Left side" and sent(ds) == LEFT["id"]
+
+
+def test_one_name_in_two_modes_is_two_opmodes():
+    auto = {"id": "11", "name": "Default", "group": "", "description": "", "robotMode": 1}
+    tele = {"id": "22", "name": "Default", "group": "", "description": "", "robotMode": 2}
+    ds = DriverStationState(active=True)
+    ds.options = [auto, tele]
+    ds.set_mode("teleop")
+    assert sent(ds) == "22"
+    ds.set_mode("teleop", "Default")
+    assert sent(ds, 0.1) == "22"
+    ds.set_mode("auto", "Default")
+    assert sent(ds, 0.2) == "11"
+
+
+def test_a_name_of_another_mode_reads_well():
+    with pytest.raises(ValueError) as e:
+        pick_opmode(OPTIONS, "auto", "Drive")
+    assert "a auto" not in str(e.value) and "teleop" in str(e.value)

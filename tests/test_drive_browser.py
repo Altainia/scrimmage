@@ -511,3 +511,34 @@ def test_the_opmode_picker_lists_the_modes_opmodes_and_runs_the_one_chosen(drive
     assert page.input_value("#drive-opmode") == "Right side"
     page.click("#drive-disable")
     stop(page)
+
+
+def test_the_opmode_picker_shows_what_enable_will_run(drive_page, tmp_path):
+    """Disabled after running one auto opmode, choosing the other shows the one chosen, and a round trip through
+    Teleop comes back to the kept one, which Enable runs."""
+    pytest.importorskip("wpilib")
+    from test_opmodes_e2e import CONFIG
+    cfg = tmp_path / "opmode_probe.toml"
+    cfg.write_text(CONFIG)
+    page = drive_page(cfg)
+    start(page)
+    page.wait_for_function("__scrimmage.live.state.opmodes.length === 3")
+    page.click("[data-key='mode-auto']")
+    page.wait_for_function("document.querySelectorAll('#drive-opmode option').length === 3")
+    page.select_option("#drive-opmode", "Right side")
+    page.click("#drive-enable")
+    page.wait_for_function("__scrimmage.live.state.enabled && __scrimmage.live.state.opmode === 'Right side'")
+    page.click("#drive-disable")
+    page.wait_for_function("!__scrimmage.live.state.enabled")
+    page.select_option("#drive-opmode", "Left side")
+    page.wait_for_function("__scrimmage.live.state.chosen_opmode === 'Left side'")
+    page.wait_for_timeout(500)                 # a few state updates: the picker must not snap back
+    assert page.input_value("#drive-opmode") == "Left side"
+    page.click("[data-key='mode-teleop']")
+    page.click("[data-key='mode-auto']")
+    page.wait_for_timeout(500)
+    page.click("#drive-enable")
+    page.wait_for_function("__scrimmage.live.state.enabled && __scrimmage.live.state.opmode !== null")
+    assert page.evaluate("__scrimmage.live.state.opmode") == page.input_value("#drive-opmode")
+    page.click("#drive-disable")
+    stop(page)
