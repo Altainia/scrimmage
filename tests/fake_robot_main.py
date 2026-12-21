@@ -35,7 +35,7 @@ class Robot(FakeRobot):
     feeding = False
 
     async def _loop_body(self, seq: int) -> None:
-        auto = bool(self.ds.get(">enabled") and self.ds.get(">autonomous"))
+        auto = bool(self.ds.get(">enabled") and self.ds.get(">robotMode") == 1)
         if auto and not self.in_auto:
             self.auto_loops = 0
             if "SCRIMMAGE_AUTO" in os.environ:

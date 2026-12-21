@@ -243,7 +243,8 @@ async def advance(seconds: float) -> str:
 
 @_tool()
 async def set_mode(mode: str) -> str:
-    """Set the Driver Station mode: disabled, auto, teleop or test. Takes effect on the next advance."""
+    """Set the Driver Station mode: disabled, auto, teleop or utility (WPILib 2027's name for test mode; "test" is
+    taken too). Takes effect on the next advance."""
     try:
         return _json(_need().set_mode(mode))
     except SessionError as e:

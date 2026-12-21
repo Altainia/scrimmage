@@ -18,7 +18,7 @@ from .. import i18n, robot_process
 from ..bridge import MISSING_AFTER
 from ..checks import consume_peaks, resolve_signal
 from ..devicecheck import check_devices
-from ..driverstation import MATCH_KEYS, REAL_DS_WAITING, STATIONS, MatchSettings, check_game_data
+from ..driverstation import MATCH_KEYS, REAL_DS_WAITING, STATIONS, MatchSettings, check_game_data, normalize_mode
 from ..session import REAL_DS_INPUTS, Session
 from ..tracks import PortInputs
 from .recorder import DriveRecorder, RecordingError, RecordingExists
@@ -30,7 +30,7 @@ FRAME_HEAD = struct.Struct("<IBdH")   # seq, source (0 = live), t, number of mov
 SOURCE_LIVE = 0
 CONSOLE_LINES = 200
 SLICE = 0.1          # sim seconds per advance while running (commands cut it short)
-MODES = ("auto", "teleop", "test")
+MODES = ("auto", "teleop", "utility")
 MAX_AXES, MAX_BUTTONS, MAX_POVS = 12, 32, 12   # what a WPILib joystick can carry
 MAX_SIGNALS = 4
 MAX_STEPS = 500
@@ -385,10 +385,11 @@ class LiveManager:
         if name in SIMPLE:
             return {"cmd": name}
         if name == "mode":
-            if cmd.get("mode") not in MODES:
+            mode = normalize_mode(cmd.get("mode"))
+            if mode not in MODES:
                 raise LiveError(i18n.t("mode must be one of {modes}, not {mode}", modes=", ".join(MODES),
                                        mode=repr(cmd.get("mode"))))
-            return {"cmd": name, "mode": cmd["mode"]}
+            return {"cmd": name, "mode": mode}
         if name == "step":
             n = cmd.get("n")
             if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= MAX_STEPS:

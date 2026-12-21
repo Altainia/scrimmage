@@ -62,7 +62,7 @@ def test_set_mode_rejects_unknown_modes():
         try:
             await s.start()
             assert s.set_mode("teleop")["mode"] == "teleop"
-            with pytest.raises(SessionError, match="disabled, auto, teleop, test"):
+            with pytest.raises(SessionError, match="disabled, auto, teleop, utility"):
                 s.set_mode("autonomous")
             s.set_joystick(0, axes=[0.0, -0.5])
             with pytest.raises(SessionError, match="0-5"):

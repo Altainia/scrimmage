@@ -78,7 +78,7 @@ def test_a_warning_lands_on_its_field_in_another_language(gb, tmp_path):
 
 
 @pytest.mark.parametrize("text,field,detail", [
-    (HEAD + STEP.replace('"auto"', '"bogus"'), "step0/mode", "ZZ 'bogus' (disabled, auto, teleop, test)"),
+    (HEAD + STEP.replace('"auto"', '"bogus"'), "step0/mode", "ZZ 'bogus' (disabled, auto, teleop, utility)"),
     (HEAD + STEP + '  [[step.screenshot]]\n  at = 5.0\n', "step0/shot0/at", "ZZ 1 < at = 5.0"),
     (HEAD + STEP + '  [[step.check]]\n  at_end = { signal = "nope", min = 1 }\n', "step0/check0/at_end.signal",
      "ZZ 'nope'"),      # a signal's error says no where: all of it is its detail

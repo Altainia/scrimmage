@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from pathlib import Path
 from typing import Callable
 
@@ -36,7 +37,9 @@ def _reject_duplicate_devices(*groups) -> None:
                 if other[0] is not b:
                     typ, dev = device_key
                     dev = dev.replace("<channel_a=", "encoder channel A ")
-                    what = dev if typ == "SimDevice" else f"{typ} {dev}"   # a SimDevice's name says what it is
+                    pwm = re.fullmatch(r"PWMMotorController\[(\d+)\]", dev) if typ == "SimDevice" else None
+                    # a SimDevice's name says what it is, but a PWM motor controller is the port people know
+                    what = f"PWM {pwm[1]}" if pwm else dev if typ == "SimDevice" else f"{typ} {dev}"
                     encoder = next((e for e in (other[0], b) if _quadrature(e) and typ == "DIO"), None)
                     from .parts.model import PartError
                     said = {"device": what, "a": other[1], "b": _label(b, i)}

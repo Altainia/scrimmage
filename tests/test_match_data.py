@@ -24,10 +24,10 @@ def match_time(ds: DriverStationState, now: float) -> float:
 
 def test_default_frames_are_unchanged():
     ds = DriverStationState(active=True)
-    assert ds.frames(0.0)[-1] == ('{"type":"DriverStation","device":"","data":{">enabled":false,">autonomous":false,'
-                                  '">test":false,">ds":true,">station":"blue1",">match_time":-1.0,">new_data":true}}')
+    assert ds.frames(0.0)[-1] == ('{"type":"DriverStation","device":"","data":{">enabled":false,">robotMode":2,'
+                                  '">opMode":"",">ds":true,">station":"blue1",">match_time":-1.0,">new_data":true}}')
     ds.set_mode("teleop")
-    assert ds_data(ds, 5.0) == {">enabled": True, ">autonomous": False, ">test": False, ">ds": True,
+    assert ds_data(ds, 5.0) == {">enabled": True, ">robotMode": 2, ">opMode": "", ">ds": True,
                                 ">station": "blue1", ">match_time": -1.0, ">new_data": True}
 
 

@@ -226,8 +226,8 @@ class FakeRobot:
             pass
 
     def _log_inputs(self, seq: int) -> None:
-        entry = {"seq": seq, "enabled": bool(self.ds.get(">enabled")), "auto": bool(self.ds.get(">autonomous")),
-                 "test": bool(self.ds.get(">test")),
+        entry = {"seq": seq, "enabled": bool(self.ds.get(">enabled")), "auto": self.ds.get(">robotMode") == 1,
+                 "test": self.ds.get(">robotMode") == 3,
                  "joysticks": {p: {"axes": j.get(">axes", []), "buttons": j.get(">buttons", []),
                                    "povs": j.get(">povs", [])} for p, j in self.joysticks.items()}}
         with self.input_log.open("a") as f:
@@ -254,7 +254,7 @@ class FakeRobot:
             for i, j in enumerate(c.joints):
                 await self.ws.send(frame("Encoder", str(i), {"<init": True, "<channel_a": j["encoder"],
                                                              "<channel_b": j["encoder"] + 1}))
-        teleop = self.ds.get(">enabled") and not self.ds.get(">autonomous") and not self.ds.get(">test")
+        teleop = self.ds.get(">enabled") and self.ds.get(">robotMode") == 2
         sps = c.at(self.climb_loops * c.loop) if teleop else {}
         if teleop:
             self.climb_loops += 1

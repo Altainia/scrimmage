@@ -510,13 +510,13 @@ body.read-only .lib-item .btn { display: none; }
 .mode-disabled { --m: var(--m-disabled); --ms: var(--m-disabled-soft); }
 .mode-auto { --m: var(--m-auto); --ms: var(--m-auto-soft); }
 .mode-teleop { --m: var(--m-teleop-text); --ms: var(--m-teleop-soft); }
-.mode-test { --m: var(--m-test-text); --ms: var(--m-test-soft); }
+.mode-utility, .mode-test { --m: var(--m-test-text); --ms: var(--m-test-soft); }
 .mode-unknown { --m: var(--error); --ms: var(--error-soft); }
 .mode-chip { color: var(--m); background: var(--ms); }
 .mode-bg-disabled { background: var(--m-disabled); opacity: .55; }
 .mode-bg-auto { background: var(--m-auto); }
 .mode-bg-teleop { background: var(--m-teleop); }
-.mode-bg-test { background: var(--m-test); }
+.mode-bg-utility, .mode-bg-test { background: var(--m-test); }
 .mode-bg-unknown { background: var(--error); }
 
 /* -- scenario: step editor ---------------------------------------------------------------- */
