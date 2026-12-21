@@ -248,24 +248,40 @@ export function renderStage() {
   }
 }
 
+// A card's one line on how its idea's last run went, from summary.json's numbers: "3 of 3 out, 16.0 ft/s"; "" for
+// a run from before the numbers were kept.
+export function cardResult(n) {
+  if (!n || typeof n.out !== "number" || typeof n.pieces !== "number") return "";
+  const out = t("{out} of {n} out", { out: n.out, n: n.pieces });
+  if (typeof n.exit_speed !== "number" || !Number.isFinite(n.exit_speed)) return out;
+  const speed = Number(units.number(units.toDisplay(n.exit_speed, "speed"), 1)).toFixed(1);
+  return t("{out}, {speed} {unit}", { out, speed, unit: units.name("speed") });
+}
+
 export function renderStrip() {
   const s = bench.state;
   if (!s) return;
-  const others = s.ideas.filter((i) => bench.resultShown || i.file !== bench.shown);
   const r = s.result;
+  const rUrl = r ? picture((r.pictures || [])[0] || null, `${r.t}`) : null;
   const card = r && !bench.resultShown ? h("button", { type: "button", class: "bench-card bench-card-result", dataset: { result: r.kind },
     title: t("Put the newest result back on the stage"),
     onclick: () => { bench.pick = null; bench.pickResult = true; applyState(bench.state, true); } },
-  h("span", { class: "bench-thumb bench-thumb-empty", text: r.kind === "compare" ? t("comparison") : t("sweep") }),
+  rUrl ? h("img", { class: "bench-thumb", src: rUrl, alt: "" })
+    : h("span", { class: "bench-thumb bench-thumb-empty", text: r.kind === "compare" ? t("comparison") : t("sweep") }),
   h("strong", { class: "bench-card-name", text: r.kind === "compare" ? t("The comparison") : t("The sweep") }),
   h("span", { class: "bench-card-author", text: listOf(r.files.map(ideaName)) })) : null;
-  $("#bench-strip").replaceChildren(...(card ? [card] : []), ...(others.length ? others.map((i) => {
+  // every idea, the one on stage too (marked: you are here), so the strip is the same list wherever you are
+  $("#bench-strip").replaceChildren(...(card ? [card] : []), ...(s.ideas.length ? s.ideas.map((i) => {
     const lt = i.latest;
     const url = picture(lt && lt.pictures ? lt.pictures.path_side : null, lt ? `${lt.t}` : "");
+    const here = !bench.resultShown && i.file === bench.shown;
+    const line = lt && lt.ok !== false ? cardResult(lt.numbers) : "";
     return h("button", { type: "button", class: "bench-card", dataset: { file: i.file }, title: i.idea || i.name,
+      "aria-current": here ? "true" : null,
       onclick: () => { bench.pick = i.file; bench.pickResult = false; applyState(bench.state, true); } },
       url ? h("img", { class: "bench-thumb", src: url, alt: "" }) : h("span", { class: "bench-thumb bench-thumb-empty", text: lt ? "" : t("not run") }),
       h("strong", { class: "bench-card-name", text: i.name }),
+      line ? h("span", { class: "bench-card-result-line", text: line }) : null,
       h("span", { class: "bench-card-author", text: i.author || "" }),
       i.problems.some((p) => p.level === "error") ? h("span", { class: "dot dot-error", title: t("has problems") }) : null);
   }) : [h("p", { class: "hint", text: t("Other ideas in this folder show here.") })]));

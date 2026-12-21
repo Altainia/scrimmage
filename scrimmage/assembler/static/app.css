@@ -860,6 +860,7 @@ body.on-start .tab-panel, body.on-start .tabs, body.on-start #undo, body.on-star
 .bench-table { border-collapse: collapse; font-size: 18px; font-variant-numeric: tabular-nums; }
 .bench-table th, .bench-table td { padding: 5px 14px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
 .bench-table th { font-size: 15px; color: var(--muted); font-weight: 700; }
+.bench-table th { white-space: normal; vertical-align: bottom; }   /* headers wrap: every column fits a projector */
 .bench-table th:first-child, .bench-table td:first-child { text-align: left; font-weight: 700; }
 .bench-card-result { border-style: dashed; }
 /* one line until opened (a click or Enter): it is on every result, and its whole text pushed the result off a laptop */
@@ -895,6 +896,8 @@ body.on-start .tab-panel, body.on-start .tabs, body.on-start #undo, body.on-star
 .bench-strip { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 2px; }
 .bench-card { flex: none; width: 170px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); padding: 6px; cursor: pointer; position: relative; }
 .bench-card:hover { border-color: var(--accent); }
+.bench-card[aria-current="true"] { border: 2px solid var(--accent); padding: 5px; background: var(--accent-soft); }
+.bench-card-result-line { font-size: 13px; font-weight: 600; color: var(--accent-strong); }
 .bench-thumb { width: 100%; height: 52px; object-fit: contain; background: var(--sunken); border-radius: var(--radius); display: grid; place-items: center; color: var(--muted); font-size: 12px; }
 .bench-card-name { font-size: 15px; }
 .bench-card-author { font-size: 13px; color: var(--muted); }
