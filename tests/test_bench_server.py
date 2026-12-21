@@ -117,6 +117,51 @@ def test_new_session_and_new_idea(bench, tmp_path):
     assert s == 200 and not body3["ok"]
 
 
+def test_a_new_idea_can_start_as_a_copy_of_one_in_the_session(bench):
+    """A variant of an idea, its tweaks and comments kept: the student's own idea is the usual place to start."""
+    c, folder = bench()
+    src = folder / "bounce_bar.toml"
+    src.write_text(src.read_text().replace("spring = 3000.0", "spring = 4500.0"))
+    s, body = c.call("POST", "/api/bench/new_idea", {"name": "Bounce bar, stiffer", "author": "Sam",
+                                                       "idea": "the same with a wider nip", "copy_of": "bounce_bar.toml"})
+    assert s == 200 and body["ok"], body
+    text = (folder / body["file"]).read_text()
+    assert "spring = 4500.0" in text and "# N/m, up and down" in text           # the tweak and the comments kept
+    assert 'name = "Bounce bar, stiffer"' in text and 'author = "Sam"' in text and "wider nip" in text
+    st = _state(c)
+    assert st["stage"] == body["file"] and _idea(st, body["file"])["author"] == "Sam"
+    assert "spring = 4500.0" in src.read_text() and 'author = "Priya"' in src.read_text()   # the original untouched
+    s, bad = c.call("POST", "/api/bench/new_idea", {"name": "x", "copy_of": "nope.toml"})
+    assert s == 200 and not bad["ok"] and bad["errors"][0]["field"] == "copy_of"
+    s, both = c.call("POST", "/api/bench/new_idea", {"name": "x", "copy_of": "bounce_bar.toml", "example": "pinch_car"})
+    assert s == 200 and not both["ok"]
+
+
+def test_a_new_idea_can_start_from_an_idea_in_another_recent_session(bench, tmp_path, monkeypatch):
+    """A new class of component starts in a new session, often from an idea in an earlier one: other_ideas lists the
+    ideas of the recent idea sessions (not this one), and copy_of takes one's path. Any other path is refused."""
+    from scrimmage.assembler import recent
+    monkeypatch.setenv("SCRIMMAGE_RECENT", str(tmp_path / "recent.json"))
+    shooters = tmp_path / "shooters"
+    shooters.mkdir()
+    shutil.copy(BENCH / "hooded.toml", shooters / "hooded.toml")
+    (shooters / "notes.toml").write_text("[robot]\nname = 'not an idea'\n")
+    recent.remember(shooters, "session")
+    c, folder = bench()
+    recent.remember(folder, "session")                       # this session is recent too: it isn't listed
+    s, body = c.get("/api/bench/other_ideas")
+    assert s == 200, body
+    hooded = str((shooters / "hooded.toml").resolve())
+    assert [(i["path"], i["session"]) for i in body["ideas"]] == [(hooded, "shooters")]
+    assert body["ideas"][0]["name"] == "hooded"
+    s, made = c.call("POST", "/api/bench/new_idea", {"name": "Intake from the hood", "copy_of": hooded})
+    assert s == 200 and made["ok"], made
+    assert (folder / made["file"]).is_file() and "[[curve]]" in (folder / made["file"]).read_text()
+    for bad in (str(shooters / "notes.toml"), str(tmp_path / "elsewhere.toml"), "../shooters/hooded.toml"):
+        s, no = c.call("POST", "/api/bench/new_idea", {"name": "x", "copy_of": bad})
+        assert s == 200 and not no["ok"] and no["errors"][0]["field"] == "copy_of", (bad, no)
+
+
 def test_edit_set_writes_file_and_bumps_focus(bench):
     c, folder = bench()
     v0 = _state(c)["version"]

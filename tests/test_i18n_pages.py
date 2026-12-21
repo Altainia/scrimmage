@@ -106,7 +106,11 @@ def test_the_real_index_html_is_in_the_template():
     found, errors = i18n_tool.scan()
     assert not errors
     where = {s.key: s.where for s in found}
-    assert any(w.endswith("static/index.html:183") for w in where["Parts library"])
+    # the line the scan names is the line the attribute is on (worked out here, so an edit above it doesn't break this)
+    index = (Path(i18n_tool.__file__).resolve().parents[1] / "scrimmage" / "assembler" / "static" / "index.html")
+    line = next(n for n, text in enumerate(index.read_text(encoding="utf-8").splitlines(), 1)
+                if 'data-i18n="Parts library"' in text)
+    assert any(w.endswith(f"static/index.html:{line}") for w in where["Parts library"])
     assert "verb\u0004Step" in where
 
 

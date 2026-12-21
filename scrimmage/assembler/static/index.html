@@ -25,6 +25,10 @@
   <div class="topbar-actions">
     <button type="button" id="back-robot" class="btn" hidden data-i18n="Back to the robot">Back to the robot</button>
     <button type="button" id="start-link" class="btn" title="Open or create something else" data-i18n-title="Open or create something else" hidden data-i18n="Start page">Start page</button>
+    <div class="settings-wrap recent-wrap">
+      <button type="button" id="recent-btn" class="btn" aria-expanded="false" aria-controls="recent-menu" title="Open something you had open lately" data-i18n-title="Open something you had open lately" hidden data-i18n="Recent">Recent</button>
+      <div id="recent-menu" class="settings-menu recent-menu" role="menu" aria-label="Recent" data-i18n-aria-label="Recent" hidden></div>
+    </div>
     <button type="button" id="undo" class="btn" title="Undo (Ctrl+Z)" data-i18n-title="Undo (Ctrl+Z)" disabled data-i18n="Undo">Undo</button>
     <button type="button" id="redo" class="btn" title="Redo (Ctrl+Shift+Z)" data-i18n-title="Redo (Ctrl+Shift+Z)" disabled data-i18n="Redo">Redo</button>
     <div class="settings-wrap">
@@ -110,6 +114,7 @@
         <button type="button" id="bench-showall" class="btn" aria-expanded="false" aria-controls="bench-all" data-i18n="Show all">Show all</button>
         <button type="button" id="bench-change-run" class="btn btn-primary" data-i18n="Run">Run</button>
       </div>
+      <input type="search" id="bench-all-filter" class="bench-all-filter" hidden autocomplete="off" placeholder="Find a number: diameter, spring…" data-i18n-placeholder="Find a number: diameter, spring…" aria-label="Find a number" data-i18n-aria-label="Find a number">
       <div id="bench-all" class="bench-all" hidden></div>
       <section class="bench-problems-wrap" aria-labelledby="bench-problems-title">
         <h3 id="bench-problems-title" class="bench-sub" data-i18n="Problems">Problems</h3>

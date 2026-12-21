@@ -21,7 +21,7 @@ import { units } from "./units.js";
 import { i18n, t, tn } from "./i18n.js";
 import { theme } from "./theme.js";
 import { settings } from "./settings.js";
-import { lastSep } from "./paths.js";
+import { baseName, lastSep } from "./paths.js";
 
 settings.useWords({      // settings.js's own words, in the Language (it can't import i18n.js)
   unreachable: () => t("can't reach the editor (is scrimmage edit still running?)"),
@@ -581,6 +581,39 @@ const SETTINGS = {
   theme: { now: () => theme.choice, set: (v) => theme.setTheme(v), onChange: theme.onChange },
 };
 
+// Recent, beside Start page: what was opened lately (but what is open), each with its kind; a click opens it, so going
+// back to an earlier session, part or test never needs the start page.
+function recentMenu(openPath) {
+  const btn = $("#recent-btn"), menu = $("#recent-menu");
+  const same = (a, b) => a && b && a.replace(/[\\/]+$/, "") === b.replace(/[\\/]+$/, "");
+  const show = (open) => { menu.hidden = !open; btn.setAttribute("aria-expanded", String(open)); };
+  btn.hidden = false;
+  btn.addEventListener("click", async () => {
+    if (!menu.hidden) { show(false); return; }
+    const [{ data }, start] = await Promise.all([api("GET", "/api/app/state"), import("./start.js")]);
+    const items = (data.recent || []).filter((r) => !same(r.path, openPath));
+    menu.replaceChildren(...(items.length ? items.map((r) => h("button", { type: "button", class: "recent-item", role: "menuitem",
+      dataset: { recent: r.path }, title: r.path, onclick: () => go(r.path) },
+    h("span", { class: "start-kind" }, start.kindText(r.kind)), h("strong", { text: baseName(r.path) }),
+    h("span", { class: "start-dir", text: t("in {folder}", { folder: start.dirOf(r.path) }) })))
+      : [h("p", { class: "start-hint", text: t("Nothing else opened lately.") })]));
+    show(true);
+  });
+  document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest(".recent-wrap")) show(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { show(false); btn.focus(); } });
+  async function go(path) {
+    show(false);
+    const { status, data } = await api("POST", "/api/app/open", { path });
+    if (status === 200 && data.ok) {
+      location.hash = `token=${encodeURIComponent(token)}`;
+      location.reload();
+      return;
+    }
+    const why = (data.errors && data.errors[0] && data.errors[0].message) || t("the server answered {status}", { status });
+    notice(status === 409 ? t("Can't switch right now: {why}", { why }) : why, "error");
+  }
+}
+
 function initSettings() {
   const btn = $("#settings-btn"), menu = $("#settings-menu");
   const show = (open) => { menu.hidden = !open; btn.setAttribute("aria-expanded", String(open)); };
@@ -823,6 +856,7 @@ async function boot() {
     // the robot (or scenario) names a team folder this computer hasn't set: the start page asks where it is
     if (data.needs_folder) showStartPage(true);
   }
+  if (mode !== "start") recentMenu(data.path);
 }
 
 boot();

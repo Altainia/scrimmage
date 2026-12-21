@@ -579,6 +579,9 @@ function buildDom() {
     h("header", { class: "bench-editor-head" },
       h("button", { type: "button", class: "btn btn-big", id: "bench-edit-back", onclick: () => closeEditor() }, live(() => t("← Back to the stage"))),
       h("h1", { id: "bench-editor-name", class: "bench-editor-name", tabindex: "-1", text: t("Editing") }),
+      // edit, then see what it does: back to the stage and the stage's own Run (its lock, errors and since line)
+      h("button", { type: "button", class: "btn btn-big btn-primary", id: "bench-edit-run",
+        onclick: () => { closeEditor(); $("#bench-run").click(); } }, live(() => t("Run it"))),
       h("p", { class: "muted bench-editor-help" }, live(() => t("Drag to turn, right-drag to move, scroll to zoom. Click a shape to change it. Every change is saved at once; Undo takes it back.")))),
     h("div", { class: "bench-editor-body" },
       liveAttr(h("nav", { class: "bench-editor-side" }, add,

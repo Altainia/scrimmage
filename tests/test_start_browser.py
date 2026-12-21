@@ -117,3 +117,11 @@ def test_test_a_mechanism_makes_a_test_of_a_robot_file_or_goes_through_the_part_
     assert (tmp_path / "box.test.toml").is_file()
     # the stand-in on the plain field: nothing but its drive, so the starter test waits
     assert page.evaluate("__scrimmageTest.toJSON().blocks") == [{"do": "wait", "seconds": 1}]
+
+
+def test_new_says_which_folder_it_is_made_in(make_start_page, tmp_path):
+    """"It is made here" left a student guessing where: the hint names the folder."""
+    page = make_start_page()
+    page.click("[data-key='new-session']")
+    page.wait_for_selector("#start-name")
+    assert str(tmp_path) in page.text_content("#start-new")

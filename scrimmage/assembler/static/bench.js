@@ -438,6 +438,7 @@ export async function initBench() {
   unc.addEventListener("click", flip);
   unc.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } });
   $("#bench-showall").addEventListener("click", () => { bench.showAll = !bench.showAll; renderChange(); });
+  $("#bench-all-filter").addEventListener("input", () => renderChange());
   $("#bench-edit").addEventListener("click", () => { if (stageHooks.edit && bench.shown) stageHooks.edit(bench.shown); });
   initDialogs();
   units.onChange(() => render());   // a half-typed box keeps its text (keepTyping), then read in the new units

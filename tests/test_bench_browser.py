@@ -44,11 +44,11 @@ def _fake_results(folder: Path, stem: str, title: str, heads: list[str], energy:
 
 @pytest.fixture
 def make_bench_page(browser, tmp_path):
-    """make_bench_page(before=None) -> page on `scrimmage edit tmp_path/kickoff`; `before(folder)` runs before the
-    server starts."""
+    """make_bench_page(before=None, ready=...) -> page on `scrimmage edit tmp_path/kickoff`; `before(folder)` runs
+    before the server starts; `ready` is the JS the page must make true first (by default, an idea is shown)."""
     servers, contexts, logs = [], [], []
 
-    def make(before=None):
+    def make(before=None, ready="__scrimmageBench.shown"):
         folder = tmp_path / "kickoff"
         folder.mkdir(exist_ok=True)
         now = time.time()
@@ -66,7 +66,7 @@ def make_bench_page(browser, tmp_path):
         page.on("pageerror", lambda e: logs.append(f"pageerror: {e}"))
         page.on("console", lambda m: logs.append(f"console.{m.type}: {m.text}") if m.type == "error" and "status of 4" not in m.text else None)
         page.goto(srv.url)
-        page.wait_for_function("window.__scrimmageBench && __scrimmageBench.state && __scrimmageBench.shown")
+        page.wait_for_function(f"window.__scrimmageBench && __scrimmageBench.state && {ready}")
         return page
 
     yield make
@@ -384,13 +384,30 @@ def test_new_idea_from_example(make_bench_page, tmp_path):
     page.fill("#bench-new-name", "Big wheel")
     page.fill("#bench-new-author", "Sam")
     page.fill("#bench-new-idea", "one big wheel flings it")
-    page.select_option("#bench-new-from", "pinch_car")
+    page.select_option("#bench-new-from", "example:pinch_car")
     page.click("#bench-new-go")
     _on_stage(page, "Big wheel")
     assert page.text_content("#bench-author") == "Sam"
     f = tmp_path / "kickoff" / "big_wheel.toml"
     assert f.is_file() and 'author = "Sam"' in f.read_text() and "[[wheel]]" in f.read_text()
     assert page.is_visible("#bench-strip [data-file='bounce_bar.toml']")
+
+
+def test_new_idea_starts_as_a_copy_of_the_idea_on_stage(make_bench_page, tmp_path):
+    """A variant is the usual next idea: New idea offers a copy of each of the session's ideas, the one on stage
+    first and picked, before the examples and Blank."""
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    page.click("#bench-new")
+    assert page.input_value("#bench-new-from") == "copy:bounce_bar.toml"
+    labels = page.eval_on_selector_all("#bench-new-from option", "xs => xs.map(x => x.textContent)")
+    assert labels[:2] == ["a copy of bounce bar", "a copy of pinch car"] and "Blank" in labels
+    assert "the pinch car example" in labels
+    page.fill("#bench-new-name", "Bounce bar wide")
+    page.click("#bench-new-go")
+    _on_stage(page, "Bounce bar wide")
+    f = tmp_path / "kickoff" / "bounce_bar_wide.toml"
+    assert f.is_file() and 'name = "kicker"' in f.read_text()
 
 
 def test_problem_marks_field(make_bench_page, tmp_path, units):
@@ -1128,3 +1145,126 @@ def test_a_units_change_keeps_a_bench_box_whole_text_selected(make_bench_page, t
     page.keyboard.press("Enter")
     text = _wait_file(f, lambda t: _entry(t, "bar", "kicker")["diameter"] == pytest.approx(0.03))
     assert _entry(text, "bar", "kicker")["diameter"] == pytest.approx(0.03)
+
+
+def test_recent_switches_to_another_session_from_the_bench(make_bench_page, tmp_path, monkeypatch):
+    """Back to a previous set of ideas (the shooters after the intakes) without the start page: Recent in the top
+    bar lists what was opened lately, each with its kind, but the one that is open; a click opens it."""
+    from scrimmage.assembler import recent
+    monkeypatch.setenv("SCRIMMAGE_RECENT", str(tmp_path / "recent.json"))
+    shooters = tmp_path / "shooters"
+    shooters.mkdir()
+    shutil.copy(REPO / "examples" / "bench" / "hooded.toml", shooters / "hooded.toml")
+    recent.remember(shooters, "session")
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    page.click("#recent-btn")
+    page.wait_for_selector("#recent-menu [data-recent]")
+    items = page.eval_on_selector_all("#recent-menu [data-recent]", "xs => xs.map(x => x.textContent)")
+    assert any("shooters" in x and "Idea session" in x for x in items), items
+    assert not any(x.endswith("kickoff") or "kickoff in" in x for x in items), items   # not the one that is open
+    page.click(f"#recent-menu [data-recent={json.dumps(str(shooters.resolve()))}]")   # a Windows path's \\ quoted
+    page.wait_for_function("window.__scrimmageBench && __scrimmageBench.state"
+                           " && __scrimmageBench.state.ideas.some((i) => i.file === 'hooded.toml')")
+
+
+def test_run_it_in_the_shape_editor_goes_back_to_the_stage_and_runs(make_bench_page):
+    """Edit the shape, then see what it does in one click: Run it closes the editor and runs the idea on the stage."""
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    page.wait_for_selector("#bench-edit:not([disabled])")
+    page.click("#bench-edit")
+    page.wait_for_selector("#bench-editor:not([hidden])")
+    page.click("#bench-edit-run")
+    page.wait_for_selector("#bench-stage:not([hidden])")
+    assert not page.is_visible("#bench-editor")
+    page.wait_for_selector("#bench-running:not([hidden])")
+
+
+def test_show_all_has_a_filter_for_its_many_numbers(make_bench_page):
+    """Show all lists every key of every entry (dozens): typing part of a name or its help keeps only those, and
+    an entry with none left is hidden."""
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    page.click("#bench-showall")
+    page.wait_for_selector("#bench-all input[data-key='bar.kicker.spring']")
+    every = page.eval_on_selector_all("#bench-all [data-field]", "xs => xs.length")
+    assert page.is_visible("#bench-all-filter")
+    page.fill("#bench-all-filter", "diameter")
+    page.wait_for_function("(n) => document.querySelectorAll('#bench-all [data-field]').length < n", arg=every)
+    fields = page.eval_on_selector_all("#bench-all [data-field]", "xs => xs.map(x => x.dataset.field)")
+    assert {"wheel.top.diameter", "wheel.bottom.diameter", "bar.kicker.diameter"} <= set(fields), fields
+    assert "piece.size" in fields          # its help says diameter: help counts as much as the name
+    assert not any(f.endswith(".spring") or f.endswith(".center") for f in fields), fields
+    groups = page.eval_on_selector_all("#bench-all fieldset", "xs => xs.map(x => x.dataset.entry)")
+    assert "bar.kicker" in groups and "plate.feeder" not in groups, groups     # a plate has no diameter
+    page.fill("#bench-all-filter", "zzz")
+    page.wait_for_selector("#bench-all .bench-empty")
+    page.fill("#bench-all-filter", "")
+    page.wait_for_function("(n) => document.querySelectorAll('#bench-all [data-field]').length === n", arg=every)
+    page.click("#bench-showall")                       # Hide all hides the filter too
+    assert not page.is_visible("#bench-all-filter")
+
+
+def test_new_idea_offers_ideas_from_other_recent_sessions(make_bench_page, tmp_path, monkeypatch):
+    """Starting intakes after shooters: New idea also offers a copy of an idea in another recent session."""
+    from scrimmage.assembler import recent
+    monkeypatch.setenv("SCRIMMAGE_RECENT", str(tmp_path / "recent.json"))
+    shooters = tmp_path / "shooters"
+    shooters.mkdir()
+    shutil.copy(REPO / "examples" / "bench" / "hooded.toml", shooters / "hooded.toml")
+    recent.remember(shooters, "session")
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    page.click("#bench-new")
+    value = f"copy:{(shooters / 'hooded.toml').resolve()}"
+    page.wait_for_selector(f"#bench-new-from option[value={json.dumps(value)}]", state="attached")   # \\ quoted
+    assert page.text_content(f"#bench-new-from option[value={json.dumps(value)}]") == "a copy of hooded"
+    groups = page.eval_on_selector_all("#bench-new-from optgroup", "xs => xs.map(x => x.label)")
+    assert groups == ["This session", "shooters", "Examples"], groups
+    assert page.input_value("#bench-new-from") == "copy:bounce_bar.toml"     # the idea on stage stays picked
+    page.select_option("#bench-new-from", value)
+    page.fill("#bench-new-name", "Hood intake")
+    page.click("#bench-new-go")
+    _on_stage(page, "Hood intake")
+    assert "[[curve]]" in (tmp_path / "kickoff" / "hood_intake.toml").read_text()
+
+
+def test_sweep_names_its_numbers_as_show_all_does(make_bench_page):
+    """The Sweep dialog's list says "wheel top: diameter", as Show all labels the field, not the file's dotted key;
+    the help of the picked number shows under it."""
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    page.click("#bench-sweep")
+    page.wait_for_selector("#bench-sweep-dialog[open]")
+    opts = page.eval_on_selector_all("#bench-sweep-key option", "xs => xs.map(x => [x.value, x.textContent])")
+    assert ["wheel.top.diameter", "wheel top: diameter"] in opts, opts
+    assert ["shaft.top.target_rps", "shaft top: target_rps"] in opts, opts
+    assert not any("." in text for _, text in opts if not text[0].isdigit()), opts
+    page.select_option("#bench-sweep-key", "bar.kicker.spring")
+    assert "N/m" in page.text_content("#bench-sweep-unit") or "spring" in page.text_content("#bench-sweep-unit")
+
+
+def test_an_empty_session_offers_only_what_it_can_do(make_bench_page):
+    """No ideas yet: no "by" line with no one after it, no Press Run while Run is greyed out, no picture buttons
+    with nothing to show."""
+    def empty(folder):
+        for f in folder.glob("*.toml"):
+            f.unlink()
+    page = make_bench_page(before=empty, ready="__scrimmageBench.state.ideas.length === 0")
+    page.wait_for_function("document.querySelector('#bench-name').textContent === 'No ideas yet'")
+    assert page.is_disabled("#bench-run")
+    assert not page.is_visible("#tab-bench .bench-by")
+    assert "Run" not in page.text_content("#bench-nopicture")
+    assert page.is_disabled("#bench-gif") and page.is_disabled("#bench-gallery")
+
+
+def test_a_running_idea_does_not_also_say_not_run_yet(make_bench_page):
+    """While the idea on stage runs, the stage says so and nothing else: no "Not run yet. Press Run", and Run is
+    greyed out until it is done."""
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    page.click("#bench-run")
+    page.wait_for_selector("#bench-running:not([hidden])")
+    assert not page.is_visible("#bench-noresult")
+    assert page.is_disabled("#bench-run") and page.is_disabled("#bench-change-run")

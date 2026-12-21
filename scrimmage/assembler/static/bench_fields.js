@@ -382,10 +382,24 @@ function drawChange() {
   all.hidden = !bench.showAll;
   $("#bench-showall").textContent = bench.showAll ? t("Hide all") : t("Show all");
   $("#bench-showall").setAttribute("aria-expanded", String(bench.showAll));
+  const filter = $("#bench-all-filter");
+  filter.hidden = !bench.showAll;
   if (bench.showAll) {
-    all.replaceChildren(...entries().map(({ section, name }) => h("fieldset", { class: "bench-group", dataset: { entry: name === null ? section : `${section}.${name}` } },
-      h("legend", { text: name === null ? section : `${section} ${name}` }),
-      ...keysOf(section).filter((k) => k !== "name" || section === "bench").map((k) => fieldRow(dotted(section, name, k))))));
+    // the filter keeps the keys whose name or help has the words typed (dozens of keys otherwise)
+    const words = filter.value.trim().toLowerCase();
+    const fits = (section, key, k) => {
+      if (!words) return true;
+      const def = bench.fields.fields[`${section}.${k}`];
+      return `${key} ${def && def.help ? def.help : ""}`.toLowerCase().includes(words);
+    };
+    const groups = entries().map(({ section, name }) => {
+      const keys = keysOf(section).filter((k) => k !== "name" || section === "bench")
+        .map((k) => [k, dotted(section, name, k)]).filter(([k, key]) => fits(section, key, k));
+      return keys.length ? h("fieldset", { class: "bench-group", dataset: { entry: name === null ? section : `${section}.${name}` } },
+        h("legend", { text: name === null ? section : `${section} ${name}` }), ...keys.map(([, key]) => fieldRow(key))) : null;
+    }).filter(Boolean);
+    all.replaceChildren(...(groups.length ? groups
+      : [h("p", { class: "hint bench-empty", text: t("No number matches “{words}”.", { words: filter.value.trim() }) })]));
   } else all.replaceChildren();
 
   const probs = $("#bench-problems");

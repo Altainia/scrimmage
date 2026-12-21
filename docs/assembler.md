@@ -32,7 +32,8 @@ can't edit your file.
 With no file, the page shows a **start page**: your recent files and folders, **Browse…** to click through folders for a
 robot config, scenario, bench file or folder of bench files, and **New robot**, **New scenario** and **New idea session**.
 The **Start page** button in the top bar goes back there, and opening something else replaces what is open (it is
-refused while a drive session or a run is going). A file opened any way is remembered under Recent.
+refused while a drive session or a run is going). A file opened any way is remembered under Recent. **Recent**, beside
+it, lists the same recent files and folders from any tab: a click opens one, without going through the start page.
 
 `--new` refuses to overwrite an existing file. Stop the server with Ctrl+C.
 

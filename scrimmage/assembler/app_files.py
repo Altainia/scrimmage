@@ -67,7 +67,7 @@ class FilesMixin:
                 "back": {"path": str(back), "display_path": self._display(back), "kind": kind,
                          "via_test_it": via} if back is not None else None,
                 "examples": bench_session.examples(), "needs_folder": unset[0] if unset else None,
-                "measure_kinds": measure_session.kinds()}
+                "measure_kinds": measure_session.kinds(), "here": str(self.cwd)}
 
     def _needs_folder(self) -> tuple[str, str] | None:
         """The team folder the open robot file (or the scenario's `config`) names that this computer hasn't set."""

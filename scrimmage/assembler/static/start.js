@@ -14,7 +14,7 @@ import { t, tn, live as L } from "./i18n.js";
 
 const KIND = { robot: () => t("Robot"), scenario: () => t("Scenario"), session: () => t("Idea session"), bench: () => t("Idea"), test: () => t("Test"),
   folder: () => t("Folder"), import: () => t("Part"), cad: () => t("CAD file"), measure: () => t("Measurement") };
-const kindText = (kind) => (KIND[kind] ? L(KIND[kind]) : kind);
+export const kindText = (kind) => (KIND[kind] ? L(KIND[kind]) : kind);
 export const CAD_FILE = /\.(step|stp|stl|obj)$/i;
 
 // A CAD file sent to POST /api/part/upload: {status, data} (data is the part's state on 200). With a part open it
@@ -53,7 +53,7 @@ export function cadFilesProblem(files) {
 }
 export const filesName = (files) => (files.length === 1 ? files[0].name : tn("{count} file", "{count} files", files.length));
 const base = baseName;
-const dirOf = (p) => dirName(p) || "/";
+export const dirOf = (p) => dirName(p) || "/";
 
 // Reload with a link that has no tab in it, so the new document opens on its own first tab.
 function reload() {
@@ -203,7 +203,7 @@ export async function showStart(root, { canGoBack, onBack, cadFor = null }) {
       h("p", { class: "start-hint" }, L(() => t("Measure a real number so your results stop saying UNCALIBRATED: each test shows a picture, the steps and a form to print, then you type your trials in and see the average."))),
       h("div", {}, h("label", { for: "start-measure-kind" }, L(() => t("What are you measuring?"))), what),
       h("div", {}, h("label", { for: "start-measure-name" }, L(() => t("File name"))), name,
-        h("p", { class: "start-hint" }, L(() => t("A name such as fuel (.measure.toml is added). It is made here.")))),
+        h("p", { class: "start-hint" }, L(() => t("A name such as fuel (.measure.toml is added). It is made in {folder}.", { folder: app.here })))),
       h("div", { class: "dialog-actions" },
         h("button", { type: "button", class: "btn", onclick: () => newBox.replaceChildren() }, L(() => t("Cancel"))),
         h("button", { type: "button", class: "btn btn-primary", id: "start-measure-create", onclick: create }, L(() => t("Create"))))));
@@ -220,14 +220,14 @@ export async function showStart(root, { canGoBack, onBack, cadFor = null }) {
         h("option", { value: "swerve-rev" }, L(() => t("Swerve drive with REV motors"))),
         h("option", { value: "differential" }, L(() => t("Tank drive (two sides)"))));
       rows.push(h("div", {}, h("label", { for: "start-template" }, L(() => t("Start from"))), template));
-      help = () => t("A file name such as mybot (.toml is added).");
+      help = () => t("A file name such as mybot (.toml is added). It is made in {folder}.", { folder: app.here });
     } else if (kind === "scenario") {
       const choices = await robotChoices();
       robot = h("select", { id: "start-robot" }, ...[...choices].map(([p, n]) => h("option", { value: p }, n)));
       if (!choices.size) rows.push(h("p", { class: "start-hint" }, L(() => t("There is no robot file here yet. Make a new robot first, or open one."))));
       else rows.push(h("div", {}, h("label", { for: "start-robot" }, L(() => t("Which robot?"))), robot));
-      help = () => t("A file name such as practice (.toml is added).");
-    } else help = () => t("A folder name such as kickoff. It is made here and holds your ideas.");
+      help = () => t("A file name such as practice (.toml is added). It is made in {folder}.", { folder: app.here });
+    } else help = () => t("A folder name such as kickoff. It is made in {folder} and holds your ideas.", { folder: app.here });
     rows.push(h("div", {}, h("label", { for: "start-name" }, L(() => (kind === "session" ? t("Folder name") : t("File name")))), name,
       h("p", { class: "start-hint" }, L(help))));
     const create = () => {

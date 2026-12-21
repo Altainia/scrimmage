@@ -277,6 +277,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return 200, bench.wait_state(self._since(url))
             if path == "/api/bench/fields":
                 return 200, bench.fields()
+            if path == "/api/bench/other_ideas":
+                return 200, bench.other_ideas()
             if path == "/api/bench/view":
                 return 200, bench.view(q.get("file", [None])[0])
             if path == "/api/bench/idea":
