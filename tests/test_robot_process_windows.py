@@ -125,14 +125,14 @@ def test_kill_by_token_on_windows_puts_only_its_own_tokens_in_the_query(monkeypa
 
 
 def test_on_windows_stop_looks_for_leftovers_only_for_a_gradle_robot():
-    assert robot_process.token_on_command_line(["C:/team/gradlew.bat", "-I", "x/scrimmage.init.gradle", "simulateJava"])
-    assert robot_process.token_on_command_line(["./gradlew", "simulateJava"])
+    assert robot_process.token_on_command_line(["C:/team/gradlew.bat", "-I", "x/scrimmage.init.gradle", "run"])
+    assert robot_process.token_on_command_line(["./gradlew", "run"])
     assert not robot_process.token_on_command_line(["C:/py/python.exe", "-m", "robotpy", "sim"])
 
 
 def test_gradlew_runs_as_gradlew_bat_on_windows(tmp_path):
     (tmp_path / "gradlew.bat").write_text("")
-    args = ["-I", "x/scrimmage.init.gradle", "simulateJava"]
+    args = ["-I", "x/scrimmage.init.gradle", "run"]
     assert robot_process.windows_command(["./gradlew", *args], tmp_path) == [str(tmp_path / "gradlew.bat"), *args]
     assert robot_process.windows_command(["gradlew", *args], tmp_path) == [str(tmp_path / "gradlew.bat"), *args]
     assert robot_process.windows_command(["python", "-m", "robotpy"], tmp_path) == ["python", "-m", "robotpy"]
@@ -153,7 +153,7 @@ def test_start_on_windows_runs_gradlew_bat_and_joins_the_job(tmp_path, monkeypat
     monkeypatch.setattr(robot_process, "kill_by_token", lambda token: None)
 
     async def main():
-        p = RobotProcess(["./gradlew", "simulateJava"], tmp_path)
+        p = RobotProcess(["./gradlew", "run"], tmp_path)
         await p.start(4321)
         await p.wait_exited(5)
         pid = p.proc.pid

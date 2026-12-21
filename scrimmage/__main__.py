@@ -128,7 +128,7 @@ def main(argv: list[str] | None = None) -> None:
     jsub = jp.add_subparsers(dest="java_command", required=True)
     jsub.add_parser("build", help="compile the agent (downloads ASM once) and the fast-mode library (Gradle) with "
                                   "the WPILib JDK")
-    jsub.add_parser("path", help="print the Gradle init script to pass as ./gradlew -I <path> simulateJava")
+    jsub.add_parser("path", help="print the Gradle init script to pass as ./gradlew -I <path> run")
     jv = jsub.add_parser("vendordep", help="copy the built fast-mode library into <project>/scrimmage-maven/ and "
                                            "write <project>/vendordeps/Scrimmage.json (commit both)")
     jv.add_argument("project", type=Path, help="the robot project folder (holding build.gradle)")
