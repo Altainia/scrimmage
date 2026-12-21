@@ -108,7 +108,7 @@ axes = {{ 0 = [0.0, -0.6] }}
     assert json.loads((tmp_path / "out" / "report.json").read_text(encoding="utf-8"))["lockstep"] is False
     assert "behind real time" not in r.stderr
     rows = list(csv.DictReader(open(tmp_path / "out" / "run.csv")))
-    assert float(rows[-1]["x"]) - float(rows[0]["x"]) > 1.0, (rows[0], rows[-1])
+    assert float(rows[0]["x"]) - float(rows[-1]["x"]) > 1.0, (rows[0], rows[-1])   # toward red: -x
 
 
 def test_can_shim_round_trip_via_session():
@@ -131,7 +131,7 @@ def test_can_shim_round_trip_via_session():
         assert lines, text[-2000:]
         l_rot, r_rot, l_rps, r_rps, vbus = map(float, lines[-1])
         assert l_rot > 20 and r_rot < -20 and l_rps == pytest.approx(-r_rps, rel=0.02) and 11.0 < vbus <= 12.5
-        assert state["pose"]["x"] > 4.0 and abs(state["pose"]["heading_deg"]) < 3
+        assert state["pose"]["x"] < 4.27 and abs(abs(state["pose"]["heading_deg"]) - 180) < 3   # 2 m toward red
     asyncio.run(main())
 
 
@@ -146,7 +146,7 @@ def test_session_on_real_kitbot_reads_nt_and_screenshots():
             assert st["lockstep"]
             s.set_mode("auto")
             r = await s.advance(3.0)
-            assert r["pose"]["x"] > 2.5
+            assert r["pose"]["x"] < 5.77   # 0.5 m toward red from 6.27
             # NT travels on wall-clock timers, and scrimmage's NT client can take ~1 s of wall time to
             # connect to the robot's NT server (3 s of simulation at max speed may take less than that)
             for _ in range(50):
