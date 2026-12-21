@@ -28,7 +28,7 @@ Each runs the example robot's autonomous routine with no window and ends with a 
 
 ```
 PASS  java_kitbot_auto.toml
-  ok   [auto] pose within 0.2043 m and 1.6° of target (x=3.9149 m, y=4.8493 m, heading=88.4°)
+  ok   [auto] pose within 0.2043 m and 1.6° of target (x=4.3551 m, y=-0.8143 m, heading=-91.6°)
   ...
 report: runs/java_kitbot_auto-20261221-114318/report.md
 ```

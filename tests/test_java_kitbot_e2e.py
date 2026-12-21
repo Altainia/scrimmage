@@ -115,16 +115,18 @@ def test_init_script_runs_the_kitbot_its_way(tmp_path):
                     break
                 await asyncio.sleep(0.1)
             assert all(w in text for w in want), text[-3000:]
-            assert "libhalsim_gui" not in text and "halsim_ds_socket" not in text, text[-3000:]
-            assert "libhalsim_scrimmage_lockstep" in text, text[-3000:]
+            # the HAL prints an extension's file stem: lib<name> on Linux, <name> on Windows
+            assert "halsim_gui" not in text and "halsim_ds_socket" not in text, text[-3000:]
+            assert "halsim_scrimmage_lockstep" in text, text[-3000:]
             if sys.platform.startswith("linux"):
                 arg = f"{RUN_TOKEN_ARG}{s.robot._token}".encode()
                 cmdlines = [Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
                             for pid in robot_process._token_pids(s.robot._token)]
                 assert any(arg in c for c in cmdlines), cmdlines
+            x0 = s.state()["pose"]["x"]
             s.set_mode("auto")
             await s.advance(2.0)
-            assert s.state()["pose"]["x"] > 2.5   # the auto's first step drives it forward
+            assert s.state()["pose"]["x"] < x0 - 0.5   # the auto's first step drives it forward, toward -x (2027 frame)
             s.set_mode("teleop")
             await prints_until(s, ("", "BLUE"))      # the defaults: no game data, blue1 (2027's Alliance is BLUE/RED)
             s.set_match(station="red2", game_data="R")
