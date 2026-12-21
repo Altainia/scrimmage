@@ -5,7 +5,10 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
+
+from scrimmage import java_tools
 
 ERROR_PRIVILEGE_NOT_HELD = 1314
 
@@ -145,3 +148,22 @@ def gradlew(project: Path) -> str:
     """The project's Gradle wrapper to run: gradlew.bat by its full path on Windows (which neither runs the shell
     script nor looks for a program in the working folder), ./gradlew elsewhere (run with cwd=project)."""
     return str(Path(project) / "gradlew.bat") if sys.platform == "win32" else "./gradlew"
+
+
+GRADLE_DEPENDENCY_ERROR = "Dependency Error!"   # what GradleRIO prints when a library couldn't be downloaded
+
+
+def gradle_build(project: Path, timeout: float = 900, retry_delay: float = 30) -> subprocess.CompletedProcess:
+    """`gradlew build` in a robot project with the WPILib JDK, its output captured. A build GradleRIO says failed for
+    a dependency it couldn't download (a vendor's Maven server timing out: dev.studica.com on CI, 2026-12-20) is tried
+    again after `retry_delay` s, three tries at most; any other failure is returned at once. The timeout is per try:
+    a cold Gradle cache needs the network, so keep it out of a session's start_timeout."""
+    env = dict(os.environ, JAVA_HOME=str(java_tools.find_jdk()))
+    for attempt in range(3):
+        r = subprocess.run([gradlew(project), "build"], cwd=project, env=env, capture_output=True, text=True,
+                           timeout=timeout)
+        if r.returncode == 0 or GRADLE_DEPENDENCY_ERROR not in (r.stdout or "") + (r.stderr or ""):
+            return r
+        if attempt < 2:
+            time.sleep(retry_delay)
+    return r

@@ -3,14 +3,13 @@ ground-gap and tilt checks at the sample's speeds (BUMP_SPEED, BUMP_SPEED_ELEVAT
 faster (SCRIMMAGE_BUMP_SPEED, through the scenario's robot_env) fails on robot.ground_gap."""
 
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-from fs_helpers import gradlew
+from fs_helpers import gradle_build
 
 from scrimmage import java_tools
 
@@ -29,8 +28,7 @@ pytestmark = pytest.mark.java
 @pytest.fixture(scope="module", autouse=True)
 def built():
     java_tools.build_agent()
-    r = subprocess.run([gradlew(PROJECT), "build"], cwd=PROJECT, env=dict(os.environ, JAVA_HOME=str(java_tools.find_jdk())),
-                       capture_output=True, text=True, timeout=900)   # a cold Gradle cache: keep it out of start_timeout
+    r = gradle_build(PROJECT)   # a download failure is tried again
     assert r.returncode == 0, "gradlew build failed:\n" + (r.stdout + r.stderr)[-3000:]
 
 
