@@ -26,7 +26,7 @@ duration = 4.0
   # It crossed: the 4 m drive (by odometry) ends past the FUEL row, at x 6.49 (6.51 with the elevator up); a robot
   # stopped against the bump would end near x 3.6. The tolerance leaves room for another speed (SCRIMMAGE_BUMP_SPEED).
   [[step.check]]
-  pose = { x = 6.4, y = 2.513, heading = 0, tol_xy = 0.4, tol_heading = 5 }
+  pose = { x = 1.87, y = 1.522, heading = 180.0, tol_xy = 0.4, tol_heading = 5 }
   [[step.screenshot]]
   view = "follow"
   at = "end"

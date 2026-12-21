@@ -10,9 +10,13 @@
 //   setObjects([{name, x, y, yaw?}])     the free bodies to draw and drag
 //   onSetPose(cb(x, y, headingDeg)), onMoveObject(cb(name, x, y))
 //   setEnabled(on)                       off: presses are ignored (no drag starts) and the canvas says aria-disabled
-// Test hook: window.__scrimmage.miniField = {toScreen(x, y) -> {x, y} page pixels, robot, objects, enabled}.
+//   frame                                the field frame of the view's field (fieldpick.js's fieldFrame)
+// setRobot and setObjects take the frames' world poses; the callbacks give WPILib 2027 field-frame ones (`frame`), as
+// the set_pose and move_body pokes take them.
+// Test hook: window.__scrimmage.miniField = {toScreen(x, y) -> {x, y} page pixels (x, y in the field frame), robot,
+// objects, enabled}.
 
-import { fieldGeometry, drawField, fieldPoly, outline, hull } from "./fieldpick.js";
+import { fieldGeometry, fieldFrame, drawField, fieldPoly, outline, hull } from "./fieldpick.js";
 import { units } from "./units.js";
 import { theme } from "./theme.js";
 
@@ -44,7 +48,7 @@ export class MiniField {
     const self = this;
     if (window.__scrimmage) {
       window.__scrimmage.miniField = {
-        toScreen(x, y) { const rc = self.canvas.getBoundingClientRect(); const [px, py] = self.toPx(x, y); return { x: rc.left + px, y: rc.top + py }; },
+        toScreen(x, y) { const rc = self.canvas.getBoundingClientRect(); const [px, py] = self.toPx(self.frame.x(x), self.frame.y(y)); return { x: rc.left + px, y: rc.top + py }; },
         get robot() { return self.robot ? { ...self.robot } : null; },
         get objects() { return self.objects.map((o) => ({ ...o })); },
         get enabled() { return self.enabled; },
@@ -55,6 +59,7 @@ export class MiniField {
   setView(view) {
     const v = view || {};
     this.geo = fieldGeometry(v);
+    this.frame = fieldFrame(this.geo);
     // free bodies (movers of kind "body") move on the mini-field; static geoms, named or not, are drawn fixed
     const movers = v.movers || [];
     const isBody = (i) => i >= 0 && !!movers[i] && movers[i].kind === "body";
@@ -204,13 +209,15 @@ export class MiniField {
     if (d.kind === "object") {
       if (d.moved && this.moveObjectCb) {
         const [x, y] = this.toField(px, py);
-        this.moveObjectCb(d.name, round(x + d.off[0], 3), round(y + d.off[1], 3));
+        const f = this.frame;
+        this.moveObjectCb(d.name, round(f.x(x + d.off[0]), 3), round(f.y(y + d.off[1]), 3));
       }
     } else if (this.setPoseCb) {
       const [x, y] = this.toField(d.px, d.py);
       const heading = d.moved ? normDeg(Math.atan2(-(py - d.py), px - d.px) * 180 / Math.PI)
         : this.robot ? this.robot.heading : 0;
-      this.setPoseCb(round(x, 3), round(y, 3), round(heading, 1));
+      const f = this.frame;
+      this.setPoseCb(round(f.x(x), 3), round(f.y(y), 3), normDeg(round(f.heading(heading), 1)));
     }
     this.draw();
   }

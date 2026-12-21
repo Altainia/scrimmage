@@ -67,10 +67,12 @@ def setup_partner(raw: dict, partner, cfg_dir: Path | None) -> dict:
         x, y, heading = robot_start(raw, cfg_dir)
     except ValueError as e:     # the config's own mistake (its [range], its start_pose), which building it says too
         raise TestFileError(i18n.t("Setup's partner needs the robot's start: {why}", why=e)) from None
+    from .. import fieldframe
     h, ahead = math.radians(heading), partner["ahead_in"] * IN
     have = raw.get("partner")
-    out = {**(have if isinstance(have, dict) else {}),
-           "start": [x + ahead * math.cos(h), y + ahead * math.sin(h), heading + partner.get("heading_deg", 0.0)]}
+    start = fieldframe.to_field(x + ahead * math.cos(h), y + ahead * math.sin(h),
+                                heading + partner.get("heading_deg", 0.0), fieldframe.size_for_config(raw, cfg_dir))
+    out = {**(have if isinstance(have, dict) else {}), "start": list(start)}
     if "brake" in partner:
         out["brake"] = partner["brake"]
     return {**raw, "partner": out}

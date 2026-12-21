@@ -55,12 +55,13 @@ public class RobotContainer {
   private static final String DEFAULT_AUTO = "Drive and Raise";
   /**
    * The test range's (scrimmage's 2026 range file) blue starting positions the shooting autos start
-   * from: x 3.42 m (behind the starting line, so the robot can turn to the hub without its bumper
-   * corner hitting a BUMP), facing the hub.
+   * from, in WPILib 2027 field coordinates (from the field's center, +x toward the blue wall): x 4.85
+   * m (behind the starting line, so the robot can turn to the hub without its bumper corner hitting
+   * a BUMP), facing the hub.
    */
-  private static final Pose2d START_LEFT = new Pose2d(3.42, 5.56, Rotation2d.kZero);
+  private static final Pose2d START_LEFT = new Pose2d(4.85, -1.525, new Rotation2d(Math.PI));
 
-  private static final Pose2d START_RIGHT = new Pose2d(3.42, 2.51, Rotation2d.kZero);
+  private static final Pose2d START_RIGHT = new Pose2d(4.85, 1.525, new Rotation2d(Math.PI));
   /** A standing shot gives up after this long (s). */
   private static final double SHOOT_TIMEOUT = 8.0;
 

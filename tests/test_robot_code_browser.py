@@ -295,40 +295,41 @@ def test_pick_start_shows_sentence_and_triangle(code_page, tmp_path):
     assert "range" not in _raw(cfg)
     page.wait_for_selector("#start-dialog [data-named]", state="detached")
     assert page.is_hidden("#sp-floor-balls")
-    # click on the blue side and drag toward the red wall; Exact position shows the numbers
-    _place(page, 2.5, 3.0, 4.0, 3.0)
+    # click on the blue side (+x in WPILib 2027's field frame) and drag toward the red wall (-x); Exact position
+    # shows the numbers
+    _place(page, 2.5, 3.0, 1.0, 3.0)
     page.click("#sp-exact summary")
     assert float(page.input_value("#sp-x")) == pytest.approx(2.5, abs=0.03)
-    assert float(page.input_value("#sp-heading")) == pytest.approx(0, abs=1)
+    assert float(page.input_value("#sp-heading")) == pytest.approx(180, abs=1)
     page.fill("#sp-y", "3.5")
     page.click("#sp-ok")
     page.wait_for_function("window.__scrimmage && __scrimmage.code.state.start.picked")
     pose = _raw(cfg)["robot"]["start_pose"]
-    assert pose == pytest.approx([2.5, 3.5, 0.0], abs=0.03)
+    assert pose == pytest.approx([2.5, 3.5, 180.0], abs=0.03)
     assert page.text_content("#start-sentence").strip() == "Starts on the blue side, facing the red wall"
     assert page.is_visible("#start-canvas")
     page.wait_for_function("window.__scrimmage && __scrimmage.code.picture")
     pic = page.evaluate("__scrimmage.code.picture")
     assert pic["pose"] == pytest.approx(pose, abs=1e-6)
     assert pic["labels"] == ["practice box"]     # the plain field's box in the middle, named so it isn't the robot
-    # the robot at its real size (the swerve template's frame is about 0.7 m across) and the triangle facing +x
+    # the robot at its real size (the swerve template's frame is about 0.7 m across) and the triangle facing -x
     xs = [p[0] for p in pic["footprint"]]
     assert 0.5 < max(xs) - min(xs) < 1.0
-    tip = max(pic["triangle"], key=lambda p: p[0])
-    assert tip[0] > pose[0] + 0.1 and abs(tip[1] - pose[1]) < 0.05
+    tip = min(pic["triangle"], key=lambda p: p[0])
+    assert tip[0] < pose[0] - 0.1 and abs(tip[1] - pose[1]) < 0.05
     page.click("#start-exact summary")
     assert "2.5" in page.text_content("#start-exact") and "3.5" in page.text_content("#start-exact")
     # turned to face the blue wall: the sentence follows
     page.click("#start-pick")
     page.wait_for_selector("#start-dialog[open]")
     page.click("#sp-exact summary")
-    page.fill("#sp-heading", "180")
+    page.fill("#sp-heading", "0")
     page.click("#sp-ok")
-    page.wait_for_function("window.__scrimmage && __scrimmage.code.state.start.pose && __scrimmage.code.state.start.pose[2] === 180")
+    page.wait_for_function("window.__scrimmage && __scrimmage.code.state.start.pose && __scrimmage.code.state.start.pose[2] === 0")
     assert page.text_content("#start-sentence").strip() == "Starts on the blue side, facing the blue wall"
-    page.wait_for_function("window.__scrimmage && __scrimmage.code.picture && __scrimmage.code.picture.pose[2] === 180")
-    tip = min(page.evaluate("__scrimmage.code.picture.triangle"), key=lambda p: p[0])
-    assert tip[0] < 2.4
+    page.wait_for_function("window.__scrimmage && __scrimmage.code.picture && __scrimmage.code.picture.pose[2] === 0")
+    tip = max(page.evaluate("__scrimmage.code.picture.triangle"), key=lambda p: p[0])
+    assert tip[0] > 2.6
 
 
 def test_cancel_undoes_the_field_changes(code_page, tmp_path):

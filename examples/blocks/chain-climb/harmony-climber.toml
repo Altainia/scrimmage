@@ -7,7 +7,7 @@ timestep = 0.001
 
 [robot]
 standin = true   # the stand-in robot: a piece resting on its chassis or drive isn't stuck in your robot
-start_pose = [6.05, 3.6551, 180.0]   # choice: 0.45 m to the SOURCE side of blue_chain_center, facing the chain
+start_pose = [2.221, 0.45, 0.0]   # choice: 0.45 m to the SOURCE side of blue_chain_center, facing the chain
 
 [battery]
 nominal_voltage = 12.5

@@ -10,7 +10,7 @@
 timestep = 0.001
 
 [robot]
-start_pose = [2.0, 4.035, 0.0]   # x (m), y (m), heading (deg): the start of the auto's "Two Meters" path
+start_pose = [6.27, 0.0, 180.0]   # x (m), y (m), heading (deg): the start of the auto's "Two Meters" path
 
 [battery]
 nominal_voltage = 12.5

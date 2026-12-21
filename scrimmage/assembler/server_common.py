@@ -141,13 +141,13 @@ def _not_built(why: str) -> str:
                   "start? in the Robot code panel): the first build downloads the libraries, so it takes a few minutes.")
 
 
-def start_sentence(pose, length: float = edits.FIELD_LENGTH) -> str:
-    """Plain words for a start pose (x, y, heading in degrees; the blue alliance wall at x = 0, red at the far end,
-    `length` along x: the range's field's): which alliance's half of the field it is on, and which wall it faces."""
+def start_sentence(pose) -> str:
+    """Plain words for a start pose in the WPILib 2027 field frame (x, y from the field's center, heading in degrees;
+    +x toward the blue alliance wall): which alliance's half of the field it is on, and which wall it faces."""
     x, _, h = (float(a) for a in pose)
-    blue = x < length / 2
+    blue = x > 0
     h = (h + 180.0) % 360.0 - 180.0
-    facing = "red" if abs(h) <= 45 else "blue" if abs(h) >= 135 else "side"
+    facing = "blue" if abs(h) <= 45 else "red" if abs(h) >= 135 else "side"
     if blue:
         return {"red": i18n.t("Starts on the blue side, facing the red wall"),
                 "blue": i18n.t("Starts on the blue side, facing the blue wall"),

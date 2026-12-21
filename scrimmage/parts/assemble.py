@@ -136,14 +136,20 @@ def parse_start_pose(value, default=None) -> tuple[float, float, float] | None:
 
 
 def _start(cfg: dict, section) -> tuple[float, float, float]:
-    """Where a parts robot starts: its [range] start, else [robot] start_pose, else DEFAULT_START_POSE."""
+    """Where a parts robot starts, in the world frame: its [range] start (world geometry), else [robot] start_pose
+    (given in the WPILib 2027 field frame of the range's field), else DEFAULT_START_POSE."""
     if section is not None and section.start is not None:
         return section.start_pose()
-    return parse_start_pose(cfg.get("robot", {}).get("start_pose"), DEFAULT_START_POSE)
+    pose = parse_start_pose(cfg.get("robot", {}).get("start_pose"))
+    if pose is None:
+        return DEFAULT_START_POSE
+    from .. import fieldframe
+    return fieldframe.to_world(*pose, fieldframe.size_of_range(section.range if section is not None else None))
 
 
 def robot_start(cfg: dict, cfg_dir: Path | None) -> tuple[float, float, float]:
-    """(x, y, heading_deg) a parts robot's config starts it at (see _start), its [range] read from `cfg_dir`."""
+    """(x, y, heading_deg) in the world frame a parts robot's config starts it at (see _start), its [range] read
+    from `cfg_dir`."""
     from ..testrange.build import parse_range_section
     return _start(cfg, parse_range_section(cfg, cfg_dir) if "range" in cfg else None)
 
@@ -603,7 +609,9 @@ def assemble(cfg: dict, cfg_dir: Path) -> Built:
                               where=at, partner_table="[partner]"),
                             where=at, field="name")
         elements = section.range.elements if section is not None else ()
-        partner = add_partner(spec, cfg, elements)
+        from .. import fieldframe
+        partner = add_partner(spec, cfg, elements,
+                              fieldframe.size_of_range(section.range if section is not None else None))
         check_start(partner, pose, elements,
                     floor_pieces(section.range) if section is not None and section.floor_balls else ())
     if layout is not None and layout.soft:     # K6-R2: a priority part meets a soft NOTE with the ring's squash

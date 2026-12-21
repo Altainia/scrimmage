@@ -133,7 +133,11 @@ class World:
         self.robot_body = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, body_name)
         if self.robot_body < 0:
             raise ValueError(t("robot body '{body_name}' not in model", body_name=body_name))
-        self.start_pose = start_pose  # (x, y, heading_deg) or None to use the MJCF pose; parts bake it into qpos0
+        # (x, y, heading_deg) in the world frame, or None to use the MJCF pose; parts bake it into qpos0
+        if start_pose is not None:
+            from . import fieldframe
+            start_pose = fieldframe.to_world(*start_pose, fieldframe.field_size(self))
+        self.start_pose = start_pose
         jnt = self.model.body_jntadr[self.robot_body]
         self.free_qadr = int(self.model.jnt_qposadr[jnt]) if (
             jnt >= 0 and int(self.model.jnt_type[jnt]) == int(mujoco.mjtJoint.mjJNT_FREE)) else None

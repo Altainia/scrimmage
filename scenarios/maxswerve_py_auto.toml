@@ -19,7 +19,7 @@ duration = 5.0
   # Those runs predate the seed library (scrimmage-lockstep 0.4.0), when REV's sensor noise varied from run to run
   # and the ends differed by 1-2 mm; runs now repeat exactly. The tolerances are kept wide all the same.
   [[step.check]]
-  pose = { x = 3.570, y = 3.985, heading = 0, tol_xy = 0.10, tol_heading = 3 }
+  pose = { x = 4.7, y = 0.05, heading = 180.0, tol_xy = 0.10, tol_heading = 3 }
   [[step.screenshot]]
   view = "top"
   at = "end"

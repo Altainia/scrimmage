@@ -1,4 +1,5 @@
-// The field picker: a top-down 2D drawing of the robot's world (x right, y up, field meters) for a pose check.
+// The field picker: a top-down 2D drawing of the robot's world (the blue alliance wall on the left) for a pose check,
+// whose numbers are in WPILib 2027's field frame (fieldFrame: the origin at the field's center, +x toward the blue wall).
 // Click to place the target; keep the button down and drag to aim the heading (or drag from the target to
 // re-aim it); the tolerances show as a circle (tol_xy) and a wedge (tol_heading); the scenario's other pose
 // checks are drawn as ghosts. OK sends one set_check; Cancel sends nothing.
@@ -128,6 +129,19 @@ export function fieldGeometry(view) {
   return { floor: { minx: fr.minx, maxx: fr.maxx, miny: fr.miny, maxy: fr.maxy, poly, bounds }, outlines };
 }
 
+// WPILib 2027's field frame, which every number shown or typed uses: the origin at the floor's center and the frame
+// turned 180° from the drawing's (the world's, blue alliance wall on the left), so +x points at the blue wall (left in
+// the drawing) and +y down. Each axis turns on its own: x(v) is a world x as a field x and back again (the turn is its
+// own inverse), heading(d) likewise; toField / toWorld take [x, y, heading].
+export function fieldFrame(geometry) {
+  const f = geometry.floor, cx = (f.minx + f.maxx) / 2, cy = (f.miny + f.maxy) / 2;
+  const r6 = (v) => Math.round(v * 1e6) / 1e6 + 0;
+  const turn = (d) => { let a = ((((d + 360) % 360) + 360) % 360) - 180; if (a < -180 + 1e-9) a = 180; return a; };
+  const x = (v) => r6(cx - v), y = (v) => r6(cy - v);
+  const pose = ([px, py, h]) => [x(px), y(py), h == null ? h : turn(h)];
+  return { cx, cy, x, y, heading: turn, toField: pose, toWorld: pose };
+}
+
 // A polygon in field coordinates, filled and / or stroked.
 export function fieldPoly(ctx, toCanvas, pts, fill, stroke, width = 1, dash = null) {
   ctx.beginPath();
@@ -143,14 +157,19 @@ export function fieldGrid(system = units.system) {
   return system === "imperial" ? { step: 5 * 0.3048, size: 5, unit: "ft" } : { step: 1, size: 1, unit: "m" };
 }
 
-// The labels along one edge from lo to hi (meters): [{at: meters, text}], every `every` grid steps. With `named`,
-// the last one names the unit ("50 ft"), so the drawing says what its numbers are (the bottom edge's: the left
-// edge's labels are right-aligned into the narrow border, where a unit wouldn't fit).
-export function gridLabels(lo, hi, every, grid = fieldGrid(), named = false) {
+// The labels along one edge from lo to hi (drawing meters), in order: [{at: drawing meters, text}], every `every`
+// grid steps. With `center` (the field frame's origin on this axis, fieldFrame's cx or cy), the lines fall where the
+// field frame's numbers are whole steps and the labels say those numbers (the frame runs the other way: at = center -
+// k steps); without it, the drawing's own. With `named`, the last one names the unit ("50 ft"), so the drawing says
+// what its numbers are (the bottom edge's: the left edge's labels are right-aligned into the narrow border, where a
+// unit wouldn't fit).
+export function gridLabels(lo, hi, every, grid = fieldGrid(), named = false, center = null) {
   const out = [];
-  for (let k = Math.ceil(lo / grid.step / every - 1e-9) * every; k * grid.step <= hi + 1e-9; k += every) {
-    out.push({ at: k * grid.step, text: `${k * grid.size}` });
+  const [a, b] = center === null ? [lo, hi] : [center - hi, center - lo];
+  for (let k = Math.ceil(a / grid.step / every - 1e-9) * every; k * grid.step <= b + 1e-9; k += every) {
+    out.push({ at: center === null ? k * grid.step : center - k * grid.step, text: `${k * grid.size + 0}` });
   }
+  out.sort((p, q) => p.at - q.at);
   if (named && out.length) out[out.length - 1].text += ` ${grid.unit}`;
   return out;
 }
@@ -163,6 +182,7 @@ export function drawField(ctx, geometry, toCanvas) {
   const scale = ux - ox;   // pixels per meter
   const grid = fieldGrid();
   const c = theme.color;
+  const ff = fieldFrame(geometry);
   fieldPoly(ctx, toCanvas, fr.poly, c("--field-floor"), c("--field-edge"));
   ctx.save();
   ctx.beginPath();
@@ -172,31 +192,32 @@ export function drawField(ctx, geometry, toCanvas) {
   ctx.strokeStyle = c("--field-grid");
   ctx.lineWidth = 1;
   const [, top] = toCanvas(0, fr.maxy), [, bottom] = toCanvas(0, fr.miny), [left] = toCanvas(fr.minx, 0), [right] = toCanvas(fr.maxx, 0);
-  for (const { at } of gridLabels(fr.minx, fr.maxx, 1, grid)) { const [px] = toCanvas(at, 0); ctx.beginPath(); ctx.moveTo(px + 0.5, top); ctx.lineTo(px + 0.5, bottom); ctx.stroke(); }
-  for (const { at } of gridLabels(fr.miny, fr.maxy, 1, grid)) { const [, py] = toCanvas(0, at); ctx.beginPath(); ctx.moveTo(left, py + 0.5); ctx.lineTo(right, py + 0.5); ctx.stroke(); }
+  for (const { at } of gridLabels(fr.minx, fr.maxx, 1, grid, false, ff.cx)) { const [px] = toCanvas(at, 0); ctx.beginPath(); ctx.moveTo(px + 0.5, top); ctx.lineTo(px + 0.5, bottom); ctx.stroke(); }
+  for (const { at } of gridLabels(fr.miny, fr.maxy, 1, grid, false, ff.cy)) { const [, py] = toCanvas(0, at); ctx.beginPath(); ctx.moveTo(left, py + 0.5); ctx.lineTo(right, py + 0.5); ctx.stroke(); }
   ctx.restore();
   // the grid's labels along the bottom and left edges (every other line when they would crowd)
   ctx.fillStyle = c("--plot-label");
   ctx.font = "10px system-ui, sans-serif";
   const every = grid.step * scale < 30 ? 2 : 1;
   ctx.textAlign = "center"; ctx.textBaseline = "top";
-  for (const { at, text } of gridLabels(fr.minx, fr.maxx, every, grid, true)) { const [px, py] = toCanvas(at, fr.miny); ctx.fillText(text, px, py + 3 + MARGIN * scale * 0.25); }
+  for (const { at, text } of gridLabels(fr.minx, fr.maxx, every, grid, true, ff.cx)) { const [px, py] = toCanvas(at, fr.miny); ctx.fillText(text, px, py + 3 + MARGIN * scale * 0.25); }
   ctx.textAlign = "right"; ctx.textBaseline = "middle";
-  for (const { at, text } of gridLabels(fr.miny, fr.maxy, every, grid)) { const [px, py] = toCanvas(fr.minx, at); ctx.fillText(text, px - 4 - MARGIN * scale * 0.2, py); }
+  for (const { at, text } of gridLabels(fr.miny, fr.maxy, every, grid, false, ff.cy)) { const [px, py] = toCanvas(fr.minx, at); ctx.fillText(text, px - 4 - MARGIN * scale * 0.2, py); }
   // the world's boxes, cylinders, ...
   for (const o of outlines) {
     const [r, gg, bb, a] = (o.rgba || [0.6, 0.6, 0.6, 1]).map((c, k) => (k < 3 ? Math.round(c * 255) : c));
     fieldPoly(ctx, toCanvas, o.poly, `rgba(${r},${gg},${bb},${Math.max(0.55, a)})`, `rgba(${Math.round(r * 0.6)},${Math.round(gg * 0.6)},${Math.round(bb * 0.6)},0.9)`);
   }
-  // axes legend, in the floor's bottom left corner
+  // the field frame's axes legend (+x toward the blue wall, the drawing's left; +y down), in the floor's top right
+  // corner, where both arrows point into the floor
   ctx.save();
-  const [lx, ly] = toCanvas(fr.minx, fr.miny);
-  ctx.translate(lx + 12, ly - 12);
+  const [lx, ly] = toCanvas(fr.maxx, fr.maxy);
+  ctx.translate(lx - 12, ly + 12);
   ctx.lineWidth = 2;
-  ctx.strokeStyle = c("--field-axis-x"); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(26, 0); ctx.stroke();
-  ctx.strokeStyle = c("--field-axis-y"); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -26); ctx.stroke();
-  ctx.fillStyle = c("--text"); ctx.font = "600 10px system-ui, sans-serif"; ctx.textBaseline = "middle"; ctx.textAlign = "left";
-  ctx.fillText("x", 29, 0); ctx.textAlign = "center"; ctx.fillText("y", 0, -33);
+  ctx.strokeStyle = c("--field-axis-x"); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-26, 0); ctx.stroke();
+  ctx.strokeStyle = c("--field-axis-y"); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 26); ctx.stroke();
+  ctx.fillStyle = c("--text"); ctx.font = "600 10px system-ui, sans-serif"; ctx.textBaseline = "middle"; ctx.textAlign = "right";
+  ctx.fillText("x", -29, 0); ctx.textAlign = "center"; ctx.fillText("y", 0, 34);
   ctx.restore();
 }
 
@@ -290,8 +311,12 @@ export async function openFieldPicker({ step, check, spec, setSpec }) {
   const bw = b.maxx - b.minx, bh = b.maxy - b.miny;
   const scale = Math.min(maxW / bw, maxH / bh);
   const W = Math.round(bw * scale), H = Math.round(bh * scale);
-  const toPx = (x, y) => [(x - b.minx) * scale, (b.maxy - y) * scale];
-  const toField = (px, py) => [b.minx + px / scale, b.maxy - py / scale];
+  // the drawing is the world's (wpx: world meters to pixels); the check's numbers are in the field frame (fieldFrame):
+  // toPx and toField take and give field-frame meters, and a field-frame heading is turned for the drawing (ff.heading)
+  const ff = fieldFrame(geo);
+  const wpx = (x, y) => [(x - b.minx) * scale, (b.maxy - y) * scale];
+  const toPx = (x, y) => wpx(ff.x(x), ff.y(y));
+  const toField = (px, py) => [ff.x(b.minx + px / scale), ff.y(b.maxy - py / scale)];
 
   const canvas = h("canvas", { id: "field-canvas", class: "field-canvas", tabindex: "0", role: "application", width: String(W), height: String(H),
     style: `width:${W}px;height:${H}px` });
@@ -347,15 +372,15 @@ export async function openFieldPicker({ step, check, spec, setSpec }) {
     const c = theme.color;
     ctx.fillStyle = c("--field-surround");
     ctx.fillRect(0, 0, W, H);
-    drawField(ctx, geo, toPx);
-    const poly = (pts, fill, stroke, width = 1, dash = null) => fieldPoly(ctx, toPx, pts, fill, stroke, width, dash);
+    drawField(ctx, geo, wpx);
+    const poly = (pts, fill, stroke, width = 1, dash = null) => fieldPoly(ctx, wpx, pts, fill, stroke, width, dash);
     // the robot at its start pose
     for (const p of robot) poly(p, c("--accent-text", 0.12), null);
     if (robotHull.length >= 3) {
       poly(robotHull, c("--accent-text", 0.16), c("--accent-text"), 1.5);
       const cx = robotHull.reduce((s, q) => s + q[0], 0) / robotHull.length, cy = robotHull.reduce((s, q) => s + q[1], 0) / robotHull.length;
       const below = Math.min(...robotHull.map((q) => q[1]));
-      const [px, py] = toPx(cx, below);
+      const [px, py] = wpx(cx, below);
       ctx.fillStyle = c("--accent-strong"); ctx.font = "600 10px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "top";
       ctx.fillText(t("start", { context: "field" }), px, py + 3);
     }
@@ -397,7 +422,7 @@ export async function openFieldPicker({ step, check, spec, setSpec }) {
     const r = Math.max(m.tol_xy * scale, 2);
     const R = Math.max(r + 14, 42);
     if (m.heading !== null && m.heading !== undefined) {
-      const a = -m.heading * Math.PI / 180, t = Math.min(m.tol_heading, 180) * Math.PI / 180;
+      const a = -ff.heading(m.heading) * Math.PI / 180, t = Math.min(m.tol_heading, 180) * Math.PI / 180;
       ctx.beginPath(); ctx.moveTo(px, py); ctx.arc(px, py, R, a - t, a + t); ctx.closePath();
       ctx.fillStyle = ghost ? c("--field-line", 0.12) : c("--field-aim", 0.22); ctx.fill();
       ctx.strokeStyle = ghost ? c("--field-line", 0.5) : c("--field-aim", 0.8); ctx.lineWidth = 1; ctx.stroke();
@@ -446,7 +471,7 @@ export async function openFieldPicker({ step, check, spec, setSpec }) {
     if (!drag.aiming && Math.hypot(px - drag.px, py - drag.py) < 6) return;
     drag.aiming = true;
     const [tx, ty] = toPx(cur.x, cur.y);
-    cur.heading = round(normDeg(Math.atan2(-(py - ty), px - tx) * 180 / Math.PI), 0);
+    cur.heading = normDeg(round(ff.heading(Math.atan2(-(py - ty), px - tx) * 180 / Math.PI), 0));
     syncBoxes(); draw();
   });
   const endDrag = () => { drag = null; };
@@ -455,7 +480,8 @@ export async function openFieldPicker({ step, check, spec, setSpec }) {
   canvas.addEventListener("pointerleave", () => { readout.textContent = " "; });
   canvas.addEventListener("keydown", (e) => {
     const stepM = e.shiftKey ? 0.5 : 0.05, stepD = e.shiftKey ? 15 : 5;
-    const move = { ArrowLeft: [-stepM, 0], ArrowRight: [stepM, 0], ArrowUp: [0, stepM], ArrowDown: [0, -stepM] }[e.key];
+    // the arrows move the target on the screen: the field frame's +x is the drawing's left, +y its down
+    const move = { ArrowLeft: [stepM, 0], ArrowRight: [-stepM, 0], ArrowUp: [0, -stepM], ArrowDown: [0, stepM] }[e.key];
     if (move) {
       cur.x = round((cur.x ?? 0) + move[0], 3); cur.y = round((cur.y ?? 0) + move[1], 3);
     } else if (e.key === "[" || e.key === "]") {

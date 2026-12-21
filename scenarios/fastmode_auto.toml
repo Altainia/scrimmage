@@ -15,7 +15,7 @@ duration = 4.0            # the deadline: the elevator and the arm must be up by
   # heading 0.0 (re-measured with library 0.2.0: x = 4.0302). The tolerance leaves room for small changes to the
   # robot, not for run-to-run variation.
   [[step.check]]
-  pose = { x = 4.0, y = 4.035, heading = 0, tol_xy = 0.05, tol_heading = 3 }
+  pose = { x = 4.27, y = 0.0, heading = 180.0, tol_xy = 0.05, tol_heading = 3 }
   # The path ends 1.7 s into auto and the elevator is within 1 cm of 0.75 m 2.8 s in; it holds at 0.7515 m
   # (every run; re-measured with library 0.2.0: 2.79 s, 0.75154 m).
   [[step.check]]

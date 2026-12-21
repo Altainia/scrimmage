@@ -864,7 +864,7 @@ export function initDrive() {
   drive.field.onSetPose((x, y, heading) => poke("set_pose", { x, y, heading_deg: heading }));
   drive.field.onMoveObject((name, x, y) => {
     const o = drive.field.objects.find((k) => k.name === name);
-    poke("move_body", { name, x, y, yaw_deg: o ? Math.round(o.yaw * 10) / 10 : 0 });
+    poke("move_body", { name, x, y, yaw_deg: Math.round(drive.field.frame.heading(o ? o.yaw : 0) * 10) / 10 });
   });
   $("#push-go").addEventListener("click", push);
   $("#push-force").addEventListener("change", (e) => {

@@ -504,8 +504,10 @@ class PoseCheck(Check):
         self.label = "pose"
 
     def end(self, session) -> CheckResult:
+        from . import fieldframe     # the target and what's measured are in the WPILib 2027 field frame
         x, y, yaw = session.world.robot_pose()
-        hdg = math.degrees(yaw)
+        x, y, hdg = fieldframe.to_field(x, y, math.degrees(yaw), fieldframe.field_size(session.world))
+        x, y = x + 0.0, y + 0.0
         dx = (x - self.x) if self.x is not None else 0.0
         dy = (y - self.y) if self.y is not None else 0.0
         dist = math.hypot(dx, dy)
@@ -790,7 +792,9 @@ class OdometryErrorCheck(Check):
         odo = link.odometry() if link is not None else None
         if odo is None:
             return None
+        from . import fieldframe     # the robot's odometry is in the WPILib 2027 field frame
         x, y, _ = session.world.robot_pose()
+        x, y = fieldframe.point_to_field(x, y, fieldframe.field_size(session.world))
         return math.hypot(x - odo[0], y - odo[1])
 
     def begin(self, session) -> None:

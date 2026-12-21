@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from . import fieldframe
 from . import foreign_writes as fwn
 from . import i18n, scenario_points, units
 from .bindings import binds_rev
@@ -583,7 +584,8 @@ def _capture_range(session: Session, report: Report, own: bool) -> None:
     lift = rng.range.floor_heights if len(rng.range.floor_heights) == len(starts) else [0.0] * len(starts)
     took = [took_part(b, starts[b["id"]] if b["origin"] == "floor" else None, float(r[b["id"]]),
                       float(lift[b["id"]]) if b["origin"] == "floor" else 0.0) for b in logs]
-    report.balls = [b for b, t in zip(logs, took) if t]
+    size = fieldframe.field_size(session.world)
+    report.balls = [fieldframe.ball_row_to_field(b, size) for b, t in zip(logs, took) if t]
     report.ball_states = [b["outcome"] for b in logs]
     spare = sum(b["outcome"] == "spare" for b in logs)
     report.ball_summary = {"untouched": len(logs) - len(report.balls) - spare, "spare": spare}
@@ -615,6 +617,7 @@ def terrain_notes(world, noted: dict) -> list[str]:
     if tip is not None and tip != noted.get("tipped"):
         noted["tipped"] = tip
         at, tilt, (x, y, _) = tip
+        x, y = fieldframe.point_to_field(x, y, fieldframe.field_size(world))
         joints = dict(terrain.tipped_joints)
         notes.append(Said(f"the robot tipped over at t={at:.2f} s (tilt {tilt:.0f}°, at x={x:.2f}, y={y:.2f})"
                           f"{moved_joints(joints)}",

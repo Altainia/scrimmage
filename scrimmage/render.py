@@ -137,7 +137,16 @@ class Renderer:
         return float((lo[0] + hi[0]) / 2), float((lo[1] + hi[1]) / 2), float((hi[0] - lo[0]) / 2), float((hi[1] - lo[1]) / 2)
 
     def _camera(self, view: str, camera: dict | None, aspect: float, data=None):
+        """A follow or free view's camera is given in the WPILib 2027 field frame: lookat from the field's center,
+        azimuth in degrees from the field's +x (the default azimuth, -135 in the world frame, is the same view as
+        before)."""
+        from . import fieldframe
         w, c = self.world, check_camera(camera)
+        if "azimuth" in c:
+            c = {**c, "azimuth": fieldframe.heading_to_world(float(c["azimuth"]))}
+        if "lookat" in c:
+            c = {**c, "lookat": [*fieldframe.point_to_world(c["lookat"][0], c["lookat"][1], fieldframe.field_size(w)),
+                                 c["lookat"][2]]}
         cam = mujoco.MjvCamera()
         if view == "follow":
             cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING

@@ -200,7 +200,7 @@ def test_pokes(running):
     note = notices(pub)[-1]
     assert note["kind"] == "error" and "no_such_body" in note["text"]
     mgr.command({"cmd": "reset"})
-    wait_for(lambda: abs(readouts(pub)["pose"]["x"] - 2.0) < 0.01 and abs(readouts(pub)["pose"]["y"] - 4.035) < 0.01)
+    wait_for(lambda: abs(readouts(pub)["pose"]["x"] - 6.27) < 0.01 and abs(readouts(pub)["pose"]["y"]) < 0.01)
     assert mgr.status()["state"] == "running"
 
 

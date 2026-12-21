@@ -87,3 +87,30 @@ def size_for_config(cfg: dict, cfg_dir: Path | None) -> Size:
         return DEFAULT_SIZE
     from .testrange.spec import field_size_of
     return field_size_of(ref, Path(cfg_dir) if cfg_dir is not None else Path("."))
+
+
+def poses_to_field(poses, size: Size):
+    """A (k, 7) array of world poses (x, y, z, then the quaternion w, x, y, z) as a new array in the field frame."""
+    import numpy as np
+    p = np.asarray(poses, dtype=float)
+    out = np.empty_like(p)
+    out[:, 0] = size[0] / 2 - p[:, 0]
+    out[:, 1] = size[1] / 2 - p[:, 1]
+    out[:, 2] = p[:, 2]
+    out[:, 3], out[:, 4], out[:, 5], out[:, 6] = -p[:, 6], -p[:, 5], p[:, 4], p[:, 3]
+    return out
+
+
+def ball_row_to_field(row: dict, size: Size) -> dict:
+    """A ball log row (testrange log_dict) with its world positions in the field frame, as a new dict: last_pos
+    (x, y, z), robot_pose (x, y, heading_deg) and robot_velocity (vx, vy, omega deg/s)."""
+    out = dict(row)
+    if out.get("last_pos") is not None:
+        x, y, z = out["last_pos"]
+        out["last_pos"] = (*point_to_field(x, y, size), float(z))
+    if out.get("robot_pose") is not None:
+        out["robot_pose"] = to_field(*out["robot_pose"], size)
+    if out.get("robot_velocity") is not None:
+        vx, vy, w = out["robot_velocity"]
+        out["robot_velocity"] = (*vector_to_field(vx, vy), float(w))
+    return out

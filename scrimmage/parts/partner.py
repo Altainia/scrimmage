@@ -1,7 +1,7 @@
 """A passive partner robot: a robot config's `[partner]`, a second drive base with no robot program.
 
     [partner]
-    start = [4.0, 4.0, 0.0]     # required: x (m), y (m), heading (deg), field coordinates like [robot] start_pose
+    start = [4.0, 4.0, 0.0]     # required: x (m), y (m), heading (deg), WPILib 2027 field coordinates like [robot] start_pose
     length = 0.7                # m, the frame without bumpers
     width = 0.7                 # m
     mass = 60.0                 # kg, the whole partner (an estimate of a full robot with bumpers and battery)
@@ -124,9 +124,10 @@ def _number(v, key: str) -> float:
     return float(v)
 
 
-def parse_partner(cfg: dict, elements=()) -> PartnerSpec | None:
+def parse_partner(cfg: dict, elements=(), size=None) -> PartnerSpec | None:
     """The config's [partner], checked (None without one); every mistake a PartError naming the key. `elements` are
-    the range's, which `hang` names a chain of."""
+    the range's, which `hang` names a chain of. `start` is given in the WPILib 2027 field frame of a field `size`
+    (length, width; the default field's for None) and kept in the world frame."""
     sec = cfg.get("partner")
     if sec is None:
         return None
@@ -151,7 +152,8 @@ def parse_partner(cfg: dict, elements=()) -> PartnerSpec | None:
                 isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in start)):
             raise PartError(i18n.t("{partner_table} start must be [x, y, heading_deg], 3 finite numbers, not {start}",
                                    start=repr(start), partner_table="[partner]"))
-        kw["start"] = tuple(float(v) for v in start)
+        from .. import fieldframe
+        kw["start"] = fieldframe.to_world(*(float(v) for v in start), size or fieldframe.DEFAULT_SIZE)
     for key in ("length", "width"):
         if key in sec:
             kw[key] = _number(sec[key], key)
@@ -289,11 +291,11 @@ def _standing(chassis, drive, corners: np.ndarray) -> tuple[float, float]:
     return top, low
 
 
-def add_partner(spec: mujoco.MjSpec, cfg: dict, elements=()) -> PartnerInfo | None:
+def add_partner(spec: mujoco.MjSpec, cfg: dict, elements=(), size=None) -> PartnerInfo | None:
     """Add the config's [partner] to `spec` (None, and nothing added, without one): the stock chassis at its start,
     its wheels on the carpet, with a free joint, and the stock differential under it; or, with `hang`, under its
     chain's vertex and welded to it (R9). `elements` are the range's, already in `spec`."""
-    p = parse_partner(cfg, elements)
+    p = parse_partner(cfg, elements, size)
     if p is None:
         return None
     chassis, drive = _parts(p)
