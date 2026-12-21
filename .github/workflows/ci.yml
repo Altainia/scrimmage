@@ -253,8 +253,6 @@ jobs:
           key: asm-${{ hashFiles('scrimmage/java_tools.py') }}
           restore-keys: asm-
       - name: Install
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           pip install -e ".[dev,nt,mcp]"
           python tools/robotpy_wheels.py install
@@ -334,13 +332,12 @@ jobs:
       - name: Install OSMesa
         run: |
           for i in 1 2 3; do
-            sudo apt-get update && sudo apt-get install -y libosmesa6 && break
+            sudo apt-get update || echo "apt-get update had errors; installing anyway"
+            sudo apt-get install -y libosmesa6 && break
             [ "$i" = 3 ] && exit 1; echo "apt failed; trying again in 20 s"; sleep 20
           done
       # the lockstep extension comes with RobotPy 2027's beta (tools/robotpy2027.toml), as in the test job
       - name: Install
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           pip install -e ".[dev,nt,mcp]"
           python tools/robotpy_wheels.py install
