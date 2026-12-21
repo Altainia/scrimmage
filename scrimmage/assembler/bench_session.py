@@ -220,6 +220,9 @@ class BenchSession:
                 session.bump(self.folder, idea.doc.path, keys)
             except OSError:   # a read-only folder: the list just isn't kept
                 pass
+            # this write is ours, and the caller changes the version for it: sync() isn't to count it again as an
+            # outside one (the agent's bench_focus)
+            self._focus_sig = _sig(self.folder / session.STATE_DIR / "focus.json")
 
     def _changed(self, idea: _Idea, old_raw: dict, by: str) -> None:
         """After `idea`'s text changed (and was checked): talked-about keys, the stage and the version."""

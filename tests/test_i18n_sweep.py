@@ -280,7 +280,6 @@ ALLOWED = {
     ('scrimmage/assembler/static/units.js', '"{}" isn\'t a key unit{}'): ASSERT + ' (a key unit asked of code)',
     # ---- index.html -----------------------------------------------------------------------------------------------
     ('scrimmage/assembler/static/index.html', 'scrimmage'): "the product's name",
-    ('scrimmage/assembler/static/index.html', 'assembler'): "the product's name",
     ('scrimmage/assembler/static/index.html',
      'English (US)'):
         "a language's own name, never translated; app.js renderSettings builds the row from the catalogs",
