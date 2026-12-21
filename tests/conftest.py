@@ -26,7 +26,7 @@ def pytest_configure(config):
     os.environ["SCRIMMAGE_CONFIG"] = tempfile.mkdtemp(prefix="scrimmage-config-")
     config.addinivalue_line("markers", "java: needs the WPILib 2027 JDK (25) and Gradle (skipped when SCRIMMAGE_SKIP_JAVA=1)")
     config.addinivalue_line("markers", "vendor(name): needs a vendor library that has no WPILib 2027 release yet (skipped)")
-    config.addinivalue_line("markers", "real_ds: talks to the FRC Driver Station socket (skipped until its 2027 protocol, P4)")
+    config.addinivalue_line("markers", "real_ds: talks to the FRC Driver Station socket (skipped: checked by hand with the FRC Driver Station 2027, docs/driver-station.md)")
     config.addinivalue_line("markers", "network: downloads from the internet (skips itself if the download fails)")
     config.addinivalue_line("markers", "freecad: needs headless FreeCAD (skipped when SCRIMMAGE_SKIP_FREECAD=1 or none is found)")
     config.addinivalue_line("markers", "browser: drives the assembler in headless Chromium via Playwright (skipped when SCRIMMAGE_SKIP_BROWSER=1, or without playwright / a Chromium)")
@@ -44,7 +44,7 @@ def pytest_collection_modifyitems(config, items):
         if vendor is not None:
             item.add_marker(pytest.mark.skip(reason=f"waiting for {vendor.args[0]}'s WPILib 2027 release"))
         elif "real_ds" in item.keywords:
-            item.add_marker(pytest.mark.skip(reason="the FRC Driver Station 2027 protocol comes in P4"))
+            item.add_marker(pytest.mark.skip(reason="the FRC Driver Station 2027 link is checked by hand (its protocol is in mrclib, which isn't published)"))
         elif "java" in item.keywords and os.environ.get("SCRIMMAGE_SKIP_JAVA") == "1":
             item.add_marker(pytest.mark.skip(reason="SCRIMMAGE_SKIP_JAVA=1"))
     if os.environ.get("SCRIMMAGE_FREECAD_GUI") != "1":

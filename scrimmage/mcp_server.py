@@ -245,11 +245,13 @@ async def advance(seconds: float) -> str:
 
 
 @_tool()
-async def set_mode(mode: str) -> str:
+async def set_mode(mode: str, opmode: str | None = None) -> str:
     """Set the Driver Station mode: disabled, auto, teleop or utility (WPILib 2027's name for test mode; "test" is
-    taken too). Takes effect on the next advance."""
+    taken too). Takes effect on the next advance. A WPILib 2027 OpModeRobot runs nothing until an opmode is
+    selected: get_state lists the robot's under "opmodes"; `opmode` names one of the mode's (with only one, it is
+    picked by itself). Disabling keeps the selection."""
     try:
-        return _json(_need().set_mode(mode))
+        return _json(_need().set_mode(mode, opmode))
     except SessionError as e:
         raise _fail(e) from None
 

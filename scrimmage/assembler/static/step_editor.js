@@ -170,13 +170,14 @@ function headSection(i, step) {
   const setStep = (fields) => scEdit("set_step", { step: i, fields });
   const name = textField(`step${i}/name`, "ed-name", "name", t("Name"), step.name,
     (v) => setStep({ name: v || null }), { placeholder: t("step {n}", { n: i + 1 }), mono: false });
+  const mode = step.mode === "test" ? "utility" : step.mode;   // its WPILib 2027 name (driverstation.normalize_mode)
   const modeField = h("div", { class: "field", role: "group", "aria-labelledby": "ed-mode-label", dataset: { fields: `step${i}/mode` } },
     h("span", { id: "ed-mode-label", class: "field-label" }, t("Mode")),
     h("div", { class: "mode-seg" }, ...MODES.map((m) => h("button", {
-      type: "button", class: `mode-btn mode-${m}`, "aria-pressed": String(step.mode === m), dataset: { key: `mode-${m}` },
-      onclick: () => { if (step.mode !== m) setStep({ mode: m }); },
+      type: "button", class: `mode-btn mode-${m}`, "aria-pressed": String(mode === m), dataset: { key: `mode-${m}` },
+      onclick: () => { if (mode !== m) setStep({ mode: m }); },
     }, m))),
-    !MODES.includes(step.mode) && step.mode != null ? h("p", { class: "hint", text: t("The file says {setting}.", { setting: `mode = ${JSON.stringify(step.mode)}` }) }) : null,
+    !MODES.includes(mode) && mode != null ? h("p", { class: "hint", text: t("The file says {setting}.", { setting: `mode = ${JSON.stringify(step.mode)}` }) }) : null,
     h("div", { class: "field-msgs" }));
   const dur = numField(`step${i}/duration`, "ed-duration", "duration", t("Duration"), step.duration,
     (v) => setStep({ duration: v }), { unit: "s", min: 0 });

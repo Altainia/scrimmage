@@ -77,7 +77,7 @@ def test_the_report_waits_until_the_robot_says_a_ds_is_attached():
 
 def test_the_report_follows_the_robots_driver_station_values():
     r = real_ds_report(hal(**SPIKE))
-    assert r == {"connected": True, "mode": "teleop", "estop": False, "station": "red2", "fms": True,
+    assert r == {"connected": True, "mode": "teleop", "estop": False, "opmode": None, "station": "red2", "fms": True,
                  "match_time": -1.0, "silent": False}
     assert real_ds_report(hal(**{**SPIKE, ">robotMode": 1}))["mode"] == "auto"
     assert real_ds_report(hal(**{**SPIKE, ">robotMode": 3}))["mode"] == "utility"
@@ -156,6 +156,14 @@ def test_the_log_line_says_what_the_real_ds_is_doing():
     assert (real_ds_line(real_ds_report(hal(**{**SPIKE, ">enabled": False, ">estop": True})))
             == "Driver Station: disabled (E-stopped)")
 
+
+
+def test_an_enabled_robot_in_mode_0_is_unknown_not_teleop():
+    """HAL_RobotMode 0 is "unknown": the report doesn't call it teleop."""
+    for d in ({**SPIKE, ">robotMode": 0}, {k: v for k, v in SPIKE.items() if k != ">robotMode"}):
+        report = real_ds_report(hal(**d))
+        assert report["mode"] == "unknown"
+        assert real_ds_line(report) == "Driver Station: enabled, mode unknown"
 
 # ------------------------------------------------------------------------------------------------------ the launch
 def test_ds_socket_is_added_once_to_a_robotpy_command_only():
