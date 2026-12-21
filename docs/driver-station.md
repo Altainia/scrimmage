@@ -120,17 +120,18 @@ scoring are the same whatever the mode.
 
 - **The Drive tab:** a box under Start, above the Mode buttons, says "The FRC Driver Station is driving", with
   the mode ("Waiting for the Driver Station", "Teleop enabled", "Auto enabled", "Utility enabled", "Disabled" or
-  "Disabled (E-stopped)", or "Connected (Driver Station silent)": see below) and a line such as "Station red2 · FMS
-  attached · match time 12.3 s". The Match section shows the station and FMS, read-only. Its **Match timer** box is
+  "Disabled (E-stopped)", "Enabled (mode unknown)" if the app enables with no mode, or "Connected (Driver Station
+  silent)": see below) and a line such as "Station red2 · FMS attached · match time 12.3 s". The Match section shows the station and FMS, read-only. Its **Match timer** box is
   grayed out with a dash: the app runs the match timer itself (hold the pointer over it to read so), and the match
   time shows in the bar while it counts. The HUD over the live view shows the mode, Enabled and the match time.
 - **Agents:** `get_state` has `real_ds: true` and `driver_station`: "connected", or "waiting for the Driver
-  Station". Its `mode` is the app's (`waiting`, `disabled`, `auto`, `teleop` or `utility`), and its `match` has
-  `connected`, `mode`, `estop`, `station`, `fms`, `match_time` and `silent`: true while connected but no packet has
-  come from the app for over 1 s (`driver_station` still says "connected").
+  Station". Its `mode` is the app's (`waiting`, `disabled`, `auto`, `teleop` or `utility`; `unknown` if it
+  enables with no mode), and its `match` has `connected`, `mode`, `estop`, `station`, `fms`, `match_time` and
+  `silent`: true while connected but no packet has come from the app for over 1 s (`driver_station` still says
+  "connected").
 - **`scrimmage serve`:** prints a line each time it changes: `Driver Station: teleop enabled` (or `auto enabled`,
-  `utility enabled`), `Driver Station: disabled`, `Driver Station: disabled (E-stopped)`, `connected (Driver Station
-  silent)` or `waiting for the Driver Station`.
+  `utility enabled`), `Driver Station: disabled`, `Driver Station: disabled (E-stopped)`, `Driver Station: enabled,
+  mode unknown`, `connected (Driver Station silent)` or `waiting for the Driver Station`.
 - **The CSV log** (`--log`): its mode column is the app's mode.
 
 Things to know:

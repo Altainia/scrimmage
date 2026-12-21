@@ -99,9 +99,9 @@ def test_the_refusal_and_waiting_texts_are_the_codes():
 
 def test_the_shown_texts_are_the_codes():
     doc = text()
-    for mode, estop in (("teleop", False), ("disabled", False), ("disabled", True)):
+    for mode, estop in (("teleop", False), ("disabled", False), ("disabled", True), ("unknown", False)):
         line = real_ds_line({"connected": True, "mode": mode, "estop": estop})
-        assert f"`{line}`" in doc, line
+        assert f"`{line}`" in flat(doc), line
     assert real_ds_line({"connected": True, "mode": "auto", "estop": False}) == "Driver Station: auto enabled"
     assert "(or `auto enabled`, `utility enabled`)" in flat(doc)
     assert real_ds_line({"connected": False}) == REAL_DS_WAITING
