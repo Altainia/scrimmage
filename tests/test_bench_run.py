@@ -462,3 +462,22 @@ def test_slip_counts_only_when_the_wheel_contact_ended_just_before_leaving():
                                      "run.duration": 4.0})
     gone = [p.exit_slip for p in far.pieces if p.status == "out"]
     assert gone and all(s is None for s in gone), gone
+
+
+def _with_count(path: Path, count: int):
+    """The bench file with every inlet's count set to `count` (fewer pieces, a faster run)."""
+    raw = tomllib.loads(path.read_text(encoding="utf-8"))
+    names = [i["name"] for i in raw.get("inlet", [])]
+    return parse_bench(with_overrides(raw, {f"inlet.{n}.count": count for n in names}), path.parent)
+
+
+def test_each_piece_records_when_it_touched_each_shaft_and_how_fast_it_was():
+    """For the Bench fit: each piece's first and last touch of each shaft's wheels, and the shaft's speed at the first
+    (feeding waits for the shaft to be at speed, so the first piece meets it there)."""
+    path = Path(__file__).resolve().parents[1] / "examples" / "bench" / "hooded.toml"   # shaft "shooter", 66.7 rps
+    r = run_bench(_with_count(path, 2))
+    first = r.pieces[0].touches["shooter"]
+    assert first[0] < first[1]
+    assert first[2] == pytest.approx(66.7, rel=0.02)
+    assert all(set(p.touches) <= {"shooter"} for p in r.pieces)
+    assert all(len(p.touches) == 1 for p in r.pieces if p.status == "out")
