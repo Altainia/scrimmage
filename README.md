@@ -28,13 +28,12 @@ the protocol lives below WPILib.
 # needs Python 3.12 or newer (and MuJoCo 4.0.x, which pip installs: 4.1 removed an option scrimmage uses)
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[robotpy,nt]"          # mujoco, websockets and the robotpy command
-python tools/robotpy_wheels.py install  # RobotPy 2027's beta and the lockstep extension: needs the GitHub CLI
+python tools/robotpy_wheels.py install  # RobotPy 2027's beta and the lockstep extension
 ```
 
-Scrimmage runs on **WPILib 2027** (RobotPy 2027's beta). Until RobotPy publishes that beta to PyPI, its wheels come
-from one of RobotPy's own CI runs, named in `tools/robotpy2027.toml`; `tools/robotpy_wheels.py install` downloads
-them (with the GitHub CLI, `gh`, signed in to any GitHub account, or `GH_TOKEN` set) into a cache folder and installs
-them into the Python that runs it. It then installs the lockstep extension (Linux, Windows x64: it lets scrimmage
+Scrimmage runs on **WPILib 2027** (RobotPy 2027.1.0b1, its beta). `tools/robotpy_wheels.py install` installs it from
+PyPI into the Python that runs it, every package pinned to the version in `tools/robotpy2027.toml` (PyPI also has older
+2027 builds that don't work with the beta). It then installs the lockstep extension (Linux, Windows x64: it lets scrimmage
 drive the robot's clock), which builds against that RobotPy. To reinstall only the extension, after updating
 Scrimmage: `python tools/robotpy_wheels.py lockstep`.
 

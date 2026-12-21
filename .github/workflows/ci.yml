@@ -40,11 +40,8 @@ jobs:
             sudo apt-get update && sudo apt-get install -y libosmesa6 && break
             [ "$i" = 3 ] && exit 1; echo "apt failed; trying again in 20 s"; sleep 20
           done
-      # RobotPy 2027's beta comes from a mostrobotpy CI run (tools/robotpy2027.toml) until it is on PyPI; the tool
-      # installs it and then the lockstep extension, whose build finds that run's HAL wheel in the tool's folder
+      # RobotPy 2027's beta from PyPI, pinned (tools/robotpy2027.toml), then the lockstep extension built against it
       - name: Install
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           pip install -e ".[dev,nt,mcp,cad,bench]"
           python tools/robotpy_wheels.py install
@@ -127,11 +124,8 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-      # RobotPy 2027's beta comes from a mostrobotpy CI run (tools/robotpy2027.toml) until it is on PyPI; the tool
-      # installs it and then the lockstep extension, whose build finds that run's HAL wheel in the tool's folder
+      # RobotPy 2027's beta from PyPI, pinned (tools/robotpy2027.toml), then the lockstep extension built against it
       - name: Install
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           pip install -e ".[dev,nt,mcp,cad,bench]"
           python tools/robotpy_wheels.py install
@@ -189,8 +183,6 @@ jobs:
           python-version: "3.13"
           cache: pip
       - name: Install
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           pip install -e ".[dev,nt,mcp]"
           python tools/robotpy_wheels.py install

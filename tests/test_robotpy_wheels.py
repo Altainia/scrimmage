@@ -1,4 +1,4 @@
-"""tools/robotpy_wheels.py: installs the pinned RobotPy 2027 beta wheels from mostrobotpy's CI artifacts."""
+"""tools/robotpy_wheels.py: installs the pinned RobotPy 2027 beta from PyPI, then the lockstep extension against it."""
 
 import importlib.util
 import sys
@@ -18,145 +18,92 @@ def lock():
     return rw.load_lock()
 
 
-def test_linux_313_gets_meson_other_and_pure(lock):
-    assert rw.artifacts_for(lock, "Linux", "3.13") == ["pypi-meson-Linux-X64-3.13", "pypi-other-Linux-X64", "pypi-pure"]
+BETA = "2027.1.0b1"     # RobotPy's number for WPILib v2027.1-1.0-beta
 
 
-def test_windows_313(lock):
-    assert rw.artifacts_for(lock, "Windows", "3.13") == [
-        "pypi-meson-Windows-X64-3.13", "pypi-other-Windows-X64", "pypi-pure"]
+def test_every_robotpy_package_is_pinned_to_the_beta(lock):
+    reqs = rw.requirements(lock)
+    pinned = {r.split("==")[0]: r.split("==")[1] for r in reqs if "==" in r}
+    for name in ("wpilib", "robotpy-hal", "robotpy-native-wpihal", "robotpy-halsim-ws", "robotpy-halsim-ds-socket",
+                 "robotpy-commands-v2", "pyntcore", "robotpy-wpimath", "wpilib-drivers", "robotpy-telemetry"):
+        assert pinned[name] == BETA, name
+    assert "robotpy-cli==2027.0.1b2" in reqs and "pytest-reraise" in reqs
 
 
 def test_unsupported_python_names_the_versions(lock):
     with pytest.raises(SystemExit) as e:
-        rw.artifacts_for(lock, "Linux", "3.11")
-    assert "3.12" in str(e.value)
+        rw.check_python(lock, "3.11")
+    assert "3.12" in str(e.value) and "3.11" in str(e.value)
 
 
-def test_unsupported_system_is_named(lock):
-    with pytest.raises(SystemExit) as e:
-        rw.artifacts_for(lock, "Plan9", "3.13")
-    assert "Plan9" in str(e.value)
-
-
-def test_pip_args_never_reach_pypi_for_robotpy(tmp_path):
-    args = rw.pip_args(tmp_path)
-    assert "--no-index" in args
-    assert args[args.index("--find-links") + 1] == str(tmp_path)
-    assert "--force-reinstall" in args
-
-
-def test_missing_artifact_named_before_install(lock, tmp_path, monkeypatch, capsys):
-    ran = []
-
-    def fake_run(cmd, **kw):
-        ran.append(cmd)
-        raise AssertionError("nothing should be downloaded or installed")
-
-    monkeypatch.setattr(rw, "list_artifacts", lambda lock: ["pypi-pure", "pypi-other-Windows-X64"])
-    monkeypatch.setattr(rw, "_run", fake_run)
-    with pytest.raises(SystemExit) as e:
-        rw.download(lock, tmp_path, "Windows", "3.13")
-    assert "pypi-meson-Windows-X64-3.13" in str(e.value)
-    assert ran == []
-
-
-def test_the_wheels_are_kept_per_run_in_the_cache(lock, monkeypatch, tmp_path):
-    monkeypatch.setenv("SCRIMMAGE_WHEEL_CACHE", str(tmp_path))
-    assert rw.cache_dir(lock) == tmp_path / "robotpy-2027" / f"run-{lock['run']}"
-
-
-def _fake_gh(monkeypatch, lock, calls):
-    """gh's stand-in: each `gh run download -n NAME -D DIR` leaves one wheel named after the artifact in DIR."""
+def _fake_run(monkeypatch, calls, envs=None):
     def fake_run(cmd, **kw):
         calls.append(cmd)
-        if cmd[:3] == ["gh", "run", "download"]:
-            d = Path(cmd[cmd.index("-D") + 1])
-            d.mkdir(parents=True)
-            (d / f"{cmd[cmd.index('-n') + 1]}-0-py3-none-any.whl").write_bytes(b"")
-    monkeypatch.setattr(rw, "list_artifacts", lambda lock: rw.artifacts_for(lock, "Linux", "3.13"))
+        if envs is not None:
+            envs.append(dict(kw.get("env") or {}))
+            if kw.get("env") and "PIP_CONSTRAINT" in kw["env"]:   # read it while it exists
+                envs[-1]["constraints"] = Path(kw["env"]["PIP_CONSTRAINT"]).read_text(encoding="utf-8")
     monkeypatch.setattr(rw, "_run", fake_run)
 
 
-def test_download_flattens_the_wheels_and_skips_what_it_has(lock, tmp_path, monkeypatch):
-    """pip's --find-links doesn't look into subfolders, and a second download (another Python, a reinstall) only
-    fetches what is new."""
+def test_install_takes_every_package_from_pypi_in_one_pip_command(lock, monkeypatch):
+    """One resolve, from PyPI, pinned: no GitHub CLI, no downloaded folder."""
     calls = []
-    _fake_gh(monkeypatch, lock, calls)
-    wheels = rw.download(lock, tmp_path, "Linux", "3.13")
-    assert sorted(w.parent for w in wheels) == [tmp_path] * 3
-    assert sum(c[:3] == ["gh", "run", "download"] for c in calls) == 3
-    calls.clear()
-    assert rw.download(lock, tmp_path, "Linux", "3.13") == wheels
-    assert calls == []
-
-
-def test_lockstep_installs_isolated_with_the_cached_wheels(lock, tmp_path, monkeypatch):
-    """lockstep builds against RobotPy 2027's HAL wheel, which PyPI doesn't have: pip finds it in the cache, and
-    passes --find-links on to the isolated build (no scikit-build-core, cmake or ninja needed in the robot's Python)."""
-    calls = []
-    _fake_gh(monkeypatch, lock, calls)
+    _fake_run(monkeypatch, calls)
     monkeypatch.setattr(rw.shutil, "which", lambda name: None)     # plain pip
-    monkeypatch.setattr(rw.platform, "system", lambda: "Linux")
-    monkeypatch.setattr(rw, "this_python", lambda: "3.13")
-    envs = []
-    _fake_gh(monkeypatch, lock, calls)
-    real = rw._run
-    monkeypatch.setattr(rw, "_run", lambda cmd, **kw: (envs.append(kw.get("env")), real(cmd, **kw)))
-    rw.install_lockstep(lock, tmp_path, python="/x/python")
-    pip = calls[-1]
+    rw.install(lock, python="/x/python")
+    assert len(calls) == 1
+    pip = calls[0]
     assert pip[:4] == ["/x/python", "-m", "pip", "install"]
-    assert pip[pip.index("--find-links") + 1] == str(tmp_path)
-    assert "--no-build-isolation" not in pip and "--no-index" not in pip
-    assert pip[-1] == str(rw.LOCKSTEP)
-    # PyPI has its own, different 2027.0.0a8.post1 wheels: every cached wheel is pinned by file, for the install and
-    # (PIP_CONSTRAINT reaches pip's build subprocess) for the isolated build
-    cons = Path(envs[-1]["PIP_CONSTRAINT"]).read_text(encoding="utf-8").splitlines()
-    wheels = sorted(tmp_path.glob("*.whl"))
-    assert sorted(cons) == sorted(f"{w.name.split('-')[0].replace('_', '-').lower()} @ {w.as_uri()}" for w in wheels)
+    assert pip[-len(rw.requirements(lock)):] == rw.requirements(lock)
+    assert "--no-index" not in pip and "--find-links" not in pip
+    assert not any(c[0] == "gh" for c in calls)
 
 
-def test_lockstep_under_uv_pins_the_build_too(lock, tmp_path, monkeypatch):
+def test_lockstep_builds_against_the_installed_beta_hal(lock, monkeypatch):
+    """The extension's isolated build fetches the HAL from PyPI: a constraints file holds it at the installed beta,
+    for the install and (PIP_CONSTRAINT reaches pip's build subprocess) for the build."""
+    calls, envs = [], []
+    _fake_run(monkeypatch, calls, envs)
+    monkeypatch.setattr(rw.shutil, "which", lambda name: None)
+    rw.install_lockstep(lock, python="/x/python")
+    pip = calls[-1]
+    assert pip[:4] == ["/x/python", "-m", "pip", "install"] and pip[-1] == str(rw.LOCKSTEP)
+    assert "--no-build-isolation" not in pip
+    cons = envs[-1]["constraints"].splitlines()
+    assert f"robotpy-hal=={BETA}" in cons and f"robotpy-native-wpihal=={BETA}" in cons
+
+
+def test_lockstep_under_uv_pins_the_build_too(lock, monkeypatch):
     calls = []
-    _fake_gh(monkeypatch, lock, calls)
+    seen = []
+
+    def fake_run(cmd, **kw):
+        calls.append(cmd)
+        seen.append(Path(cmd[cmd.index("--build-constraint") + 1]).read_text(encoding="utf-8"))
+    monkeypatch.setattr(rw, "_run", fake_run)
     monkeypatch.setattr(rw.shutil, "which", lambda name: "/u/uv" if name == "uv" else None)
-    monkeypatch.setattr(rw.platform, "system", lambda: "Linux")
-    monkeypatch.setattr(rw, "this_python", lambda: "3.13")
-    rw.install_lockstep(lock, tmp_path, python="/x/python")
+    rw.install_lockstep(lock, python="/x/python")
     uv = calls[-1]
     assert uv[:3] == ["/u/uv", "pip", "install"]
     assert uv[uv.index("-c") + 1] == uv[uv.index("--build-constraint") + 1]
-    assert Path(uv[uv.index("-c") + 1]).read_text(encoding="utf-8").count(" @ file:") == 3
+    assert f"robotpy-hal=={BETA}" in seen[-1].splitlines()
 
 
-def test_lockstep_command_reinstalls_only_the_extension(monkeypatch, tmp_path):
+def test_lockstep_command_reinstalls_only_the_extension(monkeypatch):
     seen = []
-    monkeypatch.setenv("SCRIMMAGE_WHEEL_CACHE", str(tmp_path))
-    monkeypatch.setattr(rw, "install_lockstep", lambda lock, dest, python=sys.executable: seen.append(("lockstep", dest)))
-    monkeypatch.setattr(rw, "install", lambda lock, dest, python=sys.executable: seen.append(("robotpy", dest)))
+    monkeypatch.setattr(rw, "install_lockstep", lambda lock, python=sys.executable: seen.append("lockstep"))
+    monkeypatch.setattr(rw, "install", lambda lock, python=sys.executable: seen.append("robotpy"))
     assert rw.main(["lockstep"]) == 0
-    assert seen == [("lockstep", rw.cache_dir(rw.load_lock()))]
+    assert seen == ["lockstep"]
     seen.clear()
     assert rw.main(["install"]) == 0      # the quick start's one step: RobotPy, then the extension
-    assert [s[0] for s in seen] == ["robotpy", "lockstep"]
+    assert seen == ["robotpy", "lockstep"]
 
 
-def test_a_wheel_gone_from_the_cache_is_fetched_again(lock, tmp_path, monkeypatch):
-    calls = []
-    _fake_gh(monkeypatch, lock, calls)
-    wheels = rw.download(lock, tmp_path, "Linux", "3.13")
-    wheels[0].unlink()
-    calls.clear()
-    assert rw.download(lock, tmp_path, "Linux", "3.13") == wheels and wheels[0].is_file()
-    assert sum(c[:3] == ["gh", "run", "download"] for c in calls) == 1
-
-
-@pytest.mark.parametrize("error", [FileNotFoundError("gh"), rw.subprocess.CalledProcessError(4, ["gh"], stderr="auth")])
-def test_without_a_signed_in_gh_it_says_what_to_do(lock, monkeypatch, error):
-    """The Robot code page shows this to a student: one line on what to do, not a traceback."""
-    def fail(cmd, **kw):
-        raise error
-    monkeypatch.setattr(rw, "_run", fail)
-    with pytest.raises(SystemExit) as e:
-        rw.list_artifacts(lock)
-    assert "gh auth login" in str(e.value) and "GH_TOKEN" in str(e.value)
+def test_the_lockstep_package_asks_for_the_beta_or_later():
+    """PyPI also has 2027.0.0a8.post1 builds that don't match WPILib's beta: the extension never takes those."""
+    import tomllib
+    meta = tomllib.loads((ROOT / "lockstep" / "pyproject.toml").read_text(encoding="utf-8"))
+    assert f"robotpy-hal>={BETA},<2028" in meta["project"]["dependencies"]
+    assert any(r.startswith(f"robotpy-native-wpihal>={BETA},<2028") for r in meta["build-system"]["requires"])
