@@ -26,6 +26,36 @@ def normalize_mode(mode):
     return MODE_ALIASES.get(mode, mode) if isinstance(mode, str) else mode
 
 
+def pick_opmode(options: list, mode: str, name: str | None) -> dict | None:
+    """The opmode to select for `mode` among the robot's reported ones (`<opModes`: {id, name, group, description,
+    robotMode}): the one called `name`, or with no name the only one of the mode. None: the robot reports none for
+    the mode (a TimedRobot reports none at all), so the DS selects nothing. ValueError: `name` isn't one of the
+    mode's, or the mode has several and no name says which."""
+    want = ROBOT_MODES.get(mode)
+    of_mode = [o for o in options if o.get("robotMode") == want] if want is not None else []
+    if name is None:
+        if len(of_mode) > 1:
+            raise ValueError(t("the robot has {count} {mode} opmodes ({names}): name one with opmode",
+                               count=len(of_mode), mode=mode, names=", ".join(o["name"] for o in of_mode)))
+        return of_mode[0] if of_mode else None
+    if not options:
+        raise ValueError(t("the robot reports no opmodes, so there is no {name}", name=repr(name)))
+    for o in options:
+        if o.get("name") == name:
+            if o in of_mode:
+                return o
+            other = {v: k for k, v in ROBOT_MODES.items()}.get(o.get("robotMode"), "unknown")
+            raise ValueError(t("{name} is a {other} opmode, not a {mode} one", name=repr(name), other=other,
+                               mode=mode))
+    raise ValueError(t("the robot has no opmode called {name}; it has {names}", name=repr(name),
+                       names=", ".join(o["name"] for o in options)))
+
+
+def opmode_name(options: list, opmode_id) -> str | None:
+    """The name of the reported opmode with id `opmode_id` (`>opMode`), or None for none ("", "0") or unknown."""
+    return next((o.get("name") for o in options if o.get("id") == opmode_id and opmode_id not in ("", "0")), None)
+
+
 class SettingError(ValueError):
     """A bad match setting or game data: "<where> <detail>". `key` is the setting it is about (None: the table
     itself) and `detail` the message without its where, so a page can place it on its field and show it there
@@ -112,11 +142,20 @@ class DriverStationState:
     _extra_keys: bool = False               # >game_data and >fms go out once either has been set (M2)
     _last_now: float | None = None          # sim time of the last frame: a later frame before it is a clock reset
     _robot_mode: int = ROBOT_MODES["teleop"]   # >robotMode: the last enabled mode's (teleop before any)
+    options: list = field(default_factory=list)   # the robot's reported opmodes (<opModes), kept fresh by the bridge
+    opmode: str | None = None               # the selected opmode's name; kept while disabled, as a real DS keeps it
 
-    def set_mode(self, mode: str) -> None:
+    def set_mode(self, mode: str, opmode: str | None = None) -> None:
+        """Change the mode. An enabled mode selects an opmode the robot reports (pick_opmode: `opmode` names it);
+        disabling keeps the selection. ValueError changes nothing."""
         mode = normalize_mode(mode)
         if mode not in MODES:
             raise ValueError(t("mode must be one of {modes}, not {mode}", modes=", ".join(MODES), mode=repr(mode)))
+        if mode != "disabled":
+            picked = pick_opmode(self.options, mode, opmode)
+            self.opmode = picked["name"] if picked is not None else None
+        elif opmode is not None:
+            raise ValueError(t("an opmode is chosen with an enabled mode, not disabled"))
         if mode in PHASES and mode != self.mode:
             self._entering = True
         if mode in ROBOT_MODES:
@@ -208,7 +247,9 @@ class DriverStationState:
                for p, j in sorted(self.joysticks.items())]
         m = self.mode
         # Disabled keeps the last mode, as a real DS does: the robot sees "disabled, in autonomous".
-        data = {">enabled": m != "disabled", ">robotMode": self._robot_mode, ">opMode": "",
+        chosen = next((o for o in self.options if o.get("name") == self.opmode), None) if self.opmode else None
+        data = {">enabled": m != "disabled", ">robotMode": self._robot_mode,
+                ">opMode": str(chosen["id"]) if chosen is not None else "",
                 ">ds": True, ">station": self.match.station, ">match_time": self.sent_match_time}
         if self._extra_keys or self.match.fms or self.game_data:
             self._extra_keys = True
@@ -238,6 +279,7 @@ def real_ds_report(hal, quiet: float | None = None) -> dict:
     else:
         mode = {v: k for k, v in ROBOT_MODES.items()}.get(d.get(">robotMode"), "teleop")
     out = {"connected": connected, "mode": mode, "estop": bool(d.get(">estop", False)),
+           "opmode": opmode_name(d.get("<opModes") or [], d.get(">opMode")),
            "station": d.get(">station"), "fms": bool(d.get(">fms", False)), "match_time": d.get(">match_time", -1.0),
            "silent": connected and quiet is not None and quiet > SILENT_S}
     if ">game_data" in d:

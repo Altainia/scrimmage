@@ -77,7 +77,7 @@ def test_the_report_waits_until_the_robot_says_a_ds_is_attached():
 
 def test_the_report_follows_the_robots_driver_station_values():
     r = real_ds_report(hal(**SPIKE))
-    assert r == {"connected": True, "mode": "teleop", "estop": False, "station": "red2", "fms": True,
+    assert r == {"connected": True, "mode": "teleop", "estop": False, "opmode": None, "station": "red2", "fms": True,
                  "match_time": -1.0, "silent": False}
     assert real_ds_report(hal(**{**SPIKE, ">robotMode": 1}))["mode"] == "auto"
     assert real_ds_report(hal(**{**SPIKE, ">robotMode": 3}))["mode"] == "utility"
