@@ -149,6 +149,9 @@ Configs, scenarios and docs that state positions are rewritten in the 2027 frame
 - A vendor-free Java example (the kitbot in Java) becomes the Java e2e target.
 - `java_fastmode`, `java_swerve`, `java_maxswerve` and the probes wait for their vendors, with skips named as in P1.
 - CI's java jobs use JDK 25.
+- After P2, the Java examples' field-relative driving is inverted. `DriveCommands` in `java_fastmode` (and any
+  example with the same `isFlipped` pattern) flips for Red. In the 2027 frame, blue's forward is -x, so the flip
+  must be for Blue (`== Alliance.Blue`). Check this once the examples build.
 
 ### P4. Driver Station
 
@@ -160,6 +163,10 @@ The 2027 `halsim_ds_socket` packet format and the FIRST DS 2027 beta: `tests/fak
 
 REV, Phoenix 6, PhotonLib (its `VisionSystemSim.addAprilTags` takes a WPILib field), Grapple, Studica, AdvantageKit,
 PathPlanner. Each one lifts its skips and restores its example.
+- PathPlanner: `java_fastmode`'s `.path`/`.auto` files are still in 2026 corner coordinates (P2 left them alone),
+  and `Drive.java`'s `AutoBuilder` flips paths for red. Convert the path files to the 2027 frame (or redraw them in
+  PathPlanner 2027) and recheck the flip condition before the fastmode scenarios are trusted again.
+- PhotonLib: the camera snippets in docs/sensors.md assume the field frame of the layout they load; recheck them.
 
 ### Last. Installer
 

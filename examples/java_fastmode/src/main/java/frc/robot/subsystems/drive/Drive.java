@@ -117,6 +117,8 @@ public class Drive extends SubsystemBase {
     PhoenixOdometryThread.getInstance().start();
 
     // Configure AutoBuilder for PathPlanner
+    // TODO(2027 port, PathPlanner vendor PR): the deploy/pathplanner files are still in 2026 corner
+    // coordinates, and the red flip below assumes the 2026 frame. Convert both to the 2027 frame.
     AutoBuilder.configure(
         this::getPose,
         this::setPose,
