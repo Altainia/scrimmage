@@ -46,8 +46,8 @@ def test_java_kitbot_auto_scenario_passes_in_lockstep(tmp_path):
     last = (out / "run.csv").read_text(encoding="utf-8").strip().splitlines()[-1].split(",")
     header = (out / "run.csv").read_text(encoding="utf-8").splitlines()[0].split(",")
     row = dict(zip(header, last))
-    assert not math.isnan(float(row["odo_x"])) and float(row["odo_x"]) == pytest.approx(4.0, abs=0.3), row
-    assert float(row["odo_y"]) == pytest.approx(5.035, abs=0.3), row
+    assert not math.isnan(float(row["odo_x"])) and float(row["odo_x"]) == pytest.approx(4.27, abs=0.3), row
+    assert float(row["odo_y"]) == pytest.approx(-1.0, abs=0.3), row
 
 
 # A kitbot that also prints the match data in teleop: once, and again when the game data changes.

@@ -32,7 +32,7 @@ import org.wpilib.telemetry.Telemetry;
 public class Robot extends TimedRobot {
   private static final double WHEEL_RADIUS_M = 0.0762;
   private static final int ENCODER_CPR = 2048;
-  private static final Pose2d START_POSE = new Pose2d(2.0, 4.035, Rotation2d.ZERO);
+  private static final Pose2d START_POSE = new Pose2d(6.27, 0.0, new Rotation2d(Math.PI));
 
   private enum Kind { DRIVE, TURN, STOP }
 

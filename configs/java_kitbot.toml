@@ -5,7 +5,7 @@
 timestep = 0.001          # seconds; 1 kHz physics, robot code still runs at 50 Hz
 
 [robot]
-start_pose = [2.0, 4.035, 0.0]   # x (m), y (m), heading (deg), field coordinates, blue origin
+start_pose = [6.27, 0.0, 180.0]   # x (m), y (m), heading (deg), WPILib 2027 field coordinates (origin at the center)
 
 [battery]
 nominal_voltage = 12.5
