@@ -40,6 +40,7 @@
   "can't sweep {target}: sweep a block's volts, seconds, to or distance, the robot's mass or center of mass, where a part is mounted, a body's grip material, a station's interval, stock, spread, tip or turn, or the seed": "can't sweep {target}: sweep a block's volts, seconds, to or distance, the robot's mass or centre of mass, where a part is mounted, a body's grip material, a station's interval, stock, spread, tip or turn, or the seed",
   "this robot has no stand-in chassis ({stock_setting}) to move the center of gravity of": "this robot has no stand-in chassis ({stock_setting}) to move the centre of gravity of",
   "{piece}: {problem} It counts as aluminum until then.": "{piece}: {problem} It counts as aluminium until then.",
+  "{count} pieces in {bodies} bodies are still guessed as aluminum: {names}": "{count} pieces in {bodies} bodies are still guessed as aluminium: {names}",
   "{count} piece in {body} is still guessed as aluminum|{count} pieces in {body} are still guessed as aluminum": {
     "one": "{count} piece in {body} is still guessed as aluminium",
     "other": "{count} pieces in {body} are still guessed as aluminium"

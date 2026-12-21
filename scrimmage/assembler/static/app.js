@@ -735,15 +735,25 @@ function bootRobot() {
   });
 }
 
-// The part was opened from a robot (the library's Import CAD…): "Back to the robot" opens that robot config again.
+// The part was opened from a robot (the library's Import CAD…): "Back to the robot" opens that robot config again; one
+// opened from a test, "Back to the test"; and a test the Part tab's Test it made, "Back to the part" (its import).
+const BACK_WORDS = { robot: () => t("Back to the robot"), test: () => t("Back to the test"), part: () => t("Back to the part") };
 function backButton(back) {
   const btn = $("#back-robot");
   btn.hidden = false;
-  const title = () => { btn.title = t("Open {path} again", { path: back.display_path }); };
+  const words = BACK_WORDS[back.kind] || BACK_WORDS.robot;
+  btn.removeAttribute("data-i18n");   // worded here (and again on a language change, with its title)
+  const title = () => { btn.textContent = words(); btn.title = t("Open {path} again", { path: back.display_path }); };
   title();
   i18n.onChange(title);
   btn.addEventListener("click", async () => {
     btn.disabled = true;
+    if (back.via_test_it) {   // back to the test Test it made: Test it again (a motor given since gets an ID)
+      const part = await import("./part.js");
+      await part.testIt();
+      btn.disabled = false;   // still here: Test it said why not
+      return;
+    }
     const { status, data } = await api("POST", "/api/app/open", { path: back.path });
     if (status === 200 && data.ok) {
       location.hash = `token=${encodeURIComponent(token)}`;   // the robot opens on its own first tab
@@ -809,6 +819,7 @@ async function boot() {
     $("#start-link").hidden = false;
     bootRobot();
     if (data.test) bootTest();   // a test file is open: its robot is the robot document
+    if (data.back) backButton(data.back);   // a test Test it made: back to its part
     // the robot (or scenario) names a team folder this computer hasn't set: the start page asks where it is
     if (data.needs_folder) showStartPage(true);
   }

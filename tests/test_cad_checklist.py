@@ -47,11 +47,13 @@ def test_nothing_left(imp, src):
 def test_fresh_import_lists_everything_in_order(src, tmp_path):
     imp = new_import(src, "climber", DATA / "climber.step", tmp_path)
     items = run(imp, src)
-    assert [i.level for i in items] == ["todo"] * 5 + ["check", "todo"]
-    assert items[0].text == "7 pieces in base_plate are still guessed as aluminum"
-    assert items[0].target["kind"] == "piece" and len(items[0].target["keys"]) == 7
-    assert items[1] == Item("todo", "1 piece in arm_A is still guessed as aluminum",
-                            {"kind": "piece", "keys": ["Climber/arm_A"]})
+    assert [i.level for i in items] == ["todo", "check", "todo"]
+    # five bodies still guessed: one item, so it doesn't push the rest of the list out of sight; clicking it selects
+    # every one of those pieces, and one material pick settles them all
+    assert items[0].text == ("11 pieces in 5 bodies are still guessed as aluminum: "
+                             "base_plate, arm_A, arm_B, hook_assy and hook_assy_2")
+    assert items[0].target["kind"] == "piece" and len(items[0].target["keys"]) == 11
+    assert "Climber/arm_A" in items[0].target["keys"]
     assert items[-2] == Item("check", "arm_A, arm_B, hook_assy and hook_assy_2 are welded to base_plate: "
                              "give them a joint if they move",
                              {"kind": "body", "keys": ["arm_A", "arm_B", "hook_assy", "hook_assy_2"]})

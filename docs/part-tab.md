@@ -41,8 +41,9 @@ scrimmage edit parts/my_robot.import.toml         # an import you made before
 scrimmage edit parts/arm                          # a part folder made by a CAD plugin (see below)
 ```
 
-You can also start from the start page (`scrimmage edit` with no file): **New part from CAD** lets you **Browse…**
-for the file, drop one on the page, or press **Choose a file…**. For a folder of STL files, Browse to the folder and
+You can also start from the start page (`scrimmage edit` with no file): **New part from CAD** lets you pick the file
+with **Use a file where it is…**, drop one on the page, or press **Choose a file to copy in…**. For a folder of STL
+files, pick the folder with **Use a file where it is…** and
 press **Use its STL files** (one piece per file), or drop (or choose) all the STL files at once: they make one part
 together, the same as the folder. Drop one STEP file at a time, and don't mix a STEP file with STL files. In the
 assembler, **Import CAD…** in the parts library does the same for the robot you
@@ -50,8 +51,8 @@ have open.
 
 The first time, Scrimmage reads the file, guesses the bodies, and writes `<name>.import.toml` into the `parts/` folder
 next to your robot config (or next to the CAD file). That file holds every choice you make, so the CAD file itself is
-never changed. A file you drop on the page or choose with **Choose a file…** is copied next to it, in
-`<name>.source/` (several STL files go in `<name>.source/meshes/`); a file you Browse to is used where it is.
+never changed. A file you drop on the page or choose with **Choose a file to copy in…** is copied next to it, in
+`<name>.source/` (several STL files go in `<name>.source/meshes/`); a file you pick with **Use a file where it is…** is used where it is.
 
 One import can make several parts. A climber with a base and a swinging arm can be two parts, each in its own folder
 under `parts/`. See [Bodies](#bodies).
@@ -196,7 +197,8 @@ the matching choice with a "Yes" button.
 **Still needed** lists what is left, and clicking an item selects what it is about. The mark tells you how serious it
 is: **To do** is work left, **Check** is worth a look, **Problem** means the part will be wrong. Typical items:
 
-- pieces still guessed as aluminum (no material chosen yet);
+- pieces still guessed as aluminum (no material chosen yet): one item per body, or one item naming them all when
+  three or more bodies have some. Click it to select every one of those pieces, then pick a material once;
 - pieces with no volume;
 - pieces matched by shape after importing again: check them;
 - welded bodies that probably move: give them a joint if they do;
@@ -214,9 +216,9 @@ You changed the CAD? From Inventor, press **Send to Scrimmage** again: the tab r
 matches pieces by their Inventor names (`Frame:1`, `Shooter:1/Gear1:1`), so there is nothing to press here. From
 other CAD programs, export it again, then:
 
-- **If you opened the file with Browse or `scrimmage edit`,** export it over the same file and press **Import
+- **If you opened the file with Use a file where it is… or `scrimmage edit`,** export it over the same file and press **Import
   again**. Scrimmage reads that file again.
-- **If you dropped the file or used Choose a file…,** Scrimmage works from its own copy, so press **Import again** and
+- **If you dropped the file or used Choose a file to copy in…,** Scrimmage works from its own copy, so press **Import again** and
   choose the new export in the window that opens (for STL files, choose all of them). You can also drop the new export
   on the page.
 
@@ -265,8 +267,14 @@ Once the bottom bar says **Parts up to date**, press **Test it**. Scrimmage make
 and tank drive) with your part attached where the CAD has it, and a starter test next to your parts, then opens the
 [Test tab](test-tab.md). **Test it also gives the part's motors free device IDs**, so a motor can spin without anyone
 choosing IDs first. A part with a hook is put in front of a ladder. A part with no body named like a hook or a
-hopper starts on the plain field, and the Test tab says so; pick another field in its Setup. Pressing **Test it**
-again after you add parts adds them to the same stand-in and tells you which. It stays off until the parts are built
+hopper starts on the plain field, and the Test tab says so; pick another field in its Setup. A part with no motor
+can't move a game piece, and the Test tab says that too: give the body that should move a hinge or a slide and a
+motor. Pressing **Test it** again after you add parts adds them to the same stand-in and tells you which, and gives a
+motor you added since a free ID.
+
+The test and the part lead back to each other: the Test tab shows **Back to the part**, and the part then shows **Back
+to the test** (which is **Test it** again, so a motor you just added can spin). Tweak, test, tweak again without going
+through the start page. It stays off until the parts are built
 and while the part is read-only (hold the pointer over it to see why), and it is hidden for parts made by a CAD
 plugin.
 
