@@ -81,7 +81,7 @@ class BallState(StrEnum):
     (str, Enum) is "BallState.FIELD", so `state == BallState.FIELD` would be wrong."""
     FIELD = "field"     # in play: on the floor or flying
     ROBOT = "robot"     # in the hopper, a stage or the launcher
-    STUCK = "stuck"     # the launcher returned no_contact, no_wheel or jammed
+    STUCK = "stuck"     # the launcher returned no_contact, no_wheel or jammed (a fitted one: too_slow or none_out)
     SCORED = "scored"
     OUT = "out"         # left the field
     SPARE = "spare"     # an unused slot (or a floor ball with floor balls off)

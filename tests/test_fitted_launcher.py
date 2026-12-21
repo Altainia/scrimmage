@@ -109,21 +109,45 @@ def test_outside_the_table_is_noted_once():
     assert len(notes) == 1 and "60" in notes[0] and "40" in notes[0]
 
 
-def test_a_table_point_with_nothing_out_jams():
+def test_a_table_point_with_nothing_out_doesnt_shoot():
     fl, setup = _launcher(_fit([_point(20.0, 4.0), _point(40.0, math.nan, counted=0, out_fraction=0.0)]))
     _spin_to(fl, 30.0)
     _feed(fl, setup)
     shots = _run(fl, 0.05)
-    assert len(shots) == 1 and shots[0].status == "jammed"
+    assert len(shots) == 1 and shots[0].status == "none_out"
 
 
-def test_a_point_no_ball_touched_still_jams_and_says_so():
+def test_a_point_no_ball_touched_still_ends_and_says_so():
     """make_fit writes contact_s and energy_j NaN where no counting piece touched the wheel: a ball interpolated
-    with that point jams within the launcher model's JAM_TIME, never stays in contact, and the run's notes say so."""
+    with that point ends within the launcher model's JAM_TIME (none_out: the Bench had none out there, for whatever
+    reason, so it isn't called a jam), never stays in contact, and the run's notes say so."""
     nothing = _point(40.0, math.nan, contact_s=math.nan, energy_j=math.nan, counted=0, out_fraction=0.0)
     fl, setup = _launcher(_fit([_point(20.0, 4.0), nothing]))
     _spin_to(fl, 30.0)
     _feed(fl, setup)
     shots = _run(fl, 0.6)
-    assert len(shots) == 1 and shots[0].status == "jammed" and fl.in_contact() == 0
-    assert any("jam" in n for n in fl.notes())
+    assert len(shots) == 1 and shots[0].status == "none_out" and fl.in_contact() == 0
+    notes = fl.notes()
+    assert any("none of the Bench's balls got out" in n and "wasn't shot" in n for n in notes)
+    assert not any("jam" in n for n in notes)
+
+
+def test_a_wheel_slower_than_the_fit_doesnt_shoot_and_says_so_without_calling_it_a_jam():
+    """Below the fit's slowest point the Bench never tried it: the ball isn't shot (status too_slow, turned away at
+    once), and the note says the wheel was too slow, not that the ball jammed."""
+    fl, setup = _launcher()
+    _spin_to(fl, 0.0)
+    shot = _feed(fl, setup)
+    assert shot is not None and shot.status == "too_slow" and fl.in_contact() == 0
+    assert _run(fl, 0.6) == []
+    notes = fl.notes()
+    assert len(notes) == 1 and "0 rps" in notes[0] and "20 rps" in notes[0] and "wasn't shot" in notes[0]
+    assert not any("jam" in n for n in notes)
+
+
+def test_a_wheel_just_under_the_fits_slowest_shoots_at_its_numbers():
+    fl, setup = _launcher()
+    _spin_to(fl, 19.5)                              # within SLOW_TOLERANCE of the 20 rps point
+    assert _feed(fl, setup) is None
+    shots = _run(fl, 0.05)
+    assert len(shots) == 1 and shots[0].status == "launched" and shots[0].speed == pytest.approx(4.0)

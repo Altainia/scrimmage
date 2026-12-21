@@ -55,7 +55,7 @@ def test_an_articulated_fit_is_bilinear_in_speed_and_angle():
     assert f.hood_range == (40.0, 60.0)
 
 
-def test_a_point_with_nothing_out_makes_a_jam():
+def test_a_point_with_nothing_out_has_no_exit_speed():
     f = _fit([_point(20.0, 4.0), _point(40.0, math.nan, counted=0, out_fraction=0.0)])
     assert math.isnan(f.at(30.0).exit_speed)
     assert f.at(20.0).exit_speed == pytest.approx(4.0)        # exactly on a good point: no NaN corner used

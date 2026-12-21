@@ -105,3 +105,16 @@ def test_the_same_speed_twice_is_refused_before_anything_runs():
 def test_new_idea_doesnt_offer_a_fit_file_as_an_example():
     from scrimmage.assembler.bench_session import examples
     assert "hooded_fuel" in examples() and not any(e.endswith(".fit") for e in examples())
+
+
+def test_a_point_with_nothing_out_is_warned_about_without_calling_it_a_jam():
+    from scrimmage.bench.fit import warnings
+    from scrimmage.bench.fitfile import Fit, FitPoint
+    p = FitPoint(rps=40.0, hood_deg=None, exit_speed=math.nan, exit_speed_sd=math.nan, elevation_deg=math.nan,
+                 yaw_deg=math.nan, backspin_rps=math.nan, contact_s=math.nan, energy_j=math.nan, counted=0,
+                 out_fraction=0.0)
+    fit = Fit(path=Path("x.fit.toml"), idea="x.toml", idea_sha256="0", made="", scrimmage="", lead_shaft="s",
+              wheel_diameter=0.1, shaft_inertia=0.001, hood="fixed", hood_curve=None, piece={}, feed_speed=1.0,
+              points=(p,))
+    (w,) = warnings(fit)
+    assert "40 rps" in w and "no ball got out" in w and "jam" not in w

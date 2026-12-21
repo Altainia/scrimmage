@@ -91,3 +91,12 @@ def test_a_shot_above_the_fits_speeds_is_in_the_runs_notes():
         if sh.step(1e-3, 12.0):
             break
     assert any("above the 96 rps" in n for n in w.test_range.notes())
+
+
+def test_feeding_a_stopped_fitted_shooter_isnt_a_shot():
+    w = World(fit_cfg(), None)
+    sh = w.test_range.shooter
+    index, turned = sh.feed(0.08, 1.0, sh.launcher.time)     # the wheel at rest
+    assert index is None and turned.status == "too_slow"
+    notes = w.test_range.notes()
+    assert any("wasn't shot" in n for n in notes) and not any("jam" in n for n in notes)
