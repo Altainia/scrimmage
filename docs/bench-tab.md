@@ -47,7 +47,8 @@ folder beside the bench file.
   session is a new folder. (A new scenario asks which robot it is for, and a new robot which template to start from.)
 
 The **Start page** button in the top bar comes back here from any tab. Opening something else replaces what is
-open; it is refused while a run or a driving session is going, and says so.
+open; it is refused while a run or a driving session is going, and says so. **Recent**, beside it, opens a recent
+session, part or test in one click: back to last week's shooter ideas while you work on intakes.
 
 ## The stage
 
@@ -85,7 +86,8 @@ The panel on the right is for the numbers being talked about.
 - **The talked-about numbers** (when there are some) are at the top, each with a plain-words help line and its unit.
   Change a number and press Enter, or click away: it is written into the bench file at once (comments and layout
   stay as they were), and that number moves to the top of the panel. Choices (a material, a shaft) are lists.
-- **Show all** lists every number of every shape in the idea, grouped by shape.
+- **Show all** lists every number of every shape in the idea, grouped by shape. The box above them finds a number: type
+  part of its name or what it does (`diameter`, `spring`) and only those stay.
 - **Run** runs the idea with the new number. Editing doesn't run by itself: change as many numbers as you like, then
   run.
 - **Problems** lists what is wrong with the idea, the first problem in each part (one per entry: a wheel, a bar, the
@@ -102,7 +104,8 @@ A shape from an included file (a bench file can include shared shafts, say) is s
 
 ## Edit shape
 
-**Edit shape** opens the 3D editor for the idea on the stage. **← Back to the stage** (or Esc) returns.
+**Edit shape** opens the 3D editor for the idea on the stage. **← Back to the stage** (or Esc) returns. **Run it**
+goes back to the stage and runs the idea, so you see at once what the change did.
 
 - **Left: the parts list**, every shape, shaft and setting in the idea (the bench, the piece, the wheels, bars,
   hoods, the green inlets where pieces start and the orange outlets they must reach). A red dot means a problem.
@@ -128,8 +131,9 @@ page puts the newest idea back on stage when it changes). A red dot means the fi
 
 The buttons above the strip:
 
-- **New idea**: a name, who it is from, what it is, and **Blank** or one of the examples to start from, then **Make it**. It is written
-  into the folder and goes on stage.
+- **New idea**: a name, who it is from, what it is, and what to start from, then **Make it**. It starts as **a copy of**
+  the idea on stage unless you pick another: a copy of any idea in the folder (its tweaks and comments kept, the
+  original untouched), one of the examples, or **Blank**. It is written into the folder and goes on stage.
 - **Sweep**: try one number at several values and see exit speed against it. Pick the number (the talked-about ones
   are listed first), from, to and how many steps. The bench file is not changed. The chart goes on stage and the
   results in `<idea>-sweep/`.

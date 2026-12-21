@@ -168,8 +168,14 @@ export function renderStage() {
     for (const id of ["#bench-uncalibrated", "#bench-failure", "#bench-running", "#bench-picture", "#bench-since"]) $(id).hidden = true;
     $("#bench-noresult").hidden = true;
     $("#bench-nopicture").hidden = false;
+    $("#bench-nopicture").textContent = t("Nothing to show yet.");
+    $("#tab-bench .bench-by").hidden = true;
+    $("#bench-gif").disabled = true;
+    $("#bench-gallery").disabled = true;
     return;
   }
+  $("#tab-bench .bench-by").hidden = false;
+  $("#bench-gallery").disabled = false;
   const r = bench.resultShown ? s.result : null;   // the session's sweep or compare, in place of the idea's run
   const words = r ? resultWords(r) : null;
   $("#bench-name").textContent = words ? words.name : i.name;
@@ -184,6 +190,7 @@ export function renderStage() {
     && (j.files.includes(i.file) || j.kind === "gallery" || (r && j.files.some((f) => r.files.includes(f)))));
   const runEl = $("#bench-running");
   runEl.hidden = !mine;
+  if (mine) for (const b of ["#bench-run", "#bench-change-run"]) $(b).disabled = true;   // already on its way
   if (mine) {
     const what = mine.kind === "run" ? i.name : JOB[mine.kind] ? JOB[mine.kind]() : mine.kind;
     runEl.textContent = mine.state === "running" ? t("Running {what}…", { what })
@@ -216,7 +223,7 @@ export function renderStage() {
   since.hidden = !sinceText;
   since.textContent = sinceText;
   renderTable(r);
-  $("#bench-noresult").hidden = !!shownResult;
+  $("#bench-noresult").hidden = !!shownResult || !!mine;
   const unc = $("#bench-uncalibrated");
   unc.hidden = !shownResult;   // never a result without it
   unc.textContent = shownResult ? shownResult.uncalibrated : "";

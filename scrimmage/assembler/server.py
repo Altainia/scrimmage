@@ -142,10 +142,12 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
         changed this idea; your edit to <field> wasn't saved"}]} and the file keeps the other edit. 409 when the
         idea is read-only; 404 for an unknown or deleted idea.
   POST /api/bench/undo, /api/bench/redo -> body {file, version}; as edit (nothing to undo: 200 {ok: false}).
-  POST /api/bench/new_idea         -> body {name, author?, idea?, example? (a stem from /api/app/state's examples)}:
-        a new bench file named from `name` (lower case, made unique), from the blank bench or the example, with
-        [bench] name, author and idea set; it goes on stage. {ok: true, file}; 200 {ok: false, errors} for no name
-        or an unknown example.
+  GET  /api/bench/other_ideas      -> {ideas: [{path, name, session}]}: the ideas of the recent idea sessions but
+        this one (at most 6 sessions), for New idea's "a copy of".
+  POST /api/bench/new_idea         -> body {name, author?, idea?, example? (a stem from /api/app/state's examples)
+        or copy_of? (an idea's file in this session, or the path of one other_ideas lists)}: a new bench file named from `name` (lower case, made unique),
+        from the blank bench, the example or a copy of the idea, with [bench] name, author and idea set; it goes on
+        stage. {ok: true, file}; 200 {ok: false, errors} for no name, an unknown example or idea, or both given.
   GET  /api/bench/file?path=P      -> a file under the session folder, or a file the bench writes directly in a
         results folder the session log names (.txt, .csv, .png, .gif: summary.txt, the CSVs, the pictures, the
         sweep and compare outputs) or a logged gallery .html file; P absolute, or relative to the folder; symlinks

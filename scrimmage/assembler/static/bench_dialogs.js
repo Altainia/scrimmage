@@ -19,8 +19,27 @@ export function initDialogs() {
   }
   // New idea
   $("#bench-new").addEventListener("click", () => {
+    // a copy of one of the session's ideas (the one on stage first, and picked: a variant is the usual next idea),
+    // then the examples, then Blank
+    // then the ideas of the other recent sessions (one group each, when the server answers), the examples, Blank
     const sel = $("#bench-new-from");
-    sel.replaceChildren(h("option", { value: "" }, t("Blank")), ...bench.examples.map((x) => h("option", { value: x }, t("the {name} example", { name: x.replace(/_/g, " ") }))));
+    const ideas = [...bench.state.ideas].sort((a, b) => (b.file === bench.shown) - (a.file === bench.shown));
+    const copy = (value, name) => h("option", { value: `copy:${value}` }, t("a copy of {name}", { name }));
+    const examples = h("optgroup", { label: t("Examples") },
+      ...bench.examples.map((x) => h("option", { value: `example:${x}` }, t("the {name} example", { name: x.replace(/_/g, " ") }))),
+      h("option", { value: "" }, t("Blank")));
+    const mine = ideas.length ? h("optgroup", { label: t("This session") }, ...ideas.map((i) => copy(i.file, i.name))) : null;
+    sel.replaceChildren(...[mine, examples].filter(Boolean));
+    sel.value = ideas.length ? `copy:${ideas[0].file}` : "";
+    api("GET", "/api/bench/other_ideas").then(({ status, data }) => {
+      if (status !== 200 || !data.ideas.length || !$("#bench-new-dialog").open) return;
+      const picked = sel.value;
+      const by = new Map();
+      for (const i of data.ideas) by.set(i.session, [...(by.get(i.session) || []), i]);
+      const others = [...by].map(([session, list]) => h("optgroup", { label: session }, ...list.map((i) => copy(i.path, i.name))));
+      sel.replaceChildren(...[mine, ...others, examples].filter(Boolean));
+      sel.value = picked;   // what was picked (or the idea on stage) stays picked
+    });
     for (const id of ["#bench-new-name", "#bench-new-author", "#bench-new-idea"]) $(id).value = "";
     dialogErrors("#bench-new-errors", []);
     $("#bench-new-dialog").showModal();
@@ -30,7 +49,9 @@ export function initDialogs() {
     e.preventDefault();
     const body = { name: $("#bench-new-name").value.trim(), author: $("#bench-new-author").value.trim(), idea: $("#bench-new-idea").value.trim() };
     if (!body.name) { dialogErrors("#bench-new-errors", [{ message: t("Give the idea a name first.") }]); $("#bench-new-name").focus(); return; }
-    if ($("#bench-new-from").value) body.example = $("#bench-new-from").value;
+    const from = $("#bench-new-from").value;
+    if (from.startsWith("example:")) body.example = from.slice("example:".length);
+    else if (from.startsWith("copy:")) body.copy_of = from.slice("copy:".length);
     const { status, data } = await api("POST", "/api/bench/new_idea", body);
     if (status === 200 && data.ok) {
       $("#bench-new-dialog").close();
@@ -65,7 +86,9 @@ export function initDialogs() {
   };
   $("#bench-sweep").addEventListener("click", () => {
     const keys = sweepKeys();
-    $("#bench-sweep-key").replaceChildren(...keys.map((k) => h("option", { value: k }, k)));
+    // named as Show all labels a field ("wheel top: diameter"); the value is the dotted key the server takes
+    const label = (k) => { const { section, name, k: key } = parseKey(k); return name === null ? `${section}: ${key}` : `${section} ${name}: ${key}`; };
+    $("#bench-sweep-key").replaceChildren(...keys.map((k) => h("option", { value: k }, label(k))));
     dialogErrors("#bench-sweep-errors", keys.length ? [] : [{ message: t("This idea has no numbers to sweep.") }]);
     fillRange();
     $("#bench-sweep-dialog").showModal();

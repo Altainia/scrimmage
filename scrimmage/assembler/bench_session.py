@@ -79,6 +79,22 @@ def _meters(key: str | None) -> str | None:
     return key
 
 
+OTHER_SESSIONS = 6   # New idea lists the ideas of at most this many other recent sessions
+
+
+def _recent_sessions(this: Path) -> dict:
+    """The recent idea session folders but `this` (newest first; a dict as an ordered set), resolved."""
+    from . import recent
+    here = Path(this).resolve()
+    out = {}
+    for e in recent.recent():
+        if e.get("kind") == "session":
+            p = Path(e["path"]).resolve()
+            if p != here and p.is_dir():
+                out[p] = None
+    return out
+
+
 def _is_bench(p: Path) -> bool:
     from .server_common import classify   # server imports this module
     return classify(p) == "bench"
@@ -613,21 +629,33 @@ class BenchSession:
             return self._write(idea, target, do, (which,), say=say)
 
     def new_idea(self, body: dict) -> tuple[int, dict]:
-        """A new bench file named from `name` (made unique), from the blank bench or an example; it goes on stage."""
+        """A new bench file named from `name` (made unique), from the blank bench, an example or a copy of one of the
+        session's ideas (`copy_of`, its file name: a variant keeps the original's tweaks and comments); it goes on
+        stage."""
         name, author, text = body.get("name"), body.get("author") or "", body.get("idea") or ""
         if not isinstance(name, str) or not name.strip():
             return _refused("name", i18n.t("give the idea a name"))
         if not isinstance(author, str) or not isinstance(text, str):
             return _refused("status", i18n.t("author and idea must be text"))
         example = body.get("example") or None
+        copy_of = body.get("copy_of") or None
+        if example is not None and copy_of is not None:
+            return _refused("copy_of", i18n.t("start from an example or a copy of an idea, not both"))
         if example is not None and example not in examples():
             return _refused("example", i18n.t("no example {example}; examples: {examples}", example=repr(example),
                                               examples=", ".join(examples())))
+        src = None
+        if copy_of is not None:
+            src = self._copy_source(copy_of)
+            if src is None:
+                return _refused("copy_of", i18n.t("no idea {file} in this session or a recent one to copy",
+                                                  file=repr(copy_of)))
+        start = EXAMPLES / f"{example}.toml" if example else src
         try:
-            content = bench_edits.new_bench_text(name.strip(), author.strip(), text.strip(),
-                                                 EXAMPLES / f"{example}.toml" if example else None)
+            content = bench_edits.new_bench_text(name.strip(), author.strip(), text.strip(), start)
         except OSError as e:
-            return _refused("example", i18n.t("can't read the example: {why}", why=e))
+            return _refused("copy_of" if copy_of else "example", i18n.t("can't read the example: {why}", why=e) if example
+                            else i18n.t("can't read {name}: {why}", name=copy_of, why=e))
         stem = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "idea"
         with self._lock:   # the poll doesn't see the file before it is an idea of ours
             self._check_open()
@@ -646,6 +674,41 @@ class BenchSession:
             self.ideas[path.name] = idea
             self._changed(idea, idea.raw, "page")
             return 200, {"ok": True, "file": path.name}
+
+    def _copy_source(self, copy_of) -> Path | None:
+        """The bench file a new idea copies: an idea of this session (its file name), or the path of one in a recent
+        idea session (other_ideas). None for anything else."""
+        if not isinstance(copy_of, str) or not copy_of:
+            return None
+        with self._lock:
+            mine = self.ideas.get(copy_of)
+        if mine is not None:
+            return mine.doc.path
+        p = Path(copy_of)
+        if not p.is_absolute():
+            return None
+        p = p.resolve()
+        return p if p.parent in _recent_sessions(self.folder) and p.suffix == ".toml" and p.is_file() \
+            and _is_bench(p) else None
+
+    def other_ideas(self) -> dict:
+        """{ideas: [{path, name, session}]}: the ideas of the recent idea sessions but this one (newest session
+        first, at most OTHER_SESSIONS of them), for New idea's "a copy of"."""
+        out = []
+        for folder in list(_recent_sessions(self.folder))[:OTHER_SESSIONS]:
+            try:
+                files = sorted(f for f in folder.iterdir() if f.suffix == ".toml" and f.is_file())
+            except OSError:
+                continue
+            for f in files:
+                if not _is_bench(f):
+                    continue
+                try:
+                    name = _read_toml(f).get("bench", {}).get("name") or f.stem
+                except (BenchError, AttributeError):   # an idea that doesn't read: listed by its file name
+                    name = f.stem
+                out.append({"path": str(f.resolve()), "name": str(name), "session": folder.name})
+        return {"ideas": out}
 
     def file(self, path) -> Path:
         """A file under the session folder, or one the bench writes in a results folder the log names (summary.txt,
