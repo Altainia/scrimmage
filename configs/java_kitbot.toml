@@ -1,0 +1,57 @@
+# The kitbot with its Java robot program (examples/java_kitbot): the same robot as kitbot.toml, whose RobotPy
+# program has the same devices and autonomous. Paths are relative to this file.
+
+[model]
+timestep = 0.001          # seconds; 1 kHz physics, robot code still runs at 50 Hz
+
+[robot]
+start_pose = [2.0, 4.035, 0.0]   # x (m), y (m), heading (deg), field coordinates, blue origin
+
+[battery]
+nominal_voltage = 12.5
+resistance = 0.02         # ohms, same default as WPILib's BatterySim
+
+[lockstep]
+# The Gradle init script loads the scrimmage_lockstep extension into the robot program.
+step = 0.005              # seconds of robot time per step; a whole multiple of the physics timestep
+
+[robot_program]
+# The Gradle init script turns off the template's sim GUI and points HALSim WebSocket at scrimmage.
+command = ["./gradlew", "-I", "{scrimmage_java}/scrimmage.init.gradle", "run"]
+cwd = "../examples/java_kitbot"
+start_timeout = 180       # a first Gradle build is slow; pre-build with ./gradlew build
+
+[telemetry]
+odometry = "/Telemetry/Field/Robot"   # NT topic with the robot's own pose estimate (Field2d)
+
+# ---- Parts ---------------------------------------------------------------------------
+# The robot is a list of parts. Each [[part]] has an instance name (joints and bodies get it as a
+# prefix: "dt.left_2"), a stock part (or path = "<folder with a part.toml>"), the part's parameters,
+# where it attaches ("<instance>.<mount>"), and the device ID of each of its slots in `ids`.
+# Device IDs: "PWM:<port>", "DIO:<channel>", "TalonFX:<id>", "CANcoder:<id>", "Pigeon2:<id>", or a table
+# of binding keys for anything else (and for extras such as neutral = "brake" or counts_per_rev).
+# The root is the part without `attach` (in any position): its body is the one start_pose places and the scenario checks track.
+
+[[part]]
+name = "drive"
+stock = "chassis"         # frame, bumpers and a heading marker; ~50 kg with the drivetrain
+length = 0.66             # m, frame front to back (without bumpers)
+width = 0.6               # m, frame side to side
+mass = 47.0               # kg: frame, battery, electronics and superstructure
+frame_height = 0.1        # m, height of the frame's middle above the floor
+# The gyro is Systemcore's own IMU (WPILib 2027's OnboardIMU): scrimmage sets its yaw, counterclockwise-positive.
+ids = { gyro = { onboard = true } }
+
+[[part]]
+name = "dt"
+stock = "differential"    # 3 wheels per side, 6 in (0.1524 m), the middle ones 3 mm lower (drop center)
+attach = "drive.center"
+# Defaults: 2 CIMs per side, 10.71:1, 90 % efficient, 0.51 m track, 0.52 m wheelbase.
+# Each side's middle wheel (dt.left_2, dt.right_2) is driven; the others are chained to it.
+# The right side is mirrored on a real robot, so robot code inverts it (setInverted(true)); the part
+# models that: its right motor and right encoder are inverted, so a positive command from an
+# un-inverted controller drives the right side backward.
+# PWM motor controllers (PWMSparkMax, PWMTalonFX, Spark, VictorSP...) brake at neutral by default.
+# Quadrature encoders are matched by their first DIO channel, e.g. Encoder(0, 1) -> channel_a = 0;
+# counts_per_rev is in the same units your code divides by in setDistancePerPulse.
+ids = { left = "PWM:0", right = "PWM:1", left_encoder = { channel_a = 0, counts_per_rev = 2048 }, right_encoder = { channel_a = 2, counts_per_rev = 2048 } }
