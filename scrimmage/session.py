@@ -28,7 +28,7 @@ from .bindings import binds_ph, binds_rev
 from .bridge import Bridge, robot_language
 from .config import Config, ConfigError, RobotProgram, build_world, load_config, set_sim_mode, sim_mode_unused
 from .devicecheck import check_devices, device_notes
-from .driverstation import REAL_DS_WAITING, MatchSettings, check_game_data, real_ds_report
+from .driverstation import REAL_DS_WAITING, ROBOT_MODES, MatchSettings, check_game_data, real_ds_report
 from .i18n import N_, t, translated
 from .lockstep import Pacer
 from .movers import Mover, mover_poses, movers
@@ -206,6 +206,10 @@ class SessionError(RuntimeError):
 
     def to_dict(self) -> dict:
         return {"error": str(self), "t": self.t, "console_tail": self.console}
+
+
+class ModeRefused(SessionError):
+    """set_mode refused the mode or opmode itself (driverstation.pick_opmode): the robot program is fine."""
 
 
 def _finite(name: str, value) -> float:
@@ -643,13 +647,20 @@ class Session:
         if self.real_ds:
             raise SessionError(translated(REAL_DS_INPUTS))
 
-    def set_mode(self, mode: str) -> dict:
+    def _opmodes(self) -> list:
+        """The opmodes the robot program reports (WPILib 2027 `<opModes`); [] for a TimedRobot."""
+        return self.bridge.hal.get("DriverStation", "", "<opModes") or []
+
+    def set_mode(self, mode: str, opmode: str | None = None) -> dict:
+        """The Driver Station mode, and for a WPILib 2027 OpModeRobot the opmode: the one named, or the only one the
+        robot reports for the mode (driverstation.pick_opmode)."""
         self._require_started()
         self._not_real_ds()
         try:
-            self.bridge.ds.set_mode(mode)
+            self.bridge.ds.options = self._opmodes()
+            self.bridge.ds.set_mode(mode, opmode)
         except ValueError as e:
-            raise SessionError(str(e)) from None
+            raise ModeRefused(str(e), t=round(self.t, 4)) from None
         return self.state()
 
     def set_joystick(self, port: int, axes=None, buttons=None, povs=None) -> dict:
@@ -789,13 +800,16 @@ class Session:
         if self.real_ds:    # what the real DS is doing, per the robot program's own reports
             # match.silent says the DS went quiet; driver_station keeps its two values (agents compare them)
             report = real_ds_report(self.bridge.hal, self.bridge.ds_quiet())
-            ds = {"mode": report["mode"], "match": report, "real_ds": True,
+            ds = {"mode": report["mode"], "opmode": report["opmode"], "match": report, "real_ds": True,
                   "driver_station": "connected" if report["connected"] else REAL_DS_WAITING}
         else:
-            ds = {"mode": self.bridge.ds.mode,
+            ds = {"mode": self.bridge.ds.mode, "opmode": self.bridge.ds.opmode,
                   "match": {**dataclasses.asdict(self.bridge.ds.match), "game_data": self.bridge.ds.game_data,
                             "match_time": self.bridge.ds.sent_match_time},
                   "real_ds": False}
+        names = {v: k for k, v in ROBOT_MODES.items()}
+        ds["opmodes"] = [{"name": o.get("name"), "group": o.get("group"), "mode": names.get(o.get("robotMode"))}
+                         for o in self._opmodes()]
         return {
             "t": round(w.time, 4),
             **ds,

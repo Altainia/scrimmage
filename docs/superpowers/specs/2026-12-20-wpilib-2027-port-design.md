@@ -159,6 +159,11 @@ The 2027 `halsim_ds_socket` packet format and the FIRST DS 2027 beta: `tests/fak
 (from allwpilib's beta source), and real-DS detection is rechecked against the new DS. Opmodes reported by the robot
 (`<opModes`) are shown in the web app's mode picker.
 
+Ruling (2026-12-21, while building P4): the 2027 packet format isn't in allwpilib's source. `halsim_ds_socket` hands
+the link to mrclib, a closed library that refuses the 2026 format, so `tests/fake_ds.py` can't move to it without
+reverse-engineering mrclib, which is the owner's call. The real-DS end-to-end tests stay skipped by name, and the
+link is checked by hand with the FRC Driver Station 2027 (docs/driver-station.md, "WPILib 2027").
+
 ### P5+. Vendors, one PR each as they publish
 
 REV, Phoenix 6, PhotonLib (its `VisionSystemSim.addAprilTags` takes a WPILib field), Grapple, Studica, AdvantageKit,

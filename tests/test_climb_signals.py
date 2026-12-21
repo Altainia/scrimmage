@@ -385,7 +385,8 @@ class FakeSession:
 
     def __init__(self, world: World):
         self.world, self.robot = world, None
-        self.bridge = SimpleNamespace(ds=SimpleNamespace(clear_joysticks=lambda: None, game_data=""), hal=HalState())
+        self.bridge = SimpleNamespace(ds=SimpleNamespace(clear_joysticks=lambda: None, game_data="", opmode=None),
+                                      hal=HalState())
 
     @property
     def t(self) -> float:
@@ -394,7 +395,7 @@ class FakeSession:
     def set_joystick(self, port, **kw) -> None:
         pass
 
-    def set_mode(self, mode) -> None:
+    def set_mode(self, mode, opmode=None) -> None:
         pass
 
     async def advance(self, dt: float, on_step=None, **kw) -> None:
