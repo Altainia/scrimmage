@@ -113,9 +113,12 @@ def test_the_robot_code_matches_the_live_probes():
     for call in ("MatchState.get_game_data()", "MatchState.get_alliance()", "MatchState.get_location()",
                  "RobotState.is_fms_attached()", "MatchState.get_match_time()"):     # WPILib 2027 (RobotPy)
         assert call in py and call in doc, call
-    java = (ROOT / "tests" / "java_probe" / "src" / "main" / "java" / "frc" / "robot" / "Robot.java").read_text()
-    for call in ("DriverStation.getGameSpecificMessage()", "DriverStation.getAlliance()"):
+    # the Java kitbot's MatchProbe, which compiles against WPILib 2027
+    java = (ROOT / "tests" / "test_java_kitbot_e2e.py").read_text(encoding="utf-8")
+    for call in ("import org.wpilib.driverstation.MatchState;", "MatchState.getGameData()", "MatchState.getAlliance()"):
         assert call in java and call in doc, call
+    snippet = re.search(r"```java\n(.*?)```", doc, re.S).group(1)
+    assert "edu.wpi.first" not in snippet and "DriverStation" not in snippet, snippet   # WPILib 2026's names
 
 
 def test_the_other_docs_point_here():
