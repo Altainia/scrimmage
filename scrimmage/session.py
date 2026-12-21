@@ -430,6 +430,9 @@ class Session:
         timeout = ATTACH_TIMEOUT if self.attach else self.config.robot_program.start_timeout
         deadline = time.monotonic() + timeout
         while b.mode is None:
+            if b.physics_error is not None:
+                e = b.physics_error
+                raise self._error(t("the simulation stopped with an error: {error}", error=f"{type(e).__name__}: {e}"))
             if self.robot is not None and not self.robot.running:
                 await self.robot.wait_exited(2.0)  # let the console reader catch the last lines
                 raise self._error(t("the robot program exited (code {code}) before it connected",

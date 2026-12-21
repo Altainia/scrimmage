@@ -31,12 +31,12 @@ def wait_for(pred, timeout=5.0):
 
 def test_link_reads_topics_and_odometry(tmp_path):
     srv = ntcore.NetworkTableInstance.create()
-    srv.startServer(str(tmp_path / "nt.json"), "", 0, PORT)
+    srv.start_server(str(tmp_path / "nt.json"), "", "", PORT)
     link = None
     pubs = []
     try:
-        pubs += [srv.getDoubleTopic("/SmartDashboard/Gyro deg").publish(),
-                srv.getDoubleArrayTopic("/SmartDashboard/Field/Robot").publish()]  # a dropped publisher unpublishes
+        pubs += [srv.get_double_topic("/SmartDashboard/Gyro deg").publish(),
+                srv.get_double_array_topic("/SmartDashboard/Field/Robot").publish()]  # a dropped publisher unpublishes
         pubs[0].set(12.5)
         pubs[1].set([1.0, 2.0, 30.0])
         link = NetworkTablesLink("/SmartDashboard/Field/Robot", port=PORT)
@@ -51,13 +51,13 @@ def test_link_reads_topics_and_odometry(tmp_path):
             link.close()
         for pub in pubs:    # before the instance goes: a freed stale handle would hit a later instance's (NetworkTablesLink.close)
             pub.close()
-        srv.stopServer()
+        srv.stop_server()
         ntcore.NetworkTableInstance.destroy(srv)
 
 
 def test_nt_publishes_ball_poses(tmp_path):
     """/MuJoCo/Balls: one Pose3d per ball on the field (the range's ball_poses()), published beside the ground truth."""
-    geometry = pytest.importorskip("wpimath.geometry")
+    geometry = pytest.importorskip("wpimath")
     import numpy as np
     from range_fixtures import range_cfg, spares_world
     from scrimmage.testrange.balls import BallState
@@ -70,20 +70,20 @@ def test_nt_publishes_ball_poses(tmp_path):
     poses = w.test_range.ball_poses()
     assert poses.shape == (3, 7)
     srv = ntcore.NetworkTableInstance.create()
-    srv.startServer(str(tmp_path / "nt.json"), "", 0, PORT + 1)
+    srv.start_server(str(tmp_path / "nt.json"), "", "", PORT + 1)
     link = sub = None
     try:
-        sub = srv.getStructArrayTopic("/MuJoCo/Balls", geometry.Pose3d).subscribe([])
+        sub = srv.get_struct_array_topic("/MuJoCo/Balls", geometry.Pose3d).subscribe([])
         link = NetworkTablesLink(None, port=PORT + 1)
         wait_for(lambda: link.connected)
-        assert not any(t.getName() == "/MuJoCo/Balls" for t in srv.getTopics())   # no range, no topic
+        assert not any(t.get_name() == "/MuJoCo/Balls" for t in srv.get_topics())   # no range, no topic
         link.publish_balls(poses)
         wait_for(lambda: len(sub.get()) == 3)
         got = sub.get()
         for p, want in zip(got, poses):
-            assert (p.X(), p.Y(), p.Z()) == pytest.approx(tuple(want[:3]))
-            q = p.rotation().getQuaternion()
-            assert (q.W(), q.X(), q.Y(), q.Z()) == pytest.approx(tuple(want[3:]))
+            assert (p.x, p.y, p.z) == pytest.approx(tuple(want[:3]))
+            q = p.rotation().get_quaternion()
+            assert (q.w, q.x, q.y, q.z) == pytest.approx(tuple(want[3:]))
         link.publish_balls(poses[:0])
         wait_for(lambda: len(sub.get()) == 0)
         # the same poses again (balls at rest) aren't rebuilt and sent
@@ -99,43 +99,43 @@ def test_nt_publishes_ball_poses(tmp_path):
             link.close()
         if sub is not None:
             sub.close()
-        srv.stopServer()
+        srv.stop_server()
         ntcore.NetworkTableInstance.destroy(srv)
 
 
 def test_ground_truth_pose_topic_is_a_pose2d_struct(tmp_path):
     """Spec D7: robot code (PhotonLib's VisionSystemSim, docs/sensors.md's "Vision in robot code") reads the true pose
     from /MuJoCo/GroundTruthPose as a Pose2d struct."""
-    geometry = pytest.importorskip("wpimath.geometry")
+    geometry = pytest.importorskip("wpimath")
     srv = ntcore.NetworkTableInstance.create()
-    srv.startServer(str(tmp_path / "nt.json"), "", 0, PORT + 5)
+    srv.start_server(str(tmp_path / "nt.json"), "", "", PORT + 5)
     link = sub = None
     try:
-        sub = srv.getStructTopic("/MuJoCo/GroundTruthPose", geometry.Pose2d).subscribe(geometry.Pose2d())
+        sub = srv.get_struct_topic("/MuJoCo/GroundTruthPose", geometry.Pose2d).subscribe(geometry.Pose2d())
         link = NetworkTablesLink(None, port=PORT + 5)
         wait_for(lambda: link.connected)
         link.publish_truth(1.5, 2.25, 0.5)
-        wait_for(lambda: sub.get().X() == 1.5)
+        wait_for(lambda: sub.get().x == 1.5)
         got = sub.get()
-        assert (got.X(), got.Y(), got.rotation().radians()) == pytest.approx((1.5, 2.25, 0.5))
-        topic = next(t for t in srv.getTopics() if t.getName() == "/MuJoCo/GroundTruthPose")
-        assert topic.getTypeString() == "struct:Pose2d"
+        assert (got.x, got.y, got.rotation().radians()) == pytest.approx((1.5, 2.25, 0.5))
+        topic = next(t for t in srv.get_topics() if t.get_name() == "/MuJoCo/GroundTruthPose")
+        assert topic.get_type_string() == "struct:Pose2d"
     finally:
         if link is not None:
             link.close()
         if sub is not None:
             sub.close()
-        srv.stopServer()
+        srv.stop_server()
         ntcore.NetworkTableInstance.destroy(srv)
 
 
 def test_camera_tag_ids_topic(tmp_path):
     """/MuJoCo/Camera/<name>/TagIds: the IDs a camera [[sensor]] sees, an int array; no camera, no topic."""
     srv = ntcore.NetworkTableInstance.create()
-    srv.startServer(str(tmp_path / "nt.json"), "", 0, PORT + 6)
+    srv.start_server(str(tmp_path / "nt.json"), "", "", PORT + 6)
     link = sub = None
     try:
-        sub = srv.getIntegerArrayTopic("/MuJoCo/Camera/front_cam/TagIds").subscribe([])
+        sub = srv.get_integer_array_topic("/MuJoCo/Camera/front_cam/TagIds").subscribe([])
         link = NetworkTablesLink(None, port=PORT + 6)
         wait_for(lambda: link.connected)
         assert link.topics("/MuJoCo/Camera/") == []          # no call, no topic
@@ -159,7 +159,7 @@ def test_camera_tag_ids_topic(tmp_path):
             link.close()
         if sub is not None:
             sub.close()
-        srv.stopServer()
+        srv.stop_server()
         ntcore.NetworkTableInstance.destroy(srv)
 
 
@@ -172,32 +172,32 @@ def test_a_closed_link_freed_later_leaves_new_instances_alone(tmp_path):
     old = NetworkTablesLink("/SmartDashboard/Field/Robot", port=PORT + 4)   # nothing serves PORT + 4
     old.close()
     srv = ntcore.NetworkTableInstance.create()
-    srv.startServer(str(tmp_path / "nt.json"), "", 0, PORT + 3)
-    pub = srv.getDoubleTopic("/SmartDashboard/Battery V").publish()
+    srv.start_server(str(tmp_path / "nt.json"), "", "", PORT + 3)
+    pub = srv.get_double_topic("/SmartDashboard/Battery V").publish()
     link = None
     try:
         pub.set(12.1)
         link = NetworkTablesLink(None, port=PORT + 3)
         del old
         gc.collect()
-        assert [t.getName() for t in srv.getTopics()] == ["/SmartDashboard/Battery V"]
+        assert [t.get_name() for t in srv.get_topics()] == ["/SmartDashboard/Battery V"]
         wait_for(lambda: link.connected)
-        wait_for(lambda: link.inst.getEntry("/SmartDashboard/Battery V").getValue().isValid())
+        wait_for(lambda: link.inst.get_entry("/SmartDashboard/Battery V").get_value().is_valid())
         assert link.get("/SmartDashboard/Battery V") == 12.1
     finally:
         if link is not None:
             link.close()
         pub.close()
-        srv.stopServer()
+        srv.stop_server()
         ntcore.NetworkTableInstance.destroy(srv)
 
 
 NT_SERVER = """
 import sys, time, ntcore
-from wpimath import geometry
+import wpimath as geometry
 srv = ntcore.NetworkTableInstance.create()
-srv.startServer(sys.argv[2], "", 0, int(sys.argv[1]))
-sub = srv.getStructArrayTopic("/MuJoCo/Balls", geometry.Pose3d).subscribe([])
+srv.start_server(sys.argv[2], "", "", int(sys.argv[1]))
+sub = srv.get_struct_array_topic("/MuJoCo/Balls", geometry.Pose3d).subscribe([])
 t = time.monotonic()
 while time.monotonic() - t < 8 and not sub.get():
     time.sleep(0.05)
@@ -209,7 +209,7 @@ def test_ball_poses_reach_a_new_server(tmp_path):
     """Unchanged poses aren't re-sent, except to a server that (re)connected, as a restarted robot program's: it
     always gets the balls. (Each server is its own process, as a robot program is: a second server in this process
     on the same port never sees the client's topics.)"""
-    pytest.importorskip("wpimath.geometry")
+    pytest.importorskip("wpimath")
     import subprocess
     import sys
     import numpy as np

@@ -362,14 +362,14 @@ def test_nt_reads_through_session(tmp_path, monkeypatch):
             await s.stop()
     pub = None
     try:
-        srv.startServer(str(tmp_path / "nt.json"), "", 0, 5892)
-        pub = srv.getDoubleTopic("/SmartDashboard/Battery V").publish()  # a dropped publisher unpublishes
+        srv.start_server(str(tmp_path / "nt.json"), "", "", 5892)
+        pub = srv.get_double_topic("/SmartDashboard/Battery V").publish()  # a dropped publisher unpublishes
         pub.set(12.1)
         run(main(pub))
     finally:
         if pub is not None:     # before the instance goes: a freed stale handle would hit a later instance's
             pub.close()
-        srv.stopServer()
+        srv.stop_server()
         ntcore.NetworkTableInstance.destroy(srv)
 
 
@@ -952,3 +952,25 @@ def test_lockstep_install_command_quotes_for_cmd_on_windows(monkeypatch):
     cmd = session_mod.lockstep_install(r"C:\Program Files\Python313\python.exe")
     assert cmd.startswith('"C:\\Program Files\\Python313\\python.exe" -m pip install ')
     assert "'" not in cmd
+
+
+def test_a_physics_error_ends_the_start_with_that_error(tmp_path, monkeypatch):
+    """When the bridge's physics task raises (here, setting up NetworkTables), start fails at once with that error, not
+    after the connect timeout with "didn't connect"."""
+    from scrimmage import bridge as bridge_mod
+    cfg = fake_config(tmp_path, '["{python}", "fake_robot_main.py", "--lockstep"]')
+
+    def boom(self):
+        raise RuntimeError("boom in physics")
+    monkeypatch.setattr(bridge_mod.Bridge, "_setup_nt", boom)
+
+    async def main():
+        s = Session(cfg)
+        t0 = time.monotonic()
+        try:
+            with pytest.raises(SessionError, match="boom in physics"):
+                await s.start()
+            assert time.monotonic() - t0 < 10
+        finally:
+            await s.stop()
+    run(main())
