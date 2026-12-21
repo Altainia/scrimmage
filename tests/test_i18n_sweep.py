@@ -160,6 +160,8 @@ ALLOWED = {
      'no JDK {} found (looked at: {}){}. Install WPILib 2027 (https://docs.wpilib.org), or set JAVA_HOME to a JDK {}.'):
         CLI + " (`scrimmage java`; the page uses robotcode's words)",
     ('scrimmage/java_tools.py', '{} is Java {}'): CLI + " (`scrimmage java`, inside the no-JDK message)",
+    ('scrimmage/java_tools.py', '{} has no readable release file, so its Java version is unknown'):
+        CLI + " (`scrimmage java`, inside the no-JDK message)",
     ('scrimmage/java_tools.py', 'downloaded ASM has sha256 {}, expected {}'): CLI + ' (`scrimmage java`)',
     ('scrimmage/java_tools.py',
      "the fast-mode library {} isn't built (missing {}): run `scrimmage java build` (needs the WPILib JDK)"):
