@@ -252,8 +252,8 @@ function renderCompare() {
 
 // -- outcome and runs ----------------------------------------------------------------------------------------------
 const NOTES = {
-  "timed out": () => t("A block waited as long as it may and gave up. Play the replay to see why what it waited for didn't happen."),
-  "repeat limit": () => t("A “repeat until” block went round as many times as it may and gave up. Play the replay to see why it never got there."),
+  "timed out": () => t("A block waited as long as it may (its timeout, set in the test file) and gave up. Play the replay to see why what it waited for didn't happen."),
+  "repeat limit": () => t("A “repeat until” block went round as many times as it may (its max, set in the test file) and gave up. Play the replay to see why it never got there."),
 };
 
 function renderOutcome() {
