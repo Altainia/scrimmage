@@ -295,8 +295,11 @@ def _check_robotpy(info: ProjectInfo) -> Check:
 def checklist(info: ProjectInfo) -> list[Check]:
     """What is ready and what is missing before this project can start."""
     if info.kind == "java":
-        return [_check_wpilib_year(info), _check_jdk(), _check_agent(), _check_gradle_built(info),
-                _check_lockstep(info), _check_realtime(info)]
+        year = _check_wpilib_year(info)
+        built = _check_gradle_built(info)
+        if year.ok is False:
+            built.fix = None   # Gradle 8 on JDK 25 only fails with a stack trace; the wpilib row says what to do
+        return [year, _check_jdk(), _check_agent(), built, _check_lockstep(info), _check_realtime(info)]
     if info.kind == "robotpy":
         return [_check_robotpy(info), _check_lockstep(info), _check_realtime(info)]
     return []

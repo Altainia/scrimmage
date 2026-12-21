@@ -69,6 +69,14 @@ def test_checklist_names_a_wpilib_2026_java_project():
     assert new.ok is True and "WPILib 2027" in new.message
 
 
+def test_checklist_offers_no_build_for_a_wpilib_2026_java_project(tmp_path):
+    """Gradle 8 on JDK 25 only fails with a stack trace; the wpilib row already says what to do."""
+    (tmp_path / "build.gradle").write_text('plugins {\n    id "edu.wpi.first.GradleRIO" version "2026.2.1"\n}\n')
+    c = {x.id: x for x in checklist(detect(tmp_path))}
+    assert c["wpilib"].ok is False
+    assert c["gradle_built"].ok is False and c["gradle_built"].fix is None
+
+
 def test_checklist_lockstep_not_on_windows_on_arm_for_java(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(platform, "machine", lambda: "ARM64")
