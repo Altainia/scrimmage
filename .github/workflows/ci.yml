@@ -33,11 +33,13 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
       # headless rendering for screenshots (no GPU on CI): Mesa's software OSMesa. apt sometimes can't resolve the
-      # archive's name for a moment (2026-11-11): try three times
+      # archive's name for a moment (2026-11-11): try three times. The image's third-party sources can fail the update
+      # while Ubuntu's own index is fine (packages.microsoft.com 403, 2026-12-21): only the install decides
       - name: Install OSMesa
         run: |
           for i in 1 2 3; do
-            sudo apt-get update && sudo apt-get install -y libosmesa6 && break
+            sudo apt-get update || echo "apt-get update had errors; installing anyway"
+            sudo apt-get install -y libosmesa6 && break
             [ "$i" = 3 ] && exit 1; echo "apt failed; trying again in 20 s"; sleep 20
           done
       # RobotPy 2027's beta from PyPI, pinned (tools/robotpy2027.toml), then the lockstep extension built against it
@@ -91,7 +93,8 @@ jobs:
       - name: Install OSMesa
         run: |
           for i in 1 2 3; do
-            sudo apt-get update && sudo apt-get install -y libosmesa6 && break
+            sudo apt-get update || echo "apt-get update had errors; installing anyway"
+            sudo apt-get install -y libosmesa6 && break
             [ "$i" = 3 ] && exit 1; echo "apt failed; trying again in 20 s"; sleep 20
           done
       - name: Install
