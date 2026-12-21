@@ -1268,3 +1268,15 @@ def test_a_running_idea_does_not_also_say_not_run_yet(make_bench_page):
     page.wait_for_selector("#bench-running:not([hidden])")
     assert not page.is_visible("#bench-noresult")
     assert page.is_disabled("#bench-run") and page.is_disabled("#bench-change-run")
+
+
+def test_the_start_pages_way_back_is_a_button_and_the_header_names_the_editor(make_bench_page):
+    """The way back is a button like the others (not a box as tall as the heading), and the header says what the
+    page is: the scrimmage editor (the window's title, and `scrimmage edit`), not an old internal name."""
+    page = make_bench_page()
+    assert page.text_content("header .brand").split() == ["scrimmage", "editor"]
+    page.click("#start-link")
+    page.wait_for_selector("#start-back")
+    back = page.eval_on_selector("#start-back", "b => b.getBoundingClientRect().height")
+    other = page.eval_on_selector("[data-key='new-session']", "b => b.getBoundingClientRect().height")
+    assert back <= other + 2, (back, other)

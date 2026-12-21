@@ -812,3 +812,23 @@ def test_an_ideas_latest_run_carries_its_numbers_and_the_last_runs(bench):
     assert _wait_job(c, body["id"])["state"] == "done"
     lt = _idea(_state(c), "pinch_car.toml")["latest"]
     assert lt["previous"] == first and lt["numbers"]["exit_speed"] < first["exit_speed"]
+
+
+def test_a_page_edit_is_one_change_not_two(tmp_path):
+    """The edit writes the talked-about keys (focus.json) itself: the next look at the folder doesn't count that
+    write as someone else's and change the version again (the page would redraw for nothing; on a slow runner the
+    test above saw version 2 for one edit)."""
+    import shutil
+    from scrimmage.assembler.bench_session import BenchSession
+    folder = tmp_path / "kickoff"
+    folder.mkdir()
+    shutil.copy(BENCH / "bounce_bar.toml", folder / "bounce_bar.toml")
+    s = BenchSession(folder, lambda: None)
+    try:
+        code, body = s.edit({"file": "bounce_bar.toml", "op": "set", "key": "bar.kicker.spring", "value": 4000,
+                             "version": s.state()["version"]})
+        assert code == 200 and body["ok"], body
+        s.sync()
+        assert s.state()["version"] == body["version"]
+    finally:
+        s.close()
