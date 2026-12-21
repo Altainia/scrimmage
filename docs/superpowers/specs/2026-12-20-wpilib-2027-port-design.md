@@ -99,9 +99,10 @@ Each is one PR to main, merged on green.
   `load_extension`.
 - **Lockstep extension.** The spike's changes, plus:
   - the notifier release uses `HAL_CancelNotifierAlarm(handle, ack=true)`;
-  - the extension creates a `SimDevice` `ScrimmageIMU` with inputs `>yaw`, `>pitch`, `>roll` (degrees), `>rate_x`,
-    `>rate_y`, `>rate_z` (deg/s), `>accel_x`, `>accel_y`, `>accel_z` (g). Each step it copies them into
-    `HALSIM_SetIMU*` before stepping. This is how scrimmage drives `OnboardIMU`.
+  - the extension creates a `SimDevice` `ScrimmageIMU` with inputs `>yaw`, `>angle_x`, `>angle_y`, `>angle_z` (rad),
+    `>rate_x`, `>rate_y`, `>rate_z` (rad/s), `>accel_x`, `>accel_y`, `>accel_z` (m/s^2), the HAL's own units (its sim
+    returns `HALSIM_SetIMU*` values as they are). Whenever one changes, the extension copies it into the matching
+    `HALSIM_SetIMU*`. This is how scrimmage drives `OnboardIMU`.
   - Windows DLL rebuilt against the 2027 HAL, with the stamp refreshed.
 - **Bindings.**
   - PWM motors bind to `SimDevice PWMMotorController[n]` `<Throttle`.
@@ -172,6 +173,12 @@ The Windows installer's `constraints.txt` and `wheels.sha256` move to the 2027 w
 - **Scrimmage's "test" mode is renamed "utility"** to match WPILib 2027.
 - **Vendor-dependent examples stay in the repo, skipped by name**, not deleted, so each vendor's PR is a port and not a
   rewrite from scratch.
+- **Java robots are off between P1 and P3.** After P1 the lockstep extension and the WebSocket keys are 2027's, which
+  2026 GradleRIO robots can't use, and keeping both would be the dual-version code the owner ruled out. P1 removes the
+  java CI jobs and skips the Java tests with "Java moves to WPILib 2027 in P3"; P3 brings them back. Cost: no Java
+  coverage on main for the days between.
+- **Scenario files and MCP calls still accept mode "test"** as another name for "utility", so older files keep
+  working.
 - **The physics-task error fix rides in P1.** It is what made the spike's real error invisible.
 
 ## Left to the builder
