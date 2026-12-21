@@ -111,6 +111,15 @@ def test_find_jdk_passes_over_a_java_home_that_is_too_old(tmp_path, monkeypatch,
     assert java_tools.find_jdk() == jdk
 
 
+def test_find_jdk_says_plainly_when_a_jdk_has_no_release_file(tmp_path, monkeypatch, no_wpilib):
+    jdk = _fake_jdk(tmp_path / "jdk", ".exe" if sys.platform == "win32" else "")
+    (jdk / "release").unlink()
+    monkeypatch.setenv("JAVA_HOME", str(jdk))
+    with pytest.raises(java_tools.JavaToolError) as e:
+        java_tools.find_jdk()
+    assert f"{jdk} has no readable release file, so its Java version is unknown" in str(e.value)
+
+
 def test_jdk_major_reads_the_release_file(tmp_path):
     assert java_tools._jdk_major(_fake_jdk(tmp_path / "a", "", "25.0.5.1")) == 25
     assert java_tools._jdk_major(_fake_jdk(tmp_path / "b", "", "17.0.16")) == 17

@@ -224,8 +224,11 @@ def find_jdk() -> Path:
         if not _is_jdk(p):
             return False
         major = _jdk_major(p)
-        if major is None or major < JDK_MAJOR:
-            too_old.append(f"{p} is Java {major or 'of an unknown version'}")
+        if major is None:
+            too_old.append(f"{p} has no readable release file, so its Java version is unknown")
+            return False
+        if major < JDK_MAJOR:
+            too_old.append(f"{p} is Java {major}")
             return False
         return True
 
