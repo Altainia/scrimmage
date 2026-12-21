@@ -5,7 +5,6 @@ import os
 import re
 import signal
 import time
-import tomllib
 import types
 from pathlib import Path
 
@@ -671,7 +670,7 @@ def test_serve_launch_checks_the_lockstep_version_for_robotpy(tmp_path, monkeypa
         main(["serve", str(cfg), "--launch"])
     err = capsys.readouterr().err
     # the install command works from any folder: the robot's Python and the checkout's lockstep folder, in full
-    assert e.value.code == 2 and f" -m pip install {ROOT / 'lockstep'}`" in err, err
+    assert e.value.code == 2 and f" {ROOT / 'tools' / 'robotpy_wheels.py'} lockstep`" in err, err
 
 
 def test_rev_check_detail_names_the_robotpy_helper_for_robotpy(tmp_path):
@@ -784,7 +783,7 @@ def test_robotpy_lockstep_config_refuses_old_or_missing_lockstep(tmp_path, monke
         return installed
     monkeypatch.setattr(metadata, "version", fake_version)
     cfg = fake_config(tmp_path, ROBOTPY_COMMAND, extra)
-    install = r"-m pip install " + re.escape(str(ROOT / "lockstep"))
+    install = re.escape(f" {ROOT / 'tools' / 'robotpy_wheels.py'} lockstep")
     with pytest.raises(SessionError, match=why + r".*0\.9\.0 or later.*" + install):
         asyncio.run(Session(cfg, nt=False).start())
 
@@ -928,7 +927,7 @@ def test_valves_on_a_pneumatic_hub_need_lockstep_0_9_0(tmp_path, monkeypatch, co
     monkeypatch.setattr(metadata, "version", lambda name: "0.8.0")
     problem = session_mod.lockstep_version_problem(cfg)
     assert problem and "binds valves on a REV Pneumatic Hub" in problem
-    assert "0.9.0 or later (installed: 0.8.0)" in problem and f"pip install {ROOT / 'lockstep'}" in problem
+    assert "0.9.0 or later (installed: 0.8.0)" in problem and f"{ROOT / 'tools' / 'robotpy_wheels.py'} lockstep" in problem
     monkeypatch.setattr(metadata, "version", lambda name: "0.9.0")
     assert session_mod.lockstep_version_problem(cfg) is None
 
@@ -951,19 +950,18 @@ def test_lockstep_install_command_quotes_for_cmd_on_windows(monkeypatch):
     """The "isn't installed" errors send Windows users to this command: cmd.exe needs double quotes, not shlex's."""
     monkeypatch.setattr(session_mod.sys, "platform", "win32")
     cmd = session_mod.lockstep_install(r"C:\Program Files\Python313\python.exe")
-    assert cmd.startswith('"C:\\Program Files\\Python313\\python.exe" -m pip install ')
+    assert cmd.startswith('"C:\\Program Files\\Python313\\python.exe" ') and cmd.endswith(" lockstep")
     assert "'" not in cmd
 
 
 @pytest.mark.parametrize("platform", ["linux", "win32"])
-def test_lockstep_install_builds_against_the_installed_robotpy(monkeypatch, platform):
-    """The lockstep extension builds against the RobotPy HAL already installed (RobotPy 2027's beta, from
-    tools/robotpy_wheels.py): an isolated build would look for that HAL on PyPI, which doesn't have it."""
+def test_lockstep_install_goes_through_the_wheels_tool(monkeypatch, platform):
+    """The lockstep extension builds against RobotPy 2027's HAL wheel, which PyPI doesn't have: the command is
+    tools/robotpy_wheels.py's `lockstep`, run by the robot's Python, which gives pip the wheels' folder."""
     monkeypatch.setattr(session_mod.sys, "platform", platform)
-    assert " -m pip install --no-build-isolation " in session_mod.lockstep_install("/usr/bin/python3")
-    extras = tomllib.loads((Path(session_mod.__file__).parents[1] / "pyproject.toml").read_text())
-    for extra in ("robotpy", "dev"):     # what the no-isolation build needs, beside RobotPy
-        assert any(r.startswith("scikit-build-core") for r in extras["project"]["optional-dependencies"][extra]), extra
+    cmd = session_mod.lockstep_install("/usr/bin/python3")
+    assert str(ROOT / "tools" / "robotpy_wheels.py") in cmd and cmd.endswith(" lockstep")
+    assert cmd.startswith("/usr/bin/python3 ")
 
 
 def test_a_physics_error_ends_the_start_with_that_error(tmp_path, monkeypatch):

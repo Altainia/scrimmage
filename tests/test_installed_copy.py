@@ -139,7 +139,7 @@ def test_checkout_messages_unchanged(checkout, monkeypatch, tmp_path):
     assert bridge.robotpy_rev_fix() == ("add `--scrimmage-lockstep` to `[robot_program] command`, or update "
                                         "scrimmage-lockstep (`pip install ./lockstep`)")
     texts = _messages(monkeypatch, tmp_path)
-    assert f" -m pip install {ROOT / 'lockstep'}" in texts["session lockstep missing"][0]
+    assert f" {ROOT / 'tools' / 'robotpy_wheels.py'} lockstep" in texts["session lockstep missing"][0]
     assert "pip install scrimmage[bench]" in texts["bench coacd"][0]
     assert "pip install -e <checkout>" in texts["inventor add-in"][0]
     assert "install scrimmage[nt] (pyntcore)" in texts["scenario nt checks (machine)"][0]
@@ -155,8 +155,8 @@ def test_project_venv_messages_keep_pip(installed_copy, monkeypatch, tmp_path):
     venv = tmp_path / ".venv" / "python.exe"
     monkeypatch.setattr(robotcode.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(OSError("no")))
     info = robotcode.ProjectInfo(tmp_path, "robotpy", [], False, venv, "")
-    assert "-m pip install" in robotcode._check_robotpy(info).message
-    assert "-m pip install" in session.lockstep_install(str(venv)) and session.lockstep_installer_step(str(venv)) is None
+    assert "robotpy_wheels.py\" install" in robotcode._check_robotpy(info).message
+    assert "robotpy_wheels.py" in session.lockstep_install(str(venv)) and session.lockstep_installer_step(str(venv)) is None
 
 
 def test_project_venv_robot_rev_and_sensor_advice_keep_pip(installed_copy, tmp_path):

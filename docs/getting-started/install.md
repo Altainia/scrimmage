@@ -139,15 +139,15 @@ Pick the line for what you are going to do. Each line includes the ones above it
 |---|---|---|
 | Try mechanism ideas (the component bench) | `pip install -e .` | 1 minute |
 | ...with an AI agent (Claude Code) | `pip install -e ".[mcp]"` | 1 minute more |
-| Run robot code (RobotPy) | `pip install -e ".[robotpy,nt,mcp]"`, then `python tools/robotpy_wheels.py install`, then `pip install --no-build-isolation ./lockstep` | 3 minutes more |
+| Run robot code (RobotPy) | `pip install -e ".[robotpy,nt,mcp]"`, then `python tools/robotpy_wheels.py install` | 3 minutes more |
 
-`tools/robotpy_wheels.py install` brings RobotPy 2027's beta (WPILib 2027). RobotPy hasn't put it on PyPI yet, so the
+`tools/robotpy_wheels.py install` brings RobotPy 2027's beta (WPILib 2027) and then the lockstep extension. RobotPy hasn't put it on PyPI yet, so the
 tool downloads it from one of RobotPy's own CI runs (the one `tools/robotpy2027.toml` names), which needs the GitHub
 CLI (`gh`) signed in to any GitHub account, or `GH_TOKEN` set. Java robots wait for WPILib 2027's Java support in
 Scrimmage, which comes next.
 
 The `-e` matters: it makes scrimmage run from this folder, so `git pull` updates it without reinstalling. After a
-`git pull` that changes `lockstep/`, run `pip install --no-build-isolation ./lockstep` again (Scrimmage tells you when it is needed, and
+`git pull` that changes `lockstep/`, run `python tools/robotpy_wheels.py lockstep` again (Scrimmage tells you when it is needed, and
 gives the whole command to paste, which works from any folder).
 
 **Java teams** also need WPILib installed (the normal WPILib installer, which brings its own Java), and then once:

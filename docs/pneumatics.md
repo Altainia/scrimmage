@@ -269,7 +269,7 @@ private final Compressor compressor = new Compressor(PneumaticsModuleType.CTREPC
 ```
 
 **A REV Pneumatic Hub needs the lockstep extension, version 0.7.0 or later**, for RobotPy and Java alike: the HALSim
-WebSocket client carries nothing for a hub, so the extension relays it. Install it with `pip install --no-build-isolation ./lockstep`
+WebSocket client carries nothing for a hub, so the extension relays it. Install it with `python tools/robotpy_wheels.py lockstep`
 (reinstall it after updating Scrimmage). RobotPy also needs `--scrimmage-lockstep` in the `[robot_program]` command;
 Java's Gradle init script loads the extension when it is installed. A robot with valves on a hub refuses to start
 with an older extension, or with none, and says how to install it. The code is the same with `REVPH` in place of
@@ -324,7 +324,7 @@ Robots with valves only on a PCM keep working with lockstep 0.6.0.
 | `kicker.valve has no device ID, so robot code can't move it (the Test tab's blocks still can)` | Robot code can't reach a valve without an ID: give the slot one. Under the Test tab the valve needs none. |
 | `... is on a PCM and ... is on a PH: one robot's valves must all be on one kind of module` | Put every valve on PCMs, or every valve on Pneumatic Hubs. |
 | `...: both of the double solenoid's channels (4 and 5) are on, so the valve holds where it is; turn one off` | The robot code set both coils of a double solenoid. Set one. |
-| `... is on a REV Pneumatic Hub, which needs the lockstep extension` | Install it (`pip install --no-build-isolation ./lockstep`), and for RobotPy add `--scrimmage-lockstep` to the command. |
+| `... is on a REV Pneumatic Hub, which needs the lockstep extension` | Install it (`python tools/robotpy_wheels.py lockstep`), and for RobotPy add `--scrimmage-lockstep` to the command. |
 | `...: the robot never opened Pneumatic Hub 2 (it opened Pneumatic Hub 1)` | The hub's number in the valve's ID doesn't match the robot code's. |
 | `The working pressure is 80 psi; FRC allows at most 60 psi on the working side` | Keep `working_psi` at 60 or below (and stored pressures at 120 or below). |
 | `the tanks fell below the 60 psi working pressure at 2.0 s: the cylinders pushed weaker from then on` | A Test-tab run used the air faster than the compressor made it. Use a smaller bore, fewer strokes, or more tanks; `scrimmage air` shows the budget. |

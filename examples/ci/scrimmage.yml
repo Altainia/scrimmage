@@ -41,8 +41,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           pip install -e "./.scrimmage[robotpy,nt]"
-          python .scrimmage/tools/robotpy_wheels.py install
-          pip install --no-build-isolation ./.scrimmage/lockstep
+          python .scrimmage/tools/robotpy_wheels.py install   # RobotPy 2027's beta and the lockstep extension
       # Java robots only: the agent that keeps the robot code's own simulation out of the way, and the fast-mode
       # library
       - name: Build Scrimmage's Java helpers

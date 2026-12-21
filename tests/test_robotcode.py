@@ -157,8 +157,8 @@ def test_build_agent_and_lockstep_fixes_use_commands(tmp_path, monkeypatch):
     monkeypatch.setattr(robotcode, "_stream", fake)
     info = ProjectInfo(tmp_path, "robotpy", [], False, Path("/x/python"), "")
     run_fix("install_lockstep", info, lambda s: None)
-    assert seen[-1][:4] == [str(Path("/x/python")), "-m", "pip", "install"]
-    assert Path(seen[-1][-1]).name == "lockstep"
+    # through tools/robotpy_wheels.py, which points pip at RobotPy 2027's HAL wheel for the extension's build
+    assert seen[-1] == [str(Path("/x/python")), str(robotcode.WHEELS_TOOL), "lockstep"]
     r = run_fix("build_agent", info, lambda s: None)
     assert r.id == "agent" and seen[-1][-3:] == ["scrimmage", "java", "build"]
 
@@ -178,6 +178,19 @@ def test_robotpy_check_falls_back_to_scrimmage_python(tmp_path, monkeypatch):
     monkeypatch.setattr(robotcode.subprocess, "run", lambda cmd, **k: seen.append(cmd) or R())
     c = [x for x in checklist(detect(tmp_path)) if x.id == "robotpy"][0]
     assert c.ok is True and seen[0][0] == sys.executable
+
+
+def test_a_missing_robotpy_points_at_the_2027_wheels(tmp_path, monkeypatch):
+    """RobotPy 2027's beta isn't on PyPI (pip would bring alpha 8): the fix is tools/robotpy_wheels.py."""
+    (tmp_path / "robot.py").write_text("")
+
+    class R:
+        returncode = 1
+        stdout = ""
+    monkeypatch.setattr(robotcode.subprocess, "run", lambda cmd, **k: R())
+    monkeypatch.setattr(robotcode, "_own_python_step", lambda: None)
+    c = [x for x in checklist(detect(tmp_path)) if x.id == "robotpy"][0]
+    assert c.ok is False and f'"{robotcode.WHEELS_TOOL}" install' in c.message and "robotpy[sim]" not in c.message
 
 
 def test_lockstep_installed_but_import_fails(monkeypatch):
@@ -216,7 +229,7 @@ def test_install_lockstep_failure_gives_command(tmp_path, monkeypatch):
     monkeypatch.setattr(robotcode, "_stream", lambda *a, **k: (1, ["boom"]))
     info = ProjectInfo(tmp_path, "robotpy", [], False, Path("/x/python"), "")
     r = run_fix("install_lockstep", info, lambda s: None)
-    assert f'{Path("/x/python")} -m pip install "{robotcode.LOCKSTEP_DIR}"' in r.message
+    assert f'{Path("/x/python")} "{robotcode.WHEELS_TOOL}" lockstep' in r.message
 
 
 def test_install_lockstep_failure_off_linux_asks_for_no_compiler(tmp_path, monkeypatch):
@@ -225,7 +238,7 @@ def test_install_lockstep_failure_off_linux_asks_for_no_compiler(tmp_path, monke
     info = ProjectInfo(tmp_path, "robotpy", [], False, Path("/x/python"), "")
     r = run_fix("install_lockstep", info, lambda s: None)
     assert "compiler" not in r.message and "RobotPy add-on" in r.message
-    assert f'{Path("/x/python")} -m pip install "{robotcode.LOCKSTEP_DIR}"' in r.message
+    assert f'{Path("/x/python")} "{robotcode.WHEELS_TOOL}" lockstep' in r.message
 
 
 def test_install_lockstep_on_windows_while_a_robot_holds_the_dll_says_to_stop_it(tmp_path, monkeypatch):
@@ -291,7 +304,7 @@ def test_install_lockstep_missing_folder_runs_nothing(tmp_path, monkeypatch):
     monkeypatch.setattr(robotcode, "_stream", lambda *a, **k: (_ for _ in ()).throw(AssertionError("ran")))
     info = ProjectInfo(tmp_path, "robotpy", [], False, Path("/x/python"), "")
     r = run_fix("install_lockstep", info, lambda s: None)
-    assert r.ok is False and "pip install" in r.message and "lockstep folder" in r.message
+    assert r.ok is False and "robotpy_wheels.py\" lockstep" in r.message and "lockstep folder" in r.message
 
 
 def test_a_robotpy_project_with_libgrapplefrc_py_lists_the_laser_can(tmp_path):

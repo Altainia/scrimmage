@@ -40,16 +40,14 @@ jobs:
             sudo apt-get update && sudo apt-get install -y libosmesa6 && break
             [ "$i" = 3 ] && exit 1; echo "apt failed; trying again in 20 s"; sleep 20
           done
-      # RobotPy 2027's beta comes from a mostrobotpy CI run (tools/robotpy2027.toml) until it is on PyPI; lockstep
-      # builds against those wheels' HAL, so without build isolation (PyPI has no 2027.0.0a8.post1 HAL to isolate with)
+      # RobotPy 2027's beta comes from a mostrobotpy CI run (tools/robotpy2027.toml) until it is on PyPI; the tool
+      # installs it and then the lockstep extension, whose build finds that run's HAL wheel in the tool's folder
       - name: Install
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           pip install -e ".[dev,nt,mcp,cad,bench]"
           python tools/robotpy_wheels.py install
-          pip install scikit-build-core
-          pip install --no-build-isolation ./lockstep
       # the e2e and extension tests skip themselves without these; fail here instead so CI never passes on skipped tests
       # (the vendor libraries wait for their WPILib 2027 releases: tests/test_vendor_skips.py)
       - name: Check RobotPy, the DS socket, commands2 and the lockstep extension are importable
@@ -129,16 +127,14 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-      # RobotPy 2027's beta comes from a mostrobotpy CI run (tools/robotpy2027.toml) until it is on PyPI; lockstep
-      # builds against those wheels' HAL, so without build isolation (PyPI has no 2027.0.0a8.post1 HAL to isolate with)
+      # RobotPy 2027's beta comes from a mostrobotpy CI run (tools/robotpy2027.toml) until it is on PyPI; the tool
+      # installs it and then the lockstep extension, whose build finds that run's HAL wheel in the tool's folder
       - name: Install
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           pip install -e ".[dev,nt,mcp,cad,bench]"
           python tools/robotpy_wheels.py install
-          pip install scikit-build-core
-          pip install --no-build-isolation ./lockstep
       # the e2e and extension tests skip themselves without these; fail here instead so CI never passes on skipped tests
       # (the vendor libraries wait for their WPILib 2027 releases: tests/test_vendor_skips.py)
       - name: Check RobotPy, the DS socket, commands2 and the lockstep extension are importable
@@ -198,8 +194,6 @@ jobs:
         run: |
           pip install -e ".[dev,nt,mcp]"
           python tools/robotpy_wheels.py install
-          pip install scikit-build-core
-          pip install --no-build-isolation ./lockstep
       - name: Build the lockstep extension from source
         shell: bash
         run: |

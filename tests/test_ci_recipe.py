@@ -68,7 +68,10 @@ def test_its_scrimmage_commands_exist_with_their_arguments(monkeypatch):
 def test_its_installs_name_real_folders_and_extras():
     extras = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["optional-dependencies"]
     installs = [c for c in _commands() if c[:2] == ["pip", "install"]]
-    assert len(installs) == 2
+    assert len(installs) == 1
+    tools = [c for c in _commands() if c[:1] == ["python"]]      # RobotPy 2027's beta and lockstep, by the checkout's tool
+    assert [c[1:] for c in tools] == [[f"{CHECKOUT}/tools/robotpy_wheels.py", "install"]]
+    assert (ROOT / "tools" / "robotpy_wheels.py").is_file()
     for cmd in installs:
         target = [a for a in cmd[2:] if not a.startswith("-")][0]
         folder, _, wanted = target.partition("[")

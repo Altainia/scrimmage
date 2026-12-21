@@ -26,6 +26,8 @@ ROBOTPY_ARGS = ["-m", "robotpy", "sim", "--nogui", "--ws-client", "--scrimmage-l
 DETAIL_LINES = 20
 DS_SOCKET_ARG = "--ds-socket"   # RobotPy sim's flag for WPILib's DS socket extension (the real Driver Station)
 LOCKSTEP_DIR = Path(__file__).resolve().parent.parent / "lockstep"
+# RobotPy 2027's beta and the lockstep extension built against it come from here until the beta is on PyPI
+WHEELS_TOOL = Path(__file__).resolve().parent.parent / "tools" / "robotpy_wheels.py"
 
 # vendordep "name" -> the name teams use. Anything else is shown as written; WPILib's own and scrimmage's are hidden.
 _VENDOR_NAMES = {"CTRE-Phoenix (v6)": "Phoenix 6", "CTRE-Phoenix": "Phoenix 5", "REVLib": "REVLib",
@@ -281,7 +283,7 @@ def _check_robotpy(info: ProjectInfo) -> Check:
     if info.python is None and (how := _own_python_step()) is not None:
         return Check("robotpy", False, i18n.t("RobotPy isn't installed in {own}: {how}", own=own, how=how))
     return Check("robotpy", False, i18n.t("RobotPy isn't installed in {own}: run {command}", own=own,
-                                          command=f'{python} -m pip install "robotpy[sim]"'))
+                                          command=f'{python} "{WHEELS_TOOL}" install'))
 
 
 def checklist(info: ProjectInfo) -> list[Check]:
@@ -405,11 +407,11 @@ def run_fix(fix: str, info: ProjectInfo, out: Callable[[str], None], cancel: thr
         if info.python is None and _own_python_step() is not None:   # never pip into the installer's Python
             return _check_lockstep(info)
         python = str(info.python or sys.executable)
-        by_hand = f'{python} -m pip install "{LOCKSTEP_DIR}"'
+        by_hand = f'{python} "{WHEELS_TOOL}" lockstep'
         if not (LOCKSTEP_DIR / "pyproject.toml").is_file():
             return Check("lockstep", False, i18n.t("scrimmage can't find its lockstep folder (it isn't running from its downloaded copy). From the scrimmage folder, run: {by_hand}",
                                                    by_hand=by_hand), fix=fix)
-        code, tail = _stream([python, "-m", "pip", "install", str(LOCKSTEP_DIR)], None, None, out, **kw)
+        code, tail = _stream([python, str(WHEELS_TOOL), "lockstep"], None, None, out, **kw)
         from .session import lockstep_platform
         if code != 0 and sys.platform == "win32" and any("WinError 5" in l or "Access is denied" in l for l in tail):
             # a running robot program holds the DLL open
