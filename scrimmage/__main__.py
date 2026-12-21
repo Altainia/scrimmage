@@ -180,10 +180,11 @@ def main(argv: list[str] | None = None) -> None:
     bw = bsub.add_parser("sweep", help="run every combination in the file's [sweep] table: a table, a CSV and charts")
     bw.add_argument("file", type=Path, help="bench file TOML with a [sweep] table")
     bw.add_argument("--out", type=Path, help="results folder (default <FILE's folder>/<FILE stem>-results)")
-    bm = bsub.add_parser("compare", help="run two or more bench files with one piece and feed: a table and one "
-                                         "picture, side by side")
+    bm = bsub.add_parser("compare", help="run two or more bench files with one piece (the first's), each with its "
+                                         "own feed: a table and one picture, side by side")
     bm.add_argument("files", type=Path, nargs="+", help="bench files TOML (two or more)")
-    bm.add_argument("--feed-from", type=Path, help="take [piece] and [[inlet]] from this file (default: the first)")
+    bm.add_argument("--feed-from", type=Path, help="take [piece] and [[inlet]] from this file, for every file "
+                                                   "(default: the first file's [piece], each file's own [[inlet]])")
     bm.add_argument("--out", type=Path, help="results folder (default <first FILE's folder>/compare-results)")
     bg = bsub.add_parser("gallery", help="run every bench file in a folder and write one HTML page of the ideas")
     bg.add_argument("folder", type=Path, help="a folder of bench files (*.toml; subfolders are not read)")
@@ -693,7 +694,7 @@ def _bench_many(args) -> None:
                 print(report.no_matplotlib() if paths is None else "\n".join(f"wrote {p}" for p in paths))
             elif args.bench_command == "compare":
                 from .bench.run import run_bench
-                benches = compare.same_feed(args.files, args.feed_from)  # all checked before the first runs
+                benches = compare.compare_set(args.files, args.feed_from)  # all checked before the first runs
                 _bench_warnings(benches)
                 results = [run_bench(b, trace_hz=PICTURE_TRACE_HZ) for b in benches]
                 labels = compare.idea_labels(results)

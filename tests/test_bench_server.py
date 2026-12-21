@@ -750,3 +750,20 @@ def test_sweep_result_puts_the_exit_speed_chart_first(tmp_path):
         os.utime(tmp_path / name, (later, later))
     pics, table = _result_files("sweep", tmp_path)
     assert Path(pics[0]).name == "line-exit_speed-vs-x.png" and len(pics) == 3 and table is not None
+
+
+def test_an_ideas_latest_run_carries_its_numbers_and_the_last_runs(bench):
+    """Two page runs of one idea: the second's latest has its numbers and the first's as `previous` (SI, from
+    summary.json), for the stage's "since the last run" line; the first has no previous."""
+    c, folder = bench()
+    s, body = c.call("POST", "/api/bench/run", {"file": "pinch_car.toml"})
+    assert _wait_job(c, body["id"])["state"] == "done"
+    lt = _idea(_state(c), "pinch_car.toml")["latest"]
+    first = lt["numbers"]
+    assert first["pieces"] == 3 and first["out"] == 3 and first["exit_speed"] > 5 and lt["previous"] is None
+    text = (folder / "pinch_car.toml").read_text(encoding="utf-8")
+    (folder / "pinch_car.toml").write_text(text.replace("target_rps = 40", "target_rps = 20"), encoding="utf-8")
+    s, body = c.call("POST", "/api/bench/run", {"file": "pinch_car.toml"})
+    assert _wait_job(c, body["id"])["state"] == "done"
+    lt = _idea(_state(c), "pinch_car.toml")["latest"]
+    assert lt["previous"] == first and lt["numbers"]["exit_speed"] < first["exit_speed"]

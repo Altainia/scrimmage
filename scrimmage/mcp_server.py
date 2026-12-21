@@ -613,8 +613,9 @@ async def bench_sweep(path: str, out_dir: str | None = None) -> list:
 
 @_tool()
 async def bench_compare(paths: list[str], feed_from: str | None = None, out_dir: str | None = None) -> list:
-    """Run two or more bench files with the same piece and feed ([piece] and [[inlet]] from feed_from, default the
-    first file; each keeps its own shapes, shafts and outlets): returns each idea's headlines, a table row per idea,
+    """Run two or more bench files with the same piece: the first file's [piece], each file keeping its own [[inlet]]
+    (where pieces go in is part of a design), shapes, shafts and outlets; feed_from gives every file that file's
+    [piece] and [[inlet]] instead. Returns each idea's headlines, a table row per idea,
     and one picture with their side views side by side (each with its own scale bar). paths, feed_from: absolute
     paths. out_dir (absolute) defaults to <first file's folder>/compare-results/ (compare.csv, compare.png)."""
     files = [_bench_path(p) for p in paths]
@@ -640,7 +641,8 @@ async def bench_compare(paths: list[str], feed_from: str | None = None, out_dir:
         PILImage.fromarray(pic).save(out / "compare.png")
         info = {"ideas": _bench_ideas(results, files), "rows": _metric_rows(rows),
                 "warnings": _warnings([r.bench for r in results]),
-                "feed_from": str(feed or files[0]), "out_dir": str(out.resolve())}
+                "piece_from": str(feed or files[0]), "feed_from": str(feed) if feed else None,
+                "out_dir": str(out.resolve())}
         return info, to_png(pic)
 
     info, png = await _bench_call(work)

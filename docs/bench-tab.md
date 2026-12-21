@@ -56,11 +56,14 @@ The stage is the newest idea: the one that was edited or run last, by anyone. It
 - the idea's name, who it is from, and what it is, in big type;
 - a line saying who last touched it ("the agent ran this 5 s ago", "this page ran this ...", "changed outside this
   page ...");
+- the headline results in large type, first, so they are on screen even on a projector: for example "3 of 3 left
+  through `goal` at 11.2 ft/s ± 0.7, 35° up" (in the [Units setting](settings.md));
+- after a second run of the same idea, what changed since the last one, for example "Since the last run: exit speed
+  28.8 → 16.0 ft/s" (only what changed: how many got out, how many jammed, the exit speed and the angle), or "The
+  same as the last run." It compares runs of this idea from anywhere: the page, the agent or a terminal;
+- always a separate `UNCALIBRATED` line, one line long: click it (or press Enter on it) to read all of it;
 - the side picture, full width: the wheels, bars and hoods, the path of every ball, and where it left. **Pass GIF**
   switches to the animation of one ball going through, and back;
-- the headline results in large type, for example "3 of 3 left through `goal` at 11.2 ft/s ± 0.7, 35° up" (in the
-  [Units setting](settings.md)), and always
-  a separate `UNCALIBRATED` line;
 - **Run** (run this idea now) and **Edit shape**.
 
 A banner says when someone else is running (the agent, or `scrimmage bench run` in a terminal): "agent is running
@@ -69,9 +72,9 @@ page says the simulation went wrong, not your design; tell the person who runs s
 
 If an idea has never been run, the stage says so and shows no picture: press **Run**.
 
-**A sweep or a comparison** (from this page, the agent or a terminal) takes the stage when it finishes: its chart (a
-sweep's exit speed against the number swept, or a comparison's side views side by side), a table of its numbers (one
-row per value or per idea) and its `UNCALIBRATED` line. It stays there until the next edit or run of any idea. Each
+**A sweep or a comparison** (from this page, the agent or a terminal) takes the stage when it finishes: a table of its
+numbers (one row per value or per idea), its `UNCALIBRATED` line and its chart (a sweep's exit speed against the
+number swept, or a comparison's side views side by side). It stays there until the next edit or run of any idea. Each
 idea keeps its own last run: click an idea in the strip to see it, and the card named **The comparison** (or **The sweep**)
 in the strip to bring the result back.
 
@@ -130,7 +133,7 @@ The buttons above the strip:
 - **Sweep**: try one number at several values and see exit speed against it. Pick the number (the talked-about ones
   are listed first), from, to and how many steps. The bench file is not changed. The chart goes on stage and the
   results in `<idea>-sweep/`.
-- **Compare**: tick two or more ideas, press **Compare** and they run with the same piece and feed, side by side: one picture and a table on the stage (`compare-results/`).
+- **Compare**: tick two or more ideas, press **Compare** and they run side by side with the same game piece (the first ticked idea's), each fed its own way: one picture and a table on the stage (`compare-results/`).
 - **Gallery**: writes `gallery.html` for the folder and opens it in a new window: every idea with its author,
   picture and numbers. It also works emailed, with no server.
 

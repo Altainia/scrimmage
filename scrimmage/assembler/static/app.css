@@ -842,7 +842,7 @@ body.on-start .tab-panel, body.on-start .tabs, body.on-start #undo, body.on-star
 .bench-by #bench-author { font-weight: 700; }
 .bench-idea { font-size: 20px; font-style: italic; }
 .bench-changed { font-size: 15px; min-height: 1.4em; }
-/* the picture fills the stage's width, the headlines under it */
+/* the headlines first, then the picture at the stage's width */
 .bench-body { display: flex; flex-direction: column; gap: 14px; }
 .bench-figure { margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .bench-picture-box { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-lg); min-height: 220px; display: grid; place-items: center; overflow: hidden; }
@@ -862,7 +862,10 @@ body.on-start .tab-panel, body.on-start .tabs, body.on-start #undo, body.on-star
 .bench-table th { font-size: 15px; color: var(--muted); font-weight: 700; }
 .bench-table th:first-child, .bench-table td:first-child { text-align: left; font-weight: 700; }
 .bench-card-result { border-style: dashed; }
-.bench-uncalibrated { margin: 0; padding: 6px 12px; background: var(--warn-soft); color: var(--warn-text); border-left: 4px solid var(--warn-mark); border-radius: var(--radius); font-size: 16px; font-weight: 600; }
+/* one line until opened (a click or Enter): it is on every result, and its whole text pushed the result off a laptop */
+.bench-uncalibrated { margin: 0; padding: 4px 12px; background: var(--warn-soft); color: var(--warn-text); border-left: 4px solid var(--warn-mark); border-radius: var(--radius); font-size: 15px; font-weight: 600; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bench-uncalibrated[aria-expanded="true"] { white-space: normal; }
+.bench-since { margin: 0; font-size: 18px; color: var(--accent-strong); font-weight: 600; }
 .bench-failure { padding: 10px 14px; background: var(--error-soft); color: var(--error); border-left: 4px solid var(--error); border-radius: var(--radius); font-size: 19px; font-weight: 600; }
 .bench-running { margin: 0; font-size: 20px; font-weight: 600; color: var(--accent-strong); }
 .btn-big { font-size: 20px; padding: 10px 26px; border-radius: var(--radius-lg); }

@@ -79,6 +79,37 @@ function renderTable(result) {
     h("tbody", {}, ...vt.rows.map((r) => h("tr", {}, ...r.map((x, c) => h("td", { text: cell(x, c) }))))));
 }
 
+// What changed since the idea's last run, from summary.json's numbers (SI; the server never sends words for them):
+// the pieces out of how many, jammed, the exit speed (in the Units setting, to the headlines' one place) and the
+// angle; only what changed by more than its rounding. "" without a last run (a first run, an older folder).
+const SPEED_STEP = 0.05, ANGLE_STEP = 0.5;   // half the shown rounding: a change smaller than this reads the same
+export function sinceLine(now, was) {
+  if (!now || !was) return "";
+  const parts = [];
+  const num = (v) => typeof v === "number" && Number.isFinite(v);
+  if (now.out !== was.out || now.pieces !== was.pieces) {
+    parts.push(now.pieces === was.pieces
+      ? t("{was} → {now} of {n} got out", { was: was.out, now: now.out, n: now.pieces })
+      : t("{was} of {wasN} → {now} of {n} got out", { was: was.out, wasN: was.pieces, now: now.out, n: now.pieces }));
+  }
+  if (num(now.jammed) && num(was.jammed) && now.jammed !== was.jammed) {
+    parts.push(t("jammed {was} → {now}", { was: was.jammed, now: now.jammed }));
+  }
+  if (num(now.exit_speed) && num(was.exit_speed)) {
+    const a = units.toDisplay(was.exit_speed, "speed"), b = units.toDisplay(now.exit_speed, "speed");
+    if (Math.abs(a - b) >= SPEED_STEP) {
+      const one = (x) => Number(units.number(x, 1)).toFixed(1);   // one place, kept: "16.0", as the headlines say it
+      parts.push(t("exit speed {was} → {now} {unit}", { was: one(a), now: one(b), unit: units.name("speed") }));
+    }
+  }
+  if (num(now.elevation_deg) && num(was.elevation_deg) && Math.abs(now.elevation_deg - was.elevation_deg) >= ANGLE_STEP) {
+    // as the headlines say it: "53° up", "58° down", never a signed angle
+    const dir = (d) => (Number(units.number(d, 0)) >= 0 ? t("{n}° up", { n: units.number(d, 0) }) : t("{n}° down", { n: units.number(-d, 0) }));
+    parts.push(t("angle {was} → {now}", { was: dir(was.elevation_deg), now: dir(now.elevation_deg) }));
+  }
+  return parts.length ? t("Since the last run: {changes}", { changes: parts.join("; ") }) : t("The same as the last run.");
+}
+
 const listOf = (xs) => (xs.length < 2 ? xs.join("") : t("{list} and {last}", { list: xs.slice(0, -1).join(", "), last: xs[xs.length - 1] }));
 
 // The stage's words for the session's result: {name, author, idea, changed, failed}.
@@ -89,7 +120,7 @@ export function resultWords(r) {
   const keys = r.table ? r.table.columns.filter((c) => !COLUMN[c]) : [];
   if (r.kind === "compare") {
     return { name: names.length ? t("Comparing {names}", { names: listOf(names) }) : t("Comparing ideas"), author: listOf(authors) || t("someone"),
-      idea: names.length ? t("Each idea with the same piece and feed (from {name}).", { name: names[0] }) : t("Each idea with the same piece and feed."),
+      idea: names.length ? t("Each idea with {name}'s game piece, fed its own way.", { name: names[0] }) : t("Each idea with the same game piece, fed its own way."),
       changed: r.t ? t("{who} compared these {ago}", { who: by, ago: ago(r.t) }) : "", failed: (why) => t("The comparison failed: {why}", { why }) };
   }
   return { name: names[0] ? t("{name}, swept", { name: names[0] }) : t("An idea, swept"), author: listOf(authors) || t("someone"),
@@ -134,7 +165,7 @@ export function renderStage() {
     $("#bench-changed").textContent = "";
     $("#bench-headlines").replaceChildren();
     renderTable(null);
-    for (const id of ["#bench-uncalibrated", "#bench-failure", "#bench-running", "#bench-picture"]) $(id).hidden = true;
+    for (const id of ["#bench-uncalibrated", "#bench-failure", "#bench-running", "#bench-picture", "#bench-since"]) $(id).hidden = true;
     $("#bench-noresult").hidden = true;
     $("#bench-nopicture").hidden = false;
     return;
@@ -180,11 +211,16 @@ export function renderStage() {
   if (r && r.ok !== false && !(r.table && r.table.rows.length)) {
     $("#bench-headlines").append(h("li", { class: "bench-head-note", text: t("Its numbers are in {file}.", { file: base(r.out) }) }));
   }
+  const since = $("#bench-since");
+  const sinceText = lt && lt.ok !== false && !why ? sinceLine(lt.numbers, lt.previous) : "";
+  since.hidden = !sinceText;
+  since.textContent = sinceText;
   renderTable(r);
   $("#bench-noresult").hidden = !!shownResult;
   const unc = $("#bench-uncalibrated");
   unc.hidden = !shownResult;   // never a result without it
   unc.textContent = shownResult ? shownResult.uncalibrated : "";
+  unc.title = shownResult ? t("Click to read all of it") : "";
 
   const p = stagePictures(lt, r);
   const stamp = shownResult ? `${shownResult.t}` : "";

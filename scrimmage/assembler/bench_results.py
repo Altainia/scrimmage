@@ -105,6 +105,14 @@ def _table(path: Path | None) -> dict | None:
     return {"columns": pick(lines[0]), "rows": [pick(r) for r in lines[1:TABLE_ROWS + 1]]}
 
 
+def _numbers(out: Path | None) -> tuple[dict | None, dict | None]:
+    """(this run's numbers, the last run's) from a results folder's summary.json (SI, report.SUMMARY_NUMBERS and
+    `pieces`): what the stage's "since the last run" line compares. (None, None) without them (an older folder)."""
+    data = _summary_data(out)
+    nums, prev = data.get("numbers"), data.get("previous")
+    return (nums if isinstance(nums, dict) else None), (prev if isinstance(prev, dict) else None)
+
+
 def _energy_failed(out: Path | None) -> bool:
     """Whether the results folder's summary.json says the energy check failed (written by report.write_results for
     every run, whoever ran it). False without one."""

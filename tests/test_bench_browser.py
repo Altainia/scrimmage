@@ -21,15 +21,21 @@ pytestmark = pytest.mark.browser
 UNC = "UNCALIBRATED: estimates from preset numbers, not measurements; measure."
 
 
-def _fake_results(folder: Path, stem: str, title: str, heads: list[str], energy: str = "ok", gif: bool = True) -> Path:
-    """A results folder as `bench run` writes it: summary.txt, summary.json and small real pictures."""
+def _fake_results(folder: Path, stem: str, title: str, heads: list[str], energy: str = "ok", gif: bool = True,
+                  numbers: dict | None = None, previous: dict | None = None) -> Path:
+    """A results folder as `bench run` writes it: summary.txt, summary.json (with the run's numbers and the last
+    run's, when given) and small real pictures."""
     from PIL import Image
     out = folder / f"{stem}-results"
     out.mkdir(exist_ok=True)
     (out / "summary.txt").write_text(f"{title}\nidea: \"x\"\n\n" + "\n".join(heads) + f"\n{UNC}\n\n"
                                      f"Energy check: {energy} (a failure means the simulation is wrong, not the design)\n")
-    (out / "summary.json").write_text(json.dumps({"headlines": len(heads) + 1, "uncalibrated": True,
-                                                  "energy_failed": energy != "ok"}))
+    data = {"headlines": len(heads) + 1, "uncalibrated": True, "energy_failed": energy != "ok"}
+    if numbers is not None:
+        data["numbers"] = numbers
+    if previous is not None:
+        data["previous"] = previous
+    (out / "summary.json").write_text(json.dumps(data))
     Image.new("RGB", (40, 20), (200, 30, 30)).save(out / "path_side.png")
     if gif:
         Image.new("RGB", (40, 20), (30, 30, 200)).save(out / "pass.gif")
@@ -110,6 +116,92 @@ def test_stage_shows_latest_run_with_uncalibrated(make_bench_page):
     assert not page.query_selector("#bench-strip [data-file='pinch_car.toml']")
     assert page.query_selector_all("#bench-headlines li") == []
     assert page.is_visible("#bench-edit")
+
+
+def _nums(out=10, jammed=0, speed=4.877, elevation=52.0, pieces=10):
+    return {"pieces": pieces, "out": out, "jammed": jammed, "exit_speed": speed, "elevation_deg": elevation,
+            "spin_rps": 8.6, "speed_drop_pct": 6.2}
+
+
+def test_the_stage_says_what_changed_since_the_last_run(make_bench_page, units):
+    """28.8 ft/s then 16.0 ft/s (8.778 and 4.877 m/s): the stage says so under the headlines, in the Units setting;
+    an unchanged angle and count aren't mentioned."""
+    units("imperial")
+
+    def before(folder):
+        out = _fake_results(folder, "bounce_bar", "bounce bar (Priya)", ["10 of 10 left through `shot` at 16.0 ft/s"],
+                            numbers=_nums(), previous=_nums(speed=8.778))
+        session.log_event(folder, "run", [folder / "bounce_bar.toml"], out, "page", True)
+    page = make_bench_page(before)
+    _on_stage(page, "bounce bar")
+    page.wait_for_selector("#bench-since:not([hidden])")
+    text = page.text_content("#bench-since")
+    assert "28.8" in text and "16.0" in text and "ft/s" in text, text
+    assert "°" not in text and "of 10" not in text, text      # what didn't change isn't listed
+    units("metric")
+    page.wait_for_function("document.querySelector('#bench-since').textContent.includes('m/s')")
+    assert "8.8" in page.text_content("#bench-since") and "4.9" in page.text_content("#bench-since")
+
+
+def test_the_since_line_counts_pieces_and_says_when_nothing_changed(make_bench_page, units):
+    units("imperial")
+
+    def before(folder):
+        out = _fake_results(folder, "bounce_bar", "bounce bar (Priya)", ["7 of 10 left through `shot`"],
+                            numbers=_nums(out=7, jammed=3, elevation=-58.0), previous=_nums(elevation=-45.0))
+        session.log_event(folder, "run", [folder / "bounce_bar.toml"], out, "page", True)
+        out = _fake_results(folder, "pinch_car", "pinch car (Maya)", ["3 of 3 left"], numbers=_nums(),
+                            previous=_nums())
+        session.log_event(folder, "run", [folder / "pinch_car.toml"], out, "page", True)
+    page = make_bench_page(before)
+    page.click("#bench-strip [data-file='bounce_bar.toml']")
+    _on_stage(page, "bounce bar")
+    page.wait_for_selector("#bench-since:not([hidden])")
+    text = page.text_content("#bench-since")
+    assert "10" in text and "7" in text and "jammed" in text, text
+    assert "45° down" in text and "58° down" in text and "-" not in text, text   # as the headlines say an angle
+    page.click("#bench-strip [data-file='pinch_car.toml']")
+    _on_stage(page, "pinch car")
+    page.wait_for_function("document.querySelector('#bench-since').textContent.includes('same')")
+
+
+def test_a_first_run_has_no_since_line(make_bench_page):
+    def before(folder):
+        out = _fake_results(folder, "bounce_bar", "bounce bar (Priya)", ["3 of 3 out"], numbers=_nums())
+        session.log_event(folder, "run", [folder / "bounce_bar.toml"], out, "page", True)
+    page = make_bench_page(before)
+    _on_stage(page, "bounce bar")
+    page.wait_for_function("document.querySelectorAll('#bench-headlines li').length === 1")
+    assert not page.is_visible("#bench-since")
+
+
+def test_the_result_is_above_the_picture_and_on_screen_on_a_projector(make_bench_page):
+    """At 1280x720 (a projector) the first headline is on screen without scrolling, above the picture; the
+    UNCALIBRATED line takes one line until it is opened, then shows all of it."""
+    def before(folder):
+        out = _fake_results(folder, "bounce_bar", "bounce bar (Priya)", ["10 of 10 left through `shot` at 16.0 ft/s",
+                                                                          "the shaft drops 6%"])
+        session.log_event(folder, "run", [folder / "bounce_bar.toml"], out, "agent", True)
+    page = make_bench_page(before)
+    page.set_viewport_size({"width": 1280, "height": 720})
+    _on_stage(page, "bounce bar")
+    page.wait_for_function("document.querySelectorAll('#bench-headlines li').length === 2")
+    page.wait_for_function("document.querySelector('#bench-picture').naturalWidth === 40")
+    first = page.locator("#bench-headlines li").first.bounding_box()
+    foot = page.locator(".bench-foot").bounding_box()
+    assert first["y"] + first["height"] <= foot["y"], (first, foot)       # above the strip of ideas, no scrolling
+    pic = page.locator(".bench-picture-box").bounding_box()
+    assert first["y"] < pic["y"]
+    unc = page.locator("#bench-uncalibrated")
+    one = unc.bounding_box()["height"]
+    assert one < 40, one
+    assert unc.get_attribute("aria-expanded") == "false"
+    unc.click()
+    assert unc.get_attribute("aria-expanded") == "true"
+    assert unc.bounding_box()["height"] >= one
+    assert page.text_content("#bench-uncalibrated") == UNC
+    page.keyboard.press("Enter")                                           # a keyboard opens and closes it too
+    assert unc.get_attribute("aria-expanded") == "false"
 
 
 def test_change_it_edit_writes_file_and_moves_to_top(make_bench_page, tmp_path, units):

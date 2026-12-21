@@ -106,7 +106,7 @@ def test_the_real_index_html_is_in_the_template():
     found, errors = i18n_tool.scan()
     assert not errors
     where = {s.key: s.where for s in found}
-    assert any(w.endswith("static/index.html:181") for w in where["Parts library"])
+    assert any(w.endswith("static/index.html:183") for w in where["Parts library"])
     assert "verb\u0004Step" in where
 
 
