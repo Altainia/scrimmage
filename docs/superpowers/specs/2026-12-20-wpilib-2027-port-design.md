@@ -92,6 +92,12 @@ Each is one PR to main, merged on green.
   `tools/robotpy_wheels.py` downloads them with `gh` into a wheel folder and installs them with
   `--no-index --find-links` for the RobotPy packages (so PyPI's a8 can't win). CI and the README use it. When RobotPy
   publishes the beta to PyPI, this is replaced by plain pins (a later one-line PR plus deleting the tool).
+  **Done in P1 (2026-12-21):** RobotPy published 2027.1.0b1 (its number for v2027.1-1.0-beta) to PyPI before P1
+  merged, while the pinned run's Windows wheels never finished (each main push cancelled the run). Ruling: the tool
+  stays, smaller: `tools/robotpy2027.toml` pins every RobotPy package to 2027.1.0b1 (the robotpy meta package isn't
+  published for the beta), `install` pip-installs them from PyPI and `lockstep` builds the extension with a
+  constraints file holding the HAL at the beta. Keeping the two commands keeps every message that names them right;
+  no `gh`, no cache.
 - **Python versions.** CI moves from 3.11/3.13 to 3.12/3.13 (the beta wheels start at 3.12). `requires-python`
   becomes `>=3.12`.
 - **Pins.** `robotpy`, `robotpy-hal`, `robotpy-native-wpihal` to the 2027 beta; vendor pins come out of the `dev` and
