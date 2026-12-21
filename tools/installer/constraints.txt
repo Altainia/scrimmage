@@ -1,17 +1,19 @@
 # Every package the Windows installer installs, pinned, for CPython 3.13 win_amd64 (tools/installer/build.py downloads
-# exactly these wheels; postinstall.py installs offline with this file as --constraint). Update deliberately:
-# regenerate with pip on Python 3.13, preferring the dev venv's tested versions (pip freeze > prefer.txt), from the
-# repository root:
-#   pip install --dry-run --ignore-installed --only-binary :all: --report report.json -c prefer.txt
-#     ".[mcp,cad,bench,robotpy,nt]" matplotlib "robotpy-hal>=2026.2,<2027" phoenix6 robotpy-rev robotpy-navx photonlibpy
-#     robotpy-commands-v2 robotpy-pathplannerlib libgrapplefrc-py setuptools wheel
-# then one name==version line per report.json install entry (scrimmage itself left out). robotpy-pathplannerlib is
-# PathPlanner's PyPI name (robotcode._PIP_VENDORS knows it as pathplannerlib, which is not on PyPI).
+# exactly these wheels; postinstall.py installs offline with this file as --constraint). Update deliberately, from the
+# repository root on any computer with uv: write the inputs to in.txt, one per line,
+#   -e .[mcp,cad,bench,robotpy,nt]
+#   matplotlib, setuptools, wheel, "robotpy-hal>=2027.1.0b1,<2028" (lockstep's dependency)
+#   every tools/robotpy2027.toml package as name==version, and each postinstall.ROBOT_PACKAGES vendor
+# then, preferring this file's tested versions (its lines, less the ones being moved, in prefer.txt):
+#   uv pip compile in.txt -c prefer.txt --python-platform x86_64-pc-windows-msvc --python-version 3.13
+#     --only-binary :all: --no-header --no-annotate
+# and keep its name==version lines (scrimmage itself, the -e line, left out). A vendor in postinstall.WAITING_VENDORS
+# isn't here until its WPILib 2027 release; robotpy-pathplannerlib is PathPlanner's PyPI name (robotcode._PIP_VENDORS
+# knows it as pathplannerlib, which is not on PyPI).
 # Then pin each wheel's SHA-256: python tools/installer/build.py --update-hashes (rewrites wheels.sha256).
 annotated-types==0.8.0
 anyio==4.16.0
 attrs==26.1.0
-bcrypt==5.1.0
 cascadio==0.1.1
 cffi==2.1.1
 click==8.5.1
@@ -20,50 +22,36 @@ colorama==0.4.6
 contourpy==1.4.0
 cryptography==51.0.0
 cycler==0.12.1
-flexcache==0.3
-flexparser==0.4
 fonttools==4.69.1
 glfw==2.11.0
 h11==0.16.0
 httpcore2==2.17.0
 httpx2==2.17.0
 idna==3.20
-importlib_resources==7.1.0
 iniconfig==2.3.1
-invoke==3.0.3
 jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
 kiwisolver==1.5.1
-libgrapplefrc-py==2026.0.0
 matplotlib==3.11.2
 mcp==2.3.0
 mcp-types==2.3.0
-msvc_runtime==14.51.36231
+msvc-runtime==14.51.36231
 mujoco==4.0.1
 mujoco-core==4.0.1
 mujoco-studio==4.0.1
 mujoco-studio-wasm==4.0.1
 numpy==2.5.5
-opencv-python==5.1.0.95
 opentelemetry-api==1.45.3
 packaging==26.4
-paramiko==5.1.0
-phoenix6==26.3.1
-photonlibpy==2026.3.4
 pillow==13.0.0
-pint==0.26.2
-pip==26.3
-platformdirs==4.14.9
 pluggy==1.7.0
+protobuf==7.37.1
 pycparser==3.12
 pydantic==2.14.4
-pydantic_core==2.50.5
-pyfrc==2026.0.3
+pydantic-core==2.50.5
 pygments==2.21.0
 pyjwt==2.15.1
-pynacl==1.6.2
-pynetconsole==2.0.4
-pyntcore==2026.2.2
+pyntcore==2027.1.0b1
 pyopengl==3.1.10
 pyparsing==3.3.3
 pytest==9.2.0
@@ -72,43 +60,50 @@ python-dateutil==4.0.0
 python-multipart==0.0.34
 pywin32==312
 referencing==0.37.0
-robotpy==2026.2.2
-robotpy-apriltag==2026.2.2
-robotpy-cli==2026.0.1
-robotpy-commands-v2==2026.2.2
-robotpy-cscore==2026.2.2
-robotpy-hal==2026.2.2
-robotpy-halsim-ds-socket==2026.2.2
-robotpy-halsim-gui==2026.2.2
-robotpy-halsim-ws==2026.2.2
-robotpy-installer==2026.0.2
-robotpy-native-apriltag==2026.2.2
-robotpy-native-ntcore==2026.2.2
-robotpy-native-wpihal==2026.2.2
-robotpy-native-wpilib==2026.2.2
-robotpy-native-wpimath==2026.2.2
-robotpy-native-wpinet==2026.2.2
-robotpy-native-wpiutil==2026.2.2
-robotpy-navx==2026.0.1.2
-robotpy-pathplannerlib==2026.1.2
-robotpy-rev==2026.0.4
-robotpy-wpilib-utilities==2026.1.2
-robotpy-wpimath==2026.2.2
-robotpy-wpinet==2026.2.2
-robotpy-wpiutil==2026.2.2
+robotpy-apriltag==2027.1.0b1
+robotpy-cli==2027.0.1b2
+robotpy-commands-v2==2027.1.0b1
+robotpy-cscore==2027.1.0b1
+robotpy-fields==2027.1.0b1
+robotpy-hal==2027.1.0b1
+robotpy-halsim-ds-socket==2027.1.0b1
+robotpy-halsim-gui==2027.1.0b1
+robotpy-halsim-ws==2027.1.0b1
+robotpy-native-apriltag==2027.1.0b1
+robotpy-native-datalog==2027.1.0b1
+robotpy-native-fields==2027.1.0b1
+robotpy-native-halsim-gui==2027.1.0b1
+robotpy-native-ntcore==2027.1.0b1
+robotpy-native-romi==2027.1.0b1
+robotpy-native-telemetry==2027.1.0b1
+robotpy-native-tunables==2027.1.0b1
+robotpy-native-wpihal==2027.1.0b1
+robotpy-native-wpilib==2027.1.0b1
+robotpy-native-wpilib-drivers==2027.1.0b1
+robotpy-native-wpimath==2027.1.0b1
+robotpy-native-wpinet==2027.1.0b1
+robotpy-native-wpiutil==2027.1.0b1
+robotpy-native-xrp==2027.1.0b1
+robotpy-romi==2027.1.0b1
+robotpy-telemetry==2027.1.0b1
+robotpy-tunables==2027.1.0b1
+robotpy-wpilog==2027.1.0b1
+robotpy-wpimath==2027.1.0b1
+robotpy-wpinet==2027.1.0b1
+robotpy-wpiutil==2027.1.0b1
+robotpy-xrp==2027.1.0b1
 rpds-py==2026.9.1
 setuptools==84.2.1
 sse-starlette==3.7.1
 starlette==1.10.0
-tomli==2.5.0
 tomlkit==0.15.3
-toposort==1.10
 trimesh==5.2.2
 truststore==0.10.5
+typing-extensions==4.16.0
 typing-inspection==0.4.5
-typing_extensions==4.16.0
 tzdata==2026.6
 uvicorn==0.55.0
 websockets==17.4
 wheel==0.48.0
-wpilib==2026.2.2
+wpilib==2027.1.0b1
+wpilib-drivers==2027.1.0b1
