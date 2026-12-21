@@ -198,7 +198,8 @@ teleop_seconds = 140
 
 [[step]]
 name = "auto"                           # optional
-mode = "auto"                           # disabled, auto, teleop or test
+mode = "auto"                           # disabled, auto, teleop or utility ("test" works too)
+opmode = "Left side"                    # optional: a WPILib 2027 OpModeRobot's opmode (the mode's only one if left out)
 duration = 9.0                          # seconds of simulated time
 axes = { 0 = [0.0, 0.5] }               # optional joysticks, by port 0-5: axes, buttons, povs
 game_data = "R"                         # optional: the field's game data from this step on ("" clears it)
@@ -297,7 +298,7 @@ edit the robot code, `restart_robot()`, repeat. The agent launches your robot wi
 | `restart_robot` | Relaunch the robot program (after editing code, or after a crash) and reset the world to t=0. The game data stays. |
 | `session_status` | Whether a session is running, lockstep is active, and which HAL devices exist. |
 | `advance` | Run forward `seconds` (at most 60), then hold. Returns state and new console lines. |
-| `set_mode` | Driver Station mode: disabled, auto, teleop or test. |
+| `set_mode` | Driver Station mode: disabled, auto, teleop or utility; `opmode` names a WPILib 2027 OpModeRobot's opmode (`get_state` lists them). |
 | `set_joystick` | Set axes, buttons and POVs on a port 0-5. |
 | `set_match` | The match data the Driver Station sends: `station`, `fms`, `timer`, `game_data`, `auto_seconds`, `teleop_seconds` ([docs/match.md](docs/match.md)). |
 | `get_state` | Ground-truth pose, speed, battery, motor commands and currents, joint positions, the match data (`match`); on a robot with air cylinders, the air (`pneumatics`: stored and working psi, whether the compressor is on, each rod's extension in meters, `extension_m`); on a robot with `[[sensor]]`s, each sensor's reading (`sensors`: `kind`, `on`, `distance_m` in meters and the named `color` it sees). |
