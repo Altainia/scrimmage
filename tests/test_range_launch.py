@@ -14,7 +14,7 @@ import pytest
 
 from range_fixtures import shooter_cfg
 from scrimmage.launcher.model import Energy, ExitedBall
-from scrimmage.protocol import HalState
+from scrimmage.protocol import HalState, pwm_key
 from scrimmage.testrange.balls import AT_REST_SPEED, BallState
 from scrimmage.testrange.build import BALL_BITS, LAUNCHED_BITS
 from scrimmage.testrange.launch import LAUNCH_CLEAR_S, exit_state
@@ -98,7 +98,7 @@ def test_backspin_axis_and_robot_omega():
 def pwm_hal(**pwm) -> HalState:
     hal = HalState()
     for port, speed in pwm.items():
-        hal.devices[("PWM", port.removeprefix("p"))] = {"<init": True, "<speed": speed}
+        hal.devices[pwm_key(port.removeprefix("p"))] = {"<Throttle": speed}
     return hal
 
 

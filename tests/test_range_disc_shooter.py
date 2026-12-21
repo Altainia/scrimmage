@@ -21,7 +21,7 @@ from scrimmage.disc.launcher import DiscLauncher, ExitedDisc
 from scrimmage.launcher.inputs import Robot
 from scrimmage.parts.model import PartError
 from scrimmage.parts.stock import build_stock
-from scrimmage.protocol import HalState
+from scrimmage.protocol import HalState, pwm_key
 from scrimmage.testrange.balls import BallState
 from scrimmage.testrange.launch import exit_state_disc
 from scrimmage.world import World
@@ -49,7 +49,7 @@ def disc_cfg(part: dict | None = None, shooter: dict | None = None, **overrides)
 def pwm_hal(**pwm) -> HalState:
     hal = HalState()
     for port, speed in pwm.items():
-        hal.devices[("PWM", port.removeprefix("p"))] = {"<init": True, "<speed": speed}
+        hal.devices[pwm_key(port.removeprefix("p"))] = {"<Throttle": speed}
     return hal
 
 

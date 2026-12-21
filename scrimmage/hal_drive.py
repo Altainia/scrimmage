@@ -3,7 +3,7 @@ controllers' outputs here, so every drive goes through the config's own motor, g
 
 from __future__ import annotations
 
-from .protocol import HalState
+from .protocol import PWM_THROTTLE, HalState
 
 KP_SLIDE = 400.0          # V/m: a slide's position loop (12 V at 3 cm of error; estimate, a team's climber kP)
 KP_HINGE = 60.0           # V/rad: a hinge's (12 V at 11.5 deg of error; estimate)
@@ -18,7 +18,7 @@ class MotorDrive:
     def write(self, hal: HalState, volts: float, bus: float) -> None:
         b = self.b
         if b.kind == "PWM":
-            hal.devices[b.device_key] = {"<init": True, "<speed": b.sign * volts / max(bus, 1e-6)}
+            hal.devices[b.device_key] = {PWM_THROTTLE: b.sign * volts / max(bus, 1e-6)}
         elif b.kind == "CANMotor":
             hal.devices[b.device_key] = {"<percentOutput": b.sign * volts / max(bus, 1e-6)}
         else:                           # Phoenix 6, the REV helper and fast mode take a voltage

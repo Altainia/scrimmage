@@ -144,7 +144,7 @@ inversion. An absolute-encoder table takes `offset` (where the magnet sits, in r
 [rev.md](rev.md) for the details. A table holds the binding keys of
 `[[motor]]`, `[[encoder]]` or `[[gyro]]` in the README's [Bindings](../README.md#bindings) section, for example
 `{ can = "VictorSPX[3]" }`, `{ pwm = 0, neutral = "coast" }`, `{ channel_a = 0, counts_per_rev = 2048 }` or
-`{ device = "ADXRS450[0]", axis = "x", cw_positive = true }`, plus extras such as `neutral = "brake"` on a
+`{ onboard = true }`, plus extras such as `neutral = "brake"` on a
 Phoenix motor. Keys that come from the part (`joint`, `body`, `motor`, `count`, `gear_ratio`, `ratio`, `name`,
 `efficiency`) can't be set there. An `invert = true` in the table flips the slot's own invert (two inversions
 cancel).
@@ -409,10 +409,11 @@ each slot a device ID in `ids`.
 
 #### Gyro bindings
 
-A gyro slot's ID is a table of binding keys. For a SimDevice gyro, `device` is its name and `axis` picks the value
-names (`angle_<axis>` and `rate_<axis>`, as WPILib's ADXRS450 uses). Devices with other value names take `angle` and
-`rate` to name them outright. WPILib's `ADIS16470_IMU` is
-`{ device = "ADIS16470[0]", angle = "gyro_angle_z", rate = "gyro_rate_z", cw_positive = false }`.
+A gyro slot's ID is a table of binding keys. Systemcore's own IMU (WPILib 2027's `OnboardIMU`) is
+`{ onboard = true }`: it needs the lockstep extension, which carries the IMU's values to the robot program. For a
+SimDevice gyro, `device` is its name and `axis` picks the value names (`angle_<axis>` and `rate_<axis>`). Devices
+with other value names take `angle` and `rate` to name them outright, e.g.
+`{ device = "MyGyro[0]", angle = "gyro_angle_z", rate = "gyro_rate_z", cw_positive = false }`.
 
 ### `[[mount]]`
 

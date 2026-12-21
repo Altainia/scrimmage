@@ -369,11 +369,12 @@ def resolve_signal(name: str, world) -> Signal:
         typ, _, rest = name[4:].partition("/")
         dev, _, key = rest.rpartition("/")
         if not (typ and key):
-            raise ScenarioError(t("unknown signal {signal}: use hal:<type>/<device>/<key>, e.g. hal:PWM/0/<speed",
-                                  signal=repr(name)))
+            raise ScenarioError(t("unknown signal {signal}: use hal:<type>/<device>/<key>, e.g. "
+                                  "hal:SimDevice/PWMMotorController[0]/<Throttle", signal=repr(name)))
         if key[0] not in "<>":
-            raise ScenarioError(t("signal {signal}: the key needs its direction prefix, e.g. hal:PWM/0/<speed (< for "
-                                  "robot output, > for input)", signal=repr(name)))
+            raise ScenarioError(t("signal {signal}: the key needs its direction prefix, e.g. "
+                                  "hal:SimDevice/PWMMotorController[0]/<Throttle (< for robot output, > for input)",
+                                  signal=repr(name)))
         return Signal(name, lambda s: s.bridge.hal.get(typ, dev, key))
     if name.startswith("nt:") and len(name) > 3:
         topic = name[3:]

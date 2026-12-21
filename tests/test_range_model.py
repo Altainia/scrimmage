@@ -26,7 +26,7 @@ from range_fixtures import range_cfg
 from scrimmage.config import build_world, load_config
 from scrimmage.launcher.inputs import _build_section
 from scrimmage.parts.model import PartError
-from scrimmage.protocol import HalState
+from scrimmage.protocol import HalState, pwm_key
 from scrimmage.testrange.spec import Goal, Opening, Plate, load_range
 from scrimmage.world import World
 
@@ -46,7 +46,7 @@ def _rangeless_run(config: str) -> World:
             hal.devices[("CANMotor", f"Talon FX (v6)[{i}]")] = {"<motorVoltage": 6.0}
     else:
         for port in ("0", "1"):
-            hal.devices[("PWM", port)] = {"<init": True, "<speed": 0.5}
+            hal.devices[pwm_key(port)] = {"<Throttle": 0.5}
     for _ in range(500):
         w.step(hal)
     return w

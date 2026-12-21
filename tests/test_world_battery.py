@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from scrimmage.motors import get_motor
-from scrimmage.protocol import HalState
+from scrimmage.protocol import HalState, pwm_key
 from scrimmage.world import World
 
 BASE = {"name": "base", "stock": "chassis", "mass": 200.0}
@@ -27,7 +27,7 @@ def heavy_world() -> World:
 def full_output(w: World, steps: int) -> np.ndarray:
     hal = HalState()
     for i in range(4):
-        hal.devices[("PWM", str(i))] = {"<init": True, "<speed": 1.0}
+        hal.devices[pwm_key(str(i))] = {"<Throttle": 1.0}
     out = []
     for _ in range(steps):
         w.step(hal)
@@ -74,7 +74,7 @@ def test_drive_robot_current_at_start_speed():
                "field": {"obstacle": False}}, None)
     hal = HalState()
     for port, speed in (("0", 1.0), ("1", -1.0)):          # straight ahead: the right side is inverted
-        hal.devices[("PWM", port)] = {"<init": True, "<speed": speed}
+        hal.devices[pwm_key(port)] = {"<Throttle": speed}
     v = []
     for _ in range(500):
         start = [w.data.qvel[mb.dadr] * mb.ratio for mb in w.motors]
@@ -122,7 +122,7 @@ def test_bus_solve_is_cheap_at_steady_load():
     assert w.vbatt < 12.5                                # it does draw
 
 
-@pytest.mark.parametrize("output", [{"<init": True, "<speed": 0.7}, {"<motorVoltage": 6.0}, {"<motorVoltage": -11.0}])
+@pytest.mark.parametrize("output", [{"<Throttle": 0.7}, {"<motorVoltage": 6.0}, {"<motorVoltage": -11.0}])
 def test_supply_slope_matches_finite_difference(output):
     """The Newton solve's derivative of each motor's supply current: a duty cycle, a voltage under the bus and one
     clamped to it (with the shaft spinning, so the back-EMF counts)."""
@@ -130,13 +130,13 @@ def test_supply_slope_matches_finite_difference(output):
     from scrimmage.bindings import MotorBinding
     from scrimmage.config import build_world, load_config
     w = build_world(load_config(Path(__file__).resolve().parent.parent / "configs" / "swerve.toml"))
-    duty = "<speed" in output
+    duty = "<Throttle" in output
     joint = _drive_joint(w)
     mb = MotorBinding({"name": "m", "pwm": 0, "joint": joint, "motor": "KrakenX60"} if duty else
                       {"name": "m", "ctre": "TalonFX:9", "joint": joint}, w.model)
     w.data.qvel[mb.dadr] = 30.0
     hal = HalState()
-    hal.devices[("PWM", "0") if duty else ("CANMotor", "Talon FX (v6)[9]")] = dict(output)
+    hal.devices[pwm_key(0) if duty else ("CANMotor", "Talon FX (v6)[9]")] = dict(output)
     mb.read(hal, w.data)
     for bus in (4.0, 9.0, 12.5):
         i, di = mb.supply_and_slope(bus)

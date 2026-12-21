@@ -75,16 +75,16 @@ def robotpy_rev_fix(python: str | None = None) -> str:
                   flag="`--scrimmage-lockstep`", command_key="`[robot_program] command`", how=how)
 
 
-# Message types halsim_ws_client's built-in providers use (WPILib 2026); every other message comes from a SimDevice.
-# "Accel" is also a SimDevice type ("Accel:ADXL345_I2C[...]"): only its device "BuiltInAccel" is built in.
-BUILTIN_WS_TYPES = frozenset({"AI", "AO", "AddressableLED", "CTREPCM", "DIO", "DriverStation", "Encoder", "HAL",
-                              "Joystick", "PWM", "Relay", "RoboRIO", "Solenoid", "dPWM"})
+# Message types halsim_ws_client's built-in providers use (WPILib 2027, halsim_ws_core's doc/hardware_ws_api.md);
+# every other message comes from a SimDevice.
+BUILTIN_WS_TYPES = frozenset({"AI", "AddressableLED", "CTREPCM", "DIO", "DriverStation", "DutyCycle", "Encoder",
+                              "Gyro", "HAL", "Joystick", "PWM", "Solenoid", "Systemcore"})
 
 
 def from_sim_device(key: DeviceKey) -> bool:
     """Whether halsim_ws_client relays this (type, device) for a SimDevice, not a built-in provider."""
     typ, dev = key
-    return not (typ in BUILTIN_WS_TYPES or (typ == "Accel" and dev == "BuiltInAccel"))
+    return typ not in BUILTIN_WS_TYPES
 
 
 def robot_language(command: list[str]) -> str | None:

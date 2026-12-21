@@ -514,7 +514,7 @@ class World:
         return max(0.0, 0.5 * (lo + hi))
 
     def sensor_updates(self, hal: HalState) -> list[Update]:
-        ups: list[Update] = [("RoboRIO", "", {">vin_voltage": round(self.vbatt, 3)})]
+        ups: list[Update] = [("Systemcore", "", {">vin_voltage": round(self.vbatt, 3)})]
         for mb in self.motors:
             ups += mb.updates(self.vbatt, self.data)
         for e in self.encoders:

@@ -20,7 +20,7 @@ from scrimmage import units
 from scrimmage.launcher import flight6
 from scrimmage.launcher.pinch import single_shot
 from scrimmage.parts.stock import build_stock
-from scrimmage.protocol import HalState
+from scrimmage.protocol import HalState, pwm_key
 from scrimmage.testrange import aim, goal_fit
 from scrimmage.testrange.balls import BallState
 from scrimmage.testrange.spec import load_range
@@ -59,7 +59,7 @@ def note_cfg(part: dict | None = None, shooter: dict | None = None, **overrides)
 def pwm_hal(**pwm) -> HalState:
     hal = HalState()
     for port, speed in pwm.items():
-        hal.devices[("PWM", port.removeprefix("p"))] = {"<init": True, "<speed": speed}
+        hal.devices[pwm_key(port.removeprefix("p"))] = {"<Throttle": speed}
     return hal
 
 

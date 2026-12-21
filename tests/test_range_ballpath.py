@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 from range_fixtures import shooter_cfg
-from scrimmage.protocol import HalState
+from scrimmage.protocol import HalState, pwm_key
 from scrimmage.testrange.balls import BallState
 from scrimmage.world import World
 
@@ -25,7 +25,7 @@ FORWARD = {"p0": 0.5, "p1": -0.5}          # the kitbot's right side is inverted
 def pwm_hal(**pwm) -> HalState:
     hal = HalState()
     for port, speed in pwm.items():
-        hal.devices[("PWM", port.removeprefix("p"))] = {"<init": True, "<speed": speed}
+        hal.devices[pwm_key(port.removeprefix("p"))] = {"<Throttle": speed}
     return hal
 
 

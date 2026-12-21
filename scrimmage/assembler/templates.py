@@ -123,7 +123,7 @@ _DIFFERENTIAL = """\
 [[part]]
 name = "drive"
 stock = "chassis"
-ids = { gyro = { device = "ADXRS450[0]", axis = "x", cw_positive = true } }
+ids = { gyro = { onboard = true } }       # Systemcore's own IMU (WPILib 2027's OnboardIMU)
 
 [[part]]
 name = "dt"

@@ -25,7 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fake_robot import FakeRobot  # noqa: E402
-from scrimmage.protocol import frame  # noqa: E402
+from scrimmage.protocol import frame  # noqa: E402, pwm_key
 
 
 class Robot(FakeRobot):
@@ -55,7 +55,7 @@ class Robot(FakeRobot):
         self.feeding = feed
         for pwm, value in ((a.shooter_pwm, a.shooter_output if auto else 0.0),
                            (a.feed_pwm, a.feed_output if feed else 0.0)):
-            await self.ws.send(frame("PWM", str(pwm), {"<init": True, "<speed": value}))
+            await self.ws.send(frame(*pwm_key(str(pwm)), {"<Throttle": value}))
         if auto:
             self.auto_loops += 1
 

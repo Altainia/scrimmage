@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 
 from scrimmage.parts.stock.climber import HOOK_FRICTION, HOOK_RADIUS, LATCH_RADIUS, hook_seat
-from scrimmage.protocol import HalState
+from scrimmage.protocol import HalState, pwm_key
 from scrimmage.testrange.elements import IN, Bar
 from scrimmage.testrange.spec import load_range
 from scrimmage.world import World
@@ -338,7 +338,7 @@ class Program:
                    "3": release}
             hal = HalState()
             for port, speed in out.items():
-                hal.devices[("PWM", port)] = {"<init": True, "<speed": speed}
+                hal.devices[pwm_key(port)] = {"<Throttle": speed}
             self.w.step(hal)
             if each is not None:
                 each()

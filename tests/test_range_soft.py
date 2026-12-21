@@ -27,7 +27,7 @@ from scrimmage.blocks.run import TestRun, world_for  # noqa: E402
 from scrimmage.blocks.run_notes import run_notes  # noqa: E402
 from scrimmage.flexcontact import contact_ids  # noqa: E402
 from scrimmage.movers import mover_poses, movers  # noqa: E402
-from scrimmage.protocol import HalState  # noqa: E402
+from scrimmage.protocol import HalState  # noqa: E402, pwm_key
 from scrimmage.testrange import pieces, soft  # noqa: E402
 from scrimmage.testrange.build import BALL_BITS, LAUNCHED_BITS, PARK_Z, PARKED_BITS  # noqa: E402
 from scrimmage.testrange.pieces import (SOFT_MIN_HOLE, SOFT_RESTITUTION_RANGE, SOFT_STIFFNESS_RANGE,  # noqa: E402
@@ -448,7 +448,7 @@ def wing_world(tmp_path: Path, notes=(WING_NOTE,), preload: int = 0, **kw) -> Wo
 def drive(hal: HalState, volts: float) -> None:
     """Both sides of the differential at `volts`, forward (its right side is mirrored)."""
     for port, sign in (("0", 1.0), ("1", -1.0)):
-        hal.devices[("PWM", port)] = {"<init": True, "<speed": sign * volts / VOLTS}
+        hal.devices[pwm_key(port)] = {"<Throttle": sign * volts / VOLTS}
 
 
 def _state(w: World, slot: int) -> dict:
@@ -1042,7 +1042,7 @@ def _what_pairs_cost() -> dict:
                 w.reset()
                 hal = HalState()
                 drive(hal, volts)
-                hal.devices[("PWM", "2")] = {"<init": True, "<speed": (8.0 if volts else 0.0) / VOLTS}
+                hal.devices[pwm_key("2")] = {"<Throttle": (8.0 if volts else 0.0) / VOLTS}
                 t0, s0, n = time.perf_counter(), w.data.time, 0
                 while w.data.time - s0 < PAIR_RUN_S - 1e-9:
                     w.step(hal)

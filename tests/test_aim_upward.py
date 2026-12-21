@@ -15,7 +15,7 @@ import tomlkit
 
 from range_fixtures import SHOOTER, shooter_cfg
 from scrimmage.motors import get_motor
-from scrimmage.protocol import HalState
+from scrimmage.protocol import HalState, pwm_key
 from scrimmage.world import World
 from scrimmage.launcher.flight import fly_path, fly_state
 from scrimmage.launcher.inputs import Air, Ball, Goal as FlightGoal
@@ -113,7 +113,7 @@ def _fly_in_world(cfg_path, distance: float, rps: float, hood: float) -> dict:
         pwm["5"] = pwm["6"] = 1.0 if feeding else 0.0
         hal = HalState()
         for port, value in pwm.items():
-            hal.devices[("PWM", port)] = {"<init": True, "<speed": float(np.clip(value, -1.0, 1.0))}
+            hal.devices[pwm_key(port)] = {"<Throttle": float(np.clip(value, -1.0, 1.0))}
         w.step(hal)
         if rt.counts()["goals"].get("speaker"):
             break

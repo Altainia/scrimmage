@@ -30,7 +30,7 @@ def test_lockstep_steps_in_order_after_sensors():
         engage = next(i for i, m in enumerate(robot.frames) if m["data"].get(">engage") is True)
         assert robot.frames[engage]["data"][">step_us"] == 5000
         first_step = kinds.index(lockstep_mod.LOCKSTEP_DEVICE, engage + 1)
-        assert ("RoboRIO", "") in kinds[engage + 1:first_step]   # sensors resent after engage, before step 1
+        assert ("Systemcore", "") in kinds[engage + 1:first_step]   # sensors resent after engage, before step 1
     asyncio.run(main())
 
 
@@ -102,8 +102,8 @@ def test_lockstep_carries_on_once_when_counted_values_never_arrive(monkeypatch, 
 def test_messages_from_sim_devices_are_told_from_built_in_providers():
     assert bridge_mod.from_sim_device(("SimDevice", "SPARK MAX [3]"))
     assert bridge_mod.from_sim_device(("CANMotor", "Talon FX (v6)[1]"))
-    assert bridge_mod.from_sim_device(("Accel", "ADXL345_I2C[1]"))
-    for key in [("PWM", "0"), ("DriverStation", ""), ("Joystick", "0"), ("Accel", "BuiltInAccel"), ("RoboRIO", "")]:
+    assert bridge_mod.from_sim_device(("SimDevice", "PWMMotorController[0]"))
+    for key in [("PWM", "0"), ("DriverStation", ""), ("Joystick", "0"), ("Systemcore", ""), ("DutyCycle", "1")]:
         assert not bridge_mod.from_sim_device(key), key
 
 

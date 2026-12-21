@@ -29,7 +29,7 @@ from scrimmage.climb.script import load_script
 from scrimmage.config import build_world, load_config
 from scrimmage.flexcontact import contact_ids, flex_id, id_body, n_ids
 from scrimmage.movers import mover_poses, movers
-from scrimmage.protocol import HalState
+from scrimmage.protocol import HalState, pwm_key
 from scrimmage.testrange.chain import (CHAIN_EDGES, MAX_SAG_RATIO, MIN_SAG_RATIO, PROBE_GROUP, chain_points,
                                        lowest_vertex, rest_shape)
 from scrimmage.testrange.elements import Chain, parse_climb, parse_elements
@@ -241,8 +241,8 @@ def lowered(tmp_path: Path, sensor: bool = False) -> World:
 
 def forward(volts: float) -> HalState:
     hal = HalState()
-    hal.devices[("PWM", "0")] = {"<init": True, "<speed": volts / 12.5}
-    hal.devices[("PWM", "1")] = {"<init": True, "<speed": -volts / 12.5}     # the right side is mirrored
+    hal.devices[pwm_key("0")] = {"<Throttle": volts / 12.5}
+    hal.devices[pwm_key("1")] = {"<Throttle": -volts / 12.5}     # the right side is mirrored
     return hal
 
 

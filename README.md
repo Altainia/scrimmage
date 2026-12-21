@@ -426,9 +426,9 @@ ids = { drive = "TalonFX:3", steer = "TalonFX:4", encoder = "CANcoder:10" }
   `"SparkFlex:3"`, `"SparkMaxAbs:3"`, `"SparkFlexAbs:3"` (see [docs/rev.md](docs/rev.md)), and for a cylinder's
   valve `"PCM:3"` or `"PH:3,4"` (a single or a double solenoid; see
   [docs/parts.md](docs/parts.md#valve-ids)). A slot with more than
-  one motor takes a list, `["TalonFX:3", "TalonFX:4"]`. For anything else (an ADXRS450 gyro, `counts_per_rev`,
+  one motor takes a list, `["TalonFX:3", "TalonFX:4"]`. For anything else (the onboard IMU, `counts_per_rev`,
   `neutral = "brake"`) give a table of the binding keys from the next section:
-  `{ can = "VictorSPX[3]" }`, `{ channel_a = 0, counts_per_rev = 2048 }`. Fast-mode devices take a name, not a
+  `{ onboard = true }`, `{ can = "VictorSPX[3]" }`, `{ channel_a = 0, counts_per_rev = 2048 }`. Fast-mode devices take a name, not a
   number: `"SimMotor:fl_drive"`, `"SimEncoder:fl_turn"` and `"SimGyro:imu"` (no spaces) become `scrimmage = "<name>"`.
 - **Warnings.** A slot with no ID still works, but it's reported when the simulation starts, for example
   `dt.left has no device ID, so it won't move`. They show up in the terminal log of `serve` and `run`
@@ -485,11 +485,12 @@ ones an `ids` table accepts.) `configs/kitbot.toml` is fully commented. In brief
 
 | Binding | Robot side | World side |
 |---|---|---|
-| `[[motor]] pwm = 0` | `PWMSparkMax(0)` etc., reads `<speed` | applies `Kt·I·gear_ratio·efficiency` to `joint` |
+| `[[motor]] pwm = 0` | `PWMSparkMax(0)` etc. (`wpilib_drivers`): the `PWMMotorController[0]` SimDevice's `<Throttle` | applies `Kt·I·gear_ratio·efficiency` to `joint` |
 | `[[motor]] can = "TalonFX[3]"` | `CANMotor` SimDevice `<percentOutput`, `<brakeMode` | same, and reports `motorCurrent` and `busVoltage` |
 | `[[encoder]] channel_a = 0` | `Encoder(0, 1)`: sets `>count` and signed `>period` | joint angle × `ratio` × `counts_per_rev` |
 | `[[encoder]] can = "TalonFX[3]"` | `CANEncoder` `>position` (rot) and `>velocity` (rps) | joint angle × `ratio` |
-| `[[gyro]] device = "ADXRS450[0]"` | `Gyro` SimDevice angle/rate (CW+ like the real part) | body yaw, unwrapped |
+| `[[gyro]] onboard = true` | `OnboardIMU`: the lockstep extension's `ScrimmageIMU` device (rad, rad/s, m/s²) | body yaw (unwrapped), roll, pitch, rates, gravity |
+| `[[gyro]] device = "<name>"` | a `Gyro` SimDevice's angle/rate (CW+ by default) | body yaw, unwrapped |
 | `[[analog]] port = 0` | `AnalogInput` voltage | `offset + volts_per_unit · joint position` |
 | `[[digital]] channel = 9` | `DigitalInput`, active-low by default | true while the joint is in `[min, max]` |
 | a cylinder's `valve = "PCM:3"` (or `"PCM:4,5"`) | `Solenoid(PneumaticsModuleType.CTREPCM, 3)` (or a `DoubleSolenoid`) reads `<output`; the PCM's `<closed_loop` (on once the module is made; `Compressor.disable()` turns it off) runs the compressor | the cylinder's valve: extend, retract or hold; sends the PCM `>pressure_switch`, `>on` and `>current` |

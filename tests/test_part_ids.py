@@ -5,7 +5,7 @@ import pytest
 from scrimmage.config import ConfigError, build_world, load_config
 from scrimmage.parts.assemble import assemble
 from scrimmage.parts.model import PartError
-from scrimmage.protocol import HalState
+from scrimmage.protocol import HalState, pwm_key
 
 TESTS = Path(__file__).parent
 
@@ -108,7 +108,7 @@ def test_world_runs_on_a_parts_robot(tmp_path):
     assert w.robot_pose()[:2] == pytest.approx((2.0, 4.035))
     assert [m.name for m in w.motors] == ["intake.roller"]
     hal = HalState()
-    hal.devices[("PWM", "0")] = {"<init": True, "<speed": 1.0}
+    hal.devices[pwm_key("0")] = {"<Throttle": 1.0}
     for _ in range(200):
         w.step(hal)
     assert w.joint_states()["intake.roller"][1] > 10      # spinning (rad/s)

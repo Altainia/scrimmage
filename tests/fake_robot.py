@@ -15,7 +15,7 @@ import websockets
 
 from scrimmage.bridge import Bridge
 from scrimmage.lockstep import LOCKSTEP_DEVICE
-from scrimmage.protocol import frame
+from scrimmage.protocol import frame, pwm_key
 from scrimmage.world import World
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -120,7 +120,7 @@ class FakeRobot:
         self.phoenix, self.foreign_after = phoenix, foreign_after
         self.climb = None if climb is None else TimedClimb.load(climb)
         self.climb_loops = 0      # robot loops enabled in teleop so far: the timed climb's clock
-        self.hal_in: dict[tuple[str, str], dict] = {}   # Encoder and RoboRIO values the bridge sends
+        self.hal_in: dict[tuple[str, str], dict] = {}   # Encoder and Systemcore values the bridge sends
         self.drive, self.input_log = drive, input_log
         self.ds: dict = {}         # latest DriverStation data, merged (the bridge only sends what changed)
         self.joysticks: dict[str, dict] = {}
@@ -168,7 +168,7 @@ class FakeRobot:
                     self.ds.update(msg["data"])
                 elif msg["type"] == "Joystick":
                     self.joysticks.setdefault(msg["device"], {}).update(msg["data"])
-                elif msg["type"] in ("Encoder", "RoboRIO"):
+                elif msg["type"] in ("Encoder", "Systemcore"):
                     self.hal_in.setdefault((msg["type"], msg["device"]), {}).update(msg["data"])
                 if not self.lockstep or (msg["type"], msg["device"]) != LOCKSTEP_DEVICE:
                     continue
@@ -242,7 +242,7 @@ class FakeRobot:
             axes = self.joysticks.get("0", {}).get(">axes", [])
             speed = -float(axes[1]) if len(axes) > 1 else 0.0
         for pwm, value in (("0", speed), ("1", -speed if speed else 0.0)):
-            await self.ws.send(frame("PWM", pwm, {"<init": True, "<speed": value}))
+            await self.ws.send(frame(*pwm_key(pwm), {"<Throttle": value}))
 
     async def _climb(self) -> None:
         """Play the timed climb as a team's endgame code would: from the first loop enabled in teleop, each joint's
@@ -258,14 +258,14 @@ class FakeRobot:
         sps = c.at(self.climb_loops * c.loop) if teleop else {}
         if teleop:
             self.climb_loops += 1
-        bus = float(self.hal_in.get(("RoboRIO", ""), {}).get(">vin_voltage", 12.0)) or 12.0
+        bus = float(self.hal_in.get(("Systemcore", ""), {}).get(">vin_voltage", 12.0)) or 12.0
         for i, j in enumerate(c.joints):
             out = 0.0
             sp = sps.get(j["name"])
             if sp is not None:
                 pos = self.hal_in.get(("Encoder", str(i)), {}).get(">count", 0) / j["counts_per_unit"]
                 out = c.volts(sp, pos, bus) / bus * (-1.0 if j.get("inverted") else 1.0)
-            await self.ws.send(frame("PWM", str(j["pwm"]), {"<init": True, "<speed": out}))
+            await self.ws.send(frame(*pwm_key(str(j["pwm"])), {"<Throttle": out}))
 
     async def closed(self) -> None:
         """Until the bridge closes the connection."""
