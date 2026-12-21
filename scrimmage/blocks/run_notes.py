@@ -86,6 +86,8 @@ def run_notes(world, program: Program) -> list[str]:
     if rng is not None:         # the range's warnings (a goal behind the walls), in the setting being worded
         notes += [str(w) if units.is_machine() else shown(w) for w in rng.warnings]
     tr = getattr(world, "test_range", None)
+    # a fitted shooter's load-time warnings (a stale fit): World.warnings has them, which the Test tab doesn't show
+    notes += list(getattr(getattr(getattr(tr, "shooter", None), "config", None), "warnings", ()))
     if hasattr(tr, "notes"):    # a soft NOTE's (a full pool, its numbers, the guard's resets) and MuJoCo's restarts
         notes += tr.notes()
     return notes

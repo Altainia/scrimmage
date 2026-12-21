@@ -1,0 +1,405 @@
+# A Bench fit: what the idea does at each wheel speed (scrimmage bench fit). The robot's
+# [shooter] fit = "..." shoots from it; see docs/test-range.md.
+
+[fit]
+idea = "hooded_fuel.toml"
+idea_sha256 = "d641f649855023af55fbfaf88ca8e2e15fdce33a7b697696b063c226c2c4e5fa"
+made = "2026-12-21T15:49:20"
+scrimmage = "0.1.0"
+lead_shaft = "shooter"
+wheel_diameter = 0.1016
+shaft_inertia = 0.004
+hood = "articulated"
+hood_curve = "hood"
+feed_speed = 1.0000061249812424
+piece = { name = "2026-fuel", diameter = 0.1501, mass = 0.2164 }
+
+[[point]]
+rps = 32.0
+hood_deg = 40.0
+exit_speed = 4.53327864013322
+exit_speed_sd = 0.0
+elevation_deg = 48.68653624866297
+yaw_deg = -1.0701722977623388e-14
+backspin_rps = 9.147271067382038
+contact_s = 0.117999999999987
+energy_j = 39.21464948076768
+counted = 1
+out_fraction = 1.0
+
+[[point]]
+rps = 44.8
+hood_deg = 40.0
+exit_speed = 5.6339473372474975
+exit_speed_sd = 0.002529662932248374
+elevation_deg = 46.92388669031811
+yaw_deg = -1.0982160407908403e-14
+backspin_rps = 12.650245177456913
+contact_s = 0.09369999999998968
+energy_j = 51.114091701119136
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 57.6
+hood_deg = 40.0
+exit_speed = 6.769841587020023
+exit_speed_sd = 0.0016387488232133143
+elevation_deg = 46.0141604129292
+yaw_deg = -1.1805130157406711e-14
+backspin_rps = 16.218027775007048
+contact_s = 0.08179999999999099
+energy_j = 63.912972378635025
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 70.4
+hood_deg = 40.0
+exit_speed = 7.968515947679909
+exit_speed_sd = 0.0006186324612699621
+elevation_deg = 45.68408334147042
+yaw_deg = -1.2273035491885858e-14
+backspin_rps = 19.831268510384383
+contact_s = 0.07499999999999174
+energy_j = 77.80635397440521
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 83.2
+hood_deg = 40.0
+exit_speed = 9.189763231265367
+exit_speed_sd = 0.002070918027550176
+elevation_deg = 45.75491971174397
+yaw_deg = -1.2716395118022866e-14
+backspin_rps = 23.367447262690355
+contact_s = 0.07119999999999216
+energy_j = 93.84354832225179
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 96.0
+hood_deg = 40.0
+exit_speed = 10.314938315581287
+exit_speed_sd = 0.0682744272268252
+elevation_deg = 45.97222040606131
+yaw_deg = -1.3083791557706739e-14
+backspin_rps = 26.57688570236642
+contact_s = 0.06909999999999239
+energy_j = 107.02788024434956
+counted = 2
+out_fraction = 1.0
+
+[[point]]
+rps = 32.0
+hood_deg = 50.0
+exit_speed = 4.531241224879863
+exit_speed_sd = 0.0
+elevation_deg = 58.82727071684409
+yaw_deg = -1.6313028224940657e-14
+backspin_rps = 9.19012562852498
+contact_s = 0.11279999999998758
+energy_j = 36.77502852249725
+counted = 1
+out_fraction = 1.0
+
+[[point]]
+rps = 44.8
+hood_deg = 50.0
+exit_speed = 5.635505966942029
+exit_speed_sd = 0.0018891083890459875
+elevation_deg = 57.03156586464334
+yaw_deg = -1.6645043662303073e-14
+backspin_rps = 12.703601667836654
+contact_s = 0.08999999999999009
+energy_j = 48.224437057418285
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 57.6
+hood_deg = 50.0
+exit_speed = 6.77390988721436
+exit_speed_sd = 0.00022107567611866005
+elevation_deg = 56.102781455499965
+yaw_deg = -1.7501315262029715e-14
+backspin_rps = 16.276659305934153
+contact_s = 0.0789999999999913
+energy_j = 60.63997303194757
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 70.4
+hood_deg = 50.0
+exit_speed = 7.9690729196939
+exit_speed_sd = 0.0010607448312239724
+elevation_deg = 55.788609727963916
+yaw_deg = -1.7976047180977125e-14
+backspin_rps = 19.855058997869463
+contact_s = 0.07279999999999198
+energy_j = 74.28890298575119
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 83.2
+hood_deg = 50.0
+exit_speed = 9.199112327409658
+exit_speed_sd = 0.0022851415602013025
+elevation_deg = 55.856306904726765
+yaw_deg = -1.8617966127070845e-14
+backspin_rps = 23.418920262864383
+contact_s = 0.06930000000014624
+energy_j = 89.88263145769719
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 96.0
+hood_deg = 50.0
+exit_speed = 10.334007891372217
+exit_speed_sd = 0.05974825229133707
+elevation_deg = 56.1039269879595
+yaw_deg = -1.8866233628046835e-14
+backspin_rps = 26.637552073493048
+contact_s = 0.06744999999999257
+energy_j = 103.29549839536062
+counted = 2
+out_fraction = 1.0
+
+[[point]]
+rps = 32.0
+hood_deg = 60.0
+exit_speed = 4.512504003852006
+exit_speed_sd = 0.0034073617777229484
+elevation_deg = 69.00224668452574
+yaw_deg = -2.675176885937528e-14
+backspin_rps = 9.201607198607181
+contact_s = 0.1079999999999881
+energy_j = 34.30569046333126
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 44.8
+hood_deg = 60.0
+exit_speed = 5.632214045423941
+exit_speed_sd = 0.0020184357896110877
+elevation_deg = 67.15118709673008
+yaw_deg = -2.668650720042571e-14
+backspin_rps = 12.756485180624672
+contact_s = 0.0862999999999905
+energy_j = 45.307800861789815
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 57.6
+hood_deg = 60.0
+exit_speed = 6.775600563703098
+exit_speed_sd = 5.3829642113076356e-05
+elevation_deg = 66.18712589320552
+yaw_deg = -2.6979242004763325e-14
+backspin_rps = 16.33731030868825
+contact_s = 0.07619999999999161
+energy_j = 57.31583971775505
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 70.4
+hood_deg = 60.0
+exit_speed = 7.974123190511026
+exit_speed_sd = 0.001763107347249621
+elevation_deg = 65.88030800424946
+yaw_deg = -2.7885978193667002e-14
+backspin_rps = 19.922440017735077
+contact_s = 0.07059999999999222
+energy_j = 70.73425374906054
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 83.2
+hood_deg = 60.0
+exit_speed = 9.20476202742951
+exit_speed_sd = 0.0038449039343309388
+elevation_deg = 65.97382308131458
+yaw_deg = -2.8512394631186336e-14
+backspin_rps = 23.453764385631892
+contact_s = 0.06749999999999257
+energy_j = 85.9824906861729
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 96.0
+hood_deg = 60.0
+exit_speed = 10.352286786328715
+exit_speed_sd = 0.046547893743512425
+elevation_deg = 66.25968015089524
+yaw_deg = -2.897497341910647e-14
+backspin_rps = 26.707382074591926
+contact_s = 0.06574999999999276
+energy_j = 99.57398664278502
+counted = 2
+out_fraction = 1.0
+
+[[point]]
+rps = 32.0
+hood_deg = 70.0
+exit_speed = 4.5025128836210655
+exit_speed_sd = 0.002855350957800194
+elevation_deg = 79.19381124322904
+yaw_deg = -5.6459683746545693e-14
+backspin_rps = 9.256019517979917
+contact_s = 0.10279999999998868
+energy_j = 31.817922616773256
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 44.8
+hood_deg = 70.0
+exit_speed = 5.627261669905524
+exit_speed_sd = 0.0009123855921877006
+elevation_deg = 77.29940942953533
+yaw_deg = -5.127995112256124e-14
+backspin_rps = 12.813984785179676
+contact_s = 0.0825999999999909
+energy_j = 42.34650864119787
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 57.6
+hood_deg = 70.0
+exit_speed = 6.7717562949804115
+exit_speed_sd = 0.0004713710753358881
+elevation_deg = 76.33431582320321
+yaw_deg = -5.011461850701803e-14
+backspin_rps = 16.381853299143664
+contact_s = 0.07339999999999192
+energy_j = 54.018131536886735
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 70.4
+hood_deg = 70.0
+exit_speed = 7.969805698065657
+exit_speed_sd = 0.002125369638731938
+elevation_deg = 76.02691270988038
+yaw_deg = -5.062336969972627e-14
+backspin_rps = 19.93624458533007
+contact_s = 0.06839999999999247
+energy_j = 67.12452215898811
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 83.2
+hood_deg = 70.0
+exit_speed = 9.20336529673765
+exit_speed_sd = 0.004010747547742985
+elevation_deg = 76.04593877681523
+yaw_deg = -5.145071350754006e-14
+backspin_rps = 23.45612582112276
+contact_s = 0.06569999999999276
+energy_j = 82.02255257981162
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 96.0
+hood_deg = 70.0
+exit_speed = 10.325360750660865
+exit_speed_sd = 0.049055491700863575
+elevation_deg = 76.3451799788561
+yaw_deg = -5.3402580275260146e-14
+backspin_rps = 26.609278905761013
+contact_s = 0.06419999999999293
+energy_j = 95.70896392643958
+counted = 3
+out_fraction = 1.0
+
+[[point]]
+rps = 32.0
+hood_deg = 80.0
+exit_speed = 4.487638132803758
+exit_speed_sd = 0.0022998748812014065
+elevation_deg = 89.50104841773754
+yaw_deg = -1.2795901943765967e-12
+backspin_rps = 9.31066572341809
+contact_s = 0.09759999999998925
+energy_j = 29.37826521517435
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 44.8
+hood_deg = 80.0
+exit_speed = 5.617493825512145
+exit_speed_sd = 0.0013816625511324507
+elevation_deg = 87.53260176585138
+yaw_deg = -2.75328809469134e-13
+backspin_rps = 12.866073022158616
+contact_s = 0.07889999999999131
+energy_j = 39.449148748560106
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 57.6
+hood_deg = 80.0
+exit_speed = 6.768626030743155
+exit_speed_sd = 0.0010564209355038519
+elevation_deg = 86.48138713283552
+yaw_deg = -2.0094180943781815e-13
+backspin_rps = 16.440223586879704
+contact_s = 0.07059999999999228
+energy_j = 50.77291151481049
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 70.4
+hood_deg = 80.0
+exit_speed = 7.9658859333059375
+exit_speed_sd = 0.0025856853247133034
+elevation_deg = 86.10891333262201
+yaw_deg = -1.8673392958540378e-13
+backspin_rps = 19.964648111556983
+contact_s = 0.06619999999999271
+energy_j = 63.69285263938076
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 83.2
+hood_deg = 80.0
+exit_speed = 9.204299541311197
+exit_speed_sd = 0.004892340723282458
+elevation_deg = 86.08366747244399
+yaw_deg = -1.8770748860010026e-13
+backspin_rps = 23.483712116801687
+contact_s = 0.0638000000000638
+energy_j = 78.1964033344387
+counted = 10
+out_fraction = 1.0
+
+[[point]]
+rps = 96.0
+hood_deg = 80.0
+exit_speed = 10.295374384304191
+exit_speed_sd = 0.04747641700619502
+elevation_deg = 86.3615688770006
+yaw_deg = -2.0188935287565325e-13
+backspin_rps = 26.504034338118903
+contact_s = 0.06254999999999311
+energy_j = 92.11805203252918
+counted = 6
+out_fraction = 1.0

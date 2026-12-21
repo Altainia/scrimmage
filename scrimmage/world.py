@@ -163,6 +163,8 @@ class World:
         if self.parts is not None and self.parts.range is not None:
             from .testrange.runtime import RangeRuntime
             self.test_range = RangeRuntime(self, self.parts, cfg, cfg_dir)
+            # a fitted shooter's load-time warnings (a stale fit), with the parts' own
+            self.warnings += list(getattr(getattr(self.test_range.shooter, "config", None), "warnings", ()))
         elif "shooter" in cfg:
             from .testrange.shooter import parse_shooter
             parse_shooter(cfg, self.parts, cfg_dir)     # raises: a [shooter] runs on a [range]

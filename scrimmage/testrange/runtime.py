@@ -329,9 +329,10 @@ class RangeRuntime:
         return self.soft.notes(lang) if self.soft is not None else []
 
     def notes(self, lang: str | None = None) -> list[str]:
-        """Every note the range has for a report (K6-P7): soft_notes(), then, if MuJoCo found the simulation
-        unstable and restarted it, one note at the first time (`unstable`)."""
-        return self.soft_notes(lang) + [i18n.t("MuJoCo found the simulation unstable at {t} s and restarted it",
+        """Every note the range has for a report (K6-P7): soft_notes(), a fitted shooter's (Shooter.notes), then, if
+        MuJoCo found the simulation unstable and restarted it, one note at the first time (`unstable`)."""
+        shooter = getattr(self.shooter, "notes", None)
+        return self.soft_notes(lang) + (shooter(lang) if shooter is not None else []) + [i18n.t("MuJoCo found the simulation unstable at {t} s and restarted it",
                                                lang=lang, t=f"{t:.2f}") for t in self.unstable[:1]]
 
     def ball_log(self) -> list[dict]:

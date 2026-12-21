@@ -48,6 +48,7 @@ import mujoco
 import numpy as np
 
 from .. import i18n
+from ..bench.fitfile import Fit
 from ..config import load_config
 from ..launcher import flight6, rigid_aero
 from ..launcher.flight import Landing, fly, fly_path, launch_state
@@ -123,6 +124,7 @@ class AimModel:
     goal: Goal | None = None          # the goal, aimed at its scoring surface when it isn't level (tilt_deg not 0)
     boxes: tuple = dataclasses.field(default=(), compare=False)   # goal_fit.field_boxes: what a shot can hit
     piece: PieceShot | None = dataclasses.field(default=None, compare=False)    # a pinch shooter's, else None
+    fit: Fit | None = dataclasses.field(default=None, compare=False)    # [shooter] fit: the Bench fit, else None
 
     @property
     def level(self) -> bool:
@@ -130,11 +132,22 @@ class AimModel:
         return self.goal is None or self.goal.tilt_deg == 0.0
 
 
+def fit_calibration(fit: Fit) -> str:
+    """A fitted shooter's UNCALIBRATED line: the Bench takes no measurement files yet, so its table rests on the
+    ball's stiffness and the tread's friction as estimates."""
+    from ..measure import labels
+    return labels.marked(i18n.t("the shooter is the Bench fit {fit} (of {idea}): {estimates} ({inputs}).",
+                                fit=fit.path.name, idea=fit.idea, estimates=labels.translated(labels.ESTIMATES),
+                                inputs=", ".join(labels.names(labels.SQUISHY_BENCH))))
+
+
 def calibration(model: AimModel) -> str:
     """The table's UNCALIBRATED line: what its setup measured (the range's ball, the shooter's setup file); a pinch
     shooter's rests on the piece's stiffness and the tread's friction, estimates, and on its drag coefficient (no
     lift), as the bench's line says."""
     from ..launcher import report
+    if model.fit is not None:
+        return fit_calibration(model.fit)
     if model.piece is not None:
         from ..measure import labels
         return i18n.t("{line}. The drag coefficient ({cd}) is an estimate unless you measured it, and lift isn't "
@@ -201,7 +214,8 @@ def load_model(config_path: Path, goal: str, hood_step_deg: float = 2.0) -> AimM
                          height=max(0.0, float(data.xpos[origin][2])), density=shooter.air.density)
     return AimModel(setup=None if piece else shooter.setup, lane=min(shooter.lanes, key=abs),
                     rim_height=g.rim_height, forward=float(local[0]), hood_angles=angles, goal=g,
-                    boxes=() if g.tilt_deg == 0.0 else field_boxes(built.range), piece=shot)
+                    boxes=() if g.tilt_deg == 0.0 else field_boxes(built.range), piece=shot,
+                    fit=None if piece else shooter.fit)
 
 
 def _setup(model: AimModel, hood_deg: float, distance: float) -> Setup:

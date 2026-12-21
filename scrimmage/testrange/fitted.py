@@ -13,9 +13,10 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from pathlib import Path
 
 from .. import i18n
-from ..bench.fitfile import Fit, Shot
+from ..bench.fitfile import Fit, FitError, Shot, idea_sha256, load_fit
 from ..launcher.inputs import Setup
 from ..launcher.model import Energy, ExitedBall, FedBall
 from ..launcher.shaft import ShaftModel
@@ -24,6 +25,78 @@ SUBSTEP = 1e-3               # s, the longest step while a ball is in contact
 MIN_OMEGA = 1.0              # rad/s: the load torque's speed floor (a stopped wheel takes no energy anyway)
 LOW_OUT = 0.9                # a table point where fewer of the Bench's balls got out than this is noted
 FEED_SPREAD = 0.5            # a feed this much faster or slower than the fit's is noted
+WHEEL_TOL = 0.02             # the part's wheel diameter against the fit's: an error beyond this
+BALL_DIAMETER_TOL = 0.03     # the range's ball against the fit's piece: errors beyond these
+BALL_MASS_TOL = 0.10
+INERTIA_TOL = 0.20           # the part's shaft inertia against the fit's: a warning beyond this
+REFUSED = ("setup", "wheels", "hood")   # the launcher model's inputs, which a fit replaces
+
+
+def _off(a: float, b: float) -> float:
+    return abs(a - b) / abs(b) if b else math.inf
+
+
+def parse_fit(sec: dict, params: dict, ball, cfg_dir: Path | None) -> tuple[Fit, tuple[str, ...]]:
+    """[shooter] fit: the fit file, read and checked against the launcher part's parameters and the range's ball,
+    and the warnings it gives (spec section 3). A ValueError (its words after "[shooter] ") for a fit that can't
+    shoot this robot's ball with this part."""
+    for key in REFUSED:
+        if key in sec:
+            shown = key if key == "setup" else f"[{key}]"
+            raise ValueError(i18n.t("with fit, the Bench idea is the shooter: remove {key}", key=shown))
+    ref = sec["fit"]
+    if not isinstance(ref, str):
+        raise ValueError(i18n.t("fit must be a path to a Bench fit file, not {ref}", ref=repr(ref)))
+    path = Path(cfg_dir if cfg_dir is not None else ".") / ref
+    try:
+        fit = load_fit(path)
+    except FitError as e:
+        raise ValueError(str(e)) from None
+    except OSError as e:
+        raise ValueError(i18n.t("fit: can't read {path}: {error}", path=path, error=e.strerror)) from None
+    name = path.name
+    wheel = params["wheel_diameter"]
+    if _off(wheel, fit.wheel_diameter) > WHEEL_TOL:
+        raise ValueError(i18n.t("fit {name} was made with a {fitted} m wheel, but the launcher part's wheel_diameter "
+                                "is {wheel} m: the table's speeds are that wheel's", name=name,
+                                fitted=f"{fit.wheel_diameter:g}", wheel=f"{wheel:g}"))
+    piece = fit.piece
+    if (_off(ball.diameter, piece["diameter"]) > BALL_DIAMETER_TOL
+            or _off(ball.mass, piece["mass"]) > BALL_MASS_TOL):
+        raise ValueError(i18n.t("fit {name} is for a {fd} m, {fm} kg ball ({piece}), but the range's ball is "
+                                "{bd} m, {bm} kg: the table is that ball's; fit the idea with the range's ball",
+                                name=name, fd=f"{piece['diameter']:g}", fm=f"{piece['mass']:g}",
+                                piece=piece.get("name", "?"), bd=f"{ball.diameter:g}", bm=f"{ball.mass:g}"))
+    if fit.hood != params["hood"]:
+        raise ValueError(i18n.t("fit {name} has a {fitted} hood but the launcher part's hood is {hood}: fit the idea "
+                                "{how}, or set the part's hood to match", name=name, fitted=fit.hood,
+                                hood=params["hood"],
+                                how=(i18n.t("with --hood") if params["hood"] == "articulated"
+                                     else i18n.t("without --hood"))))
+    warnings: list[str] = []
+    if fit.hood == "articulated" and fit.hood_range is not None:
+        lo, hi = params["hood_range"]
+        a, b = fit.hood_range
+        if lo < a - 1e-9 or hi > b + 1e-9:
+            warnings.append(i18n.t("fit {name} was made at hood angles {a}° to {b}°, but the part's hood_range is "
+                                   "{lo}° to {hi}°: beyond the fit, a shot uses the nearest angle's numbers",
+                                   name=name, a=f"{a:g}", b=f"{b:g}", lo=f"{lo:g}", hi=f"{hi:g}"))
+    inertia = params["wheel_moi"] + params["added_moi"]
+    if _off(inertia, fit.shaft_inertia) > INERTIA_TOL:
+        warnings.append(i18n.t("fit {name}'s shafts have {fitted} kg m² of inertia, the launcher part's {inertia} "
+                               "(wheel_moi + added_moi): the robot's wheel will dip by a different amount per shot",
+                               name=name, fitted=f"{fit.shaft_inertia:g}", inertia=f"{inertia:g}"))
+    idea = fit.idea_path
+    try:
+        text = idea.read_text(encoding="utf-8")
+    except OSError:
+        warnings.append(i18n.t("fit {name}'s idea {idea} isn't there: the fit still runs, but can't be made again "
+                               "from it", name=name, idea=fit.idea))
+    else:
+        if idea_sha256(text) != fit.idea_sha256:
+            warnings.append(i18n.t("the idea {idea} changed since it was fitted into {name}: fit it again",
+                                   idea=fit.idea, name=name))
+    return fit, tuple(warnings)
 
 
 @dataclass

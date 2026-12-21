@@ -205,7 +205,8 @@ def load_fit(path: Path) -> Fit:
     try:
         hood = head["hood"]
         if hood not in ("fixed", "articulated"):
-            raise bad(i18n.t("hood must be \"fixed\" or \"articulated\", not {hood}", hood=repr(hood)))
+            raise bad(i18n.t("hood must be {fixed} or {articulated}, not {hood}", fixed='"fixed"',
+                             articulated='"articulated"', hood=repr(hood)))
         points = []
         for n, q in enumerate(raw.get("point", []), 1):
             vals = {}
