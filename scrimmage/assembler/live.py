@@ -19,7 +19,7 @@ from ..bridge import MISSING_AFTER
 from ..checks import consume_peaks, resolve_signal
 from ..devicecheck import check_devices
 from ..driverstation import MATCH_KEYS, REAL_DS_WAITING, STATIONS, MatchSettings, check_game_data, normalize_mode
-from ..session import REAL_DS_INPUTS, Session
+from ..session import REAL_DS_INPUTS, Session, SessionError
 from ..tracks import PortInputs
 from .recorder import DriveRecorder, RecordingError, RecordingExists
 from .simlock import SimLock
@@ -134,6 +134,7 @@ class LiveManager:
         self._state, self._error, self._config_path = "idle", None, None
         self._step: float | None = None
         self._t, self._mode, self._enabled, self._paused = 0.0, "teleop", False, False
+        self._opmode: str | None = None   # the opmode the page chose for its mode (None: the only one, or none)
         self._speed: float | None = 1.0
         self._speed_locked: str | None = None
         # the FRC Driver Station app drives (Session.real_ds): None from start() until the session has read its config
@@ -204,6 +205,7 @@ class LiveManager:
             self._inputs, self._input_wall, self._fresh = {}, {}, set()
             self._state, self._error, self._config_path, self._step = "starting", None, config_path, None
             self._t, self._mode, self._enabled, self._paused = 0.0, "teleop", False, False
+            self._opmode = None
             self._speed, self._speed_locked = speed, None
             self._real_ds, self._ds_report = (None if real_ds is None else bool(real_ds)), None
             # restart() keeps the match settings, the box and the robot's game data: a restart is the same match,
@@ -263,7 +265,9 @@ class LiveManager:
                    "paused": self._paused, "speed": self._speed, "speed_locked": self._speed_locked,
                    "recording": rec is not None and rec.recording, "pokes": rec.pokes if rec is not None else 0,
                    "can_save": rec is not None and not rec.empty and self._state not in ("idle", "starting"),
-                   "real_ds": self._real_ds is True}
+                   "real_ds": self._real_ds is True, "chosen_opmode": self._opmode,
+                   "opmode": (self._readouts or {}).get("opmode"),
+                   "opmodes": (self._readouts or {}).get("opmodes", [])}
             if self._real_ds:   # what the real DS is doing, per the robot program's own reports
                 report = self._ds_report
                 mode = report["mode"] if report is not None else "waiting"
@@ -389,7 +393,11 @@ class LiveManager:
             if mode not in MODES:
                 raise LiveError(i18n.t("mode must be one of {modes}, not {mode}", modes=", ".join(MODES),
                                        mode=repr(cmd.get("mode"))))
-            return {"cmd": name, "mode": mode}
+            opmode = cmd.get("opmode")
+            if opmode is not None and not isinstance(opmode, str):
+                raise LiveError(i18n.t("opmode must be the name of one of the robot's opmodes, not {value}",
+                                       value=repr(opmode)))
+            return {"cmd": name, "mode": mode, "opmode": opmode or None}
         if name == "step":
             n = cmd.get("n")
             if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= MAX_STEPS:
@@ -599,12 +607,18 @@ class LiveManager:
             return
         if name in ("mode", "enable", "disable"):
             with self._lock:
+                before = (self._mode, self._opmode, self._enabled)
                 if name == "mode":
-                    self._mode = cmd["mode"]
+                    self._mode, self._opmode = cmd["mode"], cmd["opmode"]
                 else:
                     self._enabled = name == "enable"
-                mode = self._effective_mode()
-            session.set_mode(mode)
+                mode, opmode = self._effective_mode(), self._opmode
+            try:
+                session.set_mode(mode, opmode if mode != "disabled" else None)
+            except SessionError:   # an opmode the robot hasn't, or several to choose from: the page keeps its last
+                with self._lock:
+                    self._mode, self._opmode, self._enabled = before
+                raise
             self._send_game_data(session)
         elif name == "match":
             settings = {k: v for k, v in cmd.items() if k in MATCH_KEYS}
