@@ -5,6 +5,7 @@ import os
 import re
 import signal
 import time
+import tomllib
 import types
 from pathlib import Path
 
@@ -952,6 +953,17 @@ def test_lockstep_install_command_quotes_for_cmd_on_windows(monkeypatch):
     cmd = session_mod.lockstep_install(r"C:\Program Files\Python313\python.exe")
     assert cmd.startswith('"C:\\Program Files\\Python313\\python.exe" -m pip install ')
     assert "'" not in cmd
+
+
+@pytest.mark.parametrize("platform", ["linux", "win32"])
+def test_lockstep_install_builds_against_the_installed_robotpy(monkeypatch, platform):
+    """The lockstep extension builds against the RobotPy HAL already installed (RobotPy 2027's beta, from
+    tools/robotpy_wheels.py): an isolated build would look for that HAL on PyPI, which doesn't have it."""
+    monkeypatch.setattr(session_mod.sys, "platform", platform)
+    assert " -m pip install --no-build-isolation " in session_mod.lockstep_install("/usr/bin/python3")
+    extras = tomllib.loads((Path(session_mod.__file__).parents[1] / "pyproject.toml").read_text())
+    for extra in ("robotpy", "dev"):     # what the no-isolation build needs, beside RobotPy
+        assert any(r.startswith("scikit-build-core") for r in extras["project"]["optional-dependencies"][extra]), extra
 
 
 def test_a_physics_error_ends_the_start_with_that_error(tmp_path, monkeypatch):

@@ -35,10 +35,14 @@ jobs:
       # the reports' pictures are drawn without a GPU
       - name: Install OSMesa
         run: sudo apt-get update && sudo apt-get install -y libosmesa6
+      # RobotPy 2027's beta comes from one of RobotPy's CI runs until it is on PyPI: the workflow's own token reads it
       - name: Install Scrimmage
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           pip install -e "./.scrimmage[robotpy,nt]"
-          pip install ./.scrimmage/lockstep
+          python .scrimmage/tools/robotpy_wheels.py install
+          pip install --no-build-isolation ./.scrimmage/lockstep
       # Java robots only: the agent that keeps the robot code's own simulation out of the way, and the fast-mode
       # library
       - name: Build Scrimmage's Java helpers

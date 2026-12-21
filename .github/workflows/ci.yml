@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.13"]
+        python-version: ["3.12", "3.13"]   # RobotPy 2027's wheels start at 3.12
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
@@ -40,15 +40,22 @@ jobs:
             sudo apt-get update && sudo apt-get install -y libosmesa6 && break
             [ "$i" = 3 ] && exit 1; echo "apt failed; trying again in 20 s"; sleep 20
           done
+      # RobotPy 2027's beta comes from a mostrobotpy CI run (tools/robotpy2027.toml) until it is on PyPI; lockstep
+      # builds against those wheels' HAL, so without build isolation (PyPI has no 2027.0.0a8.post1 HAL to isolate with)
       - name: Install
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           pip install -e ".[dev,nt,mcp,cad,bench]"
-          pip install ./lockstep
+          python tools/robotpy_wheels.py install
+          pip install scikit-build-core
+          pip install --no-build-isolation ./lockstep
       # the e2e and extension tests skip themselves without these; fail here instead so CI never passes on skipped tests
-      - name: Check RobotPy, the DS socket, the vendor libraries, commands2 and the lockstep extension are importable
+      # (the vendor libraries wait for their WPILib 2027 releases: tests/test_vendor_skips.py)
+      - name: Check RobotPy, the DS socket, commands2 and the lockstep extension are importable
         run: >
-          python -c "import wpilib, halsim_ws, halsim_ds_socket, scrimmage_lockstep, mcp, ntcore, rev, commands2,
-          phoenix6, libgrapplefrc"
+          python -c "import wpilib, wpilib_drivers, telemetry, halsim_ws, halsim_ds_socket, scrimmage_lockstep, mcp,
+          ntcore, commands2"
       # the assembler's browser tests drive headless Chromium (WebGL through SwiftShader); the playwright version is
       # pinned in the dev extra, so this downloads the Chromium build that version expects (--with-deps uses apt too)
       - name: Install Chromium for the browser tests
@@ -101,8 +108,8 @@ jobs:
         run: pytest -v -s -r sfER tests/test_examples_note_intake.py::test_the_intake_grids
 
   # The suite on Windows, in shards as the test job runs it on Linux (the FreeCAD tests are the job below; the Java
-  # tests wait for WPILib 2027's Java in P3): the students' laptops run Windows. Python 3.13 on pull requests; 3.11 too on main and weekly, so
-  # a pull request's jobs stay within the 20 GitHub runs at once. The shards test the lockstep DLL committed in the
+  # tests wait for WPILib 2027's Java in P3): the students' laptops run Windows. Python 3.13 on pull requests; 3.12
+  # too on main and weekly, so a pull request's jobs stay within the 20 GitHub runs at once. The shards test the lockstep DLL committed in the
   # package (lockstep/scrimmage_lockstep/lib/win_amd64), the one that ships; the windows-dll job checks it was built
   # from this source.
   windows:
@@ -111,7 +118,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ${{ fromJSON(github.event_name == 'pull_request' && '["3.13"]' || '["3.11", "3.13"]') }}
+        python-version: ${{ fromJSON(github.event_name == 'pull_request' && '["3.13"]' || '["3.12", "3.13"]') }}
         shard: [1, 2, 3, 4, 5, 6]
     env:
       MESA_VERSION: "26.0.3"
@@ -122,15 +129,22 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
+      # RobotPy 2027's beta comes from a mostrobotpy CI run (tools/robotpy2027.toml) until it is on PyPI; lockstep
+      # builds against those wheels' HAL, so without build isolation (PyPI has no 2027.0.0a8.post1 HAL to isolate with)
       - name: Install
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           pip install -e ".[dev,nt,mcp,cad,bench]"
-          pip install ./lockstep
+          python tools/robotpy_wheels.py install
+          pip install scikit-build-core
+          pip install --no-build-isolation ./lockstep
       # the e2e and extension tests skip themselves without these; fail here instead so CI never passes on skipped tests
-      - name: Check RobotPy, the DS socket, the vendor libraries, commands2 and the lockstep extension are importable
+      # (the vendor libraries wait for their WPILib 2027 releases: tests/test_vendor_skips.py)
+      - name: Check RobotPy, the DS socket, commands2 and the lockstep extension are importable
         run: >
-          python -c "import wpilib, halsim_ws, halsim_ds_socket, scrimmage_lockstep, mcp, ntcore, rev, commands2,
-          phoenix6, libgrapplefrc"
+          python -c "import wpilib, wpilib_drivers, telemetry, halsim_ws, halsim_ds_socket, scrimmage_lockstep, mcp,
+          ntcore, commands2"
       # Pictures need OpenGL 1.5, and a runner has no GPU: Windows' own opengl32.dll is 1.1. Mesa's software one
       # (llvmpipe; pal1000/mesa-dist-win's build, the Windows counterpart of the test job's OSMesa) goes beside
       # python.exe, which loads it before System32's, so only Python uses it.
@@ -179,9 +193,13 @@ jobs:
           python-version: "3.13"
           cache: pip
       - name: Install
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           pip install -e ".[dev,nt,mcp]"
-          pip install ./lockstep
+          python tools/robotpy_wheels.py install
+          pip install scikit-build-core
+          pip install --no-build-isolation ./lockstep
       - name: Build the lockstep extension from source
         shell: bash
         run: |
@@ -276,7 +294,7 @@ jobs:
       - name: The verdict
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
-          WINDOWS_311: ${{ github.event_name != 'pull_request' && '--expect windows-3.11=6' || '' }}
+          WINDOWS_312: ${{ github.event_name != 'pull_request' && '--expect windows-3.12=6' || '' }}
         run: >
-          python tools/ci_summary.py reports --expect linux-3.11=4 --expect linux-3.13=4 --expect windows-3.13=6
-          $WINDOWS_311
+          python tools/ci_summary.py reports --expect linux-3.12=4 --expect linux-3.13=4 --expect windows-3.13=6
+          $WINDOWS_312

@@ -25,11 +25,17 @@ the protocol lives below WPILib.
 ## Quick start
 
 ```bash
-# needs Python 3.11 or newer (and MuJoCo 4.0.x, which pip installs: 4.1 removed an option scrimmage uses)
+# needs Python 3.12 or newer (and MuJoCo 4.0.x, which pip installs: 4.1 removed an option scrimmage uses)
 python3 -m venv .venv && source .venv/bin/activate
-pip install -e ".[robotpy,nt]"          # mujoco, websockets, plus RobotPy for the example
-pip install ./lockstep                  # Linux, Windows x64: lets scrimmage drive the robot's clock; everywhere: RobotPy's REV and LaserCAN helpers
+pip install -e ".[robotpy,nt]"          # mujoco, websockets and the robotpy command
+python tools/robotpy_wheels.py install  # RobotPy 2027's beta (WPILib 2027): needs the GitHub CLI, signed in
+pip install --no-build-isolation ./lockstep   # Linux, Windows x64: lets scrimmage drive the robot's clock
 ```
+
+Scrimmage runs on **WPILib 2027** (RobotPy 2027's beta). Until RobotPy publishes that beta to PyPI, its wheels come
+from one of RobotPy's own CI runs, named in `tools/robotpy2027.toml`; `tools/robotpy_wheels.py install` downloads
+them (with the GitHub CLI, `gh`, signed in to any GitHub account, or `GH_TOKEN` set) and installs them into this
+Python. The lockstep extension builds against that RobotPy, so it installs without build isolation.
 
 Updating a checkout that has MuJoCo 3 installed: run `pip uninstall -y mujoco` first, then the `pip install -e`
 line again. MuJoCo 4 moved its files into a new `mujoco-core` package, and upgrading in place can remove some
@@ -133,7 +139,7 @@ then the robot program steps 5 ms (running any loops that fall due), and so on. 
   they can differ between runs. Every other column repeats exactly. Devices robot code creates mid-run (a
   SPARK in `teleopInit`, say) count too: the extension tells Scrimmage how many simulated device values exist,
   and Scrimmage waits until it has heard from all of them before using a step's outputs. Reinstall the
-  extension (`pip install ./lockstep`) after updating Scrimmage; it must be 0.6.0 or later for this. A robot
+  extension (`pip install --no-build-isolation ./lockstep`) after updating Scrimmage; it must be 0.6.0 or later for this. A robot
   with valves on a REV Pneumatic Hub needs 0.7.0 or later, which relays the hub (see
   [docs/pneumatics.md](docs/pneumatics.md#robot-code)); robots with valves only on a CTRE PCM keep working with 0.6.0.
   One exception on Windows: a RobotPy robot with REV SPARKs runs in lockstep, but REV's simulated sensor noise isn't
@@ -156,7 +162,7 @@ clock is released, which takes at most 5 s (grace period) or 2 s (after Scrimmag
 Scrimmage first, or wait a few seconds.
 If robot code calls `Timer.delay` while it starts (in its constructor), lockstep waits for it, because the clock is paused.
 
-Install it with `pip install ./lockstep` (Linux and Windows x64) and add `--scrimmage-lockstep` to
+Install it with `pip install --no-build-isolation ./lockstep` (Linux and Windows x64) and add `--scrimmage-lockstep` to
 `python -m robotpy sim` (the kitbot config already does). Scrimmage logs `lockstep engaged` once it has taken over. Set the step with
 `[lockstep] step = 0.005` in the config or with `--step`.
 Reinstall it after updating Scrimmage: if the installed extension is older than Scrimmage needs, the run stops at
@@ -272,7 +278,7 @@ advance the simulation a few seconds, take a picture or read the robot's state, 
 Between calls the simulation is held, robot code included, so the agent can take its time.
 
 ```bash
-pip install -e ".[robotpy,nt,mcp]"       # plus `pip install ./lockstep`, as in the setup above
+pip install -e ".[robotpy,nt,mcp]"       # plus `pip install --no-build-isolation ./lockstep`, as in the setup above
 claude mcp add --scope user scrimmage -- $(pwd)/.venv/bin/scrimmage-mcp   # optional: Claude Code in any folder
 ```
 
@@ -598,7 +604,7 @@ writes the `[robot_program]` section for you; the hand-written version follows.
 ### One-time setup
 
 1. Install WPILib (the JDK 17 that ships with it is found at `~/wpilib/<year>/jdk`, or on Windows `C:\Users\Public\wpilib\<year>\jdk`; `JAVA_HOME` wins if set).
-2. `pip install ./lockstep` (Linux and Windows x64), as in the quick start.
+2. `pip install --no-build-isolation ./lockstep` (Linux and Windows x64), as in the quick start.
 3. `scrimmage java build` compiles the sim-write guard agent (see below) into `~/.cache/scrimmage/java`
    (on Windows `%LOCALAPPDATA%\scrimmage\java`; `SCRIMMAGE_CACHE` changes the directory) and downloads ASM once. Run it again after upgrading scrimmage.
 4. The first Gradle run in your robot repo downloads GradleRIO, WPILib and Phoenix, which can take minutes.
@@ -783,7 +789,7 @@ robot, and `scrimmage run scenarios/maxswerve_auto.toml` runs REV's MAXSwerve Ja
 2026.0.5 or later and an agent built by `scrimmage java build` (re-run it if you built it before REV support).
 
 RobotPy robots using robotpy-rev (2026.0.4 or later) work the same way through the lockstep extension: keep
-`--scrimmage-lockstep` in `[robot_program] command` and reinstall the extension (`pip install ./lockstep`) after
+`--scrimmage-lockstep` in `[robot_program] command` and reinstall the extension (`pip install --no-build-isolation ./lockstep`) after
 updating scrimmage. Their runs repeat too: Scrimmage pins REV's sensor noise by preloading a small library
 from the extension. `scrimmage run scenarios/maxswerve_py_auto.toml` runs robotpy-rev's MAXSwerve example.
 Everything is in [docs/rev.md](docs/rev.md).
@@ -1107,7 +1113,7 @@ The end-to-end tests launch the bridge and a RobotPy program and check four thin
   compiler), and a RobotPy robot with REV SPARKs isn't bit-identical from run to run there: REV's simulated sensor
   noise isn't pinned ([docs/rev.md](docs/rev.md#limitations)). On macOS and Windows on ARM Scrimmage runs in real time: the
   robot program runs on the wall clock and physics keeps pace (about 0.5 ms of CPU per 20 ms robot loop for
-  the kitbot). `pip install ./lockstep` works there too, without a C++ compiler: it installs the RobotPy REV SPARK
+  the kitbot). `pip install --no-build-isolation ./lockstep` works there too, without a C++ compiler: it installs the RobotPy REV SPARK
   and LaserCAN helpers (which work everywhere, in real time) but not the lockstep extension, so a RobotPy command with
   `--scrimmage-lockstep` loads the helpers and the robot runs in real time.
 - **Brownout is reported, not enforced.** Battery voltage reaches the robot code, but outputs are not
@@ -1123,8 +1129,9 @@ The end-to-end tests launch the bridge and a RobotPy program and check four thin
 - **Viewer not tested here.** The `--viewer` window couldn't be opened in the headless environment
   this was built in. The model renders offscreen (the images above), and the viewer is MuJoCo's
   standard passive viewer.
-- **Built against WPILib/RobotPy 2026.2.2.** The 2027 Systemcore libraries are still in alpha; the
-  HALSim WebSocket protocol is expected to carry over, but that is unverified.
+- **Built against WPILib 2027 (RobotPy 2027's beta, built against WPILib v2027.1-1.0-beta).** RobotPy robots run
+  on it now. Java robots, the FRC Driver Station app and the vendor libraries (REV, CTRE Phoenix 6, Grapple,
+  PhotonVision) follow as their 2027 releases come; until then their tests skip and say what they wait for.
 
 ## Layout
 
