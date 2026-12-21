@@ -113,7 +113,8 @@ def test_stage_shows_latest_run_with_uncalibrated(make_bench_page):
     page.click("#bench-strip [data-file='pinch_car.toml']")
     _on_stage(page, "pinch car")
     assert page.is_visible("#bench-strip [data-file='bounce_bar.toml']")
-    assert not page.query_selector("#bench-strip [data-file='pinch_car.toml']")
+    assert page.get_attribute("#bench-strip [data-file='pinch_car.toml']", "aria-current") == "true"   # you are here
+    assert page.get_attribute("#bench-strip [data-file='bounce_bar.toml']", "aria-current") is None
     assert page.query_selector_all("#bench-headlines li") == []
     assert page.is_visible("#bench-edit")
 
@@ -202,6 +203,78 @@ def test_the_result_is_above_the_picture_and_on_screen_on_a_projector(make_bench
     assert page.text_content("#bench-uncalibrated") == UNC
     page.keyboard.press("Enter")                                           # a keyboard opens and closes it too
     assert unc.get_attribute("aria-expanded") == "false"
+
+
+def test_an_idea_card_shows_its_last_result(make_bench_page):
+    """Each card says how its idea's last run went, so a student picks which to go back to without opening each;
+    an idea not run yet says so, and a run from before numbers were kept shows no result line."""
+    def before(folder):
+        out = _fake_results(folder, "bounce_bar", "bounce bar (Priya)", ["3 of 3 left"], numbers=_nums(out=3, pieces=3))
+        session.log_event(folder, "run", [folder / "bounce_bar.toml"], out, "agent", True)
+    page = make_bench_page(before)
+    _on_stage(page, "bounce bar")
+    bar = "#bench-strip [data-file='bounce_bar.toml'] .bench-card-result-line"
+    page.wait_for_selector(bar)
+    assert page.text_content(bar) == "3 of 3 out, 16.0 ft/s"
+    assert page.text_content("#bench-strip [data-file='pinch_car.toml'] .bench-thumb") == "not run"
+    assert not page.query_selector("#bench-strip [data-file='pinch_car.toml'] .bench-card-result-line")
+
+
+def test_an_older_run_without_numbers_has_no_result_line(make_bench_page):
+    def before(folder):
+        out = _fake_results(folder, "bounce_bar", "bounce bar (Priya)", ["3 of 3 left"])
+        session.log_event(folder, "run", [folder / "bounce_bar.toml"], out, "agent", True)
+    page = make_bench_page(before)
+    page.wait_for_selector("#bench-strip [data-file='bounce_bar.toml'] img.bench-thumb")
+    assert not page.query_selector("#bench-strip .bench-card-result-line")
+
+
+def _compare_folder(folder, columns="idea,out,jammed,exit_speed"):
+    cmp = folder / "compare-results"
+    cmp.mkdir()
+    rows = {"idea,out,jammed,exit_speed": ["bounce bar,3,0,9.5", "pinch car,2,1,6"],
+            "idea,out,jammed,exit_speed,elevation_deg,spin_rps,speed_drop_pct,peak_load_n":
+            ["bounce bar,3,0,11.19,34.67,8.16,13.87,222.4", "pinch car,4,0,6.824,-57.84,1.699,21.61,180.2"]}[columns]
+    (cmp / "compare.csv").write_text(columns + "\n" + "\n".join(rows) + "\n")
+    _png(cmp / "compare.png", 80)
+    session.log_event(folder, "compare", [folder / "bounce_bar.toml", folder / "pinch_car.toml"], cmp, "agent", True)
+
+
+def test_compare_starts_with_the_last_comparison_ticked(make_bench_page):
+    """After a tweak, comparing again is one click: the dialog opens with the last comparison's ideas ticked."""
+    page = make_bench_page(_compare_folder)
+    _on_stage(page, "Comparing bounce bar and pinch car", timeout=5000)
+    page.click("#bench-compare")
+    ticked = page.eval_on_selector_all("#bench-compare-list input:checked", "xs => xs.map(x => x.value)")
+    assert sorted(ticked) == ["bounce_bar.toml", "pinch_car.toml"]
+
+
+def test_compare_starts_with_the_idea_on_stage_before_a_comparison(make_bench_page):
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    page.click("#bench-compare")
+    assert page.eval_on_selector_all("#bench-compare-list input:checked", "xs => xs.map(x => x.value)") == ["bounce_bar.toml"]
+
+
+def test_the_comparison_card_shows_its_chart(make_bench_page):
+    page = make_bench_page(_compare_folder)
+    _on_stage(page, "Comparing bounce bar and pinch car", timeout=5000)
+    page.click("#bench-strip [data-file='bounce_bar.toml']")
+    _on_stage(page, "bounce bar")
+    page.wait_for_function("document.querySelector(\"#bench-strip [data-result='compare'] img.bench-thumb\")"
+                           "?.naturalWidth === 80")
+
+
+def test_a_full_compare_table_fits_on_a_projector(make_bench_page):
+    """Every column of a compare's table is on screen at 1280x720: the headers wrap rather than push the last
+    column (peak load) off the side."""
+    page = make_bench_page(lambda f: _compare_folder(f, "idea,out,jammed,exit_speed,elevation_deg,spin_rps,"
+                                                        "speed_drop_pct,peak_load_n"))
+    page.set_viewport_size({"width": 1280, "height": 720})
+    _on_stage(page, "Comparing bounce bar and pinch car", timeout=5000)
+    page.wait_for_function("document.querySelectorAll('#bench-table tbody tr').length === 2")
+    sw, cw = page.evaluate("(() => { const w = document.querySelector('#bench-table-wrap'); return [w.scrollWidth, w.clientWidth]; })()")
+    assert sw <= cw, (sw, cw)
 
 
 def test_change_it_edit_writes_file_and_moves_to_top(make_bench_page, tmp_path, units):

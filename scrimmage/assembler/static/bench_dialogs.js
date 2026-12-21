@@ -101,11 +101,14 @@ export function initDialogs() {
     else dialogErrors("#bench-sweep-errors", r);
   });
 
-  // Compare: tick ideas
+  // Compare: tick ideas. It opens with the last comparison's ideas ticked, and the idea on stage, so comparing again
+  // after a tweak (or with a new idea) is one click.
   $("#bench-compare").addEventListener("click", () => {
     const list = $("#bench-compare-list");
+    const r = bench.state.result;
+    const last = new Set(r && r.kind === "compare" ? r.files : []);
     list.replaceChildren(...bench.state.ideas.map((i) => h("label", { class: "bench-compare-item" },
-      h("input", { type: "checkbox", value: i.file, checked: i.file === bench.shown }),
+      h("input", { type: "checkbox", value: i.file, checked: i.file === bench.shown || last.has(i.file) }),
       h("strong", { text: i.name }), h("span", { class: "muted", text: ` ${i.author || ""} · ${i.file}` }))));
     dialogErrors("#bench-compare-errors", []);
     $("#bench-compare-dialog").showModal();

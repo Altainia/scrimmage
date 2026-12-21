@@ -75,8 +75,8 @@ If an idea has never been run, the stage says so and shows no picture: press **R
 **A sweep or a comparison** (from this page, the agent or a terminal) takes the stage when it finishes: a table of its
 numbers (one row per value or per idea), its `UNCALIBRATED` line and its chart (a sweep's exit speed against the
 number swept, or a comparison's side views side by side). It stays there until the next edit or run of any idea. Each
-idea keeps its own last run: click an idea in the strip to see it, and the card named **The comparison** (or **The sweep**)
-in the strip to bring the result back.
+idea keeps its own last run: click an idea in the strip to see it, and the card named **The comparison** (or **The sweep**,
+with a small copy of its chart) in the strip to bring the result back. The table's headings wrap so every column fits.
 
 ## Change it
 
@@ -122,9 +122,9 @@ While the editor is open, the idea stays put even if the agent works on another 
 
 ## Other ideas and session tools
 
-Under the stage is a strip with every other idea in the folder (every idea, while a sweep or comparison is on stage),
-newest first, with a small picture, its name and who it is from. Click one to look at it (the page puts the newest idea back on stage when it changes). A red dot means the
-file has a problem.
+Under the stage is a strip with every idea in the folder, newest first: a small picture, its name, how its last run
+went ("3 of 3 out, 16.0 ft/s") and who it is from. The idea on stage has a blue border. Click one to look at it (the
+page puts the newest idea back on stage when it changes). A red dot means the file has a problem.
 
 The buttons above the strip:
 
@@ -133,7 +133,7 @@ The buttons above the strip:
 - **Sweep**: try one number at several values and see exit speed against it. Pick the number (the talked-about ones
   are listed first), from, to and how many steps. The bench file is not changed. The chart goes on stage and the
   results in `<idea>-sweep/`.
-- **Compare**: tick two or more ideas, press **Compare** and they run side by side with the same game piece (the first ticked idea's), each fed its own way: one picture and a table on the stage (`compare-results/`).
+- **Compare**: tick two or more ideas, press **Compare** and they run side by side with the same game piece (the first ticked idea's), each fed its own way: one picture and a table on the stage (`compare-results/`). The dialog opens with the last comparison's ideas and the idea on stage already ticked, so comparing again after a tweak is one click.
 - **Gallery**: writes `gallery.html` for the folder and opens it in a new window: every idea with its author,
   picture and numbers. It also works emailed, with no server.
 
