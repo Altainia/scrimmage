@@ -229,7 +229,7 @@ def test_flex_is_opt_in():
     assert rigid.model.nflex == 0 and rigid.layout.flex_pieces == []
     assert rigid.model.opt.integrator == mujoco.mjtIntegrator.mjINT_IMPLICITFAST
     assert rigid.model.opt.timestep == TIMESTEP["rigid"] and len(rigid.layout.piece_bodies) == 1
-    others = [p for p in sorted(EXAMPLE.parent.rglob("*.toml")) if p != EXAMPLE]
+    others = [p for p in sorted(EXAMPLE.parent.rglob("*.toml")) if p != EXAMPLE and not p.name.endswith(".fit.toml")]
     assert len(others) >= 7
     for path in others:
         bench = load_bench(path)

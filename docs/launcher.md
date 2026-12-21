@@ -568,3 +568,8 @@ table interpolates smoothly. A [pinch shooter](#a-face-pinch-shooter-for-a-flat-
 goal that isn't level, such as the built-in `2024` range's `speaker_blue`, its channel's tilt in place of the hood.
 Options, the Java output and what it assumes are in [the test range
 doc](test-range.md#aiming-tables-scrimmage-launcher-aim).
+
+With a [Bench fit](test-range.md#a-bench-fit-as-the-shooter) as the shooter (`[shooter] fit`), the table is made
+from the fit instead of the launcher model: each shot is the fit's exit speed, elevation and backspin at that wheel
+speed and hood angle, flown with `[air]`. Only the fit's own speeds are searched, never past its edges, so a distance
+beyond them is unreachable with "the fit's speeds don't reach it: fit to higher speeds".

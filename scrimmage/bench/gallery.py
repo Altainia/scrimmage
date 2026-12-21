@@ -66,7 +66,7 @@ def gallery_files(folder: Path) -> list[Path]:
     folder = Path(folder)
     if not folder.is_dir():
         raise BenchError(f"{folder} is not a folder of bench files")
-    files = sorted(folder.glob("*.toml"))
+    files = sorted(p for p in folder.glob("*.toml") if not p.name.endswith(".fit.toml"))   # a Bench fit isn't an idea
     if not files:
         raise BenchError(f"{folder} has no bench files (*.toml)")
     return files

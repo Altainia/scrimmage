@@ -3,7 +3,8 @@
 import { $, h, api, notice, fmt } from "./app.js";
 import { units } from "./units.js";
 import { t } from "./i18n.js";
-import { bench, now, changes, shownIdea, parseKey, valueOf, failed, job, refresh } from "./bench.js";
+import { color } from "./theme.js";
+import { bench, now, changes, shownIdea, parseKey, valueOf, failed, job, refresh, fitHooks } from "./bench.js";
 import { siOf, fileOf, unitOf, entries, keysOf, dotted } from "./bench_fields.js";
 
 // -- session tools ----------------------------------------------------------------------------------------
@@ -14,7 +15,7 @@ function dialogErrors(sel, errors) {
 }
 
 export function initDialogs() {
-  for (const d of document.querySelectorAll("#bench-new-dialog, #bench-sweep-dialog, #bench-compare-dialog")) {
+  for (const d of document.querySelectorAll("#bench-new-dialog, #bench-sweep-dialog, #bench-fit-dialog, #bench-compare-dialog")) {
     for (const b of d.querySelectorAll("[data-close]")) b.addEventListener("click", () => d.close());
   }
   // New idea
@@ -124,6 +125,8 @@ export function initDialogs() {
     else dialogErrors("#bench-sweep-errors", r);
   });
 
+  initFit();
+
   // Compare: tick ideas. It opens with the last comparison's ideas ticked, and the idea on stage, so comparing again
   // after a tweak (or with a new idea) is one click.
   $("#bench-compare").addEventListener("click", () => {
@@ -154,5 +157,169 @@ export function initDialogs() {
       if (win) win.close();
       notice(t("Can't make the gallery: {why}", { why: r.map((x) => x.message).join("; ") }), "error");
     } else notice(t("Making the gallery: every idea is run once. It opens in a new tab when it is ready."), "info");
+  });
+}
+
+// -- Fit for a robot ----------------------------------------------------------------------------------------
+// The idea at each wheel speed (and hood angle): a table the robot's [shooter] fit = "..." shoots from (bench/fit.py).
+// The speeds are the shaft's rps, as the idea's target_rps is written; the chart's exit speeds are in the Units setting.
+const LOW_OUT = 0.9;   // a point where fewer balls got out than this is marked (the robot notes a shot there)
+const span = (a, b, n) => Array.from({ length: n }, (_, k) => +(n === 1 ? a : a + ((b - a) * k) / (n - 1)).toPrecision(6));
+let fitFile = null;    // the idea the dialog is for
+
+function drawFit(canvas, points) {
+  const ctx = canvas.getContext("2d");
+  const ink = color("--plot-label");
+  const w = canvas.width, hgt = canvas.height, L = 52, R = 110, T = 14, B = 34;
+  ctx.clearRect(0, 0, w, hgt);
+  const good = points.filter((p) => p.exit_speed !== null);
+  const xs = points.map((p) => p.rps), ys = good.map((p) => units.toDisplay(p.exit_speed, "speed"));
+  if (!xs.length) return;
+  const x0 = Math.min(...xs), x1 = Math.max(...xs) === x0 ? x0 + 1 : Math.max(...xs);
+  const y1 = ys.length ? Math.max(...ys) * 1.1 : 1;
+  const X = (v) => L + ((v - x0) / (x1 - x0)) * (w - L - R), Y = (v) => hgt - B - (v / y1) * (hgt - T - B);
+  ctx.strokeStyle = ink; ctx.fillStyle = ink; ctx.lineWidth = 1; ctx.font = "12px sans-serif";
+  ctx.beginPath(); ctx.moveTo(L, T); ctx.lineTo(L, hgt - B); ctx.lineTo(w - R, hgt - B); ctx.stroke();
+  ctx.textAlign = "center";
+  for (const v of [x0, (x0 + x1) / 2, x1]) ctx.fillText(fmt(+v.toPrecision(3)), X(v), hgt - B + 14);
+  ctx.fillText(t("wheel speed (rps)"), (L + w - R) / 2, hgt - 4);
+  ctx.textAlign = "right";
+  for (const v of [0, y1 / 2, y1]) ctx.fillText(fmt(+v.toPrecision(2)), L - 4, Y(v) + 4);
+  ctx.save(); ctx.translate(12, (T + hgt - B) / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = "center";
+  ctx.fillText(t("exit speed ({unit})", { unit: units.name("speed") }), 0, 0); ctx.restore();
+  const hoods = [...new Set(points.map((p) => p.hood_deg))];
+  const colors = [1, 2, 3, 4, 5, 6, 7, 8].map((k) => color(`--series-${k}`));
+  hoods.forEach((hood, k) => {
+    const line = points.filter((p) => p.hood_deg === hood).sort((a, b) => a.rps - b.rps);
+    ctx.strokeStyle = ctx.fillStyle = colors[k % colors.length]; ctx.lineWidth = 2;
+    ctx.beginPath();
+    let on = false;
+    for (const p of line) {
+      if (p.exit_speed === null) { on = false; continue; }
+      const px = X(p.rps), py = Y(units.toDisplay(p.exit_speed, "speed"));
+      if (on) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+      on = true;
+    }
+    ctx.stroke();
+    for (const p of line) {
+      if (p.exit_speed === null) continue;
+      const px = X(p.rps), py = Y(units.toDisplay(p.exit_speed, "speed"));
+      ctx.beginPath(); ctx.arc(px, py, p.out_fraction < LOW_OUT ? 5 : 3, 0, 2 * Math.PI);
+      if (p.out_fraction < LOW_OUT) { ctx.lineWidth = 2; ctx.stroke(); } else ctx.fill();
+    }
+    ctx.textAlign = "left";
+    ctx.fillText(hood === null ? t("fixed hood") : t("hood {angle}°", { angle: fmt(hood) }), w - R + 8, T + 14 + 16 * k);
+  });
+  ctx.fillStyle = ink; ctx.textAlign = "left";
+  if (points.some((p) => p.out_fraction < LOW_OUT)) ctx.fillText(t("○ few balls out"), w - R + 8, T + 14 + 16 * hoods.length);
+  canvas.setAttribute("aria-label", t("Exit speed against wheel speed, one line per hood angle"));
+}
+
+async function showFit(file) {
+  const { status, data } = await api("GET", `/api/bench/fit?file=${encodeURIComponent(file)}`);
+  if (fitFile !== file || !$("#bench-fit-dialog").open) return;
+  $("#bench-fit-result").hidden = status !== 200;
+  if (status !== 200) {   // none yet (404) says nothing; a fit that can't be read says why
+    if (status !== 404) {
+      $("#bench-fit-status").hidden = true;
+      dialogErrors("#bench-fit-errors", failed(data, status));
+    }
+    return;
+  }
+  $("#bench-fit-status").hidden = true;
+  drawFit($("#bench-fit-chart"), data.points);
+  $("#bench-fit-file").textContent = t("The table is in {file}. In the robot config's {shooter_table}:", { file: data.path, shooter_table: "[shooter]" });
+  $("#bench-fit-line").textContent = data.line;
+  $("#bench-fit-note").textContent = data.note;
+}
+
+function initFit() {
+  const fitOf = () => { const i = shownIdea(); return i && i.fit && i.fit.ok ? i.fit : null; };
+  const fillSpeeds = () => {
+    const f = fitOf();
+    if (!f) return;
+    const s = f.shafts.find((x) => x.name === $("#bench-fit-shaft").value) || f.shafts[0];
+    $("#bench-fit-from").value = fmt(+(s.target_rps * 0.4).toPrecision(3));
+    $("#bench-fit-to").value = fmt(+(s.target_rps * 1.2).toPrecision(3));
+  };
+  const fillAngles = () => {
+    const f = fitOf();
+    const c = f && f.curves.find((x) => x.name === $("#bench-fit-curve").value);
+    if (!c) return;
+    $("#bench-fit-angle-from").value = fmt(+(c.exit_deg - 10).toPrecision(4));
+    $("#bench-fit-angle-to").value = fmt(+(c.exit_deg + 10).toPrecision(4));
+  };
+  $("#bench-fit").addEventListener("click", () => {
+    const i = shownIdea();
+    const f = fitOf();
+    if (!f) return;
+    fitFile = i.file;
+    $("#bench-fit-shaft").replaceChildren(...f.shafts.map((s) => h("option", { value: s.name }, t("{name} (now {rps} rps)", { name: s.name, rps: fmt(s.target_rps) }))));
+    $("#bench-fit-shaft-field").hidden = f.shafts.length < 2;
+    fillSpeeds();
+    $("#bench-fit-pieces").value = "";
+    $("#bench-fit-pieces").placeholder = t("the idea's");
+    // the hood: a curve named so, else the one the ball leaves last (the lowest exit angle)
+    const hood = f.curves.find((c) => /hood/i.test(c.name)) || [...f.curves].sort((a, b) => a.exit_deg - b.exit_deg)[0];
+    $("#bench-fit-curve").replaceChildren(...f.curves.map((c) => h("option", { value: c.name }, t("{name} (its end: exit angle {angle}°)", { name: c.name, angle: fmt(c.exit_deg) }))));
+    if (hood) $("#bench-fit-curve").value = hood.name;
+    fillAngles();
+    $("#bench-fit-hood").checked = false;
+    $("#bench-fit-hood").disabled = !f.curves.length;
+    $("#bench-fit-hood-field").hidden = true;
+    dialogErrors("#bench-fit-errors", []);
+    $("#bench-fit-status").hidden = true;
+    $("#bench-fit-result").hidden = true;
+    $("#bench-fit-dialog").showModal();
+    showFit(i.file);   // the idea's fit as it is, when it has one
+  });
+  $("#bench-fit-shaft").addEventListener("change", fillSpeeds);
+  $("#bench-fit-curve").addEventListener("change", fillAngles);
+  $("#bench-fit-hood").addEventListener("change", () => { $("#bench-fit-hood-field").hidden = !$("#bench-fit-hood").checked; });
+  $("#bench-fit-copy").addEventListener("click", async () => {
+    const text = $("#bench-fit-line").textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      notice(t("Copied: {text}", { text }), "info");
+    } catch {
+      getSelection().selectAllChildren($("#bench-fit-line"));   // no clipboard here: selected, to copy by hand
+    }
+  });
+  fitHooks.done = (j) => {
+    if (!$("#bench-fit-dialog").open || !j.files.includes(fitFile)) return;
+    if (j.state === "failed") {
+      $("#bench-fit-status").hidden = true;
+      dialogErrors("#bench-fit-errors", [{ message: t("The fit failed: {why}", { why: j.error || t("no reason given") }) }]);
+    } else showFit(fitFile);
+  };
+  $("#bench-fit-dialog form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = fitOf();
+    if (!f) return;
+    const num = (sel) => { const x = $(sel).value.trim(); return x === "" ? NaN : Number(x); };
+    const a = num("#bench-fit-from"), b = num("#bench-fit-to"), n = num("#bench-fit-steps");
+    const pieces = $("#bench-fit-pieces").value.trim();
+    const errs = [];
+    if (!(a > 0) || !(b > 0)) errs.push({ message: t("From and To must be wheel speeds above 0 rps.") });
+    if (!Number.isInteger(n) || n < 2 || n > 25) errs.push({ message: t("Steps must be a whole number from 2 to 25.") });
+    if (pieces !== "" && !(Number.isInteger(Number(pieces)) && Number(pieces) >= 1)) errs.push({ message: t("Balls at each must be a whole number, 1 or more, or left empty.") });
+    const body = { file: fitFile, speeds: span(a, b, n) };
+    if (f.shafts.length > 1) body.shaft = $("#bench-fit-shaft").value;
+    if (pieces !== "") body.pieces = Number(pieces);
+    if ($("#bench-fit-hood").checked) {
+      const lo = num("#bench-fit-angle-from"), hi = num("#bench-fit-angle-to"), m = num("#bench-fit-angle-steps");
+      if (!Number.isFinite(lo) || !Number.isFinite(hi)) errs.push({ message: t("The exit angles must be numbers (deg).") });
+      if (!Number.isInteger(m) || m < 1 || m > 25) errs.push({ message: t("The hood's steps must be a whole number from 1 to 25.") });
+      body.hood = { curve: $("#bench-fit-curve").value, angles: span(lo, hi, m) };
+    }
+    if (errs.length) { dialogErrors("#bench-fit-errors", errs); return; }
+    dialogErrors("#bench-fit-errors", []);
+    const r = await job("/api/bench/fit", body, { kind: "fit", files: [fitFile] });
+    if (r === true) {
+      $("#bench-fit-result").hidden = true;
+      const runs = body.speeds.length * (body.hood ? body.hood.angles.length : 1);
+      $("#bench-fit-status").textContent = t("Running the fit: {n} runs of the idea. The table shows here when it is done.", { n: runs });
+      $("#bench-fit-status").hidden = false;
+    } else dialogErrors("#bench-fit-errors", r);
   });
 }

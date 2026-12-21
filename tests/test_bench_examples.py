@@ -9,7 +9,7 @@ from scrimmage.bench.run import run_bench
 from scrimmage.bench.spec import load_bench, parse_bench, with_overrides
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples" / "bench"
-FILES = sorted(EXAMPLES.rglob("*.toml"))
+FILES = sorted(p for p in EXAMPLES.rglob("*.toml") if not p.name.endswith(".fit.toml"))  # a fit is no idea
 MAX_PIECES = 2  # per inlet, to keep the tests quick; the files' own counts are for the room
 
 

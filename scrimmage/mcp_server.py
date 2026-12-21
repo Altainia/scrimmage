@@ -42,11 +42,11 @@ Field positions and directions (get_state's pose, set_pose, push, move_body, a c
 pose checks) are in WPILib 2027's field frame: meters from the field's center, +x toward the blue alliance wall,
 degrees counterclockwise from +x.
 
-The component bench (bench_check, bench_run, bench_sweep, bench_compare, bench_gallery, bench_focus) tries a mechanism idea with
+The component bench (bench_check, bench_run, bench_sweep, bench_compare, bench_gallery, bench_focus, bench_fit) tries a mechanism idea with
 game pieces, no robot or session needed: write a bench file (TOML) with your own file tools, following {bench_docs}
 (examples, each written as a student's idea: {bench_examples}), then bench_check it and bench_run it. Pass absolute
 paths. A Bench tab (`scrimmage edit <folder>`) may be showing the session: bench_focus pins the numbers you are
-talking about there.
+talking about there. bench_fit turns a ball shooter idea into the table a robot's [shooter] fit shoots from.
 
 Block tests (test_run, test_sweep, test_spread) try a mechanism on a robot with no robot program: write a test file
 (<name>.test.toml) with your own file tools, then test_run it. test_sweep tries one number in the test or the robot at
@@ -609,6 +609,40 @@ async def bench_sweep(path: str, out_dir: str | None = None) -> list:
 
     info, pngs = await _bench_call(work)
     return [_json(info), *(Image(data=png, format="png") for png in pngs)]
+
+
+@_tool()
+async def bench_fit(path: str, shaft: str | None = None, speeds: list[float] | None = None,
+                    hood_curve: str | None = None, hood_angles: list[float] | None = None, pieces: int | None = None,
+                    out: str | None = None) -> list:
+    """Fit a ball-shooter bench idea for a robot: run it at each wheel speed (rps of the lead shaft; default 6 from
+    40% to 120% of its own target) and, for a hood that moves on the robot, at each exit angle (hood_curve: the idea's
+    hood curve; hood_angles: degrees above horizontal), and write the table a robot config's [shooter] fit = "..."
+    reads. shaft: the shaft the robot's shooter motor drives (needed when several have a target). pieces: pieces fed
+    at each point (default the idea's own). Returns each point (rps, hood_deg, exit_speed m/s, elevation_deg,
+    backspin_rps, contact_s, energy_j, counted, out_fraction), warnings, and the file written. path and out:
+    absolute; out defaults to <file's folder>/<file stem>.fit.toml."""
+    file = _bench_path(path)
+
+    def work():
+        import dataclasses
+        from .bench import fit as bench_fit
+        from .bench.fitfile import write_fit
+        from .bench.spec import BenchError
+        if (hood_curve is None) != (hood_angles is None):
+            raise BenchError("hood_curve and hood_angles go together: a hood that moves needs both")
+        target = Path(out).expanduser() if out else bench_fit.default_out(file)
+        with _bench_recorded("fit", [file], target):
+            fit = bench_fit.make_fit(file, shaft=shaft, speeds=speeds, pieces=pieces, out=target,
+                                     hood=(hood_curve, list(hood_angles)) if hood_curve is not None else None)
+            write_fit(fit, target)
+        points = [{k: (None if isinstance(v, float) and v != v else v) for k, v in dataclasses.asdict(p).items()}
+                  for p in fit.points]
+        return {"points": points, "warnings": bench_fit.warnings(fit), "fit": str(target.resolve()),
+                "use": f'[shooter] fit = "<path to {target.name} from the robot config>"'}, []
+
+    info, _ = await _bench_call(work)
+    return [_json(info)]
 
 
 @_tool()

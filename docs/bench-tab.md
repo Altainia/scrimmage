@@ -137,6 +137,15 @@ The buttons above the strip:
 - **Sweep**: try one number at several values and see exit speed against it. Pick the number (the talked-about ones
   are listed first), from, to and how many steps. The bench file is not changed. The chart goes on stage and the
   results in `<idea>-sweep/`.
+- **Fit for a robot…**: run the idea at several wheel speeds (rps, as the idea's `target_rps` is written) and make
+  the table a robot's shooter can shoot from (see [Fit for a robot](bench.md#fit-for-a-robot)). Pick the shaft the
+  robot's shooter motor drives (asked only when several have a speed), from, to and how many speeds, and how many
+  balls at each (empty: the idea's own). Tick **The hood moves on the robot** to pick the hood's curve and a range of
+  exit angles too. **Run the fit** queues it; when it is done the dialog shows exit speed against wheel speed (one
+  line per hood angle, hollow circles where few balls got out), the file (`<idea>.fit.toml` in the folder) and the
+  line for the robot config's `[shooter]`, with **Copy**. The path in that line is from the session folder: make it
+  the path from your robot config. The button is off, saying why, for an idea that doesn't shoot a ball out of an
+  outlet.
 - **Compare**: tick two or more ideas, press **Compare** and they run side by side with the same game piece (the first ticked idea's), each fed its own way: one picture and a table on the stage (`compare-results/`). The dialog opens with the last comparison's ideas and the idea on stage already ticked, so comparing again after a tweak is one click.
 - **Gallery**: writes `gallery.html` for the folder and opens it in a new window: every idea with its author,
   picture and numbers. It also works emailed, with no server.

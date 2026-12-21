@@ -34,16 +34,19 @@ import numpy as np
 
 from .. import i18n
 from ..launcher.inputs import LauncherConfigError, Setup, _build_section, apply_measured, check_lane, parse_setup
+from ..bench.fitfile import Fit
 from ..launcher.model import ExitedBall, FedBall, Launcher
 from ..motors import get_motor
 from ..parts.model import quat_from_rpy
 from .. import tomltext
+from .fitted import FittedLauncher, parse_fit
 
 SHOOTER_KINDS = ("ball", "disc", "piece")
-SHOOTER_KEYS = ("kind", "part", "setup", "lanes", "wheels", "hood", "air", "hopper", "stage", "intake",
+SHOOTER_KEYS = ("kind", "part", "fit", "setup", "lanes", "wheels", "hood", "air", "hopper", "stage", "intake",
                 "beam_break")
 INLINE_SECTIONS = ("wheels", "hood", "air")            # sub-project 8 sections, inline; they override the setup file's
 HOPPER_KEYS = ("capacity",)
+FIT_TREAD = {"durometer": 35.0, "friction": 1.0, "hood_friction": 0.3}   # placeholders: a Setup needs them
 STAGE_KEYS = ("name", "part", "path_length")
 INTAKE_KEYS = ("part", "at", "pos", "size", "rate", "min_surface_speed")
 BEAM_KEYS = ("at", "fraction", "lane", "dio", "active_low")
@@ -119,6 +122,8 @@ class ShooterConfig:
     intake: Intake | None = None
     beam_breaks: tuple[BeamBreak, ...] = ()
     kind: str = "ball"
+    fit: Fit | None = None              # [shooter] fit: the Bench fit standing in for the launcher model
+    warnings: tuple[str, ...] = ()      # what loading it found that doesn't stop it (a stale fit)
 
 
 def _err(msg: str) -> ValueError:
@@ -202,6 +207,9 @@ def parse_shooter(cfg: dict, built, cfg_dir: Path | None) -> ShooterConfig:
         raise _err(i18n.t("kind must be \"{ball}\" (a stock launcher part), \"{disc}\" (a stock disc_shooter "
                           "part) or \"{piece}\" (a stock pinch_shooter part), not {kind}", kind=repr(kind),
                           ball="ball", disc="disc", piece="piece"))
+    if "fit" in sec and kind != "ball":
+        raise _err(i18n.t("fit (a Bench fit) is for a ball shooter, the default kind; leave it out with "
+                          "{kind_setting}", kind_setting="kind = {}".format(repr(kind).replace("'", '"'))))
     if kind == "piece":
         from .shooter_piece import _parse_piece
         return _parse_piece(sec, built)
@@ -254,6 +262,13 @@ def parse_shooter(cfg: dict, built, cfg_dir: Path | None) -> ShooterConfig:
         raise _err(i18n.t("part {name}: hood_angle {top} leaves the hood no wrap: hood_entry_deg {entry} less "
                           "{least} (the exit angle + 90) is {wrap}; it must be above 0",
                           name=repr(name), top=top, entry=entry, least=top + 90.0, wrap=entry - (top + 90.0)))
+
+    fit, warnings = None, ()
+    if "fit" in sec:
+        try:
+            fit, warnings = parse_fit(sec, p, rng.ball, cfg_dir)
+        except ValueError as e:
+            raise _err(str(e)) from None
 
     given = {(s, k): p[param] for (s, k), param in PART_KEYS.items()}
     given[("hood", "exit_angle_deg")] = p["hood_range"][0] if art else p["hood_angle"]
@@ -330,6 +345,11 @@ def parse_shooter(cfg: dict, built, cfg_dir: Path | None) -> ShooterConfig:
     intake = _intake(sec.get("intake"), by_name)
     beams = _beam_breaks(sec.get("beam_break", []), stages, len(lanes))
 
+    if fit is not None:
+        # the fitted launcher reads only the wheel's diameter and the hood's gap and angle (the part's): the tread
+        # and the hood's surface are the Bench idea's
+        raw["wheels"] = {"width": p["width"], "durometer": FIT_TREAD["durometer"], "friction": FIT_TREAD["friction"]}
+        raw["hood"] = {"friction": FIT_TREAD["hood_friction"]}
     for (section, key), value in given.items():
         raw.setdefault(section, {})
         raw[section] = {**raw[section], key: value}
@@ -348,7 +368,7 @@ def parse_shooter(cfg: dict, built, cfg_dir: Path | None) -> ShooterConfig:
         setup = dataclasses.replace(setup, provenance={**ball, **wheels, **setup.provenance})
     return ShooterConfig(part=name, setup=setup, lanes=lanes, hood=p["hood"], hood_range=p["hood_range"],
                          hood_angle=p["hood_angle"], capacity=capacity, stages=stages, intake=intake,
-                         beam_breaks=beams)
+                         beam_breaks=beams, fit=fit, warnings=warnings)
 
 
 def _capacity(sec: dict, default: int) -> int:
@@ -578,9 +598,17 @@ class Shooter:
 
     def reset(self) -> None:
         """A fresh launcher model: its clock at 0, the shaft at rest, no ball in it."""
-        self.launcher = Launcher(self.config.setup, external_bus=True)
+        if self.config.fit is not None:
+            self.launcher = FittedLauncher(self.config.setup, self.config.fit, external_bus=True)
+        else:
+            self.launcher = Launcher(self.config.setup, external_bus=True)
         self.exited: list[ExitedBall] = []
         self._set_hood()
+
+    def notes(self, lang: str | None = None) -> list[str]:
+        """What a run with a fitted shooter should know (a shot outside the fit's table, a feed unlike the Bench's),
+        once each; none for the launcher model. The fit's load-time warnings are the world's (World.warnings)."""
+        return self.launcher.notes(lang) if self.config.fit is not None else []
 
     def hood_deg(self) -> float:
         """The hood's exit angle now (deg above horizontal): hood_range[0] + the hood joint's angle, or the fixed

@@ -94,6 +94,9 @@ class PieceOutcome:
     poses: list[tuple[float, tuple[float, ...]]] = field(default_factory=list)
     exit_slip: float | None = None  # out only, balls: the slip on the wheels at the last wheel contact, a fraction of
                                     # the wheel's surface speed (as the launcher model's exit slip); None: no wheel
+    # shaft -> (time of its first touch of that shaft's wheels, of its last, the shaft's |speed| in rps at the first):
+    # what a Bench fit reads (bench/fit.py); empty for a piece that touched no wheel
+    touches: dict[str, tuple[float, float, float]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -786,14 +789,32 @@ class _Run:
 
     # -------------------------------------------------------------------------------------------- results
 
+    def _touches(self) -> dict[int, dict[str, tuple[float, float, float]]]:
+        """Each piece's touches of each shaft (PieceOutcome.touches), the speed at the first read off the speed
+        trace."""
+        out: dict[int, dict[str, tuple[float, float, float]]] = {}
+        names = list(self.shafts.names)
+        t = np.array(self.speed_t)
+        if not len(t):
+            return out
+        w = np.abs(np.array(self.speeds).reshape(len(t), len(names))) / (2 * math.pi)
+        for name, by_piece in self.shaft_touch.items():
+            if name not in names:
+                continue
+            k = names.index(name)
+            for i, (t0, t1) in by_piece.items():
+                out.setdefault(i, {})[name] = (float(t0), float(t1), float(np.interp(t0, t, w[:, k])))
+        return out
+
     def result(self, t_end: float) -> BenchResult:
         pieces = []
+        touches = self._touches()
         for p in self.pieces:
             ex = p.exit or (None, None, None, None, None)
             pieces.append(PieceOutcome(index=p.index, inlet=p.inlet, status=p.status, outlet=p.outlet, t_in=p.t_in,
                                        t_out=p.t_out, path=p.path, speed=ex[0], elevation_deg=ex[1], yaw_deg=ex[2],
                                        spin=ex[3], peak_force=p.peak_force, tilt_deg=ex[4],
-                                       poses=p.poses, exit_slip=p.exit_slip))
+                                       poses=p.poses, exit_slip=p.exit_slip, touches=touches.get(p.index, {})))
         loads = {s: LoadStats(shape=s, peak_force_n=float(f), peak_impulse_ns=float(self.peak_impulse[s]),
                               at=None if at is None else tuple(map(float, at)))
                  for s, (f, at) in self.peak.items()}

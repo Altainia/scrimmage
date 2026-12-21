@@ -1,0 +1,77 @@
+# The range sample robot's launcher (configs/fastmode_range.toml, part "launcher") on the bench, shooting the 2026
+# FUEL: a 4 in. wheel on two Krakens with a flywheel, a hood 0.09 m from the wheel, the ball fed in from straight
+# below. Its fit (hooded_fuel.fit.toml, made by `scrimmage bench fit`) is the robot's shooter in
+# configs/fastmode_range_fit.toml.
+#
+#   scrimmage bench run examples/bench/hooded_fuel.toml
+#   scrimmage bench fit examples/bench/hooded_fuel.toml --hood hood=40:80:5
+#
+# The bench frame is hooded.toml's: x forward, z up, the shaft along y, 0 deg is +x and 90 deg is +z round the shaft.
+# The ball comes in at 279 deg (just past straight below the wheel, the part's hood_entry_deg of 270) and leaves at
+# the hood's end: end_deg less 90 is the exit angle above horizontal, 130 deg for the part's low stop of 40.
+
+[bench]
+name = "hooded_fuel"
+author = "Maya"
+idea = "the range robot's hooded wheel, fed from below, throwing FUEL"
+notes = "configs/fastmode_range.toml's launcher part on the bench: same wheel, shaft, motors and gap."
+
+[piece]
+preset = "2026-fuel"
+
+[shaft.shooter]
+motor = "KrakenX60"
+count = 2
+gearing = 1.0
+wheel_inertia = 0.002            # the part's wheel_moi
+added_inertia = 0.002            # the part's added_moi: a flywheel on the same shaft
+target_rps = 80.0
+kP = 0.2
+stator_limit = 80.0
+supply_limit = 60.0
+
+[[wheel]]
+name = "wheel"
+shaft = "shooter"
+center = [0.0, 0.0, 0.0]
+diameter = 0.1016                # 4 in.
+width = 0.127
+tread = "35A"
+
+# A straight 30 degree flare from no squeeze (the wheel's radius plus the ball's diameter, 0.2009 m) at 270 deg down
+# to the gap (0.09 m, a 0.0601 m squeeze), 62.3 degrees round at the ball's mean path radius, then a concentric arc
+# at the wheel's radius plus the gap round to the exit. The flare starts 5 degrees early, a lead-in.
+[[curve]]
+name = "flare"
+center = [0.0, 0.0, 0.0]
+radius_start = 0.205724          # 0.2009 at 270 deg, plus 5 degrees of the flare's slope
+radius_end = 0.1408              # wheel radius + gap
+start_deg = 275.0
+end_deg = 207.7
+width = 0.2
+material = "polycarbonate"
+
+[[curve]]
+name = "hood"
+center = [0.0, 0.0, 0.0]
+radius = 0.1408
+start_deg = 207.7
+end_deg = 130.0                  # the exit: 130 - 90 = 40 degrees above horizontal, the part's low stop
+width = 0.2
+material = "polycarbonate"
+
+[[inlet]]
+name = "feed"
+center = [0.01984, 0.0, -0.12529]  # at 279 deg, 0.12685 m from the shaft: 1 mm off the wheel, clear of the flare
+size = [0.001, 0.001, 0.001]
+count = 10
+rate = 5.0
+velocity = [-0.9877, 0.0, -0.1564] # 1 m/s along the path
+
+[[outlet]]
+name = "shot"
+center = [0.2, 0.0, 0.635]
+size = [1.0, 1.0, 1.0]
+
+[run]
+duration = 3.5

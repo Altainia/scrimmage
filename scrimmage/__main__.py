@@ -186,6 +186,16 @@ def main(argv: list[str] | None = None) -> None:
     bm.add_argument("--feed-from", type=Path, help="take [piece] and [[inlet]] from this file, for every file "
                                                    "(default: the first file's [piece], each file's own [[inlet]])")
     bm.add_argument("--out", type=Path, help="results folder (default <first FILE's folder>/compare-results)")
+    bf = bsub.add_parser("fit", help="fit a shooter idea for a robot: run it at several wheel speeds (and hood "
+                                     "angles) and write the table a robot's [shooter] fit reads")
+    bf.add_argument("file", type=Path, help="bench file TOML (a ball shooter with an outlet)")
+    bf.add_argument("--shaft", help="the shaft the robot's shooter motor drives (needed when several have a target)")
+    bf.add_argument("--speeds", metavar="LOW:HIGH:N",
+                    help="the shaft's speeds in rps (default: 6 from 40%% to 120%% of the idea's own)")
+    bf.add_argument("--hood", metavar="CURVE=LOW:HIGH:N",
+                    help="for a hood that moves on the robot: the idea's hood curve and the exit angles to try (deg)")
+    bf.add_argument("--pieces", type=int, help="pieces fed at each point (default: the idea's own)")
+    bf.add_argument("--out", type=Path, help="the fit file (default <FILE's folder>/<FILE stem>.fit.toml)")
     bg = bsub.add_parser("gallery", help="run every bench file in a folder and write one HTML page of the ideas")
     bg.add_argument("folder", type=Path, help="a folder of bench files (*.toml; subfolders are not read)")
     bg.add_argument("--out", type=Path, help="the HTML file (default <FOLDER>/gallery.html)")
@@ -602,6 +612,8 @@ def _bench(args) -> None:
     from .bench.spec import BenchError, load_bench
     if args.bench_command in ("sweep", "compare", "gallery"):
         return _bench_many(args)
+    if args.bench_command == "fit":
+        return _bench_fit(args)
     try:
         if args.bench_command == "view" and not args.slow > 0:
             raise BenchError(f"--slow must be greater than 0, not {args.slow:g}")
@@ -638,6 +650,47 @@ def _bench(args) -> None:
         print(f"scrimmage: {e}", file=sys.stderr)
         sys.exit(2)
     print(f"wrote {out}/ (summary.txt, the CSVs" + "".join(f", {p.name}" for p in pictures) + ")")
+
+
+def _span(text: str, what: str) -> list[float]:
+    """LOW:HIGH:N as N evenly spaced values (N 1: LOW)."""
+    from .bench.spec import BenchError
+    try:
+        lo, hi, n = text.split(":")
+        lo, hi, n = float(lo), float(hi), int(n)
+        if n < 1:
+            raise ValueError
+    except ValueError:
+        raise BenchError(f"{what} must be LOW:HIGH:N, such as 20:80:6, not {text!r}") from None
+    return [lo] if n == 1 else [lo + (hi - lo) * k / (n - 1) for k in range(n)]
+
+
+def _bench_fit(args) -> None:
+    from .bench import fit as bench_fit
+    from .bench.fitfile import write_fit
+    from .bench.run import BenchRunError
+    from .bench.spec import BenchError
+    try:
+        speeds = _span(args.speeds, "--speeds") if args.speeds else None
+        hood = None
+        if args.hood:
+            curve, sep, span = args.hood.partition("=")
+            if not sep or not curve:
+                raise BenchError(f"--hood must be CURVE=LOW:HIGH:N, such as hood=40:60:5, not {args.hood!r}")
+            hood = (curve, _span(span, "--hood"))
+        out = args.out or bench_fit.default_out(args.file)
+        with _bench_recorded("fit", [args.file], out):
+            fit = bench_fit.make_fit(args.file, shaft=args.shaft, speeds=speeds, hood=hood, pieces=args.pieces,
+                                     out=out,
+                                     progress=lambda n, total: print(f"  {n}/{total}", file=sys.stderr, end="\r"))
+            write_fit(fit, out)
+    except (BenchError, BenchRunError, OSError) as e:
+        print(f"scrimmage: {e}", file=sys.stderr)
+        sys.exit(2)
+    for w in bench_fit.warnings(fit):
+        print(f"scrimmage: warning: {w}", file=sys.stderr)
+    print(bench_fit.table(fit))
+    print(f"wrote {out}")
 
 
 def _bench_recorded(kind: str, files: list[Path], out: Path, folder: Path | None = None):

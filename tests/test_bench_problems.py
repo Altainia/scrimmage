@@ -55,7 +55,7 @@ def test_bar_into_wheel_warns(tmp_path):
     assert hits and hits[0].key in ("wheel.bottom", "bar.kicker")
 
 
-@pytest.mark.parametrize("path", sorted(EXAMPLES.glob("**/*.toml")))
+@pytest.mark.parametrize("path", sorted(p for p in EXAMPLES.glob("**/*.toml") if not p.name.endswith(".fit.toml")))  # a fit is no idea
 def test_examples_have_no_problems(path):
     bench, probs = collect_problems(path)
     assert bench is not None and not [q for q in probs if q.level == "error"]

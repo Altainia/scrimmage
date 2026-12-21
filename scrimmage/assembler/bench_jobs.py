@@ -7,7 +7,10 @@ imports BenchJobs from here.
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import logging
+import math
+import os
 import threading
 import time
 from collections.abc import Callable
@@ -94,6 +97,16 @@ class BenchJobs:
                 path = idea.doc.path
                 files, out = [path], folder / f"{path.stem}-sweep"
                 work = lambda: _sweep_job(path, {key: list(values)}, out)   # noqa: E731
+            elif kind == "fit":
+                idea, errs = self._runnable(s, body.get("file"))
+                args, more = _fit_args(idea, body)
+                errs += more
+                if errs:
+                    return 200, {"ok": False, "errors": errs}
+                path = idea.doc.path
+                from ..bench.fit import default_out
+                files, out = [path], default_out(path)
+                work = lambda: _fit_job(path, out, **args)   # noqa: E731
             elif kind == "compare":
                 names = body.get("files")
                 if not isinstance(names, list) or not all(isinstance(n, str) for n in names) \
@@ -289,6 +302,78 @@ def _sweep_job(path: Path, sweep: dict, out: Path) -> None:
     report.write_csv(rows, out / "results.csv", compare.BENCH_METRICS)
     report.write_charts(rows, compare.default_charts(list(sweep)), out, None, compare.BENCH_METRICS,
                         compare.CHART_KINDS, footer=bench_estimates(bench), shown=compare.SHOWN, swept=key_kind)
+
+
+def _number(x) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def _fit_args(idea, body: dict) -> tuple[dict, list[dict]]:
+    """The page's fit request as make_fit's arguments, and its errors as a refusal's ([] when it can run): the idea
+    must be one that can be fitted (fit_options), the speeds a list of rps above 0, the hood one of its curves."""
+    errs: list[dict] = []
+    opts = BenchSession._fit_of(idea)
+    if not opts["ok"]:
+        return {}, [{"field": "file", "message": opts["why"]}]
+    speeds, shaft, hood, pieces = body.get("speeds"), body.get("shaft"), body.get("hood"), body.get("pieces")
+    if speeds is not None and not (isinstance(speeds, list) and speeds and all(_number(x) and x > 0 for x in speeds)):
+        errs.append({"field": "speeds", "message": i18n.t("speeds must be a list of wheel speeds above 0 rps")})
+    elif speeds is not None and len(set(speeds)) < len(speeds):
+        errs.append({"field": "speeds", "message": i18n.t("each wheel speed once: a fit is run once at each")})
+    names = [sh["name"] for sh in opts["shafts"]]
+    if shaft is not None and shaft not in names:
+        errs.append({"field": "shaft", "message": i18n.t("the shaft must be one of {names}", names=", ".join(names))})
+    elif shaft is None and len(names) > 1:
+        errs.append({"field": "shaft", "message": i18n.t("pick the shaft the robot's shooter motor drives: {names}",
+                                                         names=", ".join(names))})
+    if hood is not None:
+        curves = [c["name"] for c in opts["curves"]]
+        angles = hood.get("angles") if isinstance(hood, dict) else None
+        if not isinstance(hood, dict) or hood.get("curve") not in curves:
+            errs.append({"field": "hood", "message": i18n.t("the hood must be one of the idea's curves: {curves}",
+                                                            curves=", ".join(curves) or "-")})
+        elif not (isinstance(angles, list) and angles and all(_number(a) for a in angles)):
+            errs.append({"field": "hood", "message": i18n.t("the hood's angles must be a list of degrees")})
+        elif len(set(angles)) < len(angles):
+            errs.append({"field": "hood", "message": i18n.t("each hood angle once: a fit is run once at each")})
+        else:
+            hood = (hood["curve"], [float(a) for a in angles])
+    if pieces is not None and not (isinstance(pieces, int) and not isinstance(pieces, bool) and pieces >= 1):
+        errs.append({"field": "pieces", "message": i18n.t("pieces must be a whole number, 1 or more")})
+    return {"shaft": shaft, "speeds": [float(x) for x in speeds] if isinstance(speeds, list) else None,
+            "hood": hood if isinstance(hood, tuple) else None, "pieces": pieces}, errs
+
+
+def _fit_job(path: Path, out: Path, **args) -> None:
+    """`bench fit`: the idea at each point, the fit file written to `out`."""
+    from ..bench.fit import make_fit
+    from ..bench.fitfile import write_fit
+    write_fit(make_fit(path, out=out, **args), out)
+
+
+def fit_view(s: BenchSession, file) -> dict:
+    """GET /api/bench/fit: the idea's fit (its default file, <stem>.fit.toml), for the dialog's chart and the line
+    to copy into a robot config; 404 when there is none. NaN values are null."""
+    from ..bench.fit import default_out
+    from ..bench.fitfile import FitError, load_fit
+    with s._lock:
+        idea = s._need(file)
+        path = default_out(idea.doc.path)
+        folder = s.folder
+    if not path.is_file():
+        raise SessionError(404, i18n.t("{idea} has no fit yet", idea=idea.file))
+    try:
+        fit = load_fit(path)
+    except FitError as e:
+        raise SessionError(409, str(e)) from None
+    clean = lambda v: None if isinstance(v, float) and not math.isfinite(v) else v   # noqa: E731
+    rel = Path(os.path.relpath(path, folder)).as_posix()
+    hood = fit.hood_range
+    return {"points": [{k: clean(v) for k, v in dataclasses.asdict(p).items()} for p in fit.points],
+            "rps_range": list(fit.rps_range), "hood_range": list(hood) if hood is not None else None,
+            "path": str(path), "file": rel, "line": f'fit = "{rel}"',
+            "note": i18n.t("The path is from the idea session's folder: in a robot config's {shooter_table}, make it "
+                           "the path from the robot config to {file}.", file=rel, shooter_table="[shooter]")}
 
 
 def _compare_job(files: list[Path], out: Path) -> None:

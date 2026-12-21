@@ -14,7 +14,7 @@ from scrimmage import mcp_server  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 PINCH = (ROOT / "examples" / "bench" / "pinch_car.toml").read_text(encoding="utf-8").replace("count = 3", "count = 1")
-BENCH_TOOLS = {"bench_check", "bench_run", "bench_sweep", "bench_compare", "bench_gallery", "bench_focus"}
+BENCH_TOOLS = {"bench_check", "bench_run", "bench_sweep", "bench_compare", "bench_gallery", "bench_focus", "bench_fit"}
 
 
 def _car(folder: Path, name: str = "car.toml", text: str = PINCH) -> Path:
@@ -143,3 +143,13 @@ def test_instructions_give_the_bench_docs_full_path():
     assert docs.is_file()
     assert str(docs) in mcp_server.INSTRUCTIONS
     assert str(docs.parent.parent / "examples" / "bench") in mcp_server.INSTRUCTIONS
+
+
+def test_bench_fit_writes_the_table_and_says_how_to_use_it(tmp_path):
+    import shutil
+    f = tmp_path / "hooded.toml"
+    shutil.copy(Path(__file__).resolve().parents[1] / "examples" / "bench" / "hooded.toml", f)
+    info = json.loads(asyncio.run(mcp_server.bench_fit(str(f), speeds=[40.0, 66.7], pieces=1))[0])
+    assert [p["rps"] for p in info["points"]] == [40.0, 66.7]
+    assert info["fit"].endswith("hooded.fit.toml") and (tmp_path / "hooded.fit.toml").is_file()
+    assert "[shooter] fit" in info["use"]

@@ -68,14 +68,18 @@ export const DID = {
   compare: (p) => t("{who} compared this {ago}", p), gallery: (p) => t("{who} put in the gallery this {ago}", p),
 };
 // a job (a kind key) as the thing being run, and the notices when it ends
-export const JOB = { gallery: () => t("the gallery"), sweep: () => t("the sweep"), compare: () => t("the compare") };
+export const JOB = { gallery: () => t("the gallery"), sweep: () => t("the sweep"), compare: () => t("the compare"),
+  fit: () => t("the fit") };
+export const fitHooks = { done: null };   // bench_dialogs.js: a fit job of this page finished (the dialog shows it)
 const JOB_FAILED = {
   run: (why) => t("The run failed: {why}", { why }), sweep: (why) => t("The sweep failed: {why}", { why }),
   compare: (why) => t("The compare failed: {why}", { why }), gallery: (why) => t("The gallery failed: {why}", { why }),
+  fit: (why) => t("The fit failed: {why}", { why }),
 };
 const JOB_DONE = {
   sweep: () => t("The sweep finished; its picture is on the stage."), compare: () => t("The compare finished; its picture is on the stage."),
   gallery: () => t("The gallery finished; its picture is on the stage."),
+  fit: () => t("The fit finished: its table is in Fit for a robot."),
 };
 export const SINGLE = ["bench", "piece", "run", "flight"];
 export const now = () => Date.now() / 1000;
@@ -378,6 +382,12 @@ async function jobsLoop() {
 }
 
 async function finished(j, mine) {
+  if (j.kind === "fit") {   // its result is the dialog's, not the stage's: a failed fit isn't a failed run
+    if (fitHooks.done) fitHooks.done(j);
+    notice(j.state === "failed" ? JOB_FAILED.fit(j.error || t("no reason given")) : JOB_DONE.fit(),
+      j.state === "failed" ? "error" : "info");
+    return;
+  }
   if (j.state === "failed") {
     for (const f of j.files) jobFailures.set(f, { error: j.error || t("it stopped with no reason given"), t: now() });
     if (mine.win) mine.win.close();

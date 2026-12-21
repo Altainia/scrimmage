@@ -161,6 +161,14 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
         key, checked against the idea) in place of its own [sweep] (its [[chart]]s are dropped; the chart is exit
         speed against `key`); results.csv and the chart in <folder>/<stem>-sweep/. values a non-empty list. The
         file is never changed. {ok: true, id}; 200 {ok: false, errors} (field key or values) as for run.
+  POST /api/bench/fit              -> body {file, speeds?: [rps...], shaft?, hood?: {curve, angles: [deg...]},
+        pieces?}: as `bench fit` (the idea at each wheel speed, and hood angle with `hood`); the fit in
+        <folder>/<stem>.fit.toml. shaft is needed when several shafts are speed-controlled. {ok: true, id}; 200 {ok:
+        false, errors} (field file when the idea can't be fitted: its state's fit.why) as for run.
+  GET  /api/bench/fit?file=F       -> the idea's fit: {points: [{rps, hood_deg, exit_speed, ...}] (NaN as null),
+        rps_range, hood_range, path, file (relative to the folder), line (the `fit = "..."` for a robot config's
+        [shooter]), note}; 404 when it has none. Each idea in the state has fit: {ok, why, shafts: [{name,
+        target_rps}], curves: [{name, exit_deg}]}, what the dialog offers.
   POST /api/bench/compare          -> body {files: [two or more different ideas]}: as `bench compare` (the first
         idea's piece, each idea's own feed); compare.csv and compare.png in <folder>/compare-results/. {ok: true, id}; 200
         {ok: false, errors} as for run.
@@ -171,7 +179,7 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
         process holds the run lock the job stays queued (the state's lock says who). A finished job is in the
         session log (source "page"), so it reaches the ideas' latest (a run) or the session's result (a sweep
         or compare) the same way an agent's does, before the job shows as done.
-  GET  /api/bench/jobs[?since=N]   -> {version, jobs: [{id, kind: run|sweep|compare|gallery, files: [idea file
+  GET  /api/bench/jobs[?since=N]   -> {version, jobs: [{id, kind: run|sweep|fit|compare|gallery, files: [idea file
         names] ([] for a gallery), state: queued|running|done|failed, error, out}]} newest first, the last 10;
         long-polls like the state. failed is only for a job that raised: error is then a plain message (the
         bench's own error: a BenchRunError, a bad sweep value, ...), null otherwise. A run that finished with a

@@ -942,6 +942,43 @@ headlines, the side picture and the pass sheet as images), `bench_sweep(path, ou
 feed_from, out_dir)` and `bench_gallery(folder, out)`. Give them absolute paths. They don't need a robot session and
 leave an open one alone. The agent writes and edits bench files with its own file tools.
 
+## Fit for a robot
+
+A Bench idea can be the shooter on a robot. `scrimmage bench fit` runs the idea at several wheel speeds (and, for a
+hood that moves on the robot, several hood angles) and writes what the ball does at each: a **fit**, a small table
+in `<idea>.fit.toml` beside the idea. A robot config's `[shooter] fit = "..."` then shoots from that table instead
+of the launcher model ([test-range.md](test-range.md#a-bench-fit-as-the-shooter)). The robot can't run the Bench's
+contact physics itself: that takes about 0.3 s of computer time per ball, far too slow for a match.
+
+```bash
+scrimmage bench fit examples/bench/hooded_fuel.toml                             # 6 speeds, 40% to 120% of target_rps
+scrimmage bench fit examples/bench/hooded_fuel.toml --hood hood=40:80:5         # and 5 hood angles, 40 to 80 deg
+scrimmage bench fit pinch.toml --shaft top --speeds 30:90:7 --pieces 5 --out ../robot/pinch.fit.toml
+```
+
+- **What it can fit:** an idea that shoots a ball (a `squishy` sphere piece) out of an outlet. A rigid piece, a disc
+  or a NOTE isn't fitted. With several speed-controlled shafts, `--shaft` names the one the robot's shooter motor
+  drives; the others keep their speed in proportion to it.
+- **What a point is:** the wheel at that speed as the ball meets it. A ball counts when it touched the lead shaft
+  within 2% of the fastest touch in that run, so the shaft's dip from the balls before it isn't in the table (the
+  robot's own shaft dips and recovers, and the table is looked up at the speed it has when each ball arrives). Each
+  point has the median exit speed, elevation, yaw and backspin, the contact time (first touch to last), the energy
+  every driven shaft gave the ball, and the share of the balls fed that got out.
+- **The hood:** `--hood CURVE=LOW:HIGH:N` moves that curve's end so the exit angle is each value (its `end_deg` is the
+  exit angle + 90).
+- **What it drops:** sidespin (the robot's ball takes backspin only). Between points the robot interpolates; beyond
+  the table it uses the edge value and says so once per run, and never extrapolates. A point where no ball got out
+  makes a jam on the robot.
+- **Several motors:** the robot part has one shaft, which carries the whole shot: a pinch idea's two driven shafts
+  are the robot part's `count = 2`, and the table's energy is both shafts'.
+- **Always UNCALIBRATED:** the Bench takes no measurement files yet, so a fitted shooter's numbers are estimates
+  (the ball's stiffness and the tread's friction) wherever its results are reported.
+- **The idea changes:** the fit keeps the idea's fingerprint. A robot config with a fit whose idea has changed since
+  (or is gone) still loads, with a warning to fit it again.
+
+On the Bench tab it is **Fit for a robot…** ([bench-tab.md](bench-tab.md#other-ideas-and-session-tools)). The agent
+tool is `bench_fit(path, shaft, speeds, hood_curve, hood_angles, pieces, out)`.
+
 ## How accurate is this?
 
 The bench was checked against the launcher model, the dedicated hooded-shooter model (itself uncalibrated, and
