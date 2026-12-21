@@ -49,8 +49,12 @@ The controls are in the left column.
   and start again. With the app, a box says "The FRC Driver Station is driving" with what the app is doing, and
   the controls below, Pause, Step and Record are off. See [the FRC Driver Station app](driver-station.md).
 
-- **Mode:** Teleop, Auto or Test. Pick it before you enable; the robot program sees the mode you chose. Changing
-  the mode while the robot is enabled switches the robot to the new mode at once.
+- **Mode:** Teleop, Auto or Utility. Pick it before you enable; the robot program sees the mode you chose.
+  Changing the mode while the robot is enabled switches the robot to the new mode at once.
+- **Opmode:** shown only for a robot built on WPILib 2027's `OpModeRobot`, which runs nothing until the Driver
+  Station selects one of its opmodes. The menu lists the robot's opmodes for the chosen mode. With only one, it is
+  selected for you; with several, pick one before you enable (Enable without one says which there are). Disabling
+  keeps the opmode, so enabling again runs it again. A `TimedRobot` program has no opmodes and shows no menu.
 - **Enable / Disable.** The robot starts disabled. Press **Enter** to enable and **Space** to disable. Space always
   disables, even when a button has focus (it doesn't press that button), so it always works as a stop key.
   Enter on a focused button presses that button instead. Both keys are ignored while you type in a text box (so

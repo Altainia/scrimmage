@@ -51,7 +51,7 @@ const realDsWhy = () => t("The FRC Driver Station app is driving: use it instead
 const realDsNoPause = () => t("The FRC Driver Station runs the robot in real time, so it can't be paused");
 const realDsNoRecord = () => t("Recording doesn't work while the FRC Driver Station app is driving");
 const REAL_DS_OFF = new Set(["mode", "enable", "disable", "match", "pause", "resume", "step", "record_start"]);
-const REAL_DS_MODE_TEXT = { teleop: () => t("Teleop enabled"), auto: () => t("Auto enabled"), utility: () => t("Utility enabled"), disabled: () => t("Disabled") };
+const REAL_DS_MODE_TEXT = { teleop: () => t("Teleop enabled"), auto: () => t("Auto enabled"), utility: () => t("Utility enabled"), disabled: () => t("Disabled"), unknown: () => t("Enabled (mode unknown)") };
 const STATE_TEXT = {
   idle: () => t("Not started"), starting: () => t("Starting the robot program…"), running: () => t("Running"),
   paused: () => t("Paused"), stopped: () => t("Stopped"), error: () => t("Error"),
@@ -71,6 +71,7 @@ const drive = {
   lastFrame: null,
   mode: "teleop",       // the chosen mode (the effective one is "disabled" while not enabled)
   modeSent: null,       // {mode, at}: a mode this page just sent; the server's chosen_mode catches up shortly
+  modeWaiting: null,    // a mode picked while enabled that needs an opmode chosen first: sent with the choice
   matchSent: {},        // key -> {value, at}: a match setting this page just sent, likewise
   port0Default: true,   // port 0 still holds the keyboard it got at load (a gamepad connected later takes it)
   startProblem: null,   // why the robot can't be driven (/api/live/info's start_problem): Start is disabled
@@ -347,14 +348,51 @@ function onState(s) {
 function adoptChosenMode(m) {
   if (!MODES.includes(m)) return;
   const sent = drive.modeSent;
+  if (drive.modeWaiting) return;
   if (sent && m !== sent.mode && performance.now() - sent.at < MODE_SETTLE) return;
   drive.modeSent = null;
   drive.mode = m;
 }
 
-function chooseMode(m) {
+function chooseMode(m, opmode = null) {
   drive.mode = m;
-  if (cmd("mode", { mode: m })) drive.modeSent = { mode: m, at: performance.now() };
+  drive.modeWaiting = null;
+  // Enabled, a mode with several opmodes and none of them kept: the robot stays in its mode until one is chosen
+  const s = drive.state;
+  const mine = isLive(s) ? (s.opmodes || []).filter((o) => o.mode === m) : [];
+  if (opmode === null && s && s.enabled && mine.length > 1 && !(s.mode === m && mine.some((o) => o.name === s.opmode))) {
+    drive.modeWaiting = m;
+    return;
+  }
+  if (cmd("mode", { mode: m, opmode })) drive.modeSent = { mode: m, at: performance.now() };
+}
+
+// WPILib 2027 opmodes: a robot built on OpModeRobot reports its opmodes (state.opmodes) and runs only the one the
+// Driver Station selects. The picker lists the chosen mode's; with several it starts at "Choose an opmode" (Enable
+// then says which there are), with one the server picks it. A robot that reports none shows no picker.
+function renderOpmode(s, live, real) {
+  const sel = $("#drive-opmode"), label = $("#drive-opmode-label");
+  // with the FRC Driver Station app, the app's mode and opmode; else the page's mode
+  const mode = real ? s.mode : drive.mode;
+  const mine = live ? (s.opmodes || []).filter((o) => o.mode === mode) : [];
+  const show = mine.length > 0;
+  sel.hidden = label.hidden = !show;
+  if (!show) return;
+  const names = mine.map((o) => o.name).sort((a, b) => a.localeCompare(b));
+  const values = names.length > 1 ? ["", ...names] : names;
+  const have = [...sel.options].map((o) => o.value);
+  if (have.join("\u0000") !== values.join("\u0000")) {
+    sel.replaceChildren(...values.map((v) => h("option", { value: v }, v || t("Choose an opmode"))));
+  }
+  if (document.activeElement !== sel) {
+    // what Enable runs: the opmode the page chose, else the one the Driver Station kept (WPILib keeps the selection
+    // while disabled), else the only one; with the app, the one it selected
+    const kept = names.includes(s.opmode) ? s.opmode : null;
+    if (real) sel.value = kept || "";
+    else sel.value = (names.includes(s.chosen_opmode) ? s.chosen_opmode : kept) || values[0];
+  }
+  sel.disabled = real;
+  setWhy(sel, real ? realDsWhy() : "");
 }
 
 // The session has just come up: it starts in teleop with no signals, so the mode picked before Start is sent.
@@ -479,6 +517,7 @@ function render() {
     setWhy(sel, real ? realDsWhy() : "");
   }
   renderRealDs(s, real);
+  renderOpmode(s, live, real);
   const pause = $("#drive-pause");
   pause.disabled = !live || real;
   pause.textContent = live && s.paused ? t("Resume") : t("Pause");
@@ -848,6 +887,10 @@ export function initDrive() {
       render();
     });
   }
+  $("#drive-opmode").addEventListener("change", (e) => {
+    if (e.target.value) chooseMode(drive.mode, e.target.value);
+    e.target.blur();   // the driving keys go back to the robot
+  });
   $("#drive-station").addEventListener("change", (e) => sendMatch("station", e.target.value));
   for (const key of ["fms", "timer"]) $(MATCH_CONTROLS[key]).addEventListener("change", (e) => sendMatch(key, e.target.checked));
   $("#drive-game-data").addEventListener("change", (e) => sendMatch("game_data", e.target.value));

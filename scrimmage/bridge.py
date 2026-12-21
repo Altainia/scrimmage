@@ -845,6 +845,7 @@ class Bridge:
         if self.ds.active and (self.ds.changed or now - t.ds >= DS_PERIOD):
             t.ds = now
             self.ds.changed = False
+            self.ds.options = self.hal.get("DriverStation", "", "<opModes") or []   # a restarted robot's new ids
             await self._send(self.ds.frames(now))
         if now - t.log >= LOG_PERIOD:
             t.log = now

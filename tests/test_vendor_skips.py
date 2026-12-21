@@ -1,5 +1,5 @@
 """Tests that wait on a later piece of the WPILib 2027 port say so by name: a vendor library's 2027 release (P5+) or
-the FRC Driver Station 2027 protocol (P4). None skips merely because a vendor module won't import."""
+the FRC Driver Station 2027 link, which is checked by hand. None skips merely because a vendor module won't import."""
 
 import os
 import re
@@ -10,7 +10,9 @@ from pathlib import Path
 TESTS = Path(__file__).resolve().parent
 ROOT = TESTS.parent
 VENDORS = "REV|CTRE Phoenix 6|Grapple|PhotonVision|Studica|AdvantageKit|PathPlanner"
-REASON = re.compile(rf"waiting for ({VENDORS})'s WPILib 2027 release|the FRC Driver Station 2027 protocol comes in P4")
+REASON = re.compile(rf"waiting for ({VENDORS})'s WPILib 2027 release"
+                    r"|the FRC Driver Station 2027 link is checked by hand "
+                    r"\(its protocol is in mrclib, which isn.t published\)")
 VENDOR_IMPORT = re.compile(r"""importorskip\(["'](rev|phoenix6|libgrapplefrc|photonlibpy)["']\)""")
 
 
