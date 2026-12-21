@@ -22,11 +22,12 @@ Slots: `<body>_motor`, `<body>_encoder`, `<body>_gyro`. Mounts, couplings and lo
 their part body's frame. Problems that don't stop the build come back as plain-words messages.
 
 Folders. Each part goes to its `folder` (`{cad}/...` expanded, else relative to the import file's folder), written
-to `<folder>.tmp` and swapped in, with an `import-origin.toml` marker: the import file's relative path, the
-import_id, each body's origin in the robot frame, and `attach = "<part>.<body>"` when the part hangs on a body of
-another part of this import in the CAD (its root's parent, or the body it hung on when it was made a part; left out
-for a part the robot itself carries). The folder's own edits (scrimmage-edits.toml, parts/overlay.py: a grip
-material, a mass, ...) are carried into the new folder, so they apply to an imported part as to a plugin-made one.
+to a hidden `.<folder>.tmp-<id>` folder of its own and swapped in, with an `import-origin.toml` marker: the import
+file's relative path, the import_id, each body's origin in the robot frame, and `attach = "<part>.<body>"` when
+the part hangs on a body of another part of this import in the CAD (its root's parent, or the body it hung on when
+it was made a part; left out for a part the robot itself carries). The folder's own edits (scrimmage-edits.toml,
+parts/overlay.py: a grip material, a mass, ...) are carried into the new folder, so they apply to an imported part
+as to a plugin-made one.
 A folder holding files but no marker for this import is refused. The import file records the folders each build
 wrote (`written`); a recorded folder this build doesn't write is removed (while its marker and part.toml still say
 it is that part from this import), so a robot can't count those bodies twice. Nothing else is ever deleted: a copy
@@ -41,6 +42,7 @@ from __future__ import annotations
 import math
 import os
 import shutil
+import threading
 import tomllib
 import uuid
 from dataclasses import dataclass, field
@@ -578,6 +580,17 @@ def _marker_text(imp: ImportFile, built: BuiltPart, folder: Path, import_path: P
             f"origins = {{ {origins} }}\n{attach}")
 
 
+_FOLDER_LOCKS: dict[str, threading.Lock] = {}
+_FOLDER_LOCKS_GUARD = threading.Lock()
+
+
+def _folder_lock(folder: Path) -> threading.Lock:
+    """One lock per part folder in this process: two tabs open on one import build the same folder, and their
+    writes and swaps must not interleave."""
+    with _FOLDER_LOCKS_GUARD:
+        return _FOLDER_LOCKS.setdefault(str(folder.resolve()), threading.Lock())
+
+
 def write_parts(result: BuildResult, imp: ImportFile, import_path: Path) -> list[Path]:
     """Save each built part to its folder (see the module's notes); returns the folders. Raises CadError.
 
@@ -590,38 +603,44 @@ def write_parts(result: BuildResult, imp: ImportFile, import_path: Path) -> list
     out = []
     for name, built in result.parts.items():
         folder = targets[name]
-        tmp = folder.with_name(folder.name + ".tmp")
-        shutil.rmtree(tmp, ignore_errors=True)
-        try:
-            (tmp / "meshes").mkdir(parents=True)
-            for path, (v, f) in built.meshes.items():
-                write_obj(tmp / path, v, f)
-            dump_part(built.part, tmp / "part.toml")
-            (tmp / MARKER).write_text(_marker_text(imp, built, folder, import_path), encoding="utf-8")
-            load_part(tmp)                      # never swap in a folder that doesn't load
-        except PartError as e:
-            shutil.rmtree(tmp, ignore_errors=True)
-            raise CadError(t("The part {name} came out wrong ({error}); this is a bug in Scrimmage: please report "
-                             "it.", name=name, error=e)) \
-                from None
-        except OSError as e:
-            shutil.rmtree(tmp, ignore_errors=True)
-            raise CadError(t("Couldn't write the part folder {folder} ({error}): check the folder can be written "
-                             "and try again.", folder=folder, error=e.strerror or e)) from None
-        edits = folder / "scrimmage-edits.toml"     # the student's own edits (a grip material...): kept, unchecked
-        try:                                        # here (a mistake in them shows when the part is loaded)
-            if edits.is_file():
-                shutil.copy2(edits, tmp / edits.name)
-        except OSError as e:
-            shutil.rmtree(tmp, ignore_errors=True)
-            raise CadError(t("Couldn't keep your edits in {edits} ({error}): check the folder can be read and try "
-                             "again.", edits=edits, error=e.strerror or e)) from None
-        _install(tmp, folder)
+        with _folder_lock(folder):
+            _write_part(imp, built, name, folder, import_path)
         out.append(folder)
     kept, msgs = _remove_stale(imp, import_path, targets)
     result.messages += msgs
     imp.written = {**kept, **{name: _folder_text(imp, name) for name in result.parts}}
     return out
+
+
+def _write_part(imp: ImportFile, built: BuiltPart, name: str, folder: Path, import_path: Path) -> None:
+    """Write one built part to a temporary folder of its own (another process may be building the same part) and
+    swap it in for `folder`. Raises CadError."""
+    tmp = folder.with_name(f".{folder.name}.tmp-{uuid.uuid4().hex[:8]}")
+    try:
+        (tmp / "meshes").mkdir(parents=True)
+        for path, (v, f) in built.meshes.items():
+            write_obj(tmp / path, v, f)
+        dump_part(built.part, tmp / "part.toml")
+        (tmp / MARKER).write_text(_marker_text(imp, built, folder, import_path), encoding="utf-8")
+        load_part(tmp)                      # never swap in a folder that doesn't load
+    except PartError as e:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise CadError(t("The part {name} came out wrong ({error}); this is a bug in Scrimmage: please report "
+                         "it.", name=name, error=e)) \
+            from None
+    except OSError as e:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise CadError(t("Couldn't write the part folder {folder} ({error}): check the folder can be written "
+                         "and try again.", folder=folder, error=e.strerror or e)) from None
+    edits = folder / "scrimmage-edits.toml"     # the student's own edits (a grip material...): kept, unchecked
+    try:                                        # here (a mistake in them shows when the part is loaded)
+        if edits.is_file():
+            shutil.copy2(edits, tmp / edits.name)
+    except OSError as e:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise CadError(t("Couldn't keep your edits in {edits} ({error}): check the folder can be read and try "
+                         "again.", edits=edits, error=e.strerror or e)) from None
+    _install(tmp, folder)
 
 
 def _install(tmp: Path, folder: Path) -> None:
