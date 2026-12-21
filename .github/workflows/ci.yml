@@ -270,7 +270,6 @@ jobs:
             exit 1
           fi
       - name: FreeCAD tests
-        env:
         run: pytest -v -r sfER -m freecad
 
   # The run's verdict, the one status to check before merging: every job above passed, every shard reported, each
