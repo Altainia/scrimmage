@@ -205,7 +205,7 @@ A robot with both kinds of device runs in real time, not lockstep (the notice na
 - **Created but never bound.** The robot program creates a SPARK nothing in the config binds. You get a warning
   naming it; it still runs in REV's simulation, with no physics behind it.
 - **Agent not driving the SPARKs.** If the robot program creates bound SPARKs but the Scrimmage agent makes no
-  helper for any SPARK (it isn't loaded, for example `./gradlew simulateJava` without Scrimmage's init script; it
+  helper for any SPARK (it isn't loaded, for example `./gradlew run` without Scrimmage's init script; it
   was disabled with `-Dscrimmage.agent.disable`; or it is too old to know REV), the warning about those SPARKs says so
   instead of pointing at the CAN IDs. Run `scrimmage java build`, and run the robot program through Scrimmage or its Gradle init script
   (`scrimmage java path`).

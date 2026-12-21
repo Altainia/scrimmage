@@ -6,11 +6,11 @@ plugins {
 }
 
 group = 'io.github.altainia.scrimmage'
-version = project.findProperty('libVersion') ?: '0.4.0'
+version = project.findProperty('libVersion') ?: '0.5.0'
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
     withSourcesJar()
 }
 
@@ -19,13 +19,13 @@ repositories {
     mavenCentral()
 }
 
-def wpilibVersion = '2026.2.2'
+def wpilibVersion = '2027.1-1.0-beta'
 def wpilibLibs = [
-    "edu.wpi.first.wpilibj:wpilibj-java:${wpilibVersion}",
-    "edu.wpi.first.hal:hal-java:${wpilibVersion}",
-    "edu.wpi.first.wpimath:wpimath-java:${wpilibVersion}",
-    "edu.wpi.first.wpiutil:wpiutil-java:${wpilibVersion}",
-    "edu.wpi.first.wpiunits:wpiunits-java:${wpilibVersion}",
+    "org.wpilib.wpilibj:wpilibj-java:${wpilibVersion}",
+    "org.wpilib.hal:hal-java:${wpilibVersion}",
+    "org.wpilib.wpimath:wpimath-java:${wpilibVersion}",
+    "org.wpilib.wpiutil:wpiutil-java:${wpilibVersion}",
+    "org.wpilib.wpiunits:wpiunits-java:${wpilibVersion}",
 ]
 
 def linuxX64 = System.getProperty('os.name') == 'Linux' && System.getProperty('os.arch') in ['amd64', 'x86_64']
@@ -41,9 +41,11 @@ dependencies {
     // WPILib's POMs list no dependencies (GradleRIO adds them); DCMotor needs quickbuf at runtime.
     testRuntimeOnly 'us.hebi.quickbuf:quickbuf-runtime:1.4'
     // The sim HAL's desktop natives, so DevicesTest can create SimDevices (scrimmage's lockstep is Linux-only).
+    // WPILib 2027's HAL links NetworkTables (ntcore), which links wpinet and datalog.
     if (linuxX64) {
-        halNatives "edu.wpi.first.hal:hal-cpp:${wpilibVersion}:linuxx86-64@zip"
-        halNatives "edu.wpi.first.wpiutil:wpiutil-cpp:${wpilibVersion}:linuxx86-64@zip"
+        ["hal", "ntcore", "wpinet", "datalog", "wpiutil"].each { lib ->
+            halNatives "org.wpilib.${lib}:${lib}-cpp:${wpilibVersion}:linuxx86-64@zip"
+        }
     }
 
     testImplementation platform('org.junit:junit-bom:5.10.1')

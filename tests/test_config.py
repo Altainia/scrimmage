@@ -49,9 +49,9 @@ def test_missing_file(tmp_path):
 
 
 def test_gradle_command_defaults_to_a_long_start_timeout(tmp_path):
-    c = load_config(write(tmp_path, '[robot_program]\ncommand = ["./gradlew", "simulateJava"]\n'))
+    c = load_config(write(tmp_path, '[robot_program]\ncommand = ["./gradlew", "run"]\n'))
     assert c.robot_program.start_timeout == 180.0
-    c = load_config(write(tmp_path, '[robot_program]\ncommand = ["./gradlew", "simulateJava"]\nstart_timeout = 20\n'))
+    c = load_config(write(tmp_path, '[robot_program]\ncommand = ["./gradlew", "run"]\nstart_timeout = 20\n'))
     assert c.robot_program.start_timeout == 20.0
     c = load_config(write(tmp_path, '[robot_program]\ncommand = ["{python}", "robot.py"]\n'))
     assert c.robot_program.start_timeout == 30.0

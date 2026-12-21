@@ -1,4 +1,5 @@
-"""The sim-write guard agent against the real Phoenix 6 jar (via tests/java_probe)."""
+"""The sim-write guard agent: against stand-in vendor classes, and against the real Phoenix 6 jar (via
+tests/java_probe, which waits for Phoenix 6's 2027 release)."""
 
 import math
 import os
@@ -18,6 +19,8 @@ from scrimmage import java_tools
 from scrimmage.robot_process import kill_by_token
 
 PROBE = Path(__file__).resolve().parent / "java_probe"
+KITBOT = Path(__file__).resolve().parent.parent / "examples" / "java_kitbot"
+PHOENIX = pytest.mark.vendor("CTRE Phoenix 6")   # tests/java_probe is a WPILib 2026 project on Phoenix 6
 pytestmark = pytest.mark.java
 
 
@@ -69,9 +72,10 @@ def built_agent():
     java_tools.build_agent()
 
 
-@pytest.fixture(scope="module", autouse=True)
+@pytest.fixture(scope="module")
 def warm_gradle(built_agent):
-    """Download dependencies and compile once, so the timed runs below don't race a cold Gradle cache."""
+    """Download the probe's dependencies and compile it once, so the timed runs below don't race a cold Gradle
+    cache."""
     r = subprocess.run([gradlew(PROBE), "build"], cwd=PROBE, env=probe_env(), capture_output=True, text=True,
                        timeout=900)
     assert r.returncode == 0, "gradlew build failed:\n" + (r.stdout + r.stderr)[-3000:]
@@ -83,11 +87,15 @@ def last_probe(out: str) -> dict:
     return dict(zip(["pos", "inv", "cc", "yaw"], map(float, m[-1])))
 
 
+@PHOENIX
+@pytest.mark.usefixtures("warm_gradle")
 def test_without_agent_robot_side_writes_take_effect(tmp_path):
     p = last_probe(run_probe(tmp_path, "write", agent=False))
     assert p["pos"] == pytest.approx(5.0) and p["yaw"] == pytest.approx(33.0)
 
 
+@PHOENIX
+@pytest.mark.usefixtures("warm_gradle")
 def test_agent_blocks_robot_side_writes_and_reports_them(tmp_path):
     out = run_probe(tmp_path, "write", agent=True)
     p = last_probe(out)
@@ -97,16 +105,19 @@ def test_agent_blocks_robot_side_writes_and_reports_them(tmp_path):
     assert "Limit" not in "".join(re.findall(r"scrimmage agent: ignored.*", out))  # limit setters aren't blocked
 
 
+@PHOENIX
+@pytest.mark.usefixtures("warm_gradle")
 def test_agent_can_be_disabled(tmp_path):
     p = last_probe(run_probe(tmp_path, "write", agent=True, extra_jvm="-Dscrimmage.agent.disable=true"))
     assert p["pos"] == pytest.approx(5.0)
 
 
 def gradle_init_output(tmp_path: Path, cache: Path, **env_extra) -> str:
-    env = {k: v for k, v in probe_env().items() if k not in ("SCRIMMAGE_AGENT_JAR", "SCRIMMAGE_CACHE")}
-    env.update(SCRIMMAGE_CACHE=str(cache), **env_extra)
-    r = subprocess.run([gradlew(PROBE), "-I", str(java_tools.init_script_path()), "help"], cwd=PROBE, env=env,
-                       capture_output=True, text=True, timeout=300)
+    """`gradlew help` in the Java kitbot through the init script, with the agent looked for in `cache`."""
+    env = {k: v for k, v in os.environ.items() if k not in ("SCRIMMAGE_AGENT_JAR", "SCRIMMAGE_CACHE")}
+    env.update(JAVA_HOME=str(java_tools.find_jdk()), SCRIMMAGE_CACHE=str(cache), **env_extra)
+    r = subprocess.run([gradlew(KITBOT), "-I", str(java_tools.init_script_path()), "help"], cwd=KITBOT, env=env,
+                       capture_output=True, text=True, timeout=600)
     assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
     return r.stdout + r.stderr
 
@@ -120,6 +131,44 @@ def test_init_script_warns_without_an_agent_jar_and_finds_it_in_the_cache(tmp_pa
     full.mkdir()
     (full / "scrimmage-agent.jar").write_bytes(java_tools.agent_jar_path().read_bytes())
     assert "scrimmage: WARNING" not in gradle_init_output(tmp_path, full)
+
+
+
+# Run before the scrimmage init script's own taskGraph hook (registered first, at the top level): make the `run`
+# task's exec action unfindable by name, as a future Gradle or GradleRIO might. "doLast": a stand-in exec where the
+# exec was, then a doLast after it; "empty": no actions at all. Then print the actions once scrimmage has added its.
+FALLBACK_INIT = """def mode = System.getenv("FALLBACK_MODE")
+gradle.taskGraph.whenReady { g -> g.allTasks.findAll { it.name == "run" }.each { t ->
+  if (mode == "empty") { t.actions.clear(); return }
+  int i = t.actions.findIndexOf { it.displayName == "Execute exec" }
+  t.actions.remove(i)
+  t.doLast("stand-in exec") {}
+  t.actions.add(i, t.actions.remove(t.actions.size() - 1))
+  t.doLast("after exec") {}
+} }
+allprojects { p -> p.plugins.withId("org.wpilib.GradleRIO") { p.afterEvaluate {
+  p.gradle.taskGraph.whenReady { g -> g.allTasks.findAll { it.project == p && it.name == "run" }.each { t ->
+    println "ACTIONS " + t.actions.collect { it.displayName }.join("|") } } } } }
+"""
+
+
+@pytest.mark.parametrize("mode", ["doLast", "empty"])
+def test_init_script_without_the_exec_action_puts_lockstep_before_it_and_never_throws(tmp_path, mode):
+    init = tmp_path / "fallback.init.gradle"
+    init.write_text(FALLBACK_INIT)
+    env = {k: v for k, v in os.environ.items() if k not in ("SCRIMMAGE_AGENT_JAR",)}
+    env.update(JAVA_HOME=str(java_tools.find_jdk()), SCRIMMAGE_LOCKSTEP_SO=str(tmp_path / "lockstep.so"),
+               FALLBACK_MODE=mode)
+    r = subprocess.run([gradlew(KITBOT), "-I", str(java_tools.init_script_path()), "-I", str(init), "run",
+                        "--dry-run"], cwd=KITBOT, env=env, capture_output=True, text=True, timeout=600)
+    out = r.stdout + r.stderr
+    assert r.returncode == 0, out[-3000:]
+    assert "couldn't find the simulation's exec action" in out
+    actions = re.search(r"^ACTIONS (.*)$", out, re.M).group(1).split("|")
+    if mode == "empty":
+        assert actions == ["Execute unnamed action"]   # scrimmage's alone
+    else:
+        assert actions[-3:] == ["Execute unnamed action", "Execute stand-in exec", "Execute after exec"], actions
 
 
 FAKE_REV = {
@@ -250,7 +299,7 @@ def test_agent_hooks_rev_classes(tmp_path):
     once the helper can't (the robot's own physics keeps working), and REV's noise source is seeded with 0."""
     out = run_fake_rev(tmp_path, FAKE_REV)
     unavailable = re.findall(r"scrimmage agent: REV sim unavailable: (.+)", out)
-    assert len(unavailable) == 1 and ("com.revrobotics" in unavailable[0] or "edu.wpi" in unavailable[0]), out
+    assert len(unavailable) == 1 and ("com.revrobotics" in unavailable[0] or "org.wpilib" in unavailable[0]), out
     assert out.index("REV sim unavailable") < out.index("fake SparkBase 4"), out   # hooked at the early return
     assert "iterations=1" in out, out
     noise, expected = re.search(r"noise=(\S+) expected=(\S+)", out).groups()
@@ -308,9 +357,9 @@ public class AbsoluteEncoderConfigAccessor {
 }""",
     "com/revrobotics/spark/config/ClosedLoopConfigAccessor.java": """package com.revrobotics.spark.config;
 public class ClosedLoopConfigAccessor { public Object getFeedbackSensor() { return null; } }""",
-    "edu/wpi/first/math/system/plant/DCMotor.java": """package edu.wpi.first.math.system.plant;
+    "org/wpilib/math/system/DCMotor.java": """package org.wpilib.math.system;
 public class DCMotor {
-  public static DCMotor getNEO(int n) { return new DCMotor(); }
+  public static DCMotor getNeo(int n) { return new DCMotor(); }
   public static DCMotor getNeo550(int n) { return new DCMotor(); }
   public static DCMotor getNeoVortex(int n) { return new DCMotor(); }
 }""",
@@ -330,11 +379,11 @@ public class SparkSim {
 }""",
     "com/revrobotics/sim/SparkMaxSim.java": """package com.revrobotics.sim;
 public class SparkMaxSim extends com.revrobotics.spark.SparkSim {
-  public SparkMaxSim(com.revrobotics.spark.SparkMax s, edu.wpi.first.math.system.plant.DCMotor m) {}
+  public SparkMaxSim(com.revrobotics.spark.SparkMax s, org.wpilib.math.system.DCMotor m) {}
 }""",
     "com/revrobotics/sim/SparkFlexSim.java": """package com.revrobotics.sim;
 public class SparkFlexSim extends com.revrobotics.spark.SparkSim {
-  public SparkFlexSim(com.revrobotics.spark.SparkFlex s, edu.wpi.first.math.system.plant.DCMotor m) {}
+  public SparkFlexSim(com.revrobotics.spark.SparkFlex s, org.wpilib.math.system.DCMotor m) {}
 }""",
     "com/revrobotics/sim/SparkAbsoluteEncoderSim.java": """package com.revrobotics.sim;
 public class SparkAbsoluteEncoderSim { public void setPosition(double v) {} public void setVelocity(double v) {} }""",
@@ -346,21 +395,21 @@ public class SparkRelativeEncoderSim {
 }""",
     "com/revrobotics/sim/SparkLimitSwitchSim.java": """package com.revrobotics.sim;
 public class SparkLimitSwitchSim { public void setPressed(boolean b) {} }""",
-    "edu/wpi/first/hal/SimDevice.java": """package edu.wpi.first.hal;
+    "org/wpilib/hardware/hal/SimDevice.java": """package org.wpilib.hardware.hal;
 public class SimDevice {
-  public enum Direction { kInput, kOutput }
+  public enum Direction { INPUT, OUTPUT }
   public static SimDevice create(String name) { return new SimDevice(); }
   public SimDouble createDouble(String n, Direction d, double v) { return new SimDouble(); }
   public SimBoolean createBoolean(String n, Direction d, boolean v) { return new SimBoolean(); }
   public void close() {}
 }""",
-    "edu/wpi/first/hal/SimDouble.java": """package edu.wpi.first.hal;
+    "org/wpilib/hardware/hal/SimDouble.java": """package org.wpilib.hardware.hal;
 public class SimDouble { public double get() { return 0; } public void set(double v) {} }""",
-    "edu/wpi/first/hal/SimBoolean.java": """package edu.wpi.first.hal;
+    "org/wpilib/hardware/hal/SimBoolean.java": """package org.wpilib.hardware.hal;
 public class SimBoolean { public boolean get() { return false; } }""",
-    "edu/wpi/first/wpilibj/Timer.java": """package edu.wpi.first.wpilibj;
-public class Timer { public static double getFPGATimestamp() { return 0; } }""",
-    "edu/wpi/first/hal/HAL.java": """package edu.wpi.first.hal;
+    "org/wpilib/system/Timer.java": """package org.wpilib.system;
+public class Timer { public static double getMonotonicTimestamp() { return 0; } }""",
+    "org/wpilib/hardware/hal/HAL.java": """package org.wpilib.hardware.hal;
 public class HAL {
   public static Object registerSimPeriodicBeforeCallback(Runnable r) { throw new IllegalStateException("boom"); }
 }""",
@@ -404,11 +453,11 @@ public class SparkBaseConfigAccessor {
   public int getFollowerModeLeaderId() { return 0; }
   public boolean getFollowerModeInverted() { return false; }
 }""",
-    "edu/wpi/first/math/system/plant/DCMotor.java": """package edu.wpi.first.math.system.plant;
+    "org/wpilib/math/system/DCMotor.java": """package org.wpilib.math.system;
 public class DCMotor {
   public final String name;
   DCMotor(String name) { this.name = name; }
-  public static DCMotor getNEO(int n) { return new DCMotor("NEO"); }
+  public static DCMotor getNeo(int n) { return new DCMotor("NEO"); }
   public static DCMotor getNeo550(int n) { return new DCMotor("NEO550"); }
   public static DCMotor getNeoVortex(int n) { return new DCMotor("NeoVortex"); }
 }""",
@@ -429,20 +478,20 @@ public class SparkSim {
     "com/revrobotics/sim/SparkMaxSim.java": """package com.revrobotics.sim;
 public class SparkMaxSim extends com.revrobotics.spark.SparkSim {
   public static int built;
-  public SparkMaxSim(com.revrobotics.spark.SparkMax s, edu.wpi.first.math.system.plant.DCMotor m) {
+  public SparkMaxSim(com.revrobotics.spark.SparkMax s, org.wpilib.math.system.DCMotor m) {
     built++;
     System.out.println("built SparkMaxSim " + built + " " + m.name);
   }
 }""",
-    "edu/wpi/first/hal/SimDevice.java": """package edu.wpi.first.hal;
+    "org/wpilib/hardware/hal/SimDevice.java": """package org.wpilib.hardware.hal;
 public class SimDevice {
-  public enum Direction { kInput, kOutput }
+  public enum Direction { INPUT, OUTPUT }
   public static SimDevice create(String name) { return new SimDevice(); }
   public SimDouble createDouble(String n, Direction d, double v) { return new SimDouble(n, v); }
   public SimBoolean createBoolean(String n, Direction d, boolean v) { return new SimBoolean(); }
   public void close() {}
 }""",
-    "edu/wpi/first/hal/SimDouble.java": """package edu.wpi.first.hal;
+    "org/wpilib/hardware/hal/SimDouble.java": """package org.wpilib.hardware.hal;
 public class SimDouble {
   public static final java.util.Map<String, Double> VALUES = new java.util.HashMap<>();
   final String name;
@@ -451,7 +500,7 @@ public class SimDouble {
   public double get() { return VALUES.getOrDefault(name, initial); }
   public void set(double v) {}
 }""",
-    "edu/wpi/first/hal/HAL.java": """package edu.wpi.first.hal;
+    "org/wpilib/hardware/hal/HAL.java": """package org.wpilib.hardware.hal;
 public class HAL {
   public static Runnable loop;
   public static Object registerSimPeriodicBeforeCallback(Runnable r) { loop = r; return new Object(); }
@@ -463,8 +512,8 @@ def test_rev_helper_rebuilds_the_spark_sim_only_when_its_motor_changes(tmp_path)
     """scrimmage's motor code arrives after the helper's first loop (0 = the SPARK's usual motor): a NEO code for a
     SPARK MAX keeps the SparkSim it built (rebuilding it mid-run resets REV's velocity filter); a NEO 550 rebuilds it."""
     files = dict(LOOP_REV)
-    files["Main.java"] = """import edu.wpi.first.hal.HAL;
-import edu.wpi.first.hal.SimDouble;
+    files["Main.java"] = """import org.wpilib.hardware.hal.HAL;
+import org.wpilib.hardware.hal.SimDouble;
 public class Main {
   public static void main(String[] a) throws Exception {
     new com.revrobotics.spark.SparkMax(1);
@@ -533,16 +582,16 @@ public class LaserCan implements LaserCanInterface {
   public void setRegionOfInterest(RegionOfInterest roi) throws ConfigurationFailedException { timedOut(); }
   void timedOut() throws ConfigurationFailedException { throw new ConfigurationFailedException("timed out"); }
 }""",
-    "edu/wpi/first/hal/SimDevice.java": """package edu.wpi.first.hal;
+    "org/wpilib/hardware/hal/SimDevice.java": """package org.wpilib.hardware.hal;
 public class SimDevice {
-  public enum Direction { kInput, kOutput }
+  public enum Direction { INPUT, OUTPUT }
   static final java.util.Set<String> NAMES = new java.util.HashSet<>();
   final String name;
   SimDevice(String name) { this.name = name; }
   public static SimDevice create(String name) { return NAMES.add(name) ? new SimDevice(name) : null; }
   public SimInt createInt(String n, Direction d, int v) { return new SimInt(name + "." + n, v); }
 }""",
-    "edu/wpi/first/hal/SimInt.java": """package edu.wpi.first.hal;
+    "org/wpilib/hardware/hal/SimInt.java": """package org.wpilib.hardware.hal;
 public class SimInt {
   public static final java.util.Map<String, Integer> VALUES = new java.util.HashMap<>();
   final String key;
@@ -550,7 +599,7 @@ public class SimInt {
   SimInt(String key, int initial) { this.key = key; this.initial = initial; }
   public int get() { return VALUES.getOrDefault(key, initial); }
 }""",
-    "edu/wpi/first/hal/HAL.java": """package edu.wpi.first.hal;
+    "org/wpilib/hardware/hal/HAL.java": """package org.wpilib.hardware.hal;
 public class HAL {
   public static Runnable loop;
   public static Object registerSimPeriodicBeforeCallback(Runnable r) { loop = r; return new Object(); }
@@ -560,8 +609,8 @@ public class HAL {
 }""",
     "Main.java": """import au.grapplerobotics.LaserCan;
 import au.grapplerobotics.interfaces.LaserCanInterface.*;
-import edu.wpi.first.hal.HAL;
-import edu.wpi.first.hal.SimInt;
+import org.wpilib.hardware.hal.HAL;
+import org.wpilib.hardware.hal.SimInt;
 public class Main {
   static void put(int id, int mm, int status) {
     SimInt.VALUES.put("ScrimmageGrapple:LaserCAN[" + id + "].distance_mm", mm);
@@ -639,7 +688,7 @@ def test_grapple_helper_feeds_lasercans(tmp_path):
 def test_grapple_helper_unavailable_leaves_lasercan_alone(tmp_path):
     """No WPILib HAL classes: one unavailable line naming what is missing, and every LaserCan keeps its original
     behavior (its setters throw, getMeasurement() gives null)."""
-    files = {k: v for k, v in FAKE_GRAPPLE.items() if not k.startswith("edu/")}
+    files = {k: v for k, v in FAKE_GRAPPLE.items() if not k.startswith("org/wpilib/")}
     files["Main.java"] = """import au.grapplerobotics.LaserCan;
 import au.grapplerobotics.interfaces.LaserCanInterface.RangingMode;
 public class Main {
@@ -652,6 +701,6 @@ public class Main {
 }"""
     out = run_fake_rev(tmp_path, files)
     lines = re.findall(r"scrimmage grapple helper: .*", out)
-    assert lines == ["scrimmage grapple helper: unavailable: no class edu.wpi.first.hal.SimDevice"], out
+    assert lines == ["scrimmage grapple helper: unavailable: no class org.wpilib.hardware.hal.SimDevice"], out
     assert "threw timed out" in out and "measurement=null" in out, out
 

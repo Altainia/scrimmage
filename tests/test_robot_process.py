@@ -313,7 +313,7 @@ def test_seed_library_is_preloaded_only_for_robotpy_lockstep_robots():
     seed = seed_preload(ROBOTPY_LOCKSTEP)
     assert seed == str(scrimmage_lockstep.seed_library_path()) and os.path.exists(seed)
     assert seed_preload(ROBOTPY_LOCKSTEP[:-1]) is None                          # RobotPy in real time
-    assert seed_preload(["./gradlew", "simulateJava", "--scrimmage-lockstep"]) is None  # not RobotPy
+    assert seed_preload(["./gradlew", "run", "--scrimmage-lockstep"]) is None  # not RobotPy
 
 
 def test_seed_library_goes_before_a_configured_ld_preload(monkeypatch):
@@ -335,7 +335,7 @@ def test_a_java_robot_console_is_read_from_its_file_as_it_is_written(tmp_path):
     """Gradle passes a task's output on in batches; the init script writes the robot's to SCRIMMAGE_CONSOLE_FILE instead,
     which scrimmage reads as it grows. A stand-in gradlew writes it the way Gradle's output pump does."""
     gradlew = fake_gradlew(tmp_path, "import os, sys, time\n"
-                                     "print('> Task :simulateJavaRelease', flush=True)\n"
+                                     "print('> Task :run', flush=True)\n"
                                      "with open(os.environ['SCRIMMAGE_CONSOLE_FILE'], 'a') as f:\n"
                                      "    f.write('robot line 1\\n'); f.flush()\n"
                                      "    time.sleep(0.3)\n"
@@ -343,7 +343,7 @@ def test_a_java_robot_console_is_read_from_its_file_as_it_is_written(tmp_path):
                                      "    sys.stdin.read()\n")
 
     async def main():
-        p = RobotProcess([str(gradlew), "simulateJava"], tmp_path)
+        p = RobotProcess([str(gradlew), "run"], tmp_path)
         await p.start(4321)
         path = p._console_file
         assert path is not None and path.exists()
@@ -355,7 +355,7 @@ def test_a_java_robot_console_is_read_from_its_file_as_it_is_written(tmp_path):
         await p.stop()
         p.close()
         assert sorted(l.text for l in p.since(0)) == sorted(
-            ["> Task :simulateJavaRelease", "robot line 1", "robot line 2", "no newline"])
+            ["> Task :run", "robot line 1", "robot line 2", "no newline"])
         assert not path.exists()
     asyncio.run(main())
 

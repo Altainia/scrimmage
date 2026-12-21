@@ -7,6 +7,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -19,8 +20,21 @@ from . import i18n
 from .settings import cache_dir
 
 JAVA_DIR = Path(__file__).resolve().parent / "java"
+# WPILib 2027 robot code builds with Java 25 (GradleRIO 2027's template: JavaVersion.VERSION_25).
+JDK_MAJOR = 25
+# Where the WPILib installer puts each year's JDK: ~/wpilib/<year> on macOS (and on Linux before 2027),
 WPILIB_GLOB = str(Path.home() / "wpilib" / "*" / "jdk")
-# The WPILib installer on Windows puts each year under the Public profile, and sets JAVA_HOME only in its VS Code.
+
+
+def _xdg_wpilib_glob() -> str:
+    """...$XDG_DATA_HOME/wpilib/<year> on Linux from 2027 (~/.local/share when XDG_DATA_HOME is unset or relative),"""
+    xdg = os.environ.get("XDG_DATA_HOME", "").strip()
+    base = Path(xdg) if xdg and Path(xdg).is_absolute() else Path.home() / ".local" / "share"
+    return str(base / "wpilib" / "*" / "jdk")
+
+
+XDG_WPILIB_GLOB = _xdg_wpilib_glob()
+# ...and the Public profile on Windows (the installer sets JAVA_HOME only in its VS Code).
 WINDOWS_WPILIB_GLOB = str(Path(os.environ.get("PUBLIC", r"C:\Users\Public")) / "wpilib" / "*" / "jdk")
 ASM_VERSION = "9.10.1"
 ASM_URL = f"https://repo1.maven.org/maven2/org/ow2/asm/asm/{ASM_VERSION}/asm-{ASM_VERSION}.jar"
@@ -29,13 +43,17 @@ ASM_SHA256 = "ed825d10ab1399c8c0cb669e688cf0c8c82629b4c8399b58352b68e92ca10fcb"
 # 2: the REV SPARK helper (ScrimmageRev).
 # 3: Phoenix classes are never modified (CTRE license); robot code's calls to their sim setters are rewritten instead.
 # 4: the Grapple LaserCAN helper (ScrimmageGrapple).
-AGENT_VERSION = 4
+# 5: WPILib 2027: the REV and Grapple helpers look up org.wpilib.* classes.
+AGENT_VERSION = 5
 # The fast-mode library (scrimmage/java/fastmode), published to a file Maven repository a vendordep points at.
-FASTMODE_VERSION = "0.4.0"
+# 0.5.0: WPILib 2027 (org.wpilib.*, Java 25).
+FASTMODE_VERSION = "0.5.0"
 FASTMODE_GROUP = "io.github.altainia.scrimmage"
 FASTMODE_ARTIFACT = "scrimmage-fastmode"
 VENDORDEP_UUID = "312a1138-d262-41fe-9cca-bc05120dfa6b"
 VENDORDEP_MAVEN_DIR = "scrimmage-maven"
+# The WPILib release a 2027 vendordep names (GradleRIO's wpi.wpilibVersion: <year>.<image>-<WPILib breaking>).
+WPILIB_VERSION = "2027.1-1"
 
 
 class JavaToolError(RuntimeError):
@@ -124,6 +142,43 @@ def agent_missing_message(config_path, command: list[str], rev: bool = False) ->
     return None
 
 
+# A Gradle build file's strings (kept: a URL's "//" isn't a comment) and comments (dropped).
+_GRADLE_STRING_OR_COMMENT = re.compile(r'("(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\')|//[^\n]*|/\*.*?\*/', re.S)
+# A plugins block's `id "edu.wpi.first.GradleRIO"` (Groovy, either quote) or `id("edu.wpi.first.GradleRIO")` (Kotlin)
+_GRADLERIO_2026_ID = re.compile(r'\bid\s*\(?\s*["\']edu\.wpi\.first\.GradleRIO["\']')
+
+
+def wpilib_2026_build_file(folder) -> str | None:
+    """The name of the folder's Gradle build file when its plugins block applies GradleRIO 2026 or earlier (plugin id
+    edu.wpi.first.GradleRIO; 2027's is org.wpilib.GradleRIO), else None. Comments don't count."""
+    for name in ("build.gradle", "build.gradle.kts"):
+        try:
+            text = (Path(folder) / name).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        code = _GRADLE_STRING_OR_COMMENT.sub(lambda m: m.group(1) or " ", text)
+        return name if _GRADLERIO_2026_ID.search(code) else None
+    return None
+
+
+def java_project_problem(config_path, command: list[str], cwd) -> str | None:
+    """Why a Java robot program command (one through the scrimmage Gradle init script) can't run on WPILib 2027, said
+    before Gradle starts: the project is a WPILib 2026 one (GradleRIO's plugin id was edu.wpi.first.GradleRIO, which
+    neither runs on JDK 25 nor speaks the 2027 simulation protocol), or the command names GradleRIO 2026's
+    simulateJava task (2027 runs the robot with `run`). None when the command isn't a Java one or nothing is wrong."""
+    if not any("scrimmage.init.gradle" in c for c in command):
+        return None
+    if name := wpilib_2026_build_file(cwd):
+        return i18n.t("{config} runs a robot project for WPILib 2026 (its {build_gradle} uses the plugin "
+                      "edu.wpi.first.GradleRIO), but scrimmage runs WPILib 2027 robot code: update the project "
+                      "to WPILib 2027 (plugin org.wpilib.GradleRIO, Java 25)", config=config_path, build_gradle=name)
+    if "simulateJava" in command:
+        return i18n.t("{config} starts the robot with GradleRIO's {simulate_java} task, which WPILib 2027 removed: "
+                      "use `{run}` instead in {robot_program_table} command", config=config_path,
+                      simulate_java="simulateJava", run="run", robot_program_table="[robot_program]")
+    return None
+
+
 def asm_jar_path() -> Path:
     return _cache_dir() / f"asm-{ASM_VERSION}.jar"
 
@@ -141,22 +196,67 @@ def _is_jdk(p: Path) -> bool:
     return all(_tool(p, t).exists() for t in ("java", "javac", "jar"))
 
 
+def _jdk_major(p: Path) -> int | None:
+    """The Java feature version in a JDK's `release` file (JAVA_VERSION="25.0.5.1" -> 25; "1.8.0_402" -> 8), or None
+    when it can't be read."""
+    try:
+        text = (p / "release").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    for line in text.splitlines():
+        key, _, value = line.partition("=")
+        if key.strip() == "JAVA_VERSION":
+            parts = value.strip().strip('"').split(".")
+            try:
+                return int(parts[1]) if parts[0] == "1" and len(parts) > 1 else int(parts[0])
+            except ValueError:
+                return None
+    return None
+
+
+def _wpilib_year(p: str) -> int:
+    """The year folder a WPILib JDK sits in (.../wpilib/2027/jdk -> 2027), 0 if it isn't a number."""
+    try:
+        return int(Path(p).parent.name)
+    except ValueError:
+        return 0
+
+
 def find_jdk() -> Path:
-    tried = []
+    """A JDK that builds WPILib 2027 robot code (Java 25 or later): JAVA_HOME if it is one, else the newest WPILib
+    year's JDK wherever the installer put it."""
+    tried, too_old = [], []
+
+    def usable(p: Path, label: str) -> bool:
+        tried.append(label)
+        if not _is_jdk(p):
+            return False
+        major = _jdk_major(p)
+        if major is None:
+            too_old.append(f"{p} has no readable release file, so its Java version is unknown")
+            return False
+        if major < JDK_MAJOR:
+            too_old.append(f"{p} is Java {major}")
+            return False
+        return True
+
     home = os.environ.get("JAVA_HOME")
-    if home:
-        tried.append(f"JAVA_HOME={home}")
-        if _is_jdk(Path(home)):
-            return Path(home)
-    globs = [WPILIB_GLOB, WINDOWS_WPILIB_GLOB] if sys.platform == "win32" else [WPILIB_GLOB]
-    for pattern in globs:
-        for cand in sorted(glob.glob(pattern), reverse=True):  # newest WPILib year first
-            tried.append(cand)
-            if _is_jdk(Path(cand)):
-                return Path(cand)
-    tried.extend(globs)
-    raise JavaToolError("no JDK found (looked at: " + ", ".join(tried) + "). Install WPILib "
-                        "(https://docs.wpilib.org) or set JAVA_HOME to a JDK 17.")
+    if home and usable(Path(home), f"JAVA_HOME={home}"):
+        return Path(home)
+    if sys.platform == "win32":
+        globs = [WPILIB_GLOB, WINDOWS_WPILIB_GLOB]
+    elif sys.platform.startswith("linux"):
+        globs = [XDG_WPILIB_GLOB, WPILIB_GLOB]
+    else:
+        globs = [WPILIB_GLOB]
+    found = [c for pattern in globs for c in glob.glob(pattern)]
+    for cand in sorted(found, key=_wpilib_year, reverse=True):  # newest WPILib year first
+        if usable(Path(cand), cand):
+            return Path(cand)
+    tried.extend(g for g in globs if g not in tried)
+    old = (" (" + "; ".join(too_old) + ")") if too_old else ""
+    raise JavaToolError(f"no JDK {JDK_MAJOR} found (looked at: {', '.join(tried)}){old}. Install WPILib 2027 "
+                        f"(https://docs.wpilib.org), or set JAVA_HOME to a JDK {JDK_MAJOR}.")
 
 
 def _fetch_asm() -> Path:
@@ -256,7 +356,7 @@ def vendordep_json() -> dict:
         "name": "Scrimmage",
         "version": FASTMODE_VERSION,
         "uuid": VENDORDEP_UUID,
-        "frcYear": "2026",
+        "wpilibVersion": WPILIB_VERSION,
         "mavenUrls": [VENDORDEP_MAVEN_DIR],
         "jsonUrl": "",
         "javaDependencies": [{"groupId": FASTMODE_GROUP, "artifactId": FASTMODE_ARTIFACT,

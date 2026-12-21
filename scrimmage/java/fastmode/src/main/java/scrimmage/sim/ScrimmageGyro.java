@@ -1,8 +1,8 @@
 package scrimmage.sim;
 
-import edu.wpi.first.hal.SimDevice;
-import edu.wpi.first.hal.SimDevice.Direction;
-import edu.wpi.first.hal.SimDouble;
+import org.wpilib.hardware.hal.SimDevice;
+import org.wpilib.hardware.hal.SimDevice.Direction;
+import org.wpilib.hardware.hal.SimDouble;
 
 /**
  * A simulated gyro (a Pigeon 2's yaw), the HAL SimDevice {@code ScrimmageGyro:<name>}. scrimmage writes the yaw
@@ -24,8 +24,8 @@ public class ScrimmageGyro implements AutoCloseable {
         this.name = name;
         device = Scrimmage.createSimDevice(TYPE, name);
         if (device != null) {
-            yaw = device.createDouble("yaw", Direction.kInput, 0);
-            rate = device.createDouble("rate", Direction.kInput, 0);
+            yaw = device.createDouble("yaw", Direction.INPUT, 0);
+            rate = device.createDouble("rate", Direction.INPUT, 0);
         } else {
             yaw = null;
             rate = null;

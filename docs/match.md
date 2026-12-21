@@ -113,22 +113,23 @@ simple (no memory of earlier phases), and a real match never pauses.
 
 ## Robot code
 
-Robot code reads the match data from WPILib's `DriverStation`, the same calls it uses on a real field. Nothing in it
-needs to know it is simulated.
+Robot code reads the match data from WPILib's `MatchState` and `RobotState`, the same calls it uses on a real field.
+Nothing in it needs to know it is simulated.
 
-Java:
+Java (WPILib 2027):
 
 ```java
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.DriverStation.Alliance;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.MatchState;
+import org.wpilib.driverstation.RobotState;
 
-String gameData = DriverStation.getGameSpecificMessage();   // "" until the field sends it
-var alliance = DriverStation.getAlliance();                  // Optional<Alliance>: empty before the DS connects
-double matchTime = DriverStation.getMatchTime();             // seconds left in the phase, or -1
-boolean fms = DriverStation.isFMSAttached();
-int station = DriverStation.getLocation().orElse(0);         // 1, 2 or 3
+String gameData = MatchState.getGameData().orElse("");   // "" until the field sends it
+var alliance = MatchState.getAlliance();                  // Optional<Alliance>: empty before the DS connects
+double matchTime = MatchState.getMatchTime();             // seconds left in the phase, or -1
+boolean fms = RobotState.isFMSAttached();
+int station = MatchState.getLocation().orElse(0);         // 1, 2 or 3
 
-if (alliance.isPresent() && alliance.get() == Alliance.Red && gameData.startsWith("R")) {
+if (alliance.isPresent() && alliance.get() == Alliance.RED && gameData.startsWith("R")) {
   // our hub is inactive first
 }
 ```

@@ -541,7 +541,7 @@ def test_advance_while_the_bridge_stops_says_so():
 def test_session_requires_built_agent(tmp_path, monkeypatch):
     monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path / "empty-cache"))
     with pytest.raises(SessionError, match="scrimmage java build"):
-        asyncio.run(Session(TESTS / "java_probe" / "scrimmage.toml", nt=False).start())
+        asyncio.run(Session(ROOT / "configs" / "java_kitbot.toml", nt=False).start())
 
 
 PHOENIX_MOTOR = """
@@ -646,10 +646,10 @@ def test_status_lists_foreign_writes_and_the_agent_summary(tmp_path):
 
 
 def test_connect_timeout_hint_for_gradlew_without_the_init_script(tmp_path):
-    hint = session_mod.connect_timeout_hint(["./gradlew", "simulateJava"], tmp_path)
+    hint = session_mod.connect_timeout_hint(["./gradlew", "run"], tmp_path)
     assert "./gradlew build" in hint and "scrimmage.init.gradle" in hint
     assert "scrimmage.init.gradle" not in session_mod.connect_timeout_hint(
-        ["./gradlew", "-I", "/x/scrimmage.init.gradle", "simulateJava"], tmp_path)
+        ["./gradlew", "-I", "/x/scrimmage.init.gradle", "run"], tmp_path)
     assert session_mod.connect_timeout_hint(["python", "robot.py"], tmp_path) == ""
 
 
@@ -657,8 +657,18 @@ def test_serve_launch_requires_the_built_agent_too(tmp_path, monkeypatch, capsys
     from scrimmage.__main__ import main
     monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path / "empty-cache"))
     with pytest.raises(SystemExit) as e:
-        main(["serve", str(TESTS / "java_probe" / "scrimmage.toml"), "--launch"])
+        main(["serve", str(ROOT / "configs" / "java_kitbot.toml"), "--launch"])
     assert e.value.code == 2 and "scrimmage java build" in capsys.readouterr().err
+
+
+def test_serve_launch_refuses_a_wpilib_2026_java_project(tmp_path, monkeypatch, capsys):
+    """tests/java_probe is still a GradleRIO 2026 project: said before Gradle starts, agent or not."""
+    from scrimmage.__main__ import main
+    monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path / "empty-cache"))
+    with pytest.raises(SystemExit) as e:
+        main(["serve", str(TESTS / "java_probe" / "scrimmage.toml"), "--launch"])
+    err = capsys.readouterr().err
+    assert e.value.code == 2 and "WPILib 2026" in err and "org.wpilib.GradleRIO" in err, err
 
 
 def test_serve_launch_checks_the_lockstep_version_for_robotpy(tmp_path, monkeypatch, capsys):
@@ -888,7 +898,7 @@ def test_serve_sim_mode_overrides_the_config(monkeypatch):
         cli.main(["serve", str(FAKE), "--sim-mode", "bogus"])
 
 
-JAVA_COMMAND = '["./gradlew", "-I", "{scrimmage_java}/scrimmage.init.gradle", "simulateJava"]'
+JAVA_COMMAND = '["./gradlew", "-I", "{scrimmage_java}/scrimmage.init.gradle", "run"]'
 
 
 def test_java_robot_refuses_an_installed_old_lockstep(tmp_path, monkeypatch):

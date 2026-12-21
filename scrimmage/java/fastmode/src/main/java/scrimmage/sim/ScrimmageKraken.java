@@ -1,12 +1,12 @@
 package scrimmage.sim;
 
-import edu.wpi.first.hal.HALUtil;
-import edu.wpi.first.hal.SimBoolean;
-import edu.wpi.first.hal.SimDevice;
-import edu.wpi.first.hal.SimDevice.Direction;
-import edu.wpi.first.hal.SimDouble;
-import edu.wpi.first.hal.simulation.DriverStationDataJNI;
-import edu.wpi.first.wpilibj.Notifier;
+import org.wpilib.hardware.hal.HALUtil;
+import org.wpilib.hardware.hal.SimBoolean;
+import org.wpilib.hardware.hal.SimDevice;
+import org.wpilib.hardware.hal.SimDevice.Direction;
+import org.wpilib.hardware.hal.SimDouble;
+import org.wpilib.hardware.hal.simulation.DriverStationDataJNI;
+import org.wpilib.system.Notifier;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -124,11 +124,11 @@ public class ScrimmageKraken implements AutoCloseable {
             positionIn = velocityIn = vbusIn = null;
             return;
         }
-        motorVoltageOut = device.createDouble("motorVoltage", Direction.kOutput, 0);
-        brakeOut = device.createBoolean("brake", Direction.kOutput, settings.brake);
-        positionIn = device.createDouble("position", Direction.kInput, 0);
-        velocityIn = device.createDouble("velocity", Direction.kInput, 0);
-        vbusIn = device.createDouble("vbus", Direction.kInput, NOMINAL_VBUS);
+        motorVoltageOut = device.createDouble("motorVoltage", Direction.OUTPUT, 0);
+        brakeOut = device.createBoolean("brake", Direction.OUTPUT, settings.brake);
+        positionIn = device.createDouble("position", Direction.INPUT, 0);
+        velocityIn = device.createDouble("velocity", Direction.INPUT, 0);
+        vbusIn = device.createDouble("vbus", Direction.INPUT, NOMINAL_VBUS);
         synchronized (ALL) {
             ALL.add(this);
             if (notifier == null) {
@@ -430,7 +430,7 @@ public class ScrimmageKraken implements AutoCloseable {
 
     private static long fpgaMicros() {
         try {
-            return HALUtil.getFPGATime();
+            return HALUtil.getMonotonicTime() / 1000; // WPILib 2027: the HAL's clock is in nanoseconds
         } catch (LinkageError e) {
             return 0;
         }

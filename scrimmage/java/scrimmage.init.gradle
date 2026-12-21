@@ -1,5 +1,6 @@
-// scrimmage Gradle init script. scrimmage runs:   ./gradlew -I <this file> simulateJava
-// It changes nothing in the project's files. For every project using GradleRIO it:
+// scrimmage Gradle init script. scrimmage runs:   ./gradlew -I <this file> run
+// (WPILib 2027: GradleRIO runs the robot with the application plugin's `run` task; simulateJava is gone.)
+// It changes nothing in the project's files. For every project using GradleRIO 2027 (org.wpilib.GradleRIO) it:
 //   - loads only the HALSim WebSocket client (sim GUI, DS socket, WS server, XRP off): scrimmage is the DS
 //   - with SCRIMMAGE_DS_SOCKET=1 (a real-DS session), also loads the DS socket, adding it if the project has none:
 //     the FRC Driver Station is the DS
@@ -40,11 +41,11 @@ if (!agentJar) {
 final boolean AGENT_FOUND = new File(agentJar).exists()
 final String WS_CLIENT = "Sim Websockets Client"
 final String DS_SOCKET_EXT = "Use Real DriverStation"   // GradleRIO's name for wpi.sim.addDriverstation()
-final List<String> SIM_TASKS = ["simulateJavaRelease", "simulateJavaDebug"]
+final List<String> SIM_TASKS = ["run"]   // GradleRIO 2027 configures the application plugin's run task
 final Map<Task, OutputStream> consoleStreams = [:]
 
 allprojects { p ->
-    p.plugins.withId("edu.wpi.first.GradleRIO") {
+    p.plugins.withId("org.wpilib.GradleRIO") {
         p.afterEvaluate {
             def sim = p.extensions.getByName("wpi").sim
             if (sim.halExtensions.findByName(WS_CLIENT) == null) {
@@ -83,7 +84,10 @@ allprojects { p ->
                     graph.allTasks.findAll { it.project == p && it.name in SIM_TASKS }.each { t ->
                         int exec = t.actions.findIndexOf { it.displayName == "Execute exec" }
                         if (exec < 0) {
-                            exec = t.actions.size() - 1
+                            // doFirsts run first, then the task's own action, then doLasts: go right after the
+                            // doFirsts (an empty list: at 0)
+                            exec = t.actions.findIndexOf { !it.displayName.startsWith("Execute doFirst") }
+                            if (exec < 0) exec = t.actions.size()
                             println "scrimmage: WARNING: couldn't find the simulation's exec action; lockstep may be off"
                         }
                         t.actions.add(exec, { Task task ->

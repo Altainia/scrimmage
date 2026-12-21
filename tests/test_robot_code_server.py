@@ -106,7 +106,7 @@ def test_code_detect_writes_program_undoable(tmp_path, start):
     assert b["info"] == {"folder": str(proj), "kind": "java", "vendors": ["Phoenix 6"], "tuner_swerve": False,
                          "python": None, "summary": "Java (GradleRIO) · Phoenix 6"}
     ids = [ch["id"] for ch in b["checks"]]
-    assert ids[:3] == ["jdk", "agent", "gradle_built"]
+    assert ids[:4] == ["wpilib", "jdk", "agent", "gradle_built"]
     assert all(set(ch) == {"id", "ok", "message", "fix", "detail"} for ch in b["checks"])
     built = next(ch for ch in b["checks"] if ch["id"] == "gradle_built")
     assert built["ok"] is False and built["fix"] == "gradle_build"

@@ -91,10 +91,10 @@ Scrimmage can't add anything, so the program must listen for the app on its own.
 
 - **RobotPy:** add `--ds-socket` after `sim`: `python -m robotpy sim --ds-socket --ws-client`.
 - **Java:** add `wpi.sim.addDriverstation()` to `build.gradle`, next to `wpi.sim.addWebsocketsClient()`. Under Scrimmage's init script (`./gradlew -I "$(scrimmage java path)"
-  simulateJava`), set `SCRIMMAGE_DS_SOCKET=1` instead:
+  run`), set `SCRIMMAGE_DS_SOCKET=1` instead:
 
   ```bash
-  SCRIMMAGE_DS_SOCKET=1 ./gradlew -I "$(scrimmage java path)" simulateJava
+  SCRIMMAGE_DS_SOCKET=1 ./gradlew -I "$(scrimmage java path)" run
   ```
 
   Without `SCRIMMAGE_DS_SOCKET=1`, the init script turns your project's own DS socket off, because Scrimmage is
@@ -143,7 +143,7 @@ Things to know:
   and "Disabled", with the last station and FMS, and `get_state`'s `match.silent` is true, until the app comes back.
   (Seen with RobotPy 2026.2.2.) Once the robot program itself disconnects, nothing is called silent.
 - **Game data:** the robot program reads the app's Game Data box, as on a real field
-  (`DriverStation.getGameSpecificMessage()`). RobotPy 2026 doesn't report it back, so Scrimmage can't show it, and
+  (`MatchState.getGameData()` in WPILib 2027). RobotPy 2026 doesn't report it back, so Scrimmage can't show it, and
   the Drive tab's Game data box stays empty. A robot program whose reports do carry it (`>game_data`) has it shown in
   the Game data box, read-only, and in `get_state`'s `match`.
 - **Joysticks:** the gamepads plugged into the Driver Station laptop reach the robot program through the app. The

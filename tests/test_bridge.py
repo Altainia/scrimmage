@@ -1330,8 +1330,8 @@ def test_robot_language_from_the_command():
     from scrimmage.bridge import robot_language
     assert robot_language(["/x/python", "-m", "robotpy", "sim", "--scrimmage-lockstep"]) == "python"
     assert robot_language(["robotpy", "sim"]) == "python"
-    assert robot_language(["./gradlew", "-I", "i.gradle", "simulateJava"]) == "java"
-    assert robot_language(["gradle.bat", "simulateJava"]) == "java"
+    assert robot_language(["./gradlew", "-I", "i.gradle", "run"]) == "java"
+    assert robot_language(["gradle.bat", "run"]) == "java"
     assert robot_language(["{python}", "fake_robot_main.py"]) is None
 
 

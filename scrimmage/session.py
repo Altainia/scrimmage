@@ -307,8 +307,9 @@ class Session:
         self._ds_watch: asyncio.Task | None = None
         if rp is not None and not attach:
             from . import java_tools
-            missing = java_tools.agent_missing_message(self.config.path, rp.command,
-                                                       rev=binds_rev(self.config.raw))
+            missing = (java_tools.java_project_problem(self.config.path, rp.command, rp.cwd)
+                       or java_tools.agent_missing_message(self.config.path, rp.command,
+                                                           rev=binds_rev(self.config.raw)))
             if missing:
                 raise SessionError(missing)
         self.attach, self.viewer, self.speed = attach, viewer, speed
