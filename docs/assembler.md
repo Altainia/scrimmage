@@ -89,7 +89,9 @@ team's real robot code. It has three numbered parts.
 2. **Ready to start?** A checklist of ready, missing and good-to-know items. A missing item has a fix button: **Build
    it** (Scrimmage's Java helper), **Build now** (the project, which can take minutes the first time) or **Install
    it** (the lockstep add-on). The output shows while it works, and a failure stays in that row with **Try again**. A
-   CTRE (Phoenix 6) robot gets a note that it runs in real time.
+   CTRE (Phoenix 6) robot gets a note that it runs in real time. A Java project for WPILib 2026 (GradleRIO's old
+   plugin, `edu.wpi.first.GradleRIO`) is marked missing with no fix button: Scrimmage runs WPILib 2027 robot code, so
+   the project has to be updated first.
 3. **Where it starts.** There is no default start. **Pick on the field** opens a picker: choose the **2026 field**
    (REBUILT) or the **Plain field** (red and blue), then click to place the robot, hold the button down and drag to
    turn it (arrow keys move it, `[` and `]` turn it). The 2026 field has named starts (one click) and a **No balls on

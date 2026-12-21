@@ -46,8 +46,8 @@ Open the Start menu and look under **Scrimmage**:
 - **Scrimmage terminal** opens a window where Scrimmage's commands work, such as `scrimmage bench run
   examples/bench/pinch_car.toml`. The guides say "type in a terminal": on Windows, use this one. You don't need to
   turn anything on first.
-- **Build Scrimmage's Java support** (only with **Robot code**) is for Java teams. Install WPILib first (the normal
-  WPILib installer). This needs the internet once. Press a key in its window when it's done. If it can't download,
+- **Build Scrimmage's Java support** (only with **Robot code**) is for Java teams. Install WPILib 2027 first (the
+  normal WPILib installer). This needs the internet once. Press a key in its window when it's done. If it can't download,
   connect to the internet and run it again.
 - **Scrimmage guides** opens these guides in your browser.
 
@@ -142,14 +142,15 @@ Pick the line for what you are going to do. Each line includes the ones above it
 | Run robot code (RobotPy) | `pip install -e ".[robotpy,nt,mcp]"`, then `python tools/robotpy_wheels.py install` | 3 minutes more |
 
 `tools/robotpy_wheels.py install` brings RobotPy 2027's beta (WPILib 2027) from PyPI, every package pinned to the version
-in `tools/robotpy2027.toml`, and then the lockstep extension. Java robots wait for WPILib 2027's Java support in
-Scrimmage, which comes next.
+in `tools/robotpy2027.toml`, and then the lockstep extension. Java teams need the lockstep extension too: the same
+command installs it.
 
 The `-e` matters: it makes scrimmage run from this folder, so `git pull` updates it without reinstalling. After a
 `git pull` that changes `lockstep/`, run `python tools/robotpy_wheels.py lockstep` again (Scrimmage tells you when it is needed, and
 gives the whole command to paste, which works from any folder).
 
-**Java teams** also need WPILib installed (the normal WPILib installer, which brings its own Java), and then once:
+**Java teams** also need WPILib 2027 installed (the normal WPILib installer, which brings its own Java 25), and then
+once:
 
 ```bash
 scrimmage java build
@@ -247,7 +248,8 @@ that doesn't ask again for this folder, so the questions don't interrupt the roo
 - **A file "isn't a usable path" or "isn't valid TOML" with a Windows path in it** (`C:\Users\...`): in double
   quotes TOML reads a backslash as the start of an escape. Write the path with forward slashes (`"C:/team/robot.toml"`)
   or in single quotes (`'C:\team\robot.toml'`). The **Browse…** buttons write paths that work.
-- **From the source code: `scrimmage java build` can't find Java**: install WPILib, or set `JAVA_HOME` to a Java 17.
+- **From the source code: `scrimmage java build` can't find Java**: install WPILib 2027, or set `JAVA_HOME` to a Java
+  25. The Java 17 that came with WPILib 2026 is too old: the message names it when that is the one it found.
 - **Windows installer: "Scrimmage won't work until this finishes"**: the install stopped partway. Run the installer
   again. A second failure comes with a message and a log file: send them to the mentor who runs Scrimmage.
 - **Windows installer: `scrimmage` isn't found**: open **Scrimmage terminal** from the Start menu and type it there.

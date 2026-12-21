@@ -91,10 +91,10 @@ Scrimmage can't add anything, so the program must listen for the app on its own.
 
 - **RobotPy:** add `--ds-socket` after `sim`: `python -m robotpy sim --ds-socket --ws-client`.
 - **Java:** add `wpi.sim.addDriverstation()` to `build.gradle`, next to `wpi.sim.addWebsocketsClient()`. Under Scrimmage's init script (`./gradlew -I "$(scrimmage java path)"
-  simulateJava`), set `SCRIMMAGE_DS_SOCKET=1` instead:
+  run`), set `SCRIMMAGE_DS_SOCKET=1` instead:
 
   ```bash
-  SCRIMMAGE_DS_SOCKET=1 ./gradlew -I "$(scrimmage java path)" simulateJava
+  SCRIMMAGE_DS_SOCKET=1 ./gradlew -I "$(scrimmage java path)" run
   ```
 
   Without `SCRIMMAGE_DS_SOCKET=1`, the init script turns your project's own DS socket off, because Scrimmage is
