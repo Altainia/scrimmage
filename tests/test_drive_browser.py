@@ -181,7 +181,9 @@ def test_a_config_without_a_robot_program_shows_why(drive_page, tmp_path):
     page = drive_page(cfg)
     # Start is disabled with the reason before anyone presses it
     page.wait_for_selector("#drive-banner:not([hidden])")
-    assert "[robot_program]" in page.text_content("#drive-banner")
+    words = page.text_content("#drive-banner-text")
+    assert "[robot_program]" not in words and "robot code" in words      # plain words, not the file's table name
+    assert page.text_content("#drive-banner-robot").strip() == "Go to Robot code"
     assert page.is_disabled("#drive-start")
     # fixed on disk: the banner goes and Start comes back
     cfg.write_text(text)
@@ -191,6 +193,7 @@ def test_a_config_without_a_robot_program_shows_why(drive_page, tmp_path):
     page.wait_for_selector("#drive-banner:not([hidden])")
     page.click("#drive-banner-robot")
     page.wait_for_selector("#tab-robot:not([hidden])")
+    page.wait_for_selector("#code-panel:not([hidden])")        # where the robot is pointed at its code
 
 
 def test_drive_this_robot_from_the_scenario_tab(scenario_page):
@@ -460,7 +463,7 @@ def test_the_readouts_and_the_push_force_follow_the_units(drive_page):
     the setting, at once while driving."""
     from browser_harness import page_units
     page = drive_page()
-    assert page.input_value("#push-force") == "22.4809"                # 100 N, in lbf (the default, Imperial)
+    assert page.input_value("#push-force") == "20"                     # a round default in lbf (Imperial)
     assert page.inner_text("#push-force-unit") == "lbf"
     page.evaluate("""() => { const send = WebSocket.prototype.send; window.sent = [];
       WebSocket.prototype.send = function (d) { window.sent.push(d); return send.call(this, d); }; }""")
@@ -566,3 +569,14 @@ def test_switching_while_enabled_to_a_mode_with_several_opmodes_waits_for_the_ch
     page.wait_for_function("__scrimmage.live.state.mode === 'auto' && __scrimmage.live.state.opmode === 'Left side'")
     page.click("#drive-disable")
     stop(page)
+
+
+def test_the_push_force_default_is_round_in_either_units(drive_page):
+    """Before any push, the box shows a round force in the chosen units (100 N, 20 lbf), not one converted from the
+    other system (22.4809 lbf)."""
+    from browser_harness import page_units
+    page = drive_page()
+    assert page.input_value("#push-force") == "20"
+    page_units(page, "metric")
+    page.wait_for_function("document.querySelector('#push-force-unit').textContent === 'N'")
+    assert page.input_value("#push-force") == "100"

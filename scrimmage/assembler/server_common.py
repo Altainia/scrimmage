@@ -122,8 +122,8 @@ def _hand_written() -> str:
 
 
 def _no_program() -> str:
-    return i18n.t("this robot config has no {robot_program_table} section: add one to drive it",
-                  robot_program_table="[robot_program]")
+    return i18n.t("this robot doesn't say where its robot code is yet: point it at the code in the Robot tab's "
+                  "Robot code panel")
 
 
 def _unpicked() -> str:
