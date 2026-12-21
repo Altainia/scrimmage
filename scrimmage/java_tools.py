@@ -42,7 +42,8 @@ ASM_SHA256 = "ed825d10ab1399c8c0cb669e688cf0c8c82629b4c8399b58352b68e92ca10fcb"
 # 2: the REV SPARK helper (ScrimmageRev).
 # 3: Phoenix classes are never modified (CTRE license); robot code's calls to their sim setters are rewritten instead.
 # 4: the Grapple LaserCAN helper (ScrimmageGrapple).
-AGENT_VERSION = 4
+# 5: WPILib 2027: the REV and Grapple helpers look up org.wpilib.* classes.
+AGENT_VERSION = 5
 # The fast-mode library (scrimmage/java/fastmode), published to a file Maven repository a vendordep points at.
 FASTMODE_VERSION = "0.4.0"
 FASTMODE_GROUP = "io.github.altainia.scrimmage"
@@ -134,6 +135,36 @@ def agent_missing_message(config_path, command: list[str], rev: bool = False) ->
         return i18n.t("{config} runs a Java robot program, but the scrimmage Java agent at {jar} is out of date "
                       "(built by an older scrimmage): run `{scrimmage_java_build}` (needs the WPILib JDK)",
                       config=config_path, jar=jar, scrimmage_java_build="scrimmage java build")
+    return None
+
+
+def wpilib_2026_build_file(folder) -> str | None:
+    """The name of the folder's Gradle build file when it applies GradleRIO 2026 or earlier (plugin id
+    edu.wpi.first.GradleRIO; 2027's is org.wpilib.GradleRIO), else None."""
+    for name in ("build.gradle", "build.gradle.kts"):
+        try:
+            text = (Path(folder) / name).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        return name if "edu.wpi.first.GradleRIO" in text else None
+    return None
+
+
+def java_project_problem(config_path, command: list[str], cwd) -> str | None:
+    """Why a Java robot program command (one through the scrimmage Gradle init script) can't run on WPILib 2027, said
+    before Gradle starts: the project is a WPILib 2026 one (GradleRIO's plugin id was edu.wpi.first.GradleRIO, which
+    neither runs on JDK 25 nor speaks the 2027 simulation protocol), or the command names GradleRIO 2026's
+    simulateJava task (2027 runs the robot with `run`). None when the command isn't a Java one or nothing is wrong."""
+    if not any("scrimmage.init.gradle" in c for c in command):
+        return None
+    if name := wpilib_2026_build_file(cwd):
+        return i18n.t("{config} runs a robot project for WPILib 2026 (its {build_gradle} uses the plugin "
+                      "edu.wpi.first.GradleRIO), but scrimmage runs WPILib 2027 robot code: update the project "
+                      "to WPILib 2027 (plugin org.wpilib.GradleRIO, Java 25)", config=config_path, build_gradle=name)
+    if "simulateJava" in command:
+        return i18n.t("{config} starts the robot with GradleRIO's {simulate_java} task, which WPILib 2027 removed: "
+                      "use `{run}` instead in {robot_program_table} command", config=config_path,
+                      simulate_java="simulateJava", run="run", robot_program_table="[robot_program]")
     return None
 
 

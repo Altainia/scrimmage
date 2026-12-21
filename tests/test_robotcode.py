@@ -37,7 +37,7 @@ def test_program_table_uses_code_folder(monkeypatch):
     monkeypatch.setenv("SCRIMMAGE_CODE", str(EXAMPLES))
     t = program_table(detect(EXAMPLES / "java_swerve"))
     assert t["cwd"] == "{code}/java_swerve"
-    assert t["command"] == ["./gradlew", "-I", "{scrimmage_java}/scrimmage.init.gradle", "simulateJava"]
+    assert t["command"] == ["./gradlew", "-I", "{scrimmage_java}/scrimmage.init.gradle", "run"]
 
 
 def test_program_table_robotpy_python(tmp_path, monkeypatch):
@@ -56,9 +56,17 @@ def test_program_table_robotpy_python(tmp_path, monkeypatch):
 
 def test_checklist_ids_and_realtime_note():
     c = {x.id: x for x in checklist(detect(EXAMPLES / "java_swerve"))}
-    assert {"jdk", "agent", "gradle_built", "lockstep", "realtime"} <= set(c)
+    assert {"wpilib", "jdk", "agent", "gradle_built", "lockstep", "realtime"} <= set(c)
     assert c["realtime"].ok is None and "Phoenix" in c["realtime"].message
     assert "robotpy" not in c
+
+
+def test_checklist_names_a_wpilib_2026_java_project():
+    """java_swerve is still a WPILib 2026 project (it waits for Phoenix 6's 2027 release); java_kitbot is a 2027 one."""
+    old = {x.id: x for x in checklist(detect(EXAMPLES / "java_swerve"))}["wpilib"]
+    assert old.ok is False and "WPILib 2026" in old.message and old.fix is None
+    new = {x.id: x for x in checklist(detect(EXAMPLES / "java_kitbot"))}["wpilib"]
+    assert new.ok is True and "WPILib 2027" in new.message
 
 
 def test_checklist_lockstep_not_on_windows_on_arm_for_java(monkeypatch):

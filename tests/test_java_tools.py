@@ -233,12 +233,56 @@ def test_written_jars_have_normal_permissions(tmp_path):
 
 def test_agent_missing_message_only_for_java_commands_without_a_built_agent(tmp_path, monkeypatch):
     monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path))
-    java = ["./gradlew", "-I", "/x/scrimmage.init.gradle", "simulateJava"]
+    java = ["./gradlew", "-I", "/x/scrimmage.init.gradle", "run"]
     msg = java_tools.agent_missing_message("robot.toml", java)
     assert msg and "scrimmage java build" in msg and "robot.toml" in msg
     assert java_tools.agent_missing_message("robot.toml", ["python", "robot.py"]) is None
     _fake_agent_jar(tmp_path / "scrimmage-agent.jar", java_tools.AGENT_VERSION)
     assert java_tools.agent_missing_message("robot.toml", java) is None
+
+
+JAVA_RUN = ["./gradlew", "-I", "/x/scrimmage.init.gradle", "run"]
+
+
+def test_a_wpilib_2026_project_is_named_before_gradle_starts(tmp_path):
+    """GradleRIO 2026 (edu.wpi.first.GradleRIO) can't run on JDK 25 nor talk to the 2027 lockstep: say so, by name."""
+    (tmp_path / "build.gradle").write_text('plugins {\n    id "java"\n    id "edu.wpi.first.GradleRIO" version "2026.2.1"\n}\n')
+    msg = java_tools.java_project_problem("robot.toml", JAVA_RUN, tmp_path)
+    assert msg and "robot.toml" in msg and "WPILib 2026" in msg and "org.wpilib.GradleRIO" in msg, msg
+    (tmp_path / "build.gradle").write_text('plugins {\n    id "java"\n    id "org.wpilib.GradleRIO" version "2027.1-1.0-beta"\n}\n')
+    assert java_tools.java_project_problem("robot.toml", JAVA_RUN, tmp_path) is None
+
+
+def test_simulate_java_is_named_as_wpilib_2026s_task(tmp_path):
+    """GradleRIO 2027 removed simulateJava (its stub fails with "Use run instead")."""
+    (tmp_path / "build.gradle").write_text('plugins { id "org.wpilib.GradleRIO" version "2027.1-1.0-beta" }\n')
+    msg = java_tools.java_project_problem("robot.toml", [*JAVA_RUN[:-1], "simulateJava"], tmp_path)
+    assert msg and "robot.toml" in msg and "simulateJava" in msg and "`run`" in msg, msg
+
+
+def test_java_project_problem_leaves_other_commands_alone(tmp_path):
+    (tmp_path / "build.gradle").write_text('plugins { id "edu.wpi.first.GradleRIO" version "2026.2.1" }\n')
+    assert java_tools.java_project_problem("robot.toml", ["python", "robot.py"], tmp_path) is None
+    assert java_tools.java_project_problem("robot.toml", JAVA_RUN, tmp_path / "missing") is None
+
+
+def test_session_refuses_a_wpilib_2026_java_project(tmp_path, monkeypatch):
+    from scrimmage.session import Session, SessionError
+    monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path / "cache"))
+    _fake_agent_jar(_ensure(tmp_path / "cache") / "scrimmage-agent.jar", java_tools.AGENT_VERSION)
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    (proj / "build.gradle").write_text('plugins { id "edu.wpi.first.GradleRIO" version "2026.2.1" }\n')
+    p = tmp_path / "r.toml"
+    p.write_text('[robot_program]\ncommand = ["./gradlew", "-I", "{scrimmage_java}/scrimmage.init.gradle", "run"]\n'
+                 'cwd = "proj"\n')
+    with pytest.raises(SessionError, match="WPILib 2026"):
+        Session(p)
+
+
+def _ensure(d):
+    d.mkdir(parents=True, exist_ok=True)
+    return d
 
 
 def _fake_agent_jar(path, version) -> None:
@@ -250,7 +294,7 @@ def _fake_agent_jar(path, version) -> None:
 @pytest.mark.parametrize("version", [None, 1, "garbage"])
 def test_agent_built_by_an_older_scrimmage_must_be_rebuilt(tmp_path, monkeypatch, version):
     monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path))
-    java = ["./gradlew", "-I", "/x/scrimmage.init.gradle", "simulateJava"]
+    java = ["./gradlew", "-I", "/x/scrimmage.init.gradle", "run"]
     _fake_agent_jar(tmp_path / "scrimmage-agent.jar", version)
     msg = java_tools.agent_missing_message("robot.toml", java)
     assert msg and "out of date" in msg and "scrimmage java build" in msg and "robot.toml" in msg
@@ -260,7 +304,7 @@ def test_agent_built_by_an_older_scrimmage_must_be_rebuilt(tmp_path, monkeypatch
 
 def test_agent_missing_message_names_rev_devices_when_the_config_binds_any(tmp_path, monkeypatch):
     monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path))
-    java = ["./gradlew", "-I", "/x/scrimmage.init.gradle", "simulateJava"]
+    java = ["./gradlew", "-I", "/x/scrimmage.init.gradle", "run"]
     assert "REV" not in java_tools.agent_missing_message("robot.toml", java)
     msg = java_tools.agent_missing_message("robot.toml", java, rev=True)
     assert "REV SPARK" in msg and "scrimmage java build" in msg
@@ -284,7 +328,7 @@ def test_session_agent_missing_error_names_rev_devices(tmp_path, monkeypatch):
     monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path / "cache"))
     p = tmp_path / "r.toml"
     p.write_text('[robot_program]\ncommand = ["./gradlew", "-I", "{scrimmage_java}/scrimmage.init.gradle", '
-                 '"simulateJava"]\n[[motor]]\nrev = "SparkMax:3"\njoint = "j"\n')
+                 '"run"]\n[[motor]]\nrev = "SparkMax:3"\njoint = "j"\n')
     with pytest.raises(SessionError, match="REV SPARK"):
         Session(p)
 
@@ -301,7 +345,7 @@ def _fake_fastmode_maven(cache):
 def _robot_project(path):
     """A stand-in GradleRIO robot project folder."""
     path.mkdir(parents=True, exist_ok=True)
-    (path / "build.gradle").write_text('plugins { id "edu.wpi.first.GradleRIO" }\n')
+    (path / "build.gradle").write_text('plugins { id "org.wpilib.GradleRIO" }\n')
     return path
 
 

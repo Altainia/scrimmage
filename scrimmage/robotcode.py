@@ -21,7 +21,7 @@ from typing import Callable, Literal
 from . import i18n, java_tools, teamfolders
 from .robot_process import kill_tree
 
-JAVA_COMMAND = ["./gradlew", "-I", "{scrimmage_java}/scrimmage.init.gradle", "simulateJava"]
+JAVA_COMMAND = ["./gradlew", "-I", "{scrimmage_java}/scrimmage.init.gradle", "run"]
 ROBOTPY_ARGS = ["-m", "robotpy", "sim", "--nogui", "--ws-client", "--scrimmage-lockstep"]
 DETAIL_LINES = 20
 DS_SOCKET_ARG = "--ds-socket"   # RobotPy sim's flag for WPILib's DS socket extension (the real Driver Station)
@@ -161,11 +161,17 @@ def _version_tuple(text: str) -> tuple[int, ...]:
     return tuple(nums + [0] * (3 - len(nums)))
 
 
+def _check_wpilib_year(info: ProjectInfo) -> Check:
+    if java_tools.wpilib_2026_build_file(info.folder):
+        return Check("wpilib", False, i18n.t("This robot code is for WPILib 2026, and scrimmage runs WPILib 2027 robot code. Update the project to WPILib 2027 (WPILib's documentation tells how), then check again."))
+    return Check("wpilib", True, i18n.t("The robot code is for WPILib 2027"))
+
+
 def _check_jdk() -> Check:
     try:
         jdk = java_tools.find_jdk()
     except java_tools.JavaToolError:
-        return Check("jdk", False, i18n.t("Java isn't installed: install WPILib (it brings the Java scrimmage needs), then check again."))
+        return Check("jdk", False, i18n.t("Java 25 isn't installed: install WPILib 2027 (it brings the Java scrimmage needs), then check again."))
     return Check("jdk", True, i18n.t("Java found ({jdk})", jdk=jdk))
 
 
@@ -289,7 +295,8 @@ def _check_robotpy(info: ProjectInfo) -> Check:
 def checklist(info: ProjectInfo) -> list[Check]:
     """What is ready and what is missing before this project can start."""
     if info.kind == "java":
-        return [_check_jdk(), _check_agent(), _check_gradle_built(info), _check_lockstep(info), _check_realtime(info)]
+        return [_check_wpilib_year(info), _check_jdk(), _check_agent(), _check_gradle_built(info),
+                _check_lockstep(info), _check_realtime(info)]
     if info.kind == "robotpy":
         return [_check_robotpy(info), _check_lockstep(info), _check_realtime(info)]
     return []

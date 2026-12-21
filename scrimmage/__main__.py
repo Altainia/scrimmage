@@ -1192,8 +1192,9 @@ def _serve(args, ap) -> None:
         ap.error("--launch needs a [robot_program] section in the config")
     if args.launch:
         from . import java_tools
-        missing = java_tools.agent_missing_message(config.path, config.robot_program.command,
-                                                    rev=binds_rev(config.raw))
+        rp = config.robot_program
+        missing = (java_tools.java_project_problem(config.path, rp.command, rp.cwd)
+                   or java_tools.agent_missing_message(config.path, rp.command, rev=binds_rev(config.raw)))
         if missing:
             ap.error(missing)
         from .session import ds_ports_problem, lockstep_version_problem, real_ds_program
