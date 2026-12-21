@@ -3,6 +3,7 @@
 import { $, h, api, notice, fmt } from "./app.js";
 import { units } from "./units.js";
 import { t } from "./i18n.js";
+import { color } from "./theme.js";
 import { bench, now, changes, shownIdea, parseKey, valueOf, failed, job, refresh, fitHooks } from "./bench.js";
 import { siOf, fileOf, unitOf, entries, keysOf, dotted } from "./bench_fields.js";
 
@@ -168,8 +169,7 @@ let fitFile = null;    // the idea the dialog is for
 
 function drawFit(canvas, points) {
   const ctx = canvas.getContext("2d");
-  const css = getComputedStyle(canvas);
-  const ink = css.color || "#333";
+  const ink = color("--plot-label");
   const w = canvas.width, hgt = canvas.height, L = 52, R = 110, T = 14, B = 34;
   ctx.clearRect(0, 0, w, hgt);
   const good = points.filter((p) => p.exit_speed !== null);
@@ -188,7 +188,7 @@ function drawFit(canvas, points) {
   ctx.save(); ctx.translate(12, (T + hgt - B) / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = "center";
   ctx.fillText(t("exit speed ({unit})", { unit: units.name("speed") }), 0, 0); ctx.restore();
   const hoods = [...new Set(points.map((p) => p.hood_deg))];
-  const colors = ["#2f6fdf", "#d9822b", "#2a9d6f", "#a54fd1", "#c0392b", "#7f8c8d"];
+  const colors = [1, 2, 3, 4, 5, 6, 7, 8].map((k) => color(`--series-${k}`));
   hoods.forEach((hood, k) => {
     const line = points.filter((p) => p.hood_deg === hood).sort((a, b) => a.rps - b.rps);
     ctx.strokeStyle = ctx.fillStyle = colors[k % colors.length]; ctx.lineWidth = 2;
