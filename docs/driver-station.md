@@ -142,7 +142,7 @@ Things to know:
   and "Disabled", with the last station and FMS, and `get_state`'s `match.silent` is true, until the app comes back.
   (Seen with RobotPy 2026.2.2.) Once the robot program itself disconnects, nothing is called silent.
 - **Game data:** the robot program reads the app's Game Data box, as on a real field
-  (`DriverStation.getGameSpecificMessage()`). RobotPy 2026 doesn't report it back, so Scrimmage can't show it, and
+  (`MatchState.getGameData()` in WPILib 2027). RobotPy 2026 doesn't report it back, so Scrimmage can't show it, and
   the Drive tab's Game data box stays empty. A robot program whose reports do carry it (`>game_data`) has it shown in
   the Game data box, read-only, and in `get_state`'s `match`.
 - **Joysticks:** the gamepads plugged into the Driver Station laptop reach the robot program through the app. The
