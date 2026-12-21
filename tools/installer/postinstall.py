@@ -5,11 +5,13 @@
     uninstall --root DIR [--plugins-to DIR] [--key NAME]
 
 install: pip, offline (`--no-index --find-links root\\wheels`, pinned by root\\wheels\\constraints.txt), installs
-`root\\app` editable with the extras mcp,cad,bench plus matplotlib, and with robot also robotpy,nt, the lockstep wheel and
-every vendor library robotcode recognises. Then it marks root\\app as an installed copy (INSTALLED_BY_SETUP), copies
-root\\app\\examples to documents\\Scrimmage\\examples when that isn't there yet, installs the Inventor add-in (taking it
-over from the Inventor-only installer: its Apps-list entry `--key`, default ScrimmageInventor, is removed when it
-names the same bundle) or, without inventor, removes this Scrimmage's add-in, and deletes root\\wheels.
+`root\\app` editable with the extras mcp,cad,bench plus matplotlib, and with robot also robotpy,nt, RobotPy 2027 (every
+package root\\app\\tools\\robotpy2027.toml pins), the lockstep wheel and every vendor library robotcode recognizes that
+has a WPILib 2027 release (WAITING_VENDORS don't yet). Then it marks root\\app as an installed copy
+(INSTALLED_BY_SETUP), copies root\\app\\examples to documents\\Scrimmage\\examples when that isn't there yet, installs
+the Inventor add-in (taking it over from the Inventor-only installer: its Apps-list entry `--key`, default
+ScrimmageInventor, is removed when it names the same bundle) or, without inventor, removes this Scrimmage's add-in, and
+deletes root\\wheels.
 Exit 0 when done; 1 when it failed (pip's last log lines and the log's path on stderr; root\\wheels is kept); 2 when
 Scrimmage is installed but installing the Inventor add-in failed; 3 when Scrimmage is installed but removing its add-in
 (inventor unticked on an update) failed (for 2 and 3, the reason and what to do on stderr, e.g. Inventor is running).
@@ -26,6 +28,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 MARKER = "INSTALLED_BY_SETUP"          # scrimmage/installed.py's MARKER
@@ -33,8 +36,13 @@ EXTRAS = "mcp,cad,bench"
 ROBOT_EXTRAS = "robotpy,nt"
 # robotcode._PIP_VENDORS names -> their PyPI distribution, where they differ
 PYPI_NAMES = {"pathplannerlib": "robotpy-pathplannerlib"}
-ROBOT_PACKAGES = ("phoenix6", "robotpy-rev", "robotpy-navx", "photonlibpy", "robotpy-commands-v2",
-                  "robotpy-pathplannerlib", "libgrapplefrc-py")
+# the vendor libraries installed with Robot code (Commands v2 is RobotPy's own, in the lock file)
+ROBOT_PACKAGES: tuple[str, ...] = ()
+# vendors robotcode recognizes whose WPILib 2027 release isn't out (their tests skip by name): each moves to
+# ROBOT_PACKAGES, and constraints.txt gains its pins, when it is
+WAITING_VENDORS = ("phoenix6", "robotpy-rev", "robotpy-navx", "photonlibpy", "robotpy-pathplannerlib",
+                   "libgrapplefrc-py")
+ROBOTPY_LOCK = ("tools", "robotpy2027.toml")   # in root\app: the RobotPy packages and their version
 LOCKSTEP_WHEELS = "scrimmage_lockstep-*.whl"
 DEFAULT_KEY = "ScrimmageInventor"      # the Inventor-only installer's Apps-list entry
 BUNDLE = "Scrimmage.bundle"
@@ -59,6 +67,12 @@ except (t.InventorError, OSError) as e:
     print(e, file=sys.stderr)
     sys.exit(2)
 '''
+
+
+def robotpy_packages(app: Path) -> list[str]:
+    """RobotPy 2027's packages as name==version, from app's tools\\robotpy2027.toml (tools/robotpy_wheels.py's lock)."""
+    lock = tomllib.loads(app.joinpath(*ROBOTPY_LOCK).read_text(encoding="utf-8"))
+    return [f"{name}=={lock['version']}" for name in lock["packages"]]
 
 
 def _python(root: Path) -> Path:
@@ -177,7 +191,12 @@ def _install(a) -> int:
             if not lockstep:
                 print(f"The lockstep wheel ({LOCKSTEP_WHEELS}) is missing from {wheels}.", file=sys.stderr)
                 return 1
-            args += [str(lockstep[-1]), *ROBOT_PACKAGES]
+            try:
+                robotpy = robotpy_packages(app)
+            except (OSError, tomllib.TOMLDecodeError, KeyError) as e:
+                print(f"RobotPy's package list ({app.joinpath(*ROBOTPY_LOCK)}) can't be read: {e}", file=sys.stderr)
+                return 1
+            args += [str(lockstep[-1]), *robotpy, *ROBOT_PACKAGES]
         if _run_pip(root, args, log) != 0:
             print("Installing Scrimmage's Python packages failed. The last lines of the log:\n"
                   f"{_tail(log)}\n\nThe whole log: {log}", file=sys.stderr)

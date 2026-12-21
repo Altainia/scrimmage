@@ -64,6 +64,7 @@ def _wanted(postinstall) -> list[tuple[Requirement, set[str]]]:
     for extra in ("mcp", "cad", "bench", "robotpy", "nt"):
         reqs += project["optional-dependencies"][extra]
     reqs += ["matplotlib", "setuptools", "wheel"] + list(lockstep["dependencies"]) + list(postinstall.ROBOT_PACKAGES)
+    reqs += postinstall.robotpy_packages(ROOT)
     out = []
     for r in reqs:
         req = Requirement(r)
@@ -71,11 +72,25 @@ def _wanted(postinstall) -> list[tuple[Requirement, set[str]]]:
     return out
 
 
-@pytest.mark.skip(reason="the installer's constraints move to WPILib 2027 once RobotPy's 2027 beta is on PyPI")
+def test_every_vendor_is_installed_or_waits_by_name(postinstall):
+    """Every vendor robotcode recognizes is installed with Robot code, by its PyPI name (as a vendor package or one
+    of RobotPy's own), unless it waits for its WPILib 2027 release; a waiting one is never installed."""
+    vendors = {postinstall.PYPI_NAMES.get(p, p) for p in robotcode._PIP_VENDORS}
+    robotpy = {r.split("==")[0] for r in postinstall.robotpy_packages(ROOT)}
+    installed = set(postinstall.ROBOT_PACKAGES) | robotpy
+    waiting = set(postinstall.WAITING_VENDORS)
+    assert waiting <= vendors and not waiting & installed
+    assert vendors <= installed | waiting
+    assert "robotpy-commands-v2" in installed
+
+
+def test_robotpy_packages_are_the_lock_file_pins(postinstall):
+    lock = tomllib.loads((ROOT / "tools" / "robotpy2027.toml").read_text(encoding="utf-8"))
+    assert postinstall.robotpy_packages(ROOT) == [f"{n}=={lock['version']}" for n in lock["packages"]]
+
+
 def test_constraints_pin_everything_the_installer_installs(postinstall):
     pins = _pins()
-    # every vendor robotcode recognises is installed with Robot code, by its PyPI name
-    assert {postinstall.PYPI_NAMES.get(p, p) for p in robotcode._PIP_VENDORS} == set(postinstall.ROBOT_PACKAGES)
     env = {"sys_platform": "win32", "platform_system": "Windows", "platform_machine": "AMD64", "os_name": "nt",
            "python_version": "3.13", "python_full_version": "3.13.0", "implementation_name": "cpython",
            "platform_python_implementation": "CPython"}
@@ -101,7 +116,12 @@ def test_constraints_pin_everything_the_installer_installs(postinstall):
             sub = Requirement(r)
             if sub.marker is None or any(sub.marker.evaluate({**env, "extra": e}) for e in (extras or {""}) | {""}):
                 todo.append((sub, set(sub.extras)))
-    assert {"mujoco", "robotpy-hal", "phoenix6", "matplotlib", "coacd", "setuptools"} <= {k.split("[")[0] for k in seen}
+    assert {"mujoco", "robotpy-hal", "wpilib", "robotpy-commands-v2", "matplotlib", "coacd",
+            "setuptools"} <= {k.split("[")[0] for k in seen}
+    # the pins are RobotPy 2027's, and no vendor that waits for its 2027 release is pinned
+    lock = tomllib.loads((ROOT / "tools" / "robotpy2027.toml").read_text(encoding="utf-8"))
+    assert pins["robotpy-hal"] == pins["wpilib"] == lock["version"]
+    assert not {canonicalize_name(v) for v in postinstall.WAITING_VENDORS} & set(pins)
 
 
 _REACH = re.compile(r"Path\(__file__\)\.resolve\(\)((?:\.parent)+|\.parents\[(\d)\])")
@@ -196,6 +216,8 @@ def _root(tmp_path: Path) -> Path:
     for folder, file in (("scenarios", "kitbot_auto.toml"), ("configs", "kitbot.toml")):
         (root / "app" / folder).mkdir(parents=True)
         (root / "app" / folder / file).write_text(f"{folder} original\n", encoding="utf-8")
+    (root / "app" / "tools").mkdir(parents=True)
+    shutil.copy2(ROOT / "tools" / "robotpy2027.toml", root / "app" / "tools" / "robotpy2027.toml")
     (root / "python" / "Scripts").mkdir(parents=True)
     _wheels(root)
     return root
@@ -233,6 +255,7 @@ def test_postinstall_copies_examples_once(tmp_path, postinstall, pip_calls):
     assert args[args.index("--constraint") + 1] == str(root / "wheels" / "constraints.txt")
     assert args[args.index("-e") + 1] == f"{root / 'app'}[mcp,cad,bench]"
     assert "matplotlib" in args and not any("lockstep" in a or a in postinstall.ROBOT_PACKAGES for a in args)
+    assert not any(a.startswith("robotpy-hal") for a in args)
 
     copied.write_text("changed by a student\n", encoding="utf-8")
     _wheels(root)
@@ -242,6 +265,18 @@ def test_postinstall_copies_examples_once(tmp_path, postinstall, pip_calls):
     assert args[args.index("-e") + 1] == f"{root / 'app'}[mcp,cad,bench,robotpy,nt]"
     assert str(root / "wheels" / "scrimmage_lockstep-0.8.0-py3-none-any.whl") in args
     assert set(postinstall.ROBOT_PACKAGES) <= set(args)
+    assert set(postinstall.robotpy_packages(root / "app")) <= set(args)
+    assert "wpilib==2027.1.0b1" in args
+
+
+def test_postinstall_without_the_robotpy_lock_says_so(tmp_path, postinstall, pip_calls, capsys):
+    root = _root(tmp_path)
+    (root / "app" / "tools" / "robotpy2027.toml").unlink()
+    argv = ["install", "--root", str(root), "--components", "scrimmage,robot", "--documents", str(tmp_path / "docs"),
+            "--plugins-to", str(tmp_path / "plugins")]
+    assert postinstall.main(argv) == 1
+    assert "robotpy2027.toml" in capsys.readouterr().err
+    assert pip_calls == [] and (root / "wheels").is_dir()
 
 
 def test_postinstall_copies_scenarios_and_configs_beside_examples(tmp_path, postinstall, pip_calls):

@@ -90,6 +90,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "scrimmage bench run failed ($LASTEXITCODE)" }
           & "$dir\python\python.exe" -c "import scrimmage_lockstep; print(scrimmage_lockstep.__file__)"
           if ($LASTEXITCODE -ne 0) { throw "import scrimmage_lockstep failed" }
+          # Robot code brings RobotPy 2027 (tools/robotpy2027.toml's version)
+          & "$dir\python\python.exe" -s -c "import tomllib, wpilib, commands2, hal; v = tomllib.load(open(r'$dir\app\tools\robotpy2027.toml', 'rb'))['version']; assert wpilib.__version__ == v, (wpilib.__version__, v); print('RobotPy', v)"
+          if ($LASTEXITCODE -ne 0) { throw "RobotPy 2027 doesn't import, or isn't the lock file's version" }
           & "$dir\python\Scripts\scrimmage.exe" --version
           if ($LASTEXITCODE -ne 0) { throw "scrimmage --version failed" }
           # the Scrimmage shortcut runs the private Python itself, not cmd (cmd can't start in a UNC Documents)
