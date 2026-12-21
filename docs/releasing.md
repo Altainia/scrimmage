@@ -13,7 +13,7 @@ Students then download `ScrimmageSetup-<version>.exe` from the
    A pre-release such as `0.2.0rc1` works too: the installer is `ScrimmageSetup-0.2.0rc1.exe`, and its Windows file
    version (which takes only numbers) is `0.2.0`.
 2. **If `lockstep/` changed, bump its version** in `lockstep/pyproject.toml`, and the lockstep versions in
-   `scrimmage/session.py` (`LOCKSTEP_VERSION`, `PH_LOCKSTEP_VERSION`, `WINDOWS_LOCKSTEP_VERSION`) when Scrimmage now
+   `scrimmage/session.py` (`LOCKSTEP_VERSION`) when Scrimmage now
    needs the newer one. The installer builds the lockstep wheel from whatever `lockstep/` holds at the tag.
 3. **Update the pinned packages only on purpose.** `tools/installer/constraints.txt` pins every package the installer
    carries (the steps to regenerate it are in its header), and `tools/installer/wheels.sha256` pins each of those

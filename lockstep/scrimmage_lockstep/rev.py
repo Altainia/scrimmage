@@ -120,7 +120,7 @@ def _spark_created(spark, *args, **kwargs) -> None:
 
 def _sim_created(sim, *args, **kwargs) -> None:
     """A SparkSim was built: note its SPARK, and register a SPARK made before install() (robot.py imported before
-    loadExtension) so the helper drives it."""
+    load_extension) so the helper drives it."""
     try:
         spark = args[0] if args else next((kwargs[k] for k in ("spark", "sparkMax", "sparkFlex") if k in kwargs), None)
         if spark is None:

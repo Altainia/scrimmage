@@ -231,23 +231,21 @@ def _own_python_step() -> str | None:
 
 
 def _lockstep_check(info: ProjectInfo) -> Check:
-    """Linux and Windows x64 alike, but Windows needs WINDOWS_LOCKSTEP_VERSION (the first with its prebuilt extension;
-    an older one still drives the helpers, in real time) and its compiled part is that DLL, not a build."""
-    from .session import LOCKSTEP_VERSION, WINDOWS_LOCKSTEP_VERSION, lockstep_platform
+    """Linux and Windows x64 alike, but Windows's compiled part is the prebuilt DLL, not a build."""
+    from .session import LOCKSTEP_VERSION, lockstep_platform
     where = lockstep_platform()
     if where is None:
         if info.kind == "robotpy":
             return _check_robotpy_helpers(info)
         return Check("lockstep", None, i18n.t("not available on this computer: the robot runs in real time"))
     have, imports = _lockstep_state(info.python)
-    need_version = WINDOWS_LOCKSTEP_VERSION if where == "windows" else LOCKSTEP_VERSION
-    need = ".".join(map(str, need_version))
+    need = ".".join(map(str, LOCKSTEP_VERSION))
     if have is None:
         return Check("lockstep", False, i18n.t("The fast-simulation add-on isn't installed for this robot's Python: install it to run "
                                                "faster than real time and to pause the robot.") if info.python
                      else i18n.t("The fast-simulation add-on isn't installed: install it to run faster than real time and to "
                                  "pause the robot."), fix="install_lockstep")
-    if _version_tuple(have) < need_version:
+    if _version_tuple(have) < LOCKSTEP_VERSION:
         return Check("lockstep", False, i18n.t("The fast-simulation add-on is too old ({have}; this scrimmage needs {need} or newer): update it to run faster than real time.",
                                                have=have, need=need) if where == "windows"
                      else i18n.t("The fast-simulation add-on is too old ({have}; this scrimmage needs {need} or newer): update it.",

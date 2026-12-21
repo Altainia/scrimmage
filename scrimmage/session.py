@@ -53,11 +53,10 @@ REAL_DS_INPUTS = N_("this session can't change the Driver Station's inputs: the 
 DS_LISTEN_TIMEOUT = 30.0                # wall s an attached robot program has to listen on UDP 1110 (no start_timeout)
 NOT_LISTENING = N_("the robot program isn't listening for the Driver Station (UDP 1110): RobotPy needs --ds-socket; "
                     "Java needs wpi.sim.addDriverstation()")
-# scrimmage-lockstep: 0.2.0 REV helper, 0.3.0 clock at 0, 0.4.0 seed, 0.5.0 sim_values, 0.6.0 clock at 1 us (AdvantageKit)
-LOCKSTEP_VERSION = (0, 6, 0)
-PH_LOCKSTEP_VERSION = (0, 7, 0)   # 0.7.0 relays the REV Pneumatic Hub; needed only by robots with valves on one
-# 0.8.0 carries the prebuilt Windows x64 extension: older ones still drive REV SPARKs and LaserCANs there, in real time
-WINDOWS_LOCKSTEP_VERSION = (0, 8, 0)
+# scrimmage-lockstep: 0.2.0 REV helper, 0.3.0 clock at 0, 0.4.0 seed, 0.5.0 sim_values, 0.6.0 clock at 1 us (AdvantageKit),
+# 0.7.0 REV Pneumatic Hub, 0.8.0 prebuilt Windows x64 extension, 0.9.0 WPILib 2027 HAL and the ScrimmageIMU device.
+# Every version before 0.9.0 was built for WPILib 2026, so every robot that loads the extension needs 0.9.0.
+LOCKSTEP_VERSION = (0, 9, 0)
 WINDOWS_X64 = ("AMD64", "x86_64")   # platform.machine() on Windows x64 (as scrimmage_lockstep.WINDOWS_X64)
 
 
@@ -107,14 +106,14 @@ def lockstep_version_problem(config: Config) -> str | None:
     """Why a RobotPy robot run with `--scrimmage-lockstep` (or binding REV SPARKs, whose helper the package carries), or a
     Java robot while scrimmage-lockstep is installed (the Gradle init script then loads it), can't be simulated:
     scrimmage-lockstep is missing or older than this scrimmage needs. A RobotPy or Java robot with valves on a REV
-    Pneumatic Hub needs PH_LOCKSTEP_VERSION, installed even for Java (only the extension relays a hub). None for any
+    Pneumatic Hub needs it installed even for Java (only the extension relays a hub). None for any
     other config."""
     from importlib import metadata
     rp = config.robot_program
     language = robot_language(rp.command) if rp is not None else None
     need_version, ph = LOCKSTEP_VERSION, binds_ph(config.raw)
     if ph and language in ("java", "python"):
-        why, need_version = "ph", PH_LOCKSTEP_VERSION
+        why = "ph"
     elif language == "java":
         why = "java"     # without the extension the init script runs it in real time: nothing to check
     elif language != "python":
@@ -186,35 +185,6 @@ def lockstep_version_problem(config: Config) -> str | None:
         return t("{config} runs a RobotPy robot with --scrimmage-lockstep, which needs scrimmage-lockstep {need} or "
                  "later (installed: {have}): reinstall it with `{install}`", **said)
     return None
-
-
-def lockstep_update_note(config: Config) -> str | None:
-    """On Windows x64: why a robot that would run in lockstep runs in real time instead, its scrimmage-lockstep being
-    older than WINDOWS_LOCKSTEP_VERSION (the first with the Windows extension). Not a problem that stops the session:
-    the older package still drives REV SPARKs and LaserCANs. None everywhere else, and when nothing needs saying (not
-    installed is lockstep_version_problem's to say, or, for Java, real time as before)."""
-    from importlib import metadata
-    if lockstep_platform() != "windows":
-        return None
-    rp = config.robot_program
-    language = robot_language(rp.command) if rp is not None else None
-    if not (language == "java" or (language == "python" and "--scrimmage-lockstep" in rp.command)):
-        return None
-    try:
-        have = metadata.version("scrimmage-lockstep")
-    except metadata.PackageNotFoundError:
-        return None
-    if _version_tuple(have) >= WINDOWS_LOCKSTEP_VERSION:
-        return None
-    python = rp.command[0] if language == "python" and rp.command else None
-    if (how := lockstep_installer_step(python)) is not None:
-        return t("{config} runs in real time: scrimmage-lockstep {have} has no lockstep for Windows. Update it to {need} "
-                 "or later to run faster than real time: {how}", config=config.path, have=have,
-                 need=".".join(map(str, WINDOWS_LOCKSTEP_VERSION)), how=how)
-    return t("{config} runs in real time: scrimmage-lockstep {have} has no lockstep for Windows. Update it to {need} "
-             "or later to run faster than real time: `{install}`", config=config.path, have=have,
-             need=".".join(map(str, WINDOWS_LOCKSTEP_VERSION)),
-             install=lockstep_install(python))
 
 
 # A real-time advance of s seconds gives up after ADVANCE_FACTOR s + ADVANCE_EXTRA seconds of wall time, plus the time
@@ -326,7 +296,6 @@ class Session:
             rp = real_ds_program(rp)
             self.config = dataclasses.replace(self.config, robot_program=rp)
         self._ds_notes: list[str] = []          # the real-DS listening check's note
-        self._lockstep_notes: list[str] = []    # Windows: an older scrimmage-lockstep runs it in real time
         self._ds_watch: asyncio.Task | None = None
         if rp is not None and not attach:
             from . import java_tools
@@ -370,9 +339,6 @@ class Session:
             raise SessionError(t("this session has already been started"))
         if not self.attach and (problem := lockstep_version_problem(cfg)):
             raise SessionError(problem)
-        self._lockstep_notes = [note] if not self.attach and (note := lockstep_update_note(cfg)) else []
-        for note in self._lockstep_notes:
-            log.warning("%s", note)
         if self.real_ds and not self.attach and (problem := ds_ports_problem()):
             raise SessionError(problem)
         if not self.attach and self.nt and _listening("127.0.0.1", cfg.nt_port):
@@ -847,7 +813,7 @@ class Session:
                 "connected": b is not None and b.ws is not None,
                 "port": b.bound_port if b is not None else None, "robot": robot,
                 "devices": sorted(f"{t}/{d}" for t, d in b.hal.devices) if b is not None else [],
-                "warnings": [*self.world.warnings, *self.phoenix_warnings(), *self._ds_notes, *self._lockstep_notes],
+                "warnings": [*self.world.warnings, *self.phoenix_warnings(), *self._ds_notes],
                 "rev_state": self.rev_state(),
                 **self._device_status(), **self._phoenix_status()}
 

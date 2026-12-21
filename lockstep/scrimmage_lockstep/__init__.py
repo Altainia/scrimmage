@@ -54,23 +54,23 @@ def _load_windows(hal, path: Path) -> None:
                        "real time", path)
         return
     try:
-        retval = hal.loadOneExtension(str(path))
+        retval = hal.load_one_extension(str(path))
     except Exception as e:
         retval = f"{type(e).__name__}: {e}"
     if retval != 0:
-        # The usual cause: a RobotPy whose HAL the DLL can't bind to (it was built against RobotPy 2026's).
+        # The usual cause: a RobotPy whose HAL the DLL can't bind to (it was built against another RobotPy release's).
         logger.warning("lockstep couldn't load %s (error %s; robotpy-hal %s), so the robot runs in real time: "
                        "updating scrimmage and reinstalling scrimmage-lockstep may help", path, retval, _hal_version())
 
 
-def loadExtension() -> None:
+def load_extension() -> None:
     import hal
 
     path = library_path()
     if windows_x64():
         _load_windows(hal, path)
     elif path.exists():
-        retval = hal.loadOneExtension(str(path))
+        retval = hal.load_one_extension(str(path))
         if retval != 0:
             logger.warning("loading %s may have failed (error=%d)", path, retval)
     elif sys.platform.startswith("linux"):

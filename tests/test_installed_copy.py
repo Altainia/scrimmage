@@ -82,8 +82,6 @@ def _messages(monkeypatch, tmp_path) -> dict[str, tuple[str, str]]:
         m.setattr(metadata, "version", lambda name: "0.1.0")
         out["session lockstep too old"] = (session.lockstep_version_problem(robot), ROBOT)
         out["session lockstep too old (java)"] = (session.lockstep_version_problem(java), ROBOT)
-        m.setattr(session, "lockstep_platform", lambda: "windows")
-        out["session lockstep update note"] = (session.lockstep_update_note(robot), ROBOT)
 
     out["sensors runtime python"] = (runtime._missing_device_words("tof", "LaserCAN", 5, 2.0, [], "python", None),
                                      ROBOT)

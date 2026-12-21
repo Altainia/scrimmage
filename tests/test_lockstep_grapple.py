@@ -234,12 +234,12 @@ def test_load_extension_installs_the_grapple_helper(monkeypatch, capsys, tmp_pat
     for name, mod in fakes.modules().items():
         monkeypatch.setitem(sys.modules, name, mod)
     monkeypatch.setitem(sys.modules, "rev", None)  # the REV helper: a no-op
-    fakes.hal.loadOneExtension = lambda path: 0
+    fakes.hal.load_one_extension = lambda path: 0
     pkg = load_package(monkeypatch)
     lib = tmp_path / "lib.so"
     lib.write_bytes(b"")
     monkeypatch.setattr(pkg, "library_path", lambda: lib)
-    pkg.loadExtension()
+    pkg.load_extension()
     helper = sys.modules["scrimmage_lockstep.grapple"]
     assert fakes.g.LaserCAN is helper.LaserCAN
     fakes.g.LaserCAN(7)
@@ -255,13 +255,13 @@ def test_load_extension_without_lockstep_installs_the_helpers_without_the_librar
     for name, mod in fakes.modules().items():
         monkeypatch.setitem(sys.modules, name, mod)
     monkeypatch.setitem(sys.modules, "rev", None)
-    fakes.hal.loadOneExtension = lambda path: pytest.fail(f"loaded {path}")
+    fakes.hal.load_one_extension = lambda path: pytest.fail(f"loaded {path}")
     pkg = load_package(monkeypatch)
     monkeypatch.setattr(sys, "platform", platform)
     monkeypatch.setattr(pkg.platform, "machine", lambda: machine)
     assert not pkg.library_path().exists()
     with caplog.at_level("INFO", logger="scrimmage_lockstep"):
-        pkg.loadExtension()
+        pkg.load_extension()
     assert [r.getMessage() for r in caplog.records] == [
         "lockstep runs on Linux and Windows x64 only: on this computer the robot runs in real time"]
     helper = sys.modules["scrimmage_lockstep.grapple"]
@@ -287,12 +287,12 @@ def test_library_path_is_this_computers_extension(monkeypatch, platform, machine
 
 
 def windows_x64_package(monkeypatch, tmp_path, load, lib_exists=True):
-    """The package loaded as on Windows x64 with fake hal (loadOneExtension = `load`) and a DLL that exists or not."""
+    """The package loaded as on Windows x64 with fake hal (load_one_extension = `load`) and a DLL that exists or not."""
     fakes = Fakes()
     for name, mod in fakes.modules().items():
         monkeypatch.setitem(sys.modules, name, mod)
     monkeypatch.setitem(sys.modules, "rev", None)
-    fakes.hal.loadOneExtension = load
+    fakes.hal.load_one_extension = load
     pkg = load_package(monkeypatch)
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(pkg.platform, "machine", lambda: "AMD64")
@@ -307,7 +307,7 @@ def test_load_extension_on_windows_x64_loads_the_dll(monkeypatch, caplog, tmp_pa
     loaded = []
     pkg, fakes, lib = windows_x64_package(monkeypatch, tmp_path, lambda path: loaded.append(path) or 0)
     with caplog.at_level("INFO", logger="scrimmage_lockstep"):
-        pkg.loadExtension()
+        pkg.load_extension()
     assert loaded == [str(lib)] and caplog.records == []
     assert fakes.g.LaserCAN is sys.modules["scrimmage_lockstep.grapple"].LaserCAN
 
@@ -328,7 +328,7 @@ def test_load_extension_on_windows_x64_falls_back_to_real_time_in_one_line(monke
     real time, nothing raised into the robot program, and the helpers still installed."""
     pkg, fakes, lib = windows_x64_package(monkeypatch, tmp_path, load, lib_exists)
     with caplog.at_level("INFO", logger="scrimmage_lockstep"):
-        pkg.loadExtension()
+        pkg.load_extension()
     lines = [r.getMessage() for r in caplog.records]
     assert len(lines) == 1 and lines[0].startswith("lockstep couldn't load") and said in lines[0], lines
     assert "real time" in lines[0] and caplog.records[0].levelname == "WARNING"
@@ -343,7 +343,7 @@ def test_load_extension_on_linux_needs_the_library(monkeypatch, tmp_path):
     monkeypatch.setattr(pkg, "library_path", lambda: tmp_path / "missing.so")
     monkeypatch.setattr(sys, "platform", "linux")
     with pytest.raises(ImportError, match="reinstall scrimmage-lockstep"):
-        pkg.loadExtension()
+        pkg.load_extension()
     assert "scrimmage_lockstep.grapple" not in sys.modules   # nothing installed
 
 
@@ -352,7 +352,7 @@ def test_load_extension_survives_a_failing_grapple_helper(monkeypatch, tmp_path)
     for name, mod in fakes.modules().items():
         monkeypatch.setitem(sys.modules, name, mod)
     monkeypatch.setitem(sys.modules, "rev", None)
-    fakes.hal.loadOneExtension = lambda path: 0
+    fakes.hal.load_one_extension = lambda path: 0
     pkg = load_package(monkeypatch)
     lib = tmp_path / "lib.so"
     lib.write_bytes(b"")
@@ -363,7 +363,7 @@ def test_load_extension_survives_a_failing_grapple_helper(monkeypatch, tmp_path)
         raise RuntimeError("boom")
 
     monkeypatch.setattr(helper, "install", boom)
-    pkg.loadExtension()  # doesn't raise
+    pkg.load_extension()  # doesn't raise
 
 
 # ---------------------------------------------------------------------------------------------------- readings
