@@ -1,5 +1,5 @@
-"""Tests that wait on a later piece of the WPILib 2027 port say so by name: a vendor library's 2027 release (P5+),
-Java (P3) or the FRC Driver Station 2027 protocol (P4). None skips merely because a vendor module won't import."""
+"""Tests that wait on a later piece of the WPILib 2027 port say so by name: a vendor library's 2027 release (P5+) or
+the FRC Driver Station 2027 protocol (P4). None skips merely because a vendor module won't import."""
 
 import re
 import subprocess
@@ -9,14 +9,13 @@ from pathlib import Path
 TESTS = Path(__file__).resolve().parent
 ROOT = TESTS.parent
 VENDORS = "REV|CTRE Phoenix 6|Grapple|PhotonVision|Studica|AdvantageKit|PathPlanner"
-REASON = re.compile(rf"waiting for ({VENDORS})'s WPILib 2027 release|Java moves to WPILib 2027 in P3"
-                    r"|the FRC Driver Station 2027 protocol comes in P4")
+REASON = re.compile(rf"waiting for ({VENDORS})'s WPILib 2027 release|the FRC Driver Station 2027 protocol comes in P4")
 VENDOR_IMPORT = re.compile(r"""importorskip\(["'](rev|phoenix6|libgrapplefrc|photonlibpy)["']\)""")
 
 
 def test_every_vendor_test_names_its_wait():
     r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", "-p", "no:randomly",
-                        "-m", "vendor or java or real_ds", f"--ignore={Path(__file__).as_posix()}", str(TESTS)],
+                        "-m", "vendor or real_ds", f"--ignore={Path(__file__).as_posix()}", str(TESTS)],
                        capture_output=True, text=True, cwd=ROOT, timeout=900)
     skips = re.findall(r"^SKIPPED \[\d+\] \S+: (.*)$", r.stdout, re.M)
     assert skips, r.stdout[-3000:]

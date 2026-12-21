@@ -34,7 +34,8 @@ AIM_TABLE = PROJECT / "src" / "main" / "java" / "frc" / "robot" / "subsystems" /
 # 7 minutes; each row after the first follows the one before it, so the first rows are made exactly as in the whole)
 AIM_ARGS = ["launcher", "aim", str(ROOT / "configs" / "fastmode_range.toml"), "--goal", "hub_blue",
             "--distances", "1.5:2.0:0.25", "--java-class", "frc.robot.subsystems.shooter.AimTable"]
-pytestmark = pytest.mark.java
+# the sample is a WPILib 2026 project on Phoenix 6 (with AdvantageKit, PathPlanner and Studica)
+pytestmark = [pytest.mark.java, pytest.mark.vendor("CTRE Phoenix 6")]
 
 
 @pytest.fixture(scope="module", autouse=True)
