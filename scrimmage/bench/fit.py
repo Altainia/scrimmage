@@ -26,6 +26,7 @@ from .fitfile import Fit, FitPoint, idea_sha256
 from .run import BenchResult, run_bench
 from .spec import Bench, BenchError, load_bench, parse_bench, with_overrides
 
+AT_REACH = 0.03          # a point's wheel more than this share short of its speed when the pieces met it: refused
 AT_SPEED = 0.02          # a piece counts when it met the lead shaft within this share of the run's fastest touch
 DEFAULT_POINTS = 6
 DEFAULT_SPAN = (0.4, 1.2)   # the default speeds: this share of the idea's own target, low to high
@@ -117,6 +118,16 @@ def fit_options(bench: Bench) -> dict:
             "curves": [{"name": c.name, "exit_deg": round(c.end_deg - 90.0, 6)} for c in bench.curves]}
 
 
+def _once(values: list[float], unit: str) -> None:
+    """A fit is a grid: each speed (and hood angle) once."""
+    seen = set()
+    for v in values:
+        if float(v) in seen:
+            raise BenchError(i18n.t("{value} {unit} is asked for more than once: each speed and hood angle of a fit "
+                                    "is run once", value=f"{v:g}", unit=unit))
+        seen.add(float(v))
+
+
 def _median(xs: list[float]) -> float:
     return float(np.median(xs)) if xs else math.nan
 
@@ -127,6 +138,11 @@ def _point(result: BenchResult, lead: str, driven: list[str], rps: float, hood_d
     fed = [p for p in pieces if p.t_in is not None]
     speeds = [p.touches[lead][2] for p in fed if lead in p.touches]
     fastest = max(speeds) if speeds else 0.0
+    if speeds and fastest < (1.0 - AT_REACH) * rps:     # the motor never got the wheel there: not a point at rps
+        at = f"{rps:g} rps" + (i18n.t(", hood {angle}°", angle=f"{hood_deg:g}") if hood_deg is not None else "")
+        raise BenchError(i18n.t("at {at} the shaft {shaft} only reached {reached} rps when the balls met it (its "
+                                "motor can't turn it faster): fit to speeds it reaches", at=at, shaft=repr(lead),
+                                reached=f"{fastest:.0f}"))
     counting = [p for p in fed if lead in p.touches and p.touches[lead][2] >= (1.0 - AT_SPEED) * fastest]
     out = [p for p in counting if p.status == "out" and p.outlet == outlet and p.speed is not None]
     vel = []
@@ -166,6 +182,9 @@ def make_fit(idea: Path, *, shaft: str | None = None, speeds: list[float] | None
     speeds = list(speeds) if speeds else default_speeds(target)
     if any(not (s > 0.0) for s in speeds):
         raise BenchError(i18n.t("every speed must be above 0 rps"))
+    _once(speeds, "rps")
+    if hood is not None:
+        _once(hood[1], "°")
     driven = _driven(bench, lead)
     scaled = {n: bench.shafts[n].target_rps / target for n in driven
               if n != lead and bench.shafts[n].control == "speed"}

@@ -11,6 +11,7 @@ backspin, at the hood angle of that moment. A table point with nothing out makes
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,7 +19,7 @@ from pathlib import Path
 from .. import i18n
 from ..bench.fitfile import Fit, FitError, Shot, idea_sha256, load_fit
 from ..launcher.inputs import Setup
-from ..launcher.model import Energy, ExitedBall, FedBall
+from ..launcher.model import JAM_TIME, Energy, ExitedBall, FedBall
 from ..launcher.shaft import ShaftModel
 
 SUBSTEP = 1e-3               # s, the longest step while a ball is in contact
@@ -166,6 +167,13 @@ class FittedLauncher:
             self._note("hood", i18n.t("the hood was at {angle}°, outside the {low}° to {high}° the Bench fit was "
                                       "made at; the shot used the nearest", angle=f"{self.exit_angle_deg:.0f}",
                                       low=f"{a:g}", high=f"{b:g}"))
+        if not math.isfinite(shot.exit_speed):
+            self._note("jam", i18n.t("a shot at {rps} rps is where none of the Bench's balls got out: it jammed",
+                                     rps=f"{rps:.0f}"))
+        if not math.isfinite(shot.contact_s):        # no ball met the wheel there: it sits jammed, as the model's do
+            shot = dataclasses.replace(shot, contact_s=JAM_TIME)
+        if not math.isfinite(shot.energy_j):
+            shot = dataclasses.replace(shot, energy_j=0.0)
         if shot.out_fraction < LOW_OUT and shot.exit_speed == shot.exit_speed:
             self._note("out", i18n.t("a shot at {rps} rps is where only {share} of the Bench's balls got out",
                                      rps=f"{rps:.0f}", share=f"{shot.out_fraction:.0%}"))

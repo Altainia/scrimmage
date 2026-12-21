@@ -115,3 +115,15 @@ def test_a_table_point_with_nothing_out_jams():
     _feed(fl, setup)
     shots = _run(fl, 0.05)
     assert len(shots) == 1 and shots[0].status == "jammed"
+
+
+def test_a_point_no_ball_touched_still_jams_and_says_so():
+    """make_fit writes contact_s and energy_j NaN where no counting piece touched the wheel: a ball interpolated
+    with that point jams within the launcher model's JAM_TIME, never stays in contact, and the run's notes say so."""
+    nothing = _point(40.0, math.nan, contact_s=math.nan, energy_j=math.nan, counted=0, out_fraction=0.0)
+    fl, setup = _launcher(_fit([_point(20.0, 4.0), nothing]))
+    _spin_to(fl, 30.0)
+    _feed(fl, setup)
+    shots = _run(fl, 0.6)
+    assert len(shots) == 1 and shots[0].status == "jammed" and fl.in_contact() == 0
+    assert any("jam" in n for n in fl.notes())

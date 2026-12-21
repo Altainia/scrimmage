@@ -219,7 +219,13 @@ async function showFit(file) {
   const { status, data } = await api("GET", `/api/bench/fit?file=${encodeURIComponent(file)}`);
   if (fitFile !== file || !$("#bench-fit-dialog").open) return;
   $("#bench-fit-result").hidden = status !== 200;
-  if (status !== 200) return;
+  if (status !== 200) {   // none yet (404) says nothing; a fit that can't be read says why
+    if (status !== 404) {
+      $("#bench-fit-status").hidden = true;
+      dialogErrors("#bench-fit-errors", failed(data, status));
+    }
+    return;
+  }
   $("#bench-fit-status").hidden = true;
   drawFit($("#bench-fit-chart"), data.points);
   $("#bench-fit-file").textContent = t("The table is in {file}. In the robot config's {shooter_table}:", { file: data.path, shooter_table: "[shooter]" });

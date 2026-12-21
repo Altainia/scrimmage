@@ -59,7 +59,7 @@ class SessionError(Exception):
 def examples() -> list[str]:
     """The stems of the shipped example benches (`examples/bench/*.toml`) a new idea can start from."""
     try:
-        return sorted(p.stem for p in EXAMPLES.glob("*.toml") if p.is_file())
+        return sorted(p.stem for p in EXAMPLES.glob("*.toml") if p.is_file() and not p.name.endswith(".fit.toml"))
     except OSError:
         return []
 

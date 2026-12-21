@@ -318,6 +318,8 @@ def _fit_args(idea, body: dict) -> tuple[dict, list[dict]]:
     speeds, shaft, hood, pieces = body.get("speeds"), body.get("shaft"), body.get("hood"), body.get("pieces")
     if speeds is not None and not (isinstance(speeds, list) and speeds and all(_number(x) and x > 0 for x in speeds)):
         errs.append({"field": "speeds", "message": i18n.t("speeds must be a list of wheel speeds above 0 rps")})
+    elif speeds is not None and len(set(speeds)) < len(speeds):
+        errs.append({"field": "speeds", "message": i18n.t("each wheel speed once: a fit is run once at each")})
     names = [sh["name"] for sh in opts["shafts"]]
     if shaft is not None and shaft not in names:
         errs.append({"field": "shaft", "message": i18n.t("the shaft must be one of {names}", names=", ".join(names))})
@@ -332,6 +334,8 @@ def _fit_args(idea, body: dict) -> tuple[dict, list[dict]]:
                                                             curves=", ".join(curves) or "-")})
         elif not (isinstance(angles, list) and angles and all(_number(a) for a in angles)):
             errs.append({"field": "hood", "message": i18n.t("the hood's angles must be a list of degrees")})
+        elif len(set(angles)) < len(angles):
+            errs.append({"field": "hood", "message": i18n.t("each hood angle once: a fit is run once at each")})
         else:
             hood = (hood["curve"], [float(a) for a in angles])
     if pieces is not None and not (isinstance(pieces, int) and not isinstance(pieces, bool) and pieces >= 1):

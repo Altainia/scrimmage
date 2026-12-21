@@ -862,3 +862,11 @@ def test_a_fit_is_refused_for_an_idea_with_no_ball(bench):
     assert not fit["ok"] and fit["why"]
     s, body = c.call("POST", "/api/bench/fit", {"file": "pinch_car.toml", "speeds": [10.0, 20.0]})
     assert s == 200 and body["ok"] is False and body["errors"][0]["message"] == fit["why"]
+
+
+def test_a_fit_with_the_same_speed_twice_is_refused(bench):
+    c, folder = bench()
+    shutil.copy(BENCH / "hooded.toml", folder / "hooded.toml")
+    _wait_for(c, lambda st: any(i["file"] == "hooded.toml" for i in st["ideas"]))
+    s, body = c.call("POST", "/api/bench/fit", {"file": "hooded.toml", "speeds": [40.0, 40.0]})
+    assert s == 200 and body["ok"] is False and [e["field"] for e in body["errors"]] == ["speeds"]

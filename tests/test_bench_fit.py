@@ -84,3 +84,24 @@ def test_a_gallery_leaves_fit_files_out(tmp_path):
     shutil.copy(HOODED, tmp_path / "hooded.toml")
     (tmp_path / "hooded.fit.toml").write_text("[fit]\n", encoding="utf-8")
     assert [p.name for p in gallery_files(tmp_path)] == ["hooded.toml"]
+
+
+def test_a_speed_the_motor_cant_reach_is_refused():
+    """A KrakenX60 at 1:1 turns a 4 in. wheel at about 100 rps at most: a 150 rps point would be the wheel at 100
+    written down as 150. The fit stops at that point, naming both speeds."""
+    with pytest.raises(BenchError, match=r"150 rps.*only reached 1\d\d rps"):
+        make_fit(HOODED, speeds=[150.0], pieces=1)
+
+
+def test_the_same_speed_twice_is_refused_before_anything_runs():
+    with pytest.raises(BenchError, match="40 rps.*more than once"):
+        make_fit(HOODED, speeds=[40.0, 40.0, 60.0], pieces=1,
+                 progress=lambda n, total: pytest.fail("it ran"))
+    with pytest.raises(BenchError, match="50.*more than once"):
+        make_fit(HOODED, speeds=[40.0, 60.0], hood=("hood", [50.0, 50.0]), pieces=1,
+                 progress=lambda n, total: pytest.fail("it ran"))
+
+
+def test_new_idea_doesnt_offer_a_fit_file_as_an_example():
+    from scrimmage.assembler.bench_session import examples
+    assert "hooded_fuel" in examples() and not any(e.endswith(".fit") for e in examples())
