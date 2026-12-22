@@ -100,3 +100,108 @@ def test_a_belt_shaft_from_an_include_is_found(tmp_path):
     (tmp_path / "idea.toml").write_text(main + _plate(role="belt", shaft="s", pulley_diameter=0.05))
     (p,) = load_bench(tmp_path / "idea.toml").plates
     assert p.shaft == "s"
+
+
+# ----------------------------------------------------------------------------------- a belt follows its shaft
+
+import math  # noqa: E402
+
+import mujoco  # noqa: E402
+import numpy as np  # noqa: E402
+
+from scrimmage.bench.build import build_bench  # noqa: E402
+from scrimmage.bench.run import run_bench  # noqa: E402
+from scrimmage.bench.squishy import SquishyContacts  # noqa: E402
+
+PULLEY = 0.05        # choice: m, a 2 in pulley
+RPS = 5.0            # choice: the belt then runs at 5 x pi x 0.05 = 0.785 m/s
+BELT_TOL = 0.1       # choice: m/s, as test_bench_surface_speed's rigid NOTE
+
+
+def _belt_raw(piece: str, rps: float | None = RPS, duration: float = 1.5, motor: bool = True,
+              inlet_v=(0.0, 0.0, 0.0), outlet: bool = False) -> dict:
+    shaft = {"wheel_inertia": 0.001}
+    if motor:
+        shaft |= {"motor": "KrakenX60", "gearing": 10.0, "target_rps": rps, "kP": 2.0}
+    z = 0.076 if piece == "2026-fuel" else 0.03
+    raw = {"bench": {"name": "belt"}, "piece": {"preset": piece}, "shaft": {"s": shaft},
+           "plate": [{"name": "belt", "center": [0.0, 0.0, -0.05], "size": [5.0, 1.0, 0.1], "role": "belt",
+                      "shaft": "s", "pulley_diameter": PULLEY}],
+           "inlet": [{"name": "drop", "center": [0.0, 0.0, z], "size": [0.001] * 3, "count": 1,
+                      "velocity": list(inlet_v)}],
+           "run": {"duration": duration}}
+    if outlet:
+        raw["outlet"] = [{"name": "end", "center": [1.0, 0.0, z], "size": [0.1, 1.0, 0.3]}]
+    return raw
+
+
+def _mean_vx(raw: dict, t_end: float, window: float = 0.1) -> float:
+    result = run_bench(parse_bench(raw, HERE), trace_hz=100.0)
+    (piece,) = result.pieces
+    path = np.array(piece.path)
+    assert path[-1, 0] >= t_end - 1e-6, piece.status
+    a = path[np.argmin(np.abs(path[:, 0] - (t_end - window)))]
+    b = path[np.argmin(np.abs(path[:, 0] - t_end))]
+    return float((b[1] - a[1]) / (b[0] - a[0]))
+
+
+def test_a_belt_runs_at_its_shafts_surface_speed():
+    v = _mean_vx(_belt_raw("2024-note"), 1.5)
+    assert v == pytest.approx(RPS * math.pi * PULLEY, abs=BELT_TOL)
+
+
+def test_a_belt_on_a_shaft_turning_back_carries_back():
+    raw = _belt_raw("2024-note")
+    raw["shaft"]["s"] = {"wheel_inertia": 0.001, "motor": "KrakenX60", "gearing": 10.0, "voltage": -3.0}
+    assert _mean_vx(raw, 1.5) < -0.3
+
+
+def test_a_belt_carries_a_ball():
+    raw = _belt_raw("2026-fuel", duration=2.0)
+    piece = parse_bench(raw, HERE).piece
+    k = float(np.mean(piece.inertia)) / (piece.mass * (piece.ball.diameter / 2) ** 2)
+    belt = RPS * math.pi * PULLEY
+    assert k / (1 + k) * belt < _mean_vx(raw, 2.0) < belt
+
+
+def test_a_belts_load_reaches_its_shaft():
+    raw = _belt_raw("2026-fuel")
+    raw["wheel"] = [{"name": "w", "shaft": "s", "center": [0.0, 2.0, 0.5], "diameter": 0.1, "width": 0.05}]
+    bench = parse_bench(raw, HERE)
+    built = build_bench(bench)
+    m, lay = built.model, built.layout
+    d = mujoco.MjData(m)
+    sq = SquishyContacts(built, bench)
+    r = bench.piece.ball.diameter / 2
+    q, v = lay.piece_qpos[0], lay.piece_qvel[0]
+    d.qpos[q:q + 3] = (0.0, 0.0, r - 0.004)
+    d.qpos[q + 3:q + 7] = [1, 0, 0, 0]
+    d.qvel[v:v + 6] = (0.2, 0.0, 0.0, 0.0, 0.0, 0.0)
+    dof = lay.shaft_dof["s"]
+    d.qvel[dof] = 2 * math.pi * RPS
+    mujoco.mj_forward(m, d)
+    from scrimmage.bench.build import set_belt_speeds
+    set_belt_speeds(m, d, lay)
+    d.qfrc_applied[:] = 0.0
+    d.xfrc_applied[:] = 0.0
+    sq.apply(d)
+    f = d.xfrc_applied[lay.piece_bodies[0], :3]
+    assert abs(f[0]) > 0.1                          # the belt really pulls the ball
+    assert d.qfrc_applied[dof] == pytest.approx(-f[0] * PULLEY / 2, rel=1e-9)
+
+
+def test_a_free_belt_is_dragged_by_a_ball():
+    raw = _belt_raw("2026-fuel", motor=False, inlet_v=(1.0, 0.0, 0.0), duration=1.0)
+    result = run_bench(parse_bench(raw, HERE), trace_hz=100.0)
+    m = result.built.model
+    adr = int(m.jnt_qposadr[m.joint("shaft:s").id])
+    turned = result.trace[-1][1][adr] - result.trace[0][1][adr]   # rad: a ball rolling +x turns it forward
+    assert turned > 0.2 * 2 * math.pi
+
+
+@pytest.mark.parametrize("piece", ["2026-fuel", "2024-note"])
+def test_belts_pass_the_energy_check(piece):
+    result = run_bench(parse_bench(_belt_raw(piece, duration=5.0, outlet=True), HERE))
+    (p,) = result.pieces
+    assert p.status == "out", p.status
+    assert result.energy and all(e.ok for e in result.energy), result.energy

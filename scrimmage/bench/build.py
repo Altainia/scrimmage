@@ -57,6 +57,9 @@ class BenchLayout:
     shaft_dof: dict[str, int] = field(default_factory=dict)
     wheel_geoms: dict[str, int] = field(default_factory=dict)
     bar_dof: dict[str, int] = field(default_factory=dict)        # springy bars only
+    # each belt plate's geom -> (its shaft, its pulley's radius, m): its surface runs at the shaft's speed times that
+    # radius along the geom's x (set_belt_speeds)
+    belts: dict[int, tuple[str, float]] = field(default_factory=dict)
     piece_bodies: list[int] = field(default_factory=list)
     piece_geoms: list[int] = field(default_factory=list)          # each pool body's first geom (a ball's only one)
     piece_geom_sets: list[tuple[int, ...]] = field(default_factory=list)  # and all its geoms (a ring has 24)
@@ -269,6 +272,7 @@ def _add_static(spec: mujoco.MjSpec, bench: Bench, shapes: _Shapes) -> None:
         # a moving surface (K6-R14): MuJoCo's surfacevel is in the geom's own frame, so it runs along the plate's x
         # (K6-P10), turned with it; the compiler sets flg_surfacevel only when some geom's is nonzero
         moving = {"surfacevel": [p.surface_speed, 0.0, 0.0, 0.0, 0.0, 0.0]} if p.surface_speed else {}
+        # a belt's starts still; set_belt_speeds sets it from its shaft every step
         shapes.add(world, f"plate:{p.name}", p.name, mujoco.mjtGeom.mjGEOM_BOX, np.array(p.size) / 2, p.center,
                    quat_from_rpy(p.rot_deg), mats[p.material].rigid_friction, **moving)
     for bar in bench.bars:
@@ -442,6 +446,10 @@ def build_bench(bench: Bench) -> Built:
     lay.cad_wheels, lay.cad_material = cad_wheels, cad_material
     lay.shaft_dof = {s: int(m.joint(f"shaft:{s}").dofadr[0]) for s in bench.shafts}
     lay.bar_dof = {b.name: int(m.joint(f"bar:{b.name}").dofadr[0]) for b in bench.bars if b.spring is not None}
+    lay.belts = {m.geom(f"plate:{p.name}").id: (p.shaft, p.pulley_diameter / 2) for p in bench.plates
+                 if p.role == "belt"}
+    if lay.belts:
+        m.flg_surfacevel = True   # the compiler sets it only for a nonzero surfacevel; a belt's starts at zero
     for i in range(n_rigid):
         j = m.joint(f"piece:{i}")
         lay.piece_bodies.append(m.body(f"piece:{i}").id)
@@ -454,6 +462,13 @@ def build_bench(bench: Bench) -> Built:
     if piece.flex:
         lay.flex_pieces = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_FLEX, f"piece:{i}") for i in range(n_pool)]
     return Built(model=m, layout=lay)
+
+
+def set_belt_speeds(m: mujoco.MjModel, d: mujoco.MjData, layout: BenchLayout) -> None:
+    """Each belt plate's surface speed from its shaft's: rps x pi x pulley diameter (the shaft's rad/s times the
+    pulley's radius), along the plate's +x for a positive shaft speed. Call it before every mj_step."""
+    for g, (shaft, radius) in layout.belts.items():
+        m.geom_surfacevel[g, 0] = float(d.qvel[layout.shaft_dof[shaft]]) * radius
 
 
 def pool_heights(m: mujoco.MjModel, lay: BenchLayout, qpos: np.ndarray) -> np.ndarray:
