@@ -3,8 +3,15 @@
 Not a test (CI runners are slower and noisy). The target for bench-on-robot piece 1 was the packed lane
 (tools/squishy_speed/packed_belt.toml, 12 balls in a row pressing on each other) at 4x real time or better at the
 World's 1 ms step on the owner's machine. On the development machine it ran 1.0x before the speed-up and 3.1x
-after. Anyone changing scrimmage/bench/squishy.py runs this and tests/test_bench_squishy_oracle.py (the change must not
-move a result beyond float noise).
+after; the speedup pass (a step's contacts as one numpy batch) targets 5x and took it from 3.2x to 5.1x. Anyone
+changing scrimmage/bench/squishy.py runs this and tests/test_bench_squishy_oracle.py (the change must not move a
+result beyond float noise), with the batch setting at its default and at both ends.
+
+The batch setting: a step with scrimmage.bench.squishy.BATCH_MIN contacts or more runs them as one numpy batch, fewer
+one by one. The environment variable SCRIMMAGE_SQUISHY_BATCH_MIN, read when squishy.py is imported, overrides it: 0
+batches every step, a huge value (1000000000) never does. Time either path, or check both against the oracle:
+
+    SCRIMMAGE_SQUISHY_BATCH_MIN=0 PYTHONPATH=$PWD .venv/bin/python tools/squishy_speed.py
 
     PYTHONPATH=$PWD .venv/bin/python tools/squishy_speed.py [--timestep 1e-3] [--repeat 3] [--duration S] [--profile]
                                                             [bench files...]
