@@ -19,7 +19,8 @@ Autonomous: shoot the preload from where the robot starts, the same way.
 import wpilib
 from wpilib_drivers import PWMSparkMax
 
-LAUNCHER_OUTPUT = 0.5   # open loop: about 7 m/s off the wheel, for shots from 2 to 3 m from the HUB's center
+LAUNCHER_OUTPUT = 0.5   # open loop: 7.0 m/s off the wheel for the first shot, 6.3 m/s by the fourth pair (the wheel
+                        # slows as it fires), for shots from 2 to 3 m from the HUB's center
 FEED_OUTPUT = 0.2       # slow, so the launcher wheel gets back up to speed between balls
 INTAKE_OUTPUT = 0.8
 SPIN_UP_S = 1.0         # the launcher's time to reach speed before the first ball
@@ -77,6 +78,3 @@ class MyRobot(wpilib.TimedRobot):
         self._shoot(False)
         self.intake.set_throttle(0.0)
 
-
-if __name__ == "__main__":
-    wpilib.run(MyRobot)

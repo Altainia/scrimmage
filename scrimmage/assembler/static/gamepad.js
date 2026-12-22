@@ -1,11 +1,16 @@
-// Keyboard and gamepad input for driving: WPILib XboxController-shaped values {axes: [6], buttons: [10], povs: [-1]}.
+// Keyboard and gamepad input for driving: WPILib 2027 XboxController-shaped values {axes: [6], buttons: [15], povs: [-1]}.
+// WPILib 2027's XboxController reads axes left X 0, left Y 1, right X 2, right Y 3, left trigger 4, right trigger 5, and
+// buttons A 0, B 1, X 2, Y 3, View 4, Xbox 5, Menu 6, left stick 7, right stick 8, left bumper 9, right bumper 10,
+// D-pad up 11, down 12, left 13, right 14.
 //
-// Keyboard: W/S axis 1 (W = -1), A/D axis 0 (A = -1), I/K axis 5 (I = -1), J/L axis 4 (J = -1), keys 1-8 = buttons
-// 1-8 (indices 0-7). `pressed` holds KeyboardEvent.code names.
+// Keyboard: W/S axis 1 (W = -1), A/D axis 0 (A = -1), I/K axis 3 (I = -1), J/L axis 2 (J = -1), keys 1-8 = A, B, X, Y,
+// left bumper, right bumper, View, Menu. `pressed` holds KeyboardEvent.code names.
 
 export const KEYBOARD = "keyboard";
 
-const AXIS_KEYS = [["KeyA", "KeyD", 0], ["KeyW", "KeyS", 1], ["KeyJ", "KeyL", 4], ["KeyI", "KeyK", 5]];   // [-, +, axis]
+const AXIS_KEYS = [["KeyA", "KeyD", 0], ["KeyW", "KeyS", 1], ["KeyJ", "KeyL", 2], ["KeyI", "KeyK", 3]];   // [-, +, axis]
+const BUTTONS = 15;
+const DIGIT_BUTTONS = [0, 1, 2, 3, 9, 10, 4, 6];   // keys 1-8: A, B, X, Y, left bumper, right bumper, View, Menu
 
 // The keys that drive the robot (KeyboardEvent.code names).
 const DRIVING_KEYS = new Set([...AXIS_KEYS.flatMap(([neg, pos]) => [neg, pos]), ...Array.from({ length: 8 }, (_, i) => `Digit${i + 1}`)]);
@@ -14,12 +19,14 @@ export const isDrivingKey = (code) => DRIVING_KEYS.has(code);
 export function keyboardInputs(pressed) {
   const axes = [0, 0, 0, 0, 0, 0];
   for (const [neg, pos, i] of AXIS_KEYS) axes[i] = (pressed.has(pos) ? 1 : 0) - (pressed.has(neg) ? 1 : 0);
-  const buttons = new Array(10).fill(false);
-  for (let i = 0; i < 8; i++) buttons[i] = pressed.has(`Digit${i + 1}`);
+  const buttons = new Array(BUTTONS).fill(false);
+  DIGIT_BUTTONS.forEach((b, i) => { buttons[b] = pressed.has(`Digit${i + 1}`); });
   return { axes, buttons, povs: [-1] };
 }
 
-const STANDARD_BUTTONS = [0, 1, 2, 3, 4, 5, 8, 9, 10, 11];   // WPILib buttons 1-10
+// the browser's "standard" button for each WPILib 2027 button: A, B, X, Y, View (Back), Xbox (Home), Menu (Start),
+// the stick presses, the bumpers, the D-pad
+const STANDARD_BUTTONS = [0, 1, 2, 3, 8, 16, 9, 10, 11, 4, 5, 12, 13, 14, 15];
 const DPAD = { up: 12, down: 13, left: 14, right: 15 };
 
 const down = (b) => !!b && (b.pressed || b.value > 0.5);
@@ -36,7 +43,7 @@ export function gamepadInputs(gp) {
   if (gp.mapping === "standard") {
     const val = (i) => (b[i] ? b[i].value : 0);
     return {
-      axes: [gp.axes[0] || 0, gp.axes[1] || 0, val(6), val(7), gp.axes[2] || 0, gp.axes[3] || 0],
+      axes: [gp.axes[0] || 0, gp.axes[1] || 0, gp.axes[2] || 0, gp.axes[3] || 0, val(6), val(7)],
       buttons: STANDARD_BUTTONS.map((i) => down(b[i])),
       povs: [dpadPov(b)],
     };
@@ -44,7 +51,7 @@ export function gamepadInputs(gp) {
   return { axes: Array.from(gp.axes), buttons: Array.from(b, down), povs: [-1] };
 }
 
-const zeroInputs = () => ({ axes: [0, 0, 0, 0, 0, 0], buttons: new Array(10).fill(false), povs: [-1] });
+const zeroInputs = () => ({ axes: [0, 0, 0, 0, 0, 0], buttons: new Array(BUTTONS).fill(false), povs: [-1] });
 
 // A key pressed in a text box, select or contenteditable belongs to that control, not to the robot.
 export function isEditable(el) {

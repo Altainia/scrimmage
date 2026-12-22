@@ -78,28 +78,29 @@ picking from one of those lists hands the keys straight back to driving.
 
 Keyboard (shaped like WPILib's `XboxController`, so a robot written for a real controller works unchanged):
 
-| Keys | Input | `XboxController` |
+| Keys | Input | `XboxController` (WPILib 2027) |
 |------|-------|------------------|
 | A / D | left stick X, A = -1 | `getLeftX()`, axis 0 |
 | W / S | left stick Y, W = -1 (forward is negative, as on a real controller) | `getLeftY()`, axis 1 |
-| J / L | right stick X, J = -1 | `getRightX()`, axis 4 |
-| I / K | right stick Y, I = -1 | `getRightY()`, axis 5 |
-| 1 to 8 | buttons 1 to 8 | A, B, X, Y, left bumper, right bumper, Back, Start |
+| J / L | right stick X, J = -1 | `getRightX()`, axis 2 |
+| I / K | right stick Y, I = -1 | `getRightY()`, axis 3 |
+| 1 to 8 | A, B, X, Y, left bumper, right bumper, View, Menu | buttons 0, 1, 2, 3, 9, 10, 4, 6 |
 
-Axes 2 and 3 (the triggers), the stick buttons (9, 10) and the POV stay at rest on the keyboard.
+The triggers (axes 4 and 5), the Xbox button (5), the stick presses (7, 8), the D-pad and the POV stay at rest on the
+keyboard.
 
-A gamepad with the browser's "standard" layout maps like this:
+A gamepad with the browser's "standard" layout maps like this, as WPILib 2027's `XboxController` numbers them:
 
 | Gamepad | WPILib input |
 |---------|--------------|
 | left stick | axes 0 (X) and 1 (Y), `getLeftX()` / `getLeftY()` |
-| left / right trigger | axes 2 / 3, `getLeftTriggerAxis()` / `getRightTriggerAxis()` (0 to 1) |
-| right stick | axes 4 (X) and 5 (Y), `getRightX()` / `getRightY()` |
-| A, B, X, Y | buttons 1, 2, 3, 4 |
-| left / right bumper | buttons 5, 6 |
-| Back / View, Start / Menu | buttons 7, 8 |
-| left / right stick press | buttons 9, 10 |
-| D-pad | POV 0: up = 0, right = 90, down = 180, left = 270 (diagonals 45, 135, 225, 315), none = -1 |
+| right stick | axes 2 (X) and 3 (Y), `getRightX()` / `getRightY()` |
+| left / right trigger | axes 4 / 5, `getLeftTriggerAxis()` / `getRightTriggerAxis()` (0 to 1) |
+| A, B, X, Y | buttons 0, 1, 2, 3 |
+| Back / View, Home / Xbox, Start / Menu | buttons 4, 5, 6 |
+| left / right stick press | buttons 7, 8 |
+| left / right bumper | buttons 9, 10 |
+| D-pad | buttons 11 (up), 12 (down), 13 (left), 14 (right), and POV 0: up = 0, right = 90, down = 180, left = 270 (diagonals 45, 135, 225, 315), none = -1 |
 
 A gamepad that isn't "standard" sends its axes and buttons as the browser numbers them, with no POV. If an assigned
 gamepad is unplugged, its port reads zeros at once and a notice says so.

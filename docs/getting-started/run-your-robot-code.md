@@ -25,8 +25,8 @@ that says so, naming its vendor libraries that are for 2026 too: update it to WP
 library to its 2027 release. Some example robots wait for their vendors' WPILib 2027 releases, and each config says
 so at its top: `configs/swerve.toml` (Phoenix 6), `configs/maxswerve.toml` (REVLib), `configs/maxswerve_py.toml`
 (robotpy-rev) and the `configs/fastmode*.toml` robots (Phoenix 6 and AdvantageKit). The ones that run now are the
-kitbot (`configs/kitbot.toml`, `configs/java_kitbot.toml`), `configs/elevator_arm.toml` and
-`configs/range_practice.toml`.
+kitbot (`configs/kitbot.toml`, `configs/java_kitbot.toml`), `configs/elevator_arm.toml`,
+`configs/range_practice.toml` and `examples/robotpy_hubshift/hubshift.toml`.
 
 Each runs the example robot's autonomous routine with no window and ends with a verdict:
 

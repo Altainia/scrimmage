@@ -1,5 +1,6 @@
 # WAITS for CTRE Phoenix 6's and AdvantageKit's WPILib 2027 releases: examples/java_fastmode is a WPILib 2026 project
 # until they come, and scrimmage refuses to start it, naming them. (PathPlanner's and Studica's too, which it uses.)
+# Once the project is on 2027, the [robot_program] command must run Gradle's `run` task, not `simulateJava`.
 # Maps examples/java_fastmode (AdvantageKit's TalonFX swerve template plus a two-Kraken elevator and an arm)
 # in FAST MODE onto a robot built from scrimmage's stock parts: a chassis, four SDS MK4i modules, an elevator
 # and an arm on its carriage.

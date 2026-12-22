@@ -1211,7 +1211,8 @@ configs/           robot configs built from parts (kitbot, swerve, elevator_arm,
 scenarios/         scenario files (steps, checks, screenshots)
 examples/          blocks/ (Test tab examples: an intake, an intake that stops on a beam break, a station, a reef
                    grabber, a ladder climber, a turret shooter, a pneumatic arm, a trench, a partner push); RobotPy
-                   kitbot robot program; java_kitbot/ (the kitbot in Java, WPILib 2027); robotpy_hubshift/ (2026 hub shifts from game data); Java swerve (Phoenix 6) project; Java fast-mode (AdvantageKit) project; Java
+                   kitbot robot program; java_kitbot/ (the kitbot in Java, WPILib 2027); robotpy_hubshift/ (2026 hub shifts from game data);
+                   robotpy_range/ (a range practice robot, configs/range_practice.toml); Java swerve (Phoenix 6) project; Java fast-mode (AdvantageKit) project; Java
                    build.gradle notes; launcher/ and disc/ setups; measure/ measurement files; climb/ scripts
 shims/             CANMotor/CANEncoder shims for vendor controllers (Python tested, Java template)
 tools/plot_run.py  plots a --log CSV
