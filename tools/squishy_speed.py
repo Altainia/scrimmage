@@ -1,9 +1,10 @@
 """How fast the Bench's squishy contacts run: simulated seconds per wall second for a few bench files.
 
-Not a test (CI runners are slower and noisy). The target for bench-on-robot piece 1 is the packed belt
-(tools/squishy_speed/packed_belt.toml, 12 balls pressing on each other) at 4x real time or better at the World's 1 ms
-step on the owner's machine; it was 1.9x before the speed-up. Anyone changing scrimmage/bench/squishy.py runs this
-and tests/test_bench_squishy_oracle.py (the change must not move a result beyond float noise).
+Not a test (CI runners are slower and noisy). The target for bench-on-robot piece 1 was the packed lane
+(tools/squishy_speed/packed_belt.toml, 12 balls in a row pressing on each other) at 4x real time or better at the
+World's 1 ms step on the owner's machine. On the development machine it ran 1.0x before the speed-up and 3.1x
+after. Anyone changing scrimmage/bench/squishy.py runs this and tests/test_bench_squishy_oracle.py (the change must not
+move a result beyond float noise).
 
     PYTHONPATH=$PWD .venv/bin/python tools/squishy_speed.py [--timestep 1e-3] [--repeat 3] [--duration S] [--profile]
                                                             [bench files...]

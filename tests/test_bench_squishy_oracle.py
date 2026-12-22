@@ -90,3 +90,22 @@ def test_speed_script_runs(capsys):
     out = capsys.readouterr().out
     assert "real time" in out and "packed_belt" in out
     assert not math.isnan(mod.measure(ROOT / "tools/squishy_speed/packed_belt.toml", 1e-3, 0.1))
+
+
+def test_the_speed_scripts_packed_belt_really_packs(monkeypatch):
+    """The speed target is for balls pressing on each other; at the end of the run most of the twelve must be in a
+    row against the stop, touching their neighbors."""
+    last = {}
+
+    class _Last(SquishyContacts):
+        def apply(self, d):
+            loads = super().apply(d)
+            last["pairs"] = sum(t.other is not None for t in self.touches) // 2
+            last["stop"] = loads["stop"]
+            return loads
+
+    monkeypatch.setattr(bench_run, "SquishyContacts", _Last)
+    file = ROOT / "tools/squishy_speed/packed_belt.toml"
+    run_bench(parse_bench(with_overrides(load_bench(file).raw, {"run.timestep": 1e-3}), file.parent))
+    assert last["pairs"] >= 8, last
+    assert last["stop"] > 0.0, last
