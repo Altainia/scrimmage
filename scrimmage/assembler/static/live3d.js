@@ -386,9 +386,14 @@ export class LiveView {
   }
 
   setScore(range) {
-    if (!range || !range.goals) { this.score.hidden = true; this.score.textContent = ""; return; }
-    const lines = Object.entries(range.goals).map(([name, n]) => `${name} ${n}`);
-    lines.push(t("fired {fired} · held {held}", { fired: range.fired, held: range.held }));
+    // made/sunk only come with a range's sources or sinks; such a range shows its line even without goals
+    if (!range || (!range.goals && !range.made)) { this.score.hidden = true; this.score.textContent = ""; return; }
+    const lines = Object.entries(range.goals || {}).map(([name, n]) => `${name} ${n}`);
+    if (range.goals) lines.push(t("fired {fired} · held {held}", { fired: range.fired, held: range.held }));
+    if (range.made) {
+      const total = (counts) => Object.values(counts || {}).reduce((a, n) => a + n, 0);
+      lines.push(t("made {made} · sunk {sunk}", { made: total(range.made), sunk: total(range.sunk) }));
+    }
     this.score.textContent = lines.join("\n");
     this.score.hidden = false;
   }

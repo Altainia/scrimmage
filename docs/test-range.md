@@ -179,6 +179,7 @@ fast-mode sample's shooter.
 | `piece` | | the range's | a ball preset or a piece preset to use in place of the range's own kind (`"2025-coral"`, `"2023-cube"`, `"2017-fuel"`, and so on: see [Pieces that aren't balls](#pieces-that-arent-balls)). Give `piece` or `ball`, not both: `ball` is the older spelling and takes ball presets only. The Test tab's Setup writes `piece`. It replaces the field's one kind, and only the built-in `intake` and `station` fields take it (a game's field and the `reef` field keep their own pieces) |
 | `station` | | none | changes a station's settings for this run: `station = { feeder = { interval = 0.5, stock = 8, spread_yaw_deg = 5.0 } }`. The keys are `interval`, `stock`, `spread_yaw_deg`, `spread_pitch_deg`, `spread_speed`, `spread_position`, `spread_rotation_deg`, `tip_deg`, `turn_deg`, `spread_tip_deg` and `spread_turn_deg`; any other key, or a station the range doesn't have, is an error. `stock = 0` means "never runs out" (at most 50 balls are fed in one run); a stock can be at most 200 |
 | `seed` | | `1` | the whole number (0 or more) that picks which draw of the spreads the stations feed. The same seed gives the same feeds every run |
+| `source`, `sink` | | none | `[[range.source]]` and `[[range.sink]]` tables: sources that keep balls coming and sinks that take them out of play, added to the range file's ([Endless balls](#endless-balls-sources-and-sinks)) |
 
 A `[range]` replaces the field's center obstacle with the range's own elements, so `[field] obstacle = true` with a
 range is an error. `[range] file` problems list what is valid (the built-in names, a range's starts).
@@ -1352,6 +1353,116 @@ The built-in `station` range is one station at the blue alliance wall with a sho
 (bumpers against the chute's low end) and `facing_ball` (a ball on the carpet in front). The built-in `2026` range
 has its two outposts as stations: see [Where the 2026 numbers come from](#where-the-2026-numbers-come-from).
 
+### Endless balls: sources and sinks
+
+A station feeds the balls it was built with and stops. For practice that doesn't run out, a range has **sources**,
+which keep balls coming, and **sinks**, which take balls out of play so the sources can use them again. A range file
+has them as `[[source]]` and `[[sink]]` tables next to its `[[station]]`s; a robot config adds its own as
+`[[range.source]]` and `[[range.sink]]`, added to the range file's, so a team can practice on a built-in field
+without copying it. A scenario's `[[range.source]]` and `[[range.sink]]` take the place of the config's and are added
+to the range file's ([Scenarios](#scenarios-signals-by_time-range-robot_env)).
+
+A **floor source** keeps `keep` balls lying in its area. Each time a robot takes one out (picks it up, or pushes it
+off the area), the source puts another down at a random clear spot inside the area, one every `interval` seconds,
+until there are `keep` again. A **robot source** (`at = "robot"`) hands the robot balls instead, as a preload is
+loaded, one every `interval` seconds until the robot holds `keep`: the balls the robot was preloaded with count toward
+it, so with `preload = 8` and `keep = 8` it makes none until the robot shoots.
+
+Intake practice on the 2026 field: six FUEL on 1 m of clear carpet in the NEUTRAL ZONE, and a sink behind the blue
+HUB (more on that below):
+
+```toml
+[range]
+file = "2026"
+start = "blue_center"
+preload = 8
+floor_balls = false        # the source's balls are the only ones on the carpet
+
+[[range.source]]
+name = "intake_practice"
+center = [6.0, 1.5]        # field x, y (m): the area's center
+size = [1.0, 1.0]          # its length along x and along y (m)
+keep = 6
+interval = 0.5
+
+[[range.sink]]
+name = "behind_the_hub"
+center = [5.8, 4.035]      # the HUB's far side is at x = 5.22, the BUMPs end at x = 5.19
+size = [1.0, 2.0]
+```
+
+Shooting practice: the robot is handed FUEL until it holds eight, with the same sink:
+
+```toml
+[range]
+file = "2026"
+start = "blue_center"
+preload = 8
+floor_balls = false
+
+[[range.source]]
+name = "shooting_practice"
+at = "robot"
+keep = 8                   # at most what the robot's [shooter] holds; the preload counts toward it
+
+[[range.sink]]
+name = "behind_the_hub"
+center = [5.8, 4.035]
+size = [1.0, 2.0]
+```
+
+[`configs/fastmode_range_practice.toml`](../configs/fastmode_range_practice.toml) is the fast-mode shooting robot set
+up for intake practice, with the shooting-practice source there to uncomment.
+
+**Where the balls come from.** Every ball that leaves play goes to a pool, in the order it left: a ball scored in a
+goal, a ball out of the field, a stuck ball and a ball a sink takes. A source makes its balls from its own reserve
+first (parked balls built into the world for it), then from the pool of its kind, oldest first. So a robot that scores
+every ball it picks up keeps getting them back. **A ball that stays on the carpet doesn't come back**: a missed shot,
+or a ball bumped out of a floor source's area, is still in play, so it never joins the pool. Without a sink, a long
+session drains the reserve and the source stops. Put a sink where those balls end up (behind a goal, along a wall);
+that is why both examples above have one.
+
+**The reserve.** A robot source's reserve is its `keep`. A floor source's is its `keep` plus as many again as the
+robot's `[shooter]` holds (its hopper `capacity`), so the area fills again while the robot carries a load it picked up
+there, and another `keep` when the robot has a Bench idea (an idea holds its balls in play, and how many it can hold
+isn't known ahead). Each reserve ball is a parked body in the world from the start: a large `keep` costs a little each
+physics step even before it is used.
+
+**A clear spot.** A floor source tries 8 random spots in its area each interval. A spot is clear when no ball in play
+is nearer than the two balls' radii together, and the new piece, set there at rest, is at least 1 mm from every solid
+it would collide with: the robot (its corners too), a partner robot, a field element (a bump's ramps, a moving
+platform) and a goal. Other balls are judged by the radii, not the 1 mm, and the carpet doesn't count. Something high
+above the spot, further than 1 mm from the piece (a trench's roof), doesn't block it. With no clear spot the source
+waits for the next interval: a robot parked over the area stops it until it drives off. A piece that isn't round
+is turned a random angle about the vertical; a disc is made lying flat. **A source whose whole area is on a raised
+element (a bump) makes nothing**: every spot puts the piece inside the element. Keep the area on clear carpet.
+
+**A sink** takes every ball in play inside its area (seen from above) whose center is lower than its `height`, of any
+kind: a ball on the carpet or bouncing low, not one flying over. It doesn't take a ball a Bench idea on the robot holds
+(even one held over the sink), a ball in the robot, or a soft piece while it is soft ([Soft pieces](#soft-pieces)).
+
+| key | unit | default | meaning |
+|---|---|---|---|
+| `name` | | required | the source's name; two sources can't share one (the range file's and the config's together), nor two sinks. A source and a sink can |
+| `at` | | `"floor"` | `"floor"`: the balls lie in the area. `"robot"`: the robot holds them; at most one source is at the robot, and it takes no `center` or `size`. It needs a robot with a `[shooter]` ball path that holds `keep` |
+| `center` | m | required on the floor | the area's center, field x and y |
+| `size` | m | `[1.0, 1.0]` | the area's length along x and along y. The whole area must lie on the field |
+| `keep` | balls | 6 | how many the source keeps in its area or in the robot, 1 to 50 |
+| `interval` | s | 0.5 | time between two balls it makes, at least 0.05 |
+| `kind` | | the range's default | the kind of piece it makes, the name of a `[piece.<name>]` table. A robot source makes the robot's piece and refuses another kind |
+
+A `[[sink]]` has `name`, `center` and `size` as a floor source's (`center` required), and `height` (m, default 0.3,
+more than 0): a ball whose center is lower than this is taken. A sink whose area overlaps a floor source's is a warning
+(the source's balls would be taken as soon as they are made), not an error.
+
+**Seeing and counting them.** Sources' areas are taped green on the carpet and sinks' red, as [floor
+zones](#floor-zones) are taped. The Drive tab's score overlay adds a line `made 8 · sunk 1`: the balls all sources
+have made and all sinks have taken since the run started ([docs/drive.md](drive.md)). The range's counts
+(`get_state`'s `readouts.range`) add `made` and `sunk`, one number per source and per sink; a range with no sources
+or sinks has neither. A new run (Start on the Drive tab, a scenario's next run) empties the pool, puts every count
+back to 0 and fills each source again, and the same `[range] seed` makes the same balls in the same places. The Drive
+tab's **Reset robot** moves only the robot: the field's balls and the counts stay.
+
 ### Geometry conventions
 
 - **The goal's frame** has its origin at the center of the opening at rim height. x runs along `heading_deg` (from
@@ -1741,7 +1852,8 @@ by `SCRIMMAGE_AUTO`; they run on `configs/fastmode_range.toml` (fast mode) and `
   them), so that waits for a change that updates those results on purpose.
 - **Restocking over a match.** A station feeds the balls it started with (its `stock`, or at most 50) and then stops.
   A human player who gets balls back from the field and feeds them again isn't modeled; it comes up with match
-  simulation.
+  simulation. For practice, a [source](#endless-balls-sources-and-sinks) keeps balls coming without end, but it puts
+  them in its area or the robot at once, not through a station as a human player would.
 - **Feeder loads on motors.** The rollers turn as if the balls weren't there.
 - **Ball-to-ball compression.** Balls are rigid spheres with a soft contact; a ball does not squash in the hopper.
 - **Squishy pieces.** Only a ring can be soft (`soft = true`, the 2024 NOTE), and only near a robot: in flight and

@@ -598,3 +598,22 @@ def test_the_push_force_default_is_round_in_either_units(drive_page):
     page_units(page, "metric")
     page.wait_for_function("document.querySelector('#push-force-unit').textContent === 'N'")
     assert page.input_value("#push-force") == "100"
+
+
+def test_the_overlay_counts_balls_a_source_makes_and_a_sink_takes(drive_page, tmp_path):
+    """A floor source on the 2026 field: after Start the overlay's last line says the six balls it made and none
+    sunk; Reset robot moves only the robot, so the line stays. The overlay's text with and without zones is
+    test_live_frontend's."""
+    from range_fixtures import shooter_cfg
+    from test_range_checks import write_config
+    (tmp_path / "robot").mkdir()
+    zones = {"start": "blue_center", "source": [{"name": "practice", "center": [6.0, 1.5]}]}
+    cfg = write_config(tmp_path / "robot", shooter_cfg(range=zones))
+    page = drive_page(cfg)
+    start(page)
+    score = "document.querySelector('#drive-canvas .view-score')"
+    page.wait_for_function(f"!{score}.hidden && {score}.textContent.endsWith('made 6 · sunk 0')", timeout=30000)
+    page.click("#drive-reset")
+    page.wait_for_timeout(1000)
+    text = page.text_content("#drive-canvas .view-score")
+    assert text.startswith("hub_blue 0\n") and text.endswith("made 6 · sunk 0"), text
