@@ -174,8 +174,12 @@ What carries over from the Bench file:
   rps is noted as jammed, with the shape it stopped at (`intake: a ball jammed at ramp at 4.20 s`). Beside stopped
   rollers it is held, with no note: robot code stops rollers to hold balls. A ball that leaves anywhere but through an
   outlet is noted as having left (`a ball left intake over its top, not through its outlet, at 3.10 s`), never as a
-  jam. None of this takes a ball out of play: the robot code may turn the rollers back. Through an outlet, the ball
-  log records `idea_outlet`, `idea_out_t` and `idea_exit_speed`.
+  jam. A ball in the outlet of an idea named by `[shooter] intake_part` that the counted path refuses (its hopper is
+  full) is waiting, not jammed: it is noted once per wait (`intake: a ball is waiting at its outlet at 3.10 s; the
+  hopper is full`), and while the wait lasts no ball in that idea is noted as jammed (a backed-up queue stalls every
+  ball behind the outlet). A real jam is still noted `jam_time` after the wait ends. None of this takes a ball out of
+  play: the robot code may turn the rollers back. Through an outlet, the ball log records `idea_outlet`, `idea_out_t`
+  and `idea_exit_speed`.
 - **Preload.** `preload = N` puts N balls in at reset: each enters at the first inlet's center with its velocity and
   spin (no spreads), as soon as no ball's center is within a diameter of it. If the inlet stays blocked for a second, a
   note says how many are still waiting. A preload needs an inlet and a `[range]`. The field's `[range] preload` (the

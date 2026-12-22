@@ -132,7 +132,8 @@ class IdeaWatch:
     `held_by`; counts() reads it as held). A center entering an outlet box records the exit (`idea_outlet`, the time
     and the speed). Leaving the bounds without that is noted with the side it left by. A ball that stays within the
     idea's `jam_distance` for its `jam_time` is jammed only while a shaft with a wheel within JAM_NEAR of it turns
-    faster than 0.5 rps, noted once per stall; beside stopped rollers it is held, with no note. None of this changes
+    faster than 0.5 rps, noted once per stall (not while the counted path refuses the idea's outlet: that is a wait,
+    noted once per episode by `path_refused`); beside stopped rollers it is held, with no note. None of this changes
     a ball's state: the robot code may turn the rollers back. A ball that leaves play (the range's intake collects
     it, it scores) leaves the tallies with no note."""
 
@@ -158,7 +159,8 @@ class IdeaWatch:
         self.anchor = np.zeros((n, 3))              # where it was when it last moved jam_distance (frame coordinates)
         self.anchor_t = np.zeros(n)
         self.jam_noted = np.zeros(n, dtype=bool)
-        self._notes: list[tuple] = []               # ("left", side, t) or ("jam", shape, t), in order
+        self._notes: list[tuple] = []               # ("left", side, t), ("jam", shape, t) or ("waiting", "full", t)
+        self._refused = False                       # a wait episode is on: the counted path refused a ball here
 
     def update(self, m: mujoco.MjModel, d: mujoco.MjData, balls) -> None:
         slots, t_s = self.c.slots, float(d.time)
@@ -197,6 +199,16 @@ class IdeaWatch:
                     self.jam_noted[k] = True
                     self._notes.append(("jam", at, t_s))
 
+    def path_refused(self, refused: bool, t_s: float) -> None:
+        """Call each step on an intake idea's watch, right after the counted path's `collect()`: `refused` is True while
+        a ball sits in the idea's outlet box and the path is full. A False-to-True edge notes the wait once, with its
+        start time. While it holds, no ball in the idea is jammed: each one's stall clock restarts."""
+        if refused and not self._refused:
+            self._notes.append(("waiting", "full", t_s))
+        self._refused = refused
+        if refused:
+            self.anchor_t[self.inside] = t_s
+
     def _driven_at(self, m, d, ball_geom: int) -> str | None:
         """The shape nearest the ball when a shaft with a wheel within JAM_NEAR of it is turning, else None."""
         if not any(abs(d.qvel[dof]) > TURNING and mujoco.mj_geomDistance(m, d, ball_geom, g, self.jam_near, None)
@@ -218,6 +230,9 @@ class IdeaWatch:
         for kind, what, t_s in self._notes:
             if kind == "left":
                 out.append(_left_words(self.name, what, t_s, lang))
+            elif kind == "waiting":
+                out.append(i18n.t("{part}: a ball is waiting at its outlet at {t} s; the hopper is full",
+                                  part=self.name, t=f"{t_s:.2f}", lang=lang))
             else:
                 out.append(i18n.t("{part}: a ball jammed at {shape} at {t} s", part=self.name, shape=what,
                                   t=f"{t_s:.2f}", lang=lang))

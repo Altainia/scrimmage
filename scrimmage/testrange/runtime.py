@@ -82,7 +82,9 @@ class RangeRuntime:
         from .ideas import IdeaPreload, IdeaWatch, idea_contacts
         self.ideas = idea_contacts(world, built, self.balls, self.range)   # the robot's Bench ideas (none: [])
         self.idea_watches = [IdeaWatch(m, c) for c in self.ideas]
-        self.ball_refused = False   # collect()'s last return: an intake idea's ball was refused (Task 3 reads it)
+        self.ball_refused = False   # collect()'s last return: an intake idea's ball was refused (the path was full)
+        port = getattr(config, "intake_part", None)
+        self._intake_watch = next((wt for wt in self.idea_watches if port is not None and wt.name == port.part), None)
         self.idea_preloads = [IdeaPreload(c.name, c.idea, c.frame, self.layout.idea_slots[c.name], self.balls)
                               for c in self.ideas if c.name in self.layout.idea_slots]
         # the soft pool (testrange/soft.py): a soft kind's NOTE swapped for a ring near the robot; None without one
@@ -170,6 +172,7 @@ class RangeRuntime:
             self.feeder.reset(s["seed"])
         for watch in self.idea_watches:
             watch.reset()
+        self.ball_refused = False
         for preload in self.idea_preloads:
             preload.reset(float(self.world.data.time))
         mujoco.mj_forward(self.world.model, self.world.data)
@@ -307,6 +310,8 @@ class RangeRuntime:
             soft.parked.hold()
         if self.ball_path is not None:
             self.ball_refused = self.ball_path.collect()
+            if self._intake_watch is not None:
+                self._intake_watch.path_refused(self.ball_refused, float(self.world.data.time))
         if soft is not None:
             soft.update()
 
