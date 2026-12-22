@@ -541,7 +541,7 @@ checks and summary say so for each moving plate.
 | `size` | `[x, y, z]` full lengths, m | required |
 | `rot_deg` | turns about x, then y, then z, degrees (right-hand; `[0, -20, 0]` lifts the +x end) | `[0, 0, 0]` |
 | `material` | see [Materials](#materials) | `polycarbonate` |
-| `surface_speed` | how fast its surface moves, m/s, along the plate's own x (turned with `rot_deg`, so a ramp carries along its slope, and a plate turned onto its edge carries a piece up or down); negative runs back. A piece on it comes up to this speed through friction. Works with `flex = true` too | `0` |
+| `surface_speed` | how fast its surface moves, m/s, along the plate's own x (turned with `rot_deg`, so a ramp carries along its slope, and a plate turned onto its edge carries a piece up or down); negative runs back. A piece on it comes up to this speed through friction; a ball first rolls along slower (about 0.3 of it for a 2026 FUEL) and creeps up toward it as its rolling loss damps its spin. Works with `flex = true` too | `0` |
 
 An `[[inlet]]`'s `velocity` sets how a piece starts; a moving plate keeps it moving. Every face of the box moves
 (MuJoCo's surface velocity covers the whole box), so a piece touching its side or underside is pushed along x too.

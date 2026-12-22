@@ -116,3 +116,56 @@ def test_a_moving_plate_is_named_in_the_warnings(tmp_path):
         _, problems = collect_problems(path)
     assert [(q.level, q.key, q.message) for q in problems if q.level == "warning"] == [
         ("warning", "plate.carpet.surface_speed", "plate 'carpet' moves its surface at 1.5 m/s along its x")]
+
+
+# A squishy ball on a moving plate. A ball dropped on a belt first rolls: the friction that speeds it up also spins it
+# backward, and once it stops slipping its center moves at k / (1 + k) of the belt's speed, k = I / (m r^2) (conserved
+# angular momentum about the contact point). The rolling loss then damps its spin against the belt, so it keeps coming
+# up toward the belt's speed, never past it.
+
+
+def _ball_raw(speed: float = SPEED, yaw_deg: float = 0.0, duration: float = 2.0) -> dict:
+    raw = _raw(speed, rot_deg=(0.0, 0.0, yaw_deg), duration=duration)
+    raw["piece"] = {"preset": "2026-fuel"}
+    raw["inlet"][0]["center"] = [0.0, 0.0, 0.076]   # choice: the 0.15 m FUEL just above the plate's top
+    return raw
+
+
+def _rolling_fraction(raw: dict) -> float:
+    piece = parse_bench(raw, HERE).piece
+    k = float(np.mean(piece.inertia)) / (piece.mass * (piece.ball.diameter / 2) ** 2)
+    return k / (1.0 + k)
+
+
+@pytest.mark.parametrize("speed", [SPEED, -SPEED])
+def test_a_moving_plate_carries_a_ball(speed):
+    raw = _ball_raw(speed)
+    sign = math.copysign(1.0, speed)
+    early = _velocity(_ball_raw(speed, duration=1.0), 1.0)[0] * sign
+    late = _velocity(raw, 2.0)[0] * sign
+    assert _rolling_fraction(raw) * abs(speed) < early < late < abs(speed)
+
+
+def test_a_turned_moving_plate_carries_a_ball_along_its_face():
+    raw = _ball_raw(SPEED, yaw_deg=30.0)
+    v = _velocity(raw, 2.0)
+    assert math.degrees(math.atan2(v[1], v[0])) == pytest.approx(30.0, abs=ANGLE_TOL_DEG)
+    assert _rolling_fraction(raw) * SPEED < math.hypot(v[0], v[1]) < SPEED
+
+
+def test_a_belt_carrying_a_ball_passes_the_energy_check():
+    raw = _ball_raw(duration=5.0)
+    raw["outlet"] = [{"name": "end", "center": [1.5, 0.0, 0.075], "size": [0.1, 1.0, 0.3]}]
+    result = run_bench(parse_bench(raw, HERE))
+    (piece,) = result.pieces
+    assert piece.status == "out", piece.status
+    assert result.energy and all(e.ok for e in result.energy), result.energy
+
+
+def test_a_belt_carrying_a_rigid_note_passes_the_energy_check():
+    raw = _raw(duration=1.5)
+    raw["outlet"] = [{"name": "end", "center": [1.0, 0.0, 0.03], "size": [0.1, 1.0, 0.3]}]
+    result = run_bench(parse_bench(raw, HERE))
+    (piece,) = result.pieces
+    assert piece.status == "out", piece.status
+    assert result.energy and all(e.ok for e in result.energy), result.energy

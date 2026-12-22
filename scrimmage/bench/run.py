@@ -586,6 +586,10 @@ class _Run:
             v = np.zeros((body.size, 3))
             if moving.any():
                 v[moving] = self._point_velocity(body[moving], p[k[geom][moving]])
+            sv = m.geom_surfacevel[other[geom], 0]   # a moving plate's surface does work too (along its own x)
+            belt = sv != 0.0
+            if belt.any():
+                v[belt] += sv[belt, None] * d.geom_xmat[other[geom][belt]].reshape(-1, 3, 3)[:, :, 0]
             v_o[geom] = v
             if not geom.all():  # another flex piece: its vertices' velocity at the contact
                 v_o[~geom] = self._flex_velocity(rows[k[~geom]], 1 - side, other[~geom] - m.ngeom)
