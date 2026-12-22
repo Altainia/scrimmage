@@ -491,7 +491,8 @@ class IdeaParts:
     cad_material: dict[str, str] = field(default_factory=dict)
     inlet_boxes: dict[str, tuple[np.ndarray, np.ndarray]] = field(default_factory=dict)
     outlet_boxes: dict[str, tuple[np.ndarray, np.ndarray]] = field(default_factory=dict)
-    bounds: tuple[np.ndarray, np.ndarray] = (np.zeros(3), np.zeros(3))
+    bounds: tuple[np.ndarray, np.ndarray] = (np.zeros(3), np.zeros(3))   # box + BOUNDS_MARGIN, as the Bench's
+    box: tuple[np.ndarray, np.ndarray] = (np.zeros(3), np.zeros(3))      # around the shapes, inlets and outlets
 
 
 def _idea_shapes(spec: mujoco.MjSpec, parent, bench: Bench) -> _Shapes:
@@ -543,8 +544,8 @@ def add_idea(spec: mujoco.MjSpec, parent, bench: Bench) -> IdeaParts:
     boxes += list(out.inlet_boxes.values()) + list(out.outlet_boxes.values())
     if not boxes:
         raise BenchError(i18n.t("the bench has no shapes, inlets or outlets; add at least one"))
-    out.bounds = (np.min([b[0] for b in boxes], axis=0) - BOUNDS_MARGIN,
-                  np.max([b[1] for b in boxes], axis=0) + BOUNDS_MARGIN)
+    out.box = (np.min([b[0] for b in boxes], axis=0), np.max([b[1] for b in boxes], axis=0))
+    out.bounds = (out.box[0] - BOUNDS_MARGIN, out.box[1] + BOUNDS_MARGIN)
     return out
 
 

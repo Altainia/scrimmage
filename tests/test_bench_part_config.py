@@ -64,6 +64,26 @@ def test_a_bench_part_needs_the_fields_ball(tmp_path):
     assert ("shooter", "bench") in e.value.fields, e.value.fields
 
 
+def test_a_bench_part_needs_the_fields_ball_numbers_not_just_its_name(tmp_path):
+    text = (EXAMPLES / "hooded_fuel.toml").read_text().replace('preset = "2026-fuel"',
+                                                               'preset = "2026-fuel"\nmass = 0.3')
+    _idea(tmp_path, text)
+    with pytest.raises(PartError) as e:
+        World(_cfg({}), tmp_path)
+    assert ("shooter", "bench") in e.value.fields, e.value.fields
+
+
+def test_a_bench_part_with_a_rigid_piece_says_only_balls_run(tmp_path):
+    text = (EXAMPLES / "hooded_fuel.toml").read_text().replace('preset = "2026-fuel"', 'preset = "2025-coral"')
+    _idea(tmp_path, text)
+    with pytest.raises(PartError) as e:
+        World(_cfg({}), tmp_path)
+    msg = str(e.value)
+    assert "2025-coral" in msg and "only balls run on a robot for now" in msg and "this field plays" not in msg, msg
+    with pytest.raises(PartError):
+        World(_cfg({}, with_range=False), tmp_path)
+
+
 def test_a_bench_part_without_mass_counts_1_kg_and_says_so(tmp_path):
     _idea(tmp_path)
     w = World(_cfg({}), tmp_path)

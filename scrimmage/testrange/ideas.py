@@ -2,8 +2,10 @@
 shapes through the Bench's own squishy law (bench/squishy.py), once per World step before mj_step.
 
 An idea's geoms touch nothing natively (bench/build.py IDEA_BITS); ball on ball stays MuJoCo's (the range's law).
-`IdeaContacts.step` runs only when some in-play ball is inside the idea's bounds, tested on the positions of the
-step before (a broadphase: the bounds carry BOUNDS_MARGIN), so an idea with no ball near costs that test alone. The
+`IdeaContacts.step` runs only when some in-play ball is inside the idea's reach, tested on the positions of the
+step before (a broadphase: the box around its shapes, inlets and outlets, grown by a ball diameter and REACH), so an
+idea with no ball near costs that test alone. A ball is in the idea (IdeaWatch) while its center is within one ball
+diameter of that box, so a ball resting on the idea's top plate is in it and a floor ball beside the robot is not. The
 forces go into the balls' rows of xfrc_applied, which the range's Balls zeroes at the next step (mark_forced); the
 reactions go into qfrc_applied through mj_applyFT onto the idea's bodies, so the robot feels them."""
 from __future__ import annotations
@@ -33,6 +35,9 @@ class IdeaLayout:
     shaft_dof: dict[str, int] = field(default_factory=dict)             # shaft joint (unprefixed) -> its dof
 
 
+REACH = 0.1   # m past a ball diameter from the idea's box: the broadphase's slack for a fast ball (0.1 m in a step)
+
+
 class _Built:
     def __init__(self, model, layout):
         self.model, self.layout = model, layout
@@ -47,12 +52,15 @@ class IdeaContacts:
         self.frame = m.body(f"{name}.frame").id
         self.slots = np.asarray(slots, dtype=int)        # the range ball slots this idea's law acts on
         self.balls = balls
+        dia = 2.0 * float(balls.radius[self.slots[0]]) if len(self.slots) else 0.0
+        blo, bhi = (np.asarray(v, float) for v in parts.box)
+        self.in_lo, self.in_hi = blo - dia, bhi + dia     # a ball centered in here is in the idea (IdeaWatch)
         self.layout = IdeaLayout(
             shape_of_geom={m.geom(f"{name}.{g}").id: s for g, s in parts.shape_of_geom.items()},
             piece_bodies=[int(b) for b in balls.bodies[self.slots]],
             piece_geoms=[int(g) for g in balls.geoms[self.slots]],
             piece_qvel=[int(v) for v in balls._v[self.slots, 0]],
-            bounds=(np.asarray(parts.bounds[0], float), np.asarray(parts.bounds[1], float)),
+            bounds=(blo - dia - REACH, bhi + dia + REACH),
             cad_wheels=parts.cad_wheels, cad_material=parts.cad_material,
             belts={m.geom(f"{name}.{g}").id: belt for g, belt in parts.belts.items()},
             shaft_dof={j: int(m.joint(f"{name}.{j}").dofadr[0]) for j in parts.shaft_bodies.values()})
@@ -63,7 +71,7 @@ class IdeaContacts:
         self._bodies = np.array(self.layout.piece_bodies, dtype=int)
 
     def inside(self, d: mujoco.MjData) -> np.ndarray:
-        """The slots (indices into `self.slots`) whose ball center is inside the idea's bounds, in the frame's
+        """The slots (indices into `self.slots`) whose ball center is inside the idea's reach, in the frame's
         coordinates, at the positions `d` holds now."""
         c = (d.xpos[self._bodies] - d.xpos[self.frame]) @ d.xmat[self.frame].reshape(3, 3)
         return np.flatnonzero(np.all((c >= self.lo) & (c <= self.hi), axis=1))
@@ -120,7 +128,7 @@ def _left_words(part: str, side: str, t_s: float, lang=None) -> str:
 class IdeaWatch:
     """One idea's tallies of the balls inside it, each World step after mj_step (the range's after_physics).
 
-    A ball in play whose center is inside the idea's bounds (the frame's coordinates) is held by it (its log's
+    A ball in play whose center is within one ball diameter of the idea's box (the frame's coordinates) is held by it (its log's
     `held_by`; counts() reads it as held). A center entering an outlet box records the exit (`idea_outlet`, the time
     and the speed). Leaving the bounds without that is noted with the side it left by. A ball that stays within the
     idea's `jam_distance` for its `jam_time` is jammed only while a shaft with a wheel within JAM_NEAR of it turns
@@ -157,7 +165,7 @@ class IdeaWatch:
         f = self.c.frame
         R = d.xmat[f].reshape(3, 3)
         c = (d.xpos[balls.bodies[slots]] - d.xpos[f]) @ R
-        lo, hi = self.c.lo, self.c.hi
+        lo, hi = self.c.in_lo, self.c.in_hi
         play = balls.field[slots]
         now = play & np.all((c >= lo) & (c <= hi), axis=1)
         for k in np.flatnonzero(now | self.inside).tolist():
@@ -202,7 +210,8 @@ class IdeaWatch:
         return name
 
     def held(self) -> int:
-        return int(np.count_nonzero(self.inside))
+        """The balls in the idea that are still in play (one the range's intake took this step is the path's)."""
+        return int(np.count_nonzero(self.inside & self.c.balls.field[self.c.slots]))
 
     def notes(self, lang=None) -> list[str]:
         out = []

@@ -43,12 +43,20 @@ def part_from_bench(bench, name: str, mass: float | None) -> Part:
     return part
 
 
+def check_piece(part: str, piece, where) -> None:
+    """Refuse an idea whose piece isn't a ball: only balls run on a robot for now."""
+    if piece.kind != "squishy" or piece.ball is None:
+        raise PartError(t("{where}: {part} was tried on the Bench with {bench_piece}; only balls run on a robot for "
+                          "now", where=where, part=part, bench_piece=piece.name), where=where, field="bench")
+
+
 def check_ball(part: str, piece, field_ball, field_preset: str | None, where) -> None:
-    """Refuse an idea whose ball isn't the field's: the same preset, or the same numbers within float noise."""
-    if piece.ball is not None and field_ball is not None:
-        if piece.name == field_preset or all(math.isclose(getattr(piece.ball, k), getattr(field_ball, k),
-                                                          rel_tol=1e-9) for k in BALL_KEYS):
-            return
+    """Refuse an idea whose piece isn't a ball (check_piece), or whose ball isn't the field's: the same numbers
+    within float noise (a preset's name alone isn't enough: `[piece]` may override its numbers)."""
+    check_piece(part, piece, where)
+    if field_ball is not None and all(math.isclose(getattr(piece.ball, k), getattr(field_ball, k), rel_tol=1e-9)
+                                      for k in BALL_KEYS):
+        return
     raise PartError(t("{where}: {part} was tried on the Bench with {bench_piece}, but this field plays "
                       "{field_piece}", where=where, part=part, bench_piece=piece.name,
                       field_piece=field_preset or t("no ball")), where=where, field="bench")

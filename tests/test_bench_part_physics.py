@@ -151,6 +151,19 @@ def test_a_ball_rides_on_a_driving_robots_idea(tmp_path):
     assert np.hypot(*(c[:2] - start[:2])) < 0.1 and abs(c[2] - start[2]) < 0.01, (start, c)
 
 
+def test_a_ball_on_a_cruising_robots_plate_keeps_its_place(tmp_path):
+    w = world(tmp_path, PLATE)   # no lips: only the plate's own motion can carry the ball
+    w.set_robot_pose(6.0, 1.5, 0.0)   # clear carpet ahead, past the hub and short of the bumps
+    drive(w, 0.3)
+    drive(w, 1.5, p0=0.5, p1=-0.5)   # up to cruise speed
+    ball_at(w, 0, (0, 0, 0.005 + R + 0.001), vel=tuple(w.data.qvel[w.model.joint("drive.free").dofadr[0]:][:3]))
+    drive(w, 0.1, p0=0.5, p1=-0.5)   # it settles onto the plate
+    start = to_frame(w, center(w, 0))
+    drive(w, 0.5, p0=0.5, p1=-0.5)
+    c = to_frame(w, center(w, 0))
+    assert np.hypot(*(c[:2] - start[:2])) < 0.01, (start, c)
+
+
 def test_parked_balls_feel_nothing(tmp_path):
     w = world(tmp_path, PLATE)
     ball_at(w, 0, (0, 0, 0.005 + R + 0.01))

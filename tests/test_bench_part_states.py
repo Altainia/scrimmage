@@ -4,7 +4,8 @@ import numpy as np
 
 from range_fixtures import drive
 from scrimmage.testrange.balls import BallState
-from test_bench_part_physics import PIECE, PLATE, R, ball_at, center, to_frame, world
+from scrimmage.testrange.build import BALL_BITS
+from test_bench_part_physics import PIECE, PLATE, R, ball_at, center, to_frame, to_world, world
 
 OUTLET = """
 [[outlet]]
@@ -115,3 +116,27 @@ def test_a_collected_ball_isnt_said_to_have_left(tmp_path):
     assert notes(w) == [], notes(w)
     log = w.test_range.ball_log()[0]
     assert log["held_by"] is None and log["outcome"] == "held"   # the counted path's held, not the idea's
+
+
+def test_a_floor_ball_beside_the_robot_is_neither_held_nor_noted(tmp_path):
+    w = world(tmp_path, PLATE)
+    side = to_world(w, (0.0, 0.6, 0.0))
+    w.test_range.balls.place(0, (side[0], side[1], R + 0.002), (0, 0, 0), (0, 0, 0), BALL_BITS)
+    drive(w, 0.5)
+    counts = w.test_range.counts()
+    assert counts["held"] == 0 and counts["on_field"] == 1, counts
+    drive(w, 1.0, p0=0.5, p1=-0.5)   # drive away from it
+    assert notes(w) == [], notes(w)
+    assert w.test_range.ball_log()[0]["held_by"] is None
+
+
+def test_a_ball_collected_this_step_is_counted_once(tmp_path):
+    w = world(tmp_path, PLATE)
+    ball_at(w, 0, (0, 0, 0.005 + R + 0.005))
+    drive(w, 0.5)
+    balls = w.test_range.balls
+    balls.set_state(0, BallState.ROBOT)     # as the range's intake collects it, after the watch's update
+    balls.park(0)
+    counts = w.test_range.counts()
+    assert counts["held"] == 1 and counts["on_field"] == 0, counts
+    assert w.test_range.ball_log()[0]["held_by"] is None

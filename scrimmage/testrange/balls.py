@@ -308,6 +308,8 @@ class Balls:
         self.state[i] = state
         self.field[i] = state == BallState.FIELD
         self.log[i].outcome = OUTCOME[state]
+        if state != BallState.FIELD:
+            self.log[i].held_by = None   # out of play: no Bench idea holds it now
 
     def _bits(self, i, bits: dict) -> None:
         """Collision bits of ball(s) i: its geoms', and its body's too (MuJoCo's broadphase filters bodies by the

@@ -627,10 +627,11 @@ def assemble(cfg: dict, cfg_dir: Path) -> Built:
                 raise PartError(t("{where}: preload puts balls in at the idea's first inlet, and it has none (add an "
                                   "{inlet_table} in the Bench tab)", where=inst.where, inlet_table="[[inlet]]"),
                                 where=inst.where, field="preload")
+        from .bench_part import check_ball, check_piece
         if section is None:
+            check_piece(inst.name, inst.part.idea.piece, inst.where)
             idea_notes.append(t("{part}: this field has no balls, so the idea only adds its shapes", part=inst.name))
         else:
-            from .bench_part import check_ball
             check_ball(inst.name, inst.part.idea.piece, section.range.ball, section.range.ball_preset, inst.where)
     pose = _start(cfg, section)
     root = insts[0]
