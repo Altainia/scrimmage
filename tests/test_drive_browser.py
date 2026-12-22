@@ -598,3 +598,36 @@ def test_the_push_force_default_is_round_in_either_units(drive_page):
     page_units(page, "metric")
     page.wait_for_function("document.querySelector('#push-force-unit').textContent === 'N'")
     assert page.input_value("#push-force") == "100"
+
+
+def test_the_overlay_counts_balls_a_source_makes_and_a_sink_takes(drive_page, tmp_path):
+    """A floor source on the 2026 field: after Start the overlay's last line says the six balls it made and none
+    sunk. The robot set down on the area scatters its balls and the source makes more once it is moved off; Reset
+    robot (paused, so the source makes none meanwhile) moves only the robot, so the count it reached stays (a reset
+    fill would say 6 again). The overlay's text with and without zones is test_live_frontend's."""
+    from range_fixtures import shooter_cfg
+    from test_drive_record_browser import drag_on_field, wait_pose_near
+    from test_range_checks import write_config
+    (tmp_path / "robot").mkdir()
+    zones = {"start": "blue_center", "source": [{"name": "practice", "center": [6.0, 1.5]}]}
+    cfg = write_config(tmp_path / "robot", shooter_cfg(range=zones))
+    page = drive_page(cfg)
+    start(page)
+    score = "document.querySelector('#drive-canvas .view-score')"
+    page.wait_for_function(f"!{score}.hidden && {score}.textContent.endsWith('made 6 · sunk 0')", timeout=30000)
+    home = page.evaluate("__scrimmage.live.state.readouts.pose")
+    page.wait_for_function("__scrimmage.miniField && __scrimmage.miniField.enabled")
+    area = (8.27 - 6.0, 4.035 - 1.5)     # the source's center (the corner frame) in the WPILib 2027 field frame
+    drag_on_field(page, area, (area[0], area[1] + 1))
+    wait_pose_near(page, *area)
+    drag_on_field(page, (area[0] - 2, area[1]), (area[0] - 2, area[1] + 1))     # off the area: it fills again
+    wait_pose_near(page, area[0] - 2, area[1])
+    made = f"Number({score}.textContent.match(/made (\\d+)/)[1])"
+    page.wait_for_function(f"{made} >= 7", timeout=30000)
+    page.click("#drive-pause")
+    page.wait_for_function("__scrimmage.live.state.paused")
+    reached = page.evaluate(made)
+    page.click("#drive-reset")
+    wait_pose_near(page, home["x"], home["y"])
+    text = page.text_content("#drive-canvas .view-score")
+    assert text.startswith("hub_blue 0\n") and text.endswith(f"made {reached} · sunk 0"), text

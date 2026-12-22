@@ -217,6 +217,10 @@ ALLOWED = {
      "the scenario's [range] file is {}, but this session runs the range {}; start a session with that range"):
         MCP + ' (run_scenario on a live session)',
     ('scrimmage/scenario_runner.py',
+     "the scenario's [[range.{}]] tables aren't this session's (a session's sources and sinks are built into its "
+     "world); run the scenario on its own, or start a session with them"):
+        MCP + ' (run_scenario on a live session)',
+    ('scrimmage/scenario_runner.py',
      'this session runs {}, but the scenario uses {}; start a session with that config'):
         MCP + ' (run_scenario on a live session)',
     ('scrimmage/scenario_runner.py',

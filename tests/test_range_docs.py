@@ -81,3 +81,45 @@ def test_the_2024_field_docs_say_the_note_turns_soft():
     text = DOC.read_text(encoding="utf-8")
     assert "a rigid stand-in for the foam ring" not in text
     assert "### Soft pieces" in text and "The pool of 2" in text
+
+
+PRACTICE = ROOT / "configs" / "fastmode_range_practice.toml"
+
+
+def _practice_world(text: str) -> World:
+    """configs/fastmode_range_practice.toml's text as a World, its [robot_program] dropped (its fast-mode `SimMotor:`
+    ids bind with no robot program), reset as a session starts."""
+    cfg = tomllib.loads(text)
+    cfg.pop("robot_program")
+    w = World(cfg, PRACTICE.parent)
+    w.test_range.reset()
+    return w
+
+
+def test_the_practice_example_loads_and_its_floor_source_fills_its_area():
+    """The example config for practice: an intake-practice floor source on clear carpet and a sink behind the hub;
+    it loads as a config, and after a reset the source has made its six balls, all in its area."""
+    from scrimmage.config import load_config
+    load_config(PRACTICE)
+    text = PRACTICE.read_text(encoding="utf-8")
+    w = _practice_world(text)
+    counts = w.test_range.counts()
+    assert counts["made"] == {"intake_practice": 6} and counts["sunk"] == {"behind_the_hub": 0}
+    (s,) = w.test_range.range.sources
+    b = w.test_range.balls
+    inside = [i for i in range(b.n) if b.field[i] and all(abs(b._qpos[i, k] - s.center[k]) <= s.size[k] / 2
+                                                          for k in (0, 1))]
+    assert len(inside) == 6
+
+
+def test_the_practice_examples_commented_robot_source_works_uncommented():
+    """Shooting practice: the commented-out `at = "robot"` source, uncommented in place of the floor source, loads;
+    the robot holds its keep after a reset (the preload counts toward it)."""
+    text = PRACTICE.read_text(encoding="utf-8")
+    floor, robot = text.split("# [[range.source]]", 1)
+    floor = re.sub(r"\[\[range\.source\]\]\n(?:[a-z].*\n)+", "", floor, count=1)
+    robot = "[[range.source]]" + re.sub(r"(?m)^# ", "", robot.split("\n\n", 1)[0]) + "\n\n" + robot.split("\n\n", 1)[1]
+    w = _practice_world(floor + robot)
+    (s,) = w.test_range.range.sources
+    assert s.at == "robot"
+    assert w.test_range.counts()["held"] == s.keep

@@ -21,7 +21,8 @@ from .tracks import Track, TrackError, load_track
 from . import tomltext
 
 TOP_KEYS = {"config", "description", "speed", "require_lockstep", "range", "robot_env", "match", "step"}
-RANGE_KEYS = ("file", "start", "preload", "floor_balls")   # a scenario's [range]: the config's, for this run
+# a scenario's [range]: the config's, for this run (its [[range.source]] and [[range.sink]] in place of the config's)
+RANGE_KEYS = ("file", "start", "preload", "floor_balls", "source", "sink")
 STEP_KEYS = {"name", "mode", "duration", "game_data", "axes", "buttons", "povs", "check", "screenshot",
              "contact_sheet", "inputs", "opmode"}
 SHOT_KEYS = {"view", "at", "width", "height", "camera"}

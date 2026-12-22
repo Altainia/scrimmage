@@ -1,0 +1,566 @@
+"""Field sources and sinks (scrimmage/testrange/recycle.py): the [[source]] and [[sink]] tables, their checks, and the
+config's [[range.source]] / [[range.sink]], added to the range file's."""
+import tomllib
+from pathlib import Path
+
+import pytest
+
+from scrimmage.checks import shown
+from scrimmage.testrange.spec import RangeError, load_range, parse_range
+
+ROOT = Path(__file__).resolve().parents[1]
+HEAD = '''
+[range]
+name = "t"
+ball = "2026-fuel"
+'''
+SOURCE = '[[source]]\nname = "s"\ncenter = [3.0, 4.0]\n'
+
+
+def parse(tmp_path, text):
+    return parse_range(tomllib.loads(text), tmp_path / "r.toml")
+
+
+def with_center(bad, center):
+    """The bad line, and a center unless it is the bad one."""
+    return bad + "\n" + ("" if bad.startswith("center") else f"center = {center}\n")
+
+
+def section(tmp_path, text):
+    from scrimmage.assembler.templates import new_config
+    from scrimmage.testrange.build import parse_range_section
+
+    return parse_range_section(tomllib.loads(new_config("standin") + '\n[range]\nfile = "2026"\n' + text), tmp_path)
+
+
+def test_a_floor_source_parses_with_its_defaults(tmp_path):
+    rng = parse(tmp_path, HEAD + SOURCE)
+    (s,) = rng.sources
+    assert (s.name, s.center) == ("s", (3.0, 4.0))
+    assert (s.at, s.size, s.keep, s.interval, s.kind) == ("floor", (1.0, 1.0), 6, 0.5, None)
+
+
+def test_a_source_takes_its_settings(tmp_path):
+    (s,) = parse(tmp_path, HEAD + SOURCE + 'size = [2.0, 0.5]\nkeep = 50\ninterval = 0.05\nkind = "2026-fuel"\n'
+                 ).sources
+    assert (s.size, s.keep, s.interval, s.kind) == ((2.0, 0.5), 50, 0.05, "2026-fuel")
+
+
+def test_a_robot_source_parses(tmp_path):
+    (s,) = parse(tmp_path, HEAD + '[[source]]\nname = "r"\nat = "robot"\nkeep = 3\n').sources
+    assert (s.at, s.center, s.size, s.keep) == ("robot", None, None, 3)
+
+
+def test_a_sink_parses(tmp_path):
+    (k,) = parse(tmp_path, HEAD + '[[sink]]\nname = "k"\ncenter = [1.0, 1.0]\n').sinks
+    assert (k.name, k.center, k.size, k.height) == ("k", (1.0, 1.0), (1.0, 1.0), 0.3)
+
+
+@pytest.mark.parametrize("bad, words", [
+    ('keep = 0', "keep"), ('keep = 51', "keep"), ('keep = 2.5', "keep"), ('interval = 0.01', "interval"),
+    ('at = "air"', "at"), ('center = [99.0, 1.0]', "inside"), ('size = [0.0, 1.0]', "size"),
+    ('colour = "red"', "unknown key"), ('kind = "nope"', "kind")])
+def test_a_bad_source_is_refused(tmp_path, bad, words):
+    with pytest.raises(RangeError, match=r"\[\[source\]\] #1") as e:
+        parse(tmp_path, HEAD + '[[source]]\nname = "s"\n' + with_center(bad, "[3.0, 4.0]"))
+    assert words in str(e.value)
+
+
+def test_a_source_needs_a_center_on_the_floor(tmp_path):
+    with pytest.raises(RangeError, match=r"\[\[source\]\] #1 's' is missing required key 'center'"):
+        parse(tmp_path, HEAD + '[[source]]\nname = "s"\n')
+
+
+def test_an_area_reaching_off_the_field_is_refused(tmp_path):
+    with pytest.raises(RangeError, match=r"inside the field"):
+        parse(tmp_path, HEAD + '[[source]]\nname = "s"\ncenter = [0.2, 4.0]\n')
+
+
+@pytest.mark.parametrize("bad, words", [
+    ('height = 0', "height"), ('size = [1.0]', "size"), ('center = [1.0, 99.0]', "inside"),
+    ('keep = 3', "unknown key")])
+def test_a_bad_sink_is_refused(tmp_path, bad, words):
+    with pytest.raises(RangeError, match=r"\[\[sink\]\] #1") as e:
+        parse(tmp_path, HEAD + '[[sink]]\nname = "k"\n' + with_center(bad, "[1.0, 1.0]"))
+    assert words in str(e.value)
+
+
+@pytest.mark.parametrize("key", ["center", "size"])
+def test_a_robot_source_takes_no_area(tmp_path, key):
+    with pytest.raises(RangeError, match=rf"\[\[source\]\] #1 'r'.*{key}"):
+        parse(tmp_path, HEAD + f'[[source]]\nname = "r"\nat = "robot"\n{key} = [3.0, 4.0]\n')
+
+
+def test_two_robot_sources_are_refused(tmp_path):
+    text = HEAD + '[[source]]\nname = "a"\nat = "robot"\n[[source]]\nname = "b"\nat = "robot"\n'
+    with pytest.raises(RangeError, match=r"\[\[source\]\] #2 'b'.*one.*'a'"):
+        parse(tmp_path, text)
+
+
+def test_source_names_are_unique(tmp_path):
+    with pytest.raises(RangeError, match=r"\[\[source\]\] #2 's' shares its name"):
+        parse(tmp_path, HEAD + SOURCE + SOURCE)
+    with pytest.raises(RangeError, match=r"\[\[sink\]\] #2 'k' shares its name"):
+        parse(tmp_path, HEAD + '[[sink]]\nname = "k"\ncenter = [1.0, 1.0]\n' * 2)
+    rng = parse(tmp_path, HEAD + SOURCE + '[[sink]]\nname = "s"\ncenter = [1.0, 1.0]\n')   # a source and a sink may
+    assert (rng.sources[0].name, rng.sinks[0].name) == ("s", "s")
+
+
+def test_a_sink_over_a_source_warns(tmp_path):
+    rng = parse(tmp_path, HEAD + SOURCE + '[[sink]]\nname = "k"\ncenter = [3.5, 4.0]\n')
+    assert len(rng.sinks) == 1
+    (w,) = [shown(w) for w in rng.warnings if "'k'" in shown(w)]
+    assert "'s'" in w
+    apart = parse(tmp_path, HEAD + SOURCE + '[[sink]]\nname = "k"\ncenter = [4.0, 4.0]\n')     # edges touching
+    assert not [w for w in apart.warnings if "'k'" in shown(w)]
+
+
+def test_a_configs_range_adds_zones_to_the_file(tmp_path):
+    sec = section(tmp_path, '[[range.source]]\nname = "s"\ncenter = [3.0, 4.0]\n'
+                            '[[range.sink]]\nname = "k"\ncenter = [10.0, 4.0]\nheight = 0.5\n')
+    base = load_range("2026", ROOT)
+    assert sec.range.name == base.name and len(sec.range.goals) == len(base.goals)
+    assert [s.name for s in sec.range.sources] == ["s"] and sec.range.sources[0].keep == 6
+    assert [(k.name, k.height) for k in sec.range.sinks] == [("k", 0.5)]
+
+
+def test_a_configs_bad_zone_names_its_key(tmp_path):
+    from scrimmage.parts.model import PartError
+
+    with pytest.raises(PartError, match=r"\[\[range\.source\]\] #1 's' keep"):
+        section(tmp_path, '[[range.source]]\nname = "s"\ncenter = [3.0, 4.0]\nkeep = 0\n')
+    with pytest.raises(PartError, match=r"^\[range\]: source must be an array of tables"):
+        section(tmp_path, 'source = 3\n')
+
+
+def test_a_config_zone_named_as_the_files_is_refused(tmp_path):
+    from scrimmage.parts.model import PartError
+    from scrimmage.testrange.recycle import with_zones
+
+    (tmp_path / "r.toml").write_text(HEAD + SOURCE, encoding="utf-8")
+    rng = load_range("r.toml", tmp_path)
+    with pytest.raises(RangeError, match=r"\[\[range\.source\]\] #1 's' shares its name"):
+        with_zones(rng, [{"name": "s", "center": [5.0, 4.0]}], [])
+    from scrimmage.testrange.build import parse_range_section
+
+    cfg = {"range": {"file": "r.toml", "source": [{"name": "s", "center": [5.0, 4.0]}]}}
+    with pytest.raises(PartError, match=r"\[\[range\.source\]\] #1 's' shares its name"):
+        parse_range_section(cfg, tmp_path)
+    with pytest.raises(PartError, match=r"\[\[range\.sink\]\] #2 'k' shares its name"):
+        section(tmp_path, '[[range.sink]]\nname = "k"\ncenter = [3.0, 4.0]\n' * 2)
+
+
+def test_a_config_robot_source_with_the_files_is_refused(tmp_path):
+    from scrimmage.testrange.recycle import with_zones
+
+    (tmp_path / "r.toml").write_text(HEAD + '[[source]]\nname = "a"\nat = "robot"\n', encoding="utf-8")
+    rng = load_range("r.toml", tmp_path)
+    with pytest.raises(RangeError, match=r"\[\[range\.source\]\] #1 'b'.*one.*'a'"):
+        with_zones(rng, [{"name": "b", "at": "robot"}], [])
+
+
+def test_a_config_sink_over_the_files_source_warns(tmp_path):
+    from scrimmage.testrange.recycle import with_zones
+
+    (tmp_path / "r.toml").write_text(HEAD + SOURCE, encoding="utf-8")
+    rng = with_zones(load_range("r.toml", tmp_path), [], [{"name": "k", "center": [3.0, 4.5]}])
+    assert len([w for w in rng.warnings if "'k'" in shown(w)]) == 1
+
+
+def test_without_zones_the_range_is_as_before(tmp_path):
+    rng = load_range("2026", ROOT)
+    assert rng.sources == () and rng.sinks == ()
+    sec = section(tmp_path, "")
+    assert sec.range.sources == () and sec.range.sinks == ()
+    assert sec.range.warnings == rng.warnings
+
+
+# ------------------------------------------------------------------------------------------------ in the world
+
+import mujoco  # noqa: E402
+import numpy as np  # noqa: E402
+
+from range_fixtures import range_cfg, shooter_cfg  # noqa: E402
+from scrimmage.protocol import HalState  # noqa: E402
+from scrimmage.testrange.balls import BallState  # noqa: E402
+from scrimmage.testrange.build import BALL_BITS  # noqa: E402
+
+AWAY = (1.5, 1.5, 0.0)          # a robot pose clear of the zones below (the intake range's field is 16.5 x 8.1 m)
+AREA = (6.0, 4.0)               # a floor source's center, on open carpet
+HUB = (4.625, 4.035)            # hub_blue's opening center (scrimmage/testrange/ranges/2026.toml)
+RIM = 1.829
+
+
+def zone_world(cfg: dict, away: bool = True):
+    """A World on `cfg`, the robot moved clear of the zones (unless `away` is false) and the range reset there."""
+    from scrimmage.world import World
+
+    w = World(cfg, None)
+    if away:
+        w.set_robot_pose(*AWAY)
+        w.test_range.reset()
+    return w
+
+
+def intake_range(**zones) -> dict:
+    """The intake range's [range] with `zones` (source=[...], sink=[...])."""
+    return {"file": "intake", "floor_balls": True, **zones}
+
+
+def advance(w, seconds):
+    hal = HalState()
+    for _ in range(int(round(seconds / w.model.opt.timestep))):
+        w.step(hal)
+
+
+def in_area(w, center=AREA, size=(1.0, 1.0)) -> list[int]:
+    """The in-play balls whose center is inside the area."""
+    b = w.test_range.balls
+    pos = b.positions()
+    return [i for i in np.flatnonzero(b.field).tolist()
+            if abs(pos[i, 0] - center[0]) <= size[0] / 2 and abs(pos[i, 1] - center[1]) <= size[1] / 2]
+
+
+def made_balls(w) -> list[int]:
+    """The in-play balls that came from a source (their log's origin)."""
+    b = w.test_range.balls
+    return [i for i in np.flatnonzero(b.field).tolist() if b.log[i].origin == "source"]
+
+
+def test_a_floor_source_keeps_its_area_filled():
+    w = zone_world(shooter_cfg(range=intake_range(source=[{"name": "s", "center": list(AREA)}])))
+    rt = w.test_range
+    # its reserve: its keep and as many again as the robot holds, so the area refills while the robot is full
+    assert len(w.parts.layout.source_slots["s"]) == 6 + 4
+    here = in_area(w)
+    assert len(here) == 6 and rt.recycler.made == {"s": 6}
+    b = rt.balls
+    assert all(abs(b.position(i)[2] - b.rest_z_of(i)) < 1e-9 for i in here)
+    for i in here[:2]:              # the intake takes two
+        rt.ball_path.store(i)
+    assert len(in_area(w)) == 4
+    advance(w, 1.0 + 0.002)
+    assert len(in_area(w)) == 6 and rt.recycler.made == {"s": 8}
+    assert rt.ball_path.held() == 2
+    c = rt.counts()
+    assert c["made"] == {"s": 8} and c["sunk"] == {}
+
+
+def test_a_robot_source_tops_up_the_robot():
+    cfg = shooter_cfg(shooter={"hopper": {"capacity": 5}},
+                      range=intake_range(source=[{"name": "r", "at": "robot", "keep": 3}]))
+    w = zone_world(cfg)
+    rt = w.test_range
+    assert len(w.parts.layout.source_slots["r"]) == 3
+    assert rt.ball_path.held() == 3 and rt.recycler.made == {"r": 3}
+    lane = next(k for k, h in enumerate(rt.ball_path.hopper) if h)
+    i = rt.ball_path.hopper[lane].popleft()          # shot out of the field
+    rt.balls.set_state(i, BallState.OUT)
+    rt.balls.park(i)
+    advance(w, 0.5 + 0.002)
+    assert rt.ball_path.held() == 3 and rt.recycler.made == {"r": 4}
+    assert rt.balls.state[i] == BallState.ROBOT and rt.balls.log[i].origin == "source"
+
+
+def test_a_robot_source_without_a_ball_path_is_refused():
+    from scrimmage.parts.model import PartError
+    from scrimmage.world import World
+
+    with pytest.raises(PartError, match=r'\[\[range\.source\]\] #1 \'r\' \(at = "robot"\).*\[shooter\]'):
+        World(range_cfg(range=intake_range(source=[{"name": "r", "at": "robot", "keep": 2}])), None)
+
+
+def test_a_robot_source_over_capacity_is_refused():
+    from scrimmage.parts.model import PartError
+    from scrimmage.world import World
+
+    with pytest.raises(PartError, match=r'\[\[range\.source\]\] #1 \'r\' \(at = "robot"\) keep = 5 is more.*capacity = 4'):
+        World(shooter_cfg(range=intake_range(source=[{"name": "r", "at": "robot", "keep": 5}])), None)
+
+
+def test_scored_balls_come_back():
+    """Review focus 1: a robot that scores every ball keeps getting balls back, past what its reserve alone holds."""
+    cfg = shooter_cfg(range={"file": "2026", "floor_balls": False,
+                             "source": [{"name": "r", "at": "robot", "keep": 2}]})
+    w = zone_world(cfg)
+    rt = w.test_range
+    assert len(w.parts.layout.source_slots["r"]) == 2
+    path, b = rt.ball_path, rt.balls
+    for _ in range(10):
+        assert path.held() == 2
+        lane = next(k for k, h in enumerate(path.hopper) if h)
+        i = path.hopper[lane].popleft()             # shot, as a launch would: into the hub from above
+        b.place(i, np.array([HUB[0], HUB[1], RIM + 0.2]), np.zeros(3), np.zeros(3), BALL_BITS)
+        for _ in range(3000):
+            advance(w, 0.001)
+            if b.state[i] == BallState.SCORED:
+                break
+        assert b.state[i] == BallState.SCORED
+        advance(w, 0.5 + 0.002)
+    assert path.held() == 2
+    assert rt.recycler.made == {"r": 12} and rt.counts()["goals"]["hub_blue"] == 10
+
+
+def test_a_sink_takes_a_ball_and_a_source_reuses_it():
+    cfg = range_cfg(range=intake_range(source=[{"name": "s", "center": list(AREA), "keep": 1}],
+                                       sink=[{"name": "k", "center": [10.0, 2.0]}]))
+    w = zone_world(cfg)
+    rt, b = w.test_range, w.test_range.balls
+    assert len(w.parts.layout.source_slots["s"]) == 1      # no [shooter]: the robot holds none
+    (i,) = in_area(w)
+    b.put(i, (10.0, 2.0, b.rest_z_of(i)), BALL_BITS)          # rolled into the sink
+    advance(w, 0.002)
+    assert b.state[i] == BallState.SPARE and rt.recycler.sunk == {"k": 1}
+    advance(w, 0.5)
+    assert in_area(w) == [i] and rt.recycler.made == {"s": 2}       # its reserve used up: the sunk ball again
+    assert b.log[i].origin == "source" and b.log[i].outcome == "on_field"
+    assert rt.counts()["sunk"] == {"k": 1}
+
+
+def test_a_ball_flying_over_a_sink_stays():
+    cfg = range_cfg(range=intake_range(sink=[{"name": "k", "center": [10.0, 2.0], "height": 0.3}]))
+    w = zone_world(cfg)
+    rt, b = w.test_range, w.test_range.balls
+    i = 0                                                   # the intake range's floor ball
+    b.place(i, np.array([10.0, 2.0, 1.0]), np.zeros(3), np.zeros(3), BALL_BITS)
+    advance(w, 0.002)
+    assert b.state[i] == BallState.FIELD and rt.recycler.sunk == {"k": 0}
+    advance(w, 0.6)                                         # it falls into it
+    assert b.state[i] == BallState.SPARE and rt.recycler.sunk == {"k": 1}
+
+
+def test_a_held_ball_over_a_sink_stays():
+    """Review focus 3: a ball a Bench idea holds over a sink is not taken."""
+    cfg = range_cfg(range=intake_range(sink=[{"name": "k", "center": [10.0, 2.0]}]))
+    w = zone_world(cfg)
+    rt, b = w.test_range, w.test_range.balls
+    b.put(0, (10.0, 2.0, b.rest_z_of(0)), BALL_BITS)
+    b.log[0].held_by = "tray"
+    advance(w, 0.01)
+    assert b.state[0] == BallState.FIELD and rt.recycler.sunk == {"k": 0}
+
+
+def robot_touches(w) -> list[int]:
+    """The balls touching the robot now."""
+    m, d = w.model, w.data
+    mujoco.mj_forward(m, d)
+    root = m.body_rootid[w.robot_body]
+    b = w.test_range.balls
+    out = []
+    for c in d.contact[:d.ncon]:
+        g1, g2 = int(c.geom1), int(c.geom2)
+        for g, other in ((g1, g2), (g2, g1)):
+            i = int(b.ball_of_geom(g))
+            if i >= 0 and m.body_rootid[m.geom_bodyid[other]] == root:
+                out.append(i)
+    return out
+
+
+def test_the_robot_over_a_source_blocks_it():
+    """Review focus 2: no ball is made inside the robot."""
+    cfg = range_cfg(range=intake_range(source=[{"name": "s", "center": list(AREA), "size": [0.4, 0.4],
+                                                "keep": 3}]))
+    w = zone_world(cfg, away=False)
+    w.set_robot_pose(*AREA, 0.0)          # over the whole area
+    w.test_range.reset()
+    rt = w.test_range
+    assert rt.recycler.made == {"s": 0} and in_area(w, size=(0.4, 0.4)) == []
+    advance(w, 0.6)
+    assert rt.recycler.made == {"s": 0}
+    w.set_robot_pose(*AWAY)
+    advance(w, 0.5 + 0.002)
+    assert rt.recycler.made == {"s": 1}
+
+
+def test_a_robot_over_part_of_a_source_gets_no_ball_touching_it():
+    """Its corners and slanted edges too: at headings from 0 to 84 degrees, six seeds each."""
+    cfg = range_cfg(range=intake_range(source=[{"name": "s", "center": list(AREA), "size": [2.0, 2.0],
+                                                "keep": 40}]))
+    w = zone_world(cfg, away=False)
+    for seed in range(6):
+        for heading in range(0, 90, 7):
+            w.set_robot_pose(*AREA, float(heading))
+            w.test_range.reset(seed=seed)
+            assert w.test_range.recycler.made["s"] >= 10
+            assert robot_touches(w) == [], (seed, heading)
+
+
+def test_a_moving_robot_gets_no_ball_made_into_it():
+    """The spots are checked against where the robot is now, not where the last step left it."""
+    cfg = range_cfg(range=intake_range(source=[{"name": "s", "center": list(AREA), "size": [2.0, 2.0],
+                                                "keep": 40, "interval": 0.05}]))
+    w = zone_world(cfg, away=False)
+    w.set_robot_pose(AREA[0] - 1.5, AREA[1], 0.0)
+    w.test_range.reset()
+    rt, b = w.test_range, w.test_range.balls
+    for i in made_balls(w):                 # an empty area, so the source makes a ball every interval
+        b.set_state(i, BallState.OUT)
+        b.park(i)
+    m, d = w.model, w.data
+    hits = []
+    put = b.put
+
+    def watched(i, pos, bits, quat=None):
+        put(i, pos, bits, quat)
+        hits.extend(k for k in robot_touches(w) if k == i)
+
+    b.put = watched
+    hal = HalState()
+    for _ in range(1500):                   # the robot slid through the area at 2 m/s
+        d.qvel[w.free_dadr] = 2.0
+        w.step(hal)
+    assert rt.recycler.made["s"] > 40 and hits == []
+
+
+def test_a_source_on_a_bump_makes_no_ball_inside_it():
+    """A raised fixed element (the 2026 bump) is no place for a ball at carpet height; the carpet beside it is."""
+    on = range_cfg(range={"file": "2026", "floor_balls": False,
+                          "source": [{"name": "s", "center": [4.625, 5.557], "size": [0.8, 0.8]}]})
+    w = zone_world(on)
+    assert w.test_range.recycler.made == {"s": 0}
+    beside = range_cfg(range={"file": "2026", "floor_balls": False,
+                              "source": [{"name": "s", "center": [5.5, 5.557], "size": [0.8, 0.8], "keep": 10}]})
+    w = zone_world(beside)
+    b = w.test_range.balls
+    made = made_balls(w)
+    assert len(made) >= 5
+    mujoco.mj_forward(w.model, w.data)
+    for c in w.data.contact[:w.data.ncon]:
+        if b.ball_of_geom(c.geom1) >= 0 or b.ball_of_geom(c.geom2) >= 0:
+            assert c.dist > -1e-3
+    advance(w, 0.2)
+    assert all(np.linalg.norm(b.velocity(i)) < 0.5 for i in made)
+
+
+def test_an_idea_robots_area_fills_while_its_idea_holds_balls(tmp_path):
+    """A Bench idea holds balls in play (held_by): the floor reserve has room for a keep more."""
+    from test_bench_part_physics import LIPS, PLATE
+    from range_fixtures import KITBOT
+
+    (tmp_path / "idea.toml").write_text(PLATE + LIPS)
+    tray = {"name": "intake", "bench": "idea.toml", "attach": "drive.top", "pos": [0.0, 0.0, 0.4]}
+    cfg = range_cfg(part=[*KITBOT, tray],
+                    range=intake_range(source=[{"name": "s", "center": list(AREA), "keep": 3}]))
+    from scrimmage.world import World
+
+    w = World(cfg, tmp_path)
+    w.set_robot_pose(*AWAY)
+    advance(w, 0.3)                         # the robot settles on the carpet
+    w.test_range.reset()
+    rt, b = w.test_range, w.test_range.balls
+    assert len(w.parts.layout.source_slots["s"]) == 3 + 3
+    d, frame = w.data, w.model.body("intake.frame").id
+    for k, i in enumerate(in_area(w)[:2]):   # the idea picks two up
+        at = d.xpos[frame] + d.xmat[frame].reshape(3, 3) @ np.array([0.07 * (2 * k - 1), 0.0, 0.006 + 0.075])
+        b.place(i, at, np.zeros(3), np.zeros(3), BALL_BITS)
+    advance(w, 1.0 + 0.002)
+    assert sum(b.log[i].held_by == "intake" for i in range(b.n)) == 2
+    assert len(in_area(w)) == 3 and rt.recycler.made == {"s": 5}
+
+
+def test_balls_are_not_made_on_each_other():
+    cfg = range_cfg(range=intake_range(source=[{"name": "s", "center": list(AREA), "keep": 20, "interval": 0.05}]))
+    w = zone_world(cfg)
+    b = w.test_range.balls
+    near = []                               # each made ball's least gap to an in-play ball, less their radii, then
+    put = b.put
+
+    def watched(i, pos, bits, quat=None):
+        others = [k for k in np.flatnonzero(b.field).tolist() if k != i]
+        gaps = [np.linalg.norm(b.position(k) - np.array(pos)) - b.radius[k] - b.radius[i] for k in others]
+        near.append(min(gaps) if gaps else np.inf)
+        put(i, pos, bits, quat)
+
+    b.put = watched
+    w.test_range.reset()                    # the reset fills it while spots are clear, then a ball each 0.05 s
+    advance(w, 2.0)
+    assert len(near) >= 15 and len(made_balls(w)) >= 15
+    assert min(near) >= -1e-9
+
+
+def test_reset_starts_the_zones_over():
+    """Review focus 4: the same balls made in the same places for the same seed, the counts back to zero."""
+    cfg = shooter_cfg(range=intake_range(source=[{"name": "s", "center": list(AREA)}],
+                                         sink=[{"name": "k", "center": [10.0, 2.0]}]))
+    w = zone_world(cfg)
+    rt, b = w.test_range, w.test_range.balls
+    first = {i: b.position(i).copy() for i in made_balls(w)}
+    i = next(iter(first))
+    b.put(i, (10.0, 2.0, b.rest_z_of(i)), BALL_BITS)
+    advance(w, 0.6)
+    assert rt.recycler.sunk == {"k": 1} and rt.recycler.made["s"] == 7
+    rt.reset()
+    assert rt.recycler.made == {"s": 6} and rt.recycler.sunk == {"k": 0}
+    again = {i: b.position(i).copy() for i in made_balls(w)}
+    assert again.keys() == first.keys() and all(np.allclose(again[i], first[i]) for i in first)
+    rt.reset(seed=7)
+    other = {i: b.position(i).copy() for i in made_balls(w)}
+    assert not all(np.allclose(other[i], first[i]) for i in first)
+
+
+def test_a_disc_source_lays_its_discs_flat():
+    from scrimmage.world import World
+
+    cfg = range_cfg(range={"file": "2013", "floor_balls": False,
+                           "source": [{"name": "s", "center": list(AREA), "keep": 4}]})
+    w = World(cfg, None)
+    w.set_robot_pose(*AWAY)
+    w.test_range.reset()
+    b = w.test_range.balls
+    made = made_balls(w)
+    assert len(made) == 4
+    disc = w.test_range.range.disc
+    for i in made:
+        assert b.position(i)[2] == pytest.approx(disc.height / 2)
+    advance(w, 0.3)
+    assert sorted(in_area(w)) == sorted(made)
+    assert all(abs(b.position(i)[2] - disc.height / 2) < 0.005 for i in made)
+
+
+def test_the_zones_are_taped_on_the_carpet():
+    from scrimmage.testrange.recycle import SINK_TAPE, SOURCE_TAPE
+
+    def taped(w, rgb):
+        return int(np.all(np.abs(w.model.geom_rgba[:, :3] - np.array(rgb)) < 1e-6, axis=1).sum())
+
+    cfg = range_cfg(range=intake_range(source=[{"name": "s", "center": list(AREA)}],
+                                       sink=[{"name": "k", "center": [10.0, 2.0]}]))
+    w = zone_world(cfg)
+    assert taped(w, SOURCE_TAPE) == 4 and taped(w, SINK_TAPE) == 4
+
+
+def test_without_zones_the_model_and_counts_are_as_before():
+    """Review focus 5: a range without sources or sinks builds no reserve, no tape and no Recycler, and its counts
+    have no new keys."""
+    from scrimmage.world import World
+
+    keys = {"score", "goals", "fired", "held", "on_field", "ledger"}
+    for file in ("2026", "station"):
+        plain = World(shooter_cfg(range={"file": file}), None)
+        lay = plain.parts.layout
+        assert lay.source_slots == {} and plain.test_range.recycler is None
+        assert len(lay.ball_names) == lay.n_floor + len(lay.robot_slots) + sum(map(len, lay.station_slots.values()))
+        assert set(plain.test_range.counts()) == keys
+        zoned = World(shooter_cfg(range={"file": file, "source": [{"name": "s", "center": list(AREA), "keep": 2}]}),
+                      None)
+        assert zoned.model.nbody == plain.model.nbody + 2 + 4          # its keep, and the 4 the robot holds
+        assert zoned.model.ngeom == plain.model.ngeom + 2 + 4 + 4       # their geoms, and the area's 4 tape edges
+        assert set(zoned.test_range.counts()) == keys | {"made", "sunk"}
+
+
+def test_a_scenarios_range_takes_zones(tmp_path):
+    from scrimmage.assembler.templates import new_config
+    from scrimmage.config import load_config
+    from scrimmage.scenario import config_for, load_scenario
+    from scrimmage.testrange.build import parse_range_section
+
+    cfg = tmp_path / "robot.toml"
+    cfg.write_text(new_config("standin") + '\n[range]\nfile = "2026"\n', encoding="utf-8")
+    scn = tmp_path / "practice.scenario.toml"
+    scn.write_text('config = "robot.toml"\n\n[range]\nfloor_balls = false\n\n[[range.source]]\nname = "s"\n'
+                   'center = [3.0, 4.0]\n\n[[range.sink]]\nname = "k"\ncenter = [10.0, 4.0]\n\n'
+                   '[[step]]\nmode = "disabled"\nduration = 0.2\n', encoding="utf-8")
+    scenario = load_scenario(scn)
+    config = config_for(scenario, load_config(scenario.config_path))
+    rng = parse_range_section(config.raw, config.dir).range
+    assert [s.name for s in rng.sources] == ["s"] and [k.name for k in rng.sinks] == ["k"]

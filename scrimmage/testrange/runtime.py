@@ -9,6 +9,10 @@ Stations: a range with [[station]]s has a Feeder (feeder.py), stepped in before_
 the step's starting positions are recorded, so a fed ball's first step already moves. Its seed is a setting like
 start and preload (reset(seed=...)).
 
+Sources and sinks: a range with [[source]]s or [[sink]]s has a Recycler (recycle.py): its sources make balls in
+before_physics after the feeder, and its sinks take them in after_physics once the ledger and the Bench ideas' watches
+have had the step; every ball that leaves play joins its pool there. Its seed is the stations' (plus 1).
+
 Launches: before_physics steps the launcher model first, and every ball it launched in this step is placed in the
 world (launch.py) before the step's starting positions are recorded and the flight forces applied, so its first
 step already flies and can score. The launcher model's clock and the world's both start at 0 on reset, but the exit
@@ -124,6 +128,11 @@ class RangeRuntime:
             self.ball_path = None
         # the stations' feeder, None on a range without stations
         self.feeder = Feeder(self.balls, self.layout, self.range, self._config["seed"]) if self.range.stations else None
+        # the sources and sinks (recycle.py), None on a range without either
+        self.recycler = None
+        if self.range.sources or self.range.sinks:
+            from .recycle import Recycler
+            self.recycler = Recycler(self.balls, self.layout, self.range, self.ball_path, self._config["seed"])
         self._prev = np.zeros((self.balls.n, 3))
         self.events: list[tuple[int, str]] = []     # the last step's (ball, "scored" | "out")
         self.unstable: list[float] = []             # each step-start time at which MuJoCo reset the state (_BAD)
@@ -191,6 +200,8 @@ class RangeRuntime:
         self.ball_refused = False
         for preload in self.idea_preloads:
             preload.reset(float(self.world.data.time))
+        if self.recycler is not None:   # last: its floor sources fill around the balls already out and the robot
+            self.recycler.reset(s["seed"])
         mujoco.mj_forward(self.world.model, self.world.data)
         self.events = []
         self.unstable = []
@@ -228,6 +239,8 @@ class RangeRuntime:
             self.ball_path.step(dt, float(self.world.data.time))
         if self.feeder is not None:
             self.feeder.step(float(self.world.data.time))
+        if self.recycler is not None:
+            self.recycler.before(float(self.world.data.time))
         for preload in self.idea_preloads:          # a Bench idea's preload enters at its inlet, as a feed does
             i = preload.step(self.world.model, self.world.data)
             if i is not None and self._launcher_watch is not None and preload.name == self._launcher_watch.name:
@@ -361,6 +374,8 @@ class RangeRuntime:
                 handed &= set(watch.c.slots[watch.inside].tolist())
         for watch in self.idea_watches:   # a ball one idea let go of inside another's bounds: the other holds it
             watch.claim(self.balls)
+        if self.recycler is not None:     # once the ideas say what they hold: the sinks, and the pool
+            self.recycler.after()
         if soft is not None:
             soft.parked.hold()
         if self.ball_path is not None:
@@ -397,8 +412,11 @@ class RangeRuntime:
         ledger = {s.value: int(np.count_nonzero(state == s)) for s in BallState}
         goals = dict(self.balls.goal_counts)
         in_ideas = sum(w.held() for w in self.idea_watches)   # in play, held by a Bench idea (one each): on the robot
-        return {"score": sum(goals.values()), "goals": goals, "fired": self.balls.fired,
-                "held": ledger["robot"] + in_ideas, "on_field": ledger["field"] - in_ideas, "ledger": ledger}
+        out = {"score": sum(goals.values()), "goals": goals, "fired": self.balls.fired,
+               "held": ledger["robot"] + in_ideas, "on_field": ledger["field"] - in_ideas, "ledger": ledger}
+        if self.recycler is not None:       # only with sources or sinks: no new keys otherwise
+            out["made"], out["sunk"] = dict(self.recycler.made), dict(self.recycler.sunk)
+        return out
 
     def soft_notes(self, lang: str | None = None) -> list[str]:
         """The soft pool's notes (SoftPool.notes): a full pool, and each soft kind's uncalibrated numbers once one of
@@ -419,6 +437,16 @@ class RangeRuntime:
         """Every ball's log (None for unset values), the in-play balls' last position and rest brought up to date."""
         self.balls.update_log()
         return [log_dict(b) for b in self.balls.log]
+
+    def retired_log(self) -> list[dict]:
+        """The logs of the earlier lives of the balls a [[source]] made again (Balls.retired), as ball_log()'s rows, in
+        the order they were replaced."""
+        return [log_dict(b) for b in self.balls.retired]
+
+    def scoring_log(self) -> list[dict]:
+        """ball_log() and then retired_log(): every row a scored piece is in, for the points (a ball scored and made
+        again keeps its points, as the goal counts keep it)."""
+        return self.ball_log() + self.retired_log()
 
     def ball_poses(self) -> np.ndarray:
         """(k, 7) x, y, z and quaternion of the balls and discs in play (not the rigid pieces)."""

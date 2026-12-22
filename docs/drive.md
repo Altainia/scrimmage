@@ -127,6 +127,13 @@ chosen speed, if that is lower), or when a real-time session skipped ahead. The 
 idea's ball contacts, the rest of the physics, or the robot program and the app. Time the simulation spends
 waiting to keep pace counts as none of them.
 
+On a test range ([docs/test-range.md](test-range.md)), a score overlay in the view's corner counts each goal's
+balls and the balls fired and held (`fired 2 · held 6`). A range with sources or sinks, which keep balls coming for
+practice ([Endless balls](test-range.md#endless-balls-sources-and-sinks)), adds a line `made 8 · sunk 1`: the balls
+the sources have made and the sinks have taken since Start. **Reset robot** puts only the robot back: the balls on
+the field, and these counts, stay. [`configs/fastmode_range_practice.toml`](../configs/fastmode_range_practice.toml)
+is a robot set up for intake practice.
+
 ## Poking the robot
 
 The **Poke** panel (top right) is a small top-down drawing of the field. Use it to set up or disturb a run without

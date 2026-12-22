@@ -272,6 +272,49 @@ def test_scenario_range_mismatch_on_passed_session(tmp_path):
     assert settings["preload"] == 0          # nothing was applied
 
 
+ZONE = {"name": "s", "center": [6.0, 4.0], "keep": 2}
+ZONE_SCENARIO = ('[range]\nfloor_balls = false\n\n[[range.source]]\nname = "s"\ncenter = [6.0, 4.0]\nkeep = 2\n\n'
+                 '[[step]]\nmode = "disabled"\nduration = 0.2\n')
+
+
+def test_scenario_zones_unlike_the_sessions_are_an_error(tmp_path):
+    """Final review I1: an open session's reserve is built into its model, so a scenario's [[range.source]] it
+    wasn't started with is an error naming the key, before any step (not a TypeError from reset())."""
+    cfg = write_config(tmp_path, shooter_cfg())
+    scn = load_scenario(write_scenario(tmp_path, cfg, ZONE_SCENARIO.replace("floor_balls = false\n",
+                                                                          "floor_balls = false\npreload = 1\n")))
+
+    async def go():
+        s = Session(cfg)
+        await s.start()
+        try:
+            return await run_scenario(scn, tmp_path / "out", session=s), s.world.test_range.settings()
+        finally:
+            await s.stop()
+    rep, settings = asyncio.run(go())
+    assert rep.exit_code == 2 and rep.steps == [], rep.to_dict()
+    assert "source" in rep.error and "start a session with them" in rep.error, rep.error
+    assert settings["preload"] == 0          # nothing was applied
+
+
+def test_scenario_zones_like_the_sessions_run_and_reset(tmp_path):
+    """Final review I1: the same [[range.source]] as the session's: the run goes on, its zones reset with the range."""
+    cfg = write_config(tmp_path, shooter_cfg(range={"source": [dict(ZONE)]}))
+    scn = load_scenario(write_scenario(tmp_path, cfg, ZONE_SCENARIO))
+
+    async def go():
+        s = Session(cfg)
+        await s.start()
+        try:
+            s.world.test_range.recycler.made["s"] = 40      # as if the session had made more: the run resets it
+            return await run_scenario(scn, tmp_path / "out", session=s)
+        finally:
+            await s.stop()
+    rep = asyncio.run(go())
+    assert rep.exit_code == 0, rep.to_dict()
+    assert rep.range["made"] == {"s": 2} and rep.range["sunk"] == {}, rep.range
+
+
 def test_robot_env_reaches_program(tmp_path):
     scn = write_scenario(tmp_path, TESTS / "fake_robot.toml", """
 robot_env = { SCRIMMAGE_AUTO = "shoot_8" }

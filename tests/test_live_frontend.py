@@ -207,6 +207,32 @@ def test_score_overlay_ticks(live_page):
     assert r["first"] == "hub_blue 1\nfired 2 · held 3" and r["second"] == "hub_blue 2\nfired 2 · held 3"
 
 
+def test_score_overlay_counts_balls_made_and_sunk(live_page):
+    """A range with sources or sinks adds one line of totals; a range with a source and no goals still shows it."""
+    r = live_page.evaluate("""async () => {
+      const { LiveView } = await import('./live3d.js');
+      const host = document.createElement('div');
+      host.style.cssText = 'width:400px;height:300px';
+      document.body.append(host);
+      const lv = new LiveView(host);
+      const el = host.querySelector('.view-score'), out = {};
+      lv.setScore({ goals: { hub_blue: 1 }, fired: 2, held: 3, made: { a: 6, b: 2 }, sunk: { k: 1 } });
+      out.goals = el.textContent;
+      lv.setScore({ fired: 0, held: 0, made: { a: 6 }, sunk: {} });
+      out.no_goals = el.textContent; out.shown = !el.hidden;
+      lv.setScore({ goals: {}, fired: 0, held: 0, made: { a: 6 }, sunk: {} });
+      out.empty_goals = el.textContent;
+      lv.setScore({ fired: 0, held: 0 });
+      out.nothing = el.hidden;
+      lv.dispose();
+      return out;
+    }""")
+    assert r["goals"] == "hub_blue 1\nfired 2 · held 3\nmade 8 · sunk 1"
+    assert r["no_goals"] == "made 6 · sunk 0" and r["shown"] is True
+    assert r["empty_goals"] == "fired 0 · held 0\nmade 6 · sunk 0"
+    assert r["nothing"] is True   # no goals and no zones: hidden, as before
+
+
 def test_range_balls_are_coarse_spheres(live_page):
     """Hundreds of range balls get few segments; a robot's sphere keeps the full count."""
     r = live_page.evaluate("""async () => {

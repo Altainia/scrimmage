@@ -3,7 +3,8 @@ config's [range] section.
 
 Goals are thin boxes (FIELD_BITS, so the robot and the balls hit them) on one static body per goal, welded to the
 world. Balls are `ball.<i>`: the range's floor balls first, in file order, then one parked slot per ball the robot
-can hold, then each [[station]]'s pool (Station.pool() slots, in file order), all parked. A station's chute is body
+can hold, then each [[station]]'s pool (Station.pool() slots, in file order), then each Bench idea's preload, then
+each [[source]]'s reserve (testrange/recycle.py), all parked. A station's chute is body
 `element.<station>.chute` (build_elements.add_chute). The ball count is fixed when the model is built (the live view
 drops frames whose body count changes), so a ball out of play is parked: PARK_Z under its own (x, y), with
 PARKED_BITS (it touches nothing). A range with a soft kind then adds its soft pool, rings `soft.<k>` parked the same
@@ -117,7 +118,7 @@ DISC_RESTITUTION = 0.4
 SLOT_PITCH = 0.2                # m between parked slots' (x, y), in rows of SLOT_ROW from the blue right corner
 SLOT_ROW = 80
 
-RANGE_KEYS = ("file", "start", "preload", "floor_balls", "ball", "piece", "station", "seed")
+RANGE_KEYS = ("file", "start", "preload", "floor_balls", "ball", "piece", "station", "seed", "source", "sink")
 
 
 @dataclass
@@ -144,6 +145,9 @@ class RangeLayout:
     kinds: list[str] = field(default_factory=list)     # each ball.<i>'s piece kind (Range.kinds)
     # Bench idea part name -> its preload's ball indices, after the stations' pools (testrange/ideas.py IdeaPreload)
     idea_slots: dict[str, range] = field(default_factory=dict)
+    # [[source]] name -> its reserve's ball indices (recycle.reserve each, its kind), after the ideas' preloads; empty
+    # for a range without sources
+    source_slots: dict[str, range] = field(default_factory=dict)
     # the soft pool's rings (testrange/soft.py), soft.0 ...: POOL_SIZE per soft kind, after the balls; empty without one
     soft: list[str] = field(default_factory=list)
     soft_kinds: list[str] = field(default_factory=list)     # each ring's piece kind
@@ -322,12 +326,14 @@ def add_goal(spec: mujoco.MjSpec, goal: Goal) -> None:
 
 
 def add_range(spec: mujoco.MjSpec, rng: Range, n_slots: int, *, floor_balls: bool = True,
-              idea_preloads: dict[str, int] | None = None) -> RangeLayout:
+              idea_preloads: dict[str, int] | None = None, ideas: bool = False) -> RangeLayout:
     """The range's goals, field elements, stations' chutes and ball bodies into `spec`: the floor balls on the carpet
     (none when `floor_balls` is false: 360 parked balls would still cost each physics step about as much as the
     robot), then `n_slots` parked slots for the balls the robot holds, then each station's parked pool. The layout's
     `platforms` is filled in once the model is compiled (assemble), and so are its `bars` and `switches`. Last come
-    `idea_preloads`' slots: each Bench idea part's `preload` balls (Range.piece's kind), parked."""
+    `idea_preloads`' slots: each Bench idea part's `preload` balls (Range.piece's kind), parked, and then each
+    [[source]]'s reserve (recycle.reserve: its keep, and on the floor as many again as the robot's `n_slots`, and a
+    keep more when the robot carries Bench ideas, `ideas`), of its kind, parked. A range with sources or sinks has their areas taped on the carpet too."""
     from .build_elements import add_chute, add_element   # build_elements imports this module
     for goal in rng.goals:
         add_goal(spec, goal)
@@ -340,6 +346,9 @@ def add_range(spec: mujoco.MjSpec, rng: Range, n_slots: int, *, floor_balls: boo
             add_chute(spec, st, st.kind_of(rng))
     from .zones import add_zones
     add_zones(spec, rng.zones)       # tape on the carpet, touching nothing
+    if rng.sources or rng.sinks:
+        from .recycle import zone_tape
+        add_zones(spec, zone_tape(rng))     # the floor sources' areas green, the sinks' red
     if rng.apriltags is not None:
         from .apriltags import add_apriltags
         add_apriltags(spec, rng.apriltags)      # visual only, before the balls
@@ -354,6 +363,10 @@ def add_range(spec: mujoco.MjSpec, rng: Range, n_slots: int, *, floor_balls: boo
         kinds += [st.kind_of(rng).name] * st.pool()
     idea_preloads = idea_preloads or {}
     kinds += [rng.piece_kind] * sum(idea_preloads.values())
+    if rng.sources:
+        from .recycle import reserve, source_kind
+        for s in rng.sources:
+            kinds += [source_kind(rng, s)] * reserve(s, n_slots, ideas)
     places = []
     for i in range(n_floor):
         z, quat = rest_pose(rng, kinds[i], None if turns is None else turns[i])
@@ -388,10 +401,15 @@ def add_range(spec: mujoco.MjSpec, rng: Range, n_slots: int, *, floor_balls: boo
     for name, n in idea_preloads.items():
         idea_slots[name] = range(start, start + n)
         start += n
+    source_slots = {}
+    for s in rng.sources:
+        n = reserve(s, n_slots, ideas)
+        source_slots[s.name] = range(start, start + n)
+        start += n
     soft_names, soft_kinds = _add_soft_pool(spec, rng, kinds, len(kinds) - n_floor)
     return RangeLayout(ball_names=names, n_floor=n_floor, goal_bodies=[g.name for g in rng.goals],
                        robot_slots=range(n_floor, n_floor + n_slots), station_slots=station_slots, kinds=kinds,
-                       soft=soft_names, soft_kinds=soft_kinds, idea_slots=idea_slots)
+                       soft=soft_names, soft_kinds=soft_kinds, idea_slots=idea_slots, source_slots=source_slots)
 
 
 def _add_soft_pool(spec: mujoco.MjSpec, rng: Range, kinds: list[str], n_parked: int) -> tuple[list[str], list[str]]:
@@ -554,6 +572,12 @@ def parse_range_section(cfg: dict, cfg_dir: Path | None) -> RangeSection | None:
             rng = with_overrides(rng, sec["station"])
         except RangeError as e:
             raise PartError(f"[range] station: {e}") from None
+    if "source" in sec or "sink" in sec:
+        from .recycle import with_zones
+        try:
+            rng = with_zones(rng, sec.get("source", []), sec.get("sink", []))
+        except RangeError as e:
+            raise PartError(str(e)) from None
     try:
         seed = check_seed(sec.get("seed", DEFAULT_SEED))
     except ValueError as e:
