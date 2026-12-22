@@ -1147,15 +1147,34 @@ def test_a_units_change_keeps_a_bench_box_whole_text_selected(make_bench_page, t
     assert _entry(text, "bar", "kicker")["diameter"] == pytest.approx(0.03)
 
 
-def test_recent_switches_to_another_session_from_the_bench(make_bench_page, tmp_path, monkeypatch):
-    """Back to a previous set of ideas (the shooters after the intakes) without the start page: Recent in the top
-    bar lists what was opened lately, each with its kind, but the one that is open; a click opens it."""
+HOODED_ON_PAGE = ("window.__scrimmageBench && __scrimmageBench.state"
+                  " && __scrimmageBench.state.ideas.some((i) => i.file === 'hooded.toml')")
+
+
+def _shooters_in_recent(tmp_path, monkeypatch) -> Path:
+    """An idea session of shooters (hooded.toml) opened before, so Recent lists it."""
     from scrimmage.assembler import recent
     monkeypatch.setenv("SCRIMMAGE_RECENT", str(tmp_path / "recent.json"))
     shooters = tmp_path / "shooters"
     shooters.mkdir()
     shutil.copy(REPO / "examples" / "bench" / "hooded.toml", shooters / "hooded.toml")
     recent.remember(shooters, "session")
+    return shooters
+
+
+def _open_from_recent(page, folder: Path, ready: str) -> None:
+    """Click `folder` in the open Recent menu, then wait for `ready` on the page the switch reloads into. The old
+    page is marked first: its own poll can show the new session before it reloads, and a test that ended then had
+    its teardown close the browser in the middle of the reload (test_a_switch_from_recent_ends_on_the_reloaded_page)."""
+    page.evaluate("window.__beforeSwitch = true")
+    page.click(f"#recent-menu [data-recent={json.dumps(str(folder.resolve()))}]")   # a Windows path's \\ quoted
+    page.wait_for_function(f"!window.__beforeSwitch && document.readyState === 'complete' && ({ready})")
+
+
+def test_recent_switches_to_another_session_from_the_bench(make_bench_page, tmp_path, monkeypatch):
+    """Back to a previous set of ideas (the shooters after the intakes) without the start page: Recent in the top
+    bar lists what was opened lately, each with its kind, but the one that is open; a click opens it."""
+    shooters = _shooters_in_recent(tmp_path, monkeypatch)
     page = make_bench_page()
     _on_stage(page, "bounce bar")
     page.click("#recent-btn")
@@ -1163,9 +1182,28 @@ def test_recent_switches_to_another_session_from_the_bench(make_bench_page, tmp_
     items = page.eval_on_selector_all("#recent-menu [data-recent]", "xs => xs.map(x => x.textContent)")
     assert any("shooters" in x and "Idea session" in x for x in items), items
     assert not any(x.endswith("kickoff") or "kickoff in" in x for x in items), items   # not the one that is open
-    page.click(f"#recent-menu [data-recent={json.dumps(str(shooters.resolve()))}]")   # a Windows path's \\ quoted
-    page.wait_for_function("window.__scrimmageBench && __scrimmageBench.state"
-                           " && __scrimmageBench.state.ideas.some((i) => i.file === 'hooded.toml')")
+    _open_from_recent(page, shooters, HOODED_ON_PAGE)
+
+
+def test_a_switch_from_recent_ends_on_the_reloaded_page(make_bench_page, tmp_path, monkeypatch):
+    """The switch's wait ends on the page it reloads into, never on the old one. The old page's own poll can show
+    the new session before the open's answer makes it reload (here the answer is held back 1 s, as a slow Windows
+    runner can be): a test ending there had its teardown close the browser in the middle of that reload, and on
+    Windows CI that hung the shard until the job's 45-minute timeout."""
+    shooters = _shooters_in_recent(tmp_path, monkeypatch)
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+
+    def answer_late(route):
+        response = route.fetch()
+        time.sleep(1.0)
+        route.fulfill(response=response)
+    page.route("**/api/app/open", answer_late)
+    page.evaluate("window.__oldPage = true")
+    page.click("#recent-btn")
+    page.wait_for_selector("#recent-menu [data-recent]")
+    _open_from_recent(page, shooters, HOODED_ON_PAGE)
+    assert page.evaluate("window.__oldPage === undefined"), "the wait ended on the page from before the switch"
 
 
 def test_run_it_in_the_shape_editor_goes_back_to_the_stage_and_runs(make_bench_page):
