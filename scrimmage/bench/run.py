@@ -334,6 +334,14 @@ class RigidPieces:
     def speed(self, d: mujoco.MjData, i: int) -> float:
         return float(np.linalg.norm(d.qvel[self.vadr[i, :3]]))
 
+    def speeds(self, d: mujoco.MjData, idx: list[int]) -> np.ndarray:
+        """The speeds of pieces idx, in one read (the run loop's per-step call; speed(d, i) is the one-piece form)."""
+        return np.linalg.norm(d.qvel[self.vadr[idx, :3]], axis=1)
+
+    def centers(self, d: mujoco.MjData, idx: list[int]) -> np.ndarray:
+        """The centers of pieces idx as rows, in one read."""
+        return d.qpos[self.qadr[idx, :3]]
+
     def pose(self, d: mujoco.MjData, i: int) -> tuple[float, ...]:
         """x y z qw qx qy qz."""
         return tuple(map(float, d.qpos[self.qadr[i]]))
@@ -402,6 +410,12 @@ class FlexPieces:
 
     def speed(self, d: mujoco.MjData, i: int) -> float:
         return float(np.linalg.norm(self.m_v @ d.qvel[self.vadr[i]] / self.total))
+
+    def speeds(self, d: mujoco.MjData, idx: list[int]) -> np.ndarray:
+        return np.array([self.speed(d, i) for i in idx])
+
+    def centers(self, d: mujoco.MjData, idx: list[int]) -> np.ndarray:
+        return np.array([self.center(d, i) for i in idx]).reshape(-1, 3)
 
     def pose(self, d: mujoco.MjData, i: int) -> tuple[float, ...]:
         """x y z qw qx qy qz: the center and the Kabsch rotation, as a rigid piece's qpos."""
@@ -680,7 +694,8 @@ class _Run:
         """Before a step: the forces about to be applied must be finite (a NaN contact force is named here, before
         MuJoCo sees it). Returns the active pieces' (speed, index), to name a piece if the step itself goes bad."""
         d = self.d
-        speeds = [(self.pool.speed(d, p.index), p.index) for p in self.pieces if p.status == "active"]
+        idx = [p.index for p in self.pieces if p.status == "active"]
+        speeds = list(zip(self.pool.speeds(d, idx).tolist(), idx)) if idx else []
         if not (np.isfinite(d.xfrc_applied).all() and np.isfinite(d.qfrc_applied).all()):
             for _, i in speeds:
                 if not self.pool.forces_finite(d, i):
@@ -695,7 +710,8 @@ class _Run:
         go bad, so a reset is caught by its warning count, and the piece is named from `before`, the step's start."""
         d = self.d
         bad = d.warning[mujoco.mjtWarning.mjWARN_BADQACC].number
-        speeds = [(self.pool.speed(d, i), i) for _, i in before]
+        idx = [i for _, i in before]
+        speeds = list(zip(self.pool.speeds(d, idx).tolist(), idx)) if idx else []
         nan = [i for s_, i in speeds if not math.isfinite(s_)]
         fast = [(s_, i) for s_, i in speeds if s_ > BLOWUP_SPEED]
         if bad > self.badqacc:
@@ -789,21 +805,22 @@ class _Run:
         """Outlets, escapes and jams for every piece in the bench, after a step."""
         lay, run = self.lay, self.bench.run
         sample = t >= self.next_trace - 1e-12
-        for p in self.pieces:
-            if p.status != "active":
-                continue
-            i = p.index
-            p.peak_force = max(p.peak_force, float(forces[i]))
-            c = self.pool.center(self.d, i)
+        active = [p for p in self.pieces if p.status == "active"]
+        if not active:
+            return
+        centers = self.pool.centers(self.d, [p.index for p in active])  # one read; rows are copies (fancy index)
+        rows = centers.tolist()
+        for p, arr, c in zip(active, centers, rows):
+            p.peak_force = max(p.peak_force, float(forces[p.index]))
             if sample:
-                p.path.append((t, *map(float, c)))
+                p.path.append((t, *c))
             outlet = next((n for n, box in lay.outlet_boxes.items() if _inside(c, box)), None)
             if outlet is not None:
                 self.settle(p, "out", t, outlet)
             elif not _inside(c, lay.bounds):
                 self.settle(p, "escaped", t)
             elif math.dist(c, p.anchor) > run.jam_distance:
-                p.anchor, p.anchor_t = c, t
+                p.anchor, p.anchor_t = arr, t
             elif t - p.anchor_t >= run.jam_time - 1e-12:
                 self.settle(p, "jammed", t)
 
