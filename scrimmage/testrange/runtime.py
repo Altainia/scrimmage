@@ -72,6 +72,7 @@ class RangeRuntime:
         ball_trees = m.body_treeid[[m.body(name).id for name in self.layout.ball_names]]
         m.tree_sleep_policy[ball_trees] = int(mujoco.mjtSleepPolicy.mjSLEEP_ALLOWED)
         config = parse_shooter(cfg, built, cfg_dir) if "shooter" in cfg else None
+        self.shooter_config = config    # the parsed [shooter] (None without one): the Robot tab's Snap reads its zone
         if config is not None:
             air = config.air if config.kind == "piece" or config.launcher_part is not None else config.setup.air
         elif self.range.disc is not None:

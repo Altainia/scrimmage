@@ -1,4 +1,7 @@
 // The inspector (right column, below the tree): the selected part's name, placement, parameters and device IDs.
+// A Bench idea part has its weight and preload in place of parameters, the idea's motorized shafts as its slots and,
+// on a robot with a [shooter], its Hand-off: which end of the counted path it is (the op `handoff`). Its Placement has
+// a Snap row (the op `snap`): one of its boxes onto another idea's box or the intake zone (the state's idea.targets).
 // A motor slot also has its brake / coast and invert controls (the op `motor`): scrimmage can't read those from the
 // robot code. A slot whose table holds only its device and those two settings is still shown in the short form.
 // Each change posts one edit. Every field's container carries data-field="<instance>/<key>" (the server's
@@ -16,6 +19,8 @@ const nudgeStep = (key) => (key === "pos" ? NUDGE.pos[units.system] ?? 0.01 : NU
 const PARAM_KIND = { m: "length", kg: "mass", N: "force", "N*m": "torque", "N/m": "spring", deg: "angle" };
 const SHORT = { TalonFX: ["motor", "ctre"], CANcoder: ["encoder", "ctre"], Pigeon2: ["gyro", "ctre"], PWM: ["motor", "pwm"], DIO: ["encoder", "channel_a"],
   SparkMax: ["motor", "rev"], SparkFlex: ["motor", "rev"], SparkMaxAbs: ["encoder", "rev"], SparkFlexAbs: ["encoder", "rev"] };
+const LAUNCHER_ONLY = ["part", "fit", "setup", "wheels", "hood"];   // scrimmage/testrange/shooter.py's: a launcher idea has none
+const snapChoices = new Map();                // "<inst>" -> the Snap target last chosen ("<part>|<kind>|<box>")
 const slotModes = new Map();                  // "<inst>/<slot>" -> "short" | "table" | "list" chosen locally
 let rerendering = false;                      // removing a focused input must not commit it
 let lastRendered = null;                      // the part the inspector shows
@@ -175,9 +180,11 @@ export function renderInspector(st) {
   }
   const switched = lastRendered !== part.name;
   lastRendered = part.name;
-  const meta = part.stock ? stockMeta(part.stock) : folderMeta(part.path);
+  const meta = part.stock ? stockMeta(part.stock) : part.bench ? ideaMetaOf(part) : folderMeta(part.path);
   const fs = h("fieldset", { class: "insp", disabled: s.read_only });
-  fs.append(headSection(part), placementSection(part), paramsSection(part, meta), idsSection(part, meta));
+  fs.append(headSection(part), placementSection(part), part.bench ? ideaSection(part) : paramsSection(part, meta),
+    idsSection(part, meta));
+  if (part.bench && s.shooter) fs.append(handoffSection(part, s.shooter));
   rerendering = true;
   try { root.replaceChildren(fs); } finally { rerendering = false; }
   if (switched) root.scrollTop = 0;
@@ -219,8 +226,8 @@ function headSection(part) {
   return h("section", { class: "insp-section insp-head" },
     field(`${n}/name`, "insp-name", t("Name"), name, { hint: t("Letters, digits and underscores. Renaming also updates parts attached to it.") }),
     h("div", { class: "source-row" },
-      h("span", { class: "muted" }, part.stock ? t("Stock part") : t("Part folder")),
-      h("code", { text: part.stock || part.path })),
+      h("span", { class: "muted" }, part.stock ? t("Stock part") : part.bench ? t("Bench idea") : t("Part folder")),
+      h("code", { text: part.stock || part.bench || part.path })),
     h("div", { class: "field field-part", dataset: { field: `${n}/part` } },
       h("div", { class: "field-msgs" }),
       del));
@@ -257,7 +264,48 @@ function placementSection(part) {
       { hint: isRoot ? t("This is the robot's root part: start_pose places it.") : t("A mount of another part, or one of its bodies (at the body's origin).") }),
     vecs.pos.fieldEl, vecs.rot.fieldEl,
     cadLine(part),
+    part.bench ? snapRow(part) : null,
     mountsHere.length ? h("p", { class: "hint" }, t("Mounts on {name}: {mounts}", { name: n, mounts: mountsHere.join(", ") })) : null);
+}
+
+// Snap: put one of this idea's boxes on a target (an outlet on an inlet, an inlet on an outlet or the intake zone).
+// Only its pos changes. Our box is chosen only when the idea has more than one of the kind that meets the target.
+const targetKey = (tg) => `${tg.part ?? ""}|${tg.kind}|${tg.box}`;
+function targetLabel(tg) {
+  if (tg.part === null) return t("the shooter's intake zone");
+  return tg.kind === "inlet" ? t("{part}: inlet {name}", { part: tg.part, name: tg.box })
+    : t("{part}: outlet {name}", { part: tg.part, name: tg.box });
+}
+
+function snapRow(part) {
+  const n = part.name, idea = part.idea || {};
+  const targets = idea.targets || [];
+  if (!targets.length) return null;
+  const sel = h("select", { id: "insp-snap-target" },
+    ...targets.map((tg) => h("option", { value: targetKey(tg) }, targetLabel(tg))));
+  if (targets.some((tg) => targetKey(tg) === snapChoices.get(n))) sel.value = snapChoices.get(n);
+  const mine = h("select", { id: "insp-snap-mine", "aria-label": t("Our box") });
+  const current = () => targets.find((tg) => targetKey(tg) === sel.value) || targets[0];
+  const fillMine = () => {
+    const kind = current().kind === "inlet" ? "outlet" : "inlet";
+    const names = (kind === "inlet" ? idea.inlets : idea.outlets) || [];
+    mine.replaceChildren(...names.map((nm) => h("option", { value: nm },
+      kind === "inlet" ? t("our inlet {name}", { name: nm }) : t("our outlet {name}", { name: nm }))));
+    mine.dataset.kind = kind;
+    mine.hidden = names.length < 2;
+    btn.disabled = !names.length || (store.state && store.state.read_only);
+  };
+  const btn = h("button", { type: "button", class: "btn btn-small", id: "insp-snap",
+    title: t("Move this idea so the box sits on the chosen one (only its position changes)"),
+    onclick: async () => {
+      const tg = current();
+      await edit("snap", { name: n, mine: { kind: mine.dataset.kind, box: mine.value || null },
+        target: { part: tg.part, kind: tg.kind, box: tg.box } });
+    } }, t("Snap"));
+  sel.addEventListener("change", () => { snapChoices.set(n, sel.value); fillMine(); });
+  fillMine();
+  return field(`${n}/snap`, "insp-snap-target", t("Snap to"), h("div", { class: "insp-snap" }, sel, mine, btn),
+    { hint: t("An outlet goes on an inlet, an inlet on an outlet or the intake zone. Snap before Hand-off: Feeds the shooter's path removes the zone.") });
 }
 
 // A part made from a CAD file: whether it sits where the CAD has it (the state's cad_pos, for what it attaches to),
@@ -346,6 +394,87 @@ function paramsSection(part, meta) {
     if (!known.has(k)) sec.append(field(`${n}/param:${k}`, `insp-p-${k}`, k, h("code", { id: `insp-p-${k}`, text: JSON.stringify(v) }), { hint: t("Not a parameter of this part.") }));
   }
   return sec;
+}
+
+// -- a Bench idea part ---------------------------------------------------------------------------
+// Its slots come from the state (the idea file's motorized shafts), so they don't wait for the library to list it.
+const ideaMetaOf = (part) => ({ slots: (part.idea && part.idea.slots) || {}, params: [], mounts: [] });
+
+// Its weight (the frame's: a Bench file has none) and preload, written as the [[part]]'s mass and preload.
+function ideaSection(part) {
+  const n = part.name, idea = part.idea || {};
+  const send = (params) => edit("params", { name: n, params });
+  const mass = numberInput("insp-idea-mass", "param:mass", idea.mass, { kind: "mass" });
+  onCommit(mass, () => {
+    const v = readMeasure(mass, "mass");
+    if (measureError(v)) return localError(mass.closest(".field"), measureError(v));
+    if (v !== null && !isFinite(v)) return localError(mass.closest(".field"), t("Enter a number."));
+    if (v !== null && v <= 0) return localError(mass.closest(".field"), t("Enter a weight of more than 0, or leave the box empty."));
+    clean(mass);
+    if (v === idea.mass) return;
+    send({ mass: v });   // an empty box removes the key
+  });
+  const preload = numberInput("insp-idea-preload", "param:preload", idea.preload ?? 0);
+  onCommit(preload, () => {
+    const v = readNumber(preload);
+    if (v !== null && (measureError(v) || !Number.isInteger(v) || v < 0)) {
+      return localError(preload.closest(".field"), t("Enter a whole number of 0 or more."));
+    }
+    clean(preload);
+    if ((v ?? 0) === (idea.preload ?? 0)) return;
+    send({ preload: v === 0 ? null : v });   // 0 (or empty) is the default: the key goes
+  });
+  return h("section", { class: "insp-section", id: "insp-idea" },
+    h("h3", {}, t("Bench idea")),
+    idea.error ? h("p", { class: "error", role: "alert", id: "insp-idea-error", text: idea.error }) : null,
+    field(`${n}/mass`, "insp-idea-mass", t("Mass ({unit})", { unit: units.name("mass") }),
+      h("div", { class: "with-unit" }, mass),
+      { hint: t("The idea's frame (a Bench file has no weight). Empty: it counts as {weight}, with a warning; each shaft adds {shaft}.",
+        { weight: units.fmt(1, "mass"), shaft: units.fmt(0.5, "mass") }) }),
+    field(`${n}/preload`, "insp-idea-preload", t("Preload (balls)"), h("div", { class: "with-unit" }, preload),
+      { hint: t("Balls in the idea at reset, put in at its first inlet.") }));
+}
+
+// Which end of [shooter]'s counted path the idea is: it feeds the path (intake_part), is fed by it (launcher_part)
+// or neither. Each choice says what it removes from [shooter]; the notice after it names what went.
+function handoffSection(part, shooter) {
+  const n = part.name;
+  const now = shooter.intake_part === n ? "feeds" : shooter.launcher_part === n ? "fed" : "none";
+  const choices = [
+    ["feeds", t("Feeds the shooter's path"),
+      t("Writes {setting}; removes the intake zone {table}: the idea picks the balls up.",
+        { setting: `intake_part = "${n}"`, table: "[shooter.intake]" })],
+    ["fed", t("Fed by the shooter's path"),
+      t("Writes {setting}; removes the launcher model's {keys}: the idea is the launcher.",
+        { setting: `launcher_part = "${n}"`, keys: LAUNCHER_ONLY.join(", ") })],
+    ["none", t("Neither"), t("Removes this part's {intake} or {launcher}.", { intake: "intake_part", launcher: "launcher_part" })],
+  ];
+  const group = h("div", { class: "field", role: "radiogroup", "aria-label": t("Hand-off"), dataset: { field: `${n}/handoff` } },
+    ...choices.map(([role, label, hint]) => {
+      const radio = h("input", { type: "radio", name: "insp-handoff", id: `insp-handoff-${role}`, value: role,
+        checked: role === now || undefined });
+      radio.addEventListener("change", async () => {
+        if (rerendering || !radio.isConnected || !radio.checked) return;
+        const r = await edit("handoff", { name: n, role: role === "none" ? null : role });
+        if (!r.ok) {     // refused: nothing was written, so the choice goes back to what the file says
+          const cur = store.state && store.state.shooter;
+          const was = !cur ? "none" : cur.intake_part === n ? "feeds" : cur.launcher_part === n ? "fed" : "none";
+          const back = document.getElementById(`insp-handoff-${was}`);
+          if (back) back.checked = true;
+          return;
+        }
+        const removed = r.ok && r.data && r.data.removed;
+        if (removed && removed.length) {
+          notice(t("Removed {keys} from {table}. Press Ctrl+Z (or Undo) to bring them back.",
+            { keys: removed.join(", "), table: "[shooter]" }), "info");
+        }
+      });
+      return h("div", { class: "handoff-choice" },
+        h("label", { for: radio.id }, radio, h("span", {}, label)),
+        h("p", { class: "hint" }, hint));
+    }),
+    h("div", { class: "field-msgs" }));
+  return h("section", { class: "insp-section", id: "insp-handoff" }, h("h3", {}, t("Hand-off")), group);
 }
 
 // A parameter's kind (PARAM_KIND) for a number it shows in the chosen units; null for one shown as declared.

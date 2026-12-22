@@ -419,3 +419,17 @@ def test_a_stock_part_grip_sweep_is_refused(tmp_path):
             run_sweep(_program(_grip_test(tmp_path / "g")), {"grip": target}, ["hdpe"], tmp_path / "t-runs")
     with pytest.raises(ValueError, match="a body's grip material"):
         run_sweep(_program(path), {"grip": "a.b.c"}, ["hdpe"], tmp_path / "t-runs")
+
+
+def test_a_bench_part_grip_sweep_is_refused(tmp_path):
+    import tomlkit
+    from assembler_idea_fixtures import write_idea_robot
+    cfg = write_idea_robot(tmp_path)
+    doc = tomlkit.parse(cfg.read_text())
+    doc["part"].append({"name": "tray", "bench": "ideas/tray.toml", "attach": "drive.top", "pos": [0.0, 0.0, 0.3]})
+    cfg.write_text(tomlkit.dumps(doc))
+    path = tmp_path / "t.test.toml"
+    path.write_text(f'[test]\nrobot = "robot.toml"\n\n{WAIT}', encoding="utf-8")
+    for grip in ("tray", "tray.frame"):
+        with pytest.raises(ValueError, match=f"can't sweep the grip of {grip}: tray is a Bench idea; it has no grip"):
+            run_sweep(_program(path), {"grip": grip}, ["hdpe"], tmp_path / "t-runs")

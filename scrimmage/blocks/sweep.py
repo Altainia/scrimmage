@@ -173,6 +173,9 @@ def _check_grip(config: Path, grip: str) -> list[str]:
                          else i18n.t("no part {grip} on this robot", grip=grip))
     if "stock" in part:
         raise ValueError(i18n.t("can't sweep the grip of {grip}: {name} is a stock part", grip=grip, name=name))
+    if "bench" in part:
+        raise ValueError(i18n.t("can't sweep the grip of {grip}: {name} is a Bench idea; it has no grip (its "
+                                "materials and treads set its friction)", grip=grip, name=name))
     try:
         folder = (config.parent / expand(str(part.get("path")))).resolve()
         loaded = load_part(folder if folder.is_file() else folder / "part.toml")

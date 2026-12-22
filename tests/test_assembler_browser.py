@@ -1159,3 +1159,232 @@ def test_switching_units_never_changes_the_robot_file(make_page):
         page.keyboard.press("Enter")                             # Enter on a box not changed sends nothing new
     page.wait_for_timeout(500)
     assert cfg.read_bytes() == before
+
+
+def test_add_a_bench_idea_from_the_library(make_page, tmp_path):
+    from assembler_idea_fixtures import write_idea_robot
+    write_idea_robot(tmp_path / "r", rigid=True)
+    page, cfg = make_page(None, subdir="r")
+    page.wait_for_function("window.__scrimmage.state && !__scrimmage.state.read_only")
+    page.wait_for_selector('button[aria-label="Add tray (Bench idea)"]')
+    assert page.is_disabled('button[aria-label="Add brick (Bench idea)"]')
+    assert "only balls run on a robot" in page.inner_text("#library")
+    page.click('button[aria-label="Add tray (Bench idea)"]')
+    page.wait_for_selector("#add-dialog[open]")
+    assert page.inner_text("#add-source") == "Bench idea: ideas/tray.toml"
+    page.select_option("#add-attach", "drive.top")
+    v = page.evaluate("__scrimmage.state.version")
+    page.click("#add-ok")
+    page.wait_for_function(f"__scrimmage.state.version > {v}"
+                           " && __scrimmage.state.parts.some(p => p.name === 'tray' && p.bench === 'ideas/tray.toml')"
+                           " && __scrimmage.scene.instances.includes('tray')")
+    assert page.inner_text('#tree [data-name="tray"] .tree-src') == "Bench idea ideas/tray.toml"
+    assert 'bench = "ideas/tray.toml"' in cfg.read_text()
+    assert page.is_disabled('button[aria-label="Add brick (Bench idea)"]')
+
+
+def test_a_bench_idea_cant_be_the_first_part(make_page, tmp_path):
+    """A robot with no parts can't be edited (it is read-only until it has one), so the dialog is opened on a page
+    whose state is made to have none: the Add dialog says a Bench idea goes on another part, and OK is disabled."""
+    from assembler_idea_fixtures import write_idea_robot
+    write_idea_robot(tmp_path / "r")
+    shutil.copy(tmp_path / "r" / "ideas" / "tray.toml", tmp_path / "r" / "ideas" / "tray2.toml")
+    page, cfg = make_page(None, subdir="r")
+    page.wait_for_function("window.__scrimmage.state && !__scrimmage.state.read_only && __scrimmage.state.parts.length")
+    # two ideas of one name: their buttons say which file
+    page.wait_for_selector('button[aria-label="Add tray (Bench idea ideas/tray2.toml)"]')
+    assert page.locator('button[aria-label="Add tray (Bench idea ideas/tray.toml)"]').count() == 1
+    page.evaluate("""async () => {
+      const { store, ideaMeta } = await import('./app.js');
+      const { openAddIdea } = await import('./library.js');
+      store.state = { ...store.state, parts: [] };
+      openAddIdea(ideaMeta('ideas/tray.toml'));
+    }""")
+    page.wait_for_selector("#add-dialog[open]")
+    assert "A Bench idea goes on another part: add the robot's base first." in page.inner_text("#add-dialog")
+    assert page.is_disabled("#add-ok")
+    page.click("#add-cancel")
+
+
+def test_the_inspector_of_a_bench_idea(make_page, tmp_path):
+    """A Bench idea part: its source row, a Bench idea section with its weight and preload (no Parameters list),
+    Device IDs from the idea's motorized shafts, and the Hand-off on a robot with a [shooter]."""
+    import tomllib
+    from assembler_idea_fixtures import with_tray, write_idea_robot
+    cfg = write_idea_robot(tmp_path / "r", shooter=True)
+    cfg.write_text(with_tray(cfg))
+    page, cfg = make_page(None, subdir="r")
+    page_units(page, "metric")
+    page.wait_for_function("window.__scrimmage.state && !__scrimmage.state.read_only")
+    page.evaluate("__scrimmage.select('tray')")
+    page.wait_for_selector("#insp-handoff-feeds")
+    src = page.inner_text("#inspector .source-row")
+    assert "Bench idea" in src and "ideas/tray.toml" in src and "Part folder" not in src
+    assert page.inner_text("label[for=insp-idea-mass]") == "Mass (kg)"
+    assert page.input_value("#insp-idea-mass") == "2"
+    assert page.inner_text("label[for=insp-idea-preload]") == "Preload (balls)"
+    assert page.input_value("#insp-idea-preload") == "0"
+    headings = page.locator("#inspector h3").all_inner_texts()
+    assert "Parameters" not in headings and "Bench idea" in headings and "Device IDs" in headings, headings
+    assert page.locator("#inspector .slot").count() == 1
+    assert page.inner_text("#inspector .slot .field-label").startswith("roller")
+    assert page.is_checked("#insp-handoff-none")
+    v = page.evaluate("__scrimmage.state.version")
+    page.check("#insp-handoff-feeds")
+    page.wait_for_function(f"__scrimmage.state.version > {v}")
+    page.wait_for_function("__scrimmage.state.shooter && __scrimmage.state.shooter.intake_part === 'tray'")
+    assert "[shooter.intake]" in page.inner_text("#notices")
+    assert page.is_checked("#insp-handoff-feeds")
+    # the weight: a new value is written, an empty box removes the key
+    v = page.evaluate("__scrimmage.state.version")
+    page.fill("#insp-idea-mass", "3.5")
+    page.keyboard.press("Enter")
+    page.wait_for_function(f"__scrimmage.state.version > {v}")
+    assert "mass = 3.5" in cfg.read_text()
+    v = page.evaluate("__scrimmage.state.version")
+    page.fill("#insp-idea-preload", "2")
+    page.keyboard.press("Enter")
+    page.wait_for_function(f"__scrimmage.state.version > {v}")
+    assert "preload = 2" in cfg.read_text()
+    v = page.evaluate("__scrimmage.state.version")
+    page.fill("#insp-idea-mass", "")
+    page.keyboard.press("Enter")
+    page.wait_for_function(f"__scrimmage.state.version > {v}")
+    assert "mass" not in tomllib.loads(cfg.read_text())["part"][-1]
+
+
+def test_a_bench_idea_without_a_shooter_has_no_hand_off(make_page, tmp_path):
+    from assembler_idea_fixtures import with_tray, write_idea_robot
+    cfg = write_idea_robot(tmp_path / "r")
+    cfg.write_text(with_tray(cfg))
+    page, cfg = make_page(None, subdir="r")
+    page.wait_for_function("window.__scrimmage.state && !__scrimmage.state.read_only")
+    page.evaluate("__scrimmage.select('tray')")
+    page.wait_for_selector("#insp-idea-mass")
+    assert page.locator("#insp-handoff-feeds").count() == 0
+    assert "Hand-off" not in page.inner_text("#inspector")
+
+
+def test_a_bench_idea_whose_file_is_missing_says_why(make_page, tmp_path):
+    from assembler_idea_fixtures import with_tray, write_idea_robot
+    cfg = write_idea_robot(tmp_path / "r")
+    cfg.write_text(with_tray(cfg))
+    page, cfg = make_page(None, subdir="r")
+    page.wait_for_function("window.__scrimmage.state && !__scrimmage.state.read_only")
+    page.evaluate("__scrimmage.select('tray')")
+    page.wait_for_selector("#insp-idea-mass")
+    (tmp_path / "r" / "ideas" / "tray.toml").unlink()       # the idea file is watched: the robot reloads
+    page.wait_for_selector("#insp-idea-error")
+    assert "tray.toml" in page.inner_text("#insp-idea-error")
+    assert page.input_value("#insp-idea-mass") != ""
+
+
+def test_a_refused_hand_off_puts_the_choice_back(make_page, tmp_path):
+    """Fed by on the two-lane stock shooter: the loader refuses it (the idea has one inlet), nothing is written and
+    the radios show what the file says again."""
+    from assembler_idea_fixtures import with_tray, write_idea_robot
+    cfg = write_idea_robot(tmp_path / "r", shooter=True)
+    cfg.write_text(with_tray(cfg))
+    page, cfg = make_page(None, subdir="r")
+    page.wait_for_function("window.__scrimmage.state && !__scrimmage.state.read_only")
+    page.evaluate("__scrimmage.select('tray')")
+    page.wait_for_selector("#insp-handoff-fed")
+    before = cfg.read_text()
+    page.check("#insp-handoff-fed")
+    page.wait_for_function("__scrimmage.store.lastErrors.some(e => e.message.includes('lane count 2'))")
+    page.wait_for_function("document.querySelector('#insp-handoff-none').checked"
+                           " && !document.querySelector('#insp-handoff-fed').checked")
+    assert cfg.read_text() == before
+
+
+def test_an_ideas_weight_and_preload_errors_show_beside_their_boxes(make_page, tmp_path):
+    """The loader's mass and preload errors are fields <part>/mass and <part>/preload; a weight of 0 or less is
+    refused on the page."""
+    import tomlkit
+    from assembler_idea_fixtures import with_tray, write_idea_robot
+    cfg = write_idea_robot(tmp_path / "r")
+    doc = tomlkit.parse(with_tray(cfg))
+    del doc["range"]                                   # the plain field: no balls for a preload
+    cfg.write_text(tomlkit.dumps(doc))
+    page, cfg = make_page(None, subdir="r")
+    page.wait_for_function("window.__scrimmage.state && !__scrimmage.state.read_only")
+    page.evaluate("__scrimmage.select('tray')")
+    page.wait_for_selector("#insp-idea-preload")
+    before = cfg.read_text()
+    page.fill("#insp-idea-preload", "2")
+    page.keyboard.press("Enter")
+    page.wait_for_selector('[data-field="tray/preload"] > .field-msgs .error')
+    assert "preload needs balls" in page.inner_text('[data-field="tray/preload"] > .field-msgs')
+    assert page.input_value("#insp-idea-preload") == "2"
+    page.fill("#insp-idea-mass", "0")
+    page.keyboard.press("Enter")
+    page.wait_for_selector('[data-field="tray/mass"] > .field-msgs .error')
+    assert "more than 0" in page.inner_text('[data-field="tray/mass"] > .field-msgs')
+    assert cfg.read_text() == before
+
+
+def test_idea_boxes_in_3d_and_snap(make_page, tmp_path):
+    """Two ideas on the robot: their inlet (green) and outlet (blue) boxes are drawn; Snap moves tray's outlet onto
+    launch's inlet, launch stays, and Undo puts tray back."""
+    import tomllib
+    from assembler_idea_fixtures import with_two_ideas, write_idea_robot
+    cfg = write_idea_robot(tmp_path / "r", shooter=True)
+    cfg.write_text(with_two_ideas(cfg))
+    page, cfg = make_page(None, subdir="r")
+    page.wait_for_function("window.__scrimmage.state && !__scrimmage.state.read_only")
+    page.wait_for_function("__scrimmage.scene.ideaBoxes === 4")
+    colors = page.evaluate("__scrimmage.scene.ideaBoxColors")
+    assert sorted((c["instance"], c["kind"], c["name"]) for c in colors) == [
+        ("launch", "inlet", "feed"), ("launch", "outlet", "out"), ("tray", "inlet", "feed"), ("tray", "outlet", "out")]
+    for c in colors:
+        r, g, b = (int(c["color"][i:i + 2], 16) for i in (1, 3, 5))
+        if c["kind"] == "inlet":
+            assert g > r and g > b, c
+        else:
+            assert b > r and b > g, c
+        assert c["visible"], c
+    page.click("#view-mounts")       # the Mounts button hides them with the triads
+    assert not any(c["visible"] for c in page.evaluate("__scrimmage.scene.ideaBoxColors"))
+    page.click("#view-mounts")
+    page.evaluate("__scrimmage.select('tray')")
+    page.wait_for_selector("#insp-snap-target")
+    options = page.locator("#insp-snap-target option").all_inner_texts()
+    assert options == ["launch: inlet feed", "launch: outlet out", "the shooter's intake zone"], options
+    assert page.is_hidden("#insp-snap-mine")      # one outlet: nothing to choose
+    before = {p["name"]: p for p in tomllib.loads(cfg.read_text())["part"]}
+    page.select_option("#insp-snap-target", label="launch: inlet feed")
+    v = page.evaluate("__scrimmage.state.version")
+    page.click("#insp-snap")
+    page.wait_for_function(f"__scrimmage.state.version > {v}")
+    after = {p["name"]: p for p in tomllib.loads(cfg.read_text())["part"]}
+    assert after["tray"]["pos"] != before["tray"]["pos"] and after["launch"] == before["launch"]
+    tray = page.evaluate("__scrimmage.state.parts.find(p => p.name === 'tray').pos")
+    assert tray == pytest.approx(after["tray"]["pos"])
+    _undo(page)
+    assert tomllib.loads(cfg.read_text())["part"] == list(before.values())
+
+
+def test_an_idea_sunk_into_the_chassis_warns_on_its_tree_row(make_page, tmp_path):
+    """tray's floor plate 5 mm into the chassis's top: its tree row has a warning dot and the status line counts the
+    warning; raised clear (an edit), the dot goes."""
+    import tomlkit
+    from assembler_idea_fixtures import with_tray, write_idea_robot
+    cfg = write_idea_robot(tmp_path / "r")
+    doc = tomlkit.parse(with_tray(cfg))
+    tray = next(p for p in doc["part"] if p["name"] == "tray")
+    tray["pos"] = [0.0, 0.0, 0.0]
+    tray["ids"] = {"roller": "PWM:4"}           # so its only warning is the overlap
+    cfg.write_text(tomlkit.dumps(doc))
+    page, cfg = make_page(None, subdir="r")
+    page.wait_for_function("window.__scrimmage.state && !__scrimmage.state.read_only")
+    page.wait_for_selector('.tree-item[data-name="tray"] > .tree-row .dot-warning')
+    fields = page.evaluate("__scrimmage.state.warnings.map(w => w.field)")
+    assert [f for f in fields if f.startswith("tray/")] == ["tray/overlap"], fields
+    assert f"{len(fields)} warning" in _problems(page)
+    assert "tray's floor is inside drive's chassis" in page.inner_text("body")
+    page.evaluate("__scrimmage.select('tray')")
+    page.wait_for_selector("#insp-pos-2")
+    page.fill("#insp-pos-2", "12")             # inches (the default Units): 0.3 m up, clear of the chassis
+    page.keyboard.press("Enter")
+    page.wait_for_function("!__scrimmage.state.warnings.some(w => w.field === 'tray/overlap')")
+    assert page.locator('.tree-item[data-name="tray"] > .tree-row .dot').count() == 0

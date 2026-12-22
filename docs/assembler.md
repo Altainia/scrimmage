@@ -60,6 +60,17 @@ bodies get it as a prefix) and what to attach to, from a list of mounts and bodi
 so you can click a highlighted mount triad in the view instead; Esc or **Cancel** goes back. The new part is
 written to the file and selected.
 
+### Bench ideas
+
+When Bench ideas (the Bench tab's idea files) sit next to the robot file, in one of the folders beside it (such as
+`ideas/`) or in a folder added with **Add folder…**, the library lists them under **Bench ideas** with their motor
+slots, inlets and outlets. **Add** puts one on the robot as a `[[part]]` with `bench = "<file>"` (see
+[parts.md](parts.md#bench-ideas-on-a-robot)); the tree shows it as "Bench idea <file>". An idea that can't go on a robot
+(only ideas tried with a ball can, for now) or that has an error is listed with its Add button off and the reason
+under it. A Bench idea has no base of its own, so it goes on another part. A robot file with no parts yet opens
+read-only, its message saying how to start one (`scrimmage edit FILE --new swerve|differential`); put the idea on
+once the robot has its base. When two ideas have the same name, their Add buttons name the file.
+
 ## Attaching and moving parts
 
 Select a part and use **Placement** in the inspector: **Attach to** moves it to another mount or body, and
@@ -69,6 +80,15 @@ sent. An attach the config can't build (an unknown mount, a loop) is rejected wi
 but not scenario files that use its names (such as `joint.<part>.<joint>`); update those yourself. **Delete part** is
 refused while other parts are attached to it.
 
+A Bench idea part's inlet and outlet boxes are drawn in the 3D view as see-through boxes: inlets green, outlets
+blue. They can't be clicked, and the **Mounts** button shows and hides them with the mount triads. Its
+**Placement** has **Snap to**: choose another idea's inlet or outlet, or the shooter's intake zone (on a robot with
+a `[shooter.intake]`), and press **Snap**. The idea moves so its box sits on the one chosen, center on center at the
+start pose: its outlet goes on an inlet, its inlet on an outlet or on the intake zone. When the idea has more than one
+box of that kind, a second list picks which. Only `pos` changes (its **Attach to** and **Rotation** stay), and it is
+one undo step. A box on the idea itself, or on a part that hangs on it (it would move with it), isn't offered. Snap to
+the intake zone before choosing **Feeds the shooter's path** under Hand-off: that choice removes the zone.
+
 ## Parameters and device IDs
 
 The inspector lists the part's parameters with their units, defaults and limits. A value equal to the default is
@@ -76,6 +96,23 @@ removed from the file (the file stays short); **Reset** next to a changed value 
 per slot (a motor, an encoder, a gyro): type `PWM:3`, `DIO:4`, `TalonFX:3`, `CANcoder:9` or `Pigeon2:13`, or use
 **Table** for a full table and **Per motor** when a slot drives several motors. Leave a slot empty to leave it
 unbound. A field is saved when you press Enter or leave it.
+
+A Bench idea part's source row says **Bench idea** and its file. In place of parameters it has a **Bench idea**
+section: **Mass** (the frame's weight, in the Units setting; an empty box removes `mass`, and the frame then counts
+as 1 kg with a warning) and **Preload (balls)** (a whole number; 0 removes `preload`). Its **Device IDs** rows are the
+idea's motorized shafts. When the idea file doesn't load, the section says why.
+
+On a robot with a `[shooter]`, a Bench idea part also has **Hand-off**: which end of the counted ball path it is (see
+[test-range.md](test-range.md#bench-ideas-at-the-ends-of-the-path)).
+
+- **Feeds the shooter's path** writes `[shooter] intake_part = "<part>"` and removes the `[shooter.intake]` zone.
+- **Fed by the shooter's path** writes `launcher_part = "<part>"` and removes the launcher model's `part`, `fit`,
+  `setup`, `wheels` and `hood`.
+- **Neither** removes this part's `intake_part` or `launcher_part`.
+
+A part moved to one end leaves the other, and an idea that held the end it takes loses it. Each choice is one edit (one undo step), and a notice names what it removed;
+a robot the new end can't run (a launcher idea with fewer inlets than `lanes` has entries) is refused with the
+loader's error and nothing is written.
 
 ## The robot code panel
 
@@ -128,6 +165,11 @@ An edit that would make the config invalid is rejected: nothing is written, and 
 field it is about (for example "unknown device type" under a bad ID). Problems that have no field on screen, and
 all warnings, are listed above the status bar, with the part's name as a link. The status
 bar counts them. A part with problems has a dot in the tree.
+
+A Bench idea whose shapes sit inside another part at the start pose (the chassis, a stock part, or another idea) warns
+on the idea's row: "tray's floor is inside drive's chassis: a ball can be caught there". Up to 2 mm in is a mounting
+face and doesn't warn. Each pair of parts warns once, naming the first pair of pieces found; of two ideas, the one
+first in the file has the warning. Robots without a Bench idea are not checked.
 
 ## Undo
 

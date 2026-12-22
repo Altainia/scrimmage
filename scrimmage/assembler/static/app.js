@@ -14,7 +14,7 @@
 // The 3D view (view3d.js, loaded on its own so a WebGL failure can't break the page) selects a part with
 // select(name) and sets store.view3d once it is running.
 
-import { renderLibrary, initLibrary } from "./library.js";
+import { renderLibrary, initLibrary, openAddIdea } from "./library.js";
 import { renderTree } from "./tree.js";
 import { renderInspector, placeErrors } from "./inspector.js";
 import { units } from "./units.js";
@@ -31,6 +31,13 @@ settings.useWords({      // settings.js's own words, in the Language (it can't i
 // The hash carries the token and the tab: "#token=…" or "#scenario&token=…" ("#robot&token=…", "#drive&token=…").
 const hashParams = () => new URLSearchParams(location.hash.slice(1));
 const token = hashParams().get("token") || "";
+// a Bench idea to put on the robot (the Bench tab's Put on a robot…): read once, before setTab rewrites the hash
+const addBench = hashParams().get("add_bench");
+if (addBench) {   // and taken out of the link at once, so a reload doesn't open Add for it again
+  const rest = hashParams();
+  rest.delete("add_bench");
+  history.replaceState(null, "", `#${rest.toString().replace(/=(?=&|$)/g, "")}`);
+}
 export const sessionToken = () => token;
 
 export const store = {
@@ -436,6 +443,12 @@ export function folderMeta(path) {
   const want = normPath(path);
   return store.library.folders.find((f) => normPath(f.path) === want) || null;
 }
+// The library's entry for a Bench idea file (a [[part]] `bench`, as the robot file names it), or null.
+export function ideaMeta(path) {
+  if (!store.library) return null;
+  const want = normPath(path);
+  return (store.library.ideas || []).find((f) => normPath(f.path) === want) || null;
+}
 
 // Mounts of an instance: from the 3D view when it has them, else from the library metadata.
 export function mountsOf(part) {
@@ -745,7 +758,8 @@ function bootRobot() {
     console.error(e);
     $("#view").replaceChildren(h("p", { class: "view-placeholder" }, t("The 3D view failed to load: {why}", { why: e.message || e })));
   });
-  loadLibrary();
+  const library = loadLibrary();
+  if (addBench) library.then(() => addBenchIdea(addBench));
   pollLoop();
   units.onChange(() => renderAll());   // the inspector keeps what is half typed (renderInspector)
   // likewise; the library's part docs and the state's errors and read-only reason are the server's words, so they
@@ -766,6 +780,20 @@ function bootRobot() {
     console.error(e);
     notice(t("The Drive tab failed to load: {why}", { why: e.message || e }), "error");
   });
+}
+
+// The Bench tab's Put on a robot… opened this robot for `path` (the idea file's absolute path): its Add dialog, once
+// the robot's state is here too. The library lists the idea (it is in the robot's folder or a folder below it).
+async function addBenchIdea(path) {
+  for (let k = 0; !store.state && k < 600; k++) await new Promise((r) => setTimeout(r, 50));
+  const s = store.state;
+  if (!s) return;
+  const same = (a, b) => String(a || "").replace(/\\/g, "/") === String(b || "").replace(/\\/g, "/");
+  const entry = ((store.library && store.library.ideas) || []).find((x) => same(x.file, path));
+  if (s.read_only) notice(t("Can't add the Bench idea: {why}", { why: s.read_only_reason }), "warn");
+  else if (!entry) notice(t("Can't add the Bench idea {path}: the parts library doesn't list it.", { path }), "warn");
+  else if (entry.error || entry.why_not) notice(t("Can't add the Bench idea: {why}", { why: entry.error || entry.why_not }), "warn");
+  else openAddIdea(entry);
 }
 
 // The part was opened from a robot (the library's Import CAD…): "Back to the robot" opens that robot config again; one

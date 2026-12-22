@@ -153,6 +153,9 @@ What carries over from the Bench file:
   geometry, and a `surface_speed` on it is left out with a warning (on a robot a plate moves only with the robot);
   `floor` stood in for the carpet and isn't built (the real carpet replaces it); `belt` runs at its shaft's speed times
   its pulley's radius, so the robot code drives it through that shaft's motor slot.
+  The Bench tab's **Put on a robot…** writes these keys: `role` for the plate the balls drop onto and for a moving
+  one, and for a belt its `shaft` and `pulley_diameter` (its `surface_speed` removed). It then adds the idea with
+  `bench` written relative to the robot config, as above.
 - **The ball.** The idea's `[piece]` must be the field's ball: the same preset, or the same diameter, mass and
   squishy numbers. Otherwise the config is refused, naming both (`intake was tried on the Bench with 2022-cargo, but
   this field plays 2026-fuel`). On a config without a `[range]` the idea's shapes are built and a warning says there
@@ -163,7 +166,10 @@ What carries over from the Bench file:
 - **Weight.** A Bench file has none: `mass` (kg) is the frame's. Without it the frame counts as 1 kg and a warning
   says so. Each shaft adds 0.5 kg (the Bench's shaft body) and a springy bar its rod's mass.
 - **Placement.** A Bench idea attaches to another part (it can't be the root). `grip` is refused: the idea's
-  materials and treads set its friction.
+  materials and treads set its friction (a test's grip sweep of it says so too).
+- **In the Robot tab.** The idea shows as a part. Renaming it also renames it in `[shooter] intake_part` /
+  `launcher_part`. When the idea file (or a file it includes) changes, say from the Bench tab or a text editor,
+  the robot is built again.
 - **Contacts.** The idea's shapes touch nothing through MuJoCo's own contacts (contact bits `contype = 8,
   conaffinity = 0`): each step the Bench's squishy law finds and applies the contacts between them and the balls
   inside the idea's bounds, and the robot feels the reactions. Ball on ball stays the field's own law. An idea

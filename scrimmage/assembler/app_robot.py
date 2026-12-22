@@ -13,8 +13,9 @@ import tomlkit
 
 from .. import i18n, teamfolders
 from ..inspection.report import line_dict
-from ..parts.assemble import PLACEMENT_KEYS
-from . import edits, library, validate
+from ..bench.spec import BenchError, load_bench
+from ..parts.assemble import PLACEMENT_KEYS, bench_path
+from . import edits, library, snap, validate
 from .doc import FileChanged
 from .edits import EditError
 from .live import LiveError, UnsavedRecording
@@ -22,6 +23,10 @@ from .server_common import (_FOLDER_PLACEHOLDER, ApiError, _plain, _nothing_to, 
                             _stock_defaults, _fe, _hand_written, words_key)
 from .view import model_view
 from .. import tomltext
+
+
+def _is_number(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
 def _inspection(w) -> dict | None:
@@ -61,13 +66,22 @@ class RobotMixin:
         other = ""
         if d is not None and d.doc is not None:
             for p in edits.parts(d.doc):
-                parts.append({"name": _plain(p.get("name")), "stock": _plain(p.get("stock")),
-                              "path": _plain(p.get("path")), "attach": _plain(p.get("attach")),
-                              "pos": _plain(p.get("pos", [0.0, 0.0, 0.0])), "rot": _plain(p.get("rot", [0.0, 0.0, 0.0])),
-                              "params": {k: _plain(v) for k, v in p.items() if k not in PLACEMENT_KEYS},
-                              "ids": _plain(p.get("ids", {})),
-                              "cad_pos": self._cad_pos(d.doc, _plain(p.get("path")), _plain(p.get("attach"))),
-                              "cad": self._cad_info(d.doc, _plain(p.get("path")))})
+                entry = {"name": _plain(p.get("name")), "stock": _plain(p.get("stock")),
+                         "path": _plain(p.get("path")), "attach": _plain(p.get("attach")),
+                         "pos": _plain(p.get("pos", [0.0, 0.0, 0.0])), "rot": _plain(p.get("rot", [0.0, 0.0, 0.0])),
+                         "params": {k: _plain(v) for k, v in p.items() if k not in PLACEMENT_KEYS},
+                         "ids": _plain(p.get("ids", {})),
+                         "cad_pos": self._cad_pos(d.doc, _plain(p.get("path")), _plain(p.get("attach"))),
+                         "cad": self._cad_info(d.doc, _plain(p.get("path")))}
+                if "bench" in p:    # a Bench idea: its mass and preload are in `idea`, with what its file says
+                    mass, preload = _plain(p.get("mass")), _plain(p.get("preload", 0))
+                    entry["bench"] = _plain(p.get("bench"))
+                    entry["params"] = {}
+                    entry["idea"] = {**self._idea_summary(entry["bench"]),
+                                     "mass": float(mass) if _is_number(mass) else None,
+                                     "preload": preload if isinstance(preload, int) and not isinstance(preload, bool)
+                                     else 0}
+                parts.append(entry)
             rest = tomlkit.parse(d.text)
             rest.pop("part", None)
             other = tomlkit.dumps(rest)
@@ -93,8 +107,99 @@ class RobotMixin:
             out["joints"] = sum(1 for j in range(m.njnt) if int(m.body_rootid[m.jnt_bodyid[j]]) == root
                                 and int(m.jnt_type[j]) != int(mujoco.mjtJoint.mjJNT_FREE))
             out["com"] = self._robot_com(w)
+        for entry in parts:     # a Bench idea's Snap targets: the world's boxes (none while the robot has errors)
+            if "idea" in entry:
+                entry["idea"]["targets"] = (snap.targets(w, entry["name"]) if w is not None and w.parts is not None
+                                            else [])
         out["inspection"] = _inspection(w)
+        if d is not None and d.doc is not None and any("bench" in p for p in edits.parts(d.doc)):
+            out["shooter"] = self._shooter_ends(d.doc)    # only with an idea: a robot without one keeps its keys
         return out
+
+    @staticmethod
+    def _shooter_ends(doc) -> dict | None:
+        """The robot document's [shooter] ends as written: {intake_part, launcher_part, intake_zone: it has a
+        [shooter.intake]}; None without a [shooter]."""
+        sec = doc.unwrap().get("shooter")
+        if not isinstance(sec, dict):
+            return None
+        return {"intake_part": sec.get("intake_part") if isinstance(sec.get("intake_part"), str) else None,
+                "launcher_part": sec.get("launcher_part") if isinstance(sec.get("launcher_part"), str) else None,
+                "intake_zone": isinstance(sec.get("intake"), dict)}
+
+    def _idea_file(self, bench) -> Path | None:
+        """The file a [[part]] `bench` names (parts.assemble.bench_path, beside the robot config), or None."""
+        if not isinstance(bench, str) or not bench.strip() or self.robot is None:
+            return None
+        try:
+            return bench_path(self.robot.path.parent, bench)
+        except teamfolders.TeamFolderError:
+            return None
+
+    def _idea_files(self, file: Path) -> list[Path]:
+        """A Bench idea file and the files it `include`s, theirs too, each once (the include list of each file is
+        kept by its stat)."""
+        out: list[Path] = []
+        todo = [file]
+        while todo and len(out) < 64:
+            f = todo.pop(0)
+            if f in out:
+                continue
+            out.append(f)
+            try:
+                st = f.stat()
+            except OSError:
+                continue
+            key = (str(f), st.st_mtime_ns, st.st_size, st.st_ino)
+            inc = self._idea_includes.get(key)
+            if inc is None:
+                try:
+                    raw = tomltext.loads(f.read_text(encoding="utf-8")).get("include")
+                except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+                    raw = None
+                inc = [(f.parent / i).resolve() for i in raw if isinstance(i, str)] if isinstance(raw, list) else []
+                if len(self._idea_includes) > 64:
+                    self._idea_includes.clear()
+                self._idea_includes[key] = inc
+            todo.extend(inc)
+        return out
+
+    def _idea_summary(self, path: str) -> dict:
+        """What a [[part]] `bench = path` idea file says, for the inspector and Device IDs even while the robot has
+        errors: {file (absolute; None when a team folder isn't set), slots ({motorized shaft: "motor"}), inlets,
+        outlets (their names), error (why it doesn't load, else None)}. Kept by its files' stats."""
+        file = self._idea_file(path)
+        if file is None:
+            why = i18n.t("{bench} must be a Bench idea's file", bench="bench")
+            if isinstance(path, str) and path.strip():
+                try:
+                    bench_path(self.robot.path.parent, path)
+                except teamfolders.TeamFolderError as e:     # an unset team folder: say which
+                    why = str(e)
+            return {"file": None, "slots": {}, "inlets": [], "outlets": [], "error": why}
+        look = []
+        for f in self._idea_files(file):
+            try:
+                st = f.stat()
+                look.append((str(f), st.st_mtime_ns, st.st_size, st.st_ino))
+            except OSError:
+                look.append((str(f), None))
+        key = (tuple(look), words_key())
+        out = self._ideas.get(key)
+        if out is None:
+            out = {"file": str(file), "slots": {}, "inlets": [], "outlets": [], "error": None}
+            try:
+                b = load_bench(file)
+            except (BenchError, OSError) as e:
+                out["error"] = str(e)
+            else:
+                out["slots"] = {n: "motor" for n, sh in b.shafts.items() if sh.motor is not None}
+                out["inlets"] = [i.name for i in b.inlets]
+                out["outlets"] = [o.name for o in b.outlets]
+            if len(self._ideas) > 64:
+                self._ideas.clear()
+            self._ideas[key] = out
+        return dict(out)
 
     def _range_file(self) -> str | None:
         """The robot document's [range] file as written (a built-in range's name or a path); None: the plain field."""
@@ -131,9 +236,13 @@ class RobotMixin:
             return None
         return p if p.is_absolute() else self._base_dir() / p
 
-    def _part_files(self, path) -> list[Path]:
+    def _part_files(self, path, bench=None) -> list[Path]:
         """The files a [[part]] `path` reads: its part.toml, the plugin overlay beside it and the meshes it names (not
-        the folder around them, which may be the robot's own, with its tests and their runs)."""
+        the folder around them, which may be the robot's own, with its tests and their runs). A Bench idea's part
+        (`bench`): its idea file and the files it includes."""
+        if bench is not None:
+            file = self._idea_file(bench)
+            return self._idea_files(file) if file is not None else []
         folder = self._part_folder(path)
         if folder is None:
             return []
@@ -166,7 +275,7 @@ class RobotMixin:
             return None
         out = []
         for p in edits.parts(d.doc):
-            for f in self._part_files(p.get("path")):
+            for f in self._part_files(p.get("path"), _plain(p.get("bench"))):
                 try:
                     st = f.stat()
                     out.append((str(f), st.st_mtime_ns, st.st_size, st.st_ino))
@@ -232,7 +341,13 @@ class RobotMixin:
         with self._lock:
             base = self._base_dir()
             dirs = [base, base / "parts", *self.extra_folders]   # parts/ is where the FreeCAD exporter puts them
-            return {"stock": library.stock(), "folders": library.folders(dirs, base)}
+            # Bench ideas: in the config's folder, each of its immediate subfolders (ideas/) and the added folders
+            try:
+                subs = sorted(p for p in base.iterdir() if p.is_dir() and not p.name.startswith("."))
+            except OSError:
+                subs = []
+            return {"stock": library.stock(), "folders": library.folders(dirs, base),
+                    "ideas": library.ideas([base, *subs, *self.extra_folders], base)}
 
     def add_folder(self, path) -> dict:
         if not isinstance(path, str) or not path.strip():
@@ -271,7 +386,11 @@ class RobotMixin:
             if isinstance(path, str) and path.strip() and not _FOLDER_PLACEHOLDER.search(path):
                 portable = self._portable((self._base_dir() / Path(path).expanduser()).resolve(), self._base_dir())
                 path = portable if portable.startswith("{") else path
-            return lambda doc: edits.add_part(doc, name=name, stock=b.get("stock"), path=path,
+            bench = b.get("bench")
+            if isinstance(bench, str) and bench.strip() and not _FOLDER_PLACEHOLDER.search(bench):
+                portable = self._portable((self._base_dir() / Path(bench).expanduser()).resolve(), self._base_dir())
+                bench = portable if portable.startswith("{") else bench
+            return lambda doc: edits.add_part(doc, name=name, stock=b.get("stock"), path=path, bench=bench,
                                               attach=b.get("attach"), pos=pos, rot=b.get("rot"),
                                               params=b.get("params"), ids=b.get("ids"),
                                               defaults=_stock_defaults(b.get("stock")))
@@ -298,14 +417,42 @@ class RobotMixin:
             motor_slots = {m.name for m in world.motors} if world is not None else None
             return lambda doc: edits.set_motor(doc, b.get("slot"), motor_slots=motor_slots,
                                                **{k: b[k] for k in ("neutral", "invert") if k in b})
-        raise ApiError(400, i18n.t("unknown op {op} (add, remove, rename, attach, params, ids, start, battery, match_devices, motor)",
+        if op == "snap":
+            world = self.result.world if self.result is not None and self.result.ok else None
+            mine = b.get("mine")
+
+            def fn(doc):
+                p = next((x for x in edits.parts(doc) if x.get("name") == name), None)
+                if p is None or "bench" not in p:
+                    raise EditError(f"{name}/snap", i18n.t("only a Bench idea part snaps; {name} isn't one",
+                                                           name=repr(name)))
+                if world is None or world.parts is None:
+                    raise EditError(f"{name}/snap", i18n.t("Snap needs the robot to load; fix its errors first"))
+                part = {k: _plain(p.get(k)) for k in ("name", "pos", "rot") if k in p}
+                try:
+                    pos = snap.snapped_pos(world, part, (mine.get("kind"), mine.get("box"))
+                                           if isinstance(mine, dict) and mine.get("box") is not None else None,
+                                           b.get("target"))
+                except ValueError as e:
+                    raise EditError(f"{name}/snap", str(e)) from None
+                edits.set_pos(doc, name, pos)
+            return fn
+        if op == "handoff":
+            removed: list[str] = []
+            fn = lambda doc: removed.extend(edits.set_handoff(doc, name, b.get("role")))  # noqa: E731
+            fn.removed = removed      # what the committed edit removed, for its answer
+            return fn
+        raise ApiError(400, i18n.t("unknown op {op} (add, remove, rename, attach, params, ids, start, battery, match_devices, motor, handoff, snap)",
                                    op=repr(op)))
 
     def edit(self, body: dict) -> tuple[int, dict]:
         with self._lock:
             self._check_fresh(body, lambda: self.robot_version)
             self._require_robot_writable()
-            status, out = self._commit(self._apply(body.get("op"), body))
+            fn = self._apply(body.get("op"), body)
+            status, out = self._commit(fn)
+            if body.get("op") == "handoff" and out.get("ok"):
+                out["removed"] = list(fn.removed)
             if body.get("op") == "match_devices" and out.get("ok"):
                 out["restarting"], problem = self._restart_live()
                 if problem is not None:

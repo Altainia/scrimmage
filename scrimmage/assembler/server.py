@@ -169,6 +169,16 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
         rps_range, hood_range, path, file (relative to the folder), line (the `fit = "..."` for a robot config's
         [shooter]), note}; 404 when it has none. Each idea in the state has fit: {ok, why, shafts: [{name,
         target_rps}], curves: [{name, exit_deg}]}, what the dialog offers.
+  GET  /api/bench/robots?file=F    -> Put on a robot…'s choices for the idea: {idea: its file's absolute path,
+        robots: [{path (absolute), display_path}] (the robot configs in the session folder and its parent, by name;
+        not a pyproject.toml or a <idea>.fit.toml), plates: [{name, why: "moving" | "under_inlet", surface_speed (a
+        moving one's, as its file has it: the page writes it back for an answer that isn't a belt, after a belt took
+        it)}] (the plates with no role written that have a surface_speed, or that a ray straight down from an inlet's
+        center hits first: the page asks what each is on a robot), shafts: [the idea's shaft names, for a belt]}; 404 for an unknown
+        idea. Each idea in the state has robot: {ok, why} (not ok while it has errors, or when its piece isn't a
+        ball: why says so); the page writes the answers with /api/bench/edit's set {values}, then opens the robot
+        (/api/app/open) with #robot&token=…&add_bench=<idea path>, which opens the Robot tab's Add for the idea
+        (the page takes add_bench out of the hash at once). An idea's include files are never listed as robots.
   POST /api/bench/compare          -> body {files: [two or more different ideas]}: as `bench compare` (the first
         idea's piece, each idea's own feed); compare.csv and compare.png in <folder>/compare-results/. {ok: true, id}; 200
         {ok: false, errors} as for run.
@@ -248,7 +258,9 @@ Part (`/api/part/*`; 404 unless a part is open, except upload). Pieces are keyed
 Robot (`/api/robot/*`):
   GET  /api/robot/state[?since=N]  -> {version, path, display_path, read_only, read_only_reason, parts, errors,
         warnings, other_sections, can_undo, can_redo, mass_kg, com, bodies, joints, part_bodies, scenario_open,
-        range, start} (range: [range] file as written or null; start: its named start or null). With `since`, returns
+        range, start, shooter?} (range: [range] file as written or null; start: its named start or null; shooter:
+        only when a part is a Bench idea, null without a [shooter], else {intake_part, launcher_part (as written or
+        null), intake_zone: it has a [shooter.intake]}). With `since`, returns
         at once if version != N, else long-polls up to 25 s (also noticing outside edits of either file).
         path is absolute; display_path is relative to the server's working directory when the file is under it.
         parts: [{name, stock, path, attach, pos, rot, params, ids, cad_pos, cad}] read from the document, so they are
@@ -256,7 +268,15 @@ Robot (`/api/robot/*`):
         import-origin.toml), the pos (m, with rot zero) that puts it where the CAD has it on what it attaches to
         (edits.cad_offset), else null. cad: for such a folder {import_id, part, hangs_on}, else null; hangs_on is
         the attach target the CAD hangs it on ("<instance>.<body>" when a part from the same import with that name
-        is in the robot, else the marker's "<part>.<body>"), null when the robot itself carries it. mass_kg, com,
+        is in the robot, else the marker's "<part>.<body>"), null when the robot itself carries it. A Bench idea's
+        part (`bench = "<idea>.toml"`) also has bench (as written) and idea: {file (absolute; null when a team folder
+        isn't set), mass (its `mass` key, kg, or null), preload (its `preload`, 0 by default), slots ({motorized
+        shaft: "motor"}), inlets, outlets (their names), error (why the idea file doesn't load, else null), targets
+        (where Snap can put it: [{part, kind: "inlet"|"outlet", box, label}], every other idea's inlets and outlets
+        but those on a part hanging on this one, then {part: null, kind: "outlet", box: "intake"} for the
+        [shooter.intake] zone; [] while the robot doesn't load)}, read from the idea file even when the config is
+        invalid (targets aside); its params is {}. Other parts have neither key. An
+        outside edit of an idea file (or a file it includes) builds the robot again, as a part folder's does. mass_kg, com,
         bodies and joints are null when the config is
         invalid or read-only; com: {height, forward, left} (m), the robot's center of gravity at its start pose
         (subtree_com of the robot body in that body's frame: the stock chassis's origin is on the floor at the frame
@@ -267,20 +287,29 @@ Robot (`/api/robot/*`):
         scenario_open: true when the opened file is a scenario (the page then shows the Scenario tab). range: the
         config's [range] file as written (null: the plain field).
   GET  /api/robot/view             -> model_view of the current world (com: the robot's CG in the world, for the 3D
-        view's CG marker), or {} when read-only/invalid.
-  GET  /api/robot/library          -> {stock, folders}; folders lists each part folder (a folder holding part.toml)
+        view's CG marker), or {} when read-only/invalid. A robot with a Bench idea part also has ideas: [{instance,
+        boxes: [{kind: "inlet"|"outlet", name, size (half sizes, m), pos, quat (world, start pose), mover, lpos,
+        lquat (in the mover's frame, as a geom's)}]}], inlets first; a robot without one has no ideas key.
+  GET  /api/robot/library          -> {stock, folders, ideas}; folders lists each part folder (a folder holding part.toml)
         in the config's directory, in its parts/ subfolder, and in any added folders, once each: {name, path,
         slots, mounts, error, cad} (cad: {import_id, part, attach} from its import-origin.toml when it was built
         from a CAD import, else null; attach is the "<part>.<body>" it hangs on in the CAD, or null). Each stock entry
-        names its root_body.
+        names its root_body. ideas lists each Bench idea (a bench file) in the config's directory, in each of its
+        immediate subfolders (ideas/), and in any added folders, once each: {name ([bench] name, else the file's
+        stem), path (as a [[part]] bench names it), file (absolute), slots ({motorized shaft: "motor"}), inlets,
+        outlets (names), error (why it doesn't load, else null), why_not (why it can't go on a robot, such as a
+        piece that isn't a ball, else null)}; [] when there are none.
   POST /api/robot/edit             -> body {version, op, ...}; ops and their fields:
-        add     {name, stock | path, attach?, pos?, rot?, params?, ids?}   without pos, a part folder from a CAD
+        add     {name, stock | path | bench, attach?, pos?, rot?, params?, ids?}   (exactly one source: field error
+                <name>/part) bench: a Bench idea's file; without pos, a part folder from a CAD
                 import gets its cad_pos (see the state) for that attach: zero on the stock chassis's root body,
                 -origins[B] on body B of a part from the same import
         remove  {name}
-        rename  {name, new_name}
+        rename  {name, new_name}   also rewrites attach targets, [[sensor]] bodies and [shooter] intake_part /
+                launcher_part naming it
         attach  {name, attach, pos, rot}
-        params  {name, params}   (a null value resets that parameter to its default)
+        params  {name, params}   (a null value resets that parameter to its default; a Bench idea part's are mass and
+                preload, a null removing the key)
         ids     {name, ids}
         start   {pose?: [x, y, deg] | null, named?: str | null, keep_pose?: bool,
                 range?: a built-in range's name ("2026", "ladder", "station", ...) | null, floor_balls?: bool}
@@ -313,9 +342,23 @@ Robot (`/api/robot/*`):
                 short ID. neutral null removes it (the device's default: coast for a TalonFX, else brake); invert
                 true flips the motor from the part's own direction, false or null removes it. Field error
                 motor/<slot> (a bad value, not a motor, no such slot).
+        handoff {name, role: "feeds"|"fed"|null}   where the Bench idea part meets [shooter]'s counted path
+                (edits.set_handoff): feeds writes [shooter] intake_part = name and removes [shooter.intake]; fed
+                writes launcher_part = name and removes the launcher model's keys (part, fit, setup, wheels, hood);
+                null removes this part's key; the part leaves the other end, and another idea at the end it takes
+                loses it. Success also has removed: what went, as written (["[shooter.intake]"], ["part", "fit"],
+                ['launcher_part = "launch"'] for another idea's end). Field error <name>/handoff (another role, no
+                [shooter], not a Bench idea part); a lane count the idea's inlets don't match is the loader's
+                status error.
+        snap    {name, mine?: {kind, box}, target: {part, kind, box}}   moves the Bench idea part (only its pos;
+                attach and rot kept, rounded to 1 µm) so its box `mine` sits on the target's center at the start
+                pose (assembler/snap.py): an outlet on an inlet, an inlet on an outlet or the intake zone (target
+                {part: null, kind: "outlet", box: "intake"}). Without mine, its first box of the kind that meets
+                the target. Field error <name>/snap (not a Bench idea part, a robot that doesn't load, a target on
+                this part or one hanging on it, a box that doesn't exist or doesn't meet the target).
         Success: {ok: true, version}. A rejected edit (field errors or validation): 200 with
-        {ok: false, errors: [{field, message}]} and nothing is written. An add's part `path` outside the config's
-        folder but in a team folder is written as `{cad}/...` / `{code}/...`.
+        {ok: false, errors: [{field, message}]} and nothing is written. An add's part `path` (or `bench`) outside the
+        config's folder but in a team folder is written as `{cad}/...` / `{code}/...`.
   POST /api/robot/undo, /api/robot/redo  -> body {version}; {ok: true, version}, or 200 {ok: false, errors} when
         there is nothing to undo/redo or the restored text would no longer validate (nothing is written).
   POST /api/robot/folder           -> body {path}; adds a parts folder to the library. A relative path resolves
@@ -691,6 +734,8 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
         self._signals: dict | None = None
         self._parts_seen = None                   # _parts_look() when the robot was last validated
         self._part_meshes: dict = {}              # (part.toml, its stat) -> the mesh files it names
+        self._idea_includes: dict = {}            # (a Bench idea file, its stat) -> the files it includes
+        self._ideas: dict = {}                    # (its files' stats, words) -> RobotMixin._idea_summary
         self._lock = threading.RLock()
         self._changed = threading.Condition(self._lock)
         # run progress has its own condition: the run's worker never waits for the app lock (edit validation)

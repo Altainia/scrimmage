@@ -1022,6 +1022,8 @@ A robot config's `[[part]] bench = "<idea>.toml"` puts the idea on the robot as 
 joints the robot code drives, and the field's balls meeting them through this same contact law
 ([parts.md](parts.md#bench-ideas-on-a-robot)). A plate's `role` says what it becomes there: `part`, `floor`
 (left out: the carpet replaces it) or `belt`.
+The Bench tab's **Put on a robot…** asks about the plates that need a role, writes the answers, and opens the robot
+with the idea ready to add ([bench-tab.md](bench-tab.md#other-ideas-and-session-tools)).
 
 ## How accurate is this?
 

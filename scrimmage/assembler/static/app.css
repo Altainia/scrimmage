@@ -67,6 +67,8 @@
   --feed-stuck: var(--warn);
   --slip-mark: var(--warn);      /* a slip's cross under the scrubber */
   --feed-missed: var(--muted);
+  /* the Robot tab's 3D view: a Bench idea's inlet boxes (green) and outlet boxes (blue), drawn see-through */
+  --idea-inlet: #2da44e; --idea-outlet: #2f81f7;
   /* canvas drawings (theme.color): the field pictures (fieldpick.js drawField, the start picker, the mini-field) */
   --field-surround: #dfe3e8;   /* around the floor */
   --field-floor: #f7f8fa;
@@ -143,6 +145,8 @@
     --run-chip: light-dark(#eef1f4, #262c34);
     --img-bg: light-dark(#e6e9ed, #0f141a);
     --watch-bg: light-dark(#e9ecf0, #0f141a);
+    --idea-inlet: light-dark(#2da44e, #56d364);
+    --idea-outlet: light-dark(#2f81f7, #58a6ff);
     --ok-tint: light-dark(#eef8f1, #12301b);
     --hover-2: light-dark(#f3f6fa, #1f2630);
     --faint-2: light-dark(#b0b6bd, #6e7681);
@@ -328,6 +332,8 @@ body.picking .col-view #view { outline: 2px solid #e8590c; outline-offset: -2px;
 .lib-more p { margin: 3px 0; }
 .lib-import { margin-top: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 12.5px; }
 .insp-cad { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.insp-snap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.insp-snap select { min-width: 0; flex: 1 1 10em; }
 .folder-form { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
 .folder-form label { font-weight: 600; }
 
@@ -915,6 +921,12 @@ body.on-start .tab-panel, body.on-start .tabs, body.on-start #undo, body.on-star
 #bench-fit-dialog select { width: 100%; }
 .bench-fit-dialog { max-width: 600px; }
 .bench-fit-check { display: flex; gap: 6px; align-items: center; margin: 8px 0; }
+.bench-put-dialog { max-width: 600px; }
+.bench-put-q { border: 1px solid var(--line); border-radius: var(--radius); margin: 8px 0; padding: 6px 10px; }
+.bench-put-q legend { font-weight: 600; }
+.bench-put-q label { display: flex; gap: 6px; align-items: center; }
+.bench-put-belt { margin: 4px 0 0 24px; }
+.bench-put-belt select { width: 100%; }
 .bench-fit-chart { width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .bench-fit-copyrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .bench-fit-copyrow code { padding: 4px 6px; border-radius: var(--radius-sm); background: var(--bg); }

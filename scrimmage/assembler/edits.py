@@ -6,6 +6,7 @@ when none is given, and the Placement panel's "Reset to CAD")."""
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from pathlib import Path
@@ -16,6 +17,7 @@ from tomlkit.items import InlineTable, Table, Whitespace
 
 from .. import i18n
 from ..parts.assemble import PLACEMENT_KEYS
+from ..testrange.shooter import LAUNCHER_ONLY
 from ..testrange.spec import BUILTIN_RANGES
 from ..testrange.spec import FIELD_LENGTH, FIELD_WIDTH   # m: the generated field, the blue alliance wall at x = 0
 from .tomlutil import plain as _plain
@@ -88,18 +90,18 @@ def _is_default(value, default) -> bool:
         return False
 
 
-def add_part(doc, *, name, stock=None, path=None, attach=None, pos=None, rot=None,
+def add_part(doc, *, name, stock=None, path=None, bench=None, attach=None, pos=None, rot=None,
              params=None, ids=None, defaults: dict | None = None) -> None:
+    """Append a [[part]]: a stock part, a part folder (`path`) or a Bench idea's file (`bench`), exactly one."""
     _check_name(doc, name)
-    if (stock is None) == (path is None):
-        raise EditError(f"{name}/part", i18n.t("give exactly one of stock or path"))
+    sources = {"stock": stock, "path": path, "bench": bench}
+    if sum(v is not None for v in sources.values()) != 1:
+        raise EditError(f"{name}/part", i18n.t("give exactly one of stock, path or bench"))
     defaults = defaults or {}
     t = tomlkit.table()
     t["name"] = name
-    if stock is not None:
-        t["stock"] = stock
-    else:
-        t["path"] = path
+    key, value = next((k, v) for k, v in sources.items() if v is not None)
+    t[key] = value
     if attach is not None:
         t["attach"] = attach
     if not _is_zero(pos):
@@ -171,6 +173,60 @@ def rename_part(doc, old: str, new: str) -> None:
         b = sn.get("body") if isinstance(sn, dict) else None
         if isinstance(b, str) and b.split(".", 1)[0] == old and "." in b:
             _set_value(sn, "body", new + b[len(old):])
+    # [shooter] intake_part / launcher_part name a Bench idea part
+    shooter = doc.get("shooter")
+    if isinstance(shooter, dict):
+        for key in ("intake_part", "launcher_part"):
+            if shooter.get(key) == old:
+                _set_value(shooter, key, new)
+
+
+HANDOFF_ROLES = ("feeds", "fed", None)    # intake_part, launcher_part, neither
+
+
+def set_handoff(doc, name: str, role: str | None) -> list[str]:
+    """Where the Bench idea part `name` meets [shooter]'s counted path: "feeds" writes intake_part = name and removes
+    [shooter.intake] (the idea's physics picks the balls up), "fed" writes launcher_part = name and removes the
+    launcher model's keys (shooter.LAUNCHER_ONLY: the idea is the launcher), None removes this part's key. The part
+    leaves the other end, and another idea at the end it takes loses it. Returns what was removed as written
+    ("[shooter.intake]", "part", "fit", ...; another idea's end as `launcher_part = "launch"`)."""
+    p = _find(doc, name)
+    if role not in HANDOFF_ROLES:
+        raise EditError(f"{name}/handoff", i18n.t("a hand-off is {feeds}, {fed} or {neither}, not {role}",
+                                                  feeds='"feeds"', fed='"fed"', neither="null", role=json.dumps(role)))
+    sec = doc.get("shooter")
+    if not isinstance(sec, dict):
+        raise EditError(f"{name}/handoff", i18n.t("the robot has no {shooter_table} for the idea to hand off to",
+                                                  shooter_table="[shooter]"))
+    if "bench" not in p:
+        raise EditError(f"{name}/handoff", i18n.t("only a Bench idea part hands off to the shooter's path"))
+    removed: list[str] = []
+
+    def drop(key: str) -> None:
+        if key not in sec:
+            return
+        if isinstance(sec[key], Table):         # a [shooter.<key>] sub-table, with the comments above it
+            removed.append(f"[shooter.{key}]")
+            _remove_table(sec, key)
+        else:
+            removed.append(key)
+            sec.pop(key)
+
+    own = {"feeds": "intake_part", "fed": "launcher_part", None: None}[role]
+    for key in ("intake_part", "launcher_part"):
+        if key != own and sec.get(key) == name:
+            drop(key)
+    if role == "feeds":
+        drop("intake")
+    elif role == "fed":
+        for key in LAUNCHER_ONLY:
+            drop(key)
+    if own is not None:
+        held = sec.get(own)
+        if held is not None and held != name:      # another idea held this end
+            removed.append(f"{own} = {sec[own].as_string()}")
+        _set_value(sec, own, name, ("kind",))
+    return removed
 
 
 def set_attach(doc, name: str, attach, pos, rot) -> None:
@@ -178,13 +234,23 @@ def set_attach(doc, name: str, attach, pos, rot) -> None:
     if attach is None:
         p.pop("attach", None)
     else:
-        _set_value(p, "attach", attach, ("stock", "path", "name"))
+        _set_value(p, "attach", attach, ("stock", "path", "bench", "name"))
     for key, v in (("pos", pos), ("rot", rot)):
         if _is_zero(v):
             p.pop(key, None)
         else:
-            after = ("attach", "stock", "path", "name") if key == "pos" else ("pos", "attach", "stock", "path", "name")
+            after = (("attach", "stock", "path", "bench", "name") if key == "pos"
+                     else ("pos", "attach", "stock", "path", "bench", "name"))
             _set_value(p, key, _vec(v), after)
+
+
+def set_pos(doc, name: str, pos) -> None:
+    """Only the part's pos (Snap): its attach and rot stay as they are written."""
+    p = _find(doc, name)
+    if _is_zero(pos):
+        p.pop("pos", None)
+    else:
+        _set_value(p, "pos", _vec(pos), ("attach", "stock", "path", "bench", "name"))
 
 
 _RESERVED = set(PLACEMENT_KEYS)      # a [[part]]'s keys that aren't a parameter (a path part's grip too)

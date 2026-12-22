@@ -218,7 +218,9 @@ ignored: your robot code controls the shaft, the range has the goals, and the ho
 `intake_part = "<part>"` and `launcher_part = "<part>"` name `[[part]] bench = "idea.toml"` parts (see
 [parts.md](parts.md#bench-ideas-on-a-robot)) in place of the intake zone and of the stock launcher. Each end is checked when
 the config loads, and each mistake is an error naming the key. How the balls cross at each end is in
-[Lanes, stages, the hopper and the intake](#lanes-stages-the-hopper-and-the-intake).
+[Lanes, stages, the hopper and the intake](#lanes-stages-the-hopper-and-the-intake). Write the keys by hand, or from the Robot tab's
+**Hand-off** (the inspector of a Bench idea part; see [assembler.md](assembler.md#parameters-and-device-ids)), which
+also removes what the new end refuses.
 
 - **`intake_part`:** the idea's *first outlet* is the hand-off point. It must be a Bench idea part (a stock part is
   refused), have an outlet, and `[shooter.intake]` must be left out: the idea's physics sets the pickup.

@@ -146,6 +146,14 @@ The buttons above the strip:
   line for the robot config's `[shooter]`, with **Copy**. The path in that line is from the session folder: make it
   the path from your robot config. The button is off, saying why, for an idea that doesn't shoot a ball out of an
   outlet.
+- **Put on a robot…**: put the idea on a robot. Pick the robot config (the ones in the session folder and the
+  folder above it are listed; with none, **Start page**'s New robot makes one). Then say what the plates the robot
+  can't guess are on the robot: the one the balls drop onto, and one whose surface moves. **The floor** (left off:
+  the carpet replaces it), **A belt** (pick the shaft that runs it and type its pulley diameter, in the Units
+  setting) or **Part of the idea**. Each answer is written into the idea's file at once (its plate's `role`, see
+  [parts.md](parts.md#bench-ideas-on-a-robot)), so it isn't asked again. **Open in the Robot tab** opens the robot
+  with the Add dialog filled in for the idea: pick where it attaches and press OK. The button is off, saying why,
+  for an idea with problems or one tried with a piece that isn't a ball.
 - **Compare**: tick two or more ideas, press **Compare** and they run side by side with the same game piece (the first ticked idea's), each fed its own way: one picture and a table on the stage (`compare-results/`). The dialog opens with the last comparison's ideas and the idea on stage already ticked, so comparing again after a tweak is one click.
 - **Gallery**: writes `gallery.html` for the folder and opens it in a new window: every idea with its author,
   picture and numbers. It also works emailed, with no server.
