@@ -987,3 +987,18 @@ def test_a_robot_failing_on_its_ideas_errors_points_to_the_bench_tab(served, tmp
     c2, _ = served(text=_with_tray(cfg).replace("mass = 2.0", "mass = -2.0"), name="r/other.toml")
     s2 = c2.get("/api/robot/state")[1]
     assert s2["read_only"] and s2["read_only_reason"].startswith("this config has errors; fix them in a text editor: "), s2
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell quoting")
+def test_the_bench_tab_command_quotes_a_folder_with_a_space(served, tmp_path):
+    """The command in the Bench-tab words is one to paste: an idea folder with a space comes back as one argument."""
+    import shlex
+    cfg = write_idea_robot(tmp_path / "r")
+    (tmp_path / "r" / "ideas").rename(tmp_path / "r" / "my ideas")
+    tray = tmp_path / "r" / "my ideas" / "tray.toml"
+    tray.write_text(tray.read_text() + "\n[[plate]]\nname = 3\n")
+    c, _ = served(text=_with_tray(cfg).replace("ideas/tray.toml", "my ideas/tray.toml"), name="r/robot.toml")
+    why = c.get("/api/robot/state")[1]["read_only_reason"]
+    command = why.split("Bench tab (", 1)[1].split("): ", 1)[0]
+    args = shlex.split(command)
+    assert args[:2] == ["scrimmage", "edit"] and len(args) == 3 and Path(args[2]).name == "my ideas", command

@@ -146,9 +146,10 @@ class AttachMixin:
                     d = self.robot.doc
                     idea = self._failing_idea(d)
                     if idea is not None:
+                        from ..robotcode import _typed   # quoted to paste: cmd.exe on Windows, else a POSIX shell
                         self.robot.read_only_reason = i18n.t(
                             "this config's Bench idea has errors; fix them on the Bench tab ({command}): {errors}",
-                            command=f"scrimmage edit {self._display(idea.parent)}", errors=errors)
+                            command=_typed(["scrimmage", "edit", self._display(idea.parent)]), errors=errors)
                     elif self.scenario is None and d is not None and "part" not in d and "model" not in d:
                         self.robot.read_only_reason = i18n.t(
                             "this config has errors; fix them in a text editor: {errors}; to start a new one, use "
