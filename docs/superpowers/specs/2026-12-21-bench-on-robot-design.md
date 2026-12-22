@@ -144,10 +144,10 @@ idea's materials and treads set its friction). The idea's own frame is the part'
 Every dropped key is listed once in the session's warnings (`intake: the Bench's target_rps for roller is left out;
 the robot code drives it`), so nobody wonders where the Bench's controller went.
 
-**Moving plates.** On the Bench a moving plate stands in for the robot driving, or for a belt. On the robot the
-first is now real, and a belt that robot code can't stop would be wrong. My call: a moving plate is built as a fixed
-plate, with a warning that says so. A belt the robot code drives needs the Bench to know which shaft drives it;
-that is a Bench format change, raised with the owner (see Open questions).
+**Floor plates and moving plates.** A Bench file has no floor of its own: a plate under the inlet stands in for the
+carpet, and a moving plate stands in either for the robot driving or for a belt. On the robot the carpet and the
+driving are real, so a floor stand-in built as robot geometry would be a sled bolted under the robot, and a belt the
+robot code can't stop would be wrong. How a plate is told apart is the owner's question (Open questions).
 
 **The ball.** The idea's `[piece]` must be the range's ball: the same preset, or the same diameter, mass and squishy
 numbers within float noise. Otherwise the config is refused with both pieces named (`intake was tried on the Bench
@@ -178,6 +178,16 @@ launcher_part = "shooter"  # the path's last stage feeds this idea's first inlet
 - `launcher_part`: when the counted path's last stage would hand a ball to the launcher, it places the ball at the
   idea's first inlet instead: at the inlet's center, moving with the robot plus the inlet's `velocity` direction at the
   stage's surface speed. A stage at zero speed holds its ball, as today. The ball is in play from that step.
+- Lanes (my call): with `launcher_part`, the idea needs one inlet per counted lane, and lane k feeds inlet k (the
+  Bench's order); a count that doesn't match is an error naming both counts. An inlet is free when no in-play ball's
+  center is within one ball diameter of the inlet's center; until then the lane holds its ball, as a busy launcher
+  holds it today.
+- What `[shooter]` keeps (my call): with `launcher_part`, the launcher keys (`part`, `fit`, `setup`, `[wheels]`,
+  `[hood]`) are refused with a message saying the idea is the launcher. With `intake_part`, `[intake]` is refused:
+  the idea's physics sets the pickup, and `capacity` still limits the counted path. At least one `[[stage]]` stays
+  required; two ideas with nothing counted between them need no `[shooter]` (place them outlet to inlet).
+- A full path (my call): when the counted path can't take a ball at an intake idea's outlet (full, or its `rate`),
+  the ball stays physical where it is and backs up in the idea, with the waiting note below.
 - Both set: the counted path runs from the intake idea to the launcher idea.
 - No `[shooter]` (or neither key): the ideas are the whole path. Ideas placed outlet-to-inlet pass balls physically;
   nothing is handed off.
@@ -185,10 +195,23 @@ launcher_part = "shooter"  # the path's last stage feeds this idea's first inlet
   robot's pose) in the ball log as a launch does today; the ball keeps flying.
 
 **Ball states and notes.** A ball inside an idea (its center within the idea's bounds) is in play and physical. The
-ball log and counts say it is held by that idea, not on the field. A ball inside an idea that moves less than the idea's
-`jam_distance` in its `jam_time` (the Bench's `[run]` keys, 1 cm in 1 s by default) is a jam, noted with the idea's name and where it stopped (the Bench's
-own jam rule, so the words match). A ball that leaves an idea anywhere but a hand-off point is reported as having
+ball log and counts say it is held by that idea, not on the field: at the end its outcome is `held` (the counted
+path's word, so a scenario's "balls held" still means "on the robot"), with a new log field `held_by` naming the part.
+How the ledger represents it (a new state or `field` plus a mark) is the builder's, as long as the counts and
+outcomes read this way. My call: balls inside ideas don't count toward `[shooter.hopper] capacity`; the idea's own
+shapes limit them. A ball inside an idea that moves less than the idea's
+`jam_distance` in its `jam_time` (the Bench's `[run]` keys, 1 cm in 1 s by default) is a jam only while a shaft
+whose wheels are within the Bench's `JAM_NEAR` of it is turning (my call: above 0.5 rps): it is being driven and
+isn't moving. Noted with the idea's name and where it stopped. A ball still beside stopped rollers is held, not
+jammed: robot code stops rollers to hold balls. A ball that stalls because the counted path refused it (full, or its
+pickup `rate`) is noted as waiting for the path (`intake: a ball is waiting at its outlet; the hopper is full`), not
+as a jam. Either way the ball stays physical and in play: the robot code may reverse the rollers. My call: none of
+this takes a ball out of play, unlike the launcher model's `stuck`. A ball that leaves an idea anywhere but a hand-off point is reported as having
 left it (`a ball left intake over its top, not through its outlet`), never as a jam.
+
+**Preload without a counted path** (my call). A `bench` part takes `preload = N`: at reset N balls enter at its
+first inlet, one after another as each clears the inlet (the Bench's own inlet rule), and settle with the shafts
+stopped. The ball pool gets N slots per idea. With a `[shooter]`, preload stays the counted path's, as today.
 
 **Sensors.** Beam breaks, distance and color sensors mount on an idea's bodies by name: `<part>.frame` for the fixed
 shapes and `<part>.<shaft>` for a shaft's wheels. They already see in-play balls, so nothing new is needed beyond the
@@ -238,8 +261,8 @@ mm, 5 degrees), **Pick in 3D** and **Device IDs**.
 
 ## Open questions for the owner
 
-1. **Belts.** Is a robot-code-driven belt (a moving plate whose speed follows a shaft) needed for this part, or is a
-   fixed plate with a warning fine until later? It decides whether piece 2 changes the Bench format.
+1. **Floor stand-ins and belts.** How does a plate say what it is on a robot? It decides whether piece 2 changes the
+   Bench format, and how the equivalence test feeds balls.
 
 ## Left to the builder
 
