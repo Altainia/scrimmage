@@ -175,6 +175,36 @@ def test_leave_counts_in_an_at_end_read_of_the_auto_step(game_range):
     assert auto.read(Sess(w)) == 2.0                 # the step's own end, before finish()
 
 
+def test_a_scored_ball_keeps_its_points_when_a_source_makes_it_again(game_range):
+    """Final review I2: past its reserve a [[source]] makes scored balls again; their points (and their rows in the
+    report's ball table) stay, as the goal counts do."""
+    from scrimmage.scenario_runner import Report, _capture_range
+
+    w = World(shooter_cfg(range={"file": str(game_range), "floor_balls": False,
+                                 "source": [{"name": "s", "center": [6.0, 4.0], "keep": 1}]}), None)
+    w.test_range.reset()
+    b = w.test_range.balls
+    reserve = len(w.parts.layout.source_slots["s"])
+    m = w.scenario_match = ScenarioMatch(w, 1)
+    m.begin("auto", w.time, 60.0)
+    scored = []
+    for _ in range(reserve + 3):            # past the reserve: the source's balls are scored ones made again
+        drive(w, 0.6)                       # its interval: the area has a ball again
+        (i,) = np.flatnonzero(b.state == BallState.FIELD)
+        b.place(int(i), np.array([HUB[0], HUB[1] + 0.40, RIM + 0.3]), np.zeros(3), np.zeros(3), BALL_BITS)
+        drive(w, 1.5)
+        assert b.state[i] == BallState.SCORED
+        scored.append(int(i))
+    assert len(set(scored)) < len(scored)                       # some were made again
+    drive(w, 0.6)
+    assert b.goal_counts["hub_blue"] == len(scored)
+    assert m.points().auto == 3.0 * len(scored)
+    report = Report("s", "")
+    _capture_range(SimpleNamespace(world=w), report, own=True)
+    assert report.points["points"]["auto"] == 3.0 * len(scored)
+    assert sorted(r["id"] for r in report.balls if r["goal"] == "hub_blue") == sorted(scored)
+
+
 # ------------------------------------------------------------------------------------ 2024: endgame and the Score line
 
 def match_2024(n_steps: int):

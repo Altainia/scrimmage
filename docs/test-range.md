@@ -1360,7 +1360,9 @@ which keep balls coming, and **sinks**, which take balls out of play so the sour
 has them as `[[source]]` and `[[sink]]` tables next to its `[[station]]`s; a robot config adds its own as
 `[[range.source]]` and `[[range.sink]]`, added to the range file's, so a team can practice on a built-in field
 without copying it. A scenario's `[[range.source]]` and `[[range.sink]]` take the place of the config's and are added
-to the range file's ([Scenarios](#scenarios-signals-by_time-range-robot_env)).
+to the range file's ([Scenarios](#scenarios-signals-by_time-range-robot_env)). They are built into the world, so a
+scenario run on an open session (`run_scenario` on the session it started) must have the session's: other ones are an
+error; run the scenario on its own, or start a session with them.
 
 A **floor source** keeps `keep` balls lying in its area. Each time a robot takes one out (picks it up, or pushes it
 off the area), the source puts another down at a random clear spot inside the area, one every `interval` seconds,
@@ -1421,6 +1423,11 @@ every ball it picks up keeps getting them back. **A ball that stays on the carpe
 or a ball bumped out of a floor source's area, is still in play, so it never joins the pool. Without a sink, a long
 session drains the reserve and the source stops. Put a sink where those balls end up (behind a goal, along a wall);
 that is why both examples above have one.
+
+**Scores stay.** A ball that comes back starts a fresh log (its flight, its outcome), but what it did before it came
+back still counts: its goal stays in the goal counts and in a `[game]`'s points, and a scenario report's ball table
+has a row for each time it took part (the earlier ones first). A Test-tab test's fed piece keeps the outcome it left
+play with.
 
 **The reserve.** A robot source's reserve is its `keep`. A floor source's is its `keep` plus as many again as the
 robot's `[shooter]` holds (its hopper `capacity`), so the area fills again while the robot carries a load it picked up

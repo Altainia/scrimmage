@@ -167,7 +167,9 @@ class Report:
     effective_speed: float | None = None  # set when the run's speed was forced (Phoenix 6: 1x)
     notes: list[str] = field(default_factory=list)
     range: dict | None = None    # the test range's counts() at the end of the run (None without a range)
-    balls: list[dict] = field(default_factory=list)   # ball_log() of the balls that took part (took_part)
+    # ball_log() and retired_log() rows of the balls that took part (took_part), by ball id: a ball a [[source]] made
+    # again has a row for each life that did
+    balls: list[dict] = field(default_factory=list)
     ball_states: list[str] = field(default_factory=list)   # every ball's outcome, by ball id
     ball_summary: dict | None = None    # the balls not in `balls`: {"untouched": floor balls, "spare": spares}
     points: dict | None = None   # a range with a [game]: {"points": Points.to_dict(), "level": the climb level held}
@@ -498,7 +500,7 @@ async def _run_scenario(scenario: Scenario, out_dir: Path, speed, session: Sessi
             if rng is not None:     # the bridge resets the world when the robot reconnects: reset() keeps these
                 rng.clear_overrides()
                 try:
-                    rng.reset(**{k: v for k, v in (scenario.range or {}).items() if k != "file"})
+                    rng.reset(**{k: v for k, v in (scenario.range or {}).items() if k not in SESSION_KEYS})
                 except ValueError as e:
                     raise ScenarioError(f"{scenario.path.name}: range: {e}") from None
             await hooks.until_cancelled(session.restart_robot(env=scenario.robot_env or None))
@@ -550,9 +552,13 @@ async def _run_scenario(scenario: Scenario, out_dir: Path, speed, session: Sessi
     return report
 
 
+# a scenario's [range] keys a passed-in session's range takes as they are, not as reset() overrides
+SESSION_KEYS = ("file", "source", "sink")
+
+
 def _check_session_range(scenario: Scenario, session: Session) -> None:
-    """A passed-in session must already be on the scenario's range: a [range] needs one, and its file must be the
-    session's (a range can't change without rebuilding the world)."""
+    """A passed-in session must already be on the scenario's range: a [range] needs one, and its file, sources and
+    sinks must be the session's (they can't change without rebuilding the world)."""
     if not scenario.range:
         return
     rng = session.world.test_range
@@ -563,6 +569,12 @@ def _check_session_range(scenario: Scenario, session: Session) -> None:
         if want != have:
             raise ScenarioError(f"the scenario's [range] file is {want}, but this session runs the range {have}; "
                                 "start a session with that range")
+    have_range = session.config.raw.get("range", {})
+    for key in ("source", "sink"):      # built into the model (the sources' reserve): a session can't take new ones
+        if key in scenario.range and list(scenario.range[key]) != list(have_range.get(key, [])):
+            raise ScenarioError(f"the scenario's [[range.{key}]] tables aren't this session's (a session's sources "
+                                "and sinks are built into its world); run the scenario on its own, or start a "
+                                "session with them")
 
 
 def _drop_overrides(session: Session | None, own: bool) -> None:
@@ -584,16 +596,21 @@ def _capture_range(session: Session, report: Report, own: bool) -> None:
         match.close()
         report.points = match.report()
         session.world.scenario_match = None
-    logs = rng.ball_log()
+    logs, retired = rng.ball_log(), rng.retired_log()
     starts, r = rng.range.floor_balls, rng.balls.radius      # each piece's own radius
     lift = rng.range.floor_heights if len(rng.range.floor_heights) == len(starts) else [0.0] * len(starts)
-    took = [took_part(b, starts[b["id"]] if b["origin"] == "floor" else None, float(r[b["id"]]),
-                      float(lift[b["id"]]) if b["origin"] == "floor" else 0.0) for b in logs]
+
+    def took(b):
+        return took_part(b, starts[b["id"]] if b["origin"] == "floor" else None, float(r[b["id"]]),
+                         float(lift[b["id"]]) if b["origin"] == "floor" else 0.0)
     size = fieldframe.field_size(session.world)
-    report.balls = [fieldframe.ball_row_to_field(b, size) for b, t in zip(logs, took) if t]
+    now = [b for b in logs if took(b)]
+    # a ball a [[source]] made again: a row for each life that took part, its earlier ones first
+    rows = sorted([b for b in retired if took(b)] + now, key=lambda b: b["id"])
+    report.balls = [fieldframe.ball_row_to_field(b, size) for b in rows]
     report.ball_states = [b["outcome"] for b in logs]
     spare = sum(b["outcome"] == "spare" for b in logs)
-    report.ball_summary = {"untouched": len(logs) - len(report.balls) - spare, "spare": spare}
+    report.ball_summary = {"untouched": len(logs) - len(now) - spare, "spare": spare}
     _drop_overrides(session, own)
 
 

@@ -390,7 +390,7 @@ def _tiny():
     of_geom = np.full(m.ngeom, -1)
     of_geom[m.geom("ball").id] = 0
     v = np.zeros(3)
-    balls = SimpleNamespace(state=np.array([BallState.FIELD], dtype=object), rest_z=0.05,
+    balls = SimpleNamespace(state=np.array([BallState.FIELD], dtype=object), rest_z=0.05, log=[object()],
                             ball_of_geom=lambda g: of_geom[g], position=lambda i: d.qpos[q:q + 3],
                             velocity=lambda i: v, clearance=lambda i: float(d.qpos[q + 2]) - 0.05)
     world = SimpleNamespace(model=m, data=d, robot_body=m.body("robot").id, test_range=SimpleNamespace(balls=balls))
@@ -400,11 +400,11 @@ def _tiny():
     def put(x, z):
         d.qpos[q:q + 3] = (x, 0.0, z)
         mujoco.mj_forward(m, d)
-    return out, put, v
+    return out, put, v, balls
 
 
 def test_a_piece_at_rest_that_slides_off_the_robot_onto_the_floor_isnt_stuck():
-    out, put, v = _tiny()
+    out, put, v, _ = _tiny()
     dt = 0.002
     put(0.0, 0.249)                         # on the robot's top
     v[0] = 1.0                              # rolling ...
@@ -453,3 +453,23 @@ def test_a_held_piece_by_a_body_not_in_the_list_is_stuck_not_in(tmp_path):
     _, _, result = run_grab(tmp_path, hopper=["grabber.base"], floor=True)
     (row,) = result.feeds
     assert row["outcome"] == "stuck" and row["body"] in ("grabber.jaw_b", "grabber.jaw_f")   # held, rules unchanged
+
+
+def test_a_fed_piece_a_source_makes_again_keeps_the_outcome_it_left_with():
+    """Final review I2: a [[source]] can make a fed piece that left play again (testrange/recycle.py, a fresh log):
+    the piece the test fed still left the field; the ball's new life isn't its."""
+    from scrimmage.testrange.balls import BallState
+    out, put, v, balls = _tiny()
+    dt, t = 0.002, 0.0
+    put(1.0, 0.05)
+    v[0] = 2.0
+    out.update(t)
+    balls.state[0] = BallState.OUT          # rolled off the field
+    out.update(t := t + dt)
+    balls.state[0] = BallState.FIELD        # ... and made again by a source, at rest on the carpet
+    balls.log[0] = object()
+    v[0] = 0.0
+    for _ in range(400):
+        out.update(t := t + dt)
+    row = out.final()[0]
+    assert (row["outcome"], row["why"], row["t_outcome"]) == ("missed", "off the field", pytest.approx(0.002)), row

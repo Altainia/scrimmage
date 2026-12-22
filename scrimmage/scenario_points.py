@@ -65,7 +65,7 @@ class ScenarioMatch:
         self.phases = StepPhases()
         self._inside0: bool | None = None       # the robot's center in the leave zone when the scenario started
         self._inside_auto: bool | None = None   # ... and when the last auto step ended
-        self.log = rng.ball_log
+        self.log = rng.scoring_log
 
     def _inside(self) -> bool | None:
         if self._zone is None:

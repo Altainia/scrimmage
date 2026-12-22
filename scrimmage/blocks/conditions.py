@@ -389,7 +389,7 @@ class Watch:
         is the climb level held now, the score if the match ended now (the run's result scores it at the end)."""
         if self.match is None:
             return 0.0
-        pts = self.match.points(self.world.test_range.ball_log(), at=float(self.data.time), held=True)
+        pts = self.match.points(self.world.test_range.scoring_log(), at=float(self.data.time), held=True)
         return float(getattr(pts, phase))
 
     def element_value(self, name: str) -> float:

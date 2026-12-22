@@ -2,7 +2,8 @@
 
 The runner tracks each piece a station feeds (and the floor piece ahead, in a spread or in a test with a hopper; in a
 test that also feeds from a station, the floor piece counts only once the robot has touched it, so one lying ahead
-untouched doesn't change a station test's count) and updates the tracker every physics step. A piece's outcome is where it is when the run ends:
+untouched doesn't change a station test's count) and updates the tracker every physics step. A piece's outcome is where it is when the run ends
+(where it was when it left play, for a piece a `[[source]]` has made again since: the new ball isn't the one fed):
 
 - **in**: its center is inside a hopper body's box (Watch.hopper_mask), the robot's ball path took it in (its
   ledger state is `robot`), or, for a rigid piece (not a ball or disc), a hopper body holds it (grip_watch.py's
@@ -97,6 +98,8 @@ class _Piece:
     off: int = 0                # steps in a row at rest touching no counting body
     t_gone: float = math.nan    # it left play (off the field, scored, taken in by the ball path)
     touched: bool = True        # it counts: False for a floor piece in a station test until the robot touches it
+    log: object = None          # the ball's log when it was fed: another one, and a [[source]] has made it again
+    gone_state: object = None   # its ledger state when it last left play
 
 
 class Outcomes:
@@ -125,7 +128,13 @@ class Outcomes:
     def track(self, ball: int, source: str, t: float, once_touched: bool = False) -> None:
         """Track a piece from time t. `once_touched`: it counts only from when the robot first touches it (or its
         ball path takes it)."""
-        self.pieces.append(_Piece(int(ball), source, float(t), touched=not once_touched))
+        self.pieces.append(_Piece(int(ball), source, float(t), touched=not once_touched,
+                                  log=self.balls.log[int(ball)]))
+
+    def _remade(self, pc: _Piece) -> bool:
+        """A [[source]] has made the piece's ball again since it left play (testrange/recycle.py): its new life isn't
+        the piece's, so the piece keeps what it had when it left."""
+        return self.balls.log[pc.ball] is not pc.log
 
     def _counted(self) -> list[_Piece]:
         return [pc for pc in self.pieces if pc.touched]
@@ -165,10 +174,13 @@ class Outcomes:
         p_r, v_r, w_r = self._robot_motion()
         for pc in self.pieces:
             i = pc.ball
+            if self._remade(pc):
+                continue
             pc.touched |= bool(on_robot.get(i)) or b.state[i] == BallState.ROBOT
             if b.state[i] != BallState.FIELD:
                 if math.isnan(pc.t_gone):
                     pc.t_gone = t
+                pc.gone_state = b.state[i]
                 pc.now_in, pc.body = False, None
                 continue
             now_in = bool(inside[i])
@@ -209,7 +221,7 @@ class Outcomes:
 
     def _outcome(self, pc: _Piece) -> tuple[str, str, float]:
         """(outcome, why, when it was decided)."""
-        state = self.balls.state[pc.ball]
+        state = pc.gone_state if self._remade(pc) else self.balls.state[pc.ball]
         end = self._t if self._t is not None else pc.t
         if state == BallState.ROBOT:
             return "in", "", pc.t_gone
@@ -257,7 +269,7 @@ class Outcomes:
 
     def _in_body(self, pc: _Piece) -> str | None:
         """The hopper body a piece that is in is in or held by; None when the robot's ball path took it."""
-        if self.balls.state[pc.ball] != BallState.FIELD:
+        if self._remade(pc) or self.balls.state[pc.ball] != BallState.FIELD:
             return None
         if pc.now_in:
             return self.watch.hopper_body(pc.ball)

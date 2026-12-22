@@ -542,7 +542,7 @@ class TestRun(_FailureWords):
             # a run that reached the match's end is scored at the end: a last step a float error short still counts it
             at = max(t, self.match.end) if t >= self.match.end - EPS else t
             result.match = self.match.to_dict()
-            result.points = self.match.points(tr.ball_log(), at=at).to_dict()
+            result.points = self.match.points(tr.scoring_log(), at=at).to_dict()
             result.rules = self.rule_watch.result() if self.rule_watch is not None else []
         _keep_words(result)
         return result

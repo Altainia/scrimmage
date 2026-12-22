@@ -191,6 +191,7 @@ class Balls:
         self._trees = m.body_treeid[self.bodies]                    # each ball's kinematic tree (for sleeping)
         self._forced = np.zeros(0, dtype=int)                       # balls given an applied force last step
         self.log: list[BallLog] = []
+        self.retired: list[BallLog] = []    # the logs restart_log replaced, in order: a recycled ball's earlier lives
         self.goal_counts: dict[str, int] = {}
         self.fired = 0                                  # balls the launcher has launched
         self._released = np.full(n, -np.inf)            # sim time of each ball's last place()
@@ -285,7 +286,7 @@ class Balls:
         return f"{label} {int(self._numbers[i])}"
 
     def clear(self) -> None:
-        """Every ball spare and parked, its log empty, the counts zero."""
+        """Every ball spare and parked, its log empty (no retired logs either), the counts zero."""
         self.state[:] = BallState.SPARE
         self.field[:] = False
         origin = np.array(["floor" if i < self.layout.n_floor else "preload" for i in range(self.n)], dtype=object)
@@ -294,6 +295,7 @@ class Balls:
         for slots in self.layout.source_slots.values():
             origin[slots.start:slots.stop] = "source"
         self.log = [BallLog(id=i, origin=str(origin[i])) for i in range(self.n)]
+        self.retired = []
         self.goal_counts = {name: 0 for name, _ in self.surfaces}
         self.fired = 0
         self._released[:] = -np.inf
@@ -384,7 +386,12 @@ class Balls:
 
     def restart_log(self, i: int, origin: str = "source") -> None:
         """Ball i's log starts over (a ball a [[source]] makes again: testrange/recycle.py), from `origin`: nothing
-        fired, scored or tracked yet (its state, and so its outcome, is the caller's to set). The goal counts stay."""
+        fired, scored or tracked yet (its state, and so its outcome, is the caller's to set). The goal counts stay, and
+        so does the log it replaces, in `retired` (unless nothing had happened to it yet), for the points and the
+        report's ball table."""
+        old = self.log[i]
+        if log_dict(old) != log_dict(BallLog(id=i, origin=old.origin)):
+            self.retired.append(old)
         self.log[i] = BallLog(id=i, origin=origin)
         self._released[i] = -np.inf
 

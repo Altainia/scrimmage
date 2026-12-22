@@ -247,7 +247,8 @@ class Recycler:
       counted. Then every ball that has left play since (scored, out, stuck, sunk) joins the pool of its kind, in the
       order it left.
     - A source takes its own reserve first (RangeLayout.source_slots), then the pool, oldest first. A ball that comes
-      back has a fresh log (origin "source"); the goal counts stay.
+      back has a fresh log (origin "source"); the goal counts stay, and so does its earlier log (Balls.retired),
+      which the points and the scenario report's ball table read.
     - A spot is clear when no in-play piece's center is nearer it than the two pieces' radii together, and the piece set
       there, turned as it would be, is at least GAP from every solid it would collide with but the balls and the
       carpet (MuJoCo's mj_geomDistance, against where they are now): the robot (its corners too), a partner robot, a

@@ -438,6 +438,16 @@ class RangeRuntime:
         self.balls.update_log()
         return [log_dict(b) for b in self.balls.log]
 
+    def retired_log(self) -> list[dict]:
+        """The logs of the earlier lives of the balls a [[source]] made again (Balls.retired), as ball_log()'s rows, in
+        the order they were replaced."""
+        return [log_dict(b) for b in self.balls.retired]
+
+    def scoring_log(self) -> list[dict]:
+        """ball_log() and then retired_log(): every row a scored piece is in, for the points (a ball scored and made
+        again keeps its points, as the goal counts keep it)."""
+        return self.ball_log() + self.retired_log()
+
     def ball_poses(self) -> np.ndarray:
         """(k, 7) x, y, z and quaternion of the balls and discs in play (not the rigid pieces)."""
         b = self.balls
