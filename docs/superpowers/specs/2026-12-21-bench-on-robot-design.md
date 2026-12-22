@@ -1,0 +1,250 @@
+# Bench ideas as live robot mechanisms: design
+
+Date: 2026-12-21. Part 2 of the Bench-to-robot bridge. Part 1 (PR #72, #73) gave the robot a *fitted* shooter: a
+table of exit speeds measured on the Bench, looked up when the counted ball path hands a ball to the launcher.
+
+## Intent and why
+
+The owner wants to simulate the whole ball path (intake, hopper or conveyor, shooter) as real physics on a driven
+robot. In their words: "A driver should be able to test to see how driving impacts ball intake, which may go back to
+the designers if drivers find they need to drive perfectly. And testing how the mechanisms work together is also a
+goal."
+
+Today a student can try an intake idea on the Bench, but only against a moving plate that stands in for the robot
+driving. On the robot, the ball path is bookkeeping (testrange/ballpath.py): an intake zone box picks up any floor
+ball it touches and parks it, hopper lanes are queues, and the launcher is a model or a fit. Nothing in that path can
+show that an intake misses balls when the robot comes in at an angle or too fast, or that a hopper jams when the
+intake feeds it faster than the shooter empties it.
+
+After this work a student puts a Bench idea on the robot, the robot code drives its motors, and the driver drives
+over real balls into it. Students build one mechanism at a time, so an idea can stand for part of the path, with the
+counted path doing the rest.
+
+**Success:** a team drives a robot with its Bench intake idea over 2026 FUEL in the Drive tab, in real time on the
+owner's machine, and sees the same idea's Bench behavior (balls pulled in at the Bench's speeds, the same jams) plus
+what the Bench couldn't show (misses at an angle, at speed, against the bumper).
+
+## Goals
+
+- A Bench idea becomes a robot part: its shapes are robot geometry, each motorized shaft is a motor slot that the
+  robot code drives, through the robot's battery.
+- Range balls touch an idea's shapes through the Bench's own squishy law, in the World, at the World's 1 ms step.
+- Hand-offs: an idea can be the path's start (its first outlet feeds the counted path), its end (the counted path's
+  last stage feeds the idea's first inlet), or the whole path (one idea, or several placed outlet-to-inlet).
+- Beam breaks see balls inside an idea (the existing `[[sensor]] kind = "beam"` on the idea's bodies).
+- The Bench tab's **Put on a robot…** places an idea on a robot with a GUI: attach, nudge in 3D, snap an outlet to an
+  inlet, give device IDs. Nobody has to edit a robot config by hand.
+- The Drive tab shows when the session runs slower than real time, and why.
+
+## Non-goals
+
+- Rigid pieces and flex NOTEs on the robot. Squishy balls only (every ball preset). An idea whose `[piece]` is rigid
+  or flex is refused, with a message that names the piece and says only balls run on a robot for now.
+- A physical idea in the middle of a counted path (a counted intake, a physical hopper, a counted launcher). Make a
+  neighbor physical too, or put both stages in one idea.
+- Changing the Bench itself, except where a piece below says so.
+- A cheaper mode for slow computers (option 3 below). Future work.
+
+## Anti-goals (a failure even if it works)
+
+- **An idea that behaves differently on the robot for no physical reason.** With the robot standing still and balls
+  fed as the Bench feeds them, an idea must give the Bench's numbers. Differences must come from the robot (its
+  motion, its battery, its code, its other parts).
+- **A dishonest status.** A note or status says "jam" only when a ball was seen to stall (the rule from PR #73). A
+  ball that left an idea where no hand-off takes it is said to have left, not to have jammed.
+- **A silent slowdown.** A driver must never think the robot is sluggish when the computer is.
+- **A broken existing robot.** Robots without an idea step exactly as before (bit-for-bit: the range golden tests).
+
+## Constraints
+
+- One World, one MuJoCo model, the 1 ms step (`[model] timestep`). The range ball contact needs at most 1 ms.
+- The squishy law stays the Bench's code (bench/squishy.py), not a copy. The Bench and the robot share it.
+- Phoenix 6 robots and real-DS sessions run in real time; a session that can't keep up falls behind wall time.
+- American spellings in code and docs; every user-facing string through i18n; en-GB entries only where spelling
+  differs.
+- Robot configs are written through the assembler's existing tomlkit path (comments and order kept).
+
+## Approaches
+
+The owner picked each of these in conversation.
+
+1. **Scope.** (A) intakes only, (B) intake and hopper, (C) the full path. **C**, for the reasons in Intent.
+2. **How to get there.** (1) fits for every stage, (2) side simulations of each stage, (3) a spike first, then live
+   physics. **3**: the spike below settled it.
+3. **Physics.** Whole live physics, or a hybrid (live pickup, Bench fits inside the robot). **Whole physics.** The
+   hybrid is recorded as future work for teams with less capable hardware.
+4. **Placement.** (A) config keys only, (B) a GUI from the Bench tab. **B**: students prefer a GUI. The GUI writes
+   the config keys of piece 2, so (A) comes along for free.
+5. **Granularity.** All-or-nothing (every stage physical) vs hand-offs to the counted path. **Hand-offs**: students
+   build one mechanism at a time.
+6. **Where the physics runs.** (1) one World: the idea's shapes are robot geometry and the squishy law runs in the
+   World; (2) a side simulation per idea that trades balls with the World. **One World**: a side simulation can't
+   show a ball pinched between the intake and the bumper, or a robot that bumps a ball as it reaches it.
+
+## The spike (2026-12-21, throwaway)
+
+- The squishy law at a 1 ms step matches the Bench's 0.1 ms: the curved ramp 2.50 vs 2.48 m/s exit, 0.519 vs 0.516 s
+  transit, 4/4 out; hooded FUEL 8.72 vs 8.89 m/s, 10/10 out.
+- Computer time at 1 ms: the curved ramp 0.5 s for 1.54 s simulated, hooded FUEL 0.3 s for 2.73 s.
+- A packed belt of 12 balls at 1 ms: 1.9x real time, stable (0.2x at 0.1 ms). 81% of the cost is Python overhead in
+  `SquishyContacts.apply`; `np.cross` alone is 2.9 s of 6.6 s. A plain 3-vector cross gives 2.8x.
+- The 2026 range World alone: 5.1x real time with 360 floor balls, 14.4x without.
+- Estimate for a robot with a packed idea at today's cost: about 1.4x real time, too close to 1x. Hence piece 1.
+
+## The design
+
+Three pieces, built and merged in order. Each is its own PR.
+
+### Piece 1: the squishy law's overhead
+
+Make `SquishyContacts.apply` cheap enough that a packed idea leaves the World well above real time.
+
+- Target: the spike's packed belt (12 balls, 1 ms) at **4x real time or better** on the owner's machine, measured by a
+  benchmark script kept in the repo (not a CI test: CI runners are slower and noisy).
+- Results unchanged: the Bench reference tests (tests/test_bench_reference.py and the example runs) pass within their
+  current tolerances. A change in any Bench result beyond float noise is a bug.
+- How is the builder's: the spike points at per-contact numpy calls on 3-vectors (`np.cross`, `np.linalg.norm`,
+  small allocations). Batching the contacts of a step into arrays, or plain-float 3-vector math, are both fine. No new
+  compiled dependency.
+
+### Piece 2: a Bench idea as a live robot part
+
+**Config.** A new part source, beside `stock` and `path`:
+
+```toml
+[[part]]
+name = "intake"
+bench = "../ideas/over_bumper_intake.toml"   # a Bench file, relative to the config
+attach = "drive.front"
+pos = [0.30, 0, 0.05]
+rot = [0, 0, 0]
+ids = { roller = "TalonFX:9" }                 # one slot per motorized shaft, named by the shaft
+```
+
+`bench` takes the placement keys every part takes (`name`, `attach`, `pos`, `rot`, `ids`); `grip` is refused (the
+idea's materials and treads set its friction). The idea's own frame is the part's frame: Bench `+x` is the part's
+`+x` before `rot`. My call: no new key for "which way is forward"; `rot` does it, and the GUI shows it.
+
+**What carries over from the Bench file, and what doesn't.**
+
+| Bench | On the robot |
+|---|---|
+| wheels, fixed plates, bars, curves, CAD shapes | robot geometry on the part's bodies, touched by balls through the squishy law |
+| a shaft with a motor | a hinge joint `<part>.<shaft>` and a motor slot named by the shaft (`motor`, `count`, `gearing` kept; inertia from `wheel_inertia` + `added_inertia`) |
+| a shaft without a motor | a free hinge (a free roller) |
+| `coupled_to`, `ratio` | the same joint equality the Bench builds |
+| springy bars | a slide joint with its spring, as on the Bench |
+| `control`, `target_rps`, `voltage`, `kP`, `kS`, `kV`, current limits | dropped: the robot code drives the motor |
+| the Bench battery (12.5 V, 0.02 ohm) | the robot's battery |
+| a moving plate (`surface_speed`) | see "Moving plates" below |
+| inlets and outlets | not built; their boxes are the hand-off points (below) |
+| `[piece]` | must be the range's ball (below) |
+| `[flight]`, `[run]`, `[sweep]`, `[[chart]]` | ignored |
+
+Every dropped key is listed once in the session's warnings (`intake: the Bench's target_rps for roller is left out;
+the robot code drives it`), so nobody wonders where the Bench's controller went.
+
+**Moving plates.** On the Bench a moving plate stands in for the robot driving, or for a belt. On the robot the
+first is now real, and a belt that robot code can't stop would be wrong. My call: a moving plate is built as a fixed
+plate, with a warning that says so. A belt the robot code drives needs the Bench to know which shaft drives it;
+that is a Bench format change, raised with the owner (see Open questions).
+
+**The ball.** The idea's `[piece]` must be the range's ball: the same preset, or the same diameter, mass and squishy
+numbers within float noise. Otherwise the config is refused with both pieces named (`intake was tried on the Bench
+with 2022-cargo, but this field plays 2026-fuel`). The squishy law takes its ball numbers from the range's ball.
+
+**Contacts.** The World keeps its native contacts for everything it has today: ball–field, ball–robot, ball–ball.
+The idea's shape geoms get a contact bit no ball has natively (they touch neither the field nor the robot's other
+parts), so a ball never touches them natively. Each step, `SquishyContacts` finds and applies the contacts between
+the idea's shapes and the in-play balls near the idea (a broadphase on the idea's bounds in the robot's frame), with
+forces through `xfrc_applied` as on the Bench. Torques on the idea's bodies go into the robot (the robot feels an
+intake grabbing a ball).
+
+My call: ball–ball contacts inside an idea stay native (the range's law), not the Bench's series law, so a ball
+doesn't change laws as it crosses an invisible box. The equivalence test below decides: if a packed idea's numbers
+on a standing robot don't match the Bench within its tolerance, the builder switches the squishy law on for
+ball–ball pairs inside an idea's bounds and records why.
+
+**Hand-offs.** The counted path belongs to `[shooter]` (`[intake]`, `[hopper]`, `[[stage]]`). Two new keys there:
+
+```toml
+[shooter]
+intake_part = "intake"     # the path starts at this idea's first outlet, not the intake zone
+launcher_part = "shooter"  # the path's last stage feeds this idea's first inlet, not the launcher model or fit
+```
+
+- `intake_part`: a ball whose center enters the idea's first outlet box is collected into the counted path as the
+  intake zone collects today (parked, `robot`, into the first lane). The `[intake]` zone is not built.
+- `launcher_part`: when the counted path's last stage would hand a ball to the launcher, it places the ball at the
+  idea's first inlet instead: at the inlet's center, moving with the robot plus the inlet's `velocity` direction at the
+  stage's surface speed. A stage at zero speed holds its ball, as today. The ball is in play from that step.
+- Both set: the counted path runs from the intake idea to the launcher idea.
+- No `[shooter]` (or neither key): the ideas are the whole path. Ideas placed outlet-to-inlet pass balls physically;
+  nothing is handed off.
+- A launcher idea's ball leaves the robot physically. Its first outlet box records the exit (speed, spin, the
+  robot's pose) in the ball log as a launch does today; the ball keeps flying.
+
+**Ball states and notes.** A ball inside an idea (its center within the idea's bounds) is in play and physical. The
+ball log and counts say it is held by that idea, not on the field. A ball inside an idea that moves less than the idea's
+`jam_distance` in its `jam_time` (the Bench's `[run]` keys, 1 cm in 1 s by default) is a jam, noted with the idea's name and where it stopped (the Bench's
+own jam rule, so the words match). A ball that leaves an idea anywhere but a hand-off point is reported as having
+left it (`a ball left intake over its top, not through its outlet`), never as a jam.
+
+**Sensors.** Beam breaks, distance and color sensors mount on an idea's bodies by name: `<part>.frame` for the fixed
+shapes and `<part>.<shaft>` for a shaft's wheels. They already see in-play balls, so nothing new is needed beyond the
+body names and a doc example.
+
+**Aim.** A launcher idea aims from its fit file if it has one (`<idea>.fit.toml` from part 1); without one, aim says
+the idea needs a fit (`Fit for a robot…` on the Bench tab). The fitted launcher (`[shooter] fit`) stays as it is, the
+cheap way to shoot.
+
+**Speed.** The Drive tab already shows `{factor}× real time`. When it is below 1, it adds why, naming the costliest
+part (`slower than real time: intake's ball contacts`). The cost per idea is measured from the time spent in
+`SquishyContacts.apply`. For a real-time session (Phoenix 6, real DS) that falls behind, the same line shows.
+
+**Equivalence test (the anti-goal's guard).** For the examples `curved_ramp` and `hooded_fuel` and one packed idea:
+put the idea on a standing robot, drive its shafts as the Bench drives them, feed balls at the Bench inlet's
+positions and speeds, and compare with the Bench run: exit speed within 3%, transit time within 5%, the same count
+out. These run in CI.
+
+### Piece 3: Put on a robot… (the GUI)
+
+Mostly reuse of the Robot tab (assembler), which already has a library, **Add**, **Placement** with +/- nudges (10
+mm, 5 degrees), **Pick in 3D** and **Device IDs**.
+
+- The Robot tab's library gets a **Bench ideas** list: every Bench file the Bench tab lists for the config's
+  folder, shown like **Part folders**. A ball idea is addable; a rigid or flex one is listed with the reason it isn't.
+- The Bench tab gets **Put on a robot…** next to **Fit for a robot…**: pick a robot config (the ones in the session's
+  folder), then it opens that config in the Robot tab with **Add** filled in for this idea.
+- **Placement** for an idea adds **Snap**: pick another idea's inlet or outlet (or, for a `[shooter]` robot, the
+  counted path's hand-off), and the part moves so this idea's outlet center sits on that inlet's center (or its inlet
+  on that outlet), keeping its rotation. The 3D view draws an idea's inlet and outlet boxes (inlets green, outlets
+  blue) so there's something to snap to and to see.
+- **Hand-off** in the inspector, for an idea on a robot with a `[shooter]`: "Feeds the shooter's path" (writes
+  `intake_part`) or "Fed by the shooter's path" (writes `launcher_part`), or neither.
+- Overlap: an idea's shapes inside another part's colliding geoms (or another idea's shapes) get a warning in the
+  tree, as other problems do.
+- Device IDs: one row per motorized shaft, named by the shaft, as for any part.
+
+## Future work (owner, not now)
+
+- **A cheaper hybrid** (option 3 above): live pickup, Bench fits inside the robot, for teams with less capable
+  hardware.
+- **Infinite zones** (ordered after piece 2): a field sink that removes pieces and a field source that makes them,
+  recycling the ball pool, so a driver can practice only intake, or only shooting, for as long as they like. Its own
+  field-side piece.
+- Rigid pieces and flex NOTEs on the robot.
+- A physical stage in the middle of a counted path.
+
+## Open questions for the owner
+
+1. **Belts.** Is a robot-code-driven belt (a moving plate whose speed follows a shaft) needed for this part, or is a
+   fixed plate with a warning fine until later? It decides whether piece 2 changes the Bench format.
+
+## Left to the builder
+
+- How piece 1 gets its speed, within its constraints.
+- The contact bit's value and the broadphase.
+- How the idea's bodies sit under the part (one body per shaft plus a fixed frame body is the expectation).
+- Exact message wording, within the honesty rule.
+- The benchmark script's place and form.
