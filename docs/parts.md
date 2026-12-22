@@ -153,6 +153,9 @@ What carries over from the Bench file:
   geometry, and a `surface_speed` on it is left out with a warning (on a robot a plate moves only with the robot);
   `floor` stood in for the carpet and isn't built (the real carpet replaces it); `belt` runs at its shaft's speed times
   its pulley's radius, so the robot code drives it through that shaft's motor slot.
+  The Bench tab's **Put on a robot…** writes these keys: `role` for the plate the balls drop onto and for a moving
+  one, and for a belt its `shaft` and `pulley_diameter` (its `surface_speed` removed). It then adds the idea with
+  `bench` written relative to the robot config, as above.
 - **The ball.** The idea's `[piece]` must be the field's ball: the same preset, or the same diameter, mass and
   squishy numbers. Otherwise the config is refused, naming both (`intake was tried on the Bench with 2022-cargo, but
   this field plays 2026-fuel`). On a config without a `[range]` the idea's shapes are built and a warning says there

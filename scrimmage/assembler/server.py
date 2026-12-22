@@ -169,6 +169,14 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
         rps_range, hood_range, path, file (relative to the folder), line (the `fit = "..."` for a robot config's
         [shooter]), note}; 404 when it has none. Each idea in the state has fit: {ok, why, shafts: [{name,
         target_rps}], curves: [{name, exit_deg}]}, what the dialog offers.
+  GET  /api/bench/robots?file=F    -> Put on a robot…'s choices for the idea: {idea: its file's absolute path,
+        robots: [{path (absolute), display_path}] (the robot configs in the session folder and its parent, by name;
+        not a pyproject.toml or a <idea>.fit.toml), plates: [{name, why: "moving" | "under_inlet"}] (the plates with
+        no role written that have a surface_speed, or that a ray straight down from an inlet's center hits first:
+        the page asks what each is on a robot), shafts: [the idea's shaft names, for a belt]}; 404 for an unknown
+        idea. Each idea in the state has robot: {ok, why} (not ok while it has errors, or when its piece isn't a
+        ball: why says so); the page writes the answers with /api/bench/edit's set {values}, then opens the robot
+        (/api/app/open) with #robot&token=…&add_bench=<idea path>, which opens the Robot tab's Add for the idea.
   POST /api/bench/compare          -> body {files: [two or more different ideas]}: as `bench compare` (the first
         idea's piece, each idea's own feed); compare.csv and compare.png in <folder>/compare-results/. {ok: true, id}; 200
         {ok: false, errors} as for run.

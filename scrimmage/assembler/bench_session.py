@@ -100,6 +100,38 @@ def _is_bench(p: Path) -> bool:
     return classify(p) == "bench"
 
 
+def _is_robot(p: Path) -> bool:
+    """A robot config Put on a robot… offers: classify's "robot", but a Python project's pyproject.toml and a fit
+    table (<idea>.fit.toml), which classify as one too."""
+    from .server_common import classify   # server imports this module
+    name = p.name.lower()
+    return name != "pyproject.toml" and not name.endswith(".fit.toml") and classify(p) == "robot"
+
+
+def _under_inlets(bench) -> set[str]:
+    """The plates a ray straight down (-z) from each inlet's center hits first, on the Bench model (only the plates
+    are tried, so a parked piece or a wheel in the way never hides the plate under it)."""
+    import mujoco
+    import numpy as np
+    try:
+        m = build_bench(bench).model
+    except BenchError:   # an idea the Bench can't build (too many pieces): its run says why; nothing asked here
+        return set()
+    d = mujoco.MjData(m)
+    mujoco.mj_forward(m, d)
+    ids = {mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, f"plate:{p.name}"): p.name for p in bench.plates}
+    down = np.array([0.0, 0.0, -1.0])
+    out = set()
+    for inlet in bench.inlets:
+        pnt = np.array(inlet.center, dtype=float)
+        hits = [(mujoco.mju_rayGeom(d.geom_xpos[g], d.geom_xmat[g], m.geom_size[g], pnt, down, m.geom_type[g]), name)
+                for g, name in ids.items() if g >= 0]
+        hits = [h for h in hits if h[0] >= 0]
+        if hits:
+            out.add(min(hits)[1])
+    return out
+
+
 def _stale_words(outside: bool, what: tuple) -> str:
     """Why an edit, undo or redo wasn't saved (the idea changed since the page saw it), as a whole sentence."""
     if what[0] == "edit":
@@ -431,7 +463,7 @@ class BenchSession:
         return {"file": idea.file, "name": b.get("name") or idea.doc.path.stem, "author": b.get("author"),
                 "idea": b.get("idea"), "read_only_reason": idea.doc.read_only_reason, "problems": idea.problems,
                 "focus": list(dict.fromkeys(focus)), "can_undo": idea.doc.can_undo, "can_redo": idea.doc.can_redo,
-                "latest": self._latest_of(idea), "fit": self._fit_of(idea)}
+                "latest": self._latest_of(idea), "fit": self._fit_of(idea), "robot": self._robot_of(idea)}
 
     @staticmethod
     def _fit_of(idea: _Idea) -> dict:
@@ -440,6 +472,53 @@ class BenchSession:
         if idea.bench is None:
             return {"ok": False, "why": i18n.t("fix the idea's problems first"), "shafts": [], "curves": []}
         return fit_options(idea.bench)
+
+    @staticmethod
+    def _robot_of(idea: _Idea) -> dict:
+        """Whether Put on a robot… can take the idea: {ok, why} (none while it has errors; only a ball's idea runs on
+        a robot for now, bench_part.check_piece)."""
+        from ..parts.bench_part import check_piece
+        from ..parts.model import PartError
+        if idea.bench is None:
+            return {"ok": False, "why": i18n.t("fix the idea's problems first")}
+        try:
+            check_piece(idea.raw.get("bench", {}).get("name") or idea.doc.path.stem, idea.bench.piece, idea.file)
+        except PartError as e:
+            return {"ok": False, "why": str(e)}
+        return {"ok": True, "why": None}
+
+    def put_options(self, file) -> dict:
+        """Put on a robot…'s choices for the idea: {idea: its file's absolute path, robots: [{path, display_path}] (the
+        robot configs in the session folder and its parent, by name), plates: [{name, why: "moving" | "under_inlet"}]
+        (the plates with no role written that have a surface speed, or that a ray straight down from an inlet's center
+        hits first), shafts: [the idea's shaft names]} (decisions 12, 14)."""
+        with self._lock:
+            idea = self._need(file)
+            bench = idea.bench
+            own = idea.doc.doc.unwrap() if idea.doc.doc is not None else {}
+            merged = self._merged(idea, own)
+            path = idea.doc.path.resolve()
+        robots = []
+        for folder in dict.fromkeys((self.folder, self.folder.parent)):
+            try:
+                files = sorted((f for f in folder.glob("*.toml") if f.is_file()), key=lambda f: f.name)
+            except OSError:
+                continue
+            for f in files:
+                if _is_robot(f):
+                    robots.append({"path": str(f.resolve()), "display_path": self._display(f.resolve())})
+        plates, shafts = [], []
+        if bench is not None:
+            raw = {e.get("name"): e for e in merged.get("plate", []) if isinstance(e, dict)}
+            asked = [p for p in bench.plates if "role" not in raw.get(p.name, {})]
+            under = _under_inlets(bench) if asked else set()
+            for p in asked:
+                if p.surface_speed:
+                    plates.append({"name": p.name, "why": "moving"})
+                elif p.name in under:
+                    plates.append({"name": p.name, "why": "under_inlet"})
+            shafts = list(bench.shafts)
+        return {"idea": str(path), "robots": robots, "plates": plates, "shafts": shafts}
 
     def state(self) -> dict:
         with self._lock:

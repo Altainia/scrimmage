@@ -128,6 +128,7 @@
     <button type="button" id="bench-new" class="btn btn-primary-soft" data-i18n="New idea">New idea</button>
     <button type="button" id="bench-sweep" class="btn" data-i18n="Sweep">Sweep</button>
     <button type="button" id="bench-fit" class="btn" data-i18n="Fit for a robot…">Fit for a robot…</button>
+    <button type="button" id="bench-put" class="btn" data-i18n="Put on a robot…">Put on a robot…</button>
     <button type="button" id="bench-compare" class="btn" data-i18n="Compare">Compare</button>
     <button type="button" id="bench-gallery" class="btn" data-i18n="Gallery">Gallery</button>
   </div>
@@ -199,6 +200,27 @@
     <div class="dialog-actions">
       <button type="button" class="btn" data-close data-i18n="Close">Close</button>
       <button type="submit" id="bench-fit-go" class="btn btn-primary" data-i18n="Run the fit">Run the fit</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="bench-put-dialog" class="bench-put-dialog" aria-labelledby="bench-put-title">
+  <form method="dialog" novalidate>
+    <h2 id="bench-put-title" data-i18n="Put on a robot">Put on a robot</h2>
+    <p class="hint" data-i18n="Pick the robot, answer what the idea's plates are on it, then the Robot tab opens with Add filled in for the idea.">Pick the robot, answer what the idea's plates are on it, then the Robot tab opens with Add filled in for the idea.</p>
+    <fieldset id="bench-put-robots-field" class="bench-put-q">
+      <legend data-i18n="Which robot?">Which robot?</legend>
+      <div id="bench-put-robots"></div>
+    </fieldset>
+    <div id="bench-put-none" class="hint" hidden>
+      <p data-i18n="No robot config here: none in this folder or the one above it. Start page's New robot makes one.">No robot config here: none in this folder or the one above it. Start page's New robot makes one.</p>
+      <button type="button" id="bench-put-start" class="btn" data-i18n="Start page">Start page</button>
+    </div>
+    <div id="bench-put-plates"></div>
+    <ul id="bench-put-errors" class="error-list" role="alert" hidden></ul>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close data-i18n="Cancel">Cancel</button>
+      <button type="submit" id="bench-put-go" class="btn btn-primary" data-i18n="Open in the Robot tab">Open in the Robot tab</button>
     </div>
   </form>
 </dialog>

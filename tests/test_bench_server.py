@@ -872,3 +872,76 @@ def test_a_fit_with_the_same_speed_twice_is_refused(bench):
     _wait_for(c, lambda st: any(i["file"] == "hooded.toml" for i in st["ideas"]))
     s, body = c.call("POST", "/api/bench/fit", {"file": "hooded.toml", "speeds": [40.0, 40.0]})
     assert s == 200 and body["ok"] is False and [e["field"] for e in body["errors"]] == ["speeds"]
+
+
+# -- Put on a robot… ----------------------------------------------------------------------------------------
+BELT0 = """
+[[plate]]
+name = "belt0"
+center = [0, 0.4, 0]
+size = [0.3, 0.1, 0.01]
+material = "polycarbonate"
+surface_speed = 1
+"""
+
+
+def test_robots_and_plate_questions(tmp_path):
+    """Put on a robot…'s options (decisions 12, 14): the robot configs in the session folder and its parent; the
+    plates it asks about (one under an inlet, one with a surface speed), until a role is written for them."""
+    from assembler_idea_fixtures import write_idea_robot
+    from scrimmage.assembler.bench_session import BenchSession
+    write_idea_robot(tmp_path)
+    tray = tmp_path / "ideas" / "tray.toml"
+    tray.write_text(tray.read_text() + BELT0)
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "robot"\n')   # not a robot config
+    s = BenchSession(tmp_path / "ideas", lambda: None)
+    try:
+        out = s.put_options("tray.toml")
+        assert [Path(r["path"]).name for r in out["robots"]] == ["robot.toml"]
+        assert out["robots"][0]["path"] == str((tmp_path / "robot.toml").resolve())
+        assert {(p["name"], p["why"]) for p in out["plates"]} == {("floor", "under_inlet"), ("belt0", "moving")}
+        assert out["shafts"] == ["roller"]
+        assert out["idea"] == str(tray.resolve())
+        code, body = s.edit({"file": "tray.toml", "op": "set", "version": s.state()["version"],
+                             "values": {"plate.floor.role": "part", "plate.belt0.role": "part"}})
+        assert code == 200 and body["ok"], body
+        assert s.put_options("tray.toml")["plates"] == []
+        assert s.put_options("launch.toml")["plates"] == [{"name": "floor", "why": "under_inlet"}]
+        with pytest.raises(Exception):
+            s.put_options("nope.toml")
+    finally:
+        s.close()
+
+
+def test_a_rigid_idea_cant_be_put_on_a_robot(tmp_path):
+    from assembler_idea_fixtures import write_idea_robot
+    from scrimmage.assembler.bench_session import BenchSession
+    write_idea_robot(tmp_path, rigid=True)
+    (tmp_path / "ideas" / "broken.toml").write_text('[bench]\nname = "broken"\n[[plate]]\nname = 3\n')
+    s = BenchSession(tmp_path / "ideas", lambda: None)
+    try:
+        ideas = {i["file"]: i for i in s.state()["ideas"]}
+        assert ideas["tray.toml"]["robot"] == {"ok": True, "why": None}
+        brick = ideas["brick.toml"]["robot"]
+        assert brick["ok"] is False and brick["why"].endswith("only balls run on a robot for now"), brick
+        assert "2025-coral" in brick["why"]
+        assert ideas["broken.toml"]["robot"] == {"ok": False, "why": "fix the idea's problems first"}
+    finally:
+        s.close()
+
+
+def test_the_robots_route(tmp_path, monkeypatch):
+    """GET /api/bench/robots?file=F answers put_options; an unknown idea is 404."""
+    from assembler_idea_fixtures import write_idea_robot
+    write_idea_robot(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    app = App(tmp_path / "ideas", open_browser=False)
+    try:
+        c = Client(app, app.start())
+        s, body = c.get("/api/bench/robots?file=tray.toml")
+        assert s == 200, body
+        assert [r["display_path"] for r in body["robots"]] == ["robot.toml"]
+        assert body["plates"] == [{"name": "floor", "why": "under_inlet"}] and body["shafts"] == ["roller"]
+        assert c.get("/api/bench/robots?file=nope.toml")[0] == 404
+    finally:
+        app.stop()

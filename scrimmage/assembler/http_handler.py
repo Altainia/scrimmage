@@ -291,6 +291,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return 200, self.app.bench_jobs.wait_jobs(self._since(url))
             if path == "/api/bench/fit":
                 return 200, fit_view(bench, q.get("file", [None])[0])
+            if path == "/api/bench/robots":
+                return 200, bench.put_options(q.get("file", [None])[0])
         elif method == "POST":
             body = self._body()
             if path == "/api/bench/edit":

@@ -44,12 +44,13 @@ def _fake_results(folder: Path, stem: str, title: str, heads: list[str], energy:
 
 @pytest.fixture
 def make_bench_page(browser, tmp_path):
-    """make_bench_page(before=None, ready=...) -> page on `scrimmage edit tmp_path/kickoff`; `before(folder)` runs
-    before the server starts; `ready` is the JS the page must make true first (by default, an idea is shown)."""
+    """make_bench_page(before=None, ready=..., name="kickoff") -> page on `scrimmage edit tmp_path/<name>`;
+    `before(folder)` runs before the server starts; `ready` is the JS the page must make true first (by default, an
+    idea is shown)."""
     servers, contexts, logs = [], [], []
 
-    def make(before=None, ready="__scrimmageBench.shown"):
-        folder = tmp_path / "kickoff"
+    def make(before=None, ready="__scrimmageBench.shown", name="kickoff"):
+        folder = tmp_path / name
         folder.mkdir(exist_ok=True)
         now = time.time()
         for i, name in enumerate(["pinch_car.toml", "bounce_bar.toml"]):
@@ -1319,3 +1320,109 @@ def test_the_start_pages_way_back_is_a_button_and_the_header_names_the_editor(ma
     back = page.eval_on_selector("#start-back", "b => b.getBoundingClientRect().height")
     other = page.eval_on_selector("[data-key='new-session']", "b => b.getBoundingClientRect().height")
     assert back <= other + 2, (back, other)
+
+
+# -- Put on a robot… ------------------------------------------------------------------------------------------
+def _tray_session(robot: str | None):
+    """`before` for make_bench_page: the tray idea (on stage: the newest) in the session folder, and the kitbot's
+    robot.toml in the folder's parent (`robot` "parent"), in the folder itself ("here"), or nowhere (None)."""
+    def before(folder):
+        import tomlkit
+        from handoff_fixtures import TRAY_OUT
+        from assembler_idea_fixtures import TRAY_EXTRA
+        from range_fixtures import range_cfg
+        (folder / "tray.toml").write_text(TRAY_OUT + TRAY_EXTRA, encoding="utf-8")
+        if robot is not None:
+            (folder if robot == "here" else folder.parent).joinpath("robot.toml").write_text(
+                tomlkit.dumps(range_cfg()), encoding="utf-8")
+    return before
+
+
+def _put_and_add(page, folder: Path, robot: Path) -> dict:
+    """Put on a robot… for the tray: the floor plate's question answered "The floor", then the Robot tab's Add,
+    filled in for the idea, OKed. Returns the robot file's new idea part."""
+    import tomllib
+    _on_stage(page, "tray")
+    assert page.is_enabled("#bench-put")
+    page.click("#bench-put")
+    page.wait_for_selector("#bench-put-dialog[open] #bench-put-robots input")
+    names = page.eval_on_selector_all("#bench-put-robots label", "xs => xs.map(x => x.textContent)")
+    assert len(names) == 1 and names[0].endswith("robot.toml"), names
+    q = page.text_content("#bench-put-plates [data-plate='floor']")
+    assert "floor" in q and "Is this the floor, a belt, or part of the idea?" in q, q
+    v0 = page.evaluate("__scrimmageBench.state.version")
+    page.check("#bench-put-plates [data-plate='floor'] input[value='floor']")
+    page.wait_for_function(f"__scrimmageBench.state.version > {v0}")
+    assert 'role = "floor"' in (folder / "tray.toml").read_text()
+    with page.expect_navigation():
+        page.click("#bench-put-go")
+    page.wait_for_function("__scrimmage.mode === 'robot' && __scrimmage.state")
+    page.wait_for_selector("#add-dialog[open]")
+    bench_path = page.inner_text("#add-source").removeprefix("Bench idea: ")
+    page.click("#add-ok")
+    page.wait_for_function("__scrimmage.state.parts.some(p => p.name === 'tray')")
+    part = next(p for p in tomllib.loads(robot.read_text())["part"] if p.get("name") == "tray")
+    assert part["bench"] == bench_path
+    assert (robot.parent / part["bench"]).resolve() == (folder / "tray.toml").resolve()
+    return part
+
+
+def test_put_on_a_robot_asks_about_the_floor_then_adds_the_idea(make_bench_page, tmp_path):
+    """Put on a robot…: the robot beside the session folder is listed, the plate the balls drop onto is asked
+    about, and the answer is written; Open in the Robot tab lands in Add, filled in for the idea, whose bench path
+    is relative to the robot."""
+    page = make_bench_page(before=_tray_session("parent"), name="ideas")
+    part = _put_and_add(page, tmp_path / "ideas", tmp_path / "robot.toml")
+    assert part["bench"] == "ideas/tray.toml"
+
+
+def test_put_on_a_robot_in_the_session_folder(make_bench_page, tmp_path):
+    page = make_bench_page(before=_tray_session("here"), name="ideas")
+    part = _put_and_add(page, tmp_path / "ideas", tmp_path / "ideas" / "robot.toml")
+    assert part["bench"] == "tray.toml"
+
+
+def test_put_on_a_robot_with_no_robot_offers_the_start_page(make_bench_page):
+    page = make_bench_page(before=_tray_session(None), name="ideas")
+    _on_stage(page, "tray")
+    page.click("#bench-put")
+    page.wait_for_selector("#bench-put-dialog[open] #bench-put-none:not([hidden])")
+    assert "No robot config" in page.text_content("#bench-put-none")
+    assert page.is_hidden("#bench-put-go")
+    page.click("#bench-put-start")
+    page.wait_for_selector("#start-page:not([hidden])")
+    assert not page.evaluate("document.querySelector('#bench-put-dialog').open")
+
+
+def test_put_on_a_robot_a_belt_asks_for_its_shaft_and_pulley(make_bench_page, tmp_path):
+    """A moving plate answered "A belt" takes the idea's shaft and a pulley diameter in the Units setting, and
+    loses its surface_speed, in one edit; a diameter that isn't a length is refused in the dialog, nothing written."""
+    import tomllib
+    from test_bench_server import BELT0
+
+    def before(folder):
+        _tray_session("parent")(folder)
+        (folder / "tray.toml").write_text((folder / "tray.toml").read_text() + BELT0)
+    page = make_bench_page(before=before, name="ideas")
+    _on_stage(page, "tray")
+    page.click("#bench-put")
+    page.wait_for_selector("#bench-put-dialog[open] [data-plate='belt0']")
+    assert "surface moves" in page.text_content("#bench-put-plates [data-plate='belt0']")
+    page.check("#bench-put-plates [data-plate='belt0'] input[value='belt']")
+    assert page.is_visible("#bench-put-pulley-belt0")
+    assert page.eval_on_selector_all("#bench-put-shaft-belt0 option", "xs => xs.map(x => x.value)") == ["roller"]
+    page_units(page, "metric")
+    assert "(mm)" in page.text_content("label[for='bench-put-pulley-belt0']")
+    page.fill("#bench-put-pulley-belt0", "abc")
+    page.dispatch_event("#bench-put-pulley-belt0", "change")
+    page.wait_for_selector("#bench-put-errors:not([hidden])")
+    assert "surface_speed = 1" in (tmp_path / "ideas" / "tray.toml").read_text()
+    v0 = page.evaluate("__scrimmageBench.state.version")
+    page.fill("#bench-put-pulley-belt0", "50")
+    page.dispatch_event("#bench-put-pulley-belt0", "change")
+    page.wait_for_function(f"__scrimmageBench.state.version > {v0}")
+    plate = next(p for p in tomllib.loads((tmp_path / "ideas" / "tray.toml").read_text())["plate"]
+                 if p["name"] == "belt0")
+    assert plate["role"] == "belt" and plate["shaft"] == "roller" and "surface_speed" not in plate
+    assert plate["pulley_diameter"] == pytest.approx(0.05)
+    page.wait_for_selector("#bench-put-errors", state="hidden")   # the refusal goes once the edit is in

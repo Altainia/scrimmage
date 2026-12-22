@@ -1,4 +1,5 @@
-// The Bench tab's session tools: the New idea, Sweep and Compare dialogs and the Gallery button (bench.js is the tab).
+// The Bench tab's session tools: the New idea, Sweep and Compare dialogs and the Gallery button (bench.js is the tab;
+// Put on a robot… is bench_put.js).
 
 import { $, h, api, notice, fmt } from "./app.js";
 import { units } from "./units.js";
@@ -6,6 +7,7 @@ import { t } from "./i18n.js";
 import { color } from "./theme.js";
 import { bench, now, changes, shownIdea, parseKey, valueOf, failed, job, refresh, fitHooks } from "./bench.js";
 import { siOf, fileOf, unitOf, entries, keysOf, dotted } from "./bench_fields.js";
+import { initPut } from "./bench_put.js";
 
 // -- session tools ----------------------------------------------------------------------------------------
 function dialogErrors(sel, errors) {
@@ -126,6 +128,7 @@ export function initDialogs() {
   });
 
   initFit();
+  initPut();
 
   // Compare: tick ideas. It opens with the last comparison's ideas ticked, and the idea on stage, so comparing again
   // after a tweak (or with a new idea) is one click.

@@ -921,6 +921,12 @@ body.on-start .tab-panel, body.on-start .tabs, body.on-start #undo, body.on-star
 #bench-fit-dialog select { width: 100%; }
 .bench-fit-dialog { max-width: 600px; }
 .bench-fit-check { display: flex; gap: 6px; align-items: center; margin: 8px 0; }
+.bench-put-dialog { max-width: 600px; }
+.bench-put-q { border: 1px solid var(--line); border-radius: var(--radius); margin: 8px 0; padding: 6px 10px; }
+.bench-put-q legend { font-weight: 600; }
+.bench-put-q label { display: flex; gap: 6px; align-items: center; }
+.bench-put-belt { margin: 4px 0 0 24px; }
+.bench-put-belt select { width: 100%; }
 .bench-fit-chart { width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .bench-fit-copyrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .bench-fit-copyrow code { padding: 4px 6px; border-radius: var(--radius-sm); background: var(--bg); }

@@ -152,6 +152,10 @@ export function renderStage() {
   $("#bench-fit").disabled = !fit || !fit.ok || !!i.read_only_reason;
   $("#bench-fit").title = fit && !fit.ok ? t("Can't fit this idea for a robot: {why}", { why: fit.why })
     : t("Run the idea at several wheel speeds for a table a robot's shooter can shoot from");
+  const onRobot = i && i.robot;   // Put on a robot…: an idea with a ball and no errors
+  $("#bench-put").disabled = !onRobot || !onRobot.ok || !!i.read_only_reason;
+  $("#bench-put").title = onRobot && !onRobot.ok ? t("Can't put this idea on a robot: {why}", { why: onRobot.why })
+    : t("Pick a robot, then add the idea to it in the Robot tab");
   $("#bench-compare").disabled = s.ideas.length < 2;
   $("#bench-edit").disabled = !i || !stageHooks.edit;
   $("#bench-edit").title = stageHooks.edit ? t("Edit the shape in 3D") : t("Edit the shape in 3D (coming next)");
