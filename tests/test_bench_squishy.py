@@ -185,6 +185,34 @@ def test_wheel_reaction_is_equal_and_opposite():
     assert np.all(rest == 0.0)
 
 
+def test_two_balls_on_one_wheel_each_take_their_own_reaction():
+    """Two balls pressed onto one driven wheel at different points of its rim in one step: the shaft's reaction is
+    the sum of both, each taken at its own contact point (a guard for the speed-up: a per-body cache would break it)."""
+    bench, built, sq, d = setup(WHEEL)
+    m, lay, ball = built.model, built.layout, bench.piece.ball
+    r, R = ball.diameter / 2, 0.05
+    a0, a1 = math.radians(105.0), math.radians(20.0)  # one just behind the top, one low on the front: apart
+    c0 = (R + r - 0.004) * np.array([math.cos(a0), 0.0, math.sin(a0)])
+    c1 = (R + r - 0.003) * np.array([math.cos(a1), 0.0, math.sin(a1)])
+    place(built, d, 0, c0, vel=(0.5, 0.1, 0.0), spin=(0.0, 20.0, 0.0))
+    place(built, d, 1, c1, vel=(0.0, -0.1, 0.3), spin=(1.0, -10.0, 0.0))
+    d.qvel[lay.shaft_dof["s"]] = 100.0
+    d.qfrc_applied[:] = 0.0
+    d.xfrc_applied[:] = 0.0
+    sq.apply(d)
+    assert sorted(t.piece for t in sq.touches if t.shape == "w") == [0, 1]
+    assert all(t.other is None for t in sq.touches)  # the balls don't touch each other
+    axis = d.xmat[m.body("shaft:s").id].reshape(3, 3)[:, 2]
+    origin = d.xpos[m.body("shaft:s").id]
+    moments = []
+    for i in (0, 1):
+        body = lay.piece_bodies[i]
+        F, T = d.xfrc_applied[body, :3], d.xfrc_applied[body, 3:]
+        moments.append((np.cross(d.xipos[body] - origin, F) + T) @ axis)
+    assert min(abs(x) for x in moments) > 0.01
+    assert d.qfrc_applied[lay.shaft_dof["s"]] == pytest.approx(-sum(moments), rel=1e-9)
+
+
 def test_apply_adds_to_what_is_there():
     bench, built, sq, d = setup(WHEEL)
     lay, ball = built.layout, bench.piece.ball
