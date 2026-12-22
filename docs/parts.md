@@ -179,7 +179,11 @@ What carries over from the Bench file:
   hopper is full`), and while the wait lasts no ball in that idea is noted as jammed (a backed-up queue stalls every
   ball behind the outlet). A real jam is still noted `jam_time` after the wait ends. None of this takes a ball out of
   play: the robot code may turn the rollers back. Through an outlet, the ball log records `idea_outlet`, `idea_out_t`
-  and `idea_exit_speed`.
+  and `idea_exit_speed`. Through the first outlet of the idea `[shooter] launcher_part` names, the exit is also a
+  launch: the log has `launcher_status = "launched"`, `fired_t` and `exit_speed` from the exit, `spin_rpm` the
+  backspin, the robot's pose and velocity, and the range's `fired` count goes up (see
+  [test-range.md](test-range.md#launching-a-ball)). Any other outlet, and any idea that isn't the launcher, records
+  the exit only.
 - **Preload.** `preload = N` puts N balls in at reset: each enters at the first inlet's center with its velocity and
   spin (no spreads), as soon as no ball's center is within a diameter of it. If the inlet stays blocked for a second, a
   note says how many are still waiting. A preload needs an inlet and a `[range]`. The field's `[range] preload` (the

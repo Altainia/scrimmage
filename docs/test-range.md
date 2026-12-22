@@ -606,6 +606,16 @@ When the launcher model says a ball has left, the sim places it at the launcher'
 plus the robot's own velocity at that point (and the robot's spin), and the backspin from the wheel. The exit happens
 inside a physics step, so the ball is placed where it would have been at the step's start and flies on from there.
 
+**A launcher idea's exit.** With `[shooter] launcher_part` no ball is placed: the idea's own physics moves the ball,
+and it is launched in the step its center enters the idea's first outlet box. Its log then reads as a launch:
+`launcher_status = "launched"`, `fired_t` that step's time, `exit_speed` its speed there (the same as
+`idea_exit_speed`), `spin_rpm` its backspin (its spin about the horizontal axis across its path; none for a ball
+going straight up or down), and the robot's pose and velocity. `hood_deg`, `shooter_rps` and `exit_slip` stay empty,
+as the idea has no hood or launcher shaft. The `fired` count goes up, and the first hit, apex and nearest goal are
+tracked from the exit. The ball keeps flying as it was, with no launch clearance: the idea's outlet is where it
+already is. A ball through another outlet, or one that falls out of the idea elsewhere, is not a launch (the second is
+noted as having left).
+
 **Launch clearance.** The launcher's own geometry doesn't collide (unless its part has
 [`collide = true`](parts.md#stock-parts-that-collide)), but the robot's frame and bumpers do, and an exit
 point can sit inside them. A launched ball therefore **ignores its own robot for 0.15 s** (`LAUNCH_CLEAR_S` in

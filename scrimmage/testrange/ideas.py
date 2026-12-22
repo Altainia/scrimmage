@@ -161,9 +161,11 @@ class IdeaWatch:
         self.jam_noted = np.zeros(n, dtype=bool)
         self._notes: list[tuple] = []               # ("left", side, t), ("jam", shape, t) or ("waiting", "full", t)
         self._refused = False                       # a wait episode is on: the counted path refused a ball here
+        self.exits: list[tuple[int, str]] = []      # the last update's (ball, outlet) for each center that entered one
 
     def update(self, m: mujoco.MjModel, d: mujoco.MjData, balls) -> None:
         slots, t_s = self.c.slots, float(d.time)
+        self.exits = []
         f = self.c.frame
         R = d.xmat[f].reshape(3, 3)
         c = (d.xpos[balls.bodies[slots]] - d.xpos[f]) @ R
@@ -190,6 +192,7 @@ class IdeaWatch:
                         self.through[k] = True
                         log.idea_outlet, log.idea_out_t = name, t_s
                         log.idea_exit_speed = float(np.linalg.norm(d.qvel[balls._v[i, :3]]))
+                        self.exits.append((i, name))
                         break
             if math.dist(c[k], self.anchor[k]) > self.jam_distance:
                 self.anchor[k], self.anchor_t[k], self.jam_noted[k] = c[k], t_s, False
