@@ -108,3 +108,19 @@ def test_an_articulated_hood_outside_the_fit_is_refused(tmp_path):
     with pytest.raises(aim.AimError, match="fit it again"):
         aim.load_model(_idea_robot(tmp_path, text=text), "hub_blue")
 
+
+
+def test_an_idea_in_the_team_cad_folder_aims_from_its_fit(tmp_path, monkeypatch):
+    # bench = "{cad}/shooter.toml": aim finds the idea and its fit where the robot's assembler does
+    cad = tmp_path / "cad"
+    cad.mkdir()
+    monkeypatch.setenv("SCRIMMAGE_CAD", str(cad))
+    path = _idea_robot(cad)
+    robot = tmp_path / "robot.toml"
+    doc = tomlkit.parse(path.read_text(encoding="utf-8"))
+    for part in doc["part"]:
+        if part["name"] == "shooter":
+            part["bench"] = "{cad}/shooter.toml"
+    robot.write_text(tomlkit.dumps(doc), encoding="utf-8")
+    model = aim.load_model(robot, "hub_blue")
+    assert model.fit is not None and model.warnings == ()

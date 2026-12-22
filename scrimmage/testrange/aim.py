@@ -237,6 +237,7 @@ def _idea_model(config_path: Path, cfg, built, shooter, goal: Goal) -> AimModel:
     the idea, at the one hood angle the idea has on the robot, leaving tangent to its lead shaft (IdeaExit)."""
     from ..bench.fit import default_out
     from ..bench.spec import load_bench
+    from ..parts.assemble import bench_path as idea_file
     from .fitted import check_fit_ball, idea_warnings
     part = shooter.launcher_part.part
     setting = f'launcher_part = "{part}"'
@@ -252,7 +253,7 @@ def _idea_model(config_path: Path, cfg, built, shooter, goal: Goal) -> AimModel:
                               config_path=config_path, shooter_table="[shooter]",
                               kind_setting=f'kind = "{shooter.kind}"'))
     entry = next(e for e in cfg.raw["part"] if e.get("name") == part)
-    bench_path = Path(cfg.dir if cfg.dir is not None else ".") / entry["bench"]
+    bench_path = idea_file(Path(cfg.dir if cfg.dir is not None else "."), entry["bench"])
     fit_path = default_out(bench_path)
     command = f"scrimmage bench fit {bench_path}"
     if not fit_path.exists():
