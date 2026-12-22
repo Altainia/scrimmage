@@ -1,0 +1,41 @@
+# The bench-on-robot speed target's packed lane: 12 FUEL balls fed onto a floor sloped 4 degrees down to an end wall,
+# where they roll into a row, all pressing on each other. tools/squishy_speed.py times it; it is not an example idea.
+# A moving plate doesn't carry squishy balls, so the slope packs them, and a long jam_time keeps the bench from
+# parking the row as jammed.
+[bench]
+name = "packed_belt"
+author = "speed script"
+idea = "twelve balls packed in a row against a wall"
+[piece]
+preset = "2026-fuel"
+[[plate]]
+name = "floor"
+center = [1.2, 0.0, -0.01]
+size = [2.6, 0.3, 0.02]
+rot_deg = [0.0, 4.0, 0.0]
+[[plate]]
+name = "left"
+center = [1.2, 0.17, 0.0]
+size = [2.6, 0.02, 0.4]
+[[plate]]
+name = "right"
+center = [1.2, -0.17, 0.0]
+size = [2.6, 0.02, 0.4]
+[[plate]]
+name = "stop"
+center = [2.4, 0.0, 0.0]
+size = [0.02, 0.3, 0.4]
+[[inlet]]
+name = "feed"
+center = [0.1, 0.0, 0.2]
+size = [0.001, 0.001, 0.001]
+count = 12
+rate = 4.0
+velocity = [1.0, 0.0, 0.0]
+[[outlet]]
+name = "never"
+center = [5.0, 0.0, 0.0]
+size = [0.1, 0.1, 0.1]
+[run]
+duration = 6.0
+jam_time = 30.0   # a packed row is the point: the bench parks a ball still this long as jammed

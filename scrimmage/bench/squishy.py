@@ -42,6 +42,27 @@ MERGE_DEG = 30.0       # the spike's merge angle: contacts with one body closer 
 ROLL_SPIN_SCALE = 0.1  # rad/s: rolling loss is regularized by tanh(w / ROLL_SPIN_SCALE), as the spike did
 DIST_MAX = 1e-3       # m: mj_geomDistance stops looking past this; only overlaps (< 0) matter
 _MERGE_COS = math.cos(math.radians(MERGE_DEG))
+_ZERO = (0.0, 0.0, 0.0)
+
+# Per-contact vector math is on 3-tuples (or 3-lists) of Python floats: numpy's per-call overhead on 3-vectors was most
+# of a packed bench's run time (tools/squishy_speed.py). tests/test_bench_squishy_oracle.py holds the results to the
+# numpy version's (tests/squishy_oracle.py) within float noise.
+
+
+def _dot(a, b) -> float:
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def _cross(a, b) -> tuple:
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def _sub(a, b) -> tuple:
+    return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+
+def _norm(a) -> float:
+    return math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
 
 
 def _implicit(s: float, a: float, scale: float) -> float:
@@ -132,7 +153,7 @@ class SquishyContacts:
         self._jacr = np.zeros((3, m.nv))
         self._fromto = np.zeros(6)
         self._vel6 = np.zeros(6)
-        self._zero3 = np.zeros(3)
+        self._point = np.zeros(3)
 
     def _surfaces(self, bench: Bench) -> dict[int, _Surface]:
         m, lay = self.m, self.lay
@@ -173,25 +194,27 @@ class SquishyContacts:
         near = dist < self.r + self.geom_rbound[None, :]
         return [self.geoms[row] for row in near]
 
-    def _shape_contacts(self, d: mujoco.MjData, i: int, c: np.ndarray, geoms: np.ndarray) -> list[tuple]:
-        """Piece i's contacts with shapes after merging: (x, n, geom) each, deepest first per body."""
+    def _shape_contacts(self, d: mujoco.MjData, i: int, c, geoms: np.ndarray) -> list[tuple]:
+        """Piece i's contacts with shapes after merging: (x, n, geom) each, deepest first per body (n a 3-tuple)."""
         found: dict[int, list] = {}
         pg = int(self.piece_geoms[i])
+        fromto = self._fromto
         for g in geoms:
-            dist = mujoco.mj_geomDistance(self.m, d, pg, int(g), DIST_MAX, self._fromto)
+            g = int(g)
+            dist = mujoco.mj_geomDistance(self.m, d, pg, g, DIST_MAX, fromto)
             if dist >= 0.0:
                 continue
-            arm = c - self._fromto[0:3]  # from the ball's deepest point back to its center
-            length = np.linalg.norm(arm)
+            ax, ay, az = c[0] - fromto[0], c[1] - fromto[1], c[2] - fromto[2]  # deepest point back to the center
+            length = math.sqrt(ax * ax + ay * ay + az * az)
             if length < 1e-12:
                 continue
-            found.setdefault(self.surface[int(g)].body, []).append((-dist, arm / length, int(g)))
+            found.setdefault(self.surface[g].body, []).append((-dist, (ax / length, ay / length, az / length), g))
         out = []
         for lst in found.values():
             lst.sort(key=lambda t: -t[0])
             kept: list[tuple] = []
             for x, n, g in lst:
-                if all(n @ kn < _MERGE_COS for _, kn, _ in kept):
+                if all(_dot(n, kn) < _MERGE_COS for _, kn, _ in kept):
                     kept.append((x, n, g))
             out += kept
         return out
@@ -200,39 +223,48 @@ class SquishyContacts:
 
     def _forces(self, n, p, c, v, w, v_o, w_o, N, mu, roll_delta, other):
         """The force on the ball at p (normal N along n plus friction), its torque about c, and the rolling torque
-        alone. v, w: the ball's; v_o: the other surface's velocity at p; w_o: the other body's spin. `other` is how
-        the other body responds (see `_response`): None when it is still."""
-        rel = v + np.cross(w, p - c) - v_o
-        slip = -(rel - (rel @ n) * n)  # the other surface relative to the ball's surface
-        sm = np.linalg.norm(slip)
-        f = N * n
-        rho2 = float((p - c) @ (p - c))
+        alone, each a 3-tuple. v, w: the ball's; v_o: the other surface's velocity at p; w_o: the other body's spin.
+        `other` is how the other body responds (see `_response`): None when it is still."""
+        pc = _sub(p, c)
+        wx = _cross(w, pc)
+        rel = (v[0] + wx[0] - v_o[0], v[1] + wx[1] - v_o[1], v[2] + wx[2] - v_o[2])
+        rn = _dot(rel, n)
+        slip = (-(rel[0] - rn * n[0]), -(rel[1] - rn * n[1]), -(rel[2] - rn * n[2]))  # the other surface vs the ball's
+        sm = _norm(slip)
+        f = (N * n[0], N * n[1], N * n[2])
+        rho2 = _dot(pc, pc)
         if sm > 1e-12:
-            u = slip / sm
+            u = (slip[0] / sm, slip[1] / sm, slip[2] / sm)
             k = 1.0 / self.mass + rho2 / self.inertia + (0.0 if other is None else self._response(other, u, None))
             sm = _implicit(sm, self.dt * k * mu * N, C.FRICTION_SLIP_SPEED)
-            f = f + u * C.friction_force(sm, N, mu)
-        roll = self._zero3
-        w_rel = w - w_o
-        w_roll = w_rel - (w_rel @ n) * n
-        wr = np.linalg.norm(w_roll)
+            ff = C.friction_force(sm, N, mu)
+            f = (f[0] + u[0] * ff, f[1] + u[1] * ff, f[2] + u[2] * ff)
+        roll = _ZERO
+        w_rel = _sub(w, w_o)
+        wn = _dot(w_rel, n)
+        w_roll = (w_rel[0] - wn * n[0], w_rel[1] - wn * n[1], w_rel[2] - wn * n[2])
+        wr = _norm(w_roll)
         if wr > 1e-9:
-            u = w_roll / wr
+            u = (w_roll[0] / wr, w_roll[1] / wr, w_roll[2] / wr)
             M = C.rolling_loss_torque(N, self.ball, roll_delta)
             k = 1.0 / self.inertia + (0.0 if other is None else self._response(other, None, u))
             wr = _implicit(wr, self.dt * k * M, ROLL_SPIN_SCALE)
-            roll = -u * M * math.tanh(wr / ROLL_SPIN_SCALE)
-        return f, np.cross(p - c, f) + roll, roll
+            tm = M * math.tanh(wr / ROLL_SPIN_SCALE)
+            roll = (-u[0] * tm, -u[1] * tm, -u[2] * tm)
+        t = _cross(pc, f)
+        return f, (t[0] + roll[0], t[1] + roll[1], t[2] + roll[2]), roll
 
     def _slip(self, n, p, c, v, w, v_o) -> float:
         """The ball's slip on a wheel at p: the tangential speed of the wheel's surface relative to the ball's, as a
         fraction of the wheel surface's own tangential speed (NaN when the wheel barely moves there)."""
-        rel = v + np.cross(w, p - c) - v_o
-        surf = v_o - (v_o @ n) * n
-        speed = float(np.linalg.norm(surf))
+        wx = _cross(w, _sub(p, c))
+        rel = (v[0] + wx[0] - v_o[0], v[1] + wx[1] - v_o[1], v[2] + wx[2] - v_o[2])
+        on = _dot(v_o, n)
+        speed = _norm((v_o[0] - on * n[0], v_o[1] - on * n[1], v_o[2] - on * n[2]))
         if speed < 0.1:
             return math.nan
-        return float(np.linalg.norm(rel - (rel @ n) * n)) / speed
+        rn = _dot(rel, n)
+        return _norm((rel[0] - rn * n[0], rel[1] - rn * n[1], rel[2] - rn * n[2])) / speed
 
     def _response(self, other, u_lin, u_rot) -> float:
         """How fast the other body's surface at the contact moves along u_lin (m/s per N s of force on it, opposite
@@ -241,26 +273,31 @@ class SquishyContacts:
         if other[0] == "ball":
             return (1.0 / self.mass + other[1] / self.inertia) if u_lin is not None else 1.0 / self.inertia
         _, jacp, jacr, inv = other
-        j = float(jacp @ u_lin) if u_lin is not None else float(jacr @ u_rot)
+        j = _dot(jacp, u_lin) if u_lin is not None else _dot(jacr, u_rot)
         return j * j * inv
 
-    def _body_dof(self, d: mujoco.MjData, body: int, p: np.ndarray):
+    def _body_dof(self, d: mujoco.MjData, body: int, p: tuple):
         """("body", jacp, jacr, 1 / M) for a moving shape's body at world point p: the point's motion per unit speed
         of the body's one dof (a shaft's hinge or a bar's slide, each hung from the world) and that dof's inverse
         inertia, armature included. A coupled shaft's partner is not counted (the response is overestimated, which
         is the safe side: the step never reverses the slip)."""
-        mujoco.mj_jac(self.m, d, self._jacp, self._jacr, p, body)
+        self._point[:] = p
+        mujoco.mj_jac(self.m, d, self._jacp, self._jacr, self._point, body)
         dof = int(self.m.body_dofadr[body])
-        return ("body", self._jacp[:, dof].copy(), self._jacr[:, dof].copy(), 1.0 / float(self.m.dof_M0[dof]))
+        return ("body", tuple(self._jacp[:, dof].tolist()), tuple(self._jacr[:, dof].tolist()),
+                1.0 / float(self.m.dof_M0[dof]))
 
     def _approach_rate(self, n, p, c, v, w, v_o) -> float:
-        return -((v + np.cross(w, p - c) - v_o) @ n)
+        wx = _cross(w, _sub(p, c))
+        return -((v[0] + wx[0] - v_o[0]) * n[0] + (v[1] + wx[1] - v_o[1]) * n[1] + (v[2] + wx[2] - v_o[2]) * n[2])
 
-    def _body_velocity(self, d: mujoco.MjData, body: int, p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """A body's linear velocity at world point p and its angular velocity."""
+    def _body_velocity(self, d: mujoco.MjData, body: int, p: tuple) -> tuple[tuple, tuple]:
+        """A body's linear velocity at world point p and its angular velocity, 3-tuples."""
         mujoco.mj_objectVelocity(self.m, d, mujoco.mjtObj.mjOBJ_BODY, body, self._vel6, 0)
-        w = self._vel6[0:3].copy()
-        return self._vel6[3:6] + np.cross(w, p - d.xipos[body]), w
+        v6 = self._vel6.tolist()
+        w = (v6[0], v6[1], v6[2])
+        wx = _cross(w, _sub(p, d.xipos[body].tolist()))
+        return (v6[3] + wx[0], v6[4] + wx[1], v6[5] + wx[2]), w
 
     # ---------------------------------------------------------------------------------------------- apply
 
@@ -277,18 +314,24 @@ class SquishyContacts:
         if not len(active):
             return loads
         c_all = d.geom_xpos[self.piece_geoms[active]].copy()
-        v_all = np.array([d.qvel[self.qvel[i]:self.qvel[i] + 3] for i in active])
-        w_all = np.array([d.xmat[self.bodies[i]].reshape(3, 3) @ d.qvel[self.qvel[i] + 3:self.qvel[i] + 6]
-                          for i in active])
-        F = np.zeros((len(active), 3))
-        T = np.zeros((len(active), 3))
+        qv = self.qvel[active][:, None] + np.arange(6)
+        vel = d.qvel[qv]
+        R = d.xmat[self.bodies[active]].reshape(-1, 3, 3)
+        cl = c_all.tolist()
+        vl = vel[:, 0:3].tolist()
+        wl = np.einsum("kij,kj->ki", R, vel[:, 3:6]).tolist()  # each ball's spin, from its own frame to the world's
+        F = [[0.0, 0.0, 0.0] for _ in active]
+        T = [[0.0, 0.0, 0.0] for _ in active]
+        dt = self.dt
 
-        for k, (i, geoms) in enumerate(zip(active, self._shape_candidates(d, active))):
-            c, v, w = c_all[k], v_all[k], w_all[k]
+        for k, (i, geoms) in enumerate(zip(active.tolist(), self._shape_candidates(d, active))):
+            c, v, w = cl[k], vl[k], wl[k]
+            Fk, Tk = F[k], T[k]
             for x, n, g in self._shape_contacts(d, i, c, geoms):
                 s = self.surface[g]
-                p = c - (r - x / 2) * n
-                v_o, w_o = self._body_velocity(d, s.body, p) if s.moving else (self._zero3, self._zero3)
+                a = r - x / 2
+                p = (c[0] - a * n[0], c[1] - a * n[1], c[2] - a * n[2])
+                v_o, w_o = self._body_velocity(d, s.body, p) if s.moving else (_ZERO, _ZERO)
                 x_rate = self._approach_rate(n, p, c, v, w, v_o)
                 k_w = None if s.wheels is None else C.wheel_stiffness(s.wheels, math.sqrt(ball.diameter * 2 * x))
                 N = C.contact_force(x, x_rate, ball, k_w)
@@ -299,51 +342,64 @@ class SquishyContacts:
                 if s.wheels is not None:
                     self.wheel_slip[i] = self._slip(n, p, c, v, w, v_o)
                     self.wheel_slip_t[i] = d.time
-                F[k] += f
-                T[k] += t
+                Fk[0] += f[0]; Fk[1] += f[1]; Fk[2] += f[2]  # noqa: E702
+                Tk[0] += t[0]; Tk[1] += t[1]; Tk[2] += t[2]  # noqa: E702
                 loads[s.shape] += N
-                self.touches.append(Touch(int(i), s.shape, None, N, p))
+                self.touches.append(Touch(i, s.shape, None, N, np.array(p)))
                 if s.moving:
-                    mujoco.mj_applyFT(m, d, -f, -roll, p, s.body, d.qfrc_applied)
-                    self.work_on_piece[i] += (f @ v_o + roll @ w_o) * self.dt
+                    mujoco.mj_applyFT(m, d, np.array((-f[0], -f[1], -f[2])), np.array((-roll[0], -roll[1], -roll[2])),
+                                      np.array(p), s.body, d.qfrc_applied)
+                    self.work_on_piece[i] += (_dot(f, v_o) + _dot(roll, w_o)) * dt
 
-        self._piece_pairs(active, c_all, v_all, w_all, F, T)
+        self._piece_pairs(active, c_all, cl, vl, wl, F, T)
         body = self.bodies[active]
-        d.xfrc_applied[body, 0:3] += F
+        Fa = np.array(F)
+        d.xfrc_applied[body, 0:3] += Fa
         # xfrc_applied's torque is about the body's center of mass; the forces above are about the ball's center
-        d.xfrc_applied[body, 3:6] += T + np.cross(c_all - d.xipos[body], F)
+        d.xfrc_applied[body, 3:6] += np.array(T) + np.cross(c_all - d.xipos[body], Fa)
         return loads
 
-    def _piece_pairs(self, active, c_all, v_all, w_all, F, T) -> None:
+    def _piece_pairs(self, active, c_all, cl, vl, wl, F, T) -> None:
         """Ball on ball: two of the same ball in series, each taking half the approach x at the same force, so the
         law is one rigid-surface contact at x / 2; the rolling loss acts on the balls' relative spin with each
         ball's patch (a squeeze of x across it). The surface at the contact moves with the other ball, so each
         does work on the other."""
         if len(active) < 2:
             return
-        ball, r = self.ball, self.r
+        ball, r, dt = self.ball, self.r, self.dt
         dist = np.linalg.norm(c_all[:, None, :] - c_all[None, :, :], axis=2)
         for a, b in zip(*np.nonzero(np.triu(dist < 2 * r, k=1))):
-            x = 2 * r - dist[a, b]
-            if dist[a, b] < 1e-12:
+            a, b = int(a), int(b)
+            dab = float(dist[a, b])
+            x = 2 * r - dab
+            if dab < 1e-12:
                 continue
-            n = (c_all[a] - c_all[b]) / dist[a, b]  # onto a
-            ca, cb = c_all[a], c_all[b]
-            p = ca - (r - x / 2) * n
-            v_b = v_all[b] + np.cross(w_all[b], p - cb)
-            x_rate = self._approach_rate(n, p, ca, v_all[a], w_all[a], v_b)
+            ca, cb = cl[a], cl[b]
+            n = ((ca[0] - cb[0]) / dab, (ca[1] - cb[1]) / dab, (ca[2] - cb[2]) / dab)  # onto a
+            h = r - x / 2
+            p = (ca[0] - h * n[0], ca[1] - h * n[1], ca[2] - h * n[2])
+            vb, wb = vl[b], wl[b]
+            pb = _sub(p, cb)
+            wxb = _cross(wb, pb)
+            v_b = (vb[0] + wxb[0], vb[1] + wxb[1], vb[2] + wxb[2])
+            x_rate = self._approach_rate(n, p, ca, vl[a], wl[a], v_b)
             N = C.contact_force(x / 2, x_rate / 2, ball)
             if N <= 0.0:
                 continue
-            f, t, roll = self._forces(n, p, ca, v_all[a], w_all[a], v_b, w_all[b], N, PIECE_FRICTION, x,
-                                      ("ball", float((p - cb) @ (p - cb))))
-            F[a] += f
-            T[a] += t
-            F[b] -= f
-            T[b] += np.cross(p - cb, -f) - roll
+            f, t, roll = self._forces(n, p, ca, vl[a], wl[a], v_b, wb, N, PIECE_FRICTION, x, ("ball", _dot(pb, pb)))
+            Fa, Ta, Fb, Tb = F[a], T[a], F[b], T[b]
+            Fa[0] += f[0]; Fa[1] += f[1]; Fa[2] += f[2]  # noqa: E702
+            Ta[0] += t[0]; Ta[1] += t[1]; Ta[2] += t[2]  # noqa: E702
+            Fb[0] -= f[0]; Fb[1] -= f[1]; Fb[2] -= f[2]  # noqa: E702
+            tb = _cross(pb, (-f[0], -f[1], -f[2]))
+            Tb[0] += tb[0] - roll[0]; Tb[1] += tb[1] - roll[1]; Tb[2] += tb[2] - roll[2]  # noqa: E702
             ia, ib = int(active[a]), int(active[b])
-            v_a = v_all[a] + np.cross(w_all[a], p - ca)
-            self.work_on_piece[ia] += (f @ v_b + roll @ w_all[b]) * self.dt
-            self.work_on_piece[ib] += (-f @ v_a - roll @ w_all[a]) * self.dt
-            self.touches.append(Touch(ia, None, ib, N, p))
-            self.touches.append(Touch(ib, None, ia, N, p))
+            wa = wl[a]
+            wxa = _cross(wa, _sub(p, ca))
+            va = vl[a]
+            v_a = (va[0] + wxa[0], va[1] + wxa[1], va[2] + wxa[2])
+            self.work_on_piece[ia] += (_dot(f, v_b) + _dot(roll, wb)) * dt
+            self.work_on_piece[ib] += (-_dot(f, v_a) - _dot(roll, wa)) * dt
+            pt = np.array(p)
+            self.touches.append(Touch(ia, None, ib, N, pt))
+            self.touches.append(Touch(ib, None, ia, N, pt))
