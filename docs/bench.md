@@ -979,8 +979,8 @@ leave an open one alone. The agent writes and edits bench files with its own fil
 A Bench idea can be the shooter on a robot. `scrimmage bench fit` runs the idea at several wheel speeds (and, for a
 hood that moves on the robot, several hood angles) and writes what the ball does at each: a **fit**, a small table
 in `<idea>.fit.toml` beside the idea. A robot config's `[shooter] fit = "..."` then shoots from that table instead
-of the launcher model ([test-range.md](test-range.md#a-bench-fit-as-the-shooter)). The robot can't run the Bench's
-contact physics itself: that takes about 0.3 s of computer time per ball, far too slow for a match.
+of the launcher model ([test-range.md](test-range.md#a-bench-fit-as-the-shooter)). A fit is the cheap way to shoot:
+it costs the robot nothing per ball. To put the idea itself on the robot, contacts and all, see the next section.
 
 ```bash
 scrimmage bench fit examples/bench/hooded_fuel.toml                             # 6 speeds, 40% to 120% of target_rps
@@ -1012,6 +1012,13 @@ scrimmage bench fit pinch.toml --shaft top --speeds 30:90:7 --pieces 5 --out ../
 
 On the Bench tab it is **Fit for a robot…** ([bench-tab.md](bench-tab.md#other-ideas-and-session-tools)). The agent
 tool is `bench_fit(path, shaft, speeds, hood_curve, hood_angles, pieces, out)`.
+
+## On a robot
+
+A robot config's `[[part]] bench = "<idea>.toml"` puts the idea on the robot as it is: its shapes, its shafts as
+joints the robot code drives, and the field's balls meeting them through this same contact law
+([parts.md](parts.md#bench-ideas-on-a-robot)). A plate's `role` says what it becomes there: `part`, `floor`
+(left out: the carpet replaces it) or `belt`.
 
 ## How accurate is this?
 

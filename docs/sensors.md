@@ -27,8 +27,9 @@ Contents: [Adding a sensor](#adding-a-sensor), [The keys](#the-keys), [What the 
 
 Each `[[sensor]]` is mounted on one of the robot's bodies, at points given in that body's frame (meters, or inches
 with the `_in` keys). The body is `"<part>.<body>"`, the same names a `[[part]]`'s joints use: `drive.chassis` for the
-chassis, `intake.hopper` for the intake example's bin. Naming a body the robot doesn't have is an error that lists the
-ones it has.
+chassis, `intake.hopper` for the intake example's bin. A Bench idea on the robot ([parts.md](parts.md#bench-ideas-on-a-robot))
+has `<part>.frame` for its fixed shapes and `<part>.<shaft>` for each shaft. Naming a body the robot doesn't have is
+an error that lists the ones it has.
 
 <!-- complete -->
 ```toml
