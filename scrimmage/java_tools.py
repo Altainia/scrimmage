@@ -6,6 +6,7 @@ import glob
 import hashlib
 import http.client
 import json
+import logging
 import os
 import re
 import shutil
@@ -20,6 +21,8 @@ from pathlib import Path
 
 from . import i18n
 from .settings import cache_dir
+
+log = logging.getLogger("scrimmage")
 
 JAVA_DIR = Path(__file__).resolve().parent / "java"
 # WPILib 2027 robot code builds with Java 25 (GradleRIO 2027's template: JavaVersion.VERSION_25).
@@ -276,7 +279,12 @@ def _download_asm() -> bytes:
             if wait is None or e.code not in _RETRY_CODES:
                 raise
             after = (e.headers.get("Retry-After") or "") if e.headers is not None else ""
-            time.sleep(min(int(after), ASM_RETRY_MAX_WAIT) if after.strip().isdigit() else wait)
+            try:
+                pause = max(0, min(int(after), ASM_RETRY_MAX_WAIT))   # seconds; an HTTP date or the like: our own wait
+            except ValueError:
+                pause = wait
+            log.info("Maven Central answered %s; trying again in %s s", e.code, pause)
+            time.sleep(pause)
     raise AssertionError("unreachable")
 
 

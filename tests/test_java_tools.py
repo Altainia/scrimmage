@@ -558,3 +558,18 @@ def test_fetch_asm_does_not_retry_a_404(tmp_path, monkeypatch):
     with pytest.raises(java_tools.JavaToolError):
         java_tools._fetch_asm()
     assert len(tries) == 1
+
+
+def test_fetch_asm_waits_its_own_time_when_retry_after_is_not_a_number(tmp_path, monkeypatch):
+    monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path))
+    monkeypatch.setattr(java_tools, "ASM_SHA256", hashlib.sha256(b"asm").hexdigest())
+    answers = [_http_error(429, "Wed, 23 Dec 2026 07:28:00 GMT"), _http_error(429, "\u00b2")]
+    def urlopen(*a, **k):
+        if answers:
+            raise answers.pop(0)
+        return io.BytesIO(b"asm")
+    waits = []
+    monkeypatch.setattr(java_tools.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(java_tools.time, "sleep", waits.append)
+    assert java_tools._fetch_asm().read_bytes() == b"asm"
+    assert waits == list(java_tools.ASM_RETRY_WAITS)

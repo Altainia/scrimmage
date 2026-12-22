@@ -100,6 +100,10 @@ def kill_tree(pid: int) -> None:
         pass
 
 
+CIM_RETRY_TIMEOUT = 20.0   # s: the query's second try (the first takes the caller's timeout, at least 10 s)
+_query_failed = False      # the query failed both tries once this run: later ones try once
+
+
 def _token_pids_windows(token: str, timeout: float) -> list[int] | None:
     """Windows: the processes whose command line carries RUN_TOKEN_ARG<token> (it can't read another process's
     environment), from a CIM query through PowerShell (on every Windows 10 and 11); None when the query fails. Never
@@ -109,9 +113,11 @@ def _token_pids_windows(token: str, timeout: float) -> list[int] | None:
     script = ("Get-CimInstance Win32_Process | Where-Object { $_.Name -ne 'powershell.exe' -and $_.CommandLine -and "
               f"$_.CommandLine.Contains('{RUN_TOKEN_ARG}{token}') }} | ForEach-Object {{ $_.ProcessId }}")
     # PowerShell's first start on a busy machine can run past the limit or fail (CI's Windows runners, 2026-12-22):
-    # one more try with three times as long before giving up
+    # one more, longer try before giving up; where it failed both times (WMI broken, PowerShell blocked), every later
+    # Stop of this run tries once, so a Stop never waits for the second try again
+    global _query_failed
     limit = max(timeout, 10.0)
-    for wait in (limit, 3 * limit):
+    for wait in (limit,) if _query_failed else (limit, max(limit, CIM_RETRY_TIMEOUT)):
         try:
             r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
                                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=wait)
@@ -121,6 +127,7 @@ def _token_pids_windows(token: str, timeout: float) -> list[int] | None:
         if r.returncode == 0:
             return [int(line) for line in r.stdout.split() if line.isdigit()]
         log.debug("Get-CimInstance query exited %s: %s", r.returncode, (r.stderr or "").strip()[:500])
+    _query_failed = True
     return None
 
 

@@ -245,8 +245,9 @@ def test_the_cim_query_tries_again_when_powershell_is_slow_or_fails(monkeypatch)
             raise subprocess.TimeoutExpired(cmd, kw["timeout"])
         return types.SimpleNamespace(returncode=0, stdout="4242\n", stderr="")
     monkeypatch.setattr(robot_process.subprocess, "run", run)
+    monkeypatch.setattr(robot_process, "_query_failed", False)
     assert robot_process._token_pids_windows(token, 10.0) == [4242]
-    assert len(calls) == 2 and calls[1] > calls[0]
+    assert calls == [10.0, robot_process.CIM_RETRY_TIMEOUT]
 
 
 def test_the_cim_query_gives_up_after_its_second_try(monkeypatch):
@@ -256,5 +257,9 @@ def test_the_cim_query_gives_up_after_its_second_try(monkeypatch):
         calls.append(1)
         return types.SimpleNamespace(returncode=1, stdout="", stderr="Get-CimInstance : access denied")
     monkeypatch.setattr(robot_process.subprocess, "run", run)
+    monkeypatch.setattr(robot_process, "_query_failed", False)
     assert robot_process._token_pids_windows(token, 10.0) is None
     assert len(calls) == 2
+    # a machine where the query fails both times doesn't pay for the second try on every Stop after that
+    assert robot_process._token_pids_windows(token, 10.0) is None
+    assert len(calls) == 3

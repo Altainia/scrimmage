@@ -38,8 +38,8 @@ jobs:
       - name: Install OSMesa
         run: |
           for i in 1 2 3; do
-            timeout 300 sudo apt-get update || echo "apt-get update had errors; installing anyway"
-            timeout 300 sudo apt-get install -y libosmesa6 && break
+            timeout -k 30 300 sudo apt-get update || echo "apt-get update had errors; installing anyway"
+            timeout -k 30 300 sudo apt-get install -y -o DPkg::Lock::Timeout=60 libosmesa6 && break
             sudo dpkg --configure -a || true   # a try cut short by timeout can leave dpkg half done
             [ "$i" = 3 ] && exit 1; echo "apt failed; trying again in 20 s"; sleep 20
           done
@@ -57,11 +57,11 @@ jobs:
       # the assembler's browser tests drive headless Chromium (WebGL through SwiftShader); the playwright version is
       # pinned in the dev extra, so this downloads the Chromium build that version expects (--with-deps uses apt too).
       # A slow apt mirror once took 15 min for 22 MB (2026-12-22) and the shard ran out of time: each try (here and
-      # for OSMesa) is cut off after a few minutes, and the next one may get another mirror
+      # for OSMesa) is cut off after a few minutes, and the next may reach a faster mirror
       - name: Install Chromium for the browser tests
         run: |
           for i in 1 2 3; do
-            timeout 420 python -m playwright install --with-deps chromium && break
+            timeout -k 30 420 python -m playwright install --with-deps chromium && break
             sudo dpkg --configure -a || true
             [ "$i" = 3 ] && exit 1; echo "the Chromium install failed; trying again in 20 s"; sleep 20
           done
@@ -98,8 +98,8 @@ jobs:
       - name: Install OSMesa
         run: |
           for i in 1 2 3; do
-            timeout 300 sudo apt-get update || echo "apt-get update had errors; installing anyway"
-            timeout 300 sudo apt-get install -y libosmesa6 && break
+            timeout -k 30 300 sudo apt-get update || echo "apt-get update had errors; installing anyway"
+            timeout -k 30 300 sudo apt-get install -y -o DPkg::Lock::Timeout=60 libosmesa6 && break
             sudo dpkg --configure -a || true   # a try cut short by timeout can leave dpkg half done
             [ "$i" = 3 ] && exit 1; echo "apt failed; trying again in 20 s"; sleep 20
           done
@@ -337,8 +337,8 @@ jobs:
       - name: Install OSMesa
         run: |
           for i in 1 2 3; do
-            timeout 300 sudo apt-get update || echo "apt-get update had errors; installing anyway"
-            timeout 300 sudo apt-get install -y libosmesa6 && break
+            timeout -k 30 300 sudo apt-get update || echo "apt-get update had errors; installing anyway"
+            timeout -k 30 300 sudo apt-get install -y -o DPkg::Lock::Timeout=60 libosmesa6 && break
             sudo dpkg --configure -a || true   # a try cut short by timeout can leave dpkg half done
             [ "$i" = 3 ] && exit 1; echo "apt failed; trying again in 20 s"; sleep 20
           done
