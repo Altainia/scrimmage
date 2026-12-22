@@ -176,7 +176,8 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
         the page asks what each is on a robot), shafts: [the idea's shaft names, for a belt]}; 404 for an unknown
         idea. Each idea in the state has robot: {ok, why} (not ok while it has errors, or when its piece isn't a
         ball: why says so); the page writes the answers with /api/bench/edit's set {values}, then opens the robot
-        (/api/app/open) with #robot&token=…&add_bench=<idea path>, which opens the Robot tab's Add for the idea.
+        (/api/app/open) with #robot&token=…&add_bench=<idea path>, which opens the Robot tab's Add for the idea
+        (the page takes add_bench out of the hash at once). An idea's include files are never listed as robots.
   POST /api/bench/compare          -> body {files: [two or more different ideas]}: as `bench compare` (the first
         idea's piece, each idea's own feed); compare.csv and compare.png in <folder>/compare-results/. {ok: true, id}; 200
         {ok: false, errors} as for run.

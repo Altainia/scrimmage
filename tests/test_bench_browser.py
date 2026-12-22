@@ -1356,9 +1356,11 @@ def _put_and_add(page, folder: Path, robot: Path) -> dict:
     assert 'role = "floor"' in (folder / "tray.toml").read_text()
     with page.expect_navigation():
         page.click("#bench-put-go")
-    page.wait_for_function("__scrimmage.mode === 'robot' && __scrimmage.state")
+    page.wait_for_function("window.__scrimmage && __scrimmage.mode === 'robot' && __scrimmage.state")
     page.wait_for_selector("#add-dialog[open]")
     bench_path = page.inner_text("#add-source").removeprefix("Bench idea: ")
+    assert "add_bench" not in page.evaluate("location.hash")   # read once: a reload doesn't add it again
+    assert "token=" in page.evaluate("location.hash")
     page.click("#add-ok")
     page.wait_for_function("__scrimmage.state.parts.some(p => p.name === 'tray')")
     part = next(p for p in tomllib.loads(robot.read_text())["part"] if p.get("name") == "tray")
@@ -1426,3 +1428,37 @@ def test_put_on_a_robot_a_belt_asks_for_its_shaft_and_pulley(make_bench_page, tm
     assert plate["role"] == "belt" and plate["shaft"] == "roller" and "surface_speed" not in plate
     assert plate["pulley_diameter"] == pytest.approx(0.05)
     page.wait_for_selector("#bench-put-errors", state="hidden")   # the refusal goes once the edit is in
+
+
+def test_put_on_a_robot_reloaded_doesnt_add_again(make_bench_page, tmp_path):
+    """After landing in Add, a reload of the Robot tab doesn't open Add for the idea again (a second OK would add a
+    second copy)."""
+    page = make_bench_page(before=_tray_session("parent"), name="ideas")
+    _put_and_add(page, tmp_path / "ideas", tmp_path / "robot.toml")
+    page.reload()
+    page.wait_for_function("window.__scrimmage && __scrimmage.mode === 'robot' && __scrimmage.state && __scrimmage.store.library")
+    page.wait_for_timeout(500)
+    assert not page.evaluate("document.querySelector('#add-dialog').open")
+    assert [p["name"] for p in page.evaluate("__scrimmage.state.parts") if p["name"].startswith("tray")] == ["tray"]
+
+
+def test_put_on_a_robot_opens_after_a_refused_answer(make_bench_page, tmp_path):
+    """A plate answer the file can't take (its plate comes from an include) is refused in the dialog, and the
+    question goes back to unanswered; Open in the Robot tab still opens the robot."""
+    from test_bench_server import _floor_in_include
+
+    def before(folder):
+        _tray_session("parent")(folder)
+        _floor_in_include(folder / "tray.toml")
+    page = make_bench_page(before=before, name="ideas")
+    _on_stage(page, "tray")
+    page.click("#bench-put")
+    page.wait_for_selector("#bench-put-dialog[open] [data-plate='floor']")
+    page.check("#bench-put-plates [data-plate='floor'] input[value='floor']")
+    page.wait_for_selector("#bench-put-errors:not([hidden])")
+    assert "override it first" in page.text_content("#bench-put-errors")
+    page.wait_for_function("!document.querySelector(\"#bench-put-plates [data-plate='floor'] input:checked\")")
+    with page.expect_navigation():
+        page.click("#bench-put-go")
+    page.wait_for_function("window.__scrimmage && __scrimmage.mode === 'robot' && __scrimmage.state")
+    page.wait_for_selector("#add-dialog[open]")

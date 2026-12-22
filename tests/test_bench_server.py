@@ -945,3 +945,39 @@ def test_the_robots_route(tmp_path, monkeypatch):
         assert c.get("/api/bench/robots?file=nope.toml")[0] == 404
     finally:
         app.stop()
+
+
+def test_put_on_a_robots_words_name_keys_as_placeholders():
+    """A config key in Put on a robot…'s words is a placeholder ({key}), never part of the translated text."""
+    import re
+    js = (ROOT / "scrimmage" / "assembler" / "static" / "bench_put.js").read_text()
+    words = re.findall(r'\bt\("((?:[^"\\]|\\.)*)"', js)
+    assert words
+    keyed = [w for w in words if re.search(r"\b[a-z]+_[a-z_]+\b", re.sub(r"\{[^}]*\}", "", w))]
+    assert not keyed, keyed
+
+
+def test_an_include_file_is_not_offered_as_a_robot(tmp_path):
+    """A session's include file classifies as a robot config (no [bench] table); Put on a robot… doesn't list it."""
+    from assembler_idea_fixtures import write_idea_robot
+    from scrimmage.assembler.bench_session import BenchSession
+    write_idea_robot(tmp_path)
+    ideas = tmp_path / "ideas"
+    _floor_in_include(ideas / "tray.toml")
+    s = BenchSession(ideas, lambda: None)
+    try:
+        out = s.put_options("tray.toml")
+        assert [Path(r["path"]).name for r in out["robots"]] == ["robot.toml"]
+        assert out["plates"] == [{"name": "floor", "why": "under_inlet"}]
+    finally:
+        s.close()
+
+
+def _floor_in_include(idea: Path) -> None:
+    """Move the idea's floor plate into floor.toml beside it, which the idea includes."""
+    from test_bench_part_physics import PLATE
+    floor = "[[plate]]" + PLATE.split("[[plate]]", 1)[1]
+    text = idea.read_text()
+    assert floor in text
+    idea.write_text('include = ["floor.toml"]\n' + text.replace(floor, "", 1))
+    (idea.parent / "floor.toml").write_text(floor)

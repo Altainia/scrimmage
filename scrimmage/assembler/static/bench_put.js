@@ -10,7 +10,7 @@ import { fileOf } from "./bench_fields.js";
 
 const ANSWERS = [["floor", () => t("The floor")], ["belt", () => t("A belt")], ["part", () => t("Part of the idea")]];
 const WHY = {
-  moving: () => t("Its surface moves (surface_speed). On a robot a plate moves only with the robot, unless it is a belt a shaft runs."),
+  moving: () => t("Its surface moves ({key}). On a robot a plate moves only with the robot, unless it is a belt a shaft runs.", { key: "surface_speed" }),
   under_inlet: () => t("The balls drop onto it. On a robot the floor is the field's carpet."),
 };
 let put = null;   // the dialog's idea: {file, idea (its absolute path), shafts, plates: Map name -> {fs, written, pending}}
@@ -59,7 +59,9 @@ function writePlate(name) {
     p.fs.querySelector(".bench-put-belt").hidden = p.answer !== "belt";
     return false;
   })();
-  return p.pending;
+  const mine = p.pending;
+  mine.finally(() => { if (p.pending === mine) p.pending = null; });   // settled: a later Open never waits on it
+  return mine;
 }
 
 function plateQuestion(plate) {
@@ -122,8 +124,9 @@ export function initPut() {
     const robot = dlg.querySelector("#bench-put-robots input:checked");
     if (!robot) { showErrors([{ message: t("Pick a robot.") }]); return; }
     // every answer given is written first (a pulley diameter typed but not yet saved, too); unanswered ones are asked again next time
+    // (a write on its way is waited for; a refused one put its question back, so it is asked again next time)
     for (const [name, p] of put.plates) {
-      if (p.pending && !(await p.pending)) return;
+      if (p.pending) await p.pending;
       if (answerOf(p.fs) && !(await writePlate(name))) return;
     }
     const go = $("#bench-put-go");

@@ -498,6 +498,9 @@ class BenchSession:
             own = idea.doc.doc.unwrap() if idea.doc.doc is not None else {}
             merged = self._merged(idea, own)
             path = idea.doc.path.resolve()
+            # the ideas' include files: they classify as robot configs (no [bench] table), but aren't
+            included = {f.resolve() for i in self.ideas.values() if i.doc.doc is not None
+                        for f in self._sources(i.doc.doc.unwrap(), self.folder, (i.doc.path,)).values()}
         robots = []
         for folder in dict.fromkeys((self.folder, self.folder.parent)):
             try:
@@ -505,7 +508,7 @@ class BenchSession:
             except OSError:
                 continue
             for f in files:
-                if _is_robot(f):
+                if f.resolve() not in included and _is_robot(f):
                     robots.append({"path": str(f.resolve()), "display_path": self._display(f.resolve())})
         plates, shafts = [], []
         if bench is not None:

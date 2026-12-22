@@ -33,6 +33,11 @@ const hashParams = () => new URLSearchParams(location.hash.slice(1));
 const token = hashParams().get("token") || "";
 // a Bench idea to put on the robot (the Bench tab's Put on a robot…): read once, before setTab rewrites the hash
 const addBench = hashParams().get("add_bench");
+if (addBench) {   // and taken out of the link at once, so a reload doesn't open Add for it again
+  const rest = hashParams();
+  rest.delete("add_bench");
+  history.replaceState(null, "", `#${rest.toString().replace(/=(?=&|$)/g, "")}`);
+}
 export const sessionToken = () => token;
 
 export const store = {
