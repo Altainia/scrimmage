@@ -172,7 +172,9 @@ What carries over from the Bench file:
   outcome is `held` and it counts as held, not on the field (a scenario's "balls held" means "on the robot"). Once its
   center enters an outlet box it has left through that outlet: from that step it is no longer held, even while it is
   still within the bounds. The exception is the hand-off outlet of an idea named by `[shooter] intake_part`: a ball
-  there goes into the counted path, or waits there (below), held. A ball
+  there goes into the counted path, or waits there (below), held. One idea holds a ball at a time: in the bounds of
+  two ideas (placed outlet to inlet, their bounds overlap) it is held by the one it was in first, and once that one
+  lets go (through its outlet) the other holds it, so it counts as held once. A ball
   that stays put (within `jam_distance` for `jam_time`) while a shaft whose wheel is next to it turns faster than 0.5
   rps is noted as jammed, with the shape it stopped at (`intake: a ball jammed at ramp at 4.20 s`). Beside stopped
   rollers it is held, with no note: robot code stops rollers to hold balls. A ball that leaves anywhere but through an

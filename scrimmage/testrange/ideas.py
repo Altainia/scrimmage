@@ -129,7 +129,8 @@ class IdeaWatch:
     """One idea's tallies of the balls inside it, each World step after mj_step (the range's after_physics).
 
     A ball in play whose center is within one ball diameter of the idea's box (the frame's coordinates) is held by it (its log's
-    `held_by`; counts() reads it as held). A center entering an outlet box records the exit (`idea_outlet`, the time
+    `held_by`; counts() reads it as held), unless another idea whose bounds it is also in holds it: one idea at a
+    time holds a ball, and only that idea lets go of it (claim() hands it to the next one). A center entering an outlet box records the exit (`idea_outlet`, the time
     and the speed): from then the ball has left through the outlet and is no longer held, though it stays in the
     tallies, with no note, until it leaves the bounds (not at an intake idea's hand-off outlet, `handoff_outlet`:
     a ball there is the counted path's or waits there, held). Leaving the bounds without that is noted with the side
@@ -186,19 +187,24 @@ class IdeaWatch:
                     over = np.concatenate([lo - c[k], c[k] - hi])   # how far past each face: back, front, ...
                     self._notes.append(("left", SIDES[int(np.argmax(over))], t_s))
                 self.inside[k] = False
-                log.held_by = None
+                if log.held_by == self.name:    # another idea may hold it now (bounds that overlap)
+                    log.held_by = None
                 continue
             if not self.inside[k]:   # it came in
                 self.inside[k], self.through[k], self.gone[k], self.jam_noted[k] = True, False, False, False
                 self.anchor[k], self.anchor_t[k] = c[k], t_s
-                log.held_by, log.idea_in_t = self.name, t_s
+                log.idea_in_t = t_s
+                if log.held_by is None:    # held by one idea at a time: the first whose bounds it is in
+                    log.held_by = self.name
             if not self.through[k]:
                 for name, (blo, bhi) in self.outlets:
                     if np.all((c[k] >= blo) & (c[k] <= bhi)):
                         self.through[k] = True
                         log.idea_outlet, log.idea_out_t = name, t_s
                         if name != self.handoff_outlet:     # it left through the outlet: no longer held, though inside
-                            self.gone[k], log.held_by = True, None
+                            self.gone[k] = True
+                            if log.held_by == self.name:
+                                log.held_by = None
                         log.idea_exit_speed = float(np.linalg.norm(d.qvel[balls._v[i, :3]]))
                         self.exits.append((i, name))
                         break
@@ -209,6 +215,15 @@ class IdeaWatch:
                 if at is not None:
                     self.jam_noted[k] = True
                     self._notes.append(("jam", at, t_s))
+
+    def claim(self, balls) -> None:
+        """Hold each in-play ball inside this idea (not gone through an outlet) that no idea holds: one another idea
+        let go of while it is in this one's bounds too (ideas placed outlet to inlet). Call it on every watch after
+        all of them have updated."""
+        for k in np.flatnonzero(self.inside & ~self.gone & balls.field[self.c.slots]).tolist():
+            log = balls.log[int(self.c.slots[k])]
+            if log.held_by is None:
+                log.held_by = self.name
 
     def path_refused(self, refused: bool, t_s: float) -> None:
         """Call each step on an intake idea's watch, right after the counted path's `collect()`: `refused` is True while
@@ -233,9 +248,12 @@ class IdeaWatch:
         return name
 
     def held(self) -> int:
-        """The balls in the idea that are still in play and haven't left through an outlet (one the range's intake
-        took this step is the path's; one waiting at an intake idea's hand-off outlet is held)."""
-        return int(np.count_nonzero(self.inside & ~self.gone & self.c.balls.field[self.c.slots]))
+        """The in-play balls this idea holds (their log's held_by names it): inside it and not gone through an
+        outlet (one the range's intake took this step is the path's; one waiting at an intake idea's hand-off outlet is
+        held). A ball inside two ideas' bounds is held by one of them only, so the ideas' held() never count a ball
+        twice."""
+        b, slots = self.c.balls, self.c.slots
+        return sum(1 for i in slots[self.inside & b.field[slots]].tolist() if b.log[int(i)].held_by == self.name)
 
     def notes(self, lang=None) -> list[str]:
         out = []

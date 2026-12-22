@@ -352,6 +352,8 @@ class RangeRuntime:
                 for i, name in watch.exits:
                     if name == self._launch_outlet:
                         self._idea_launch(i)
+        for watch in self.idea_watches:   # a ball one idea let go of inside another's bounds: the other holds it
+            watch.claim(self.balls)
         if soft is not None:
             soft.parked.hold()
         if self.ball_path is not None:
@@ -387,7 +389,7 @@ class RangeRuntime:
         state = self.balls.state
         ledger = {s.value: int(np.count_nonzero(state == s)) for s in BallState}
         goals = dict(self.balls.goal_counts)
-        in_ideas = sum(w.held() for w in self.idea_watches)   # in play, inside a Bench idea: on the robot
+        in_ideas = sum(w.held() for w in self.idea_watches)   # in play, held by a Bench idea (one each): on the robot
         return {"score": sum(goals.values()), "goals": goals, "fired": self.balls.fired,
                 "held": ledger["robot"] + in_ideas, "on_field": ledger["field"] - in_ideas, "ledger": ledger}
 
