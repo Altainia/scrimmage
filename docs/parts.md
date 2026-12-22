@@ -169,7 +169,10 @@ What carries over from the Bench file:
   inside the idea's bounds, and the robot feels the reactions. Ball on ball stays the field's own law. An idea
   with no ball near it costs almost nothing.
 - **Held, jammed, left.** A ball inside the idea's bounds is held by it: the ball log's `held_by` names the part, its
-  outcome is `held` and it counts as held, not on the field (a scenario's "balls held" means "on the robot"). A ball
+  outcome is `held` and it counts as held, not on the field (a scenario's "balls held" means "on the robot"). Once its
+  center enters an outlet box it has left through that outlet: from that step it is no longer held, even while it is
+  still within the bounds. The exception is the hand-off outlet of an idea named by `[shooter] intake_part`: a ball
+  there goes into the counted path, or waits there (below), held. A ball
   that stays put (within `jam_distance` for `jam_time`) while a shaft whose wheel is next to it turns faster than 0.5
   rps is noted as jammed, with the shape it stopped at (`intake: a ball jammed at ramp at 4.20 s`). Beside stopped
   rollers it is held, with no note: robot code stops rollers to hold balls. A ball that leaves anywhere but through an

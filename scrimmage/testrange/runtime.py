@@ -85,6 +85,8 @@ class RangeRuntime:
         self.ball_refused = False   # collect()'s last return: an intake idea's ball was refused (the path was full)
         port = getattr(config, "intake_part", None)
         self._intake_watch = next((wt for wt in self.idea_watches if port is not None and wt.name == port.part), None)
+        if self._intake_watch is not None:
+            self._intake_watch.handoff_outlet = port.outlet
         self._launcher_watch, self._launch_outlet = None, None   # a launcher idea's watch and first outlet
         self.idea_preloads = [IdeaPreload(c.name, c.idea, c.frame, self.layout.idea_slots[c.name], self.balls)
                               for c in self.ideas if c.name in self.layout.idea_slots]

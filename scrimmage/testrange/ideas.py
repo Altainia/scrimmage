@@ -130,8 +130,10 @@ class IdeaWatch:
 
     A ball in play whose center is within one ball diameter of the idea's box (the frame's coordinates) is held by it (its log's
     `held_by`; counts() reads it as held). A center entering an outlet box records the exit (`idea_outlet`, the time
-    and the speed). Leaving the bounds without that is noted with the side it left by. A ball that stays within the
-    idea's `jam_distance` for its `jam_time` is jammed only while a shaft with a wheel within JAM_NEAR of it turns
+    and the speed): from then the ball has left through the outlet and is no longer held, though it stays in the
+    tallies, with no note, until it leaves the bounds (not at an intake idea's hand-off outlet, `handoff_outlet`:
+    a ball there is the counted path's or waits there, held). Leaving the bounds without that is noted with the side
+    it left by. A ball that stays within the idea's `jam_distance` for its `jam_time` is jammed only while a shaft with a wheel within JAM_NEAR of it turns
     faster than 0.5 rps, noted once per stall (not while the counted path refuses the idea's outlet: that is a wait,
     noted once per episode by `path_refused`); beside stopped rollers it is held, with no note. None of this changes
     a ball's state: the robot code may turn the rollers back. A ball that leaves play (the range's intake collects
@@ -145,6 +147,9 @@ class IdeaWatch:
         run = contacts.idea.run
         self.jam_time, self.jam_distance = run.jam_time, run.jam_distance
         self.outlets = list(contacts.parts.outlet_boxes.items())
+        # an intake idea's hand-off outlet (RangeRuntime sets it): a ball there is the counted path's to collect, or
+        # waits there refused, so it stays held
+        self.handoff_outlet: str | None = None
         wheel_names = {w.name for w in contacts.idea.wheels} | set(contacts.parts.cad_wheels)
         lay = contacts.layout
         self.shapes = list(lay.shape_of_geom.items())
@@ -156,6 +161,7 @@ class IdeaWatch:
         n = len(self.c.slots)
         self.inside = np.zeros(n, dtype=bool)
         self.through = np.zeros(n, dtype=bool)     # its center entered an outlet box this time inside
+        self.gone = np.zeros(n, dtype=bool)        # ... one other than the hand-off outlet: it left, no longer held
         self.anchor = np.zeros((n, 3))              # where it was when it last moved jam_distance (frame coordinates)
         self.anchor_t = np.zeros(n)
         self.jam_noted = np.zeros(n, dtype=bool)
@@ -183,7 +189,7 @@ class IdeaWatch:
                 log.held_by = None
                 continue
             if not self.inside[k]:   # it came in
-                self.inside[k], self.through[k], self.jam_noted[k] = True, False, False
+                self.inside[k], self.through[k], self.gone[k], self.jam_noted[k] = True, False, False, False
                 self.anchor[k], self.anchor_t[k] = c[k], t_s
                 log.held_by, log.idea_in_t = self.name, t_s
             if not self.through[k]:
@@ -191,6 +197,8 @@ class IdeaWatch:
                     if np.all((c[k] >= blo) & (c[k] <= bhi)):
                         self.through[k] = True
                         log.idea_outlet, log.idea_out_t = name, t_s
+                        if name != self.handoff_outlet:     # it left through the outlet: no longer held, though inside
+                            self.gone[k], log.held_by = True, None
                         log.idea_exit_speed = float(np.linalg.norm(d.qvel[balls._v[i, :3]]))
                         self.exits.append((i, name))
                         break
@@ -225,8 +233,9 @@ class IdeaWatch:
         return name
 
     def held(self) -> int:
-        """The balls in the idea that are still in play (one the range's intake took this step is the path's)."""
-        return int(np.count_nonzero(self.inside & self.c.balls.field[self.c.slots]))
+        """The balls in the idea that are still in play and haven't left through an outlet (one the range's intake
+        took this step is the path's; one waiting at an intake idea's hand-off outlet is held)."""
+        return int(np.count_nonzero(self.inside & ~self.gone & self.c.balls.field[self.c.slots]))
 
     def notes(self, lang=None) -> list[str]:
         out = []

@@ -94,3 +94,15 @@ def test_flight_tracking_restarts_at_the_exit(tmp_path):
     goals = w.test_range.range.goals
     nearest = min(goals, key=lambda g: math.hypot(g.pos[0] - exit_at[0], g.pos[1] - exit_at[1]))
     assert log["nearest_goal"] == nearest.name
+
+
+def test_a_launched_ball_is_no_longer_held(tmp_path):
+    w = handoff_world(tmp_path, launcher=LAUNCH)
+    throw(w, 0, BACK_FACE, (3, 0, 1), (0, -20, 0))
+    while w.test_range.counts()["fired"] == 0:      # to the step of the launch
+        drive(w, w.model.opt.timestep)
+    for _ in range(2):                              # that step, and the one after (still inside the idea's bounds)
+        counts, log = w.test_range.counts(), w.test_range.ball_log()[0]
+        assert counts["held"] == 0 and counts["fired"] == 1, counts
+        assert log["held_by"] is None and log["outcome"] != "held", log
+        drive(w, w.model.opt.timestep)
