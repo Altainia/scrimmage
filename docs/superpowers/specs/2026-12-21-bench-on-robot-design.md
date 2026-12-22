@@ -136,7 +136,7 @@ idea's materials and treads set its friction). The idea's own frame is the part'
 | springy bars | a slide joint with its spring, as on the Bench |
 | `control`, `target_rps`, `voltage`, `kP`, `kS`, `kV`, current limits | dropped: the robot code drives the motor |
 | the Bench battery (12.5 V, 0.02 ohm) | the robot's battery |
-| a moving plate (`surface_speed`) | see "Moving plates" below |
+| a moving plate (`surface_speed`) | see "Floor plates and moving plates" below |
 | inlets and outlets | not built; their boxes are the hand-off points (below) |
 | `[piece]` | must be the range's ball (below) |
 | `[flight]`, `[run]`, `[sweep]`, `[[chart]]` | ignored |
