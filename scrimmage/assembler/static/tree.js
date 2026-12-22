@@ -67,7 +67,7 @@ export function renderTree(st) {
         ? h("span", { class: "twisty", "aria-hidden": "true", onclick: (e) => { e.stopPropagation(); toggle(p.name); } }, open ? "▾" : "▸")
         : h("span", { class: "twisty", "aria-hidden": "true" }, ""),
       h("span", { class: "tree-name", text: p.name }),
-      h("span", { class: "tree-src", text: p.stock || t("folder {path}", { path: p.path }) }),
+      h("span", { class: "tree-src", text: p.stock || (p.bench ? t("Bench idea {path}", { path: p.bench }) : t("folder {path}", { path: p.path })) }),
       mount ? h("span", { class: "tree-mount", text: `@ ${mount}` }) : h("span", { class: "tree-mount", text: t("root") }),
       prob ? h("span", { class: `dot dot-${prob}`, title: prob === "error" ? t("has errors") : t("has warnings"), "aria-label": prob === "error" ? t("has errors") : t("has warnings") }) : null));
     if (children.length && open) {

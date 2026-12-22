@@ -51,13 +51,13 @@ material = "polycarbonate"
 def write_idea_robot(folder: Path, *, shooter: bool = False, rigid: bool = False) -> Path:
     """`folder`/robot.toml (the kitbot on the 2026 range; with `shooter`, the stock launcher, its stages and a
     [shooter] with a [shooter.intake] zone) and its ideas: ideas/tray.toml (a tray with a motorized shaft `roller`,
-    an inlet `feed` and an outlet `out`), ideas/launch.toml and, with `rigid`, ideas/brick.toml (a rigid piece). The
+    an inlet `feed` and an outlet `out`), ideas/launch.toml (named launch) and, with `rigid`, ideas/brick.toml (a rigid piece). The
     robot carries no idea yet. Returns the config's path."""
     folder = Path(folder)
     ideas = folder / "ideas"
     ideas.mkdir(parents=True, exist_ok=True)
     (ideas / "tray.toml").write_text(TRAY_OUT + TRAY_EXTRA, encoding="utf-8")
-    (ideas / "launch.toml").write_text(LAUNCH, encoding="utf-8")
+    (ideas / "launch.toml").write_text(LAUNCH.replace('name = "tray"', 'name = "launch"', 1), encoding="utf-8")
     if rigid:
         (ideas / "brick.toml").write_text(BRICK, encoding="utf-8")
     cfg = shooter_cfg() if shooter else range_cfg()

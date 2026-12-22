@@ -60,6 +60,16 @@ bodies get it as a prefix) and what to attach to, from a list of mounts and bodi
 so you can click a highlighted mount triad in the view instead; Esc or **Cancel** goes back. The new part is
 written to the file and selected.
 
+### Bench ideas
+
+When Bench ideas (the Bench tab's idea files) sit next to the robot file, in one of the folders beside it (such as
+`ideas/`) or in a folder added with **Add folder…**, the library lists them under **Bench ideas** with their motor
+slots, inlets and outlets. **Add** puts one on the robot as a `[[part]]` with `bench = "<file>"` (see
+[parts.md](parts.md), "Bench ideas"); the tree shows it as "Bench idea <file>". An idea that can't go on a robot
+(only ideas tried with a ball can, for now) or that has an error is listed with its Add button off and the reason
+under it. A Bench idea has no base of its own, so it goes on another part: on a robot with no parts the dialog says
+to add the robot's base first. When two ideas have the same name, their Add buttons name the file.
+
 ## Attaching and moving parts
 
 Select a part and use **Placement** in the inspector: **Attach to** moves it to another mount or body, and

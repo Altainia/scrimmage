@@ -10,8 +10,10 @@ const groupWord = (g) => (g === "Chassis" ? t("Chassis") : g === "Drivetrain" ? 
 const slotsLine = (slots) => (Object.keys(slots).length
   ? t("Slots: {slots}", { slots: Object.entries(slots).map(([k, v]) => `${k} (${kindWord(v)})`).join(", ") }) : t("No device slots"));
 const mountsLine = (mounts) => (mounts.length ? t("Mounts: {mounts}", { mounts: mounts.join(", ") }) : t("No mounts"));
+const endsLine = (inlets, outlets) => t("Inlets: {inlets}; outlets: {outlets}",
+  { inlets: inlets.length ? inlets.join(", ") : t("none"), outlets: outlets.length ? outlets.join(", ") : t("none") });
 let rendered = { library: null, readOnly: null, lang: null };
-let adding = null;          // {source: {stock} or {path}, title} while the dialog is open
+let adding = null;          // {source: {stock}, {path} or {bench}, title} while the dialog is open
 let picking = false;
 let dialogErrors = null;  // the lastErrors array the dialog is showing
 
@@ -54,17 +56,33 @@ export function renderLibrary(st) {
         title: ro ? t("This config is read-only") : t("Make part folders from a CAD file"), onclick: () => importCad(st.state.path) }, t("Import CAD…")),
       h("p", { class: "hint" }, t("Make part folders from a STEP, STL or OBJ file. They go in the parts folder next to this config."))),
     folderForm(ro)));
+  const ideas = lib.ideas || [];
+  const shared = new Set(ideas.filter((i, n) => ideas.findIndex((j) => j.name === i.name) !== n).map((i) => i.name));
+  if (ideas.length) {     // a robot with no Bench ideas near it shows the library as before
+    out.push(h("section", { class: "lib-group" },
+      h("h3", { class: "lib-group-title" }, t("Bench ideas")),
+      h("ul", { class: "lib-list" }, ideas.map((i) => libItem({
+        title: i.name, kind: "idea", doc: i.path, error: i.error || i.why_not,
+        meta: i.error ? [] : [slotsLine(i.slots), endsLine(i.inlets, i.outlets)],
+        source: { bench: i.path }, ro, file: shared.has(i.name) ? i.path : null,
+      }))),
+      h("p", { class: "hint" }, t("Ideas from the Bench tab: files next to this config, in its folders and in added folders."))));
+  }
   root.replaceChildren(...out);
 }
 
-function libItem({ title, kind, doc, note, meta, error, source, cad = null, ro }) {
-  const label = kind === "folder" ? t("{name} (folder)", { name: title }) : title;
+// `file`: an idea's path, when another idea has its name (the button says which)
+function libItem({ title, kind, doc, note, meta, error, source, cad = null, ro, file = null }) {
+  const label = kind === "folder" ? t("{name} (folder)", { name: title })
+    : kind === "idea" ? (file ? t("{name} (Bench idea {path})", { name: title, path: file }) : t("{name} (Bench idea)", { name: title }))
+      : title;
+  const why = kind === "idea" ? error : t("This folder's part.toml has an error");
   return h("li", { class: "lib-item" },
     h("div", { class: "lib-item-head" },
       h("span", { class: "lib-name", text: title }),
       h("button", {
         type: "button", class: "btn btn-small btn-primary-soft", disabled: ro || !!error,
-        "aria-label": t("Add {name}", { name: label }), title: error ? t("This folder's part.toml has an error") : t("Add a {name}", { name: title }),
+        "aria-label": t("Add {name}", { name: label }), title: error ? why : t("Add a {name}", { name: title }),
         onclick: () => openAdd(source, title, cad),
       }, t("Add"))),
     doc ? h("p", { class: "lib-doc", text: doc }) : null,
@@ -139,11 +157,17 @@ function defaultAttach(groups, cad) {
   return g.mounts.find((o) => o.endsWith(".top")) || g.mounts[0] || g.bodies[0] || "";
 }
 
+// The Add dialog for a Bench idea (an entry of the library's ideas, app.js ideaMeta)
+export function openAddIdea(entry) {
+  if (entry) openAdd({ bench: entry.path }, entry.name);
+}
+
 function openAdd(source, title, cad = null) {
   if (!store.state || store.state.read_only) return;
   adding = { source, title };
   const dlg = $("#add-dialog");
-  $("#add-source").textContent = source.stock ? t("Stock part: {name}", { name: source.stock }) : t("Part folder: {path}", { path: source.path });
+  $("#add-source").textContent = source.stock ? t("Stock part: {name}", { name: source.stock })
+    : source.bench ? t("Bench idea: {path}", { path: source.bench }) : t("Part folder: {path}", { path: source.path });
   $("#add-title").textContent = t("Add {name}", { name: title });
   $("#add-name").value = uniqueName(title);
   const groups = attachGroups();
@@ -151,10 +175,12 @@ function openAdd(source, title, cad = null) {
   if (groups.length) {
     fillAttachSelect(sel, groups, defaultAttach(groups, cad));
     sel.disabled = false;
-  } else {
-    sel.replaceChildren(h("option", { value: "" }, t("Nothing: this will be the robot's root part")));
+  } else {     // a Bench idea has no root body of its own to be the robot's (decision 3)
+    sel.replaceChildren(h("option", { value: "" }, source.bench ? t("A Bench idea goes on another part: add the robot's base first.")
+      : t("Nothing: this will be the robot's root part")));
     sel.disabled = true;
   }
+  $("#add-ok").disabled = !!source.bench && !groups.length;
   $("#add-cad-hint").hidden = !cad;
   const pick = $("#add-pick");
   pick.disabled = !groups.length || !store.view3d;
@@ -201,6 +227,7 @@ function attachValue() {
 async function submitAdd(e) {
   e.preventDefault();
   if (!adding) return;
+  if (adding.source.bench && !attachGroups().length) return;     // nothing to put it on
   const name = $("#add-name").value.trim();
   const fields = { name, ...adding.source };
   const attach = attachValue();

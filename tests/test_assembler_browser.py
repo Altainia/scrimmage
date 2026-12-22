@@ -1159,3 +1159,48 @@ def test_switching_units_never_changes_the_robot_file(make_page):
         page.keyboard.press("Enter")                             # Enter on a box not changed sends nothing new
     page.wait_for_timeout(500)
     assert cfg.read_bytes() == before
+
+
+def test_add_a_bench_idea_from_the_library(make_page, tmp_path):
+    from assembler_idea_fixtures import write_idea_robot
+    write_idea_robot(tmp_path / "r", rigid=True)
+    page, cfg = make_page(None, subdir="r")
+    page.wait_for_function("window.__scrimmage.state && !__scrimmage.state.read_only")
+    page.wait_for_selector('button[aria-label="Add tray (Bench idea)"]')
+    assert page.is_disabled('button[aria-label="Add brick (Bench idea)"]')
+    assert "only balls run on a robot" in page.inner_text("#library")
+    page.click('button[aria-label="Add tray (Bench idea)"]')
+    page.wait_for_selector("#add-dialog[open]")
+    assert page.inner_text("#add-source") == "Bench idea: ideas/tray.toml"
+    page.select_option("#add-attach", "drive.top")
+    v = page.evaluate("__scrimmage.state.version")
+    page.click("#add-ok")
+    page.wait_for_function(f"__scrimmage.state.version > {v}"
+                           " && __scrimmage.state.parts.some(p => p.name === 'tray' && p.bench === 'ideas/tray.toml')"
+                           " && __scrimmage.scene.instances.includes('tray')")
+    assert page.inner_text('#tree [data-name="tray"] .tree-src') == "Bench idea ideas/tray.toml"
+    assert 'bench = "ideas/tray.toml"' in cfg.read_text()
+    assert page.is_disabled('button[aria-label="Add brick (Bench idea)"]')
+
+
+def test_a_bench_idea_cant_be_the_first_part(make_page, tmp_path):
+    """A robot with no parts can't be edited (it is read-only until it has one), so the dialog is opened on a page
+    whose state is made to have none: the Add dialog says a Bench idea goes on another part, and OK is disabled."""
+    from assembler_idea_fixtures import write_idea_robot
+    write_idea_robot(tmp_path / "r")
+    shutil.copy(tmp_path / "r" / "ideas" / "tray.toml", tmp_path / "r" / "ideas" / "tray2.toml")
+    page, cfg = make_page(None, subdir="r")
+    page.wait_for_function("window.__scrimmage.state && !__scrimmage.state.read_only && __scrimmage.state.parts.length")
+    # two ideas of one name: their buttons say which file
+    page.wait_for_selector('button[aria-label="Add tray (Bench idea ideas/tray2.toml)"]')
+    assert page.locator('button[aria-label="Add tray (Bench idea ideas/tray.toml)"]').count() == 1
+    page.evaluate("""async () => {
+      const { store, ideaMeta } = await import('./app.js');
+      const { openAddIdea } = await import('./library.js');
+      store.state = { ...store.state, parts: [] };
+      openAddIdea(ideaMeta('ideas/tray.toml'));
+    }""")
+    page.wait_for_selector("#add-dialog[open]")
+    assert "A Bench idea goes on another part: add the robot's base first." in page.inner_text("#add-dialog")
+    assert page.is_disabled("#add-ok")
+    page.click("#add-cancel")

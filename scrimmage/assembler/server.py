@@ -275,11 +275,15 @@ Robot (`/api/robot/*`):
         config's [range] file as written (null: the plain field).
   GET  /api/robot/view             -> model_view of the current world (com: the robot's CG in the world, for the 3D
         view's CG marker), or {} when read-only/invalid.
-  GET  /api/robot/library          -> {stock, folders}; folders lists each part folder (a folder holding part.toml)
+  GET  /api/robot/library          -> {stock, folders, ideas}; folders lists each part folder (a folder holding part.toml)
         in the config's directory, in its parts/ subfolder, and in any added folders, once each: {name, path,
         slots, mounts, error, cad} (cad: {import_id, part, attach} from its import-origin.toml when it was built
         from a CAD import, else null; attach is the "<part>.<body>" it hangs on in the CAD, or null). Each stock entry
-        names its root_body.
+        names its root_body. ideas lists each Bench idea (a bench file) in the config's directory, in each of its
+        immediate subfolders (ideas/), and in any added folders, once each: {name ([bench] name, else the file's
+        stem), path (as a [[part]] bench names it), file (absolute), slots ({motorized shaft: "motor"}), inlets,
+        outlets (names), error (why it doesn't load, else null), why_not (why it can't go on a robot, such as a
+        piece that isn't a ball, else null)}; [] when there are none.
   POST /api/robot/edit             -> body {version, op, ...}; ops and their fields:
         add     {name, stock | path | bench, attach?, pos?, rot?, params?, ids?}   (exactly one source: field error
                 <name>/part) bench: a Bench idea's file; without pos, a part folder from a CAD

@@ -745,6 +745,35 @@ def test_add_a_bench_idea_part(served, tmp_path):
     assert s["shooter"] is None
 
 
+def test_library_lists_bench_ideas(served, tmp_path):
+    cfg = write_idea_robot(tmp_path / "r", rigid=True)
+    c, _ = served(text=cfg.read_text(), name="r/robot.toml")
+    _, lib = c.get("/api/robot/library")
+    by = {i["path"]: i for i in lib["ideas"]}
+    assert by["ideas/tray.toml"]["why_not"] is None and by["ideas/tray.toml"]["slots"] == {"roller": "motor"}
+    assert "only balls run on a robot" in by["ideas/brick.toml"]["why_not"]
+    tray = by["ideas/tray.toml"]
+    assert tray["name"] == "tray" and tray["file"] == str((tmp_path / "r" / "ideas" / "tray.toml").resolve())
+    assert tray["inlets"] == ["feed"] and tray["outlets"] == ["out"] and tray["error"] is None
+    assert not by["ideas/brick.toml"]["why_not"].startswith(":"), by["ideas/brick.toml"]["why_not"]
+    assert all(i["path"].startswith("ideas/") for i in lib["ideas"]), lib["ideas"]   # robot.toml isn't an idea
+
+
+def test_library_lists_an_idea_that_doesnt_load_with_its_error(served, tmp_path):
+    cfg = write_idea_robot(tmp_path / "r")
+    (tmp_path / "r" / "ideas" / "bad.toml").write_text('[bench]\nname = "bad"\n\n[piece]\npreset = "nope"\n')
+    c, _ = served(text=cfg.read_text(), name="r/robot.toml")
+    _, lib = c.get("/api/robot/library")
+    bad = next(i for i in lib["ideas"] if i["path"] == "ideas/bad.toml")
+    assert bad["error"] and bad["name"] == "bad" and bad["slots"] == {}, bad
+
+
+def test_library_of_a_robot_without_ideas_is_unchanged_but_for_an_empty_list(served):
+    c, _ = served()
+    _, lib = c.get("/api/robot/library")
+    assert lib["ideas"] == [] and set(lib) == {"stock", "folders", "ideas"}
+
+
 def test_an_outside_edit_to_the_idea_file_reloads_the_robot(served, tmp_path):
     cfg = write_idea_robot(tmp_path / "r")
     c, _ = served(text=_with_tray(cfg), name="r/robot.toml")

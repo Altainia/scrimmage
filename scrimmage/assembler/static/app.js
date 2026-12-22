@@ -436,6 +436,12 @@ export function folderMeta(path) {
   const want = normPath(path);
   return store.library.folders.find((f) => normPath(f.path) === want) || null;
 }
+// The library's entry for a Bench idea file (a [[part]] `bench`, as the robot file names it), or null.
+export function ideaMeta(path) {
+  if (!store.library) return null;
+  const want = normPath(path);
+  return (store.library.ideas || []).find((f) => normPath(f.path) === want) || null;
+}
 
 // Mounts of an instance: from the 3D view when it has them, else from the library metadata.
 export function mountsOf(part) {

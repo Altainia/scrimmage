@@ -3,7 +3,7 @@
 A part folder the Part tab built from a CAD import has an `import-origin.toml` marker (scrimmage/cad/build.py):
 `cad_marker` reads it, and the folder's entry carries it as `cad`, so the robot can place the part where the CAD has it
 and attach it to what it hangs on in the CAD. Each stock part names its `root_body` (the chassis's is where an import
-part's own root goes).
+part's own root goes). `ideas` lists the Bench ideas a robot can carry (`[[part]] bench = "<idea>.toml"`).
 """
 
 from __future__ import annotations
@@ -133,5 +133,49 @@ def folders(dirs: list[Path], config_dir: Path | None = None) -> list[dict]:
                 item.update(name=part.name, slots=part.slot_kinds(), mounts=[m.name for m in part.mounts])
             except PartError as e:
                 item["error"] = str(e)
+            out.append(item)
+    return out
+
+
+def ideas(dirs: list[Path], config_dir: Path) -> list[dict]:
+    """The Bench ideas (bench files) directly in each of `dirs`, once each even when dirs overlap, sorted by path
+    within a dir: {name ([bench] name, else the file's stem), path (as the robot file names it, relative to
+    `config_dir`), file (absolute), slots ({motorized shaft: "motor"}), inlets, outlets (their names), error (why it
+    doesn't load, else None), why_not (why it can't go on a robot, bench_part.check_piece's words, else None)}."""
+    from ..bench.spec import BenchError, _read_toml, load_bench
+    from ..parts.bench_part import check_piece
+    from .bench_session import _is_bench
+    out = []
+    seen: set[Path] = set()
+    for d in dirs:
+        try:
+            files = sorted(f for f in Path(d).iterdir() if f.suffix == ".toml" and f.is_file())
+        except OSError:
+            continue
+        for f in files:
+            key = f.resolve()
+            if key in seen or not _is_bench(f):
+                continue
+            seen.add(key)
+            item = {"name": f.stem, "path": _rel(f, config_dir), "file": str(key), "slots": {}, "inlets": [],
+                    "outlets": [], "error": None, "why_not": None}
+            try:
+                b = load_bench(f)
+            except (BenchError, OSError) as e:
+                item["error"] = str(e)
+                try:
+                    name = _read_toml(f).get("bench", {}).get("name")
+                except (BenchError, OSError, AttributeError):
+                    name = None
+                if isinstance(name, str) and name:
+                    item["name"] = name
+                out.append(item)
+                continue
+            item.update(name=b.name or f.stem, slots={n: "motor" for n, sh in b.shafts.items() if sh.motor is not None},
+                        inlets=[i.name for i in b.inlets], outlets=[o.name for o in b.outlets])
+            try:
+                check_piece(item["name"], b.piece, item["name"])
+            except PartError as e:   # its words without the "<where>: " the config's refusal starts with
+                item["why_not"] = str(e).removeprefix(f"{item['name']}: ")
             out.append(item)
     return out

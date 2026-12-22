@@ -337,7 +337,13 @@ class RobotMixin:
         with self._lock:
             base = self._base_dir()
             dirs = [base, base / "parts", *self.extra_folders]   # parts/ is where the FreeCAD exporter puts them
-            return {"stock": library.stock(), "folders": library.folders(dirs, base)}
+            # Bench ideas: in the config's folder, each of its immediate subfolders (ideas/) and the added folders
+            try:
+                subs = sorted(p for p in base.iterdir() if p.is_dir() and not p.name.startswith("."))
+            except OSError:
+                subs = []
+            return {"stock": library.stock(), "folders": library.folders(dirs, base),
+                    "ideas": library.ideas([base, *subs, *self.extra_folders], base)}
 
     def add_folder(self, path) -> dict:
         if not isinstance(path, str) or not path.strip():
