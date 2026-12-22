@@ -115,6 +115,13 @@ class BallLog:
     rim_height: float = NAN             # that goal's rim height
     last_pos: tuple[float, float, float] | None = None
     at_rest: bool | None = None
+    # a Bench idea on the robot (testrange/ideas.py): the part holding it now (its outcome is then "held"), when it
+    # last went in, and when, through which outlet and how fast it came out of one
+    held_by: str | None = None
+    idea_in_t: float = NAN
+    idea_out_t: float = NAN
+    idea_outlet: str | None = None
+    idea_exit_speed: float = NAN
 
 
 class Balls:
@@ -649,7 +656,10 @@ class Balls:
             log.last_pos = tuple(float(c) for c in pos[i])
             log.at_rest = bool(rest[i])
             released = self._released[i] > -np.inf
-            log.outcome = "in_flight" if released and log.first_hit is None and not rest[i] else "on_field"
+            if log.held_by is not None:
+                log.outcome = "held"   # in play, inside a Bench idea on the robot: on the robot, as the path's are
+            else:
+                log.outcome = "in_flight" if released and log.first_hit is None and not rest[i] else "on_field"
 
 
 # The per-step vector math on a few balls: numpy's norm(axis=1) and cross() spend most of their time on argument

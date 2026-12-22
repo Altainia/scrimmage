@@ -79,8 +79,9 @@ class RangeRuntime:
         else:
             air = _build_section("air", {"preset": "default"})
         self.balls = Balls(m, world.data, self.layout, self.range, air)
-        from .ideas import idea_contacts
+        from .ideas import IdeaWatch, idea_contacts
         self.ideas = idea_contacts(world, built, self.balls, self.range)   # the robot's Bench ideas (none: [])
+        self.idea_watches = [IdeaWatch(m, c) for c in self.ideas]
         # the soft pool (testrange/soft.py): a soft kind's NOTE swapped for a ring near the robot; None without one
         self.soft = None
         self.parked_rings = None        # its rings, held under the floor while free
@@ -164,6 +165,8 @@ class RangeRuntime:
             self.ball_path.preload(s["preload"])
         if self.feeder is not None:
             self.feeder.reset(s["seed"])
+        for watch in self.idea_watches:
+            watch.reset()
         mujoco.mj_forward(self.world.model, self.world.data)
         self.events = []
         self.unstable = []
@@ -291,6 +294,8 @@ class RangeRuntime:
         if soft is not None:
             soft.shadow()
         self.events = self.balls.after_step(self._prev)
+        for watch in self.idea_watches:   # after the ledger's work (a ball scored is out of play), before the intake
+            watch.update(self.world.model, self.world.data, self.balls)
         if soft is not None:
             soft.parked.hold()
         if self.ball_path is not None:
@@ -324,8 +329,9 @@ class RangeRuntime:
         state = self.balls.state
         ledger = {s.value: int(np.count_nonzero(state == s)) for s in BallState}
         goals = dict(self.balls.goal_counts)
-        return {"score": sum(goals.values()), "goals": goals, "fired": self.balls.fired, "held": ledger["robot"],
-                "on_field": ledger["field"], "ledger": ledger}
+        in_ideas = sum(w.held() for w in self.idea_watches)   # in play, inside a Bench idea: on the robot
+        return {"score": sum(goals.values()), "goals": goals, "fired": self.balls.fired,
+                "held": ledger["robot"] + in_ideas, "on_field": ledger["field"] - in_ideas, "ledger": ledger}
 
     def soft_notes(self, lang: str | None = None) -> list[str]:
         """The soft pool's notes (SoftPool.notes): a full pool, and each soft kind's uncalibrated numbers once one of
@@ -333,10 +339,12 @@ class RangeRuntime:
         return self.soft.notes(lang) if self.soft is not None else []
 
     def notes(self, lang: str | None = None) -> list[str]:
-        """Every note the range has for a report (K6-P7): soft_notes(), a fitted shooter's (Shooter.notes), then, if
+        """Every note the range has for a report (K6-P7): soft_notes(), a fitted shooter's (Shooter.notes), the Bench
+        ideas' (IdeaWatch.notes: jams, and balls that left an idea but by an outlet), then, if
         MuJoCo found the simulation unstable and restarted it, one note at the first time (`unstable`)."""
         shooter = getattr(self.shooter, "notes", None)
-        return self.soft_notes(lang) + (shooter(lang) if shooter is not None else []) + [i18n.t("MuJoCo found the simulation unstable at {t} s and restarted it",
+        ideas = [n for w in self.idea_watches for n in w.notes(lang)]
+        return self.soft_notes(lang) + (shooter(lang) if shooter is not None else []) + ideas + [i18n.t("MuJoCo found the simulation unstable at {t} s and restarted it",
                                                lang=lang, t=f"{t:.2f}") for t in self.unstable[:1]]
 
     def ball_log(self) -> list[dict]:

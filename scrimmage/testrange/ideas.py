@@ -8,11 +8,13 @@ forces go into the balls' rows of xfrc_applied, which the range's Balls zeroes a
 reactions go into qfrc_applied through mj_applyFT onto the idea's bodies, so the robot feels them."""
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 import mujoco
 import numpy as np
 
+from .. import i18n
 from ..bench.build import set_belt_speeds
 from ..bench.squishy import SquishyContacts
 
@@ -89,3 +91,125 @@ def idea_contacts(world, built, balls, rng) -> list[IdeaContacts]:
         if inst.part.idea is not None:
             out.append(IdeaContacts(world.model, inst.name, inst.part.idea, inst.part.idea_parts, balls, slots))
     return out
+
+
+# the face a ball crossed, by the larger overshoot: past lo in x, y, z, then past hi (the part's +x is its front, +y
+# its left, +z its top)
+SIDES = ("back", "right", "bottom", "front", "left", "top")
+TURNING = 0.5 * 2.0 * math.pi   # rad/s: a shaft turning faster than 0.5 rps drives what it touches
+
+
+def _left_words(part: str, side: str, t_s: float, lang=None) -> str:
+    at = f"{t_s:.2f}"
+    if side == "top":
+        return i18n.t("a ball left {part} over its top, not through its outlet, at {t} s", part=part, t=at, lang=lang)
+    if side == "bottom":
+        return i18n.t("a ball left {part} through its bottom, not through its outlet, at {t} s", part=part, t=at,
+                      lang=lang)
+    if side == "front":
+        return i18n.t("a ball left {part} out its front, not through its outlet, at {t} s", part=part, t=at, lang=lang)
+    if side == "back":
+        return i18n.t("a ball left {part} out its back, not through its outlet, at {t} s", part=part, t=at, lang=lang)
+    if side == "left":
+        return i18n.t("a ball left {part} out its left side, not through its outlet, at {t} s", part=part, t=at,
+                      lang=lang)
+    return i18n.t("a ball left {part} out its right side, not through its outlet, at {t} s", part=part, t=at,
+                  lang=lang)
+
+
+class IdeaWatch:
+    """One idea's tallies of the balls inside it, each World step after mj_step (the range's after_physics).
+
+    A ball in play whose center is inside the idea's bounds (the frame's coordinates) is held by it (its log's
+    `held_by`; counts() reads it as held). A center entering an outlet box records the exit (`idea_outlet`, the time
+    and the speed). Leaving the bounds without that is noted with the side it left by. A ball that stays within the
+    idea's `jam_distance` for its `jam_time` is jammed only while a shaft with a wheel within JAM_NEAR of it turns
+    faster than 0.5 rps, noted once per stall; beside stopped rollers it is held, with no note. None of this changes
+    a ball's state: the robot code may turn the rollers back. A ball that leaves play (the range's intake collects
+    it, it scores) leaves the tallies with no note."""
+
+    def __init__(self, m: mujoco.MjModel, contacts: IdeaContacts):
+        from ..bench.report import JAM_NEAR
+        self.c = contacts
+        self.name = contacts.name
+        self.jam_near = JAM_NEAR
+        run = contacts.idea.run
+        self.jam_time, self.jam_distance = run.jam_time, run.jam_distance
+        self.outlets = list(contacts.parts.outlet_boxes.items())
+        wheel_names = {w.name for w in contacts.idea.wheels} | set(contacts.parts.cad_wheels)
+        lay = contacts.layout
+        self.shapes = list(lay.shape_of_geom.items())
+        self.wheels = [(g, int(m.body_dofadr[m.geom_bodyid[g]])) for g, s in self.shapes
+                       if s in wheel_names and m.body_dofnum[m.geom_bodyid[g]]]
+        self.reset()
+
+    def reset(self) -> None:
+        n = len(self.c.slots)
+        self.inside = np.zeros(n, dtype=bool)
+        self.through = np.zeros(n, dtype=bool)     # its center entered an outlet box this time inside
+        self.anchor = np.zeros((n, 3))              # where it was when it last moved jam_distance (frame coordinates)
+        self.anchor_t = np.zeros(n)
+        self.jam_noted = np.zeros(n, dtype=bool)
+        self._notes: list[tuple] = []               # ("left", side, t) or ("jam", shape, t), in order
+
+    def update(self, m: mujoco.MjModel, d: mujoco.MjData, balls) -> None:
+        slots, t_s = self.c.slots, float(d.time)
+        f = self.c.frame
+        R = d.xmat[f].reshape(3, 3)
+        c = (d.xpos[balls.bodies[slots]] - d.xpos[f]) @ R
+        lo, hi = self.c.lo, self.c.hi
+        play = balls.field[slots]
+        now = play & np.all((c >= lo) & (c <= hi), axis=1)
+        for k in np.flatnonzero(now | self.inside).tolist():
+            i = int(slots[k])
+            log = balls.log[i]
+            if not now[k]:      # out of the bounds, or out of play
+                if play[k] and not self.through[k]:
+                    over = np.concatenate([lo - c[k], c[k] - hi])   # how far past each face: back, front, ...
+                    self._notes.append(("left", SIDES[int(np.argmax(over))], t_s))
+                self.inside[k] = False
+                log.held_by = None
+                continue
+            if not self.inside[k]:   # it came in
+                self.inside[k], self.through[k], self.jam_noted[k] = True, False, False
+                self.anchor[k], self.anchor_t[k] = c[k], t_s
+                log.held_by, log.idea_in_t = self.name, t_s
+            if not self.through[k]:
+                for name, (blo, bhi) in self.outlets:
+                    if np.all((c[k] >= blo) & (c[k] <= bhi)):
+                        self.through[k] = True
+                        log.idea_outlet, log.idea_out_t = name, t_s
+                        log.idea_exit_speed = float(np.linalg.norm(d.qvel[balls._v[i, :3]]))
+                        break
+            if math.dist(c[k], self.anchor[k]) > self.jam_distance:
+                self.anchor[k], self.anchor_t[k], self.jam_noted[k] = c[k], t_s, False
+            elif t_s - self.anchor_t[k] >= self.jam_time and not self.jam_noted[k]:
+                at = self._driven_at(m, d, int(balls.geoms[i]))
+                if at is not None:
+                    self.jam_noted[k] = True
+                    self._notes.append(("jam", at, t_s))
+
+    def _driven_at(self, m, d, ball_geom: int) -> str | None:
+        """The shape nearest the ball when a shaft with a wheel within JAM_NEAR of it is turning, else None."""
+        if not any(abs(d.qvel[dof]) > TURNING and mujoco.mj_geomDistance(m, d, ball_geom, g, self.jam_near, None)
+                   < self.jam_near for g, dof in self.wheels):
+            return None
+        best, name = self.jam_near, None
+        for g, shape in self.shapes:
+            dist = mujoco.mj_geomDistance(m, d, ball_geom, g, self.jam_near, None)
+            if dist < best:
+                best, name = dist, shape
+        return name
+
+    def held(self) -> int:
+        return int(np.count_nonzero(self.inside))
+
+    def notes(self, lang=None) -> list[str]:
+        out = []
+        for kind, what, t_s in self._notes:
+            if kind == "left":
+                out.append(_left_words(self.name, what, t_s, lang))
+            else:
+                out.append(i18n.t("{part}: a ball jammed at {shape} at {t} s", part=self.name, shape=what,
+                                  t=f"{t_s:.2f}", lang=lang))
+        return out
