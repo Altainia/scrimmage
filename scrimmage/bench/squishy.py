@@ -64,7 +64,7 @@ _ZERO = (0.0, 0.0, 0.0)
 
 
 def _batch_min(value: str | None, default: int = 8) -> int:
-    """BATCH_MIN from SCRIMMAGE_SQUISHY_BATCH_MIN's value: a count (1e9 is read as 1000000000), or the default if unset."""
+    """BATCH_MIN from SCRIMMAGE_SQUISHY_BATCH_MIN's value: a count (1e9 reads as 1000000000), the default if unset."""
     if value is None or not value.strip():
         return default
     try:
