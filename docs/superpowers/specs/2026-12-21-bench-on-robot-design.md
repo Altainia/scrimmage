@@ -38,6 +38,10 @@ what the Bench couldn't show (misses at an angle, at speed, against the bumper).
 
 ## Non-goals
 
+- **A speed optimization pass** (owner, 2026-12-21, after piece 1 reached 3.1x on the packed lane against the 4x
+  target): compute a step's squishy contacts all at once as numpy arrays (the law batched across contacts, the
+  implicit Newton solve vectorized with a fixed iteration count), checked against `tests/squishy_oracle.py`; and the
+  Bench run loop's per-ball speed.
 - Rigid pieces and flex NOTEs on the robot. Squishy balls only (every ball preset). An idea whose `[piece]` is rigid
   or flex is refused, with a message that names the piece and says only balls run on a robot for now.
 - A physical idea in the middle of a counted path (a counted intake, a physical hopper, a counted launcher). Make a
