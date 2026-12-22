@@ -129,7 +129,7 @@ def test_a_configs_bad_zone_names_its_key(tmp_path):
 
     with pytest.raises(PartError, match=r"\[\[range\.source\]\] #1 's' keep"):
         section(tmp_path, '[[range.source]]\nname = "s"\ncenter = [3.0, 4.0]\nkeep = 0\n')
-    with pytest.raises(PartError, match=r"^\[range\]: source must be an array of tables"):
+    with pytest.raises(PartError, match=r"^\[range\] source: source must be an array of tables"):
         section(tmp_path, 'source = 3\n')
 
 
@@ -689,3 +689,133 @@ def test_the_retired_rows_are_kept_not_rebuilt(monkeypatch):
     assert rows[len(b.log):] == [log_dict(x) for x in b.retired]
     rt.reset()
     assert rt.retired_log() == [] and len(rt.scoring_log()) == len(b.log)
+
+
+# ------------------------------------------------------------------------------------------------ overnight minors
+
+@pytest.mark.parametrize("bad, key", [
+    ("interval = inf", "interval"), ("interval = nan", "interval"), ("center = [nan, 0]", "center"),
+    ("center = [3.0, inf]", "center"), ("size = [inf, 1.0]", "size"), ("size = [1.0, nan]", "size")])
+def test_a_non_finite_source_number_is_refused(tmp_path, bad, key):
+    """Minor: NaN or +-inf is refused as a wrong type is, naming the table and the key."""
+    with pytest.raises(RangeError, match=rf"\[\[source\]\] #1 's' {key} must be") as e:
+        parse(tmp_path, HEAD + '[[source]]\nname = "s"\n' + with_center(bad, "[3.0, 4.0]"))
+    assert "inside the field" not in str(e.value)
+
+
+@pytest.mark.parametrize("bad, key", [
+    ("height = inf", "height"), ("height = nan", "height"), ("center = [nan, 0]", "center"),
+    ("size = [1.0, inf]", "size")])
+def test_a_non_finite_sink_number_is_refused(tmp_path, bad, key):
+    with pytest.raises(RangeError, match=rf"\[\[sink\]\] #1 'k' {key} must be"):
+        parse(tmp_path, HEAD + '[[sink]]\nname = "k"\n' + with_center(bad, "[1.0, 1.0]"))
+
+
+def test_a_configs_non_finite_zone_number_is_refused(tmp_path):
+    from scrimmage.parts.model import PartError
+
+    with pytest.raises(PartError, match=r"\[\[range\.source\]\] #1 's' interval must be a number"):
+        section(tmp_path, '[[range.source]]\nname = "s"\ncenter = [3.0, 4.0]\ninterval = inf\n')
+    with pytest.raises(PartError, match=r"\[\[range\.sink\]\] #1 'k' center must be a list of 2 numbers"):
+        section(tmp_path, '[[range.sink]]\nname = "k"\ncenter = [nan, 0]\n')
+
+
+def test_the_overlap_warning_names_the_tables_as_written(tmp_path):
+    """Minor: a config's zone is named [[range.source]] / [[range.sink]] in the warning, a file's [[source]]."""
+    from scrimmage.testrange.recycle import with_zones
+
+    rng = parse(tmp_path, HEAD + SOURCE + '[[sink]]\nname = "k"\ncenter = [3.5, 4.0]\n')
+    (w,) = [shown(w) for w in rng.warnings if "'k'" in shown(w)]
+    assert w.startswith("[[sink]] 'k' overlaps [[source]] 's'"), w
+    (tmp_path / "r.toml").write_text(HEAD + SOURCE, encoding="utf-8")
+    rng = with_zones(load_range("r.toml", tmp_path), [{"name": "c", "center": [8.0, 4.0]}],
+                     [{"name": "k", "center": [3.5, 4.0]}, {"name": "m", "center": [8.5, 4.0]}])
+    ws = sorted(shown(w) for w in rng.warnings if "overlaps" in shown(w))
+    assert [w.split(":")[0] for w in ws] == ["[[range.sink]] 'k' overlaps [[source]] 's'",
+                                             "[[range.sink]] 'm' overlaps [[range.source]] 'c'"], ws
+
+
+def test_a_configs_zone_error_is_prefixed_as_its_other_range_errors(tmp_path):
+    """Minor: a config's zone error reads as its [range] station errors do ("[range] station: ..."), and the world's
+    error names the config file, with no literal "[range]:" standing in for a path."""
+    from scrimmage.assembler.templates import new_config
+    from scrimmage.config import ConfigError, build_world, load_config
+    from scrimmage.parts.model import PartError
+
+    with pytest.raises(PartError) as e:
+        section(tmp_path, '[[range.source]]\nname = "s"\ncenter = [3.0, 4.0]\nkeep = 0\n')
+    assert str(e.value).startswith("[range] source: [[range.source]] #1 's' keep must be"), str(e.value)
+    with pytest.raises(PartError) as e:
+        section(tmp_path, '[[range.sink]]\nname = "k"\ncenter = [3.0, 4.0]\nheight = 0\n')
+    assert str(e.value).startswith("[range] sink: [[range.sink]] #1 'k' height must be"), str(e.value)
+    with pytest.raises(PartError) as e:
+        section(tmp_path, 'source = 3\n')
+    assert str(e.value).startswith("[range] source: "), str(e.value)
+    cfg = tmp_path / "robot.toml"
+    cfg.write_text(new_config("standin") + '\n[range]\nfile = "2026"\n\n[[range.source]]\nname = "s"\n'
+                   'center = [3.0, 4.0]\nkeep = 0\n', encoding="utf-8")
+    with pytest.raises(ConfigError) as e:
+        build_world(load_config(cfg))
+    assert str(e.value).startswith(f"{cfg.resolve()}: [range] source: [[range.source]] #1 's' keep"), str(e.value)
+
+
+def session_on(cfg_range: dict):
+    """A stand-in for an open session on the 2026 range with the config's [range] `cfg_range`: what
+    _check_session_range reads."""
+    from types import SimpleNamespace
+    from scrimmage.testrange.build import parse_range_section
+
+    raw = {"range": {"file": "2026", **cfg_range}}
+    rng = parse_range_section(raw, ROOT).range
+    return SimpleNamespace(world=SimpleNamespace(test_range=SimpleNamespace(range=rng)),
+                           config=SimpleNamespace(raw=raw, path=ROOT / "robot.toml"))
+
+
+def test_an_open_sessions_zones_compare_after_their_defaults():
+    """Minor: a scenario that writes a default next to the session's otherwise identical zone is accepted; a real
+    difference is still refused."""
+    from types import SimpleNamespace
+    from scrimmage.scenario import ScenarioError
+    from scrimmage.scenario_runner import _check_session_range
+
+    session = session_on({"source": [{"name": "s", "center": [6.0, 4.0]}],
+                          "sink": [{"name": "k", "center": [10.0, 4.0]}]})
+    same = SimpleNamespace(range={"source": [{"name": "s", "center": [6, 4], "keep": 6, "interval": 0.5,
+                                              "at": "floor", "size": [1.0, 1.0], "kind": "2026-fuel"}],
+                                  "sink": [{"name": "k", "center": [10.0, 4.0], "height": 0.3}]})
+    _check_session_range(same, session)
+    for scenario_range in ({"source": [{"name": "s", "center": [6.0, 4.0], "keep": 5}]},
+                           {"source": [{"name": "s", "center": [6.5, 4.0]}]},
+                           {"sink": [{"name": "k", "center": [10.0, 4.0], "height": 0.4}]},
+                           {"sink": []}):
+        with pytest.raises(ScenarioError, match=r"aren't this session's"):
+            _check_session_range(SimpleNamespace(range=scenario_range), session)
+
+
+def test_untouched_made_balls_are_counted_not_listed():
+    """Minor: a ball a source made that nothing touched isn't listed as taking part; it is counted as untouched, as a
+    floor ball is. One the robot scores is listed."""
+    from types import SimpleNamespace
+    from scrimmage.scenario_runner import Report, _capture_range
+
+    w = zone_world(shooter_cfg(range={"file": "2026", "floor_balls": False,
+                                      "source": [{"name": "s", "center": list(AREA), "keep": 3}]}))
+    rt = w.test_range
+    advance(w, 0.5)
+    made = made_balls(w)
+    assert len(made) == 3
+    rep = Report("s.toml", "")
+    _capture_range(SimpleNamespace(world=w), rep, True)
+    assert [b["id"] for b in rep.balls] == [], rep.balls
+    assert rep.ball_summary["untouched"] == 3, rep.ball_summary
+    i = made[0]         # the robot scores one: it takes part
+    rt.balls.place(i, np.array([HUB[0], HUB[1], RIM + 0.2]), np.zeros(3), np.zeros(3), BALL_BITS)
+    for _ in range(3000):
+        advance(w, 0.001)
+        if rt.balls.state[i] == BallState.SCORED:
+            break
+    assert rt.balls.state[i] == BallState.SCORED
+    rep = Report("s.toml", "")
+    _capture_range(SimpleNamespace(world=w), rep, True)
+    listed = [b["id"] for b in rep.balls]
+    assert i in listed and not set(listed) & (set(made) - {i}), rep.balls

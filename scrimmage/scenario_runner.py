@@ -571,10 +571,29 @@ def _check_session_range(scenario: Scenario, session: Session) -> None:
                                 "start a session with that range")
     have_range = session.config.raw.get("range", {})
     for key in ("source", "sink"):      # built into the model (the sources' reserve): a session can't take new ones
-        if key in scenario.range and list(scenario.range[key]) != list(have_range.get(key, [])):
+        if key in scenario.range and _zones(key, scenario.range[key], rng.range) != _zones(
+                key, have_range.get(key, []), rng.range):
             raise ScenarioError(f"the scenario's [[range.{key}]] tables aren't this session's (a session's sources "
                                 "and sinks are built into its world); run the scenario on its own, or start a "
                                 "session with them")
+
+
+def _zones(key: str, tables, rng) -> tuple | None:
+    """The [[range.source]] or [[range.sink]] `tables` (`key` "source" or "sink") as the world reads them on range
+    `rng` (testrange/recycle.py, its defaults filled in, a source's kind the one it makes), to compare; None when
+    they don't read (then they match nothing a session runs)."""
+    from dataclasses import replace
+
+    from .testrange.recycle import parse_sinks, parse_sources, source_kind
+    from .testrange.spec import RangeError
+    size = (rng.field_length, rng.field_width)
+    try:
+        if key == "source":
+            return tuple(replace(s, kind=source_kind(rng, s)) for s in parse_sources(
+                "[range] source", tables, rng.kinds, rng.default_kind, size, table="[[range.source]]"))
+        return parse_sinks("[range] sink", tables, size, table="[[range.sink]]")
+    except RangeError:
+        return None
 
 
 def _drop_overrides(session: Session | None, own: bool) -> None:
@@ -600,9 +619,15 @@ def _capture_range(session: Session, report: Report, own: bool) -> None:
     starts, r = rng.range.floor_balls, rng.balls.radius      # each piece's own radius
     lift = rng.range.floor_heights if len(rng.range.floor_heights) == len(starts) else [0.0] * len(starts)
 
+    made_at = rng.recycler.made_at if rng.recycler is not None else {}
+
     def took(b):
-        return took_part(b, starts[b["id"]] if b["origin"] == "floor" else None, float(r[b["id"]]),
-                         float(lift[b["id"]]) if b["origin"] == "floor" else 0.0)
+        i = b["id"]
+        if b["origin"] == "source":     # a [[source]]'s, from where it was made (none: a robot source's)
+            at = made_at.get(i)
+            return took_part(b, at[:2] if at else None, float(r[i]), at[2] - float(r[i]) if at else 0.0)
+        return took_part(b, starts[i] if b["origin"] == "floor" else None, float(r[i]),
+                         float(lift[i]) if b["origin"] == "floor" else 0.0)
     size = fieldframe.field_size(session.world)
     now = [b for b in logs if took(b)]
     # a ball a [[source]] made again: a row for each life that took part, its earlier ones first

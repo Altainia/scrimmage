@@ -170,8 +170,8 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
         [shooter]), note}; 404 when it has none. Each idea in the state has fit: {ok, why, shafts: [{name,
         target_rps}], curves: [{name, exit_deg}]}, what the dialog offers.
   GET  /api/bench/robots?file=F    -> Put on a robot…'s choices for the idea: {idea: its file's absolute path,
-        robots: [{path (absolute), display_path}] (the robot configs in the session folder and its parent, by name;
-        not a pyproject.toml or a <idea>.fit.toml), plates: [{name, why: "moving" | "under_inlet", surface_speed (a
+        robots: [{path (absolute), display_path}] (the robot configs in the session folder and its parent, in name
+        order, known by their content: [[part]] entries or [model] mjcf, whatever the file's name), plates: [{name, why: "moving" | "under_inlet", surface_speed (a
         moving one's, as its file has it: the page writes it back for an answer that isn't a belt, after a belt took
         it)}] (the plates with no role written that have a surface_speed, or that a ray straight down from an inlet's
         center hits first: the page asks what each is on a robot), shafts: [the idea's shaft names, for a belt]}; 404 for an unknown

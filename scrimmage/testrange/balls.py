@@ -719,10 +719,14 @@ def log_dict(log: BallLog) -> dict:
 def took_part(b: dict, start, r: float, height: float = 0.0) -> bool:
     """Did ball log `b` take part in the run: a preload, or a floor ball that was collected, fired, scored, stuck,
     left the field, is flying, or ended more than a radius `r` from where it started (`start`, its (x, y) on the
-    carpet, or `height` up on what it was staged on)? Spares never do."""
+    carpet, or `height` up on what it was staged on)? Spares never do. A ball a [[source]] made is read as a floor
+    ball, from where it was made (`start`; None, as for a robot source's: it took part): made alone isn't taking
+    part."""
     if b["outcome"] == "spare":
         return False
-    if b["origin"] != "floor" or b["fired_t"] is not None or b["outcome"] != "on_field":
+    if b["origin"] not in ("floor", "source") or b["fired_t"] is not None or b["outcome"] != "on_field":
+        return True
+    if start is None:
         return True
     p = b["last_pos"]
     return p is None or math.dist(p, (float(start[0]), float(start[1]), r + height)) > r

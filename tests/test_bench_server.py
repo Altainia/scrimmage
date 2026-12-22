@@ -983,3 +983,24 @@ def _floor_in_include(idea: Path) -> None:
     assert floor in text
     idea.write_text('include = ["floor.toml"]\n' + text.replace(floor, "", 1))
     (idea.parent / "floor.toml").write_text(floor)
+
+
+def test_robots_are_listed_by_their_content_not_their_name(tmp_path):
+    """Put on a robot… lists a TOML file as a robot config by what it holds ([[part]] entries or [model] mjcf, what
+    a World needs), so a tool's config (ruff.toml, pyproject.toml) isn't offered and a robot config with any name
+    is."""
+    import shutil
+    from assembler_idea_fixtures import write_idea_robot
+    from scrimmage.assembler.bench_session import BenchSession
+    write_idea_robot(tmp_path)
+    (tmp_path / "ruff.toml").write_text('line-length = 120\n[lint]\nselect = ["E", "F"]\n')
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "robot"\n')
+    (tmp_path / "notes.toml").write_text("")
+    shutil.copy(tmp_path / "robot.toml", tmp_path / "Zz Second try (old).toml")
+    (tmp_path / "ideas" / "mjcf bot.toml").write_text('[model]\nmjcf = "bot.xml"\n')
+    s = BenchSession(tmp_path / "ideas", lambda: None)
+    try:
+        names = [Path(r["path"]).name for r in s.put_options("tray.toml")["robots"]]
+        assert names == ["mjcf bot.toml", "Zz Second try (old).toml", "robot.toml"], names
+    finally:
+        s.close()

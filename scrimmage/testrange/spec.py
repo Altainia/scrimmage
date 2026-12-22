@@ -353,11 +353,13 @@ class _Reader:
         return v
 
     def num(self, key: str, default: float | None = None, *, positive: bool = False,
-            nonnegative: bool = False) -> float:
+            nonnegative: bool = False, finite: bool = False) -> float:
+        """A number; with `finite` (as with `nonnegative`), NaN and +-inf are refused as a wrong type is."""
         if default is not None and key not in self.t:
             return default
         v = self.raw(key)
-        if isinstance(v, bool) or not isinstance(v, (int, float)) or (nonnegative and not math.isfinite(v)):
+        if (isinstance(v, bool) or not isinstance(v, (int, float))
+                or ((nonnegative or finite) and not math.isfinite(v))):
             raise self.err(i18n.t("{key} must be a number, not {value}", key=key, value=repr(v)))
         if positive and not v > 0:
             raise self.err(i18n.t("{key} must be positive, not {value}", key=key, value=repr(v)))
@@ -371,12 +373,15 @@ class _Reader:
             raise self.err(i18n.t("{key} must be a whole number, not {value}", key=key, value=repr(v)))
         return v
 
-    def nums(self, key: str, n: int, default: tuple | None = None, *, positive: bool = False) -> tuple:
+    def nums(self, key: str, n: int, default: tuple | None = None, *, positive: bool = False,
+             finite: bool = False) -> tuple:
+        """`n` numbers; with `finite`, a NaN or +-inf among them is refused as a wrong type is."""
         if default is not None and key not in self.t:
             return default
         v = self.raw(key)
         if (not isinstance(v, list) or len(v) != n
-                or any(isinstance(x, bool) or not isinstance(x, (int, float)) for x in v)):
+                or any(isinstance(x, bool) or not isinstance(x, (int, float)) for x in v)
+                or (finite and not all(math.isfinite(x) for x in v))):
             raise self.err(i18n.t("{key} must be a list of {n} numbers, not {value}", key=key, n=n, value=repr(v)))
         if positive and not all(x > 0 for x in v):
             raise self.err(i18n.t("{key} must be positive, not {value}", key=key, value=repr(v)))

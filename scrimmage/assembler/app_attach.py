@@ -144,7 +144,13 @@ class AttachMixin:
                 elif not self.result.ok:
                     errors = "; ".join(e.message for e in self.result.errors)
                     d = self.robot.doc
-                    if self.scenario is None and d is not None and "part" not in d and "model" not in d:
+                    idea = self._failing_idea(d)
+                    if idea is not None:
+                        from ..robotcode import _typed   # quoted to paste: cmd.exe on Windows, else a POSIX shell
+                        self.robot.read_only_reason = i18n.t(
+                            "this config's Bench idea has errors; fix them on the Bench tab ({command}): {errors}",
+                            command=_typed(["scrimmage", "edit", self._display(idea.parent)]), errors=errors)
+                    elif self.scenario is None and d is not None and "part" not in d and "model" not in d:
                         self.robot.read_only_reason = i18n.t(
                             "this config has errors; fix them in a text editor: {errors}; to start a new one, use "
                             "scrimmage edit FILE --new swerve|differential or --new-scenario --robot CONFIG",
@@ -157,6 +163,26 @@ class AttachMixin:
         if self.test is not None:
             self.test.refresh(self._robot_world(), self._robot_problem())
         self._changed.notify_all()
+
+    def _failing_idea(self, d) -> Path | None:
+        """The Bench idea file the robot document fails on, when every error is on a Bench idea part's `bench` field
+        (the idea's own errors, or its piece not the field's) and that file is there; else None (the config's own
+        errors, or an idea file that isn't there: the robot file's bench = names it)."""
+        from ..parts.assemble import bench_path
+        errors = self.result.errors
+        if d is None or not errors:
+            return None
+        entries = _plain(d.get("part"))
+        ideas = {e.get("name"): e.get("bench") for e in entries if isinstance(e, dict) and "bench" in e} \
+            if isinstance(entries, list) else {}
+        names = {e.field[:-len("/bench")] for e in errors if e.field.endswith("/bench")}
+        if len(names) != 1 or any(not e.field.endswith("/bench") for e in errors) or not names <= ideas.keys():
+            return None
+        try:
+            path = bench_path(self.robot.path.parent, ideas[names.pop()])
+        except (teamfolders.TeamFolderError, TypeError, ValueError):
+            return None
+        return path if path.is_file() else None
 
     def _robot_problem(self) -> str | None:
         """Why the robot document has no World, in a sentence (None when it has one)."""

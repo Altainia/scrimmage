@@ -72,6 +72,7 @@ class Source:
     kind: str | None = None                     # the kind it makes; None: the range's default kind
     # how messages name it: its table, number and name ("[[range.source]] #1 'practice'")
     where: str = field(default="", compare=False, repr=False)
+    table: str = field(default="[[source]]", compare=False, repr=False)   # the table as written: [[range.source]] too
 
 
 @dataclass(frozen=True)
@@ -80,12 +81,13 @@ class Sink:
     center: tuple[float, float]
     size: tuple[float, float] = DEFAULT_SIZE
     height: float = DEFAULT_HEIGHT
+    table: str = field(default="[[sink]]", compare=False, repr=False)     # the table as written: [[range.sink]] too
 
 
 def _area(r: _Reader, size: tuple[float, float]) -> tuple[tuple[float, float], tuple[float, float]]:
     """The table's center and size, the area inside a field of `size`."""
-    center = r.nums("center", 2)
-    across = r.nums("size", 2, DEFAULT_SIZE, positive=True)
+    center = r.nums("center", 2, finite=True)
+    across = r.nums("size", 2, DEFAULT_SIZE, positive=True, finite=True)
     (x, y), (dx, dy), (length, width) = center, across, size
     x0, x1, y0, y1 = x - dx / 2, x + dx / 2, y - dy / 2, y + dy / 2
     if x0 < 0.0 or y0 < 0.0 or x1 > length or y1 > width:
@@ -126,7 +128,7 @@ def parse_sources(path, tables, kinds: dict[str, PieceKind], default_kind: str,
         keep = r.whole("keep") if r.has("keep") else DEFAULT_KEEP
         if not 1 <= keep <= MAX_KEEP:
             raise r.err(i18n.t("keep must be from 1 to {most} balls, not {keep}", most=MAX_KEEP, keep=keep))
-        interval = r.num("interval", DEFAULT_INTERVAL)
+        interval = r.num("interval", DEFAULT_INTERVAL, finite=True)
         if not interval >= MIN_INTERVAL:
             raise r.err(i18n.t("interval must be at least {least} s, not {interval}", least=MIN_INTERVAL,
                                interval=repr(interval)))
@@ -144,7 +146,7 @@ def parse_sources(path, tables, kinds: dict[str, PieceKind], default_kind: str,
         else:
             center, across = _area(r, size)
         out.append(Source(name=name, at=at, center=center, size=across, keep=keep, interval=interval, kind=kind,
-                          where=r.where))
+                          where=r.where, table=table))
     return tuple(out)
 
 
@@ -162,7 +164,8 @@ def parse_sinks(path, tables, size: tuple[float, float] = (FIELD_LENGTH, FIELD_W
         if any(s.name == name for s in (*taken, *out)):
             raise r.err(i18n.t("shares its name with another sink; sink names must be unique"))
         center, across = _area(r, size)
-        out.append(Sink(name=name, center=center, size=across, height=r.num("height", DEFAULT_HEIGHT, positive=True)))
+        out.append(Sink(name=name, center=center, size=across,
+                        height=r.num("height", DEFAULT_HEIGHT, positive=True, finite=True), table=table))
     return tuple(out)
 
 
@@ -174,7 +177,8 @@ def _overlap(a: Source | Sink, b: Source | Sink) -> bool:
 def overlap_warnings(sources: tuple[Source, ...], sinks: tuple[Sink, ...], skip: int = 0, skip_sinks: int = 0
                      ) -> tuple:
     """A warning for each sink whose area overlaps a floor source's, but for the pairs of the first `skip` sources
-    and the first `skip_sinks` sinks (warned about already)."""
+    and the first `skip_sinks` sinks (warned about already), each named by its table as written ([[source]] or
+    [[range.source]], [[sink]] or [[range.sink]])."""
     from ..checks import worded
 
     out = []
@@ -183,19 +187,20 @@ def overlap_warnings(sources: tuple[Source, ...], sinks: tuple[Sink, ...], skip:
             if s.at == "floor" and not (i < skip and j < skip_sinks) and _overlap(s, k):
                 out.append(worded(lambda k=k, s=s: i18n.t(
                     "{sink_table} '{sink}' overlaps {source_table} '{source}': the balls the source makes there are "
-                    "taken at once", sink_table="[[sink]]", sink=k.name, source_table="[[source]]",
+                    "taken at once", sink_table=k.table, sink=k.name, source_table=s.table,
                     source=s.name)))
     return tuple(out)
 
 
 def with_zones(rng: Range, sources, sinks) -> Range:
     """`rng` with a config's `[[range.source]]` and `[[range.sink]]` tables (lists of tables) added to its own, each
-    checked as the file's are (names unique with the file's too)."""
-    path = "[range]"
+    checked as the file's are (names unique with the file's too). A mistake reads as the config's other [range]
+    errors do ("[range] source: ...", as build.py's "[range] station: ..."); the config's file is named where the
+    config is read (config.build_world)."""
     size = (rng.field_length, rng.field_width)
-    more = parse_sources(path, sources, rng.kinds, rng.default_kind, size, table="[[range.source]]",
+    more = parse_sources("[range] source", sources, rng.kinds, rng.default_kind, size, table="[[range.source]]",
                          taken=rng.sources)
-    sunk = parse_sinks(path, sinks, size, table="[[range.sink]]", taken=rng.sinks)
+    sunk = parse_sinks("[range] sink", sinks, size, table="[[range.sink]]", taken=rng.sinks)
     if not more and not sunk:
         return rng
     all_sources, all_sinks = rng.sources + more, rng.sinks + sunk
@@ -312,6 +317,9 @@ class Recycler:
         self._pool: dict[str, deque[int]] = {}
         self._queued = np.zeros(self.balls.n, dtype=bool)     # in the pool now
         self.made = {s.name: 0 for s in self.sources}
+        # where a floor source put each ball it made, for that ball's present life (x, y, z): its start, as a floor
+        # ball's is, for whether it took part (balls.took_part); none for a robot source's
+        self.made_at: dict[int, tuple[float, float, float]] = {}
         self.sunk = {k.name: 0 for k in self.sinks}
         b = self.balls          # the pool's record of balls leaving play starts with any out of play now
         b.left_play = np.flatnonzero(~b.field & np.isin(b.state, list(LEFT_PLAY))).tolist()
@@ -354,6 +362,7 @@ class Recycler:
                 return False
             self._take(k, i)
             b.restart_log(i)
+            self.made_at.pop(i, None)
             path.store(i)
             self.made[s.name] += 1
             return True
@@ -370,6 +379,7 @@ class Recycler:
         from .build import BALL_BITS
         b.restart_log(i)
         b.put(i, spot, BALL_BITS, quat=quat)
+        self.made_at[i] = spot
         self.made[s.name] += 1
         return True
 
