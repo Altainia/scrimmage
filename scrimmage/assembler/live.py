@@ -650,6 +650,8 @@ class LiveManager:
             session.set_speed(cmd["speed"])
             with self._lock:
                 self._speed = session.speed
+            if self._watch is not None:
+                self._watch.reset()   # samples at the old speed would give a false reason
         elif name == "set_pose":
             session.set_pose(cmd["x"], cmd["y"], cmd["heading_deg"])
             self._poked()

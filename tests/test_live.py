@@ -168,6 +168,28 @@ def test_speed(running):
     wait_for(lambda: mgr.status()["speed"] == 1.0)
 
 
+def test_a_speed_change_resets_the_speed_watch(running):
+    """Samples from the old speed would show a false slower-than-real-time reason after raising the speed."""
+    mgr, _, _ = running
+
+    class Watch:
+        resets = 0
+
+        def reset(self):
+            self.resets += 1
+
+    watch = Watch()
+    mgr._watch = watch
+    try:
+        mgr.command({"cmd": "speed", "speed": 2})
+        wait_for(lambda: watch.resets == 1, what="the watch to be reset")
+        assert mgr.status()["speed"] == 2.0
+    finally:
+        mgr._watch = None
+        mgr.command({"cmd": "speed", "speed": 1})
+        wait_for(lambda: mgr.status()["speed"] == 1.0)
+
+
 def test_command_validation(running):
     mgr, _, _ = running
     for bad in ({"cmd": "fly"}, {}, "pause", {"cmd": "mode", "mode": "disabled"}, {"cmd": "step", "n": 0},

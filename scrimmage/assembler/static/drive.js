@@ -34,6 +34,7 @@ import { sharedStream } from "./livestream.js";
 import { LiveView } from "./live3d.js";
 import { InputRouter, KEYBOARD, isEditable, isDrivingKey } from "./gamepad.js";
 import { renderReadouts, Plot } from "./readouts.js";
+import { slowText } from "./speedline.js";
 import { MiniField } from "./minifield.js";
 import { i18n, t, tn, live as L, liveAttr, markup } from "./i18n.js";
 
@@ -567,6 +568,7 @@ function renderHud(s) {
     badge,
     h("span", { class: "hud-item", text: rtfText(s) }),
   ];
+  if (live && !s.paused && s.slow) items.push(h("span", { class: "hud-item hud-slow", text: slowText(s.slow) }));
   const match = live && s.readouts && s.readouts.match;
   if (match && (match.timer || s.real_ds) && match.match_time >= 0) items.splice(3, 0, h("span", { class: "hud-item", text: t("match {time} s", { time: match.match_time.toFixed(1) }) }));
   if (drive.started && !drive.connected) items.push(h("span", { class: "hud-item hud-bad", text: t("reconnecting…") }));

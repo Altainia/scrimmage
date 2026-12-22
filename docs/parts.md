@@ -223,7 +223,11 @@ What carries over from the Bench file:
 - **No `[shooter]`: the ideas are the whole path.** Without `[shooter]` (or without these keys) nothing is handed off
   or counted: a ball through an intake idea's outlet stays in play, and whatever is beyond it (another idea, the
   floor) takes it physically.
-- **Not yet.** The Drive tab's "slower than real time" reason is coming.
+- **Speed.** Balls in contact with an idea cost time. When a session with Bench ideas runs slower than real time,
+  the Drive tab's bar says what the time goes to, for example `slower than real time: intake's ball contacts`. The
+  three kinds are an idea's ball contacts (named by its part), `the rest of the physics`, and `the robot program and
+  the app`. The line shows when, over the last second, the simulation ran below 95% of real time (or of the chosen
+  speed, if that is lower), or when a real-time session skipped ahead. A robot with no Bench idea never shows it.
 
 ### Device IDs
 
