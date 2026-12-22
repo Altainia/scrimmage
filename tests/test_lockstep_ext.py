@@ -145,7 +145,9 @@ def test_waits_for_program_start_before_stepping():
         await sim.until(lambda: DEV in sim.hal.devices, 30)
         await sim.send(DEV, {">step_us": 5000, ">engage": True})
         await sim.send(DEV, {">step_seq": 1})
-        await sim.until(lambda: (sim.get(DEV, "<done_seq") or 0) >= 1, 10)
+        # step 1 is held until the program starts (its imports and constructor): seconds on a busy Windows runner (CI
+        # 2026-12-22 ran past 10 s), so a generous wait; what matters is the step count below, not the time
+        await sim.until(lambda: (sim.get(DEV, "<done_seq") or 0) >= 1, 30)
         n, deadline = 1, time.monotonic() + 20
         while not sim.get(PROBE, "<loops"):
             assert time.monotonic() < deadline

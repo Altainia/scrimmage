@@ -232,3 +232,34 @@ def test_kill_by_token_finds_a_process_by_the_token_on_its_command_line():
         for p in (mine, theirs):
             p.kill()
             p.wait(10)
+
+
+def test_the_cim_query_tries_again_when_powershell_is_slow_or_fails(monkeypatch):
+    # CI's Windows runners (2026-12-22, 3 of 5 failed main runs): PowerShell's first Get-CimInstance ran past its
+    # 10 s or failed, so a leftover robot was never looked for; a second, longer try finds it
+    token = uuid.uuid4().hex
+    calls = []
+    def run(cmd, **kw):
+        calls.append(kw["timeout"])
+        if len(calls) == 1:
+            raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+        return types.SimpleNamespace(returncode=0, stdout="4242\n", stderr="")
+    monkeypatch.setattr(robot_process.subprocess, "run", run)
+    monkeypatch.setattr(robot_process, "_query_failed", False)
+    assert robot_process._token_pids_windows(token, 10.0) == [4242]
+    assert calls == [10.0, robot_process.CIM_RETRY_TIMEOUT]
+
+
+def test_the_cim_query_gives_up_after_its_second_try(monkeypatch):
+    token = uuid.uuid4().hex
+    calls = []
+    def run(cmd, **kw):
+        calls.append(1)
+        return types.SimpleNamespace(returncode=1, stdout="", stderr="Get-CimInstance : access denied")
+    monkeypatch.setattr(robot_process.subprocess, "run", run)
+    monkeypatch.setattr(robot_process, "_query_failed", False)
+    assert robot_process._token_pids_windows(token, 10.0) is None
+    assert len(calls) == 2
+    # a machine where the query fails both times doesn't pay for the second try on every Stop after that
+    assert robot_process._token_pids_windows(token, 10.0) is None
+    assert len(calls) == 3

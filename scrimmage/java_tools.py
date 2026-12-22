@@ -6,11 +6,14 @@ import glob
 import hashlib
 import http.client
 import json
+import logging
 import os
 import re
 import shutil
 import subprocess
 import tempfile
+import time
+import urllib.error
 import urllib.request
 import sys
 import zipfile
@@ -18,6 +21,8 @@ from pathlib import Path
 
 from . import i18n
 from .settings import cache_dir
+
+log = logging.getLogger("scrimmage")
 
 JAVA_DIR = Path(__file__).resolve().parent / "java"
 # WPILib 2027 robot code builds with Java 25 (GradleRIO 2027's template: JavaVersion.VERSION_25).
@@ -38,6 +43,11 @@ XDG_WPILIB_GLOB = _xdg_wpilib_glob()
 WINDOWS_WPILIB_GLOB = str(Path(os.environ.get("PUBLIC", r"C:\Users\Public")) / "wpilib" / "*" / "jdk")
 ASM_VERSION = "9.10.1"
 ASM_URL = f"https://repo1.maven.org/maven2/org/ow2/asm/asm/{ASM_VERSION}/asm-{ASM_VERSION}.jar"
+# Maven Central answers 429 Too Many Requests (or a 5xx) at busy times: wait this long before each try again,
+# or the answer's Retry-After, at most ASM_RETRY_MAX_WAIT seconds
+ASM_RETRY_WAITS = (5, 15)
+ASM_RETRY_MAX_WAIT = 60
+_RETRY_CODES = {429, 500, 502, 503, 504}
 ASM_SHA256 = "ed825d10ab1399c8c0cb669e688cf0c8c82629b4c8399b58352b68e92ca10fcb"
 # Bumped whenever the agent's behavior changes, so a jar built by an older scrimmage is rebuilt.
 # 2: the REV SPARK helper (ScrimmageRev).
@@ -259,6 +269,25 @@ def find_jdk() -> Path:
                         f"(https://docs.wpilib.org), or set JAVA_HOME to a JDK {JDK_MAJOR}.")
 
 
+def _download_asm() -> bytes:
+    """ASM's bytes from Maven Central, trying again after a wait when it is busy (429 or a 5xx)."""
+    for wait in (*ASM_RETRY_WAITS, None):
+        try:
+            with urllib.request.urlopen(ASM_URL, timeout=60) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if wait is None or e.code not in _RETRY_CODES:
+                raise
+            after = (e.headers.get("Retry-After") or "") if e.headers is not None else ""
+            try:
+                pause = max(0, min(int(after), ASM_RETRY_MAX_WAIT))   # seconds; an HTTP date or the like: our own wait
+            except ValueError:
+                pause = wait
+            log.info("Maven Central answered %s; trying again in %s s", e.code, pause)
+            time.sleep(pause)
+    raise AssertionError("unreachable")
+
+
 def _fetch_asm() -> Path:
     _ensure_cache_dir()
     dest = asm_jar_path()
@@ -268,8 +297,7 @@ def _fetch_asm() -> Path:
     except OSError:
         pass  # unreadable cached copy: fetch a fresh one
     try:
-        with urllib.request.urlopen(ASM_URL, timeout=60) as r:
-            data = r.read()
+        data = _download_asm()
     except (OSError, ValueError, http.client.HTTPException) as e:  # URLError/HTTPError/TimeoutError are OSErrors
         raise JavaToolError(f"could not download ASM from {ASM_URL}: {getattr(e, 'reason', None) or e}. "
                             f"Check your network, or place {dest.name} at {dest}") from None

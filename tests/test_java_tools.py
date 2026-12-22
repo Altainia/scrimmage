@@ -21,6 +21,19 @@ def _fake_jdk(path: Path, suffix: str, version: str = "25.0.5.1") -> Path:
     return path
 
 
+def _seed_asm(cache: Path) -> None:
+    """Start a test's own cache with the ASM jar already in the usual cache, if it is there and sound: CI restores
+    that jar from its cache, and a test that fetched its own copy each run met Maven Central's 429 (2026-12-22)."""
+    have = java_tools.asm_jar_path()
+    try:
+        data = have.read_bytes()
+    except OSError:
+        return
+    if hashlib.sha256(data).hexdigest() == java_tools.ASM_SHA256:
+        cache.mkdir(parents=True, exist_ok=True)
+        (cache / have.name).write_bytes(data)
+
+
 @pytest.fixture
 def no_wpilib(tmp_path, monkeypatch):
     """No WPILib JDK anywhere find_jdk looks (the folders are under tmp_path/none)."""
@@ -136,6 +149,7 @@ def test_scrimmage_java_placeholder(tmp_path):
 
 @pytest.mark.java
 def test_build_agent_produces_jar_with_premain_and_asm(tmp_path, monkeypatch):
+    _seed_asm(tmp_path)
     monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path))
     jar = java_tools.build_agent()
     assert jar == java_tools.agent_jar_path() and jar.exists()
@@ -151,6 +165,7 @@ def test_build_agent_produces_jar_with_premain_and_asm(tmp_path, monkeypatch):
 
 @pytest.mark.java
 def test_cli_java_build_and_path(tmp_path):
+    _seed_asm(tmp_path)
     env = {**os.environ, "SCRIMMAGE_CACHE": str(tmp_path)}
     r = subprocess.run([sys.executable, "-m", "scrimmage", "java", "build"], capture_output=True, text=True,
                        env=env, timeout=300)
@@ -490,3 +505,71 @@ def test_grapple_helper_constants_match_the_runtime():
     assert consts["STATUS_NO_TARGET"] == runtime.LASERCAN_STATUS_NO_TARGET
     assert consts["SHORT_REACH_MM"] == 1300
     assert consts["LONG_REACH_MM"] == round(DEVICE_MAX_RANGE["LaserCAN"] * 1000) == 4000
+
+
+def _http_error(code, retry_after=None):
+    import email.message
+    import urllib.error
+    hdrs = email.message.Message()
+    if retry_after is not None:
+        hdrs["Retry-After"] = retry_after
+    return urllib.error.HTTPError(java_tools.ASM_URL, code, "busy", hdrs, None)
+
+
+def test_fetch_asm_waits_and_tries_again_when_maven_is_busy(tmp_path, monkeypatch):
+    # Maven Central answers 429 Too Many Requests at times (CI, 2026-11-26 and 2026-12-22): wait, then try again
+    monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path))
+    monkeypatch.setattr(java_tools, "ASM_SHA256", hashlib.sha256(b"asm").hexdigest())
+    answers = [_http_error(429, "7"), _http_error(503)]
+    def urlopen(*a, **k):
+        if answers:
+            raise answers.pop(0)
+        return io.BytesIO(b"asm")
+    waits = []
+    monkeypatch.setattr(java_tools.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(java_tools.time, "sleep", waits.append)
+    assert java_tools._fetch_asm().read_bytes() == b"asm"
+    assert waits == [7, java_tools.ASM_RETRY_WAITS[1]]   # Retry-After when given, else the next wait
+
+
+def test_fetch_asm_gives_up_after_its_tries_and_says_why(tmp_path, monkeypatch):
+    monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path))
+    tries = []
+    def urlopen(*a, **k):
+        tries.append(1)
+        raise _http_error(429, "3600")       # a long Retry-After is capped
+    waits = []
+    monkeypatch.setattr(java_tools.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(java_tools.time, "sleep", waits.append)
+    with pytest.raises(java_tools.JavaToolError, match=r"could not download ASM.*busy"):
+        java_tools._fetch_asm()
+    assert len(tries) == len(java_tools.ASM_RETRY_WAITS) + 1
+    assert all(w <= java_tools.ASM_RETRY_MAX_WAIT for w in waits)
+
+
+def test_fetch_asm_does_not_retry_a_404(tmp_path, monkeypatch):
+    monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path))
+    tries = []
+    def urlopen(*a, **k):
+        tries.append(1)
+        raise _http_error(404)
+    monkeypatch.setattr(java_tools.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(java_tools.time, "sleep", lambda s: None)
+    with pytest.raises(java_tools.JavaToolError):
+        java_tools._fetch_asm()
+    assert len(tries) == 1
+
+
+def test_fetch_asm_waits_its_own_time_when_retry_after_is_not_a_number(tmp_path, monkeypatch):
+    monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path))
+    monkeypatch.setattr(java_tools, "ASM_SHA256", hashlib.sha256(b"asm").hexdigest())
+    answers = [_http_error(429, "Wed, 23 Dec 2026 07:28:00 GMT"), _http_error(429, "\u00b2")]
+    def urlopen(*a, **k):
+        if answers:
+            raise answers.pop(0)
+        return io.BytesIO(b"asm")
+    waits = []
+    monkeypatch.setattr(java_tools.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(java_tools.time, "sleep", waits.append)
+    assert java_tools._fetch_asm().read_bytes() == b"asm"
+    assert waits == list(java_tools.ASM_RETRY_WAITS)

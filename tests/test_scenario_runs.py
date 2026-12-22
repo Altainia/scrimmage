@@ -309,7 +309,9 @@ def slow_robot_scenario(tmp_path) -> tuple[Path, str, str]:
     return scn, scn.read_text(), marker
 
 
-def _wait_started(marker, timeout=30):
+def _wait_started(marker, timeout=90):
+    # 90 s: on a busy Windows runner the world build plus each PowerShell process query take seconds (CI 2026-12-22:
+    # 30 s ran out); the robot program itself waits up to start_timeout = 120 s
     deadline = time.monotonic() + timeout
     while not _marked_pids(marker):
         assert time.monotonic() < deadline, "the robot program didn't start"
