@@ -135,6 +135,7 @@ def test_start_runs_and_frames_decode(running):
     s = st[-1]
     assert s["source"] == "live" and "pose" in s["readouts"] and isinstance(s["console_seq"], int)
     assert s["mode"] == "disabled" and s["enabled"] is False and s["speed"] == 1.0 and s["speed_locked"] is None
+    assert s["slow"] is None   # a robot with no Bench idea: never a reason
 
 
 def test_pause_holds_time_and_step_advances_exactly(running):
@@ -165,6 +166,28 @@ def test_speed(running):
             mgr.command({"cmd": "speed", "speed": bad})
     mgr.command({"cmd": "speed", "speed": 1})
     wait_for(lambda: mgr.status()["speed"] == 1.0)
+
+
+def test_a_speed_change_resets_the_speed_watch(running):
+    """Samples from the old speed would show a false slower-than-real-time reason after raising the speed."""
+    mgr, _, _ = running
+
+    class Watch:
+        resets = 0
+
+        def reset(self):
+            self.resets += 1
+
+    watch = Watch()
+    mgr._watch = watch
+    try:
+        mgr.command({"cmd": "speed", "speed": 2})
+        wait_for(lambda: watch.resets == 1, what="the watch to be reset")
+        assert mgr.status()["speed"] == 2.0
+    finally:
+        mgr._watch = None
+        mgr.command({"cmd": "speed", "speed": 1})
+        wait_for(lambda: mgr.status()["speed"] == 1.0)
 
 
 def test_command_validation(running):

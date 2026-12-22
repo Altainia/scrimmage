@@ -1009,6 +1009,9 @@ scrimmage bench fit pinch.toml --shaft top --speeds 30:90:7 --pieces 5 --out ../
   (the ball's stiffness and the tread's friction) wherever its results are reported.
 - **The idea changes:** the fit keeps the idea's fingerprint. A robot config with a fit whose idea has changed since
   (or is gone) still loads, with a warning to fit it again.
+- **An idea on the robot:** with the idea itself as the launcher (`[shooter] launcher_part`, the next section),
+  `scrimmage launcher aim` reads this file, `<idea>.fit.toml` beside the idea, to make its aiming table
+  ([test-range.md](test-range.md#bench-ideas-at-the-ends-of-the-path)).
 
 On the Bench tab it is **Fit for a robot…** ([bench-tab.md](bench-tab.md#other-ideas-and-session-tools)). The agent
 tool is `bench_fit(path, shaft, speeds, hood_curve, hood_angles, pieces, out)`.

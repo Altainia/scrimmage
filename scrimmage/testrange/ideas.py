@@ -11,6 +11,7 @@ reactions go into qfrc_applied through mj_applyFT onto the idea's bodies, so the
 from __future__ import annotations
 
 import math
+import time
 from dataclasses import dataclass, field
 
 import mujoco
@@ -48,6 +49,7 @@ class IdeaContacts:
 
     def __init__(self, m: mujoco.MjModel, name: str, idea, parts, balls, slots: np.ndarray):
         self.name = name
+        self.cost_s = 0.0     # the wall seconds inside the law's apply (the ball contacts), summed over the run
         self.idea, self.parts = idea, parts
         self.frame = m.body(f"{name}.frame").id
         self.slots = np.asarray(slots, dtype=int)        # the range ball slots this idea's law acts on
@@ -82,7 +84,9 @@ class IdeaContacts:
             set_belt_speeds(m, d, self.layout)
         if not len(self.inside(d)):
             return
+        t0 = time.perf_counter()
         self.law.apply(d)
+        self.cost_s += time.perf_counter() - t0
         touched = sorted({t.piece for t in self.law.touches})
         if touched:
             self.balls.mark_forced(self.slots[touched])

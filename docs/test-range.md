@@ -264,9 +264,23 @@ part = "feeder"
 path_length = 0.25
 ```
 
-With a launcher idea there is no launcher model: `scrimmage launcher aim` refuses the config, naming
-`launcher_part`, and the shooter draws nothing from the battery itself (the idea's motors are the robot's motors). A
-block test's run still reports each goal's count.
+With a launcher idea there is no launcher model, and the shooter draws nothing from the battery itself (the idea's
+motors are the robot's motors). A block test's run still reports each goal's count. `scrimmage launcher aim` aims
+from the idea's Bench fit, the `<idea>.fit.toml` that `scrimmage bench fit` and the Bench tab's **Fit for a robot…**
+write beside the idea (there is no key for it; `[shooter] fit` stays refused):
+
+- **No fit:** aim says to make it, naming `launcher_part`, the fit's path, the Bench tab's button and the
+  `scrimmage bench fit` command. A fit made of another idea file is refused, as is a fit for a ball other than the
+  range's (the same tolerances as `[shooter] fit`). An idea changed since it was fitted (or gone) only warns, on
+  stderr, to fit it again. A launcher idea aims a ball: `kind = "piece"` is refused.
+- **The hood:** on the robot the idea's curves don't move, so the table has one hood angle. A fit made with `--hood`
+  aims at its hood curve's exit angle as the idea has it now (`end_deg` less 90); outside the angles the fit was made
+  at, aim says to fit it again. A fixed hood's `hood_deg` column is the fit's median exit elevation, for reference
+  (the lookup doesn't use it).
+- **Where the ball leaves:** the fit doesn't record the exit point, so the ball leaves tangent to the fit's lead
+  shaft at the start pose, a wheel radius plus a ball radius from its axis, at the shot's elevation, turned by the
+  idea's placement (its yaw turns the shot). The table's lane is the lead shaft's offset across the robot. An idea
+  that faces backward is refused, as a launcher part is. The table is UNCALIBRATED, naming the fit.
 
 ### The shooter shaft in the world
 
@@ -1646,7 +1660,7 @@ scrimmage launcher aim configs/fastmode_range.toml --goal hub_blue --distances 1
 
 | option | meaning |
 |---|---|
-| `config` | a robot config with a `[range]` and a `[shooter]` (with `fit`, the table's shots are the [Bench fit's](#a-bench-fit-as-the-shooter), within its wheel speeds) |
+| `config` | a robot config with a `[range]` and a `[shooter]` (with `fit`, the table's shots are the [Bench fit's](#a-bench-fit-as-the-shooter), within its wheel speeds; with `launcher_part`, the [idea's own fit's](#bench-ideas-at-the-ends-of-the-path)) |
 | `--goal` | the range's goal to aim at (its name in the range file) |
 | `--distances FROM:TO:STEP` | robot center to goal center, meters, both ends included (500 at most) |
 | `--hood-step DEG` | hood angles tried every DEG (default 2) |

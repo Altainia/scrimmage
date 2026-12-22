@@ -271,11 +271,17 @@ def _bench_part(e: dict, name: str, where, cfg_dir: Path) -> tuple[Part, str, di
         raise PartError(t("{where}: preload must be a whole number of balls, 0 or more, not {preload}", where=where,
                           preload=repr(preload)), where=where, field="preload")
     try:
-        path = (cfg_dir / expand(str(e["bench"]))).resolve()
+        path = bench_path(cfg_dir, e["bench"])
         bench = load_bench(path)
     except (TeamFolderError, BenchError, OSError) as err:
         raise PartError(f"{where}: {err}", where=where, field="bench") from None
     return part_from_bench(bench, name, mass), str(path), {"preload": preload}
+
+
+def bench_path(cfg_dir: Path, bench) -> Path:
+    """A `bench = ...` entry's idea file: `{cad}`/`{code}` expanded, beside the robot file when relative, resolved
+    (raises TeamFolderError for an unset team folder). Aiming a launcher idea finds it the same way."""
+    return (Path(cfg_dir) / expand(str(bench))).resolve()
 
 
 def _order(insts: list[Instance]) -> list[Instance]:

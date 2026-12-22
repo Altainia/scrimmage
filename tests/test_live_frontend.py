@@ -43,6 +43,17 @@ def test_decode_frame_follows_the_wire_layout(live_page):
     assert r["poses"] == [i + 0.5 for i in range(14)] and r["isF32"]
 
 
+def test_slow_text_names_the_costliest_part(live_page):
+    r = live_page.evaluate("""async () => {
+      const { slowText } = await import('./speedline.js');
+      return [slowText(null), slowText({what: 'contacts', part: 'intake'}),
+              slowText({what: 'physics', part: null}), slowText({what: 'rest', part: null})];
+    }""")
+    assert r == ["", "slower than real time: intake's ball contacts",
+                 "slower than real time: the rest of the physics",
+                 "slower than real time: the robot program and the app"]
+
+
 def test_keyboard_inputs(live_page):
     r = live_page.evaluate("""async () => {
       const { keyboardInputs, KEYBOARD } = await import('./gamepad.js');

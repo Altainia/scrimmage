@@ -154,7 +154,8 @@ Things to know:
 The app talks to the robot program on the wall clock, so Scrimmage lets go of the robot's clock (lockstep) as soon
 as the robot program connects, as it does for Phoenix 6 robots. The robot runs in real time:
 
-- **The speed** is locked at 1x, with the reason shown.
+- **The speed** is locked at 1x, with the reason shown. When a robot with Bench ideas falls behind real time, the
+  Drive tab's bar also shows a `slower than real time: …` line saying why.
 - **It can't be paused.** Pause and Step are off in the Drive tab. An agent's session keeps running between calls,
   and `session_status` says `unpausable: true` ("the real Driver Station keeps the robot running between calls:
   this session can't pause it").

@@ -48,11 +48,11 @@ import mujoco
 import numpy as np
 
 from .. import i18n
-from ..bench.fitfile import Fit
+from ..bench.fitfile import Fit, FitError, load_fit
 from ..config import load_config
 from ..launcher import flight6, rigid_aero
-from ..launcher.flight import Landing, fly, fly_path, launch_state
-from ..launcher.inputs import Setup
+from ..launcher.flight import Landing, fly_path, fly_state, launch_state
+from ..launcher.inputs import LauncherConfigError, Setup, parse_setup
 from ..launcher.model import Energy, ExitedBall
 from ..launcher.pinch import PinchSetup, single_shot
 from ..launcher.single import single_pass
@@ -60,7 +60,7 @@ from ..parts.assemble import assemble
 from . import goal_fit
 from .goal_fit import field_boxes, fit_ball
 from .pieces import PieceKind
-from .shooter import parse_shooter
+from .shooter import CONTROL_PLACEHOLDER, FIT_TREAD, GOAL_PLACEHOLDER, parse_shooter
 from .spec import Goal
 
 AIM_KP = 0.5            # V per wheel rps of error: the velocity loop holding the shaft while a ball passes
@@ -114,6 +114,15 @@ class PieceShot:
 
 
 @dataclass(frozen=True)
+class IdeaExit:
+    """Where a launcher idea's shot leaves (`[shooter] launcher_part`): tangent to its lead shaft, at `radius` from
+    the shaft's axis (the fit's wheel radius plus the ball's), turned by the idea's frame."""
+    height: float           # m, the lead shaft's axis above the floor at the start pose
+    turn: np.ndarray        # 3x3, the idea's frame in the robot frame
+    radius: float           # m, wheel_diameter / 2 + the ball's radius
+
+
+@dataclass(frozen=True)
 class AimModel:
     """What a table is made from: the launcher's setup (its height the shaft's), the lane the ball is fed at, the
     goal's rim height and the launcher's forward offset from the robot center."""
@@ -125,7 +134,9 @@ class AimModel:
     goal: Goal | None = None          # the goal, aimed at its scoring surface when it isn't level (tilt_deg not 0)
     boxes: tuple = dataclasses.field(default=(), compare=False)   # goal_fit.field_boxes: what a shot can hit
     piece: PieceShot | None = dataclasses.field(default=None, compare=False)    # a pinch shooter's, else None
-    fit: Fit | None = dataclasses.field(default=None, compare=False)    # [shooter] fit: the Bench fit, else None
+    fit: Fit | None = dataclasses.field(default=None, compare=False)    # [shooter] fit or a launcher idea's fit
+    exit: IdeaExit | None = dataclasses.field(default=None, compare=False)    # a launcher idea's, else None
+    warnings: tuple[str, ...] = dataclasses.field(default=(), compare=False)  # what loading found that doesn't stop it
 
     @property
     def level(self) -> bool:
@@ -175,16 +186,13 @@ def load_model(config_path: Path, goal: str, hood_step_deg: float = 2.0) -> AimM
                               "`{scrimmage_disc_run}`", config_path=config_path, shooter_table="[shooter]",
                               kind_setting="kind = \"disc\"", scrimmage_disc_table="scrimmage disc table",
                               scrimmage_disc_run="scrimmage disc run"))
-    if shooter.launcher_part is not None:
-        raise AimError(i18n.t("{config_path}: {shooter_table} {launcher_part_setting}: the aiming table is made from "
-                              "a launcher part's model; aiming a launcher idea comes with its fit",
-                              config_path=config_path, shooter_table="[shooter]",
-                              launcher_part_setting=f'launcher_part = "{shooter.launcher_part.part}"'))
     goals = {g.name: g for g in built.range.goals}
     if goal not in goals:
         raise AimError(i18n.t("goal {goal} isn't in range {name}; its goals: {goals}",
                               goal=repr(goal), name=repr(built.range.name), goals=', '.join(goals)))
     g = goals[goal]
+    if shooter.launcher_part is not None:
+        return _idea_model(config_path, cfg, built, shooter, g)
     piece = shooter.kind == "piece"
     if piece and g.tilt_deg == 0.0:
         raise AimError(i18n.t("{config_path}: {shooter_table} {kind_setting}: a pinch shooter's table aims through a "
@@ -224,6 +232,139 @@ def load_model(config_path: Path, goal: str, hood_step_deg: float = 2.0) -> AimM
                     fit=None if piece else shooter.fit)
 
 
+def _idea_model(config_path: Path, cfg, built, shooter, goal: Goal) -> AimModel:
+    """A launcher idea's model (`[shooter] launcher_part`): the shots are its Bench fit's, `<idea>.fit.toml` beside
+    the idea, at the one hood angle the idea has on the robot, leaving tangent to its lead shaft (IdeaExit)."""
+    from ..bench.fit import default_out
+    from ..bench.spec import load_bench
+    from ..parts.assemble import bench_path as idea_file
+    from .fitted import check_fit_ball, idea_warnings
+    part = shooter.launcher_part.part
+    setting = f'launcher_part = "{part}"'
+
+    def fail(error: str) -> AimError:
+        return AimError(i18n.t("{config_path}: {shooter_table} {launcher_part_setting}: {error}",
+                               config_path=config_path, shooter_table="[shooter]", launcher_part_setting=setting,
+                               error=error))
+
+    if shooter.kind != "ball":
+        raise AimError(i18n.t("{config_path}: {shooter_table} {kind_setting}: a launcher idea's fit is a ball's, so "
+                              "its aiming table is a ball's; aim a launcher idea with {ball_setting}",
+                              config_path=config_path, shooter_table="[shooter]", ball_setting='kind = "ball"',
+                              kind_setting=f'kind = "{shooter.kind}"'))
+    entry = next(e for e in cfg.raw["part"] if e.get("name") == part)
+    bench_path = idea_file(Path(cfg.dir if cfg.dir is not None else "."), entry["bench"])
+    fit_path = default_out(bench_path)
+    command = f"scrimmage bench fit {bench_path}"
+    if not fit_path.exists():
+        raise fail(i18n.t("aiming a launcher idea reads its fit, {fit}, which isn't there: make it with {fit_button} "
+                          "on the Bench tab, or {command}", fit=fit_path, fit_button=i18n.t("Fit for a robot…"),
+                          command=command))
+    try:
+        fit = load_fit(fit_path)
+    except FitError as e:
+        raise fail(str(e)) from None
+    except OSError as e:
+        raise fail(i18n.t("fit: can't read {path}: {error}", path=fit_path, error=e.strerror)) from None
+    ball = built.range.ball
+    try:
+        check_fit_ball(fit, ball, fit_path.name)
+    except ValueError as e:
+        raise fail(str(e)) from None
+    if fit.idea_path != bench_path.resolve():
+        raise fail(i18n.t("the fit {fit} was made of {idea}, not of this part's idea {bench}: make the idea's own "
+                          "fit with {fit_button} on the Bench tab, or {command}", fit=fit_path.name, idea=fit.idea,
+                          bench=bench_path.name, fit_button=i18n.t("Fit for a robot…"), command=command))
+    if fit.hood == "articulated":
+        # on the robot the idea's curves are fixed: it aims at its hood curve's exit angle as the Bench file has it
+        try:
+            bench = load_bench(bench_path)
+        except (ValueError, OSError) as e:      # BenchError is a ValueError
+            raise fail(str(e)) from None
+        curve = next((c for c in bench.curves if c.name == fit.hood_curve), None)
+        if curve is None:
+            raise fail(i18n.t("the fit {fit}'s hood curve {curve} isn't in {bench}: fit it again",
+                              fit=fit_path.name, curve=repr(fit.hood_curve), bench=bench_path.name))
+        angle = curve.end_deg - 90.0
+        a, b = fit.hood_range
+        if not a - 1e-9 <= angle <= b + 1e-9:
+            raise fail(i18n.t("the idea's hood curve {curve} leaves at {angle}° (its end_deg less 90), outside the "
+                              "{low}° to {high}° the fit {fit} was made at: fit it again", curve=repr(curve.name),
+                              angle=f"{angle:g}", low=f"{a:g}", high=f"{b:g}", fit=fit_path.name))
+    else:   # the lookup ignores a fixed hood's angle: the row's hood_deg is the fit's typical elevation, for reference
+        out = sorted(p.elevation_deg for p in fit.points if math.isfinite(p.exit_speed))
+        if not out:
+            raise fail(i18n.t("none of the fit {fit}'s balls got out, so it has no shot to aim",
+                              fit=fit_path.name))
+        n = len(out)
+        angle = out[n // 2] if n % 2 else 0.5 * (out[n // 2 - 1] + out[n // 2])
+
+    m = built.model
+    data = mujoco.MjData(m)
+    mujoco.mj_kinematics(m, data)
+    try:
+        shaft = m.body(f"{part}.{fit.lead_shaft}").id
+    except KeyError:
+        raise fail(i18n.t("the fit {fit}'s lead shaft {shaft} isn't in the idea: fit it again", fit=fit_path.name,
+                          shaft=repr(fit.lead_shaft))) from None
+    robot, frame = m.body(built.robot_body).id, m.body(f"{part}.frame").id
+    to_robot = data.xmat[robot].reshape(3, 3).T
+    local = to_robot @ (data.xpos[shaft] - data.xpos[robot])
+    turn = to_robot @ data.xmat[frame].reshape(3, 3)
+    if turn[0, 0] <= 0.0:       # the idea's x in the robot frame
+        raise AimError(i18n.t("the launcher part {part} faces backward (its x axis points {facing} along the "
+                              "robot's): the table assumes it shoots where the robot faces",
+                              part=repr(part), facing=f"{turn[0, 0]:+.2f}"))
+    lane, height = float(local[1]), max(0.0, float(data.xpos[shaft][2]))
+    radius = fit.wheel_diameter / 2.0 + ball.diameter / 2.0
+    # The setup carries the range's ball, the air and the goal the flight reads; the launcher model's own sections are
+    # placeholders this path never reads (the shots are the fit's, leaving at IdeaExit), sized to the fit's wheel and
+    # a hood gap of one ball, the exit radius.
+    raw = {"ball": dataclasses.asdict(ball), "air": dataclasses.asdict(shooter.air),
+           "wheels": {"diameter": fit.wheel_diameter, "width": ball.diameter, "durometer": FIT_TREAD["durometer"],
+                      "friction": FIT_TREAD["friction"]},
+           "shaft": {"wheel_inertia": fit.shaft_inertia},
+           "hood": {"gap": ball.diameter, "exit_angle_deg": angle, "friction": FIT_TREAD["hood_friction"]},
+           "launcher": {"height": height, "width": 2.0 * (abs(lane) + ball.diameter)},
+           "control": dict(CONTROL_PLACEHOLDER), "goal": dict(GOAL_PLACEHOLDER), "feed": {"lanes": [lane]}}
+    try:
+        setup = parse_setup(raw)
+    except LauncherConfigError as e:
+        raise fail(str(e)) from None
+    return AimModel(setup=setup, lane=lane, rim_height=goal.rim_height, forward=float(local[0]), hood_angles=(angle,),
+                    goal=goal, boxes=() if goal.tilt_deg == 0.0 else field_boxes(built.range), fit=fit,
+                    exit=IdeaExit(height=height, turn=turn, radius=radius),
+                    warnings=tuple(idea_warnings(fit, fit_path.name)))
+
+
+def idea_launch_state(shot: ExitedBall, exit: IdeaExit, robot_velocity: tuple[float, float] = (0.0, 0.0)
+                      ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """A launcher idea's ball at the exit, in launch_state's frame (x forward, y left, z up, the origin on the floor
+    below the lead shaft): its center tangent to the shaft at the shot's elevation (`exit.radius` out, behind and
+    above the axis as launch_state's is for a hood angle), its velocity and backspin axis as launch_state's, all
+    turned by the idea's frame; the robot's velocity added as launch_state adds it."""
+    if shot.status != "launched":
+        raise ValueError(f"cannot fly a ball whose status is {shot.status!r}")
+    phi = math.radians(shot.launch_deg + 90.0)
+    turn = np.asarray(exit.turn, float)
+    pos = np.array([0.0, shot.lane, exit.height]) + turn @ np.array([exit.radius * math.cos(phi), 0.0,
+                                                                      exit.radius * math.sin(phi)])
+    launch, yaw = math.radians(shot.launch_deg), math.radians(shot.yaw_deg)
+    vel = turn @ (shot.speed * np.array([math.cos(launch) * math.cos(yaw), math.cos(launch) * math.sin(yaw),
+                                         math.sin(launch)]))
+    vel[0] += robot_velocity[0]
+    vel[1] += robot_velocity[1]
+    axis = turn @ np.array([math.sin(yaw), -math.cos(yaw), 0.0])
+    return pos, vel, axis
+
+
+def _launch_state(model: AimModel, shot: ExitedBall, setup: Setup) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The shot's state at the exit: a launcher idea's (idea_launch_state), else the launcher's (launch_state)."""
+    if model.exit is not None:
+        return idea_launch_state(shot, model.exit, setup.robot.velocity)
+    return launch_state(shot, setup)
+
+
 def _setup(model: AimModel, hood_deg: float, distance: float) -> Setup:
     s = model.setup
     return dataclasses.replace(
@@ -258,7 +399,7 @@ def _land(model: AimModel, hood_deg: float, rps: float, distance: float = 0.0) -
     shot = _shot(model, setup, hood_deg, rps)
     if shot is None:
         return None
-    return fly(shot, setup, setup.ball)
+    return fly_state(*_launch_state(model, shot, setup), shot.spin, setup.ball, setup.air, setup.goal)
 
 
 def _cross(model: AimModel, hood_deg: float, rps: float) -> float | None:
@@ -459,7 +600,7 @@ class _SurfaceAim:
             shot = _shot(self.model, setup, hood_deg, rps)
             below = self.height - self.radius
             self._paths[key] = None if shot is None else fly_path(
-                *launch_state(shot, setup), shot.spin, setup.ball, setup.air,
+                *_launch_state(self.model, shot, setup), shot.spin, setup.ball, setup.air,
                 stop=lambda row: row[6] < 0.0 and row[3] < below)
         return self._paths[key]
 

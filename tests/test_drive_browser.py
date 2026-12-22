@@ -146,6 +146,24 @@ def test_drive_with_the_keyboard_pause_step_speed(drive_page):
     stop(page)
 
 
+def test_the_bar_says_why_it_is_slow(drive_page):
+    """A live state message with `slow` adds the reason to the bar; one without it takes the reason away."""
+    page = drive_page()
+    start(page)
+    page.click("#drive-resume") if page.evaluate("__scrimmage.live.state.paused") else None
+    inject = """async (slow) => {
+      const { sharedStream } = await import('./livestream.js');
+      const stream = await sharedStream();
+      const s = { ...__scrimmage.live.state, paused: false, slow };
+      stream.dispatchEvent(new CustomEvent('state', { detail: s }));   // render runs synchronously
+      const el = document.querySelector('#drive-hud .hud-slow');
+      return el ? el.textContent : null;
+    }"""
+    assert page.evaluate(inject, {"what": "contacts", "part": "intake"}) == "slower than real time: intake's ball contacts"
+    assert page.evaluate(inject, None) is None
+    stop(page)
+
+
 def test_a_signal_picker_plots_the_signal(drive_page):
     page = drive_page()
     start(page)

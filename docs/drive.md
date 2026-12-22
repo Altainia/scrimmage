@@ -120,7 +120,12 @@ The same happens when the FRC Driver Station app drives (it talks to the robot o
 Step are off.
 
 A small bar over the view shows the sim time, the mode, whether the robot is enabled, the match time (while the
-Match timer is on), and how fast the simulation is running against real time.
+Match timer is on), and how fast the simulation is running against real time. When a robot with Bench ideas (see
+[parts](parts.md)) falls behind, the bar adds a line saying what the time goes to, for example `slower than real time:
+intake's ball contacts`. It shows when, over the last second, the simulation ran below 95% of real time (or of the
+chosen speed, if that is lower), or when a real-time session skipped ahead. The line names the costliest of: one
+idea's ball contacts, the rest of the physics, or the robot program and the app. Time the simulation spends
+waiting to keep pace counts as none of them.
 
 ## Poking the robot
 

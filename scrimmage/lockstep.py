@@ -9,6 +9,7 @@ import time
 from typing import TYPE_CHECKING, Callable
 
 from .protocol import frame
+from .world import idle_sleep
 
 if TYPE_CHECKING:
     from .bridge import Bridge
@@ -232,7 +233,7 @@ class LockstepDriver:
                 pacer.start(now)  # don't race to make up for a stall (breakpoint, slow code)
             delay = pacer.delay(now)
             if delay > 0:
-                await asyncio.sleep(delay)
+                await idle_sleep(w, delay)
 
     async def _hold(self) -> None:
         """Held: steps happen only through step_once (Session.advance). Meanwhile keep the robot's
