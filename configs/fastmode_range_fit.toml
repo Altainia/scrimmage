@@ -1,3 +1,5 @@
+# WAITS for CTRE Phoenix 6's and AdvantageKit's WPILib 2027 releases: examples/java_fastmode is a WPILib 2026 project
+# until they come, and scrimmage refuses to start it, naming them. (PathPlanner's and Studica's too, which it uses.)
 # configs/fastmode_range.toml's robot with its shooter taken from a Bench fit instead of the launcher model: the
 # Bench idea examples/bench/hooded_fuel.toml (this robot's launcher part on the bench) swept with
 #   scrimmage bench fit examples/bench/hooded_fuel.toml --hood hood=40:80:5

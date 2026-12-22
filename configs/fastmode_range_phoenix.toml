@@ -1,3 +1,5 @@
+# WAITS for CTRE Phoenix 6's and AdvantageKit's WPILib 2027 releases: examples/java_fastmode is a WPILib 2026 project
+# until they come, and scrimmage refuses to start it, naming them. (PathPlanner's and Studica's too, which it uses.)
 # Maps examples/java_fastmode in PHOENIX MODE onto the same made-up shooting robot on the 2026 test range as
 # configs/fastmode_range.toml (see the notes there): the robot runs its real IO (ModuleIOTalonFX, GyroIOPigeon2,
 # ShooterIOTalonFX), so scrimmage binds Phoenix 6 devices by CAN id (TunerConstants and ScrimmageConstants).

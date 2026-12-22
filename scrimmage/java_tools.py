@@ -171,6 +171,33 @@ def wpilib_2026_build_file(folder) -> str | None:
     return None
 
 
+def vendordeps_2026(folder) -> list[str]:
+    """The names of the folder's vendor libraries (vendordeps/*.json) for 2026 or earlier (their frcYear), in file
+    name order: each needs its vendor's 2027 release. WPILib's own libraries (a name starting "WPILib") and files
+    with no frcYear or that don't read are left out."""
+    out = []
+    for f in sorted((Path(folder) / "vendordeps").glob("*.json")):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+            year = int(str(d.get("frcYear", "")).strip()[:4])
+        except (OSError, ValueError, AttributeError):
+            continue
+        name = str(d.get("name") or f.stem)
+        if year <= 2026 and not name.startswith("WPILib"):
+            out.append(name)
+    return out
+
+
+def vendor_note(folder) -> str:
+    """" Its vendor libraries ...: ..." when the folder's project has 2026 vendor libraries (vendordeps_2026), else
+    "": updating GradleRIO alone won't make such a project build."""
+    names = vendordeps_2026(folder)
+    if not names:
+        return ""
+    return " " + i18n.t("Its vendor libraries are for 2026 too ({names}): each needs its vendor's 2027 release.",
+                        names=", ".join(names))
+
+
 def java_project_problem(config_path, command: list[str], cwd) -> str | None:
     """Why a Java robot program command (one through the scrimmage Gradle init script) can't run on WPILib 2027, said
     before Gradle starts: the project is a WPILib 2026 one (GradleRIO's plugin id was edu.wpi.first.GradleRIO, which
@@ -181,7 +208,8 @@ def java_project_problem(config_path, command: list[str], cwd) -> str | None:
     if name := wpilib_2026_build_file(cwd):
         return i18n.t("{config} runs a robot project for WPILib 2026 (its {build_gradle} uses the plugin "
                       "edu.wpi.first.GradleRIO), but scrimmage runs WPILib 2027 robot code: update the project "
-                      "to WPILib 2027 (plugin org.wpilib.GradleRIO, Java 25)", config=config_path, build_gradle=name)
+                      "to WPILib 2027 (plugin org.wpilib.GradleRIO, Java 25)", config=config_path,
+                      build_gradle=name) + vendor_note(cwd)
     if "simulateJava" in command:
         return i18n.t("{config} starts the robot with GradleRIO's {simulate_java} task, which WPILib 2027 removed: "
                       "use `{run}` instead in {robot_program_table} command", config=config_path,

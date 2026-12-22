@@ -65,6 +65,7 @@ def test_checklist_names_a_wpilib_2026_java_project():
     """java_swerve is still a WPILib 2026 project (it waits for Phoenix 6's 2027 release); java_kitbot is a 2027 one."""
     old = {x.id: x for x in checklist(detect(EXAMPLES / "java_swerve"))}["wpilib"]
     assert old.ok is False and "WPILib 2026" in old.message and old.fix is None
+    assert "CTRE-Phoenix (v6)" in old.message and "2027 release" in old.message, old.message
     new = {x.id: x for x in checklist(detect(EXAMPLES / "java_kitbot"))}["wpilib"]
     assert new.ok is True and "WPILib 2027" in new.message
 

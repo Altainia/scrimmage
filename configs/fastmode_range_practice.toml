@@ -1,3 +1,5 @@
+# WAITS for CTRE Phoenix 6's and AdvantageKit's WPILib 2027 releases: examples/java_fastmode is a WPILib 2026 project
+# until they come, and scrimmage refuses to start it, naming them. (PathPlanner's and Studica's too, which it uses.)
 # configs/fastmode_range.toml's robot set up for practice: a field source keeps FUEL coming, so a driver can practice
 # without the balls running out (docs/test-range.md, "Endless balls: sources and sinks"). Everything else is the same
 # robot: see that file for the drive, the shooter, the feeder, the intake and the code.

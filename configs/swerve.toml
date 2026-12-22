@@ -1,3 +1,5 @@
+# WAITS for CTRE Phoenix 6's WPILib 2027 release: examples/java_swerve is a WPILib 2026 project until it comes, and
+# scrimmage refuses to start it, naming it.
 # Maps examples/java_swerve (Phoenix 6 SwerveDrivetrain: Kraken X60s, CANcoders, a Pigeon 2) onto a swerve
 # robot built from scrimmage's stock parts: a chassis and four SDS MK4i modules.
 #   scrimmage run scenarios/swerve_auto.toml
