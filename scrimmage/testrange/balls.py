@@ -115,6 +115,13 @@ class BallLog:
     rim_height: float = NAN             # that goal's rim height
     last_pos: tuple[float, float, float] | None = None
     at_rest: bool | None = None
+    # a Bench idea on the robot (testrange/ideas.py): the part holding it now (its outcome is then "held"), when it
+    # last went in, and when, through which outlet and how fast it came out of one
+    held_by: str | None = None
+    idea_in_t: float = NAN
+    idea_out_t: float = NAN
+    idea_outlet: str | None = None
+    idea_exit_speed: float = NAN
 
 
 class Balls:
@@ -301,6 +308,8 @@ class Balls:
         self.state[i] = state
         self.field[i] = state == BallState.FIELD
         self.log[i].outcome = OUTCOME[state]
+        if state != BallState.FIELD:
+            self.log[i].held_by = None   # out of play: no Bench idea holds it now
 
     def _bits(self, i, bits: dict) -> None:
         """Collision bits of ball(s) i: its geoms', and its body's too (MuJoCo's broadphase filters bodies by the
@@ -392,6 +401,11 @@ class Balls:
     def _forced_play(self) -> np.ndarray:
         """The in-play slots the air and the carpet act on: all but a soft NOTE's while its ring is in use."""
         return np.flatnonzero(self.field & ~self.soft)
+
+    def mark_forced(self, slots) -> None:
+        """Slots given an applied force this step by someone else (a Bench idea's contacts, testrange/ideas.py):
+        the next apply_flight_forces zeroes their rows with its own."""
+        self._forced = np.union1d(self._forced, np.asarray(slots, dtype=int))
 
     def apply_flight_forces(self) -> None:
         """Drag and spin lift (launcher/flight.py's law) on every flying ball, the disc's and the rigid piece's own
@@ -644,7 +658,10 @@ class Balls:
             log.last_pos = tuple(float(c) for c in pos[i])
             log.at_rest = bool(rest[i])
             released = self._released[i] > -np.inf
-            log.outcome = "in_flight" if released and log.first_hit is None and not rest[i] else "on_field"
+            if log.held_by is not None:
+                log.outcome = "held"   # in play, inside a Bench idea on the robot: on the robot, as the path's are
+            else:
+                log.outcome = "in_flight" if released and log.first_hit is None and not rest[i] else "on_field"
 
 
 # The per-step vector math on a few balls: numpy's norm(axis=1) and cross() spend most of their time on argument

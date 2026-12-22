@@ -103,7 +103,7 @@ def test_robot_geoms_dont_collide_with_each_other_but_hit_the_field():
      r"attach must be \"<part>.<mount or body>\""),
     ([{"name": "a.b", "stock": "chassis"}], r"name must be letters, digits and _"),
     ([{"name": "a", "stock": "chassis"}, {"name": "a", "path": "parts/intake", "attach": "a.top"}], r"'a' is used twice"),
-    ([{"name": "a", "stock": "chassis", "path": "x"}], r"exactly one of stock = .* or path = "),
+    ([{"name": "a", "stock": "chassis", "path": "x"}], r"exactly one of stock = .*, path = .* or bench = "),
     ([{"name": "a", "path": "parts/intake", "mass": 3}], r"'mass' isn't a key of a path part"),
     ([{"name": "a", "path": "parts/nowhere"}], r"part file not found: .*parts[/\\]nowhere[/\\]part\.toml"),
 ])

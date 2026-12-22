@@ -393,8 +393,8 @@ def _add_mesh(spec: mujoco.MjSpec, name: str, file: Path, scale: float) -> str:
 
 
 def add_cad(spec: mujoco.MjSpec, pl: Placement, bench: Bench, shapes) -> tuple[dict[str, CadWheel], dict[str, str]]:
-    """Add a placed [[cad]] entry's shapes: on the world, or on their shaft's body (built already, at
-    `shaft:<name>`). `shapes` is the builder's shape registry (`add`). Returns the part's wheels and every other
+    """Add a placed [[cad]] entry's shapes: on `shapes.root` (the world, or a robot part's frame), or on their shaft's
+    body (built already, named by `shapes.shaft`). `shapes` is the builder's shape registry (`add`). Returns the part's wheels and every other
     shape's material, by shape name."""
     c, mats = pl.cad, bench.materials
     mu = mats[c.material].rigid_friction
@@ -409,7 +409,7 @@ def add_cad(spec: mujoco.MjSpec, pl: Placement, bench: Bench, shapes) -> tuple[d
         q = quat_from_rpy(c.rot_deg)
         for i, f in enumerate(files):
             mesh = _add_mesh(spec, f"cad:{c.name}:{i}", f, UNITS[c.units])
-            shapes.add(spec.worldbody, f"cad:{c.name}:{i}", c.name, mujoco.mjtGeom.mjGEOM_MESH, (), c.center, q, mu,
+            shapes.add(shapes.root, f"cad:{c.name}:{i}", c.name, mujoco.mjtGeom.mjGEOM_MESH, (), c.center, q, mu,
                        meshname=mesh)
         material[c.name] = c.material
         return wheels, material
@@ -420,9 +420,9 @@ def add_cad(spec: mujoco.MjSpec, pl: Placement, bench: Bench, shapes) -> tuple[d
         if not hits:
             continue
         if pb.shaft is None:
-            body, bpos, bquat = spec.worldbody, np.zeros(3), np.array([1.0, 0.0, 0.0, 0.0])
+            body, bpos, bquat = shapes.root, np.zeros(3), np.array([1.0, 0.0, 0.0, 0.0])
         else:
-            body = spec.body(f"shaft:{pb.shaft}")
+            body = spec.body(shapes.shaft(pb.shaft))
             bpos, bquat = np.array(body.pos, float), np.array(body.quat, float)
             bquat /= np.linalg.norm(bquat)
         shape = f"{c.name}.{b.name}"

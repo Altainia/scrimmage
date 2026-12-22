@@ -81,7 +81,7 @@ ids = { roller = "TalonFX:5" }
 | Key | Meaning |
 |---|---|
 | `name` | Required. Letters, digits and `_`, unique in the config. It becomes the prefix of everything the part contributes: bodies and joints are `<name>.<body>` and `<name>.<joint>` (`dt.left_2`, `fl.steer`), and bindings are `<name>.<slot>`. Scenario signals and `get_state` use these names. |
-| `stock` / `path` | Exactly one of them. `path` is a folder with a `part.toml`, or the `part.toml` file itself, relative to the config file. |
+| `stock` / `path` / `bench` | Exactly one of them. `path` is a folder with a `part.toml`, or the `part.toml` file itself, relative to the config file. `bench` is a Bench idea's file: see [Bench ideas](#bench-ideas-on-a-robot). |
 | other keys | For a `stock` part, its parameters. A `path` part has none: any other key is an error. |
 | `attach` | `"<instance>.<mount>"` or `"<instance>.<body>"` of another part (a mount name wins over a body name). Leave it out on exactly one part, the root. |
 | `pos`, `rot` | Offset of the part's root body from what it attaches to. `pos` in meters, `rot` as roll, pitch, yaw in degrees (rotations about the fixed x, y, z axes, applied in that order). Both default to zero. |
@@ -115,6 +115,73 @@ hood, robot geoms use MuJoCo contact bits `contype = 2, conaffinity = 1` and the
 timestep (`[model] timestep`). Motor back-EMF is integrated implicitly as joint damping, so even
 high-gearing mechanisms are stable. When joints are coupled by joint equalities, the back-EMF damping is split
 across the coupled joints.
+
+### Bench ideas on a robot
+
+A mechanism tried on the Bench ([bench.md](bench.md)) goes on the robot as it is: its shapes become robot geometry,
+its shafts become joints the robot code drives, and the field's balls touch it through the Bench's own contact law, so
+a driver can see how driving changes the pickup and how the mechanisms work together.
+
+```toml
+[[part]]
+name = "intake"
+bench = "../ideas/over_bumper_intake.toml"   # the Bench file, relative to this config
+attach = "drive.front"
+pos = [0.30, 0, 0.05]                         # where the idea's own origin goes, in the mount's frame
+rot = [0, 0, 0]                               # the idea's +x is the part's +x before rot
+ids = { roller = "TalonFX:9" }                # one slot per motorized shaft, named by the shaft
+mass = 2.0                                    # kg (optional; see below)
+preload = 3                                   # balls in it at reset (optional)
+```
+
+What carries over from the Bench file:
+
+| Bench | On the robot |
+|---|---|
+| wheels, fixed plates, bars, curves, CAD shapes | robot geometry on the part's bodies, touched by balls through the Bench's squishy law |
+| a shaft with a motor | a hinge `<part>.<shaft>` and a motor slot named by the shaft (`motor`, `count`, `gearing` kept; inertia from `wheel_inertia` + `added_inertia`) |
+| a shaft without a motor | a free hinge (a free roller) |
+| `coupled_to`, `ratio` | the same coupling |
+| springy bars | a slide joint `<part>.bar:<name>` with its spring |
+| `control`, `target_rps`, `voltage`, `kP`, `kS`, `kV`, current limits | left out, with one warning each: the robot code drives the motor |
+| the Bench battery | the robot's battery |
+| inlets and outlets | not built; an outlet box records a ball's exit in the ball log, and the first inlet is where `preload` puts balls in |
+| `[piece]` | must be the field's ball (below) |
+| `[flight]`, `[run]`'s duration and timestep, `[sweep]`, `[[chart]]` | not used (`[run]`'s `jam_time` and `jam_distance` are) |
+
+- **Plate roles.** A plate's `role` (set in the Bench tab) says what it is on a robot: `part` (the default) is robot
+  geometry, and a `surface_speed` on it is left out with a warning (on a robot a plate moves only with the robot);
+  `floor` stood in for the carpet and isn't built (the real carpet replaces it); `belt` runs at its shaft's speed times
+  its pulley's radius, so the robot code drives it through that shaft's motor slot.
+- **The ball.** The idea's `[piece]` must be the field's ball: the same preset, or the same diameter, mass and
+  squishy numbers. Otherwise the config is refused, naming both (`intake was tried on the Bench with 2022-cargo, but
+  this field plays 2026-fuel`). On a config without a `[range]` the idea's shapes are built and a warning says there
+  are no balls for it.
+- **Names.** The fixed shapes are on body `<part>.frame`; a shaft is body and hinge `<part>.<shaft>` (a shaft named
+  `frame` can't go on a robot). Sensors mount on these: `body = "intake.frame"` for a beam break across the idea's
+  bin. Shape geoms keep their Bench names, prefixed: `intake.plate:floor`, `intake.wheel:roller`.
+- **Weight.** A Bench file has none: `mass` (kg) is the frame's. Without it the frame counts as 1 kg and a warning
+  says so. Each shaft adds 0.5 kg (the Bench's shaft body) and a springy bar its rod's mass.
+- **Placement.** A Bench idea attaches to another part (it can't be the root). `grip` is refused: the idea's
+  materials and treads set its friction.
+- **Contacts.** The idea's shapes touch nothing through MuJoCo's own contacts (contact bits `contype = 8,
+  conaffinity = 0`): each step the Bench's squishy law finds and applies the contacts between them and the balls
+  inside the idea's bounds, and the robot feels the reactions. Ball on ball stays the field's own law. An idea
+  with no ball near it costs almost nothing.
+- **Held, jammed, left.** A ball inside the idea's bounds is held by it: the ball log's `held_by` names the part, its
+  outcome is `held` and it counts as held, not on the field (a scenario's "balls held" means "on the robot"). A ball
+  that stays put (within `jam_distance` for `jam_time`) while a shaft whose wheel is next to it turns faster than 0.5
+  rps is noted as jammed, with the shape it stopped at (`intake: a ball jammed at ramp at 4.20 s`). Beside stopped
+  rollers it is held, with no note: robot code stops rollers to hold balls. A ball that leaves anywhere but through an
+  outlet is noted as having left (`a ball left intake over its top, not through its outlet, at 3.10 s`), never as a
+  jam. None of this takes a ball out of play: the robot code may turn the rollers back. Through an outlet, the ball
+  log records `idea_outlet`, `idea_out_t` and `idea_exit_speed`.
+- **Preload.** `preload = N` puts N balls in at reset: each enters at the first inlet's center with its velocity and
+  spin (no spreads), as soon as no ball's center is within a diameter of it. If the inlet stays blocked for a second, a
+  note says how many are still waiting. A preload needs an inlet and a `[range]`. The field's `[range] preload` (the
+  counted ball path's) is separate.
+- **Not yet.** Handing balls to and from the counted path (`[shooter]`), aiming from an idea, and the Drive tab's
+  "slower than real time" reason are coming. Until then an idea and a `[shooter]` on one robot run side by side.
 
 ### Device IDs
 

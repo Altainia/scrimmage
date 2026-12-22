@@ -26,7 +26,8 @@ if TYPE_CHECKING:
     from ..testrange.spec import Range
 
 NAME_RE = re.compile(r"[A-Za-z0-9_]+$")
-PLACEMENT_KEYS = ("name", "stock", "path", "attach", "pos", "rot", "ids", "grip")   # grip: path parts only
+PLACEMENT_KEYS = ("name", "stock", "path", "bench", "attach", "pos", "rot", "ids", "grip")   # grip: path parts only
+BENCH_KEYS = ("name", "bench", "attach", "pos", "rot", "ids", "mass", "preload")   # a Bench idea's part
 ROBOT_BITS = {"contype": 2, "conaffinity": 1}
 NO_BITS = {"contype": 0, "conaffinity": 0}
 GEOM_TYPES = {"box": mujoco.mjtGeom.mjGEOM_BOX, "cylinder": mujoco.mjtGeom.mjGEOM_CYLINDER,
@@ -89,6 +90,7 @@ class Instance:
     ids: dict
     where: str
     stock_params: dict = field(default_factory=dict)   # a stock part's checked parameters ({} for a path part)
+    idea_options: dict = field(default_factory=dict)   # a Bench idea's part: {"preload": n}
 
 
 @dataclass
@@ -179,13 +181,17 @@ def _instances(cfg: dict, cfg_dir: Path) -> list[Instance]:
         if any(x.name == name for x in out):
             raise PartError(t("{where}: the part name {name} is used twice", where=where, name=repr(name)),
                             where=where, field="name")
-        if ("stock" in e) == ("path" in e):
-            raise PartError(t("{where}: give exactly one of {stock_setting} or {path_setting}", where=where,
-                              stock_setting="stock = \"<stock part>\"",
-                              path_setting="path = \"<part folder>\""), where=where)
+        if sum(k in e for k in ("stock", "path", "bench")) != 1:
+            raise PartError(t("{where}: give exactly one of {stock_setting}, {path_setting} or {bench_setting}",
+                              where=where, stock_setting="stock = \"<stock part>\"",
+                              path_setting="path = \"<part folder>\"", bench_setting="bench = \"<Bench idea>\""),
+                            where=where)
         params = {k: v for k, v in e.items() if k not in PLACEMENT_KEYS}
         checked: dict = {}
-        if "stock" in e:
+        options: dict = {}
+        if "bench" in e:
+            part, source, options = _bench_part(e, name, where, cfg_dir)
+        elif "stock" in e:
             if "grip" in e:
                 raise PartError(t("{where}: grip is for a part folder's bodies; a stock part has its own materials",
                                   where=where), where=where)
@@ -230,8 +236,11 @@ def _instances(cfg: dict, cfg_dir: Path) -> list[Instance]:
             raise PartError(t("{where}: ids must be a table of {slot_setting}, not {ids}", where=where,
                               ids=repr(ids), slot_setting="slot = device"),
                             where=where, field="ids")
+        if "bench" in e and attach is None:
+            raise PartError(t("{where}: a Bench idea goes on another part: give {attach_setting}", where=where,
+                              attach_setting="attach = \"<part>.<mount or body>\""), where=where, field="attach")
         out.append(Instance(name, part, source, attach, _vec3(e, "pos", where), _vec3(e, "rot", where), ids, where,
-                            checked))
+                            checked, options))
     roots = [x for x in out if x.attach is None]
     if len(roots) != 1:
         if roots:
@@ -240,6 +249,33 @@ def _instances(cfg: dict, cfg_dir: Path) -> list[Instance]:
         raise PartError(t("exactly one part without attach is the robot's root (it gets the free joint); parts "
                           "without attach: none"))
     return out
+
+
+def _bench_part(e: dict, name: str, where, cfg_dir: Path) -> tuple[Part, str, dict]:
+    """A `bench = ...` entry's Part, its source (the idea file) and its options."""
+    from ..bench.spec import BenchError, load_bench
+    from .bench_part import part_from_bench
+    extra = [k for k in e if k not in BENCH_KEYS]
+    if "grip" in extra:
+        raise PartError(t("{where}: grip is for a part folder's bodies; a Bench idea's materials and treads set its "
+                          "friction", where=where), where=where, field="grip")
+    if extra:
+        raise PartError(t("{where}: {keys} isn't a key of a Bench idea's part (allowed: {allowed})", where=where,
+                          keys=", ".join(repr(k) for k in extra), allowed=", ".join(BENCH_KEYS)), where=where)
+    mass, preload = e.get("mass"), e.get("preload", 0)
+    if mass is not None and (isinstance(mass, bool) or not isinstance(mass, (int, float)) or not math.isfinite(mass)
+                             or mass <= 0):
+        raise PartError(t("{where}: mass must be a positive number of kg, not {mass}", where=where,
+                          mass=repr(mass)), where=where, field="mass")
+    if isinstance(preload, bool) or not isinstance(preload, int) or preload < 0:
+        raise PartError(t("{where}: preload must be a whole number of balls, 0 or more, not {preload}", where=where,
+                          preload=repr(preload)), where=where, field="preload")
+    try:
+        path = (cfg_dir / expand(str(e["bench"]))).resolve()
+        bench = load_bench(path)
+    except (TeamFolderError, BenchError, OSError) as err:
+        raise PartError(f"{where}: {err}", where=where, field="bench") from None
+    return part_from_bench(bench, name, mass), str(path), {"preload": preload}
 
 
 def _order(insts: list[Instance]) -> list[Instance]:
@@ -323,7 +359,8 @@ def _add_geom(body, g: Geom, part: Part, spec: mujoco.MjSpec, mesh_names: dict, 
 
 
 def _fill(spec: mujoco.MjSpec, part: Part, densities: dict[str, float] | None) -> dict[str, list]:
-    """Add the part's bodies under spec.worldbody; returns body name -> its geoms (spec objects)."""
+    """Add the part's bodies under spec.worldbody; returns body name -> its geoms (spec objects). A Bench idea's
+    shapes, shafts and springy bars go under its `frame` body (bench/build.py add_idea)."""
     bodies, geoms, mesh_names = {}, {}, {}
     for b in part.bodies:
         parent = spec.worldbody if b.parent is None else bodies[b.parent]
@@ -359,6 +396,13 @@ def _fill(spec: mujoco.MjSpec, part: Part, densities: dict[str, float] | None) -
         else:
             for g in geoms[b.name]:
                 g.density = 1.0 if densities is None else densities.get(b.name, 0.0)
+    if part.idea is not None:
+        from ..bench.build import add_idea
+        from ..bench.spec import BenchError
+        try:
+            part.idea_parts = add_idea(spec, bodies["frame"], part.idea)
+        except BenchError as e:
+            raise PartError(t("part {name}: {problem}", name=repr(part.name), problem=e)) from None
     return geoms
 
 
@@ -571,6 +615,24 @@ def assemble(cfg: dict, cfg_dir: Path) -> Built:
         add_field(spec, field_cfg, obstacle_default=False,
                   size=(section.range.field_length, section.range.field_width))
 
+    idea_notes = []
+    for inst in insts:
+        if inst.part.idea is None:
+            continue
+        if inst.idea_options.get("preload"):
+            if section is None:
+                raise PartError(t("{where}: preload needs balls, and this field has none (add a {range_table})",
+                                  where=inst.where, range_table="[range]"), where=inst.where, field="preload")
+            if not inst.part.idea.inlets:
+                raise PartError(t("{where}: preload puts balls in at the idea's first inlet, and it has none (add an "
+                                  "{inlet_table} in the Bench tab)", where=inst.where, inlet_table="[[inlet]]"),
+                                where=inst.where, field="preload")
+        from .bench_part import check_ball, check_piece
+        if section is None:
+            check_piece(inst.name, inst.part.idea.piece, inst.where)
+            idea_notes.append(t("{part}: this field has no balls, so the idea only adds its shapes", part=inst.name))
+        else:
+            check_ball(inst.name, inst.part.idea.piece, section.range.ball, section.range.ball_preset, inst.where)
     pose = _start(cfg, section)
     root = insts[0]
     for inst in insts:
@@ -599,7 +661,9 @@ def assemble(cfg: dict, cfg_dir: Path) -> Built:
     layout = None
     if section is not None:
         from ..testrange.build import add_range
-        layout = add_range(spec, section.range, section.capacity, floor_balls=section.floor_balls)
+        layout = add_range(spec, section.range, section.capacity, floor_balls=section.floor_balls,
+                           idea_preloads={x.name: x.idea_options["preload"] for x in insts
+                                          if x.part.idea is not None and x.idea_options.get("preload")})
     partner = None
     if "partner" in cfg:
         from .partner import add_partner, check_start, floor_pieces
@@ -646,6 +710,7 @@ def assemble(cfg: dict, cfg_dir: Path) -> Built:
         built.warnings.extend(x for x in w if not any(f"{p}.{f.removeprefix('ids:')}" in left_out
                                                       for p, f in getattr(x, "fields", ())))
         built.warnings.extend(f"{inst.name}: {n}" for n in inst.part.warnings)
+    built.warnings.extend(idea_notes)
     built.warnings.extend(not_modeled_mistakes(cfg, insts, built.bindings))
     if section is not None:     # a goal behind the walls and the like (testrange/spec.py)
         built.warnings.extend(section.range.warnings)

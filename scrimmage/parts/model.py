@@ -188,6 +188,10 @@ class Part:
     # length None means the pins' distance at the assembled pose. Each cylinder's valve is the slot VALVE_SLOT.
     grip_provenance: dict = field(default_factory=dict)  # body -> the Provenance of a grip from a measurement file
     grip_base: dict = field(default_factory=dict)  # gripped body -> the friction part.toml gave it (grip.part_friction)
+    # a Bench idea's part (parts/bench_part.py): the parsed idea, built under the `frame` body when the part is
+    # filled, and what that build made (bench/build.py IdeaParts: names and frame-relative boxes)
+    idea: object | None = field(default=None, repr=False, compare=False)
+    idea_parts: object | None = field(default=None, repr=False, compare=False)
 
     def slot_kinds(self) -> dict[str, str]:
         out = {s.slot: "motor" for s in self.motors}

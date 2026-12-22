@@ -142,6 +142,8 @@ class RangeLayout:
     # rod name -> the Rod (what a piece's seated depth along it is measured against)
     rods: dict = field(default_factory=dict)
     kinds: list[str] = field(default_factory=list)     # each ball.<i>'s piece kind (Range.kinds)
+    # Bench idea part name -> its preload's ball indices, after the stations' pools (testrange/ideas.py IdeaPreload)
+    idea_slots: dict[str, range] = field(default_factory=dict)
     # the soft pool's rings (testrange/soft.py), soft.0 ...: POOL_SIZE per soft kind, after the balls; empty without one
     soft: list[str] = field(default_factory=list)
     soft_kinds: list[str] = field(default_factory=list)     # each ring's piece kind
@@ -319,11 +321,13 @@ def add_goal(spec: mujoco.MjSpec, goal: Goal) -> None:
                       **FIELD_BITS)
 
 
-def add_range(spec: mujoco.MjSpec, rng: Range, n_slots: int, *, floor_balls: bool = True) -> RangeLayout:
+def add_range(spec: mujoco.MjSpec, rng: Range, n_slots: int, *, floor_balls: bool = True,
+              idea_preloads: dict[str, int] | None = None) -> RangeLayout:
     """The range's goals, field elements, stations' chutes and ball bodies into `spec`: the floor balls on the carpet
     (none when `floor_balls` is false: 360 parked balls would still cost each physics step about as much as the
     robot), then `n_slots` parked slots for the balls the robot holds, then each station's parked pool. The layout's
-    `platforms` is filled in once the model is compiled (assemble), and so are its `bars` and `switches`."""
+    `platforms` is filled in once the model is compiled (assemble), and so are its `bars` and `switches`. Last come
+    `idea_preloads`' slots: each Bench idea part's `preload` balls (Range.piece's kind), parked."""
     from .build_elements import add_chute, add_element   # build_elements imports this module
     for goal in rng.goals:
         add_goal(spec, goal)
@@ -348,6 +352,8 @@ def add_range(spec: mujoco.MjSpec, rng: Range, n_slots: int, *, floor_balls: boo
     kinds = floor_kinds[:n_floor] + [rng.piece_kind] * n_slots
     for st in rng.stations:
         kinds += [st.kind_of(rng).name] * st.pool()
+    idea_preloads = idea_preloads or {}
+    kinds += [rng.piece_kind] * sum(idea_preloads.values())
     places = []
     for i in range(n_floor):
         z, quat = rest_pose(rng, kinds[i], None if turns is None else turns[i])
@@ -378,10 +384,14 @@ def add_range(spec: mujoco.MjSpec, rng: Range, n_slots: int, *, floor_balls: boo
     for st in rng.stations:
         station_slots[st.name] = range(start, start + st.pool())
         start += st.pool()
+    idea_slots = {}
+    for name, n in idea_preloads.items():
+        idea_slots[name] = range(start, start + n)
+        start += n
     soft_names, soft_kinds = _add_soft_pool(spec, rng, kinds, len(kinds) - n_floor)
     return RangeLayout(ball_names=names, n_floor=n_floor, goal_bodies=[g.name for g in rng.goals],
                        robot_slots=range(n_floor, n_floor + n_slots), station_slots=station_slots, kinds=kinds,
-                       soft=soft_names, soft_kinds=soft_kinds)
+                       soft=soft_names, soft_kinds=soft_kinds, idea_slots=idea_slots)
 
 
 def _add_soft_pool(spec: mujoco.MjSpec, rng: Range, kinds: list[str], n_parked: int) -> tuple[list[str], list[str]]:

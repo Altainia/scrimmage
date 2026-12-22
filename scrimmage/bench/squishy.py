@@ -126,9 +126,15 @@ class SquishyContacts:
     still surface does no work; what the contact itself stores and loses is not in it. Zero it to start a new tally.
 
     `touches` lists this step's contacts (`Touch`), for per-piece loads and impulses.
+
+    On a robot (testrange/ideas.py) `built` is any object with the compiled World's `model` and a `layout` of the
+    same fields, its pieces the range's balls; `frame_body` is the idea's frame body, whose frame `layout.bounds`
+    are in; and `ball_pairs=False` leaves ball-on-ball contacts to MuJoCo's own (the range's law). A moving shape's
+    body with no dof of its own (the frame, welded to the robot) takes its reaction into the robot through
+    `mj_applyFT`, and counts as immovable in the implicit friction step (a robot is heavy next to a ball).
     """
 
-    def __init__(self, built: Built, bench: Bench):
+    def __init__(self, built: Built, bench: Bench, *, frame_body: int | None = None, ball_pairs: bool = True):
         piece = bench.piece
         if piece.kind != "squishy" or piece.ball is None:
             raise BenchError(i18n.t("{piece_table} '{name}' is {kind}; squishy contacts are for balls only",
@@ -145,6 +151,7 @@ class SquishyContacts:
         self.piece_geoms = np.array(lay.piece_geoms, dtype=int)
         self.qvel = np.array(lay.piece_qvel, dtype=int)
         self.lo, self.hi = lay.bounds
+        self.frame_body, self.ball_pairs = frame_body, ball_pairs
         self.work_on_piece = np.zeros(len(self.bodies))
         # each piece's slip on a wheel at its latest wheel contact, as a fraction of the wheel's surface speed (the launcher
         # model's exit slip: 0 grips, 0.1 and more is grip-limited); NaN until it touches a wheel. Reset it at spawn.
@@ -189,6 +196,9 @@ class SquishyContacts:
     def _active(self, d: mujoco.MjData) -> np.ndarray:
         """Indices of the pool pieces inside the bench's bounds (parked and escaped pieces are skipped)."""
         c = d.xpos[self.bodies]
+        if self.frame_body is not None:   # into the frame's coordinates: R^T (c - p), row by row
+            f = self.frame_body
+            c = (c - d.xpos[f]) @ d.xmat[f].reshape(3, 3)
         return np.flatnonzero(np.all((c >= self.lo) & (c <= self.hi), axis=1))
 
     def _shape_candidates(self, d: mujoco.MjData, active: np.ndarray) -> list[np.ndarray]:
@@ -288,6 +298,8 @@ class SquishyContacts:
         of the body's one dof (a shaft's hinge or a bar's slide, each hung from the world) and that dof's inverse
         inertia, armature included. A coupled shaft's partner is not counted (the response is overestimated, which
         is the safe side: the step never reverses the slip)."""
+        if not self.m.body_dofnum[body]:
+            return None   # welded to the robot's own body: heavy next to a ball (see the class docstring)
         self._point[:] = p
         mujoco.mj_jac(self.m, d, self._jacp, self._jacr, self._point, body)
         dof = int(self.m.body_dofadr[body])
@@ -369,7 +381,8 @@ class SquishyContacts:
                 if s.moving or sv:   # a moving surface does work on the ball
                     self.work_on_piece[i] += (_dot(f, v_o) + _dot(roll, w_o)) * dt
 
-        self._piece_pairs(active, c_all, cl, vl, wl, F, T)
+        if self.ball_pairs:
+            self._piece_pairs(active, c_all, cl, vl, wl, F, T)
         body = self.bodies[active]
         Fa = np.array(F)
         d.xfrc_applied[body, 0:3] += Fa
