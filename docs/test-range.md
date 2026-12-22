@@ -201,6 +201,8 @@ inputs** that the part doesn't already fix.
 | `[[stage]]` | feeder stages, at least one: `name`, `part` (a stock roller or flywheel), `path_length` (m) |
 | `[intake]` | the intake zone: `part`, `at`, `pos`, `size`, `rate`, `min_surface_speed` |
 | `[[beam_break]]` | optional beam breaks: `at`, `fraction`, `lane`, `dio`, `active_low` |
+| `intake_part` | optional: the name of a [Bench idea part](#bench-ideas-at-the-ends-of-the-path) whose first outlet is where the hopper takes its balls. Refuses `[intake]` |
+| `launcher_part` | optional: the name of a Bench idea part that is the launcher. Refuses `part`, `fit`, `setup`, `[wheels]` and `[hood]` |
 
 What `[shooter]` does **not** take, because the range or the part already fixes it: `ball` (the range's ball),
 `shaft` and `launcher` (the part's `wheel_moi`, `added_moi`, `motor`, `count`, `gearing`, `width` and its mount),
@@ -210,6 +212,24 @@ parameter to change. A setup file's values for these must agree with the part's,
 setup file without editing it), and an articulated hood's `exit_angle_deg` only has to lie within `hood_range`.
 A setup file's `[control]`, `[goal]`, `[robot]`, `[feed]`, `[spread]`, `[sweep]` and `[[chart]]` sections are
 ignored: your robot code controls the shaft, the range has the goals, and the hopper feeds the balls.
+
+### Bench ideas at the ends of the path
+
+`intake_part = "<part>"` and `launcher_part = "<part>"` name `[[part]] bench = "idea.toml"` parts (see
+[parts.md](parts.md#bench-ideas-on-a-robot)) in place of the intake zone and of the stock launcher. The two keys only parse
+here; each end is checked when the config loads, and each mistake is an error naming the key.
+
+- **`intake_part`:** the idea's *first outlet* is the hand-off point. It must be a Bench idea part (a stock part is
+  refused), have an outlet, and `[shooter.intake]` must be left out: the idea's physics sets the pickup.
+- **`launcher_part`:** the idea's inlets take the balls, one inlet for each entry of `lanes` in the Bench's inlet
+  order (a ball enters along the inlet's `velocity` direction), and its *first outlet* is the exit. It needs an
+  outlet and exactly as many inlets as `lanes` has entries. With it, `part`, `fit`, `setup`, `[wheels]` and `[hood]`
+  are refused (the idea is the launcher), `lanes` only counts the inlets (default `[0.0]`; lane positions must
+  still be at least a ball's diameter apart), `[air]` stays for the flight (default preset `default`), and a
+  `[[beam_break]]` `at = "launcher"` is refused: put a beam `[[sensor]]` on the idea's bodies. At least one
+  `[[stage]]` is still needed.
+- Both keys can't name the same part. With `kind = "disc"` or `"piece"` the keys are unknown keys: ideas take only
+  balls.
 
 ### The shooter shaft in the world
 

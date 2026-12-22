@@ -33,21 +33,23 @@ import mujoco
 import numpy as np
 
 from .. import i18n
-from ..launcher.inputs import LauncherConfigError, Setup, _build_section, apply_measured, check_lane, parse_setup
+from ..launcher.inputs import Air, LauncherConfigError, Setup, _build_section, apply_measured, check_lane, parse_setup
 from ..bench.fitfile import Fit
 from ..launcher.model import ExitedBall, FedBall, Launcher
 from ..motors import get_motor
 from ..parts.model import quat_from_rpy
 from .. import tomltext
 from .fitted import FittedLauncher, parse_fit
+from .handoff import InletPorts, OutletPort, inlet_ports, outlet_port
 
 SHOOTER_KINDS = ("ball", "disc", "piece")
 SHOOTER_KEYS = ("kind", "part", "fit", "setup", "lanes", "wheels", "hood", "air", "hopper", "stage", "intake",
-                "beam_break")
+                "beam_break", "intake_part", "launcher_part")
 INLINE_SECTIONS = ("wheels", "hood", "air")            # sub-project 8 sections, inline; they override the setup file's
 HOPPER_KEYS = ("capacity",)
 FIT_TREAD = {"durometer": 35.0, "friction": 1.0, "hood_friction": 0.3}   # placeholders: a Setup needs them
 STAGE_KEYS = ("name", "part", "path_length")
+LAUNCHER_ONLY = ("part", "fit", "setup", "wheels", "hood")   # the launcher model's keys: a launcher idea has none
 INTAKE_KEYS = ("part", "at", "pos", "size", "rate", "min_surface_speed")
 BEAM_KEYS = ("at", "fraction", "lane", "dio", "active_low")
 STAGE_SOURCES = ("stock roller", "stock flywheel")
@@ -111,8 +113,8 @@ class BeamBreak:
 
 @dataclass(frozen=True)
 class ShooterConfig:
-    part: str                           # the stock launcher instance the shooter runs in
-    setup: Setup                        # the launcher model's inputs: the part's values, the range's ball
+    part: str | None                    # the stock launcher instance the shooter runs in (None with launcher_part)
+    setup: Setup | None                 # the launcher model's inputs: the part's values, the range's ball
     lanes: tuple[float, ...]            # ball positions across the wheels (m, along the shaft)
     hood: str                           # "articulated" or "fixed"
     hood_range: tuple[float, float]     # exit angles (deg) at the articulated hood's stops: joint 0 is the low one
@@ -124,6 +126,9 @@ class ShooterConfig:
     kind: str = "ball"
     fit: Fit | None = None              # [shooter] fit: the Bench fit standing in for the launcher model
     warnings: tuple[str, ...] = ()      # what loading it found that doesn't stop it (a stale fit)
+    intake_part: OutletPort | None = None       # [shooter] intake_part: a Bench idea's outlet hands balls to the hopper
+    launcher_part: InletPorts | None = None     # [shooter] launcher_part: a Bench idea is the launcher
+    air: Air | None = None              # the air ball flight reads, with launcher_part (else the setup's)
 
 
 def _err(msg: str) -> ValueError:
@@ -242,8 +247,20 @@ def parse_shooter(cfg: dict, built, cfg_dir: Path | None) -> ShooterConfig:
             raise _err(i18n.t("unknown key {key}; allowed: {keys}",
                               key=repr(k), keys=', '.join(SHOOTER_KEYS)))
 
-    name = sec.get("part")
     by_name = {i.name: i for i in built.instances}
+    if "intake_part" in sec and "intake" in sec:
+        raise _err(i18n.t("intake: with {intake_part_setting} the idea's physics sets the pickup; leave "
+                          "{shooter_intake_table} out", intake_part_setting="intake_part = {}".format(
+                              repr(sec["intake_part"]).replace("'", '"')),
+                          shooter_intake_table="[shooter.intake]"))
+    if "intake_part" in sec and sec.get("intake_part") == sec.get("launcher_part"):
+        raise _err(i18n.t("intake_part and launcher_part both name {name}: one idea can't be both ends of the "
+                          "path", name=repr(sec["intake_part"])))
+    intake_port = outlet_port(sec, by_name)
+    if "launcher_part" in sec:
+        return _parse_launcher_part(sec, by_name, rng, intake_port, kind)
+
+    name = sec.get("part")
     if not isinstance(name, str) or name not in by_name:
         raise _err(i18n.t("part {name}: no such part; parts: {parts}", name=repr(name), parts=', '.join(by_name)))
     inst = by_name[name]
@@ -323,26 +340,11 @@ def parse_shooter(cfg: dict, built, cfg_dir: Path | None) -> ShooterConfig:
                         if not (k.startswith(f"{section}.") and k.split(".", 1)[1] in inline)}
             raw[section] = {**base, **inline}
 
-    lanes = sec.get("lanes", [0.0])
-    if not (isinstance(lanes, list) and lanes
-            and all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in lanes)):
-        raise _err(i18n.t("lanes must be a list of positions across the wheels (m), not {lanes}", lanes=repr(lanes)))
-    lanes = tuple(float(x) for x in lanes)
-    for lane in lanes:
-        try:
-            check_lane(lane, rng.ball.diameter, p["width"], "[shooter] lanes: lane")
-        except LauncherConfigError as e:
-            raise ValueError(str(e)) from None
-    by_pos = sorted(lanes)
-    for a, b in zip(by_pos, by_pos[1:]):
-        if b - a < rng.ball.diameter - 1e-12:
-            raise _err(i18n.t("lanes {a} and {b} are {gap} m apart, closer than the ball's diameter {diameter}: "
-                              "balls side by side would overlap",
-                              a=f"{a:g}", b=f"{b:g}", gap=f"{b - a:.4g}", diameter=rng.ball.diameter))
+    lanes = _lanes(sec, rng.ball.diameter, p["width"])
 
     capacity = _capacity(sec, 0)
     stages = _stages(sec.get("stage"), by_name, name)
-    intake = _intake(sec.get("intake"), by_name)
+    intake = None if intake_port is not None else _intake(sec.get("intake"), by_name)
     beams = _beam_breaks(sec.get("beam_break", []), stages, len(lanes))
 
     if fit is not None:
@@ -368,7 +370,56 @@ def parse_shooter(cfg: dict, built, cfg_dir: Path | None) -> ShooterConfig:
         setup = dataclasses.replace(setup, provenance={**ball, **wheels, **setup.provenance})
     return ShooterConfig(part=name, setup=setup, lanes=lanes, hood=p["hood"], hood_range=p["hood_range"],
                          hood_angle=p["hood_angle"], capacity=capacity, stages=stages, intake=intake,
-                         beam_breaks=beams, fit=fit, warnings=warnings)
+                         beam_breaks=beams, fit=fit, warnings=warnings, intake_part=intake_port)
+
+
+def _lanes(sec: dict, ball_diameter: float, width: float | None) -> tuple[float, ...]:
+    """[shooter] lanes: positions across the wheels, each inside the launcher's `width` (None: no launcher model to
+    check against) and no two closer than the ball's diameter."""
+    lanes = sec.get("lanes", [0.0])
+    if not (isinstance(lanes, list) and lanes
+            and all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in lanes)):
+        raise _err(i18n.t("lanes must be a list of positions across the wheels (m), not {lanes}", lanes=repr(lanes)))
+    lanes = tuple(float(x) for x in lanes)
+    if width is not None:
+        for lane in lanes:
+            try:
+                check_lane(lane, ball_diameter, width, "[shooter] lanes: lane")
+            except LauncherConfigError as e:
+                raise ValueError(str(e)) from None
+    by_pos = sorted(lanes)
+    for a, b in zip(by_pos, by_pos[1:]):
+        if b - a < ball_diameter - 1e-12:
+            raise _err(i18n.t("lanes {a} and {b} are {gap} m apart, closer than the ball's diameter {diameter}: "
+                              "balls side by side would overlap",
+                              a=f"{a:g}", b=f"{b:g}", gap=f"{b - a:.4g}", diameter=ball_diameter))
+    return lanes
+
+
+def _parse_launcher_part(sec: dict, by_name: dict, rng, intake_port: OutletPort | None, kind: str) -> ShooterConfig:
+    """[shooter] launcher_part: a Bench idea is the launcher, so the launcher model's keys are refused and the lanes
+    only count the idea's inlets."""
+    for k in LAUNCHER_ONLY:
+        if k in sec:
+            raise _err(i18n.t("{key} is the launcher model's; with {launcher_part_setting} the idea is the launcher",
+                              key=k, launcher_part_setting="launcher_part = {}".format(
+                                  repr(sec["launcher_part"]).replace("'", '"'))))
+    lanes = _lanes(sec, rng.ball.diameter, None)
+    ports = inlet_ports(sec, by_name, len(lanes))
+    air_sec = sec.get("air", {"preset": "default"})
+    if not isinstance(air_sec, dict):
+        raise _err(i18n.t("air must be a table, not {table}", table=repr(air_sec)))
+    try:
+        air = _build_section("air", air_sec)
+    except LauncherConfigError as e:
+        raise _err(i18n.t("air: {error}", error=e)) from None
+    capacity = _capacity(sec, 0)
+    stages = _stages(sec.get("stage"), by_name, "")
+    intake = None if intake_port is not None else _intake(sec.get("intake"), by_name)
+    beams = _beam_breaks(sec.get("beam_break", []), stages, len(lanes), ports.part)
+    return ShooterConfig(part=None, setup=None, lanes=lanes, hood="fixed", hood_range=(0.0, 0.0), hood_angle=0.0,
+                         capacity=capacity, stages=stages, intake=intake, beam_breaks=beams, kind=kind,
+                         intake_part=intake_port, launcher_part=ports, air=air)
 
 
 def _capacity(sec: dict, default: int) -> int:
@@ -488,7 +539,7 @@ def _intake(table, by_name: dict) -> Intake | None:
                   size=tuple(float(v) for v in size), rate=float(rate), min_surface_speed=float(speed))
 
 
-def _beam_breaks(table, stages: tuple[Stage, ...], n_lanes: int) -> tuple[BeamBreak, ...]:
+def _beam_breaks(table, stages: tuple[Stage, ...], n_lanes: int, launcher_idea: str | None = None) -> tuple[BeamBreak, ...]:
     """[[shooter.beam_break]] (two on one DIO, or one on a [[digital]]'s channel, World rejects)."""
     if not isinstance(table, list):
         raise _err(i18n.t("beam_break must be a list of {shooter_beam_break_table} tables, not {table}",
@@ -500,6 +551,10 @@ def _beam_breaks(table, stages: tuple[Stage, ...], n_lanes: int) -> tuple[BeamBr
         _keys(bb, BEAM_KEYS, where)
         at = bb.get("at")
         stage = at.removeprefix("stage:") if isinstance(at, str) and at.startswith("stage:") else None
+        if at == "launcher" and launcher_idea is not None:
+            raise _err(i18n.t("{where}: at {at} is the launcher model's; the idea {name} is the launcher, so put "
+                              "a beam {sensor_table} on its bodies", where=where, at=repr(at),
+                              name=repr(launcher_idea), sensor_table="[[sensor]]"))
         if not (at in ("hopper", "launcher") or stage in names):
             raise _err(i18n.t("{where}: at {at} must be \"{hopper}\", \"{launcher}\" or \"{stage_name}\" of a stage; "
                               "stages: {names}", where=where, at=repr(at), names=', '.join(names), hopper="hopper",
