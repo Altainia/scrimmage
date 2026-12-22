@@ -124,3 +124,17 @@ def test_an_idea_in_the_team_cad_folder_aims_from_its_fit(tmp_path, monkeypatch)
     robot.write_text(tomlkit.dumps(doc), encoding="utf-8")
     model = aim.load_model(robot, "hub_blue")
     assert model.fit is not None and model.warnings == ()
+
+
+def test_the_fit_buttons_name_is_translated(tmp_path, monkeypatch):
+    # the message names the button as the Bench tab shows it: through the catalog, key "Fit for a robot…"
+    from scrimmage import i18n
+    real = i18n._entry
+    monkeypatch.setattr(i18n, "_entry", lambda key, lang, plural: "XX Fit"
+                        if lang == "en-GB" and key == "Fit for a robot…" else real(key, lang, plural))
+    path = _idea_robot(tmp_path, fit=False)
+    with i18n.fixed("en-GB"), pytest.raises(aim.AimError, match="make it with XX Fit on the Bench tab"):
+        aim.load_model(path, "hub_blue")
+    path = _idea_robot(tmp_path, fit_idea="other.toml")
+    with i18n.fixed("en-GB"), pytest.raises(aim.AimError, match="own fit with XX Fit on the Bench tab"):
+        aim.load_model(path, "hub_blue")

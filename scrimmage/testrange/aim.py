@@ -258,7 +258,7 @@ def _idea_model(config_path: Path, cfg, built, shooter, goal: Goal) -> AimModel:
     command = f"scrimmage bench fit {bench_path}"
     if not fit_path.exists():
         raise fail(i18n.t("aiming a launcher idea reads its fit, {fit}, which isn't there: make it with {fit_button} "
-                          "on the Bench tab, or {command}", fit=fit_path, fit_button="Fit for a robot…",
+                          "on the Bench tab, or {command}", fit=fit_path, fit_button=i18n.t("Fit for a robot…"),
                           command=command))
     try:
         fit = load_fit(fit_path)
@@ -274,7 +274,7 @@ def _idea_model(config_path: Path, cfg, built, shooter, goal: Goal) -> AimModel:
     if fit.idea_path != bench_path.resolve():
         raise fail(i18n.t("the fit {fit} was made of {idea}, not of this part's idea {bench}: make the idea's own "
                           "fit with {fit_button} on the Bench tab, or {command}", fit=fit_path.name, idea=fit.idea,
-                          bench=bench_path.name, fit_button="Fit for a robot…", command=command))
+                          bench=bench_path.name, fit_button=i18n.t("Fit for a robot…"), command=command))
     if fit.hood == "articulated":
         # on the robot the idea's curves are fixed: it aims at its hood curve's exit angle as the Bench file has it
         try:
