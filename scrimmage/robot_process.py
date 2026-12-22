@@ -108,14 +108,20 @@ def _token_pids_windows(token: str, timeout: float) -> list[int] | None:
         return []
     script = ("Get-CimInstance Win32_Process | Where-Object { $_.Name -ne 'powershell.exe' -and $_.CommandLine -and "
               f"$_.CommandLine.Contains('{RUN_TOKEN_ARG}{token}') }} | ForEach-Object {{ $_.ProcessId }}")
-    try:
-        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=max(timeout, 10.0))
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if r.returncode != 0:
-        return None
-    return [int(line) for line in r.stdout.split() if line.isdigit()]
+    # PowerShell's first start on a busy machine can run past the limit or fail (CI's Windows runners, 2026-12-22):
+    # one more try with three times as long before giving up
+    limit = max(timeout, 10.0)
+    for wait in (limit, 3 * limit):
+        try:
+            r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                               stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=wait)
+        except (OSError, subprocess.SubprocessError) as e:
+            log.debug("Get-CimInstance query failed: %s", e)
+            continue
+        if r.returncode == 0:
+            return [int(line) for line in r.stdout.split() if line.isdigit()]
+        log.debug("Get-CimInstance query exited %s: %s", r.returncode, (r.stderr or "").strip()[:500])
+    return None
 
 
 _warned_query = False
