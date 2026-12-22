@@ -84,6 +84,7 @@ if TYPE_CHECKING:
     from .apriltags import AprilTagLayout
     from .game import Game
     from .pieces import PieceKind
+    from .recycle import Sink, Source
     from .station import Station
 
 CIRCLE_SIDES = 24  # a circular opening is this regular polygon of the given diameter (corners on the circle)
@@ -279,6 +280,8 @@ class Range:
     elements: tuple[Element, ...] = ()  # bumps, ramps, platforms, bars, boxes, switches (testrange/elements.py)
     climb: ClimbRule | None = None  # [climb]: how hanging scores (scrimmage/testrange/elements.py)
     stations: tuple[Station, ...] = ()  # human player stations (scrimmage/testrange/station.py)
+    sources: tuple[Source, ...] = ()    # [[source]]: keep balls coming (scrimmage/testrange/recycle.py)
+    sinks: tuple[Sink, ...] = ()        # [[sink]]: take balls out of play, for the sources
     kinds: dict[str, PieceKind] = field(default_factory=dict)  # name -> kind, in file order, the default first
     default_kind: str = ""
     floor_kinds: tuple[str, ...] = ()  # each floor piece's kind
@@ -384,7 +387,7 @@ class _Reader:
 
 
 _TOP = ("range", "goal", "floor_balls", "start", "carpet", "obstacle", "element", "climb", "station", "piece",
-        "zone", "game")
+        "zone", "game", "source", "sink")
 _RANGE = ("name", "ball", "disc", "aero", "piece", "color", "field", "apriltags", "apriltag_size_in")
 _FIELD = ("length", "width")
 _GOAL = ("name", "pos", "heading_deg", "rim_height", "tilt_deg", "opening", "funnel", "body", "plate", "slot",
@@ -945,6 +948,9 @@ def parse_range(raw: dict, path: Path) -> Range:
     stations = parse_stations(path, raw.get("station", []), kinds, default, taken, size)
     from .zones import parse_zones
     zones = parse_zones(path, raw.get("zone", []), size)
+    from .recycle import overlap_warnings, parse_sinks, parse_sources
+    sources = parse_sources(path, raw.get("source", []), kinds, default, size)
+    sinks = parse_sinks(path, raw.get("sink", []), size)
     from .game import parse_game
     game = parse_game(path, raw["game"], tuple(goals), zones, climb) if "game" in raw else None
     built = Range(name=rng.text("name"), ball_preset=first_ball.preset if first_ball else None,
@@ -952,7 +958,8 @@ def parse_range(raw: dict, path: Path) -> Range:
                   floor_balls=floor_balls, starts=starts, path=path, rolling_resistance=rolling,
                   disc_preset=first_disc.preset if first_disc else None, disc=first_disc.disc if first_disc else None,
                   aero=first_disc.aero if first_disc else None, obstacles=tuple(obstacles),
-                  elements=elements, climb=climb, stations=stations, kinds=kinds, default_kind=default,
+                  elements=elements, climb=climb, stations=stations, sources=sources, sinks=sinks, kinds=kinds,
+                  default_kind=default,
                   floor_kinds=tuple(floor_kinds), floor_turns=floor_turns, floor_heights=heights, zones=zones,
                   game=game,
                   field_length=size[0],
@@ -960,7 +967,8 @@ def parse_range(raw: dict, path: Path) -> Range:
                   warnings=tuple(w for k in kinds.values() for w in k.warnings)
                            + tuple(w for e in elements for w in getattr(e, "warnings", ()))
                            + _outside_warnings(goals, size)
-                           + tuple(goal_warnings))
+                           + tuple(goal_warnings)
+                           + overlap_warnings(sources, sinks))
     staged = _unsupported(built, names)
     if staged:
         built = replace(built, warnings=built.warnings + staged)

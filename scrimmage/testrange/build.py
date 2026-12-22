@@ -117,7 +117,7 @@ DISC_RESTITUTION = 0.4
 SLOT_PITCH = 0.2                # m between parked slots' (x, y), in rows of SLOT_ROW from the blue right corner
 SLOT_ROW = 80
 
-RANGE_KEYS = ("file", "start", "preload", "floor_balls", "ball", "piece", "station", "seed")
+RANGE_KEYS = ("file", "start", "preload", "floor_balls", "ball", "piece", "station", "seed", "source", "sink")
 
 
 @dataclass
@@ -554,6 +554,12 @@ def parse_range_section(cfg: dict, cfg_dir: Path | None) -> RangeSection | None:
             rng = with_overrides(rng, sec["station"])
         except RangeError as e:
             raise PartError(f"[range] station: {e}") from None
+    if "source" in sec or "sink" in sec:
+        from .recycle import with_zones
+        try:
+            rng = with_zones(rng, sec.get("source", []), sec.get("sink", []))
+        except RangeError as e:
+            raise PartError(str(e)) from None
     try:
         seed = check_seed(sec.get("seed", DEFAULT_SEED))
     except ValueError as e:
