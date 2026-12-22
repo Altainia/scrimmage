@@ -87,6 +87,7 @@ class BallState(StrEnum):
     SPARE = "spare"     # an unused slot (or a floor ball with floor balls off)
 
 
+LEFT_PLAY = frozenset({BallState.SCORED, BallState.OUT, BallState.STUCK})   # the states a ball leaves play into
 OUTCOME = {BallState.FIELD: "on_field", BallState.ROBOT: "held", BallState.STUCK: "stuck",
            BallState.SCORED: "scored", BallState.OUT: "out_of_field", BallState.SPARE: "spare"}
 
@@ -192,6 +193,10 @@ class Balls:
         self._forced = np.zeros(0, dtype=int)                       # balls given an applied force last step
         self.log: list[BallLog] = []
         self.retired: list[BallLog] = []    # the logs restart_log replaced, in order: a recycled ball's earlier lives
+        self.retired_rows: list[dict] = []  # their log_dict rows, made once each as it is retired (scoring_log)
+        # the balls set_state put out of play (LEFT_PLAY), in order, since the reader last emptied it; None: no reader
+        # (only the Recycler reads it: testrange/recycle.py)
+        self.left_play: list[int] | None = None
         self.goal_counts: dict[str, int] = {}
         self.fired = 0                                  # balls the launcher has launched
         self._released = np.full(n, -np.inf)            # sim time of each ball's last place()
@@ -295,7 +300,9 @@ class Balls:
         for slots in self.layout.source_slots.values():
             origin[slots.start:slots.stop] = "source"
         self.log = [BallLog(id=i, origin=str(origin[i])) for i in range(self.n)]
-        self.retired = []
+        self.retired, self.retired_rows = [], []
+        if self.left_play is not None:
+            self.left_play = []
         self.goal_counts = {name: 0 for name, _ in self.surfaces}
         self.fired = 0
         self._released[:] = -np.inf
@@ -307,12 +314,15 @@ class Balls:
     # ------------------------------------------------------------------------------------------------ one ball
 
     def set_state(self, i: int, state: BallState) -> None:
-        """Ball i's state and its log's outcome (park it yourself if it leaves play)."""
+        """Ball i's state and its log's outcome (park it yourself if it leaves play). A ball put out of play
+        (LEFT_PLAY) goes on `left_play`, when it is kept."""
         self.state[i] = state
         self.field[i] = state == BallState.FIELD
         self.log[i].outcome = OUTCOME[state]
         if state != BallState.FIELD:
             self.log[i].held_by = None   # out of play: no Bench idea holds it now
+            if self.left_play is not None and state in LEFT_PLAY:
+                self.left_play.append(i)
 
     def _bits(self, i, bits: dict) -> None:
         """Collision bits of ball(s) i: its geoms', and its body's too (MuJoCo's broadphase filters bodies by the
@@ -388,10 +398,12 @@ class Balls:
         """Ball i's log starts over (a ball a [[source]] makes again: testrange/recycle.py), from `origin`: nothing
         fired, scored or tracked yet (its state, and so its outcome, is the caller's to set). The goal counts stay, and
         so does the log it replaces, in `retired` (unless nothing had happened to it yet), for the points and the
-        report's ball table."""
+        report's ball table, and its row in `retired_rows` (nothing changes a retired log)."""
         old = self.log[i]
-        if log_dict(old) != log_dict(BallLog(id=i, origin=old.origin)):
+        row = log_dict(old)
+        if row != log_dict(BallLog(id=i, origin=old.origin)):
             self.retired.append(old)
+            self.retired_rows.append(row)
         self.log[i] = BallLog(id=i, origin=origin)
         self._released[i] = -np.inf
 

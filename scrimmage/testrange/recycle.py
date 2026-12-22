@@ -33,6 +33,7 @@ import mujoco
 import numpy as np
 
 from .. import i18n
+from .balls import LEFT_PLAY, BallState
 from .spec import FIELD_LENGTH, FIELD_WIDTH, RangeError, _Reader, kind_named
 
 if TYPE_CHECKING:
@@ -239,13 +240,15 @@ class Recycler:
 
     - `before(t)`, before the physics step (after the feeder): each source whose interval has passed since its last
       ball makes one, if it keeps fewer than its `keep`. On the floor: fewer in-play, unheld balls of its kind with
-      their center in the area; the ball is put at rest at a random clear spot inside the area (TRIES spots; none
-      clear: it waits for the next interval), its kind's rest pose turned a random angle about vertical. At the robot:
-      the ball path holds fewer; the ball is stored as a preload is (BallPath.store).
+      their center in the area (a full area is looked at again an interval later: one ball every interval still); the
+      ball is put at rest at a random clear spot inside the area (TRIES spots; none clear: it waits for the next
+      interval), its kind's rest pose turned a random angle about vertical. At the robot: the ball path holds fewer;
+      the ball is stored as a preload is (BallPath.store).
     - `after()`, after the ledger's work (Balls.after_step, the ideas' watches): each sink takes every in-play ball no
       Bench idea holds (`held_by`), of any kind, whose center is inside its area and below its height: parked, SPARE,
       counted. Then every ball that has left play since (scored, out, stuck, sunk) joins the pool of its kind, in the
-      order it left.
+      order it left (the sunk first; those the step scored, put out or found stuck by ball number). The step's own
+      record says which left (Balls.left_play), so no step reads every slot.
     - A source takes its own reserve first (RangeLayout.source_slots), then the pool, oldest first. A ball that comes
       back has a fresh log (origin "source"); the goal counts stay, and so does its earlier log (Balls.retired),
       which the points and the scenario report's ball table read.
@@ -273,6 +276,9 @@ class Recycler:
             own[g] = True
         floor = np.isin(m.geom_type, [int(mujoco.mjtGeom.mjGEOM_PLANE), int(mujoco.mjtGeom.mjGEOM_HFIELD)])
         self._solids = np.flatnonzero(~own & ~floor)
+        # each sink's center and half size, as after() compares them
+        self._sink_box = [(float(k.center[0]), float(k.center[1]), k.size[0] / 2.0, k.size[1] / 2.0, float(k.height))
+                          for k in self.sinks]
         self.seed = seed
         self._clear()
 
@@ -307,6 +313,8 @@ class Recycler:
         self._queued = np.zeros(self.balls.n, dtype=bool)     # in the pool now
         self.made = {s.name: 0 for s in self.sources}
         self.sunk = {k.name: 0 for k in self.sinks}
+        b = self.balls          # the pool's record of balls leaving play starts with any out of play now
+        b.left_play = np.flatnonzero(~b.field & np.isin(b.state, list(LEFT_PLAY))).tolist()
 
     def reset(self, seed: int | None = None) -> None:
         """Every count zero and the pool empty, the draws restarted (from `seed` when given), then each source filled
@@ -334,7 +342,8 @@ class Recycler:
 
     def _make(self, k: int, t: float | None = None) -> bool:
         """Source k makes one ball if it keeps fewer than its keep and has a ball to make. True when it made one, or
-        (`t` given) tried spots for one and found none clear (it waits for the next interval)."""
+        (`t` given) tried spots for one and found none clear, or found its floor area full (either way it waits for
+        the next interval)."""
         s, b = self.sources[k], self.balls
         if s.at == "robot":
             path = self.ball_path
@@ -349,7 +358,7 @@ class Recycler:
             self.made[s.name] += 1
             return True
         if self._count(k) >= s.keep:
-            return False
+            return t is not None
         i = self._next_ball(k)
         if i is None:
             return False
@@ -448,28 +457,31 @@ class Recycler:
                    for o in near.tolist())
 
     def after(self) -> None:
-        """After the ledger's work: the sinks take their balls, then every ball out of play since joins the pool."""
-        from .balls import BallState
-
+        """After the ledger's work: the sinks take their balls, then every ball out of play since (Balls.left_play)
+        joins the pool, by ball number."""
         b = self.balls
         if self.sinks:
-            f = np.flatnonzero(b.field & ~b.soft)
-            pos = b._qpos[f, :3]
-            for k in self.sinks:
-                off = np.abs(pos[:, :2] - np.array(k.center))
-                inside = f[np.all(off <= np.array(k.size) / 2.0, axis=1) & (pos[:, 2] < k.height)]
-                for i in inside.tolist():
+            q = b._qpos
+            free = b.field & ~b.soft
+            x, y, z = q[:, 0], q[:, 1], q[:, 2]
+            for k, (cx, cy, hx, hy, height) in zip(self.sinks, self._sink_box):
+                inside = free & (np.abs(x - cx) <= hx)
+                inside &= np.abs(y - cy) <= hy
+                inside &= z < height
+                for i in np.flatnonzero(inside).tolist():
                     if b.log[i].held_by is not None or not b.field[i]:
                         continue
                     b.set_state(i, BallState.SPARE)
                     b.park(i)
                     self.sunk[k.name] += 1
                     self._pool_ball(i)
-        state = b.state
-        left = np.flatnonzero(~b.field & ~self._queued & ((state == BallState.SCORED) | (state == BallState.OUT)
-                                                            | (state == BallState.STUCK)))
-        for i in left.tolist():
-            self._pool_ball(i)
+        left = b.left_play
+        if left:
+            b.left_play = []
+            state, field, queued = b.state, b.field, self._queued
+            for i in sorted(set(left)):
+                if not field[i] and not queued[i] and state[i] in LEFT_PLAY:
+                    self._pool_ball(i)
 
     def _pool_ball(self, i: int) -> None:
         self._pool.setdefault(str(self.balls.kind[i]), deque()).append(i)

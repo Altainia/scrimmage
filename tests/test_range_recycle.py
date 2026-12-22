@@ -564,3 +564,128 @@ def test_a_scenarios_range_takes_zones(tmp_path):
     config = config_for(scenario, load_config(scenario.config_path))
     rng = parse_range_section(config.raw, config.dir).range
     assert [s.name for s in rng.sources] == ["s"] and [k.name for k in rng.sinks] == ["k"]
+
+
+# ------------------------------------------------------------------------------------------------ per-step cost
+
+def test_a_full_source_counts_once_an_interval(monkeypatch):
+    """A full floor source looks at its area once each interval, not each step: one ball every interval still."""
+    from scrimmage.testrange.recycle import Recycler
+
+    w = zone_world(range_cfg(range=intake_range(source=[{"name": "s", "center": list(AREA)}])))
+    rt = w.test_range
+    assert len(in_area(w)) == 6
+    calls = []
+    real = Recycler._count
+    monkeypatch.setattr(Recycler, "_count", lambda self, k: calls.append(k) or real(self, k))
+    advance(w, 1.0)                     # 1000 steps of 1 ms, interval 0.5 s
+    assert 1 <= len(calls) <= 3
+    assert rt.recycler.made == {"s": 6} and len(in_area(w)) == 6
+
+
+def old_after(self) -> None:
+    """The Recycler's after() as PR #83 had it, the pool from a scan of every slot: the reference the step's own
+    events must match."""
+    b = self.balls
+    if self.sinks:
+        f = np.flatnonzero(b.field & ~b.soft)
+        pos = b._qpos[f, :3]
+        for k in self.sinks:
+            off = np.abs(pos[:, :2] - np.array(k.center))
+            inside = f[np.all(off <= np.array(k.size) / 2.0, axis=1) & (pos[:, 2] < k.height)]
+            for i in inside.tolist():
+                if b.log[i].held_by is not None or not b.field[i]:
+                    continue
+                b.set_state(i, BallState.SPARE)
+                b.park(i)
+                self.sunk[k.name] += 1
+                self._pool_ball(i)
+    state = b.state
+    left = np.flatnonzero(~b.field & ~self._queued & ((state == BallState.SCORED) | (state == BallState.OUT)
+                                                        | (state == BallState.STUCK)))
+    for i in left.tolist():
+        self._pool_ball(i)
+
+
+def left_unpooled(rec) -> list[int]:
+    """The balls the old scan would pool now: out of play (scored, out, stuck) and not in the pool."""
+    b, state = rec.balls, rec.balls.state
+    return np.flatnonzero(~b.field & ~rec._queued & ((state == BallState.SCORED) | (state == BallState.OUT)
+                                                     | (state == BallState.STUCK))).tolist()
+
+
+def test_the_pool_from_the_steps_events_matches_a_full_scan():
+    """Over a long run where balls are sunk, scored, shot out of the field and stuck in the launcher, the pool built
+    from each step's own events holds the same balls in the same order as the old scan of every slot, and the run
+    is the same: the same balls made in the same places, the same counts."""
+    import types
+
+    from scrimmage.protocol import pwm_key
+
+    rng = {"file": "2026", "floor_balls": True,
+           "source": [{"name": "s", "center": list(AREA)}, {"name": "r", "at": "robot", "keep": 2}],
+           "sink": [{"name": "k", "center": [10.0, 2.0]}]}
+    worlds = [zone_world(shooter_cfg(range=rng)) for _ in range(2)]
+    ref = worlds[1].test_range.recycler
+    ref.after = types.MethodType(old_after, ref)
+    hal = HalState()
+    for port in (5, 6):                 # the hopper floor and feeder on, the shooter off: its balls jam (stuck)
+        hal.devices[pwm_key(str(port))] = {"<Throttle": 1.0}
+    pick = np.random.default_rng(5)
+    left = {"k": 0, "scored": 0, "out": 0, "stuck": 0}
+    for step in range(5000):
+        if step % 40 == 0:
+            what, u = pick.integers(4), pick.uniform()
+            for w in worlds:
+                b = w.test_range.balls
+                free = in_area(w) if what == 3 else np.flatnonzero(b.field).tolist()     # 3: from the source's area
+                if not free:
+                    continue
+                i = free[int(u * len(free))]
+                if what in (0, 3):      # rolled into the sink
+                    b.put(i, (10.0 + 0.3 * (u - 0.5), 2.0, b.rest_z_of(i)), BALL_BITS)
+                elif what == 1:         # dropped into the hub
+                    b.place(i, np.array([HUB[0], HUB[1], RIM + 0.2]), np.zeros(3), np.zeros(3), BALL_BITS)
+                else:                   # thrown off the field, over the wall
+                    b.place(i, np.array([-0.3, 4.0, 1.0]), np.array([-4.0, 0.0, 0.0]), np.zeros(3), BALL_BITS)
+        for w in worlds:
+            w.step(hal)
+        new, old = (w.test_range.recycler for w in worlds)
+        assert left_unpooled(new) == []
+        assert {k: list(v) for k, v in new._pool.items()} == {k: list(v) for k, v in old._pool.items()}, step
+        assert np.array_equal(new._queued, old._queued)
+        for s in ("stuck", "out"):
+            left[s] = max(left[s], int(np.count_nonzero(new.balls.state == BallState(s))))
+    a, b = (w.test_range for w in worlds)
+    assert a.counts() == b.counts()
+    assert np.array_equal(a.balls.state, b.balls.state)
+    assert np.array_equal(a.balls.positions(), b.balls.positions())
+    assert a.ball_log() == b.ball_log() and a.retired_log() == b.retired_log()
+    c = a.counts()
+    # every way out of play happened, and balls came back from the pool
+    assert c["sunk"]["k"] >= 5 and c["goals"]["hub_blue"] + c["goals"].get("hub_red", 0) >= 5
+    assert left["stuck"] >= 1 and left["out"] >= 1
+    assert c["made"]["r"] > 2 and c["made"]["s"] > 6 + 4 and len(a.retired_log()) >= 5
+
+
+def test_the_retired_rows_are_kept_not_rebuilt(monkeypatch):
+    """scoring_log() reads the retired logs' rows as they were kept when each was retired: read on every step by a
+    points condition, it doesn't build a row for each again."""
+    import scrimmage.testrange.runtime as runtime
+    from scrimmage.testrange.balls import log_dict
+
+    w = zone_world(range_cfg(range=intake_range(source=[{"name": "s", "center": list(AREA)}])))
+    rt, b = w.test_range, w.test_range.balls
+    for i in in_area(w):
+        b.set_state(i, BallState.SCORED)
+        b.park(i)
+        b.restart_log(i)
+    assert len(b.retired) == 6
+    assert rt.retired_log() == [log_dict(x) for x in b.retired]
+    calls = []
+    monkeypatch.setattr(runtime, "log_dict", lambda log: calls.append(1) or log_dict(log))
+    rows = rt.scoring_log()
+    assert len(calls) == len(b.log) and len(rows) == len(b.log) + 6
+    assert rows[len(b.log):] == [log_dict(x) for x in b.retired]
+    rt.reset()
+    assert rt.retired_log() == [] and len(rt.scoring_log()) == len(b.log)

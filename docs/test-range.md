@@ -1366,7 +1366,8 @@ error; run the scenario on its own, or start a session with them.
 
 A **floor source** keeps `keep` balls lying in its area. Each time a robot takes one out (picks it up, or pushes it
 off the area), the source puts another down at a random clear spot inside the area, one every `interval` seconds,
-until there are `keep` again. A **robot source** (`at = "robot"`) hands the robot balls instead, as a preload is
+until there are `keep` again. It looks at its area once each `interval`, so the first ball after one is taken can
+come up to an `interval` later. A **robot source** (`at = "robot"`) hands the robot balls instead, as a preload is
 loaded, one every `interval` seconds until the robot holds `keep`: the balls the robot was preloaded with count toward
 it, so with `preload = 8` and `keep = 8` it makes none until the robot shoots.
 
