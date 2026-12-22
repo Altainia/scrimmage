@@ -35,7 +35,7 @@ from .movers import Mover, mover_poses, movers
 from .render import Renderer, check_sheet_size, check_size, RenderUnavailable, contact_sheet, to_png
 from .robot_process import RobotProcess
 from .robotcode import with_ds_socket
-from .world import World
+from .world import World, idle_sleep
 
 log = logging.getLogger("scrimmage")
 
@@ -593,7 +593,7 @@ class Session:
                     break
                 delay = pacer.delay(w.time)
                 if delay > 0:
-                    await asyncio.sleep(delay)
+                    await idle_sleep(w, delay)
         if realtime:
             started, sim0, skipped0 = time.monotonic(), w.time, b.physics_skipped
             # Behind real time, physics skips ahead (the bridge) and never makes that time up, so the time it skipped

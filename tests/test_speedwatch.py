@@ -7,17 +7,18 @@ from scrimmage.speedwatch import SLOW, WINDOW, SpeedWatch
 
 
 def stub_world():
-    return SimpleNamespace(timed=True, step_cost_s=0.0,
+    return SimpleNamespace(timed=True, step_cost_s=0.0, idle_s=0.0,
                            test_range=SimpleNamespace(ideas=[SimpleNamespace(name="intake", cost_s=0.0),
                                                              SimpleNamespace(name="belt", cost_s=0.0)]))
 
 
-def watched(wall=1.0, sim=0.6, step=0.8, intake=0.5, belt=0.1, skipped=0.0):
+def watched(wall=1.0, sim=0.6, step=0.8, intake=0.5, belt=0.1, skipped=0.0, idle=0.0):
     """A watch with two samples `wall` s apart, the world's counters advanced by the rest between them."""
     w = stub_world()
     watch = SpeedWatch.for_world(w)
     watch.sample(10.0, 3.0, 0.0)
     w.step_cost_s += step
+    w.idle_s += idle
     w.test_range.ideas[0].cost_s += intake
     w.test_range.ideas[1].cost_s += belt
     watch.sample(10.0 + wall, 3.0 + sim, skipped)
@@ -44,6 +45,17 @@ def test_the_rest_of_the_physics_can_be_costliest():
 def test_the_robot_program_can_be_costliest():
     watch = watched(sim=0.5, step=0.2, intake=0.05, belt=0.05)
     assert watch.slow(None, realtime=False) == {"what": "rest", "part": None}
+
+
+def test_waiting_is_not_the_robot_program():
+    # a real-time session idles most of the window (the pacing sleeps), then falls behind on a burst of contacts
+    watch = watched(sim=0.9, step=0.3, intake=0.25, belt=0.0, idle=0.65, skipped=0.1)
+    assert watch.slow(1.0, realtime=True) == {"what": "contacts", "part": "intake"}
+
+
+def test_time_neither_stepping_nor_waiting_is_the_rest():
+    watch = watched(sim=0.5, step=0.3, intake=0.25, belt=0.0, idle=0.0)
+    assert watch.slow(1.0, realtime=False) == {"what": "rest", "part": None}
 
 
 def test_at_speed_is_not_slow():

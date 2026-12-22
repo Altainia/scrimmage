@@ -26,7 +26,7 @@ from .pneumatics.runtime import PH_TYPE
 from .protocol import DeviceKey, HalState, OutboundCache, frame
 from .recorder import Recorder
 from .sensors.spec import FAST_DEVICE, LASERCAN_TYPE, device_key
-from .world import World
+from .world import World, idle_sleep
 
 log = logging.getLogger("scrimmage")
 
@@ -896,7 +896,7 @@ class Bridge:
             if now - last_sensor >= SENSOR_PERIOD - 1e-9:     # (5 steps of 1 ms may sum to just under it)
                 last_sensor = now
                 await self._push_sensors()
-            await asyncio.sleep(PHYSICS_TICK if w.time - sim0 >= target else 0)
+            await idle_sleep(w, PHYSICS_TICK if w.time - sim0 >= target else 0)
         return "disconnected"
 
     async def _physics(self) -> None:

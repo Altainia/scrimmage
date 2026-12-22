@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import math
 import re
 import time
@@ -162,6 +163,7 @@ class World:
         self.not_modeled = not_modeled(cfg)[0]
         self.timed = False          # a robot with a Bench idea times its steps (step_cost_s)
         self.step_cost_s = 0.0      # the wall seconds World.step has taken, kept only when timed
+        self.idle_s = 0.0           # the wall seconds the pacing has waited (idle_sleep), kept only when timed
         self.test_range = None      # the test range's balls (scrimmage/testrange), for a config with a [range]
         if self.parts is not None and self.parts.range is not None:
             from .testrange.runtime import RangeRuntime
@@ -632,3 +634,15 @@ class World:
                   if m.body_rootid[b] != root}
         names |= {mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_FLEX, f) for f in range(m.nflex)}
         return sorted(n for n in names if n and not n.startswith("soft."))
+
+
+async def idle_sleep(world, seconds: float) -> None:
+    """A pacing wait (caught up with the chosen speed): asyncio.sleep, its wall time counted in world.idle_s when the
+    world is timed, so the Drive tab's SpeedWatch doesn't take waiting for the robot program and the app. A wait of 0
+    or less is a yield to them, not counted. An untimed world reads no clock."""
+    if seconds <= 0 or not getattr(world, "timed", False):
+        await asyncio.sleep(max(seconds, 0))
+        return
+    t0 = time.perf_counter()
+    await asyncio.sleep(seconds)
+    world.idle_s += time.perf_counter() - t0
