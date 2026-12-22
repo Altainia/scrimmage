@@ -214,3 +214,49 @@ def test_the_editor_offers_the_plate_roles():
     assert p["choices"]["plate_roles"] == ["part", "floor", "belt"]
     assert p["fields"]["plate.pulley_diameter"]["length"] is True
     assert p["fields"]["plate.shaft"]["choices"] == "shafts"
+
+
+def test_a_loaded_belt_shows_its_load_on_the_shaft():
+    """A belt shaft's stats read its pieces as a wheel shaft's do: the speed drop and the work per piece."""
+    raw = _belt_raw("2026-fuel", duration=3.0, outlet=True)
+    raw["shaft"]["s"] |= {"kP": 0.05}
+    raw["inlet"][0] |= {"count": 3, "rate": 2.0}
+    result = run_bench(parse_bench(raw, HERE))
+    stats = result.shafts["s"]
+    assert stats.energy_per_piece_j > 0.0, stats
+    assert stats.drop_pct > 0.0, stats
+    assert all("s" in p.touches for p in result.pieces if p.status == "out")
+
+
+def test_a_ball_against_a_belts_end_doesnt_turn_it():
+    """A push on the belt's end face goes through the pulley's axle: only the pull along the belt's surface turns
+    its shaft."""
+    raw = _belt_raw("2026-fuel")
+    bench = parse_bench(raw, HERE)
+    built = build_bench(bench)
+    m, lay = built.model, built.layout
+    d = mujoco.MjData(m)
+    sq = SquishyContacts(built, bench)
+    r = bench.piece.ball.diameter / 2
+    q = lay.piece_qpos[0]
+    d.qpos[q:q + 3] = (2.5 + r - 0.004, 0.0, -0.05)   # pressed 4 mm into the belt's +x end, level with its middle
+    d.qpos[q + 3:q + 7] = [1, 0, 0, 0]
+    mujoco.mj_forward(m, d)
+    d.qfrc_applied[:] = 0.0
+    d.xfrc_applied[:] = 0.0
+    sq.apply(d)
+    assert d.xfrc_applied[lay.piece_bodies[0], 0] > 1.0     # the end face pushes the ball away
+    assert d.qfrc_applied[lay.shaft_dof["s"]] == pytest.approx(0.0, abs=1e-9)
+
+
+def test_a_note_pushed_against_a_belts_end_doesnt_turn_it():
+    raw = _belt_raw("2024-note", motor=False, duration=1.0, inlet_v=(-1.0, 0.0, 0.0))
+    # the belt's top at z = 0 from x = -0.5 to 0.5; the NOTE slides on a floor beyond its +x end, into that end
+    raw["plate"][0] |= {"center": [0.0, 0.0, -0.05], "size": [1.0, 1.0, 0.1]}
+    raw["plate"].append({"name": "floor", "center": [1.0, 0.0, -0.105], "size": [1.0, 1.0, 0.01]})
+    raw["inlet"][0]["center"] = [0.8, 0.0, -0.07]
+    result = run_bench(parse_bench(raw, HERE), trace_hz=100.0)
+    m = result.built.model
+    adr = int(m.jnt_qposadr[m.joint("shaft:s").id])
+    turned = abs(result.trace[-1][1][adr] - result.trace[0][1][adr])
+    assert turned < 0.01 * 2 * math.pi, turned

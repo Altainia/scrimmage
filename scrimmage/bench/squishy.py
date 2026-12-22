@@ -363,7 +363,9 @@ class SquishyContacts:
                                       np.array(p), s.body, d.qfrc_applied)
                 if s.belt_dof is not None:   # the belt's pull on the ball, back through its pulley to its shaft
                     xm = d.geom_xmat[g]
-                    d.qfrc_applied[s.belt_dof] -= (f[0] * xm[0] + f[1] * xm[3] + f[2] * xm[6]) * s.belt_radius
+                    fn = _dot(f, n)   # only the pull along the surface: a push on its end goes through the axle
+                    ft = (f[0] - fn * n[0], f[1] - fn * n[1], f[2] - fn * n[2])
+                    d.qfrc_applied[s.belt_dof] -= (ft[0] * xm[0] + ft[1] * xm[3] + ft[2] * xm[6]) * s.belt_radius
                 if s.moving or sv:   # a moving surface does work on the ball
                     self.work_on_piece[i] += (_dot(f, v_o) + _dot(roll, w_o)) * dt
 
