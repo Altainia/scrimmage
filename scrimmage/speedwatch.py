@@ -1,10 +1,10 @@
 """What a slow live session with Bench ideas spends its time on (the Drive tab's slower-than-real-time line).
 
 Over a window of wall time it compares three costs: each idea's ball contacts (`contacts`, named by its part), the
-rest of World.step (`physics`) and the rest of the wall time (`rest`: the robot program and the app), less the time the pacing waited (World.idle_s,
-world.idle_sleep): waiting isn't a cost. It is slow when
-the simulated time fell below SLOW of the chosen speed (max speed counts as 1), or, in a real-time session, when the
-bridge skipped ahead within the window. Only a robot with Bench ideas has a watch (World.timed)."""
+rest of World.step (`physics`) and the rest of the wall time less the pacing's waits (`rest`: the robot program and
+the app; World.idle_s, world.idle_sleep: waiting isn't a cost). It is slow when the simulated time fell below SLOW of
+the chosen speed (max speed counts as 1), or, in a real-time session, when the bridge skipped ahead within the window.
+Only a robot with Bench ideas has a watch (World.timed)."""
 from __future__ import annotations
 
 import collections
