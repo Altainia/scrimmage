@@ -249,8 +249,8 @@ def _idea_model(config_path: Path, cfg, built, shooter, goal: Goal) -> AimModel:
 
     if shooter.kind != "ball":
         raise AimError(i18n.t("{config_path}: {shooter_table} {kind_setting}: a launcher idea's fit is a ball's, so "
-                              "its aiming table is a ball's; aim a launcher idea with kind = \"ball\"",
-                              config_path=config_path, shooter_table="[shooter]",
+                              "its aiming table is a ball's; aim a launcher idea with {ball_setting}",
+                              config_path=config_path, shooter_table="[shooter]", ball_setting='kind = "ball"',
                               kind_setting=f'kind = "{shooter.kind}"'))
     entry = next(e for e in cfg.raw["part"] if e.get("name") == part)
     bench_path = idea_file(Path(cfg.dir if cfg.dir is not None else "."), entry["bench"])

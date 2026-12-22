@@ -181,6 +181,7 @@ ALLOWED = {
     ('scrimmage/java_tools.py', 'gradlew publish wrote nothing to {}'): CLI + ' (`scrimmage java`)',
     ('scrimmage/java_tools.py', "can't run {}: {}"): CLI + ' (`scrimmage java`)',
     ('scrimmage/launcher/flight.py', 'cannot fly a ball whose status is {}'): ASSERT,
+    ('scrimmage/testrange/aim.py', 'cannot fly a ball whose status is {}'): ASSERT,   # as flight.py's
     ('scrimmage/launcher/inputs.py', 'unhandled type {}'): ASSERT,
     ('scrimmage/lockstep.py',
      'speed must be a positive number or "max", not {}'):
