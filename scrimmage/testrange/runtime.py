@@ -73,7 +73,7 @@ class RangeRuntime:
         m.tree_sleep_policy[ball_trees] = int(mujoco.mjtSleepPolicy.mjSLEEP_ALLOWED)
         config = parse_shooter(cfg, built, cfg_dir) if "shooter" in cfg else None
         if config is not None:
-            air = config.air if config.kind == "piece" else config.setup.air
+            air = config.air if config.kind == "piece" or config.launcher_part is not None else config.setup.air
         elif self.range.disc is not None:
             air = DiscAir()             # a disc range without a shooter: the disc model's sea-level air
         else:
@@ -82,6 +82,12 @@ class RangeRuntime:
         from .ideas import IdeaPreload, IdeaWatch, idea_contacts
         self.ideas = idea_contacts(world, built, self.balls, self.range)   # the robot's Bench ideas (none: [])
         self.idea_watches = [IdeaWatch(m, c) for c in self.ideas]
+        self.ball_refused = False   # collect()'s last return: an intake idea's ball was refused (the path was full)
+        port = getattr(config, "intake_part", None)
+        self._intake_watch = next((wt for wt in self.idea_watches if port is not None and wt.name == port.part), None)
+        if self._intake_watch is not None:
+            self._intake_watch.handoff_outlet = port.outlet
+        self._launcher_watch, self._launch_outlet = None, None   # a launcher idea's watch and first outlet
         self.idea_preloads = [IdeaPreload(c.name, c.idea, c.frame, self.layout.idea_slots[c.name], self.balls)
                               for c in self.ideas if c.name in self.layout.idea_slots]
         # the soft pool (testrange/soft.py): a soft kind's NOTE swapped for a ring near the robot; None without one
@@ -94,16 +100,27 @@ class RangeRuntime:
             m.tree_sleep_policy[self.parked_rings.trees] = int(mujoco.mjtSleepPolicy.mjSLEEP_ALLOWED)
         self.disc = config is not None and config.kind == "disc"
         self.piece = config is not None and config.kind == "piece"     # a pinch shooter's rigid piece
-        if config is None:
+        launcher_port = config.launcher_part if config is not None else None
+        if config is None or launcher_port is not None:     # a launcher idea: no launcher model is built
             self.shooter = None
         else:
             self.shooter = (DiscShooter(world, config) if self.disc else PieceShooter(world, config) if self.piece
                             else Shooter(world, config))
-        self.ball_path = BallPath(config, self.balls, self.shooter) if config is not None else None
-        if config is not None:
+        if launcher_port is not None:
+            from .handoff import IdeaLauncherFeed
+            feed = IdeaLauncherFeed(launcher_port, m, world.data, self.balls, config.lanes)
+            self.ball_path = BallPath(config, self.balls, None, feed)
+            self._base = m.body(launcher_port.body).id      # the frame the idea works in
+            # the launcher idea's watch: a ball through its first outlet is launched (_idea_launch)
+            self._launch_outlet = launcher_port.outlet
+            self._launcher_watch = next(wt for wt in self.idea_watches if wt.name == launcher_port.part)
+        elif config is not None:
+            self.ball_path = BallPath(config, self.balls, self.shooter)
             # the frame the launcher model works in: the launcher's base (on its shaft), the disc or pinch shooter's
             # channel
             self._base = m.body(f"{config.part}.{'channel' if self.disc or self.piece else 'base'}").id
+        else:
+            self.ball_path = None
         # the stations' feeder, None on a range without stations
         self.feeder = Feeder(self.balls, self.layout, self.range, self._config["seed"]) if self.range.stations else None
         self._prev = np.zeros((self.balls.n, 3))
@@ -163,12 +180,14 @@ class RangeRuntime:
             self.world.set_robot_pose(*self.range.starts[s["start"]])
         if self.shooter is not None:     # its clock restarts with the world's
             self.shooter.reset()
+        if self.ball_path is not None:
             self.ball_path.reset()
             self.ball_path.preload(s["preload"])
         if self.feeder is not None:
             self.feeder.reset(s["seed"])
         for watch in self.idea_watches:
             watch.reset()
+        self.ball_refused = False
         for preload in self.idea_preloads:
             preload.reset(float(self.world.data.time))
         mujoco.mj_forward(self.world.model, self.world.data)
@@ -204,10 +223,14 @@ class RangeRuntime:
         if self.shooter is not None:
             self._shoot(dt, vbatt)
             current = self.shooter.supply_current()
+        elif self.ball_path is not None:            # a launcher idea: the last stage places its ball at an inlet
+            self.ball_path.step(dt, float(self.world.data.time))
         if self.feeder is not None:
             self.feeder.step(float(self.world.data.time))
         for preload in self.idea_preloads:          # a Bench idea's preload enters at its inlet, as a feed does
-            preload.step(self.world.model, self.world.data)
+            i = preload.step(self.world.model, self.world.data)
+            if i is not None and self._launcher_watch is not None and preload.name == self._launcher_watch.name:
+                self.ball_path.handoff.handed.add(i)    # a launcher idea's preloaded ball is the robot's: it launches
         self._prev[:] = self.balls._qpos[:, :3]     # after the launches and feeds: a placed ball's first step moves
         self.balls.apply_flight_forces()
         self.balls.apply_rolling_resistance()
@@ -283,6 +306,31 @@ class RangeRuntime:
             log.exit_slip = float(shot.exit_slip)
         balls.fired += 1
 
+    def _idea_launch(self, i: int) -> None:
+        """Ball i's center entered the launcher idea's first outlet in this step: the exit is its launch (plan decisions
+        10-11). fired_t is now, exit_speed the ball's speed as the watch read it (idea_exit_speed), spin_rpm its
+        backspin, ω·unit(v × ẑ) (NaN for an exit within 1e-9 of vertical); the robot's pose and velocity as the step's
+        kinematics have them (no mj_kinematics here, so nothing later in the step sees them change); hood_deg,
+        shooter_rps and exit_slip stay NaN. The ball keeps flying, its first hit and apex tracked from here."""
+        m, d, balls = self.world.model, self.world.data, self.balls
+        log = balls.log[i]
+        rot = np.zeros(9)
+        mujoco.mju_quat2Mat(rot, balls._qpos[i, 3:7])
+        omega = rot.reshape(3, 3) @ d.qvel[balls._v[i, 3:6]]          # qvel's angular part is in the body frame
+        v = d.qvel[balls._v[i, :3]]
+        n = np.cross(v, [0.0, 0.0, 1.0])
+        norm = float(np.linalg.norm(n))
+        spin = math.nan if norm <= 1e-9 * float(np.linalg.norm(v)) else float(omega @ n) / norm * 60.0 / (2.0 * math.pi)
+        robot_vel = np.zeros(6)
+        mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_XBODY, self.world.robot_body, robot_vel, 0)
+        x, y, heading = self.world.robot_pose()
+        log.fired_t, log.exit_speed, log.spin_rpm = float(d.time), log.idea_exit_speed, spin
+        log.robot_pose = (x, y, math.degrees(heading))
+        log.robot_velocity = (float(robot_vel[3]), float(robot_vel[4]), math.degrees(float(robot_vel[2])))
+        log.launcher_status = "launched"
+        balls.mark_released(i)
+        balls.fired += 1
+
     def _stuck(self, i: int, shot, motion: dict) -> None:
         """A ball the launcher model couldn't shoot (no_contact, no_wheel or jammed): out of play, `stuck`."""
         self.balls.set_state(i, BallState.STUCK)
@@ -302,10 +350,22 @@ class RangeRuntime:
         self.events = self.balls.after_step(self._prev)
         for watch in self.idea_watches:   # after the ledger's work (a ball scored is out of play), before the intake
             watch.update(self.world.model, self.world.data, self.balls)
+            if watch is self._launcher_watch:     # a launcher idea's first outlet: a handed-off ball's exit is a launch
+                handed = self.ball_path.handoff.handed
+                for i, name in watch.exits:
+                    if name == self._launch_outlet and i in handed:
+                        handed.discard(i)
+                        self._idea_launch(i)
+                # a handed-off ball that left the idea's bounds (or play) some other way is no longer handed off
+                handed &= set(watch.c.slots[watch.inside].tolist())
+        for watch in self.idea_watches:   # a ball one idea let go of inside another's bounds: the other holds it
+            watch.claim(self.balls)
         if soft is not None:
             soft.parked.hold()
         if self.ball_path is not None:
-            self.ball_path.collect()
+            self.ball_refused = self.ball_path.collect()
+            if self._intake_watch is not None:
+                self._intake_watch.path_refused(self.ball_refused, float(self.world.data.time))
         if soft is not None:
             soft.update()
 
@@ -335,7 +395,7 @@ class RangeRuntime:
         state = self.balls.state
         ledger = {s.value: int(np.count_nonzero(state == s)) for s in BallState}
         goals = dict(self.balls.goal_counts)
-        in_ideas = sum(w.held() for w in self.idea_watches)   # in play, inside a Bench idea: on the robot
+        in_ideas = sum(w.held() for w in self.idea_watches)   # in play, held by a Bench idea (one each): on the robot
         return {"score": sum(goals.values()), "goals": goals, "fired": self.balls.fired,
                 "held": ledger["robot"] + in_ideas, "on_field": ledger["field"] - in_ideas, "ledger": ledger}
 

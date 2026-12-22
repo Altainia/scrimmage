@@ -129,10 +129,14 @@ class IdeaWatch:
     """One idea's tallies of the balls inside it, each World step after mj_step (the range's after_physics).
 
     A ball in play whose center is within one ball diameter of the idea's box (the frame's coordinates) is held by it (its log's
-    `held_by`; counts() reads it as held). A center entering an outlet box records the exit (`idea_outlet`, the time
-    and the speed). Leaving the bounds without that is noted with the side it left by. A ball that stays within the
-    idea's `jam_distance` for its `jam_time` is jammed only while a shaft with a wheel within JAM_NEAR of it turns
-    faster than 0.5 rps, noted once per stall; beside stopped rollers it is held, with no note. None of this changes
+    `held_by`; counts() reads it as held), unless another idea whose bounds it is also in holds it: one idea at a
+    time holds a ball, and only that idea lets go of it (claim() hands it to the next one). A center entering an outlet box records the exit (`idea_outlet`, the time
+    and the speed): from then the ball has left through the outlet and is no longer held, though it stays in the
+    tallies, with no note, until it leaves the bounds (not at an intake idea's hand-off outlet, `handoff_outlet`:
+    a ball there is the counted path's or waits there, held). Leaving the bounds without that is noted with the side
+    it left by. A ball that stays within the idea's `jam_distance` for its `jam_time` is jammed only while a shaft with a wheel within JAM_NEAR of it turns
+    faster than 0.5 rps, noted once per stall (not while the counted path refuses the idea's outlet: that is a wait,
+    noted once per episode by `path_refused`); beside stopped rollers it is held, with no note. None of this changes
     a ball's state: the robot code may turn the rollers back. A ball that leaves play (the range's intake collects
     it, it scores) leaves the tallies with no note."""
 
@@ -144,6 +148,9 @@ class IdeaWatch:
         run = contacts.idea.run
         self.jam_time, self.jam_distance = run.jam_time, run.jam_distance
         self.outlets = list(contacts.parts.outlet_boxes.items())
+        # an intake idea's hand-off outlet (RangeRuntime sets it): a ball there is the counted path's to collect, or
+        # waits there refused, so it stays held
+        self.handoff_outlet: str | None = None
         wheel_names = {w.name for w in contacts.idea.wheels} | set(contacts.parts.cad_wheels)
         lay = contacts.layout
         self.shapes = list(lay.shape_of_geom.items())
@@ -155,13 +162,17 @@ class IdeaWatch:
         n = len(self.c.slots)
         self.inside = np.zeros(n, dtype=bool)
         self.through = np.zeros(n, dtype=bool)     # its center entered an outlet box this time inside
+        self.gone = np.zeros(n, dtype=bool)        # ... one other than the hand-off outlet: it left, no longer held
         self.anchor = np.zeros((n, 3))              # where it was when it last moved jam_distance (frame coordinates)
         self.anchor_t = np.zeros(n)
         self.jam_noted = np.zeros(n, dtype=bool)
-        self._notes: list[tuple] = []               # ("left", side, t) or ("jam", shape, t), in order
+        self._notes: list[tuple] = []               # ("left", side, t), ("jam", shape, t) or ("waiting", "full", t)
+        self._refused = False                       # a wait episode is on: the counted path refused a ball here
+        self.exits: list[tuple[int, str]] = []      # the last update's (ball, outlet) for each center that entered one
 
     def update(self, m: mujoco.MjModel, d: mujoco.MjData, balls) -> None:
         slots, t_s = self.c.slots, float(d.time)
+        self.exits = []
         f = self.c.frame
         R = d.xmat[f].reshape(3, 3)
         c = (d.xpos[balls.bodies[slots]] - d.xpos[f]) @ R
@@ -176,18 +187,26 @@ class IdeaWatch:
                     over = np.concatenate([lo - c[k], c[k] - hi])   # how far past each face: back, front, ...
                     self._notes.append(("left", SIDES[int(np.argmax(over))], t_s))
                 self.inside[k] = False
-                log.held_by = None
+                if log.held_by == self.name:    # another idea may hold it now (bounds that overlap)
+                    log.held_by = None
                 continue
             if not self.inside[k]:   # it came in
-                self.inside[k], self.through[k], self.jam_noted[k] = True, False, False
+                self.inside[k], self.through[k], self.gone[k], self.jam_noted[k] = True, False, False, False
                 self.anchor[k], self.anchor_t[k] = c[k], t_s
-                log.held_by, log.idea_in_t = self.name, t_s
+                log.idea_in_t = t_s
+                if log.held_by is None:    # held by one idea at a time: the first whose bounds it is in
+                    log.held_by = self.name
             if not self.through[k]:
                 for name, (blo, bhi) in self.outlets:
                     if np.all((c[k] >= blo) & (c[k] <= bhi)):
                         self.through[k] = True
                         log.idea_outlet, log.idea_out_t = name, t_s
+                        if name != self.handoff_outlet:     # it left through the outlet: no longer held, though inside
+                            self.gone[k] = True
+                            if log.held_by == self.name:
+                                log.held_by = None
                         log.idea_exit_speed = float(np.linalg.norm(d.qvel[balls._v[i, :3]]))
+                        self.exits.append((i, name))
                         break
             if math.dist(c[k], self.anchor[k]) > self.jam_distance:
                 self.anchor[k], self.anchor_t[k], self.jam_noted[k] = c[k], t_s, False
@@ -196,6 +215,25 @@ class IdeaWatch:
                 if at is not None:
                     self.jam_noted[k] = True
                     self._notes.append(("jam", at, t_s))
+
+    def claim(self, balls) -> None:
+        """Hold each in-play ball inside this idea (not gone through an outlet) that no idea holds: one another idea
+        let go of while it is in this one's bounds too (ideas placed outlet to inlet). Call it on every watch after
+        all of them have updated."""
+        for k in np.flatnonzero(self.inside & ~self.gone & balls.field[self.c.slots]).tolist():
+            log = balls.log[int(self.c.slots[k])]
+            if log.held_by is None:
+                log.held_by = self.name
+
+    def path_refused(self, refused: bool, t_s: float) -> None:
+        """Call each step on an intake idea's watch, right after the counted path's `collect()`: `refused` is True while
+        a ball sits in the idea's outlet box and the path is full. A False-to-True edge notes the wait once, with its
+        start time. While it holds, no ball in the idea is jammed: each one's stall clock restarts."""
+        if refused and not self._refused:
+            self._notes.append(("waiting", "full", t_s))
+        self._refused = refused
+        if refused:
+            self.anchor_t[self.inside] = t_s
 
     def _driven_at(self, m, d, ball_geom: int) -> str | None:
         """The shape nearest the ball when a shaft with a wheel within JAM_NEAR of it is turning, else None."""
@@ -210,18 +248,36 @@ class IdeaWatch:
         return name
 
     def held(self) -> int:
-        """The balls in the idea that are still in play (one the range's intake took this step is the path's)."""
-        return int(np.count_nonzero(self.inside & self.c.balls.field[self.c.slots]))
+        """The in-play balls this idea holds (their log's held_by names it): inside it and not gone through an
+        outlet (one the range's intake took this step is the path's; one waiting at an intake idea's hand-off outlet is
+        held). A ball inside two ideas' bounds is held by one of them only, so the ideas' held() never count a ball
+        twice."""
+        b, slots = self.c.balls, self.c.slots
+        return sum(1 for i in slots[self.inside & b.field[slots]].tolist() if b.log[int(i)].held_by == self.name)
 
     def notes(self, lang=None) -> list[str]:
         out = []
         for kind, what, t_s in self._notes:
             if kind == "left":
                 out.append(_left_words(self.name, what, t_s, lang))
+            elif kind == "waiting":
+                out.append(i18n.t("{part}: a ball is waiting at its outlet at {t} s; the hopper is full",
+                                  part=self.name, t=f"{t_s:.2f}", lang=lang))
             else:
                 out.append(i18n.t("{part}: a ball jammed at {shape} at {t} s", part=self.name, shape=what,
                                   t=f"{t_s:.2f}", lang=lang))
         return out
+
+
+def inlet_release(m: mujoco.MjModel, d: mujoco.MjData, frame: int, center: np.ndarray,
+                  velocity: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Where a ball enters at an inlet whose center is `center` (the frame body's coordinates), and its velocity:
+    the frame's own motion at that point plus `velocity` turned with the frame (both in the world)."""
+    R = d.xmat[frame].reshape(3, 3)
+    at = d.xpos[frame] + R @ center
+    v6 = np.zeros(6)   # the frame's own motion at the inlet: angular, then linear at its origin (world frame)
+    mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_BODY, frame, v6, 0)
+    return at, v6[3:] + np.cross(v6[:3], at - d.xpos[frame]) + R @ velocity
 
 
 class IdeaPreload:
@@ -243,22 +299,22 @@ class IdeaPreload:
         self.waiting = list(self.slots)
         self.since = t_s           # when the inlet last took a ball (or the reset)
 
-    def step(self, m: mujoco.MjModel, d: mujoco.MjData) -> None:
+    def step(self, m: mujoco.MjModel, d: mujoco.MjData) -> int | None:
+        """The ball that entered at the inlet this step, or None."""
         if not self.waiting:
-            return
+            return None
         R = d.xmat[self.frame].reshape(3, 3)
         at = d.xpos[self.frame] + R @ self.center
         balls = self.balls
         play = np.flatnonzero(balls.field)
         if len(play) and np.min(np.linalg.norm(balls._qpos[play, :3] - at, axis=1)) < self.diameter:
-            return
+            return None
         i = self.waiting.pop(0)
-        v6 = np.zeros(6)   # the frame's own motion at the inlet: angular, then linear at its origin (world frame)
-        mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_BODY, self.frame, v6, 0)
-        vel = v6[3:] + np.cross(v6[:3], at - d.xpos[self.frame]) + R @ self.velocity
+        at, vel = inlet_release(m, d, self.frame, self.center, self.velocity)
         from .build import BALL_BITS
         balls.place(i, at, vel, R @ self.spin, BALL_BITS)
         self.since = float(d.time)
+        return i
 
     def notes(self, t_s: float, lang=None) -> list[str]:
         if not self.waiting or t_s - self.since < self.WAIT_NOTE:

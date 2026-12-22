@@ -379,12 +379,18 @@ class Balls:
         self._full_bits_at[i] = np.inf if full_bits_after is None else d.time + full_bits_after
         self._next_due = min(self._next_due, float(self._full_bits_at[i]))
         self.set_state(i, BallState.FIELD)
+        self.mark_released(i)
+
+    def mark_released(self, i: int) -> None:
+        """Ball i is released where it is now: its first hit and apex are tracked from here, read against the goal
+        nearest its center (place() does this; a launcher idea's exit too, the ball already in flight)."""
+        pos = self._qpos[i, :3]
         log = self.log[i]
         log.first_hit, log.apex_z, log.last_pos, log.at_rest = None, float(pos[2]), None, None
         goal = self.nearest_goal(pos)
         if goal is not None:
             log.nearest_goal, log.rim_height = goal.name, float(goal.rim_height)
-        self._released[i] = d.time
+        self._released[i] = self.data.time
 
     def nearest_goal(self, pos):
         """The range's goal whose opening center is nearest `pos` across the floor, or None on a range without goals."""

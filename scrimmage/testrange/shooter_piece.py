@@ -38,6 +38,8 @@ class PieceShooterConfig:
     beam_breaks: tuple[BeamBreak, ...] = ()
     lanes: tuple[float, ...] = (DISC_LANE,)     # one: the pinch takes one piece at a time
     kind: str = "piece"
+    intake_part: None = None            # the ball shooter's Bench-idea hand-offs: never set here
+    launcher_part: None = None
 
 
 def _piece_kind(sec: dict, rng):

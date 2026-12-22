@@ -190,7 +190,7 @@ inputs** that the part doesn't already fix.
 
 | key | meaning |
 |---|---|
-| `part` | the stock launcher part's name (required) |
+| `part` | the stock launcher part's name (required, unless `launcher_part` names a Bench idea as the launcher) |
 | `fit` | optional path (relative to the config) to a [Bench fit](#a-bench-fit-as-the-shooter): the shooter shoots from it instead of the launcher model. With it, `setup`, `[wheels]` and `[hood]` are refused |
 | `setup` | optional path (relative to the config) to a [launcher setup file](launcher.md#inputs) to take `[wheels]`, `[hood]` and `[air]` from. Inline sections below win over it |
 | `lanes` | ball positions across the wheels, meters from the launcher's center; default `[0.0]` (one lane) |
@@ -201,6 +201,8 @@ inputs** that the part doesn't already fix.
 | `[[stage]]` | feeder stages, at least one: `name`, `part` (a stock roller or flywheel), `path_length` (m) |
 | `[intake]` | the intake zone: `part`, `at`, `pos`, `size`, `rate`, `min_surface_speed` |
 | `[[beam_break]]` | optional beam breaks: `at`, `fraction`, `lane`, `dio`, `active_low` |
+| `intake_part` | optional: the name of a [Bench idea part](#bench-ideas-at-the-ends-of-the-path) whose first outlet is where the hopper takes its balls. Refuses `[intake]` |
+| `launcher_part` | optional: the name of a Bench idea part that is the launcher. Refuses `part`, `fit`, `setup`, `[wheels]` and `[hood]` |
 
 What `[shooter]` does **not** take, because the range or the part already fixes it: `ball` (the range's ball),
 `shaft` and `launcher` (the part's `wheel_moi`, `added_moi`, `motor`, `count`, `gearing`, `width` and its mount),
@@ -210,6 +212,61 @@ parameter to change. A setup file's values for these must agree with the part's,
 setup file without editing it), and an articulated hood's `exit_angle_deg` only has to lie within `hood_range`.
 A setup file's `[control]`, `[goal]`, `[robot]`, `[feed]`, `[spread]`, `[sweep]` and `[[chart]]` sections are
 ignored: your robot code controls the shaft, the range has the goals, and the hopper feeds the balls.
+
+### Bench ideas at the ends of the path
+
+`intake_part = "<part>"` and `launcher_part = "<part>"` name `[[part]] bench = "idea.toml"` parts (see
+[parts.md](parts.md#bench-ideas-on-a-robot)) in place of the intake zone and of the stock launcher. Each end is checked when
+the config loads, and each mistake is an error naming the key. How the balls cross at each end is in
+[Lanes, stages, the hopper and the intake](#lanes-stages-the-hopper-and-the-intake).
+
+- **`intake_part`:** the idea's *first outlet* is the hand-off point. It must be a Bench idea part (a stock part is
+  refused), have an outlet, and `[shooter.intake]` must be left out: the idea's physics sets the pickup.
+- **`launcher_part`:** the idea's inlets take the balls, one inlet for each entry of `lanes` in the Bench's inlet
+  order (a ball enters along the inlet's `velocity` direction), and its *first outlet* is the exit. It needs an
+  outlet and exactly as many inlets as `lanes` has entries. With it, `part`, `fit`, `setup`, `[wheels]` and `[hood]`
+  are refused (the idea is the launcher), `lanes` only counts the inlets (default `[0.0]`; lane positions must
+  still be at least a ball's diameter apart), `[air]` stays for the flight (default preset `default`), and a
+  `[[beam_break]]` `at = "launcher"` is refused: put a beam `[[sensor]]` on the idea's bodies. At least one
+  `[[stage]]` is still needed.
+- Both keys can't name the same part. With `kind = "disc"` or `"piece"` the keys are unknown keys: ideas take only
+  balls.
+
+Both set, the ideas are the two ends and the counted path (hopper and stages) is the middle: a ball is held by the
+intake idea up to its first outlet, counted in the path (`robot`), then held by the launcher idea from its inlet to
+its first outlet, where it is launched (`fired` goes up) and is no longer held.
+
+```toml
+[[part]]
+name = "intake"
+bench = "ideas/tray_intake.toml"
+attach = "drive.top"
+pos = [0.25, 0.0, 0.4]
+[[part]]
+name = "shooter"
+bench = "ideas/flywheel.toml"
+attach = "drive.top"
+pos = [-0.25, 0.0, 0.45]
+
+[shooter]
+intake_part = "intake"     # the path starts at this idea's first outlet, not the intake zone
+launcher_part = "shooter"  # the path's last stage feeds this idea's inlets, not the launcher model or fit
+lanes = [0.0]              # the idea has one inlet
+[shooter.hopper]
+capacity = 4
+[[shooter.stage]]
+name = "floor"
+part = "hopper_floor"
+path_length = 0.40
+[[shooter.stage]]
+name = "feeder"
+part = "feeder"
+path_length = 0.25
+```
+
+With a launcher idea there is no launcher model: `scrimmage launcher aim` refuses the config, naming
+`launcher_part`, and the shooter draws nothing from the battery itself (the idea's motors are the robot's motors). A
+block test's run still reports each goal's count.
 
 ### The shooter shaft in the world
 
@@ -435,9 +492,14 @@ The ball path inside the robot is bookkeeping, not bodies: a ball inside the rob
 sim tracks how far along it has got.
 
 ```
-intake zone --> hopper (a queue per lane) --> stage 1 --> stage 2 --> ... --> launcher model --> out
+intake zone or intake idea's first outlet --> hopper (a queue per lane) --> stage 1 --> stage 2 --> ... --> launcher model or launcher idea's inlet k --> out
 ```
 
+- **An intake idea's outlet.** With `[shooter] intake_part` the intake zone is not built. Every in-play ball of the
+  shooter's kind whose center is inside the idea's first outlet box goes into the counted path in that step (parked,
+  `robot`, its log's `held_by` cleared), nearest the box's center first, while the robot has room (the hopper's
+  capacity). A ball the path has no room for stays physical in the box (a refusal, "waiting"). A ball elsewhere in
+  the idea stays physical.
 - **Lanes.** The lanes are single files across the wheels. A ball picked up or preloaded goes to the lane holding
   the fewest balls (the lowest index on a tie) and **keeps that lane** to the launcher. Lanes must be at least a
   ball diameter apart, and each ball must fit between the side plates.
@@ -456,6 +518,13 @@ intake zone --> hopper (a queue per lane) --> stage 1 --> stage 2 --> ... --> la
   hopper releases a lane's front ball onto the first stage while that stage runs forward. A ball at the end of the
   last stage is handed to the launcher model when no earlier ball in its lane is still within one diameter of the
   entry.
+- **A launcher idea's inlet.** With `[shooter] launcher_part` the ball at the end of the last stage in lane k goes
+  into play at the idea's inlet k (lane k, in `lanes` order, feeds the k-th inlet, in the Bench's inlet order): at the
+  inlet's center, moving at the last stage's surface speed along the inlet's `velocity` direction plus the idea
+  frame's own motion at that point, with no spin (a zero `velocity` moves it with the robot only). The inlet is free
+  when no in-play ball's center is within one ball diameter of its center; while it is not, the ball waits at the
+  end of the last stage. A ball handed to the idea is in play (`field`, held by the idea), so it no longer counts
+  toward `capacity`.
 - **Reverse.** A ball pushed back below the start of a stage goes to the end of the stage before (or to the front of
   its hopper lane); a ball already in the launcher model never comes back.
 - **No feed load.** The load of pushing balls along is not modeled: the rollers turn as if the balls weren't there.
@@ -572,6 +641,19 @@ shooter speeds (5 to 15 m/s) are well inside them.
 When the launcher model says a ball has left, the sim places it at the launcher's exit point with the launch velocity
 plus the robot's own velocity at that point (and the robot's spin), and the backspin from the wheel. The exit happens
 inside a physics step, so the ball is placed where it would have been at the step's start and flies on from there.
+
+**A launcher idea's exit.** With `[shooter] launcher_part` no ball is placed: the idea's own physics moves the ball,
+and it is launched in the step its center enters the idea's first outlet box. Its log then reads as a launch:
+`launcher_status = "launched"`, `fired_t` that step's time, `exit_speed` its speed there (the same as
+`idea_exit_speed`), `spin_rpm` its backspin (its spin about the horizontal axis across its path; none for a ball
+going straight up or down), and the robot's pose and velocity. `hood_deg`, `shooter_rps` and `exit_slip` stay empty,
+as the idea has no hood or launcher shaft. The `fired` count goes up, and the first hit, apex and nearest goal are
+tracked from the exit. The ball keeps flying as it was, with no launch clearance: the idea's outlet is where it
+already is. Only a ball the counted path handed to the idea (or one of the idea's own `preload`) launches, once per
+hand-off: a ball that bounces into the idea's mouth off the field, or one that left the idea's bounds without
+launching, records its exit (`idea_outlet`) and is no launch; picked up and handed off again, it launches again. A
+ball through another outlet, or one that falls out of the idea elsewhere, is not a launch (the second is noted as
+having left).
 
 **Launch clearance.** The launcher's own geometry doesn't collide (unless its part has
 [`collide = true`](parts.md#stock-parts-that-collide)), but the robot's frame and bumpers do, and an exit

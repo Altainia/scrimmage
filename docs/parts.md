@@ -169,19 +169,59 @@ What carries over from the Bench file:
   inside the idea's bounds, and the robot feels the reactions. Ball on ball stays the field's own law. An idea
   with no ball near it costs almost nothing.
 - **Held, jammed, left.** A ball inside the idea's bounds is held by it: the ball log's `held_by` names the part, its
-  outcome is `held` and it counts as held, not on the field (a scenario's "balls held" means "on the robot"). A ball
+  outcome is `held` and it counts as held, not on the field (a scenario's "balls held" means "on the robot"). Once its
+  center enters an outlet box it has left through that outlet: from that step it is no longer held, even while it is
+  still within the bounds. The exception is the hand-off outlet of an idea named by `[shooter] intake_part`: a ball
+  there goes into the counted path, or waits there (below), held. One idea holds a ball at a time: in the bounds of
+  two ideas (placed outlet to inlet, their bounds overlap) it is held by the one it was in first, and once that one
+  lets go (through its outlet) the other holds it, so it counts as held once. A ball
   that stays put (within `jam_distance` for `jam_time`) while a shaft whose wheel is next to it turns faster than 0.5
   rps is noted as jammed, with the shape it stopped at (`intake: a ball jammed at ramp at 4.20 s`). Beside stopped
   rollers it is held, with no note: robot code stops rollers to hold balls. A ball that leaves anywhere but through an
   outlet is noted as having left (`a ball left intake over its top, not through its outlet, at 3.10 s`), never as a
-  jam. None of this takes a ball out of play: the robot code may turn the rollers back. Through an outlet, the ball
-  log records `idea_outlet`, `idea_out_t` and `idea_exit_speed`.
+  jam. A ball in the outlet of an idea named by `[shooter] intake_part` that the counted path refuses (its hopper is
+  full) is waiting, not jammed: it is noted once per wait (`intake: a ball is waiting at its outlet at 3.10 s; the
+  hopper is full`), and while the wait lasts no ball in that idea is noted as jammed (a backed-up queue stalls every
+  ball behind the outlet). A real jam is still noted `jam_time` after the wait ends. None of this takes a ball out of
+  play: the robot code may turn the rollers back. Through an outlet, the ball log records `idea_outlet`, `idea_out_t`
+  and `idea_exit_speed`. Through the first outlet of the idea `[shooter] launcher_part` names, the exit of a ball
+  the counted path handed to it (or the idea's own preload) is also a launch: the log has `launcher_status =
+  "launched"`, `fired_t` and `exit_speed` from the exit, `spin_rpm` the backspin, the robot's pose and velocity, and
+  the range's `fired` count goes up (see
+  [test-range.md](test-range.md#launching-a-ball)). Any other outlet, any idea that isn't the launcher, and a ball
+  that got into the launcher idea some other way (bounced in off the field) record the exit only.
 - **Preload.** `preload = N` puts N balls in at reset: each enters at the first inlet's center with its velocity and
   spin (no spreads), as soon as no ball's center is within a diameter of it. If the inlet stays blocked for a second, a
   note says how many are still waiting. A preload needs an inlet and a `[range]`. The field's `[range] preload` (the
   counted ball path's) is separate.
-- **Not yet.** Handing balls to and from the counted path (`[shooter]`), aiming from an idea, and the Drive tab's
-  "slower than real time" reason are coming. Until then an idea and a `[shooter]` on one robot run side by side.
+- **Hand-offs.** `[shooter]` keeps the counted ball path (`[shooter.hopper]`, `[[shooter.stage]]`); two keys put ideas at its ends
+  (see [test-range.md](test-range.md#bench-ideas-at-the-ends-of-the-path)). `intake_part` names the idea whose first
+  outlet the hopper takes its balls from, in place of the `[intake]` zone; `launcher_part` names the idea whose inlets
+  the last stage places its balls at (lane k at inlet k), in place of the stock launcher, and whose first outlet is
+  the launch. Either can be left out (that end stays the stock one), or both set:
+
+  ```toml
+  [shooter]
+  intake_part = "intake"     # the path starts at this idea's first outlet, not the intake zone
+  launcher_part = "shooter"  # the path's last stage feeds this idea's inlets, not the launcher model or fit
+  lanes = [0.0]              # one inlet of the idea per lane
+  [shooter.hopper]
+  capacity = 4
+  [[shooter.stage]]
+  name = "feeder"
+  part = "feeder"
+  path_length = 0.25
+  ```
+
+  A ball is held once all the way: by the intake idea up to its outlet, by the counted path (`robot` in the ledger,
+  `held_by` empty), then by the launcher idea from its inlet to its first outlet, where it is launched and no longer
+  held. With a launcher idea no launcher model is built: `scrimmage launcher aim` refuses the config (`[shooter]
+  launcher_part = "shooter": the aiming table is made from a launcher part's model; aiming a launcher idea comes with
+  its fit`), and a block test's run still reports the goals.
+- **No `[shooter]`: the ideas are the whole path.** Without `[shooter]` (or without these keys) nothing is handed off
+  or counted: a ball through an intake idea's outlet stays in play, and whatever is beyond it (another idea, the
+  floor) takes it physically.
+- **Not yet.** Aiming from an idea and the Drive tab's "slower than real time" reason are coming.
 
 ### Device IDs
 

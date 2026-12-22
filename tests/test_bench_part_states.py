@@ -69,6 +69,16 @@ def test_a_ball_through_the_outlet_is_logged_with_its_exit(tmp_path):
     assert not [n for n in notes(w) if "left" in n], notes(w)
 
 
+def test_a_ball_in_the_outlet_box_is_no_longer_held(tmp_path):
+    w = world(tmp_path, PLATE + OUTLET)
+    ball_at(w, 0, (0.2, 0, 0.08))        # in the outlet box, still within the idea's bounds
+    drive(w, w.model.opt.timestep)
+    counts, log = w.test_range.counts(), w.test_range.ball_log()[0]
+    assert log["idea_outlet"] == "out", log
+    assert counts["held"] == 0 and counts["on_field"] == 1, counts
+    assert log["held_by"] is None and log["outcome"] != "held", log
+
+
 def test_a_ball_over_the_top_is_said_to_have_left(tmp_path):
     w = world(tmp_path, PLATE)
     ball_at(w, 0, (0, 0, 0.005 + R + 0.01), vel=(0, 0, 4.0))

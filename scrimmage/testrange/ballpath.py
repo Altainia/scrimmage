@@ -15,7 +15,10 @@ holding balls at an arc length s from 0 (its hopper side) to its path_length, th
 - **Forward.** A ball reaching the end of stage k enters stage k + 1 at 0 when that entry is clear, else it waits at
   the end; the hopper releases a lane's front ball onto the first stage at 0 while that stage runs forward and its
   entry is clear. A ball reaching the end of the last stage is fed to the launcher model (`FedBall`, at the stage's
-  surface speed) when no launcher ball in its lane is still within one diameter of the entry, else it waits.
+  surface speed) when no launcher ball in its lane is still within one diameter of the entry, else it waits. With a
+  launcher idea (`launcher_part`, a `handoff`: handoff.IdeaLauncherFeed) it is placed in play at the idea's inlet for
+  its lane instead, moving at the stage's surface speed along that inlet's direction, when no in-play ball's center
+  is within one diameter of that inlet, else it waits.
 - **Reverse.** A ball pushed below 0 on stage k goes to the end of stage k - 1, or back to the front of its hopper
   lane from the first stage; if that place is blocked it stops at 0. A ball in the launcher model never comes back.
   A ball resting at a boundary (nothing moving it) stays on the stage it's on.
@@ -27,7 +30,8 @@ holding balls at an arc length s from 0 (its hopper side) to its path_length, th
 
 A ball's launcher index (`Launcher.insert` numbers the balls it is fed) maps back to its range ball through `take`.
 The launcher is reached through the shooter (`busy_lanes`, `feed`, `positions`), so the same path feeds a ball
-launcher or a disc shooter.
+launcher or a disc shooter; a launcher idea's feed answers `busy_lanes` and `positions` the same way and takes the
+ball with `place`.
 
 **Discs** (a disc shooter, `[shooter] kind = "disc"`) take the same path in one lane (the channel holds one disc at
 a time): they lie flat in a single-file row on the stages, spaced by their diameter, the simplest choice (the path
@@ -67,8 +71,10 @@ STOPPED_SPEED = 1e-3
 
 
 class BallPath:
-    def __init__(self, config, balls: Balls, shooter):
+    def __init__(self, config, balls: Balls, shooter, handoff=None):
         self.config, self.balls, self.shooter = config, balls, shooter
+        self.handoff = handoff                  # an IdeaLauncherFeed: a launcher idea takes the balls (no shooter)
+        self._entry = handoff if handoff is not None else shooter     # busy_lanes and positions come from here
         m = balls.model
         self.lanes = config.lanes
         self.r = balls.r                        # the shooter's kind's (Balls.r): only its pieces take the path
@@ -87,6 +93,11 @@ class BallPath:
             self._zone_axes = np.array(it.axes)
             self._zone_half = np.array(it.size) / 2.0
             self._pickup_dt = 1.0 / it.rate
+        port = config.intake_part
+        if port is not None:                    # an intake idea: its first outlet's box feeds the path
+            self._outlet_body = m.body(port.body).id
+            self._outlet_lo = np.array(port.lo, float)
+            self._outlet_hi = np.array(port.hi, float)
         self.reset()
 
     def reset(self) -> None:
@@ -96,6 +107,8 @@ class BallPath:
         self.path: list[list[list]] = [[] for _ in range(n)]   # per lane [ball, stage, s], the launcher's side first
         self.in_launcher: dict[int, tuple[int, int]] = {}      # launcher index -> (ball, lane)
         self._last_pickup = -np.inf
+        if self.handoff is not None:
+            self.handoff.reset()
 
     def unload_launcher(self) -> None:
         """The launcher model's balls back to the front of their lanes' hoppers (still the robot's), in the order they
@@ -145,11 +158,13 @@ class BallPath:
         """Move the balls on the stages dt seconds and feed the launcher model at its time t. The balls the launcher
         model turned away at once (no_contact, no_wheel), as (ball, ExitedBall): the caller logs them."""
         u = self.surface_speeds()
-        busy = self.shooter.busy_lanes(self.d)        # lane positions with a piece near the launcher's entry
+        busy = self._entry.busy_lanes(self.d)         # lane positions with a piece near the launcher's entry
         turned_away: list[tuple[int, ExitedBall]] = []
         for lane in range(len(self.lanes)):
             fed = self._move(lane, u, dt, self.lanes[lane] in busy)
-            if fed is not None:
+            if fed is not None and self.handoff is not None:
+                self.handoff.place(fed, lane, u[-1])    # into play at the launcher idea's inlet `lane`
+            elif fed is not None:
                 index, shot = self.shooter.feed(self.lanes[lane], u[-1], t)
                 if shot is not None:
                     turned_away.append((fed, shot))
@@ -241,31 +256,62 @@ class BallPath:
         rot = d.xmat[self._intake_body].reshape(3, 3)
         return d.xpos[self._intake_body] + rot @ self._zone_center, rot @ self._zone_axes
 
-    def collect(self, pose: tuple[np.ndarray, np.ndarray] | None = None) -> None:
+    def collect(self, pose: tuple[np.ndarray, np.ndarray] | None = None) -> bool:
         """Collect a field ball touching the intake zone (at `pose`, else where its body is now), if the intake runs
-        inward fast enough, the robot has room and the pickup rate allows."""
+        inward fast enough, the robot has room and the pickup rate allows. With an intake idea (`intake_part`) every
+        in-play ball in its first outlet's box is taken instead (_collect_outlet). True when, this step, a ball sat in
+        that box and the path was full (the refusal); always False for the intake zone and for no intake."""
+        if self.config.intake_part is not None:
+            return self._collect_outlet()
+        return self._collect_zone(pose)
+
+    def _collect_outlet(self) -> bool:
+        """Every in-play ball of the shooter's kind whose center is in the intake idea's first outlet box goes into
+        the counted path, nearest the box's center first, while the robot has room. True when a ball was left over."""
+        b = self.balls
+        f = np.flatnonzero(b.field & b.of_shooter)
+        if not len(f):
+            return False
+        d = b.data
+        rot = d.xmat[self._outlet_body].reshape(3, 3)
+        local = (d.xpos[b.bodies[f]] - d.xpos[self._outlet_body]) @ rot       # centers in the idea frame's coordinates
+        inside = np.flatnonzero(np.all((local >= self._outlet_lo) & (local <= self._outlet_hi), axis=1))
+        if not len(inside):
+            return False
+        mid = (self._outlet_lo + self._outlet_hi) / 2.0
+        order = inside[np.argsort(np.linalg.norm(local[inside] - mid, axis=1), kind="stable")]
+        left_over = False
+        for k in order:
+            if self.held() >= self.config.capacity:
+                left_over = True
+                break
+            self._store(int(f[k]))
+        return left_over
+
+    def _collect_zone(self, pose) -> bool:
         it = self.config.intake
         if it is None:
-            return
+            return False
         b = self.balls
         now = float(b.data.time)
         if now - self._last_pickup < self._pickup_dt - 1e-9 or self.held() >= self.config.capacity:
-            return
+            return False
         if float(b.data.qvel[self._intake_dof]) * it.diameter / 2.0 < it.min_surface_speed:
-            return
+            return False
         f = np.flatnonzero(b.field & b.of_shooter)                  # only the shooter's kind of piece
         if not len(f):
-            return
+            return False
         center, axes = pose if pose is not None else self.zone_pose()
         local = (b._qpos[f, :3] - center) @ axes                     # each ball's center in the zone's frame
         outside = np.maximum(np.abs(local) - self._zone_half, 0.0)
         dist = np.linalg.norm(outside, axis=1)                       # center to the box (0 inside it)
         touching = np.flatnonzero(dist <= self.r)
         if not len(touching):
-            return
+            return False
         k = touching[np.argmin(np.linalg.norm(local[touching], axis=1))]   # the one nearest the zone's center
         self._store(int(f[k]))
         self._last_pickup = now
+        return False
 
     # ------------------------------------------------------------------------------------------------ reports
 
@@ -273,7 +319,7 @@ class BallPath:
         """Per lane, (where, s) for each ball from the launcher's side back: "launcher" (s from its entry), a stage's
         name (s along it) or "hopper" (s 0)."""
         out = []
-        pos = {index: s for index, _, s in self.shooter.positions()}
+        pos = {index: s for index, _, s in self._entry.positions()}
         for lane in range(len(self.lanes)):
             row = [(LAUNCHER, float(pos.get(index, np.nan))) for index, (_, ln) in self.in_launcher.items()
                    if ln == lane]
@@ -292,7 +338,7 @@ class BallPath:
         if bb.at == HOPPER:
             return any(self.hopper[k] for k in lanes)
         if bb.at == LAUNCHER:
-            near = self.shooter.busy_lanes(self.d)
+            near = self._entry.busy_lanes(self.d)
             return any(self.lanes[k] in near for k in lanes)
         k = self._names.index(bb.at.removeprefix("stage:"))
         point = bb.fraction * self._length[k]
