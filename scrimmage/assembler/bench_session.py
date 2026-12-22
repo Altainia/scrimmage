@@ -20,10 +20,11 @@ import logging
 import re
 import threading
 import time
+import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
-from .. import i18n
+from .. import i18n, tomltext
 from ..bench import session
 from ..bench.build import build_bench
 from ..bench.fields import fields_payload
@@ -101,11 +102,19 @@ def _is_bench(p: Path) -> bool:
 
 
 def _is_robot(p: Path) -> bool:
-    """A robot config Put on a robot… offers: classify's "robot", but a Python project's pyproject.toml and a fit
-    table (<idea>.fit.toml), which classify as one too."""
-    from .server_common import classify   # server imports this module
-    name = p.name.lower()
-    return name != "pyproject.toml" and not name.endswith(".fit.toml") and classify(p) == "robot"
+    """A robot config Put on a robot… offers, by its content whatever its name: classify's "robot" that holds what a
+    World is built from ([[part]] entries or [model] mjcf), so a tool's TOML (ruff.toml, pyproject.toml), a fit table
+    (<idea>.fit.toml) or a file that isn't valid TOML, which classify calls "robot" too, isn't offered."""
+    from .server_common import _read_held, classify   # server imports this module
+    if classify(p) != "robot":
+        return False
+    text = _read_held(p)
+    try:
+        raw = tomltext.loads(text) if text is not None else {}
+    except tomllib.TOMLDecodeError:
+        return False
+    model = raw.get("model")
+    return isinstance(raw.get("part"), list) or (isinstance(model, dict) and "mjcf" in model)
 
 
 def _under_inlets(bench) -> set[str]:
@@ -489,7 +498,8 @@ class BenchSession:
 
     def put_options(self, file) -> dict:
         """Put on a robot…'s choices for the idea: {idea: its file's absolute path, robots: [{path, display_path}] (the
-        robot configs in the session folder and its parent, by name), plates: [{name, why: "moving" | "under_inlet",
+        robot configs in the session folder and its parent, in name order, known by their content:
+        _is_robot), plates: [{name, why: "moving" | "under_inlet",
         surface_speed (a moving one's, as its file has it)}] (the plates with no role written that have a surface speed,
         or that a ray straight down from an inlet's center hits first), shafts: [the idea's shaft names]} (decisions 12, 14)."""
         with self._lock:
