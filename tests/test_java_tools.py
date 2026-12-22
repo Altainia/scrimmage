@@ -277,6 +277,24 @@ def test_a_wpilib_2026_project_is_named_before_gradle_starts(tmp_path):
     assert java_tools.java_project_problem("robot.toml", JAVA_RUN, tmp_path) is None
 
 
+def test_a_wpilib_2026_projects_vendor_libraries_are_named(tmp_path):
+    """A 2026 project's vendor libraries need their 2027 releases too: the refusal names them (not WPILib's own
+    commands library, nor one with no frcYear), so a team knows updating GradleRIO alone won't do."""
+    import json
+
+    (tmp_path / "build.gradle").write_text('plugins {\n    id "edu.wpi.first.GradleRIO" version "2026.2.1"\n}\n')
+    (tmp_path / "vendordeps").mkdir()
+    for name, year in (("CTRE-Phoenix (v6)", "2026"), ("REVLib", "2026"), ("WPILib-New-Commands", "2026"),
+                       ("Scrimmage", None), ("NewVendor", "2027")):
+        d = {"name": name, "version": "1"} | ({"frcYear": year} if year else {})
+        (tmp_path / "vendordeps" / f"{name.split()[0]}.json").write_text(json.dumps(d))
+    (tmp_path / "vendordeps" / "broken.json").write_text("{")
+    assert java_tools.vendordeps_2026(tmp_path) == ["CTRE-Phoenix (v6)", "REVLib"]
+    msg = java_tools.java_project_problem("robot.toml", JAVA_RUN, tmp_path)
+    assert "CTRE-Phoenix (v6), REVLib" in msg and "2027 release" in msg, msg
+    assert "WPILib-New-Commands" not in msg and "NewVendor" not in msg
+
+
 def test_wpilib_2026_build_file_reads_only_the_plugin_id_outside_comments(tmp_path):
     """A 2027 project's comment naming the old id isn't a 2026 project; a 2026 id in Groovy or Kotlin still is."""
     gradle = tmp_path / "build.gradle"

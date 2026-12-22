@@ -590,8 +590,8 @@ def _zones(key: str, tables, rng) -> tuple | None:
     try:
         if key == "source":
             return tuple(replace(s, kind=source_kind(rng, s)) for s in parse_sources(
-                "[range] source", tables, rng.kinds, rng.default_kind, size, table="[[range.source]]"))
-        return parse_sinks("[range] sink", tables, size, table="[[range.sink]]")
+                "[range] source", tables, rng.kinds, rng.default_kind, size, table="[[range.source]]", field_frame=True))
+        return parse_sinks("[range] sink", tables, size, table="[[range.sink]]", field_frame=True)
     except RangeError:
         return None
 

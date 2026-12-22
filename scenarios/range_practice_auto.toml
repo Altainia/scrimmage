@@ -1,0 +1,18 @@
+# configs/range_practice.toml's auto: the robot program (examples/robotpy_range) shoots its 8 preloaded FUEL from its
+# start, 2.5 m in front of the blue HUB, open loop with a fixed hood.
+#   scrimmage run scenarios/range_practice_auto.toml
+config = "../configs/range_practice.toml"
+description = "Range practice robot: Auto shoots the 8 preloaded FUEL from 2.5 m"
+
+[[step]]
+mode = "disabled"
+duration = 0.5
+
+[[step]]
+name = "auto"
+mode = "auto"
+duration = 6.0
+  [[step.check]]
+  at_end = { signal = "fired", min = 8 }
+  [[step.check]]
+  at_end = { signal = "score.hub_blue", min = 3 }

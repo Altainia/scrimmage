@@ -1,0 +1,164 @@
+# A practice robot on the 2026 test range, with nothing but WPILib in its code: the kitbot's chassis on a PWM
+# differential drive, an intake, a two-stage feeder (hopper floor, feeder) and a fixed-hood launcher, all on PWM motor
+# controllers. examples/robotpy_range runs it (RobotPy, no vendor libraries). Not any team's robot.
+#
+# Drive it on the Drive tab: scrimmage edit configs/range_practice.toml, press Start, then Enable (Teleop). With the
+# keyboard: W/S drive, A/D turn, hold 1 to run the intake, hold 2 to shoot (the launcher spins up, then the feeder
+# feeds). An Xbox controller: left stick, A and B. The launcher's shots land from 2 to 3 m from the HUB's center
+# (the robot starts 2.5 m away); Auto shoots the preload from where the robot stands. The overlay over the view counts the balls the source has made and
+# the sink has taken ("made 6 · sunk 0").
+#
+# A field source keeps FUEL coming, so a driver can practice without the balls running out (docs/test-range.md,
+# "Endless balls: sources and sinks"). Paths are relative to this file.
+
+[model]
+timestep = 0.001          # at most 1 ms with a range
+
+[battery]
+nominal_voltage = 12.5
+resistance = 0.02
+
+[lockstep]
+step = 0.005
+
+# The robot starts 2.5 m in front of the blue HUB's center, facing it, where its shots land (WPILib 2027 field
+# frame: meters from the field's center, +x toward the blue wall; heading 180 faces the red wall).
+[robot]
+start_pose = [6.145, 0.0, 180.0]
+
+# The 2026 range without its 360 NEUTRAL ZONE FUEL: the source's balls are the only ones on the carpet. The robot
+# starts with 8 FUEL.
+[range]
+file = "2026"
+preload = 8
+floor_balls = false
+
+# Intake practice: six FUEL lie on 1 m of clear carpet in the NEUTRAL ZONE, in front of the right BUMP (on the
+# driver's right, seen from the blue wall); when the robot picks some up, the source puts more down, one every half
+# second, until there are six again. A ball scored in a HUB comes back here too. Positions are in WPILib 2027's field
+# frame: meters from the field's center, +x toward the blue alliance wall.
+[[range.source]]
+name = "intake_practice"
+center = [2.27, 2.535]    # m: 6 m from the blue wall, 1.5 m from the right guardrail
+size = [1.0, 1.0]         # m along x and y
+keep = 6
+interval = 0.5            # s
+
+# Shooting practice instead: take out the [[range.source]] above and uncomment this one. The robot is handed FUEL
+# until it holds `keep` (the 8 preloaded count toward it; at most the hopper's 12), one every half second.
+# [[range.source]]
+# name = "shooting_practice"
+# at = "robot"
+# keep = 8
+# interval = 0.5
+
+# A shot that misses the HUB, or a ball bumped out of the source's area, stays on the carpet: it never comes back to
+# a source, and over a long session the source runs dry. This sink takes the balls that come to rest behind the blue
+# HUB, on the NEUTRAL ZONE side, out of play and gives them back to the source. Move it to where your misses end up.
+[[range.sink]]
+name = "behind_the_hub"
+center = [2.47, 0.0]      # m: the HUB's far side is at x = 3.05 and the BUMPs end at x = 3.08, short of this area
+size = [1.0, 2.0]
+height = 0.3              # m: balls on the carpet or bouncing low, not ones flying over
+
+[robot_program]
+command = ["{python}", "-m", "robotpy", "sim", "--nogui", "--ws-client", "--scrimmage-lockstep"]
+cwd = "../examples/robotpy_range"
+# Left out on purpose (no note for them): the robot drives open loop, with no gyro or drive encoders.
+not_modeled = ["drive.gyro", "dt.left_encoder", "dt.right_encoder"]
+
+# ---- Drive: the kitbot's (configs/kitbot.toml) ---------------------------------------------------------------
+
+[[part]]
+name = "drive"
+stock = "chassis"
+length = 0.66             # m, frame front to back (without bumpers)
+width = 0.6               # m
+mass = 47.0               # kg: frame, battery, electronics and superstructure
+frame_height = 0.1        # m
+
+[[part]]
+name = "dt"
+stock = "differential"
+attach = "drive.center"
+ids = { left = "PWM:0", right = "PWM:1" }
+
+# ---- Launcher ------------------------------------------------------------------------------------------------
+# Two Kraken X60s direct on a 4 in. wheel shaft, both on one PWM controller's signal, the hood fixed. It shoots
+# forward, over the robot's front, from 0.1 m behind its center. The hood gap and entry are the fast-mode range
+# robot's (configs/fastmode_range.toml), which let the wheels grip the 0.150 m FUEL up to about 9 m/s.
+
+[[part]]
+name = "launcher"
+stock = "launcher"
+attach = "drive.top"
+pos = [-0.1, 0.0, 0.35]
+width = 0.36              # inside the side plates: both lanes' balls (+-0.08 m, radius 0.075 m) fit
+wheel_diameter = 0.1016
+wheel_moi = 0.002
+added_moi = 0.015         # a flywheel on the shaft: the wheels dip less as a ball goes through
+motor = "KrakenX60"
+count = 2
+gearing = 1.0
+hood_gap = 0.09
+hood_entry_deg = 270.0
+hood = "fixed"
+hood_angle = 60.0         # deg above horizontal
+ids = { shooter = "PWM:2" }
+
+# ---- Feeder and intake: rollers 0.05 m across geared 5:1 ---------------------------------------------------
+
+[[part]]
+name = "hopper_floor"
+stock = "roller"
+attach = "drive.top"
+pos = [0.1, 0.0, 0.1]
+gearing = 5.0
+ids = { spin = "PWM:3" }
+
+[[part]]
+name = "feeder"
+stock = "roller"
+attach = "drive.top"
+pos = [-0.05, 0.0, 0.2]
+gearing = 5.0
+ids = { spin = "PWM:4" }
+
+[[part]]
+name = "intake"
+stock = "roller"
+attach = "drive.center"
+pos = [0.36, 0.0, 0.2]
+gearing = 5.0
+ids = { spin = "PWM:5" }
+
+# ---- The shooter's model -------------------------------------------------------------------------------------
+# Two lanes 0.16 m apart, a 4 in. wheel stack centered under each; 35A wheels, a smooth hood.
+[shooter]
+part = "launcher"
+lanes = [-0.08, 0.08]
+[shooter.wheels]
+preset = "35A"
+positions = [-0.08, 0.08]
+width = 0.12
+[shooter.hood]
+friction = 0.3
+[shooter.air]
+preset = "default"
+[shooter.hopper]
+capacity = 12             # the 8 preloaded and 4 more from the floor
+[[shooter.stage]]
+name = "floor"
+part = "hopper_floor"
+path_length = 0.40
+[[shooter.stage]]
+name = "feeder"
+part = "feeder"
+path_length = 0.25
+# The intake zone reaches 0.07 m past the front bumper (its face 0.41 m ahead of the center), across most of the front.
+[shooter.intake]
+part = "intake"
+at = "drive.center"
+pos = [0.45, 0.0, 0.08]
+size = [0.15, 0.55, 0.20]
+rate = 8.0

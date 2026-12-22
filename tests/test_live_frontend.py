@@ -62,13 +62,16 @@ def test_keyboard_inputs(live_page):
       return { KEYBOARD, a, b, none: keyboardInputs(new Set()) };
     }""")
     assert r["KEYBOARD"] == "keyboard"
+    # WPILib 2027's XboxController: right stick X / Y are axes 2 / 3; buttons A 0, B 1, X 2, Y 3, View 4, Xbox 5,
+    # Menu 6, stick presses 7 and 8, bumpers 9 and 10, D-pad 11-14 (keys 1-8: A, B, X, Y, LB, RB, View, Menu)
     a = r["a"]
-    assert len(a["axes"]) == 6 and len(a["buttons"]) == 10 and a["povs"] == [-1]
+    assert len(a["axes"]) == 6 and len(a["buttons"]) == 15 and a["povs"] == [-1]
     assert a["axes"][1] == -1 and a["axes"][0] == 1
     assert [i for i, b in enumerate(a["buttons"]) if b] == [2]
     b = r["b"]
-    assert b["axes"][1] == 1 and b["axes"][0] == -1 and b["axes"][5] == -1 and b["axes"][4] == 1
-    assert [i for i, x in enumerate(b["buttons"]) if x] == [7]
+    assert b["axes"][1] == 1 and b["axes"][0] == -1 and b["axes"][3] == -1 and b["axes"][2] == 1
+    assert b["axes"][4] == 0 and b["axes"][5] == 0
+    assert [i for i, x in enumerate(b["buttons"]) if x] == [6]
     assert r["none"]["axes"] == [0] * 6 and not any(r["none"]["buttons"])
 
 
@@ -83,9 +86,11 @@ def test_gamepad_inputs_standard_and_other_mappings(live_page):
       return { std: gamepadInputs(std), down: gamepadInputs(down), odd: gamepadInputs(odd) };
     }""")
     s = r["std"]
-    assert s["axes"] == pytest.approx([0.1, -0.2, 0.5, 0.75, 0.3, 0.4])
+    assert s["axes"] == pytest.approx([0.1, -0.2, 0.3, 0.4, 0.5, 0.75])     # 2027: right stick 2, 3; triggers 4, 5
     assert s["povs"] == [45]
-    assert len(s["buttons"]) == 10 and s["buttons"][1] and s["buttons"][9] and not s["buttons"][0]
+    # standard B (1) is WPILib B (1); right stick press (11) is 8; D-pad up (12) 11 and right (15) 14
+    assert len(s["buttons"]) == 15
+    assert [i for i, x in enumerate(s["buttons"]) if x] == [1, 8, 11, 14]
     assert r["down"]["povs"] == [225]
     assert r["odd"]["axes"] == [0.5, -0.5] and r["odd"]["buttons"] == [True, False] and r["odd"]["povs"] == [-1]
 
@@ -133,6 +138,26 @@ def test_live_view_builds_one_group_per_mover(live_page):
     assert r["n"] >= 1 and r["groups"] == r["n"]
     assert r["applied"] == 9 and r["ignored"] == 9
     assert (r["follow"], r["top"], r["driver"], r["free"]) == ("follow", "top", "driver", "free")
+
+
+def test_live_view_starts_each_mover_at_the_views_poses(live_page):
+    """Before the first frame the robot is drawn where it starts (the view's `poses`), not at the world's origin."""
+    r = live_page.evaluate("""async () => {
+      const { LiveView } = await import('./live3d.js');
+      const token = new URLSearchParams(location.hash.slice(1)).get('token');
+      const view = await (await fetch('/api/live/view', { headers: { 'X-Scrimmage-Token': token } })).json();
+      const host = document.createElement('div');
+      host.style.cssText = 'width:400px;height:300px';
+      document.body.append(host);
+      const lv = new LiveView(host);
+      lv.setModel(view);
+      const root = lv.rootPose(), o = view.root_mover * 7;
+      const out = { at: [root.pos.x, root.pos.y], want: view.poses.slice(o, o + 2) };
+      lv.dispose();
+      return out;
+    }""")
+    assert r["want"] != [0, 0]
+    assert r["at"] == pytest.approx(r["want"], abs=1e-4)
 
 
 def test_robot_tab_still_renders(live_page):

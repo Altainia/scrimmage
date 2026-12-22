@@ -3,7 +3,8 @@
     [[source]]                 # keeps balls coming
     name = "practice"
     at = "floor"               # "floor" (default): balls lie in the area | "robot": the robot holds them
-    center = [3.0, 4.0]        # floor only: the area's center on the field, m
+    center = [3.0, 4.0]        # floor only: the area's center on the field, m (a range file's frame; a config's or a
+                               # scenario's [[range.source]] is in WPILib 2027's field frame)
     size = [1.0, 1.0]          # floor only: its length along x and y, m (default [1.0, 1.0])
     keep = 6                   # how many it keeps there: in the area, or held by the robot (1..MAX_KEEP; default 6)
     interval = 0.5             # seconds between two balls it makes (>= MIN_INTERVAL; default 0.5)
@@ -84,16 +85,32 @@ class Sink:
     table: str = field(default="[[sink]]", compare=False, repr=False)     # the table as written: [[range.sink]] too
 
 
-def _area(r: _Reader, size: tuple[float, float]) -> tuple[tuple[float, float], tuple[float, float]]:
-    """The table's center and size, the area inside a field of `size`."""
+def _area(r: _Reader, size: tuple[float, float], field_frame: bool = False
+          ) -> tuple[tuple[float, float], tuple[float, float]]:
+    """The table's center (in the world's frame) and size, the area inside a field of `size`. A range file's center is
+    in its own frame, the world's (the 2026 corner frame); a config's or a scenario's (`field_frame`) is in WPILib
+    2027's field frame, as every position a person writes there is (README, field coordinates)."""
     center = r.nums("center", 2, finite=True)
     across = r.nums("size", 2, DEFAULT_SIZE, positive=True, finite=True)
     (x, y), (dx, dy), (length, width) = center, across, size
     x0, x1, y0, y1 = x - dx / 2, x + dx / 2, y - dy / 2, y + dy / 2
-    if x0 < 0.0 or y0 < 0.0 or x1 > length or y1 > width:
+    if field_frame:
+        lo_x, hi_x, lo_y, hi_y = -length / 2, length / 2, -width / 2, width / 2
+    else:
+        lo_x, hi_x, lo_y, hi_y = 0.0, length, 0.0, width
+    if x0 < lo_x or y0 < lo_y or x1 > hi_x or y1 > hi_y:
+        if field_frame:
+            raise r.err(i18n.t("area ({x0}..{x1} x {y0}..{y1} m) must lie inside the field "
+                               "({lo_x}..{hi_x} x {lo_y}..{hi_y} m from its center)", x0=f"{x0:.4g}",
+                               x1=f"{x1:.4g}", y0=f"{y0:.4g}", y1=f"{y1:.4g}", lo_x=f"{lo_x:g}", hi_x=f"{hi_x:g}",
+                               lo_y=f"{lo_y:g}", hi_y=f"{hi_y:g}"))
         raise r.err(i18n.t("area ({x0}..{x1} x {y0}..{y1} m) must lie inside the field "
                            "(0..{field_length} x 0..{field_width} m)", x0=f"{x0:.4g}", x1=f"{x1:.4g}",
                            y0=f"{y0:.4g}", y1=f"{y1:.4g}", field_length=f"{length:g}", field_width=f"{width:g}"))
+    if field_frame:
+        from .. import fieldframe
+
+        center = fieldframe.point_to_world(x, y, size)
     return center, across
 
 
@@ -106,10 +123,11 @@ def _tables(path, tables, key: str, table: str) -> list:
 
 def parse_sources(path, tables, kinds: dict[str, PieceKind], default_kind: str,
                   size: tuple[float, float] = (FIELD_LENGTH, FIELD_WIDTH), *, table: str = "[[source]]",
-                  taken: tuple[Source, ...] = ()) -> tuple[Source, ...]:
+                  taken: tuple[Source, ...] = (), field_frame: bool = False) -> tuple[Source, ...]:
     """Read the `[[source]]` tables (`table`: how they are named in messages) on a field of `size` with the pieces
     `kinds`. `taken` are sources already read (the range file's, for a config's), whose names a source may not repeat
-    and of which at most one, with these, is at the robot."""
+    and of which at most one, with these, is at the robot. `field_frame`: centers in WPILib 2027's field frame (a
+    config's or a scenario's), not the range file's (_area)."""
     out: list[Source] = []
     for i, t in enumerate(_tables(path, tables, "source", table)):
         r = _Reader(path, f"{table} #{i + 1}", t, _SOURCE)
@@ -144,16 +162,16 @@ def parse_sources(path, tables, kinds: dict[str, PieceKind], default_kind: str,
                                    at_robot='at = "robot"', other=other.name))
             center = across = None
         else:
-            center, across = _area(r, size)
+            center, across = _area(r, size, field_frame)
         out.append(Source(name=name, at=at, center=center, size=across, keep=keep, interval=interval, kind=kind,
                           where=r.where, table=table))
     return tuple(out)
 
 
 def parse_sinks(path, tables, size: tuple[float, float] = (FIELD_LENGTH, FIELD_WIDTH), *, table: str = "[[sink]]",
-                taken: tuple[Sink, ...] = ()) -> tuple[Sink, ...]:
+                taken: tuple[Sink, ...] = (), field_frame: bool = False) -> tuple[Sink, ...]:
     """Read the `[[sink]]` tables (`table`: how they are named in messages) on a field of `size`. `taken` are sinks
-    already read, whose names a sink may not repeat."""
+    already read, whose names a sink may not repeat. `field_frame`: as parse_sources'."""
     out: list[Sink] = []
     for i, t in enumerate(_tables(path, tables, "sink", table)):
         r = _Reader(path, f"{table} #{i + 1}", t, _SINK)
@@ -163,7 +181,7 @@ def parse_sinks(path, tables, size: tuple[float, float] = (FIELD_LENGTH, FIELD_W
         r.where = f"{table} #{i + 1} '{name}'"
         if any(s.name == name for s in (*taken, *out)):
             raise r.err(i18n.t("shares its name with another sink; sink names must be unique"))
-        center, across = _area(r, size)
+        center, across = _area(r, size, field_frame)
         out.append(Sink(name=name, center=center, size=across,
                         height=r.num("height", DEFAULT_HEIGHT, positive=True, finite=True), table=table))
     return tuple(out)
@@ -199,8 +217,8 @@ def with_zones(rng: Range, sources, sinks) -> Range:
     config is read (config.build_world)."""
     size = (rng.field_length, rng.field_width)
     more = parse_sources("[range] source", sources, rng.kinds, rng.default_kind, size, table="[[range.source]]",
-                         taken=rng.sources)
-    sunk = parse_sinks("[range] sink", sinks, size, table="[[range.sink]]", taken=rng.sinks)
+                         taken=rng.sources, field_frame=True)
+    sunk = parse_sinks("[range] sink", sinks, size, table="[[range.sink]]", taken=rng.sinks, field_frame=True)
     if not more and not sunk:
         return rng
     all_sources, all_sinks = rng.sources + more, rng.sinks + sunk

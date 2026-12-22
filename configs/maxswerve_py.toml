@@ -1,3 +1,5 @@
+# WAITS for robotpy-rev's release for RobotPy's 2027 beta (PyPI has only its 2027 alphas, built for RobotPy's
+# alphas): examples/robotpy_maxswerve can't start until it comes.
 # Maps examples/robotpy_maxswerve (robotpy-rev's MAXSwerve example, a RobotPy port of REV's MAXSwerve template:
 # SPARK MAX controllers, NEO drive and NEO 550 steer motors, Through Bore absolute encoders on the steer SPARKs, an
 # ADIS16448 IMU) onto a swerve robot built from scrimmage's stock parts: a chassis and four MAXSwerve modules (the

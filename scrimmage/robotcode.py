@@ -163,7 +163,7 @@ def _version_tuple(text: str) -> tuple[int, ...]:
 
 def _check_wpilib_year(info: ProjectInfo) -> Check:
     if java_tools.wpilib_2026_build_file(info.folder):
-        return Check("wpilib", False, i18n.t("This robot code is for WPILib 2026, and scrimmage runs WPILib 2027 robot code. Update the project to WPILib 2027 (WPILib's documentation tells how), then check again."))
+        return Check("wpilib", False, i18n.t("This robot code is for WPILib 2026, and scrimmage runs WPILib 2027 robot code. Update the project to WPILib 2027 (WPILib's documentation tells how), then check again.") + java_tools.vendor_note(info.folder))
     return Check("wpilib", True, i18n.t("The robot code is for WPILib 2027"))
 
 

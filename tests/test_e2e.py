@@ -204,6 +204,45 @@ def test_elevator_arm_scenario_passes(tmp_path):
     assert all(c["passed"] for c in data["steps"][1]["checks"]) and len(data["steps"][1]["checks"]) == 4
 
 
+def test_range_practice_auto_scenario_passes(tmp_path):
+    """The practice robot (configs/range_practice.toml, examples/robotpy_range: no vendor libraries) shoots its preload
+    from its start in auto, and its scenario's checks pass."""
+    pytest.importorskip("scrimmage_lockstep")
+    out = tmp_path / "out"
+    r = cli("run", ROOT / "scenarios" / "range_practice_auto.toml", "--out", out)
+    assert r.returncode == 0, r.stdout + r.stderr[-3000:]
+    data = json.loads((out / "report.json").read_text(encoding="utf-8"))
+    assert data["passed"] and data["lockstep"]
+    assert not any("no device ID" in n for n in data.get("notes", [])), data.get("notes")
+
+
+def test_range_practice_teleop_drives_and_shoots():
+    """Teleop as the Drive tab's keyboard plays it: the left stick drives (W is axis 1 at -1), the right stick's X
+    turns (L is axis 2, WPILib 2027's right X), B (button 1, the 2 key) spins the launcher up and then feeds it."""
+    pytest.importorskip("scrimmage_lockstep")
+
+    async def main():
+        s = Session(ROOT / "configs" / "range_practice.toml", nt=False)
+        try:
+            st = await s.start()
+            assert st["lockstep"]
+            s.set_mode("teleop")
+            x0 = (await s.advance(0.2))["pose"]["x"]
+            s.set_joystick(0, axes=[0.0, -1.0, 0.0, 0.0, 0.0, 0.0])
+            moved = (await s.advance(1.0))["pose"]
+            x1, h0 = moved["x"], moved["heading_deg"]
+            assert x1 < x0 - 0.5, (x0, x1)              # forward: toward the HUB, -x in the 2027 frame
+            s.set_joystick(0, axes=[0.0, 0.0, 1.0, 0.0, 0.0, 0.0])     # L: right stick X, axis 2 in WPILib 2027
+            h1 = (await s.advance(0.5))["pose"]["heading_deg"]
+            assert abs((h1 - h0 + 180) % 360 - 180) > 10, (h0, h1)
+            s.set_joystick(0, axes=[0.0] * 6, buttons=[False, True])
+            await s.advance(3.0)
+            assert s.world.test_range.counts()["fired"] > 0
+        finally:
+            await s.stop()
+    asyncio.run(main())
+
+
 @pytest.mark.vendor("REV")
 def test_robotpy_maxswerve_auto_scenario(tmp_path):
     """robotpy-rev's MAXSwerve example (SPARK MAX velocity and absolute-encoder position loops, an ADIS16448) runs its

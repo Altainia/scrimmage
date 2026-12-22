@@ -609,7 +609,7 @@ def test_the_overlay_counts_balls_a_source_makes_and_a_sink_takes(drive_page, tm
     from test_drive_record_browser import drag_on_field, wait_pose_near
     from test_range_checks import write_config
     (tmp_path / "robot").mkdir()
-    zones = {"start": "blue_center", "source": [{"name": "practice", "center": [6.0, 1.5]}]}
+    zones = {"start": "blue_center", "source": [{"name": "practice", "center": [2.27, 2.535]}]}
     cfg = write_config(tmp_path / "robot", shooter_cfg(range=zones))
     page = drive_page(cfg)
     start(page)
@@ -617,7 +617,7 @@ def test_the_overlay_counts_balls_a_source_makes_and_a_sink_takes(drive_page, tm
     page.wait_for_function(f"!{score}.hidden && {score}.textContent.endsWith('made 6 · sunk 0')", timeout=30000)
     home = page.evaluate("__scrimmage.live.state.readouts.pose")
     page.wait_for_function("__scrimmage.miniField && __scrimmage.miniField.enabled")
-    area = (8.27 - 6.0, 4.035 - 1.5)     # the source's center (the corner frame) in the WPILib 2027 field frame
+    area = (2.27, 2.535)     # the source's center (WPILib 2027 field frame, as the config has it)
     drag_on_field(page, area, (area[0], area[1] + 1))
     wait_pose_near(page, *area)
     drag_on_field(page, (area[0] - 2, area[1]), (area[0] - 2, area[1] + 1))     # off the area: it fills again

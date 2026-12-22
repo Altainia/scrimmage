@@ -21,8 +21,12 @@ Before your own code, make sure an example runs on your computer. In the `scrimm
 | Python (RobotPy) | `scrimmage run scenarios/kitbot_auto.toml` | a few seconds |
 
 Scrimmage runs WPILib 2027 robot code (Java 25, GradleRIO 2027). A WPILib 2026 Java project is refused with a message
-that says so: update it to WPILib 2027 first. The CTRE and REV examples (`scenarios/swerve_auto.toml`,
-`scenarios/maxswerve_auto.toml`) wait for Phoenix 6's and REVLib's WPILib 2027 releases.
+that says so, naming its vendor libraries that are for 2026 too: update it to WPILib 2027 first, and each vendor
+library to its 2027 release. Some example robots wait for their vendors' WPILib 2027 releases, and each config says
+so at its top: `configs/swerve.toml` (Phoenix 6), `configs/maxswerve.toml` (REVLib), `configs/maxswerve_py.toml`
+(robotpy-rev) and the `configs/fastmode*.toml` robots (Phoenix 6 and AdvantageKit). The ones that run now are the
+kitbot (`configs/kitbot.toml`, `configs/java_kitbot.toml`), `configs/elevator_arm.toml`,
+`configs/range_practice.toml` and `examples/robotpy_hubshift/hubshift.toml`.
 
 Each runs the example robot's autonomous routine with no window and ends with a verdict:
 

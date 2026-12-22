@@ -1,4 +1,7 @@
+# WAITS for CTRE Phoenix 6's and AdvantageKit's WPILib 2027 releases: examples/java_fastmode is a WPILib 2026 project
+# until they come, and scrimmage refuses to start it, naming them. (PathPlanner's and Studica's too, which it uses.)
 # configs/fastmode.toml's robot (examples/java_fastmode in FAST MODE: a swerve chassis, an elevator and an arm on
+# Once the project is on 2027, the [robot_program] command must run Gradle's `run` task, not `simulateJava`.
 # its carriage) on the 2026-bump range: one 2026 REBUILT BUMP and a row of FUEL past it (sub-project 10, see
 # docs/terrain.md). The scenarios that use it drive the robot over the bump and fail if it leaves the ground or tips:
 #   scrimmage run scenarios/fastmode_bump.toml               (also fastmode_bump_elevator_up.toml)

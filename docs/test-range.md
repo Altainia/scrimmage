@@ -1358,11 +1358,14 @@ has its two outposts as stations: see [Where the 2026 numbers come from](#where-
 A station feeds the balls it was built with and stops. For practice that doesn't run out, a range has **sources**,
 which keep balls coming, and **sinks**, which take balls out of play so the sources can use them again. A range file
 has them as `[[source]]` and `[[sink]]` tables next to its `[[station]]`s; a robot config adds its own as
-`[[range.source]]` and `[[range.sink]]`, added to the range file's, so a team can practice on a built-in field
-without copying it. A scenario's `[[range.source]]` and `[[range.sink]]` take the place of the config's and are added
-to the range file's ([Scenarios](#scenarios-signals-by_time-range-robot_env)). They are built into the world, so a
-scenario run on an open session (`run_scenario` on the session it started) must have the session's: other ones are an
-error; run the scenario on its own, or start a session with them.
+`[[range.source]]` and `[[range.sink]]`, added to the range file's, so a team can practice on a built-in field without
+copying it. A config's or a scenario's area `center` is in WPILib 2027's field coordinates, as `[robot] start_pose` is
+(meters from the field's center, +x toward the blue alliance wall; see the README's field coordinates); a range file's
+`[[source]]` and `[[sink]]` use the range file's corner frame, as its other positions do. A scenario's
+`[[range.source]]` and `[[range.sink]]` take the place of the config's and are added to the range file's
+([Scenarios](#scenarios-signals-by_time-range-robot_env)). They are built into the world, so a scenario run on an open
+session (`run_scenario` on the session it started) must have the session's: other ones are an error; run the scenario
+on its own, or start a session with them.
 
 A **floor source** keeps `keep` balls lying in its area. Each time a robot takes one out (picks it up, or pushes it
 off the area), the source puts another down at a random clear spot inside the area, one every `interval` seconds,
@@ -1383,14 +1386,14 @@ floor_balls = false        # the source's balls are the only ones on the carpet
 
 [[range.source]]
 name = "intake_practice"
-center = [6.0, 1.5]        # field x, y (m): the area's center
+center = [2.27, 2.535]     # the area's center (m, from the field's center): 6 m from the blue wall, on the right
 size = [1.0, 1.0]          # its length along x and along y (m)
 keep = 6
 interval = 0.5
 
 [[range.sink]]
 name = "behind_the_hub"
-center = [5.8, 4.035]      # the HUB's far side is at x = 5.22, the BUMPs end at x = 5.19
+center = [2.47, 0.0]       # the HUB's far side is at x = 3.05, the BUMPs end at x = 3.08
 size = [1.0, 2.0]
 ```
 
@@ -1410,12 +1413,13 @@ keep = 8                   # at most what the robot's [shooter] holds; the prelo
 
 [[range.sink]]
 name = "behind_the_hub"
-center = [5.8, 4.035]
+center = [2.47, 0.0]
 size = [1.0, 2.0]
 ```
 
-[`configs/fastmode_range_practice.toml`](../configs/fastmode_range_practice.toml) is the fast-mode shooting robot set
-up for intake practice, with the shooting-practice source there to uncomment.
+[`configs/range_practice.toml`](../configs/range_practice.toml) is a shooting robot set up for intake practice, with
+the shooting-practice source there to uncomment. Its robot program, `examples/robotpy_range`, is RobotPy with no
+vendor libraries: drive with W/S and A/D on the Drive tab, hold 1 to run the intake and 2 to shoot.
 
 **Where the balls come from.** Every ball that leaves play goes to a pool, in the order it left: a ball scored in a
 goal, a ball out of the field, a stuck ball and a ball a sink takes. A source makes its balls from its own reserve

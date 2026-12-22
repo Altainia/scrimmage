@@ -181,7 +181,7 @@ def test_a_scored_ball_keeps_its_points_when_a_source_makes_it_again(game_range)
     from scrimmage.scenario_runner import Report, _capture_range
 
     w = World(shooter_cfg(range={"file": str(game_range), "floor_balls": False,
-                                 "source": [{"name": "s", "center": [6.0, 4.0], "keep": 1}]}), None)
+                                 "source": [{"name": "s", "center": [2.27, 0.035], "keep": 1}]}), None)
     w.test_range.reset()
     b = w.test_range.balls
     reserve = len(w.parts.layout.source_slots["s"])

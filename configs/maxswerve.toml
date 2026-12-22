@@ -1,3 +1,6 @@
+# WAITS for REVLib's WPILib 2027 release: examples/java_maxswerve is a WPILib 2026 project until it comes, and
+# scrimmage refuses to start it, naming it.
+# Once the project is on 2027, the [robot_program] command must run Gradle's `run` task, not `simulateJava`.
 # Maps examples/java_maxswerve (REV's MAXSwerve Java template: SPARK MAX controllers, NEO drive and NEO 550 steer
 # motors, Through Bore absolute encoders on the steer SPARKs, an ADIS16470 IMU) onto a swerve robot built from
 # scrimmage's stock parts: a chassis and four MAXSwerve modules (the `scrimmage edit --new swerve-rev` template).

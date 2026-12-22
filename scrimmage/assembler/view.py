@@ -9,6 +9,7 @@ import mujoco
 import numpy as np
 
 from ..flexcontact import geom_name
+from ..movers import mover_poses
 from ..movers import movers as _movers
 from ..parts.model import quat_from_rpy
 
@@ -82,6 +83,9 @@ def model_view(world, include_world: bool = False) -> dict:
             break
     out = {"instances": [i.name for i in instances], "geoms": geoms, "meshes": meshes,
            "mounts": mounts, "floor": floor, "movers": [{"kind": mv.kind, "name": mv.name} for mv in ms],
+           # each mover's pose now (the start, for a world not yet run), flat as a frame's: the view draws the robot
+           # there before the first frame, not at the world's origin (the field's corner)
+           "poses": [float(v) for v in mover_poses(world, ms).ravel()],
            "root_mover": body_mover.get(world.robot_body, -1),   # the robot body's index in `movers` (-1: not a mover)
            "com": [float(v) for v in d.subtree_com[world.robot_body]],   # the robot's CG in the world (the CG marker)
            "cylinders": _cylinders(world, d, body_mover),
