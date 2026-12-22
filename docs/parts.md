@@ -163,7 +163,10 @@ What carries over from the Bench file:
 - **Weight.** A Bench file has none: `mass` (kg) is the frame's. Without it the frame counts as 1 kg and a warning
   says so. Each shaft adds 0.5 kg (the Bench's shaft body) and a springy bar its rod's mass.
 - **Placement.** A Bench idea attaches to another part (it can't be the root). `grip` is refused: the idea's
-  materials and treads set its friction.
+  materials and treads set its friction (a test's grip sweep of it says so too).
+- **In the Robot tab.** The idea shows as a part. Renaming it also renames it in `[shooter] intake_part` /
+  `launcher_part`. When the idea file (or a file it includes) changes, say from the Bench tab or a text editor,
+  the robot is built again.
 - **Contacts.** The idea's shapes touch nothing through MuJoCo's own contacts (contact bits `contype = 8,
   conaffinity = 0`): each step the Bench's squishy law finds and applies the contacts between them and the balls
   inside the idea's bounds, and the robot feels the reactions. Ball on ball stays the field's own law. An idea

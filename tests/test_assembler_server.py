@@ -16,6 +16,7 @@ import pytest
 from scrimmage.assembler import templates, validate
 from scrimmage.assembler.server import App
 from fs_helpers import interrupt
+from assembler_idea_fixtures import write_idea_robot
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -686,3 +687,90 @@ def test_a_mount_named_like_a_body_wins_over_the_cad_placement(served, tmp_path)
     assert parts["p"]["pos"] == pytest.approx([-0.1, 0.0, -0.2]) and parts["p"]["cad_pos"] == pytest.approx([-0.1, 0.0, -0.2])
     assert parts["pm"]["pos"] == [0, 0, 0] and parts["pm"]["cad_pos"] is None     # the mount wins
     assert parts["p"]["cad"]["hangs_on"] == "q.arm" and parts["pm"]["cad"]["hangs_on"] == "qm.arm"
+
+
+def _with_tray(cfg: Path) -> str:
+    """The config text of `cfg` with the idea ideas/tray.toml on the chassis's top, weighing 2 kg."""
+    import tomlkit
+    doc = tomlkit.parse(cfg.read_text())
+    doc["part"].append({"name": "tray", "bench": "ideas/tray.toml", "attach": "drive.top", "pos": [0.0, 0.0, 0.3],
+                        "mass": 2.0})
+    return tomlkit.dumps(doc)
+
+
+def test_state_of_a_bench_part(served, tmp_path):
+    cfg = write_idea_robot(tmp_path / "r", shooter=True)
+    c, _ = served(text=_with_tray(cfg), name="r/robot.toml")
+    _, s = c.get("/api/robot/state")
+    assert not s["read_only"] and s["errors"] == [], s["errors"]
+    p = next(x for x in s["parts"] if x["name"] == "tray")
+    assert p["bench"] == "ideas/tray.toml" and p["params"] == {}
+    assert p["idea"] == {"file": str((tmp_path / "r" / "ideas" / "tray.toml").resolve()), "mass": 2.0,
+                         "preload": 0, "slots": {"roller": "motor"}, "inlets": ["feed"], "outlets": ["out"],
+                         "error": None}
+    assert s["shooter"] == {"intake_part": None, "launcher_part": None, "intake_zone": True}
+    assert all("bench" not in x and "idea" not in x for x in s["parts"] if x["name"] != "tray")
+
+
+def test_state_of_a_bench_part_whose_file_is_missing(served, tmp_path):
+    cfg = write_idea_robot(tmp_path / "r")
+    (tmp_path / "r" / "ideas" / "tray.toml").unlink()
+    c, _ = served(text=_with_tray(cfg), name="r/robot.toml")
+    _, s = c.get("/api/robot/state")
+    p = next(x for x in s["parts"] if x["name"] == "tray")
+    assert p["idea"]["error"] and "tray.toml" in p["idea"]["error"], p["idea"]
+    assert p["idea"]["mass"] == 2.0 and p["idea"]["slots"] == {} and p["idea"]["inlets"] == []
+    assert s["shooter"] is None and s["read_only"]
+
+
+def test_state_without_an_idea_has_no_new_keys(served):
+    for src in ("configs/kitbot.toml", "configs/swerve.toml"):
+        c, _ = served(src=src, name=Path(src).name)
+        _, s = c.get("/api/robot/state")
+        assert "shooter" not in s
+        assert all("bench" not in p and "idea" not in p for p in s["parts"])
+
+
+def test_add_a_bench_idea_part(served, tmp_path):
+    cfg = write_idea_robot(tmp_path / "r")
+    c, cfg = served(text=cfg.read_text(), name="r/robot.toml")
+    v = c.get("/api/robot/state")[1]["version"]
+    st, r = c.post("/api/robot/edit", {"version": v, "op": "add", "name": "tray", "bench": "ideas/tray.toml",
+                                       "attach": "drive.top", "pos": [0.0, 0.0, 0.3]})
+    assert st == 200 and r["ok"], r
+    assert tomllib.loads(cfg.read_text())["part"][-1] == {"name": "tray", "bench": "ideas/tray.toml",
+                                                          "attach": "drive.top", "pos": [0.0, 0.0, 0.3]}
+    s = c.get("/api/robot/state")[1]
+    assert next(x for x in s["parts"] if x["name"] == "tray")["idea"]["mass"] is None
+    assert s["shooter"] is None
+
+
+def test_an_outside_edit_to_the_idea_file_reloads_the_robot(served, tmp_path):
+    cfg = write_idea_robot(tmp_path / "r")
+    c, _ = served(text=_with_tray(cfg), name="r/robot.toml")
+    s = c.get("/api/robot/state")[1]
+    assert not s["read_only"], s["errors"]
+    tray = tmp_path / "r" / "ideas" / "tray.toml"
+    tray.write_text(tray.read_text() + '\n[shaft.kicker]\nmotor = "NEO"\ncontrol = "free"\n'
+                    'wheel_inertia = 0.0005\n')
+    s2 = c.get(f"/api/robot/state?since={s['version']}")[1]
+    assert s2["version"] > s["version"]
+    p = next(x for x in s2["parts"] if x["name"] == "tray")
+    assert p["idea"]["slots"] == {"roller": "motor", "kicker": "motor"}
+
+
+def test_an_outside_edit_to_a_file_the_idea_includes_reloads_the_robot(served, tmp_path):
+    cfg = write_idea_robot(tmp_path / "r")
+    ideas = tmp_path / "r" / "ideas"
+    tray = ideas / "tray.toml"
+    (ideas / "common.toml").write_text('[shaft.kicker]\nmotor = "NEO"\ncontrol = "free"\nwheel_inertia = 0.0005\n')
+    tray.write_text('include = ["common.toml"]\n' + tray.read_text())
+    c, _ = served(text=_with_tray(cfg), name="r/robot.toml")
+    s = c.get("/api/robot/state")[1]
+    assert not s["read_only"], s["errors"]
+    p = next(x for x in s["parts"] if x["name"] == "tray")
+    assert p["idea"]["slots"] == {"roller": "motor", "kicker": "motor"}
+    (ideas / "common.toml").write_text('[shaft.kicker]\ncontrol = "free"\nwheel_inertia = 0.0005\n')
+    s2 = c.get(f"/api/robot/state?since={s['version']}")[1]
+    assert s2["version"] > s["version"]
+    assert next(x for x in s2["parts"] if x["name"] == "tray")["idea"]["slots"] == {"roller": "motor"}

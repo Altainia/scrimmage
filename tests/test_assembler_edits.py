@@ -1,6 +1,7 @@
 import os
 import shutil
 import time
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -98,6 +99,39 @@ def test_rename_rewrites_a_sensors_body():
     text = tomlkit.dumps(d)
     assert 'body = "grabber.frame"   # the lip' in text and 'body = "intake2.frame"' in text
     assert [s["body"] for s in tomlkit.parse(text)["sensor"]] == ["grabber.frame", "intake2.frame"]
+
+
+def test_add_a_bench_part_writes_bench_and_its_placement(tmp_path):
+    cd = doc_for(tmp_path, "kitbot")
+    new = cd.apply(lambda d: edits.add_part(d, name="tray", bench="ideas/tray.toml", attach="drive.top",
+                                            pos=[0.3, 0, 0.05], ids={"roller": "TalonFX:9"}))
+    lines_preserved(cd.text, new)
+    part = tomllib.loads(new)["part"][-1]
+    assert part == {"name": "tray", "bench": "ideas/tray.toml", "attach": "drive.top", "pos": [0.3, 0, 0.05],
+                    "ids": {"roller": "TalonFX:9"}}
+
+
+def test_add_refuses_two_sources():
+    for kw in ({"stock": "arm", "bench": "a.toml"}, {"path": "p", "bench": "a.toml"}, {"stock": "arm", "path": "p"},
+               {}):
+        with pytest.raises(EditError, match="give exactly one of stock, path or bench") as e:
+            edits.add_part(tomlkit.document(), name="x", **kw)
+        assert e.value.field == "x/part"
+
+
+def test_rename_an_idea_rewrites_the_shooter_keys():
+    d = tomlkit.parse('[[part]]\nname = "drive"\nstock = "chassis"\n\n'
+                      '[[part]]\nname = "tray"\nbench = "ideas/tray.toml"\nattach = "drive.top"\n\n'
+                      '[[part]]\nname = "kick"\nbench = "ideas/launch.toml"\nattach = "drive.top"\n\n'
+                      '[shooter]\nintake_part = "tray"   # the tray feeds it\nlauncher_part = "kick"\n')
+    edits.rename_part(d, "tray", "scoop")
+    text = tomlkit.dumps(d)
+    assert d["shooter"]["intake_part"] == "scoop" and d["shooter"]["launcher_part"] == "kick"
+    assert 'intake_part = "scoop"   # the tray feeds it' in text
+    edits.rename_part(d, "kick", "flick")
+    assert d["shooter"]["intake_part"] == "scoop" and d["shooter"]["launcher_part"] == "flick"
+    edits.rename_part(d, "drive", "base")      # a robot whose [shooter] names neither keeps it as it is
+    assert dict(d["shooter"]) == {"intake_part": "scoop", "launcher_part": "flick"}
 
 
 def test_rename_rejections(tmp_path):

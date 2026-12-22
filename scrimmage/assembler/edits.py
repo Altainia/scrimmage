@@ -88,18 +88,18 @@ def _is_default(value, default) -> bool:
         return False
 
 
-def add_part(doc, *, name, stock=None, path=None, attach=None, pos=None, rot=None,
+def add_part(doc, *, name, stock=None, path=None, bench=None, attach=None, pos=None, rot=None,
              params=None, ids=None, defaults: dict | None = None) -> None:
+    """Append a [[part]]: a stock part, a part folder (`path`) or a Bench idea's file (`bench`), exactly one."""
     _check_name(doc, name)
-    if (stock is None) == (path is None):
-        raise EditError(f"{name}/part", i18n.t("give exactly one of stock or path"))
+    sources = {"stock": stock, "path": path, "bench": bench}
+    if sum(v is not None for v in sources.values()) != 1:
+        raise EditError(f"{name}/part", i18n.t("give exactly one of stock, path or bench"))
     defaults = defaults or {}
     t = tomlkit.table()
     t["name"] = name
-    if stock is not None:
-        t["stock"] = stock
-    else:
-        t["path"] = path
+    key, value = next((k, v) for k, v in sources.items() if v is not None)
+    t[key] = value
     if attach is not None:
         t["attach"] = attach
     if not _is_zero(pos):
@@ -171,6 +171,12 @@ def rename_part(doc, old: str, new: str) -> None:
         b = sn.get("body") if isinstance(sn, dict) else None
         if isinstance(b, str) and b.split(".", 1)[0] == old and "." in b:
             _set_value(sn, "body", new + b[len(old):])
+    # [shooter] intake_part / launcher_part name a Bench idea part
+    shooter = doc.get("shooter")
+    if isinstance(shooter, dict):
+        for key in ("intake_part", "launcher_part"):
+            if shooter.get(key) == old:
+                _set_value(shooter, key, new)
 
 
 def set_attach(doc, name: str, attach, pos, rot) -> None:
@@ -178,12 +184,13 @@ def set_attach(doc, name: str, attach, pos, rot) -> None:
     if attach is None:
         p.pop("attach", None)
     else:
-        _set_value(p, "attach", attach, ("stock", "path", "name"))
+        _set_value(p, "attach", attach, ("stock", "path", "bench", "name"))
     for key, v in (("pos", pos), ("rot", rot)):
         if _is_zero(v):
             p.pop(key, None)
         else:
-            after = ("attach", "stock", "path", "name") if key == "pos" else ("pos", "attach", "stock", "path", "name")
+            after = (("attach", "stock", "path", "bench", "name") if key == "pos"
+                     else ("pos", "attach", "stock", "path", "bench", "name"))
             _set_value(p, key, _vec(v), after)
 
 
