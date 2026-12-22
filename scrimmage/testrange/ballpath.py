@@ -124,8 +124,9 @@ class BallPath:
         return (len(self.hopper[lane]) + len(self.path[lane])
                 + sum(1 for _, ln in self.in_launcher.values() if ln == lane))
 
-    def _store(self, i: int) -> None:
-        """Ball i into the back of the emptiest lane's hopper; it is the robot's (parked)."""
+    def store(self, i: int) -> None:
+        """Ball i into the back of the emptiest lane's hopper; it is the robot's (parked). The caller checks there is
+        room (held() below config.capacity)."""
         lane = min(range(len(self.lanes)), key=lambda k: (self._lane_count(k), k))
         self.hopper[lane].append(i)
         self.balls.set_state(i, BallState.ROBOT)
@@ -140,7 +141,7 @@ class BallPath:
             raise ValueError(i18n.t("preload {n}: the robot holds at most {capacity} balls",
                                     n=n, capacity=self.config.capacity))
         for i in slots[:n]:
-            self._store(i)
+            self.store(i)
 
     def held(self) -> int:
         """Balls in the robot: the hopper, the stages and the launcher."""
@@ -285,7 +286,7 @@ class BallPath:
             if self.held() >= self.config.capacity:
                 left_over = True
                 break
-            self._store(int(f[k]))
+            self.store(int(f[k]))
         return left_over
 
     def _collect_zone(self, pose) -> bool:
@@ -309,7 +310,7 @@ class BallPath:
         if not len(touching):
             return False
         k = touching[np.argmin(np.linalg.norm(local[touching], axis=1))]   # the one nearest the zone's center
-        self._store(int(f[k]))
+        self.store(int(f[k]))
         self._last_pickup = now
         return False
 

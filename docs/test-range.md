@@ -1609,8 +1609,10 @@ It takes the keys of `at_end` (`signal` and `min`, `max`, `equals` or `approx` w
 step. It passes at the first tick the condition is met up to `t`; otherwise it fails with the value at `t`. `t` can't
 be beyond the step.
 
-**A scenario's `[range]`** overlays the config's, with the keys `file`, `start`, `preload` and `floor_balls`. A
-scenario's `file` that isn't a built-in range's name is **relative to the scenario file**. A scenario's `start`
+**A scenario's `[range]`** overlays the config's, with the keys `file`, `start`, `preload` and `floor_balls`, and
+the tables `[[range.source]]` and `[[range.sink]]` (a scenario's take the place of the config's and are added to the
+range file's, as a config's are). A scenario's `file` that isn't a built-in range's name is **relative to the scenario
+file**. A scenario's `start`
 replaces the config's `start` or `[robot] start_pose` for that run. A bad `start` or a `preload` the robot can't hold
 is an error before the run starts. A scenario with a `[range]` needs a config with one. A scenario can't set `ball`,
 `station` or `seed`: those are the Test tab's settings, and robot code driving a station is not part of scrimmage yet.
