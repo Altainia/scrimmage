@@ -160,3 +160,12 @@ def test_a_belt_carrying_a_ball_passes_the_energy_check():
     (piece,) = result.pieces
     assert piece.status == "out", piece.status
     assert result.energy and all(e.ok for e in result.energy), result.energy
+
+
+def test_a_belt_carrying_a_rigid_note_passes_the_energy_check():
+    raw = _raw(duration=1.5)
+    raw["outlet"] = [{"name": "end", "center": [1.0, 0.0, 0.03], "size": [0.1, 1.0, 0.3]}]
+    result = run_bench(parse_bench(raw, HERE))
+    (piece,) = result.pieces
+    assert piece.status == "out", piece.status
+    assert result.energy and all(e.ok for e in result.energy), result.energy
