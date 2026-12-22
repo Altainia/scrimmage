@@ -542,6 +542,9 @@ checks and summary say so for each moving plate.
 | `rot_deg` | turns about x, then y, then z, degrees (right-hand; `[0, -20, 0]` lifts the +x end) | `[0, 0, 0]` |
 | `material` | see [Materials](#materials) | `polycarbonate` |
 | `surface_speed` | how fast its surface moves, m/s, along the plate's own x (turned with `rot_deg`, so a ramp carries along its slope, and a plate turned onto its edge carries a piece up or down); negative runs back. A piece on it comes up to this speed through friction; a ball first rolls along slower (about 0.3 of it for a 2026 FUEL) and creeps up toward it as its rolling loss damps its spin. Works with `flex = true` too | `0` |
+| `role` | what the plate is on a robot: `part` (built as part of the idea), `floor` (it stands in for the carpet, a moving one for the robot driving; left off a robot, where the real carpet is), or `belt` (its surface speed follows `shaft`: see [Belts](#belts)). On the bench `part` and `floor` behave the same | `part` |
+| `shaft` | a belt only: the shaft that drives it | required with `role = "belt"` |
+| `pulley_diameter` | a belt only: the diameter of its pulley on that shaft, m; the belt runs at the shaft's rps x pi x this, along the plate's +x for a positive shaft speed | required with `role = "belt"` |
 
 An `[[inlet]]`'s `velocity` sets how a piece starts; a moving plate keeps it moving. Every face of the box moves
 (MuJoCo's surface velocity covers the whole box), so a piece touching its side or underside is pushed along x too.

@@ -11,10 +11,10 @@ from pathlib import Path
 
 from ..launcher.inputs import PRESETS
 from ..motors import MOTORS
-from .spec import _SECTIONS, MATERIALS, UNITS
+from .spec import _SECTIONS, MATERIALS, PLATE_ROLES, UNITS
 
 CONTROLS = ("speed", "voltage", "free")
-_FIXED = ("pieces", "materials", "treads", "motors", "controls", "units")  # choices that do not depend on the idea
+_FIXED = ("pieces", "materials", "treads", "motors", "controls", "units", "plate_roles")  # choices that do not depend on the idea
 
 
 @dataclass(frozen=True)
@@ -83,6 +83,8 @@ def choices(kind: str, raw: dict) -> list[str]:
         return list(CONTROLS)
     if kind == "units":
         return list(UNITS)
+    if kind == "plate_roles":
+        return list(PLATE_ROLES)
     raise ValueError(f"unknown choices kind {kind!r}")
 
 

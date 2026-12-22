@@ -189,6 +189,19 @@ help = "what it is made of, which sets how grippy it is"
 choices = "materials"
 default = "polycarbonate"
 
+[plate.role]
+help = "what the plate is on a robot: part of the idea, the floor it stands in for (left off a robot), or a belt a shaft drives"
+choices = "plate_roles"
+default = "part"
+
+[plate.shaft]
+help = "a belt only: the shaft that drives it"
+choices = "shafts"
+
+[plate.pulley_diameter]
+unit = "m"
+help = "a belt only: the diameter of the pulley on its shaft; the belt runs at the shaft's turns per second times pi times this"
+
 [plate.surface_speed]
 unit = "m/s"
 help = "how fast its surface moves along its own x (every face of the box does), as a conveyor does; negative runs back"

@@ -8,8 +8,8 @@ from .. import i18n
 from ..launcher.inputs import PRESETS
 from ..motors import MOTORS
 from ..testrange.spec import BUILTIN_RANGES, RangeError, load_range
-from .spec import (THICKNESS_DEFAULT, _REQ, Bar, Cad, Curve, Flight, FlightGoal, Inlet, Outlet, Plate, RunSettings,
-                   Shaft, Wheel, _Table, _material, _resolve_path, _unit_vec, _units, _valid_keys)
+from .spec import (PLATE_ROLES, THICKNESS_DEFAULT, _REQ, Bar, Cad, Curve, Flight, FlightGoal, Inlet, Outlet, Plate,
+                   RunSettings, Shaft, Wheel, _Table, _material, _resolve_path, _unit_vec, _units, _valid_keys)
 
 
 def _parse_shaft(name: str, raw) -> Shaft:
@@ -81,9 +81,27 @@ def _parse_wheel(name, raw) -> Wheel:
 
 def _parse_plate(name, raw) -> Plate:
     t = _Table("plate", f"[[plate]] '{name}'", raw, name)
+    role = t.text("role", "part", one_of=PLATE_ROLES)
+    if role == "belt":
+        for key in ("shaft", "pulley_diameter"):
+            if not t.has(key):
+                raise t.err(i18n.t("{table} is a belt ({role}) but has no {key}: a belt runs at its shaft's speed "
+                                   "times its pulley's circumference", table=t.label, role='role = "belt"', key=key),
+                            key)
+        if t.has("surface_speed"):
+            raise t.err(i18n.t("{table} is a belt ({role}), so its shaft sets its speed; leave out {key}",
+                               table=t.label, role='role = "belt"', key="surface_speed"), "surface_speed")
+    else:
+        for key in ("shaft", "pulley_diameter"):
+            if t.has(key):
+                raise t.err(i18n.t("{table} has {key}, which only a belt takes; add {role}, or leave it out",
+                                   table=t.label, key=key, role='role = "belt"'), key)
+    belt = role == "belt"
     return Plate(name=name, center=t.vec("center", length=True), size=t.vec("size", length=True, positive=True),
                  rot_deg=t.vec("rot_deg", 3, (0.0, 0.0, 0.0)), material=_material(t),
-                 surface_speed=t.num("surface_speed", 0.0))
+                 surface_speed=t.num("surface_speed", 0.0), role=role,
+                 shaft=t.text("shaft") if belt else None,
+                 pulley_diameter=t.num("pulley_diameter", positive=True, length=True) if belt else None)
 
 
 def _parse_bar(name, raw) -> Bar:

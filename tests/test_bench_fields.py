@@ -47,4 +47,4 @@ def test_choices():
 def test_payload_leaves_out_raw_dependent_choices():
     p = fields_payload()
     assert p["fields"]["wheel.diameter"]["unit"] == "m" and p["fields"]["wheel.diameter"]["length"] is True
-    assert set(p["choices"]) == {"pieces", "materials", "treads", "motors", "controls", "units"}
+    assert set(p["choices"]) == {"pieces", "materials", "treads", "motors", "controls", "units", "plate_roles"}
