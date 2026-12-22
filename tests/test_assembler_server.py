@@ -953,3 +953,37 @@ def test_snap_writes_only_pos(served, tmp_path):
     assert "rot = [0, 0, 30]\n" in after
     changed = [ln for ln in set(after.splitlines()) ^ set(text.splitlines())]
     assert changed and all(ln.startswith("pos = ") for ln in changed), changed
+
+
+def test_snap_of_an_idea_with_no_rot_writes_none(served, tmp_path):
+    """Snap on an idea part written with no rot leaves it with none: only its pos line changes."""
+    cfg = write_idea_robot(tmp_path / "r", shooter=True)
+    text = _with_tray(cfg)
+    tray_entry = text.split('name = "tray"', 1)[1]
+    assert "rot" not in tray_entry, tray_entry
+    c, cfg = served(text=text, name="r/robot.toml")
+    v = c.get("/api/robot/state")[1]["version"]
+    st, r = c.post("/api/robot/edit", {"version": v, "op": "snap", "name": "tray", "mine": {"kind": "inlet", "box": "feed"},
+                                       "target": {"part": None, "kind": "outlet", "box": "intake"}})
+    assert st == 200 and r["ok"], r
+    after = cfg.read_text()
+    assert "rot" not in after.split('name = "tray"', 1)[1], after
+    changed = [ln for ln in set(after.splitlines()) ^ set(text.splitlines())]
+    assert changed and all(ln.startswith("pos = ") for ln in changed), changed
+
+
+def test_a_robot_failing_on_its_ideas_errors_points_to_the_bench_tab(served, tmp_path):
+    """A robot that fails because a Bench idea it carries has errors says to fix them on the Bench tab (with the
+    command that opens the idea's folder there), not in a text editor; another config error keeps the text-editor
+    words."""
+    cfg = write_idea_robot(tmp_path / "r")
+    tray = tmp_path / "r" / "ideas" / "tray.toml"
+    tray.write_text(tray.read_text() + "\n[[plate]]\nname = 3\n")
+    c, _ = served(text=_with_tray(cfg), name="r/robot.toml")
+    s = c.get("/api/robot/state")[1]
+    why = s["read_only_reason"]
+    assert s["read_only"] and why.startswith("this config's Bench idea has errors; fix them on the Bench tab "), why
+    assert "scrimmage edit " in why and "ideas" in why and "text editor" not in why, why
+    c2, _ = served(text=_with_tray(cfg).replace("mass = 2.0", "mass = -2.0"), name="r/other.toml")
+    s2 = c2.get("/api/robot/state")[1]
+    assert s2["read_only"] and s2["read_only_reason"].startswith("this config has errors; fix them in a text editor: "), s2
