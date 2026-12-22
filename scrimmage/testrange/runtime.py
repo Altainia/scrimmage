@@ -79,6 +79,8 @@ class RangeRuntime:
         else:
             air = _build_section("air", {"preset": "default"})
         self.balls = Balls(m, world.data, self.layout, self.range, air)
+        from .ideas import idea_contacts
+        self.ideas = idea_contacts(world, built, self.balls, self.range)   # the robot's Bench ideas (none: [])
         # the soft pool (testrange/soft.py): a soft kind's NOTE swapped for a ring near the robot; None without one
         self.soft = None
         self.parked_rings = None        # its rings, held under the floor while free
@@ -200,6 +202,8 @@ class RangeRuntime:
         self._prev[:] = self.balls._qpos[:, :3]     # after the launches and feeds: a placed ball's first step moves
         self.balls.apply_flight_forces()
         self.balls.apply_rolling_resistance()
+        for idea in self.ideas:   # after the balls' own forces: the ideas' contacts add to their rows
+            idea.step(self.world.model, self.world.data)
         return current
 
     def _shoot(self, dt: float, vbatt: float) -> None:

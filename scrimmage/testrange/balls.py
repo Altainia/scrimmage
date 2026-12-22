@@ -393,6 +393,11 @@ class Balls:
         """The in-play slots the air and the carpet act on: all but a soft NOTE's while its ring is in use."""
         return np.flatnonzero(self.field & ~self.soft)
 
+    def mark_forced(self, slots) -> None:
+        """Slots given an applied force this step by someone else (a Bench idea's contacts, testrange/ideas.py):
+        the next apply_flight_forces zeroes their rows with its own."""
+        self._forced = np.union1d(self._forced, np.asarray(slots, dtype=int))
+
     def apply_flight_forces(self) -> None:
         """Drag and spin lift (launcher/flight.py's law) on every flying ball, the disc's and the rigid piece's own
         air on theirs (see the module docstring); every other ball's applied force zero. Only ball bodies' rows of
