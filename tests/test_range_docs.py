@@ -83,12 +83,12 @@ def test_the_2024_field_docs_say_the_note_turns_soft():
     assert "### Soft pieces" in text and "The pool of 2" in text
 
 
-PRACTICE = ROOT / "configs" / "fastmode_range_practice.toml"
+PRACTICE = ROOT / "configs" / "range_practice.toml"
 
 
 def _practice_world(text: str) -> World:
-    """configs/fastmode_range_practice.toml's text as a World, its [robot_program] dropped (its fast-mode `SimMotor:`
-    ids bind with no robot program), reset as a session starts."""
+    """configs/range_practice.toml's text as a World, its [robot_program] dropped (no robot program needed to build
+    it), reset as a session starts."""
     cfg = tomllib.loads(text)
     cfg.pop("robot_program")
     w = World(cfg, PRACTICE.parent)

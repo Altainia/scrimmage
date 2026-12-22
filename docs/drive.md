@@ -131,8 +131,8 @@ On a test range ([docs/test-range.md](test-range.md)), a score overlay in the vi
 balls and the balls fired and held (`fired 2 · held 6`). A range with sources or sinks, which keep balls coming for
 practice ([Endless balls](test-range.md#endless-balls-sources-and-sinks)), adds a line `made 8 · sunk 1`: the balls
 the sources have made and the sinks have taken since Start. **Reset robot** puts only the robot back: the balls on
-the field, and these counts, stay. [`configs/fastmode_range_practice.toml`](../configs/fastmode_range_practice.toml)
-is a robot set up for intake practice.
+the field, and these counts, stay. [`configs/range_practice.toml`](../configs/range_practice.toml) is a robot set
+up for intake practice, run by a RobotPy program with no vendor libraries (`examples/robotpy_range`).
 
 ## Poking the robot
 

@@ -1417,8 +1417,9 @@ center = [2.47, 0.0]
 size = [1.0, 2.0]
 ```
 
-[`configs/fastmode_range_practice.toml`](../configs/fastmode_range_practice.toml) is the fast-mode shooting robot set
-up for intake practice, with the shooting-practice source there to uncomment.
+[`configs/range_practice.toml`](../configs/range_practice.toml) is a shooting robot set up for intake practice, with
+the shooting-practice source there to uncomment. Its robot program, `examples/robotpy_range`, is RobotPy with no
+vendor libraries: drive with W/S and A/D on the Drive tab, hold 1 to run the intake and 2 to shoot.
 
 **Where the balls come from.** Every ball that leaves play goes to a pool, in the order it left: a ball scored in a
 goal, a ball out of the field, a stuck ball and a ball a sink takes. A source makes its balls from its own reserve
