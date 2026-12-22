@@ -443,6 +443,31 @@ class RangeRuntime:
         the order they were replaced (copies of the rows kept as each was retired: Balls.retired_rows)."""
         return [dict(row) for row in self.balls.retired_rows]
 
+    def taking_part(self) -> tuple[list[dict], dict]:
+        """The ball rows a run's table lists, and what it counts under the table instead: (rows, {"untouched": floor
+        balls nothing touched, "spare": spares}). A row is a ball_log() or retired_log() row of a ball that took part
+        (balls.took_part), by ball id: a ball a [[source]] made, read from where it was made (a robot source's always
+        took part), and a ball made again has a row for each life that took part, its earlier ones first. A made ball
+        nothing touched counts as an untouched floor ball. The scenario report's ball table and the Test tab's pieces
+        both come from here."""
+        from .balls import took_part
+        logs, retired = self.ball_log(), self.retired_log()
+        starts, r = self.range.floor_balls, self.balls.radius      # each piece's own radius
+        lift = self.range.floor_heights if len(self.range.floor_heights) == len(starts) else [0.0] * len(starts)
+        made_at = self.recycler.made_at if self.recycler is not None else {}
+
+        def took(b):
+            i = b["id"]
+            if b["origin"] == "source":
+                at = made_at.get(i)
+                return took_part(b, at[:2] if at else None, float(r[i]), at[2] - float(r[i]) if at else 0.0)
+            floor = b["origin"] == "floor" and i < len(starts)
+            return took_part(b, starts[i] if floor else None, float(r[i]), float(lift[i]) if floor else 0.0)
+        now = [b for b in logs if took(b)]
+        rows = sorted([b for b in retired if took(b)] + now, key=lambda b: b["id"])
+        spare = sum(b["outcome"] == "spare" for b in logs)
+        return rows, {"untouched": len(logs) - len(now) - spare, "spare": spare}
+
     def scoring_log(self) -> list[dict]:
         """ball_log() and then retired_log(): every row a scored piece is in, for the points (a ball scored and made
         again keeps its points, as the goal counts keep it). A points condition reads it each step, so the retired

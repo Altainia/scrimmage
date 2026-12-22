@@ -107,7 +107,7 @@ class BallLog:
     exit_slip: float = NAN
     lane: int | None = None
     launcher_status: str | None = None
-    outcome: str = "spare"      # held, on_field, in_flight, scored, out_of_field, stuck, spare
+    outcome: str = "spare"      # held, on_field, in_flight, scored, out_of_field, stuck, sunk (by a sink), spare
     goal: str | None = None
     scored_t: float = NAN
     first_hit: str | None = None    # the first geom (or body) it touched after its release

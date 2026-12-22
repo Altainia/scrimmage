@@ -505,6 +505,24 @@ def test_reset_starts_the_zones_over():
     assert not all(np.allclose(other[i], first[i]) for i in first)
 
 
+def test_the_test_tabs_ball_table_lists_the_balls_the_report_lists():
+    """The Test tab's pieces (blocks/run_notes.py piece_log) are the scenario report's ball rows: a ball a source made
+    that nothing touched isn't listed, and a ball a sink took is listed as sunk, where it was taken."""
+    from scrimmage.blocks.run_notes import piece_log
+
+    cfg = shooter_cfg(range=intake_range(source=[{"name": "s", "center": f27(*AREA)}],
+                                         sink=[{"name": "k", "center": f27(10.0, 2.0)}]))
+    w = zone_world(cfg)
+    rt, b = w.test_range, w.test_range.balls
+    i = made_balls(w)[0]
+    b.put(i, (10.0, 2.0, b.rest_z_of(i)), BALL_BITS)
+    advance(w, 0.6)
+    assert rt.recycler.sunk == {"k": 1}
+    rows = [p for p in piece_log(rt) if p["origin"] == "source"]
+    assert [(p["id"], p["outcome"]) for p in rows] == [(i, "sunk")]
+    assert rows[0]["kind"] and rows[0]["last_pos"] is not None
+
+
 def test_a_disc_source_lays_its_discs_flat():
     from scrimmage.world import World
 
@@ -603,10 +621,12 @@ def old_after(self) -> None:
             for i in inside.tolist():
                 if b.log[i].held_by is not None or not b.field[i]:
                     continue
+                at = tuple(float(c) for c in b._qpos[i, :3])
                 b.set_state(i, BallState.SPARE)
                 b.park(i)
                 self.sunk[k.name] += 1
                 self._pool_ball(i)
+                b.log[i].outcome, b.log[i].last_pos, b.log[i].at_rest = "sunk", at, None    # as after() logs it now
     state = b.state
     left = np.flatnonzero(~b.field & ~self._queued & ((state == BallState.SCORED) | (state == BallState.OUT)
                                                         | (state == BallState.STUCK)))

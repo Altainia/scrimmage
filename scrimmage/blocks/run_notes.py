@@ -164,20 +164,16 @@ def _climb_level(result: RunResult) -> str:
 
 
 def piece_log(tr) -> list[dict]:
-    """Each game piece that took part in the run on range runtime `tr` (testrange/balls.py took_part: a preload, a fed
-    piece, a floor piece that moved): its ball log (log_dict: SI, None for unset), its kind, and its last position as
-    a list (as result.json keeps it). Spares and untouched floor pieces are left out."""
+    """The game pieces that took part in the run on range runtime `tr`, as the scenario report's ball table lists
+    them (RangeRuntime.taking_part: a ball a source made and nothing touched isn't listed, a ball made again has a row
+    for each life that took part): each its ball log (log_dict: SI, None for unset), its kind, and its last position
+    as a list (as result.json keeps it). Spares and untouched floor pieces are left out."""
     from .. import fieldframe
-    from ..testrange.balls import took_part
-    starts, radius, kinds = tr.range.floor_balls, tr.balls.radius, tr.layout.kinds
+    kinds = tr.layout.kinds
     size = fieldframe.size_of_range(tr.range)
     out = []
-    for b in tr.ball_log():
+    for b in tr.taking_part()[0]:
         i = b["id"]
-        start = starts[i] if b["origin"] == "floor" and i < len(starts) else None
-        lift = float(tr.range.floor_heights[i]) if start is not None and i < len(tr.range.floor_heights) else 0.0
-        if not took_part(b, start, float(radius[i]), lift):
-            continue
         row = {**fieldframe.ball_row_to_field(b, size), "kind": kinds[i] if i < len(kinds) else None}
         for k in ("last_pos", "robot_pose", "robot_velocity"):
             if row.get(k) is not None:
