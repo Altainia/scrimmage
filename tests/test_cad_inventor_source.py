@@ -245,10 +245,15 @@ def test_open_reimports_when_export_newer(tmp_path):      # Review Focus 3
         assert "Arm:2" in s2.imp.pieces and "Arm:2" in {p.key for p in s2.src.pieces}
         assert s2.imp.bodies[body].mass == 1.25
         assert read_import(s2.path).bodies[body].mass == 1.25
-        # the open tab follows the import file: its version moves on, and an edit made on the old one is refused
-        _wait(lambda: s1._changed_at > v0)
+        # the open tab follows the import file: its version moves on, and an edit made on the old one is refused.
+        # Wait for Arm:2 itself, not any change: a build's record saved before the re-import (this tab's or the new
+        # one's, with the old pieces) is a change the tab follows first
+        def has_arm2():
+            with s1._lock:
+                return "Arm:2" in s1.imp.pieces
+        _wait(has_arm2)
         with s1._lock:
-            assert "Arm:2" in s1.imp.pieces
+            assert s1._changed_at > v0
             assert "Arm:2" in {p.key for p in s1.src.pieces}     # its geometry too, not only the settings
         with pytest.raises(SessionError) as e:
             s1.edit({"version": v0, "op": "set_mass", "args": {"body": body, "kg": 2.0}})
@@ -261,6 +266,20 @@ def test_open_reimports_when_export_newer(tmp_path):      # Review Focus 3
         s1.close()
         if s2 is not None:
             s2.close()
+
+
+def test_open_reimports_when_export_newer_after_a_builds_record(tmp_path, monkeypatch):
+    """The same, when a build's record (with the old pieces) is saved before the re-import lands, as on a slow
+    runner: the open tab follows that change first, then the re-import's."""
+    from scrimmage.assembler import part_session as ps
+    build, reimport = ps.build_parts, ps.PartSession.reimport
+    monkeypatch.setattr(ps, "build_parts", lambda *a, **k: (time.sleep(0.3), build(*a, **k))[1])
+
+    def late(self, *a, **k):
+        time.sleep(1.0)
+        return reimport(self, *a, **k)
+    monkeypatch.setattr(ps.PartSession, "reimport", late)
+    test_open_reimports_when_export_newer(tmp_path)
 
 
 def _held_while_another_writes(monkeypatch, path: Path, which: int, mass: float, body_of=None):

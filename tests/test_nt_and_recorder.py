@@ -243,6 +243,7 @@ import wpimath as geometry
 srv = ntcore.NetworkTableInstance.create()
 srv.start_server(sys.argv[2], "", "", int(sys.argv[1]))
 sub = srv.get_struct_array_topic("/MuJoCo/Balls", geometry.Pose3d).subscribe([])
+print("ready", flush=True)
 t = time.monotonic()
 while time.monotonic() - t < 8 and not sub.get():
     time.sleep(0.05)
@@ -265,6 +266,9 @@ def test_ball_poses_reach_a_new_server(tmp_path):
             srv = subprocess.Popen([sys.executable, "-c", NT_SERVER, str(PORT + 2), str(tmp_path / f"nt{k}.json")],
                                    stdout=subprocess.PIPE, text=True)
             try:
+                # the connect wait starts once the server listens: starting Python and importing ntcore and wpimath
+                # took over 10 s on a loaded Windows runner (2026-12-22), and then the wait timed out
+                assert srv.stdout.readline().strip() == "ready", f"server {k} didn't start"
                 wait_for(lambda: link.connected, timeout=10)
                 wait_for(lambda: link._last_balls is None)     # the connection listener forgot the last poses
                 link.publish_balls(poses)       # the same poses both times

@@ -644,7 +644,9 @@ def test_stop_that_times_out_then_submit_works(bench, monkeypatch):
     s, body = c.call("POST", "/api/bench/run", {"file": "pinch_car.toml"})
     _wait_job(c, body["id"], states=("running",))
     c.app.bench_jobs.stop(timeout=0.2)   # the job outlasts the stop
-    assert c.app.bench_jobs.active
+    # Seen once on Windows CI (2026-12-22): not active here, so the job had ended within the stop; the cause is
+    # unknown, so a failure shows the job's state and error.
+    assert c.app.bench_jobs.active, c.app.bench_jobs.jobs()
     go.set()
     assert _wait_job(c, body["id"])["state"] == "done"
     end = time.monotonic() + 5
