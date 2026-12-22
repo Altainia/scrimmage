@@ -1190,6 +1190,7 @@ def test_show_all_has_a_filter_for_its_many_numbers(make_bench_page):
     page.wait_for_selector("#bench-all input[data-key='bar.kicker.spring']")
     every = page.eval_on_selector_all("#bench-all [data-field]", "xs => xs.length")
     assert page.is_visible("#bench-all-filter")
+    assert "inlet.feed" in page.eval_on_selector_all("#bench-all fieldset", "xs => xs.map(x => x.dataset.entry)")
     page.fill("#bench-all-filter", "diameter")
     page.wait_for_function("(n) => document.querySelectorAll('#bench-all [data-field]').length < n", arg=every)
     fields = page.eval_on_selector_all("#bench-all [data-field]", "xs => xs.map(x => x.dataset.field)")
@@ -1197,7 +1198,7 @@ def test_show_all_has_a_filter_for_its_many_numbers(make_bench_page):
     assert "piece.size" in fields          # its help says diameter: help counts as much as the name
     assert not any(f.endswith(".spring") or f.endswith(".center") for f in fields), fields
     groups = page.eval_on_selector_all("#bench-all fieldset", "xs => xs.map(x => x.dataset.entry)")
-    assert "bar.kicker" in groups and "plate.feeder" not in groups, groups     # a plate has no diameter
+    assert "bar.kicker" in groups and "inlet.feed" not in groups, groups       # an inlet has no diameter
     page.fill("#bench-all-filter", "zzz")
     page.wait_for_selector("#bench-all .bench-empty")
     page.fill("#bench-all-filter", "")

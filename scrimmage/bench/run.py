@@ -55,7 +55,7 @@ from ..launcher.inputs import Shaft as LauncherShaft
 from ..launcher.shaft import ShaftModel, VelocityController
 from ..flexcontact import contact_ids, n_ids
 from ..motors import Battery
-from .build import Built, build_bench, check_clear
+from .build import Built, build_bench, check_clear, set_belt_speeds
 from .spec import Bench
 from .squishy import SquishyContacts
 
@@ -108,7 +108,7 @@ class ShaftStats:
     recovery_s: float | None  # from that piece's lowest point back within RECOVERY_TOLERANCE of the speed the shaft had
                               # when it first touched; None: no drop, never, or not before the next piece touched
     peak_current: float  # the largest |stator current| (A, the shaft's motors together) from t_ready on; 0 if undriven
-    energy_per_piece_j: float  # work the shaft's wheels did on pieces, per piece that touched them
+    energy_per_piece_j: float  # work the shaft's wheels and belts did on pieces, per piece that touched them
     back_before_next: bool | None = None  # that piece's shaft was back to speed before the next piece touched it;
                                           # None: no later piece touched it
 
@@ -443,6 +443,7 @@ class _Run:
         self.shaft_of_body = {int(m.body(f"shaft:{s}").id): s for s in bench.shafts}
         self.shaft_of_shape = {w.name: w.shaft for w in bench.wheels}
         self.shaft_of_shape |= {n: w.shaft for n, w in lay.cad_wheels.items()}
+        self.shaft_of_shape |= {p.name: p.shaft for p in bench.plates if p.role == "belt"}  # a belt loads its shaft too
         self.gravity = m.opt.gravity.copy()
         self.shape_names = list(dict.fromkeys(lay.shape_of_geom.values()))
         self.peak = {s: (0.0, None) for s in self.shape_names}  # shape -> (force, point)
@@ -468,6 +469,7 @@ class _Run:
         for b, s in self.shaft_of_body.items():
             self.body_shaft[b] = self.shaft_names.index(s)
         self._held = np.ones(n, dtype=bool)
+        self._belt_tau = np.zeros(len(self.shafts.names))  # N m on each shaft from rigid pieces on its belts
 
     # ---------------------------------------------------------------------------------------- piece state
 
@@ -598,6 +600,16 @@ class _Run:
             shaft = self.body_shaft[body]
             for s in np.unique(shaft[shaft >= 0]):
                 self.shaft_energy[self.shaft_names[s]] += float(power[geom][shaft == s].sum()) * self.dt
+            for j in np.flatnonzero(geom):
+                belt = self.lay.belts.get(int(other[j]))
+                if belt is None:
+                    continue
+                x_axis = d.geom_xmat[int(other[j])].reshape(3, 3)[:, 0]
+                s = self.shaft_names.index(belt[0])
+                n = frame[k[j], 0]                          # the contact normal: a push on the belt's end goes
+                tangential = f[j] - (f[j] @ n) * n          # through its pulley's axle and doesn't turn the shaft
+                self._belt_tau[s] -= float(tangential @ x_axis) * belt[1]
+                self.shaft_energy[belt[0]] += float(power[j]) * self.dt
             np.add.at(forces, i, normal[k])
             named = np.flatnonzero(self.id_shape[other] >= 0)
             shaped += [(int(k[j]), side, int(i[j]), int(self.id_shape[other[j]])) for j in named]
@@ -723,6 +735,12 @@ class _Run:
             d.qfrc_applied[:] = 0.0
             d.xfrc_applied[:] = 0.0
             sh.write_torques(d)
+            if self.lay.belts:
+                set_belt_speeds(m, d, self.lay)
+                # a rigid or flex piece's pull on a belt, from the last step's contact forces (MuJoCo knows them only
+                # after its solve, so the shaft feels them one step late); a squishy piece's goes in apply, at once
+                d.qfrc_applied[sh.dofs] += self._belt_tau
+                self._belt_tau[:] = 0.0
             forces = np.zeros(len(self.pieces))
             shape_force: dict[str, float] = {}
             shape_best: dict[str, tuple] = {}

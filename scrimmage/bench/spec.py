@@ -28,6 +28,7 @@ MATERIAL_DEFAULT = "polycarbonate"
 # estimate: 1/8 in polycarbonate sheet, the usual FRC hood material
 THICKNESS_DEFAULT = 0.125 * IN
 UNITS = {"m": 1.0, "mm": 0.001, "in": IN}
+PLATE_ROLES = ("part", "floor", "belt")  # what a plate is on a robot (docs/bench.md, [[plate]] role)
 # estimate: a piece has no material, so piece-on-piece friction is a middling plastic-on-plastic figure (build.py's
 # contacts use it; a ring's kind carries it too)
 PIECE_FRICTION = 0.5
@@ -122,6 +123,11 @@ class Plate:
     # m/s, signed, along the plate's own x: its surface moves as a conveyor's does (MuJoCo's geom surfacevel), the
     # plate itself still (K6-R14)
     surface_speed: float = 0.0
+    # what it is on a robot (PLATE_ROLES): part of the idea, the floor it stands in for (left off a robot), or a belt
+    # whose surface speed follows `shaft` (rps x pi x pulley_diameter, +x for a positive shaft speed)
+    role: str = "part"
+    shaft: str | None = None
+    pulley_diameter: float | None = None  # m
 
 
 @dataclass(**_frozen)
@@ -263,7 +269,8 @@ _SECTIONS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "shaft": (("motor", "count", "gearing", "wheel_inertia", "added_inertia", "control", "target_rps", "voltage",
                "kP", "kS", "kV", "stator_limit", "supply_limit", "coupled_to", "ratio"), ()),
     "wheel": (("name", "shaft", "center", "axis", "diameter", "width", "tread"), ("center", "diameter", "width")),
-    "plate": (("name", "center", "size", "rot_deg", "material", "surface_speed"), ("center", "size")),
+    "plate": (("name", "center", "size", "rot_deg", "material", "surface_speed", "role", "shaft", "pulley_diameter"),
+              ("center", "size", "pulley_diameter")),
     "bar": (("name", "a", "b", "center", "axis", "length", "diameter", "material", "spring", "travel",
              "spring_axis"), ("a", "b", "center", "length", "diameter", "travel")),
     "curve": (("name", "center", "axis", "zero_dir", "radius", "radius_start", "radius_end", "start_deg", "end_deg",
@@ -636,6 +643,12 @@ def parse_bench(raw: dict, base_dir: Path, problems: list[Problem] | None = None
                                               "shafts: {shafts}", name=w.name, shaft=repr(w.shaft), shafts=names,
                                               wheel_table="[[wheel]]"),
                                        f"wheel.{w.name}.shaft"))
+    for p in parsed["plate"]:
+        if p.shaft is not None and p.shaft not in shafts_raw:
+            attempt(_raise, BenchError(i18n.t("{plate_table} '{name}' names shaft {shaft}, which is not defined; "
+                                              "shafts: {shafts}", name=p.name, shaft=repr(p.shaft), shafts=names,
+                                              plate_table="[[plate]]"),
+                                       f"plate.{p.name}.shaft"))
     for c in cads:
         for slot, shaft in c.slots.items():
             if shaft not in shafts_raw:
@@ -669,7 +682,7 @@ def parse_bench(raw: dict, base_dir: Path, problems: list[Problem] | None = None
     if bt is not None:
         fields = attempt(lambda: (bt.text("name"), bt.text("author", ""), bt.text("idea", ""), bt.text("notes", "")))
     run = attempt(_parse_run, raw.get("run", {}), key="run")
-    warned += [surface_warning(p) for p in parsed["plate"] if p.surface_speed]
+    warned += [surface_warning(p) for p in parsed["plate"] if p.surface_speed]   # a belt has none: it is driven
     if len(errors) > start:
         return None
     return Bench(

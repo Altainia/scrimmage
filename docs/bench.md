@@ -542,9 +542,41 @@ checks and summary say so for each moving plate.
 | `rot_deg` | turns about x, then y, then z, degrees (right-hand; `[0, -20, 0]` lifts the +x end) | `[0, 0, 0]` |
 | `material` | see [Materials](#materials) | `polycarbonate` |
 | `surface_speed` | how fast its surface moves, m/s, along the plate's own x (turned with `rot_deg`, so a ramp carries along its slope, and a plate turned onto its edge carries a piece up or down); negative runs back. A piece on it comes up to this speed through friction; a ball first rolls along slower (about 0.3 of it for a 2026 FUEL) and creeps up toward it as its rolling loss damps its spin. Works with `flex = true` too | `0` |
+| `role` | what the plate is on a robot: `part` (built as part of the idea), `floor` (it stands in for the carpet, a moving one for the robot driving; left off a robot, where the real carpet is), or `belt` (its surface speed follows `shaft`: see [Belts](#belts)). On the bench `part` and `floor` behave the same | `part` |
+| `shaft` | a belt only: the shaft that drives it | required with `role = "belt"` |
+| `pulley_diameter` | a belt only: the diameter of its pulley on that shaft, m; the belt runs at the shaft's rps x pi x this, along the plate's +x for a positive shaft speed | required with `role = "belt"` |
 
 An `[[inlet]]`'s `velocity` sets how a piece starts; a moving plate keeps it moving. Every face of the box moves
 (MuJoCo's surface velocity covers the whole box), so a piece touching its side or underside is pushed along x too.
+
+#### Belts
+
+A plate with `role = "belt"` is a belt a shaft drives: its surface runs at the shaft's speed (rps) times pi times
+`pulley_diameter`, along the plate's +x, backward when the shaft turns backward. The shaft feels the belt's load: the
+pull on every piece on the belt goes back through the pulley as a torque, so a loaded belt slows its motor as a loaded
+wheel does. A shaft can carry both a belt and wheels (a roller with its belt), or nothing but the belt; its
+`wheel_inertia` is then the pulleys' and the belt's.
+
+```toml
+[shaft.conveyor]
+motor = "NEO550"
+gearing = 12.0
+wheel_inertia = 0.0005
+target_rps = 8
+kP = 0.5
+
+[[plate]]
+name = "hopper_floor"
+role = "belt"
+shaft = "conveyor"
+pulley_diameter_in = 1.5     # 8 rps x pi x 1.5 in = 0.96 m/s
+center = [0.3, 0.0, 0.0]
+size = [0.6, 0.3, 0.01]
+```
+
+On a robot (Bench ideas on a robot, coming), a belt's shaft is a motor the robot code drives, a `floor` plate is left
+off because the real carpet is there, and a `part` plate is built as it is, still, with a warning if it has a
+`surface_speed`.
 
 ### `[[bar]]`
 

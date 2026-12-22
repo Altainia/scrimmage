@@ -101,7 +101,9 @@ class _Surface:
     moving: bool           # the body has dofs (a shaft or a springy bar): it takes a reaction and can do work
     mu: float              # against foam
     wheels: Wheels | None  # a tread: its rubber is in series with the ball
-    belt: float = 0.0      # a moving plate's surface speed along the geom's own x (MuJoCo's surfacevel), m/s
+    surface: bool = False  # its surface may move (a plate's surface_speed, or a belt): read the geom's surfacevel
+    belt_dof: int | None = None  # a belt: its shaft's dof, which takes the belt's load
+    belt_radius: float = 0.0     # m: that shaft's pulley radius
 
 
 class SquishyContacts:
@@ -176,8 +178,10 @@ class SquishyContacts:
                                friction=mu)
                 out[g] = _Surface(shape, body, moving, mu, tread)
             else:
+                belt = lay.belts.get(g)
                 out[g] = _Surface(shape, body, moving, bench.materials[material[shape]].foam_friction, None,
-                                  float(m.geom_surfacevel[g, 0]))
+                                  bool(m.geom_surfacevel[g, 0]) or belt is not None,
+                                  None if belt is None else lay.shaft_dof[belt[0]], 0.0 if belt is None else belt[1])
         return out
 
     # ------------------------------------------------------------------------------------------- geometry
@@ -335,10 +339,11 @@ class SquishyContacts:
                 a = r - x / 2
                 p = (c[0] - a * n[0], c[1] - a * n[1], c[2] - a * n[2])
                 v_o, w_o = self._body_velocity(d, s.body, p) if s.moving else (_ZERO, _ZERO)
-                if s.belt:
+                sv = float(m.geom_surfacevel[g, 0]) if s.surface else 0.0
+                if sv:
                     # a moving plate's surface runs along the geom's own x, as MuJoCo moves it for rigid pieces
                     xm = d.geom_xmat[g]
-                    v_o = (v_o[0] + s.belt * xm[0], v_o[1] + s.belt * xm[3], v_o[2] + s.belt * xm[6])
+                    v_o = (v_o[0] + sv * xm[0], v_o[1] + sv * xm[3], v_o[2] + sv * xm[6])
                 x_rate = self._approach_rate(n, p, c, v, w, v_o)
                 k_w = None if s.wheels is None else C.wheel_stiffness(s.wheels, math.sqrt(ball.diameter * 2 * x))
                 N = C.contact_force(x, x_rate, ball, k_w)
@@ -356,7 +361,12 @@ class SquishyContacts:
                 if s.moving:
                     mujoco.mj_applyFT(m, d, np.array((-f[0], -f[1], -f[2])), np.array((-roll[0], -roll[1], -roll[2])),
                                       np.array(p), s.body, d.qfrc_applied)
-                if s.moving or s.belt:   # a moving surface does work; a belt's motor takes no reaction here
+                if s.belt_dof is not None:   # the belt's pull on the ball, back through its pulley to its shaft
+                    xm = d.geom_xmat[g]
+                    fn = _dot(f, n)   # only the pull along the surface: a push on its end goes through the axle
+                    ft = (f[0] - fn * n[0], f[1] - fn * n[1], f[2] - fn * n[2])
+                    d.qfrc_applied[s.belt_dof] -= (ft[0] * xm[0] + ft[1] * xm[3] + ft[2] * xm[6]) * s.belt_radius
+                if s.moving or sv:   # a moving surface does work on the ball
                     self.work_on_piece[i] += (_dot(f, v_o) + _dot(roll, w_o)) * dt
 
         self._piece_pairs(active, c_all, cl, vl, wl, F, T)
