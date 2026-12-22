@@ -82,6 +82,7 @@ class RangeRuntime:
         from .ideas import IdeaPreload, IdeaWatch, idea_contacts
         self.ideas = idea_contacts(world, built, self.balls, self.range)   # the robot's Bench ideas (none: [])
         self.idea_watches = [IdeaWatch(m, c) for c in self.ideas]
+        self.ball_refused = False   # collect()'s last return: an intake idea's ball was refused (Task 3 reads it)
         self.idea_preloads = [IdeaPreload(c.name, c.idea, c.frame, self.layout.idea_slots[c.name], self.balls)
                               for c in self.ideas if c.name in self.layout.idea_slots]
         # the soft pool (testrange/soft.py): a soft kind's NOTE swapped for a ring near the robot; None without one
@@ -305,7 +306,7 @@ class RangeRuntime:
         if soft is not None:
             soft.parked.hold()
         if self.ball_path is not None:
-            self.ball_path.collect()
+            self.ball_refused = self.ball_path.collect()
         if soft is not None:
             soft.update()
 

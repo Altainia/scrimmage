@@ -87,6 +87,11 @@ class BallPath:
             self._zone_axes = np.array(it.axes)
             self._zone_half = np.array(it.size) / 2.0
             self._pickup_dt = 1.0 / it.rate
+        port = config.intake_part
+        if port is not None:                    # an intake idea: its first outlet's box feeds the path
+            self._outlet_body = m.body(port.body).id
+            self._outlet_lo = np.array(port.lo, float)
+            self._outlet_hi = np.array(port.hi, float)
         self.reset()
 
     def reset(self) -> None:
@@ -241,31 +246,62 @@ class BallPath:
         rot = d.xmat[self._intake_body].reshape(3, 3)
         return d.xpos[self._intake_body] + rot @ self._zone_center, rot @ self._zone_axes
 
-    def collect(self, pose: tuple[np.ndarray, np.ndarray] | None = None) -> None:
+    def collect(self, pose: tuple[np.ndarray, np.ndarray] | None = None) -> bool:
         """Collect a field ball touching the intake zone (at `pose`, else where its body is now), if the intake runs
-        inward fast enough, the robot has room and the pickup rate allows."""
+        inward fast enough, the robot has room and the pickup rate allows. With an intake idea (`intake_part`) every
+        in-play ball in its first outlet's box is taken instead (_collect_outlet). True when, this step, a ball sat in
+        that box and the path was full (the refusal); always False for the intake zone and for no intake."""
+        if self.config.intake_part is not None:
+            return self._collect_outlet()
+        return self._collect_zone(pose)
+
+    def _collect_outlet(self) -> bool:
+        """Every in-play ball of the shooter's kind whose center is in the intake idea's first outlet box goes into
+        the counted path, nearest the box's center first, while the robot has room. True when a ball was left over."""
+        b = self.balls
+        f = np.flatnonzero(b.field & b.of_shooter)
+        if not len(f):
+            return False
+        d = b.data
+        rot = d.xmat[self._outlet_body].reshape(3, 3)
+        local = (d.xpos[b.bodies[f]] - d.xpos[self._outlet_body]) @ rot       # centers in the idea frame's coordinates
+        inside = np.flatnonzero(np.all((local >= self._outlet_lo) & (local <= self._outlet_hi), axis=1))
+        if not len(inside):
+            return False
+        mid = (self._outlet_lo + self._outlet_hi) / 2.0
+        order = inside[np.argsort(np.linalg.norm(local[inside] - mid, axis=1), kind="stable")]
+        left_over = False
+        for k in order:
+            if self.held() >= self.config.capacity:
+                left_over = True
+                break
+            self._store(int(f[k]))
+        return left_over
+
+    def _collect_zone(self, pose) -> bool:
         it = self.config.intake
         if it is None:
-            return
+            return False
         b = self.balls
         now = float(b.data.time)
         if now - self._last_pickup < self._pickup_dt - 1e-9 or self.held() >= self.config.capacity:
-            return
+            return False
         if float(b.data.qvel[self._intake_dof]) * it.diameter / 2.0 < it.min_surface_speed:
-            return
+            return False
         f = np.flatnonzero(b.field & b.of_shooter)                  # only the shooter's kind of piece
         if not len(f):
-            return
+            return False
         center, axes = pose if pose is not None else self.zone_pose()
         local = (b._qpos[f, :3] - center) @ axes                     # each ball's center in the zone's frame
         outside = np.maximum(np.abs(local) - self._zone_half, 0.0)
         dist = np.linalg.norm(outside, axis=1)                       # center to the box (0 inside it)
         touching = np.flatnonzero(dist <= self.r)
         if not len(touching):
-            return
+            return False
         k = touching[np.argmin(np.linalg.norm(local[touching], axis=1))]   # the one nearest the zone's center
         self._store(int(f[k]))
         self._last_pickup = now
+        return False
 
     # ------------------------------------------------------------------------------------------------ reports
 

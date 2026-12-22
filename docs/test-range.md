@@ -455,9 +455,14 @@ The ball path inside the robot is bookkeeping, not bodies: a ball inside the rob
 sim tracks how far along it has got.
 
 ```
-intake zone --> hopper (a queue per lane) --> stage 1 --> stage 2 --> ... --> launcher model --> out
+intake zone or intake idea's first outlet --> hopper (a queue per lane) --> stage 1 --> stage 2 --> ... --> launcher model --> out
 ```
 
+- **An intake idea's outlet.** With `[shooter] intake_part` the intake zone is not built. Every in-play ball of the
+  shooter's kind whose center is inside the idea's first outlet box goes into the counted path in that step (parked,
+  `robot`, its log's `held_by` cleared), nearest the box's center first, while the robot has room (the hopper's
+  capacity). A ball the path has no room for stays physical in the box (a refusal, "waiting"). A ball elsewhere in
+  the idea stays physical.
 - **Lanes.** The lanes are single files across the wheels. A ball picked up or preloaded goes to the lane holding
   the fewest balls (the lowest index on a tie) and **keeps that lane** to the launcher. Lanes must be at least a
   ball diameter apart, and each ball must fit between the side plates.
