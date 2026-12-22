@@ -366,6 +366,7 @@ function ideaSection(part) {
     const v = readMeasure(mass, "mass");
     if (measureError(v)) return localError(mass.closest(".field"), measureError(v));
     if (v !== null && !isFinite(v)) return localError(mass.closest(".field"), t("Enter a number."));
+    if (v !== null && v <= 0) return localError(mass.closest(".field"), t("Enter a weight of more than 0, or leave the box empty."));
     clean(mass);
     if (v === idea.mass) return;
     send({ mass: v });   // an empty box removes the key
@@ -383,11 +384,11 @@ function ideaSection(part) {
   return h("section", { class: "insp-section", id: "insp-idea" },
     h("h3", {}, t("Bench idea")),
     idea.error ? h("p", { class: "error", role: "alert", id: "insp-idea-error", text: idea.error }) : null,
-    field(`${n}/param:mass`, "insp-idea-mass", t("Mass ({unit})", { unit: units.name("mass") }),
+    field(`${n}/mass`, "insp-idea-mass", t("Mass ({unit})", { unit: units.name("mass") }),
       h("div", { class: "with-unit" }, mass),
       { hint: t("The idea's frame (a Bench file has no weight). Empty: it counts as {weight}, with a warning; each shaft adds {shaft}.",
         { weight: units.fmt(1, "mass"), shaft: units.fmt(0.5, "mass") }) }),
-    field(`${n}/param:preload`, "insp-idea-preload", t("Preload (balls)"), h("div", { class: "with-unit" }, preload),
+    field(`${n}/preload`, "insp-idea-preload", t("Preload (balls)"), h("div", { class: "with-unit" }, preload),
       { hint: t("Balls in the idea at reset, put in at its first inlet.") }));
 }
 
@@ -412,6 +413,13 @@ function handoffSection(part, shooter) {
       radio.addEventListener("change", async () => {
         if (rerendering || !radio.isConnected || !radio.checked) return;
         const r = await edit("handoff", { name: n, role: role === "none" ? null : role });
+        if (!r.ok) {     // refused: nothing was written, so the choice goes back to what the file says
+          const cur = store.state && store.state.shooter;
+          const was = !cur ? "none" : cur.intake_part === n ? "feeds" : cur.launcher_part === n ? "fed" : "none";
+          const back = document.getElementById(`insp-handoff-${was}`);
+          if (back) back.checked = true;
+          return;
+        }
         const removed = r.ok && r.data && r.data.removed;
         if (removed && removed.length) {
           notice(t("Removed {keys} from {table}. Press Ctrl+Z (or Undo) to bring them back.",

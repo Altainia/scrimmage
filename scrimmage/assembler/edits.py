@@ -6,6 +6,7 @@ when none is given, and the Placement panel's "Reset to CAD")."""
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from pathlib import Path
@@ -187,10 +188,12 @@ def set_handoff(doc, name: str, role: str | None) -> list[str]:
     """Where the Bench idea part `name` meets [shooter]'s counted path: "feeds" writes intake_part = name and removes
     [shooter.intake] (the idea's physics picks the balls up), "fed" writes launcher_part = name and removes the
     launcher model's keys (shooter.LAUNCHER_ONLY: the idea is the launcher), None removes this part's key. The part
-    leaves the other end. Returns what was removed as written ("[shooter.intake]", "part", "fit", ...)."""
+    leaves the other end, and another idea at the end it takes loses it. Returns what was removed as written
+    ("[shooter.intake]", "part", "fit", ...; another idea's end as `launcher_part = "launch"`)."""
     p = _find(doc, name)
     if role not in HANDOFF_ROLES:
-        raise EditError(f"{name}/handoff", i18n.t("a hand-off is feeds, fed or none, not {role}", role=repr(role)))
+        raise EditError(f"{name}/handoff", i18n.t("a hand-off is {feeds}, {fed} or {neither}, not {role}",
+                                                  feeds='"feeds"', fed='"fed"', neither="null", role=json.dumps(role)))
     sec = doc.get("shooter")
     if not isinstance(sec, dict):
         raise EditError(f"{name}/handoff", i18n.t("the robot has no {shooter_table} for the idea to hand off to",
@@ -219,6 +222,9 @@ def set_handoff(doc, name: str, role: str | None) -> list[str]:
         for key in LAUNCHER_ONLY:
             drop(key)
     if own is not None:
+        held = sec.get(own)
+        if held is not None and held != name:      # another idea held this end
+            removed.append(f"{own} = {sec[own].as_string()}")
         _set_value(sec, own, name, ("kind",))
     return removed
 

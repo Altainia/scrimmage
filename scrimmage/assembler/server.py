@@ -330,8 +330,9 @@ Robot (`/api/robot/*`):
         handoff {name, role: "feeds"|"fed"|null}   where the Bench idea part meets [shooter]'s counted path
                 (edits.set_handoff): feeds writes [shooter] intake_part = name and removes [shooter.intake]; fed
                 writes launcher_part = name and removes the launcher model's keys (part, fit, setup, wheels, hood);
-                null removes this part's key; the part leaves the other end. Success also has removed: what went,
-                as written (["[shooter.intake]"], ["part", "fit"]). Field error <name>/handoff (another role, no
+                null removes this part's key; the part leaves the other end, and another idea at the end it takes
+                loses it. Success also has removed: what went, as written (["[shooter.intake]"], ["part", "fit"],
+                ['launcher_part = "launch"'] for another idea's end). Field error <name>/handoff (another role, no
                 [shooter], not a Bench idea part); a lane count the idea's inlets don't match is the loader's
                 status error.
         Success: {ok: true, version}. A rejected edit (field errors or validation): 200 with

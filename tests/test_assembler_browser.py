@@ -1277,3 +1277,47 @@ def test_a_bench_idea_whose_file_is_missing_says_why(make_page, tmp_path):
     page.wait_for_selector("#insp-idea-error")
     assert "tray.toml" in page.inner_text("#insp-idea-error")
     assert page.input_value("#insp-idea-mass") != ""
+
+
+def test_a_refused_hand_off_puts_the_choice_back(make_page, tmp_path):
+    """Fed by on the two-lane stock shooter: the loader refuses it (the idea has one inlet), nothing is written and
+    the radios show what the file says again."""
+    from assembler_idea_fixtures import with_tray, write_idea_robot
+    cfg = write_idea_robot(tmp_path / "r", shooter=True)
+    cfg.write_text(with_tray(cfg))
+    page, cfg = make_page(None, subdir="r")
+    page.wait_for_function("window.__scrimmage.state && !__scrimmage.state.read_only")
+    page.evaluate("__scrimmage.select('tray')")
+    page.wait_for_selector("#insp-handoff-fed")
+    before = cfg.read_text()
+    page.check("#insp-handoff-fed")
+    page.wait_for_function("__scrimmage.store.lastErrors.some(e => e.message.includes('lane count 2'))")
+    page.wait_for_function("document.querySelector('#insp-handoff-none').checked"
+                           " && !document.querySelector('#insp-handoff-fed').checked")
+    assert cfg.read_text() == before
+
+
+def test_an_ideas_weight_and_preload_errors_show_beside_their_boxes(make_page, tmp_path):
+    """The loader's mass and preload errors are fields <part>/mass and <part>/preload; a weight of 0 or less is
+    refused on the page."""
+    import tomlkit
+    from assembler_idea_fixtures import with_tray, write_idea_robot
+    cfg = write_idea_robot(tmp_path / "r")
+    doc = tomlkit.parse(with_tray(cfg))
+    del doc["range"]                                   # the plain field: no balls for a preload
+    cfg.write_text(tomlkit.dumps(doc))
+    page, cfg = make_page(None, subdir="r")
+    page.wait_for_function("window.__scrimmage.state && !__scrimmage.state.read_only")
+    page.evaluate("__scrimmage.select('tray')")
+    page.wait_for_selector("#insp-idea-preload")
+    before = cfg.read_text()
+    page.fill("#insp-idea-preload", "2")
+    page.keyboard.press("Enter")
+    page.wait_for_selector('[data-field="tray/preload"] > .field-msgs .error')
+    assert "preload needs balls" in page.inner_text('[data-field="tray/preload"] > .field-msgs')
+    assert page.input_value("#insp-idea-preload") == "2"
+    page.fill("#insp-idea-mass", "0")
+    page.keyboard.press("Enter")
+    page.wait_for_selector('[data-field="tray/mass"] > .field-msgs .error')
+    assert "more than 0" in page.inner_text('[data-field="tray/mass"] > .field-msgs')
+    assert cfg.read_text() == before

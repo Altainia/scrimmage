@@ -577,6 +577,19 @@ def test_handoff_refusals():
     with pytest.raises(EditError) as e:
         edits.set_handoff(d, "tray", "both")
     assert e.value.field == "tray/handoff"
+    assert e.value.message == 'a hand-off is "feeds", "fed" or null, not "both"', e.value.message
+    with pytest.raises(EditError) as e:
+        edits.set_handoff(d, "tray", "none")      # Neither is sent as null
+    assert 'not "none"' in e.value.message
     with pytest.raises(EditError) as e:
         edits.set_handoff(d, "nope", "feeds")
     assert e.value.field == "nope/part"
+
+
+def test_taking_an_end_from_another_idea_says_so():
+    d = tomlkit.parse(_HANDOFF_PARTS + '[shooter]\nintake_part = "tray"\nlauncher_part = "launch"\n')
+    assert edits.set_handoff(d, "tray", "fed") == ["intake_part", 'launcher_part = "launch"']
+    assert dict(d["shooter"]) == {"launcher_part": "tray"}
+    assert edits.set_handoff(d, "launch", "feeds") == []
+    assert dict(d["shooter"]) == {"launcher_part": "tray", "intake_part": "launch"}
+    assert edits.set_handoff(d, "tray", "feeds") == ["launcher_part", 'intake_part = "launch"']

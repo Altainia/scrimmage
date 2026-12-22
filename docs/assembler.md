@@ -100,7 +100,7 @@ On a robot with a `[shooter]`, a Bench idea part also has **Hand-off**: which en
   `setup`, `wheels` and `hood`.
 - **Neither** removes this part's `intake_part` or `launcher_part`.
 
-A part moved to one end leaves the other. Each choice is one edit (one undo step), and a notice names what it removed;
+A part moved to one end leaves the other, and an idea that held the end it takes loses it. Each choice is one edit (one undo step), and a notice names what it removed;
 a robot the new end can't run (a launcher idea with fewer inlets than `lanes` has entries) is refused with the
 loader's error and nothing is written.
 
