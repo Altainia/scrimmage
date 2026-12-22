@@ -295,8 +295,10 @@ async function loadView() {
     objects: (v.movable || []).map((n) => [n, bodies.indexOf(n)]).filter(([, i]) => i >= 0),
   };
   drive.field.setView(v);
-  drive.field.setRobot(null);
-  drive.field.setObjects([]);
+  // before the first frame: where the robot and the objects start (the view's poses, as a frame's)
+  const n = (v.movers || []).length;
+  if (Array.isArray(v.poses) && v.poses.length === n * 7) placeOnField(v.poses);
+  else { drive.field.setRobot(null); drive.field.setObjects([]); }
 }
 
 function createView() {
@@ -319,9 +321,13 @@ function onFrame(f) {
   drive.frames++;
   drive.lastFrame = f;
   if (drive.view) drive.view.applyFrame(f);
+  placeOnField(f.poses);
+}
+
+function placeOnField(p) {   // the mini-field's robot and objects at poses p (a frame's layout)
   const m = drive.movers;
   if (!m) return;
-  const p = f.poses, ok = (i) => i >= 0 && (i + 1) * 7 <= p.length;
+  const ok = (i) => i >= 0 && (i + 1) * 7 <= p.length;
   if (ok(m.root)) drive.field.setRobot(p[m.root * 7], p[m.root * 7 + 1], yawDeg(p, m.root * 7));
   drive.field.setObjects(m.objects.filter(([, i]) => ok(i)).map(([name, i]) => ({ name, x: p[i * 7], y: p[i * 7 + 1], yaw: yawDeg(p, i * 7) })));
 }

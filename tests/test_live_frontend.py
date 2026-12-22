@@ -135,6 +135,26 @@ def test_live_view_builds_one_group_per_mover(live_page):
     assert (r["follow"], r["top"], r["driver"], r["free"]) == ("follow", "top", "driver", "free")
 
 
+def test_live_view_starts_each_mover_at_the_views_poses(live_page):
+    """Before the first frame the robot is drawn where it starts (the view's `poses`), not at the world's origin."""
+    r = live_page.evaluate("""async () => {
+      const { LiveView } = await import('./live3d.js');
+      const token = new URLSearchParams(location.hash.slice(1)).get('token');
+      const view = await (await fetch('/api/live/view', { headers: { 'X-Scrimmage-Token': token } })).json();
+      const host = document.createElement('div');
+      host.style.cssText = 'width:400px;height:300px';
+      document.body.append(host);
+      const lv = new LiveView(host);
+      lv.setModel(view);
+      const root = lv.rootPose(), o = view.root_mover * 7;
+      const out = { at: [root.pos.x, root.pos.y], want: view.poses.slice(o, o + 2) };
+      lv.dispose();
+      return out;
+    }""")
+    assert r["want"] != [0, 0]
+    assert r["at"] == pytest.approx(r["want"], abs=1e-4)
+
+
 def test_robot_tab_still_renders(live_page):
     # a hand-written config has no parts: the Robot tab's 3D view is up (read-only notice), nothing else is needed
     assert live_page.evaluate("__scrimmage.store.view3d") is True

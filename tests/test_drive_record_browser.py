@@ -331,3 +331,12 @@ def test_the_mini_field_takes_drags_only_while_a_session_is_live(drive_page):
     drag_on_field(page, (7, 3), (7, 4))   # stopped: ignored again
     page.wait_for_timeout(300)
     assert page.evaluate("__sentCmds.length") == n
+
+
+def test_the_mini_field_shows_the_robot_at_its_start_before_start(drive_page):
+    """Before Start, the mini-field draws the robot where the config starts it (the view's poses), not nowhere."""
+    page = drive_page()
+    page.wait_for_function("__scrimmage.miniField && __scrimmage.miniField.robot")
+    r = page.evaluate("__scrimmage.miniField.robot")
+    assert field(r["x"], r["y"]) == (pytest.approx(START[0], abs=0.05), pytest.approx(START[1], abs=0.05))
+    assert page.evaluate("__scrimmage.live.frames") == 0

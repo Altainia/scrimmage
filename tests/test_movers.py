@@ -151,3 +151,18 @@ def test_reset_robot_applies_the_configs_start_pose():
     w.reset_robot()
     assert list(w.data.qpos[q:q + 7]) == pytest.approx(list(start))
     assert not w.data.qvel[w.model.jnt_dofadr[w.model.body_jntadr[w.robot_body]]:][:6].any()
+
+
+def test_view_carries_the_movers_start_poses():
+    """The live view draws the robot where it starts before any frame comes (not at the world's origin, the field's
+    corner): model_view's `poses` is mover_poses at the start, flat, as a frame's."""
+    from scrimmage.config import build_world, load_config
+    root = TESTS.parent
+    for cfg, start in (("kitbot.toml", (2.0, 4.035)),               # [robot] start_pose [6.27, 0, 180] (2027 frame)
+                       ("fastmode_range.toml", (3.55, 4.035))):    # [range] start = "blue_center" (range file)
+        w = build_world(load_config(root / "configs" / cfg))
+        v = model_view(w)
+        assert len(v["poses"]) == 7 * len(v["movers"])
+        r = v["root_mover"] * 7
+        assert v["poses"][r:r + 2] == pytest.approx(list(start), abs=0.02), cfg
+        assert v["poses"] == pytest.approx(mover_poses(w, movers(w)).ravel().tolist())

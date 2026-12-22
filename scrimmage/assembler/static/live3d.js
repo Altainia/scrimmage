@@ -265,7 +265,11 @@ export class LiveView {
       });
       return { spec: sp, meshes, lit: false, ends: [[0, 0, 0], [0, 0, 0]], tags: [], tagLines: [] };
     });
-    this.placeCylinders();
+    // where each mover starts (the view's poses, as a frame's): drawn there until the first frame, not at the
+    // world's origin, the field's corner
+    const n = this.groups.length;
+    if (Array.isArray(view.poses) && view.poses.length === n * 7) this.applyFrame({ seq: -1, poses: view.poses, n });
+    else this.placeCylinders();
     this.rootMover = Number.isInteger(view.root_mover) ? view.root_mover : -1;   // -1: follow falls back to the floor
     this.lastSeq = -1;
     this.followYaw = null;
