@@ -40,6 +40,9 @@ PARK_GAP = 0.05      # m between parked pieces' bounding spheres
 TIMESTEP = {"squishy": 1e-4, "rigid": 2.5e-4}
 CURVE_MAX_DEG = 5.0  # a curve is cut into chords at most this many degrees apart (cut_curve); not a file key
 SHAPE_BITS = {"contype": 1, "conaffinity": 0}  # shapes touch pieces, not each other
+# an idea's shapes on a robot (add_idea): no native contact at all (the range's balls meet them through the squishy
+# law's mj_geomDistance, which ignores the bits); 8 is a bit nothing else in the World uses
+IDEA_BITS = {"contype": 8, "conaffinity": 0}
 PIECE_BITS = {"squishy": {"contype": 0, "conaffinity": 0}, "rigid": {"contype": 1, "conaffinity": 1}}
 SHAPE_PRIORITY = 1   # above a piece's 0: a rigid piece's contact with a shape uses the shape's friction and solref
 # MuJoCo's own torsional and rolling friction defaults
@@ -172,18 +175,26 @@ def _contact(k: float | None, solver_mass: float, dt: float) -> dict:
 class _Shapes:
     """Adds shape geoms with their collision bits, priority, friction and (rigid pieces) contact stiffness."""
 
-    def __init__(self, bench: Bench, dt: float):
+    def __init__(self, bench: Bench, dt: float, root=None, robot: bool = False):
         self.dt, self.piece = dt, bench.piece
+        self.root = root          # the body the fixed shapes hang from (the world's, or a robot part's frame)
+        self.robot = robot        # add_idea: robot names, no native contacts, massless shapes, no floor plates
         self.names: dict[str, str] = {}  # geom name -> shape name
         self.k: dict[str, float | None] = {}  # geom name -> the shape's own stiffness (a tread's), None when hard
         self.tc1: dict[str, float] = {}  # soft geom name -> its time constant at one contact point (BenchLayout)
 
     def add(self, body, gname: str, shape: str, gtype, size, pos, quat, friction: float,
             k_shape: float | None = None, **extra):
+        if self.robot:
+            extra = {**extra, "density": 0.0}
         body.add_geom(name=gname, type=gtype, size=list(size) + [0.0] * (3 - len(size)), pos=list(pos),
                       quat=list(quat), friction=[friction, SPIN_FRICTION, ROLL_FRICTION], priority=SHAPE_PRIORITY,
-                      **SHAPE_BITS, **extra)
+                      **(IDEA_BITS if self.robot else SHAPE_BITS), **extra)
         self.names[gname], self.k[gname] = shape, k_shape
+
+    def shaft(self, name: str) -> str:
+        """A shaft's body and hinge name: `shaft:<name>` on the Bench, `<name>` on a robot (the part prefixes it)."""
+        return name if self.robot else f"shaft:{name}"
 
     def set_stiffness(self, spec: mujoco.MjSpec, m: mujoco.MjModel, n_pool: int) -> None:
         """A rigid piece's contacts: each shape's stiffness in series with the piece's, and piece on piece two of the
@@ -243,9 +254,9 @@ def _add_shafts(spec: mujoco.MjSpec, bench: Bench, shapes: _Shapes,
         q = _quat_z_to(axis)
         R = _mat(q)
         j = shaft.wheel_inertia + shaft.added_inertia
-        body = spec.worldbody.add_body(name=f"shaft:{name}", pos=list(origin), quat=list(q))
+        body = shapes.root.add_body(name=shapes.shaft(name), pos=list(origin), quat=list(q))
         _inertial(body, WHEEL_BODY_MASS, [j / 2, j / 2, j])  # only the axial moment acts on a hinge
-        body.add_joint(name=f"shaft:{name}", type=mujoco.mjtJoint.mjJNT_HINGE, axis=[0, 0, 1])
+        body.add_joint(name=shapes.shaft(name), type=mujoco.mjtJoint.mjJNT_HINGE, axis=[0, 0, 1])
         for w in wheels:
             mu = bench.materials[w.tread].rigid_friction
             gtype, extra = mujoco.mjtGeom.mjGEOM_CYLINDER, {}
@@ -255,8 +266,8 @@ def _add_shafts(spec: mujoco.MjSpec, bench: Bench, shapes: _Shapes,
             shapes.add(body, f"wheel:{w.name}", w.name, gtype, (w.diameter / 2, w.width / 2),
                        R.T @ (np.array(w.center) - origin), (1, 0, 0, 0), mu, k_shape=TREAD_STIFFNESS, **extra)
     # MuJoCo regularizes a joint equality q1 = c q2 unscaled by c (see parts/assemble.py's couplings), so each is
-    # written with |c| >= 1
-    for name, shaft in bench.shafts.items():
+    # written with |c| >= 1. On a robot the part's Couplings add them (parts/assemble.py, _add_couplings).
+    for name, shaft in bench.shafts.items() if not shapes.robot else ():
         if shaft.coupled_to is None:
             continue
         a, b, r = f"shaft:{name}", f"shaft:{shaft.coupled_to}", shaft.ratio
@@ -267,11 +278,15 @@ def _add_shafts(spec: mujoco.MjSpec, bench: Bench, shapes: _Shapes,
 
 
 def _add_static(spec: mujoco.MjSpec, bench: Bench, shapes: _Shapes) -> None:
-    world, mats = spec.worldbody, bench.materials
+    world, mats = shapes.root, bench.materials
     for p in bench.plates:
+        if shapes.robot and p.role == "floor":
+            continue   # it stood in for the carpet; on a robot the real carpet replaces it
         # a moving surface (K6-R14): MuJoCo's surfacevel is in the geom's own frame, so it runs along the plate's x
-        # (K6-P10), turned with it; the compiler sets flg_surfacevel only when some geom's is nonzero
-        moving = {"surfacevel": [p.surface_speed, 0.0, 0.0, 0.0, 0.0, 0.0]} if p.surface_speed else {}
+        # (K6-P10), turned with it; the compiler sets flg_surfacevel only when some geom's is nonzero. On a robot a
+        # part plate's surface_speed is left out (the robot's own driving moves it), with a warning (bench_part.py)
+        speed = 0.0 if shapes.robot else p.surface_speed
+        moving = {"surfacevel": [speed, 0.0, 0.0, 0.0, 0.0, 0.0]} if speed else {}
         # a belt's starts still; set_belt_speeds sets it from its shaft every step
         shapes.add(world, f"plate:{p.name}", p.name, mujoco.mjtGeom.mjGEOM_BOX, np.array(p.size) / 2, p.center,
                    quat_from_rpy(p.rot_deg), mats[p.material].rigid_friction, **moving)
@@ -355,7 +370,7 @@ def build_bench(bench: Bench) -> Built:
         spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
     spec.option.cone = mujoco.mjtCone.mjCONE_ELLIPTIC
     spec.option.impratio = 10
-    shapes = _Shapes(bench, dt)
+    shapes = _Shapes(bench, dt, spec.worldbody)
     placed = [cadmod.place(c) for c in bench.cads]
     anchors: dict[str, list] = {}
     for pl in placed:
@@ -462,6 +477,75 @@ def build_bench(bench: Bench) -> Built:
     if piece.flex:
         lay.flex_pieces = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_FLEX, f"piece:{i}") for i in range(n_pool)]
     return Built(model=m, layout=lay)
+
+
+@dataclass
+class IdeaParts:
+    """What add_idea built, by name (the part's `<part>.` prefix comes later, in parts/assemble.py). Boxes and bounds
+    are in the parent's (the frame's) coordinates."""
+    shaft_bodies: dict[str, str] = field(default_factory=dict)     # shaft -> its body (and hinge) name
+    bar_bodies: dict[str, str] = field(default_factory=dict)       # springy bar -> its body (and slide) name
+    shape_of_geom: dict[str, str] = field(default_factory=dict)    # geom name -> shape name
+    belts: dict[str, tuple[str, float]] = field(default_factory=dict)  # belt geom -> (its shaft's hinge, radius m)
+    cad_wheels: dict[str, CadWheel] = field(default_factory=dict)
+    cad_material: dict[str, str] = field(default_factory=dict)
+    inlet_boxes: dict[str, tuple[np.ndarray, np.ndarray]] = field(default_factory=dict)
+    outlet_boxes: dict[str, tuple[np.ndarray, np.ndarray]] = field(default_factory=dict)
+    bounds: tuple[np.ndarray, np.ndarray] = (np.zeros(3), np.zeros(3))
+
+
+def _idea_shapes(spec: mujoco.MjSpec, parent, bench: Bench) -> _Shapes:
+    shapes = _Shapes(bench, spec.option.timestep, parent, robot=True)
+    placed = [cadmod.place(c) for c in bench.cads]
+    anchors: dict[str, list] = {}
+    for pl in placed:
+        for shaft, label, origin, axis in pl.anchors:
+            anchors.setdefault(shaft, []).append((label, origin, axis))
+    _add_shafts(spec, bench, shapes, anchors)
+    _add_static(spec, bench, shapes)
+    shapes.cad_wheels, shapes.cad_material = {}, {}
+    for pl in placed:
+        w, mat = cadmod.add_cad(spec, pl, bench, shapes)
+        shapes.cad_wheels |= w
+        shapes.cad_material |= mat
+    return shapes
+
+
+def add_idea(spec: mujoco.MjSpec, parent, bench: Bench) -> IdeaParts:
+    """An idea's shapes, shafts and springy bars under `parent` (a robot part's frame body), as build_bench builds
+    them in the world, in the idea's own coordinates: shafts named by their names, no coupling equalities (the
+    part's Couplings), floor plates left out, a part plate's surface_speed left out, every geom massless and with
+    IDEA_BITS. No pieces, inlets or outlets are built; their boxes are returned."""
+    _check_names(bench)
+    if "frame" in bench.shafts:
+        raise BenchError(i18n.t("shaft 'frame' has the name a robot part gives the idea's fixed shapes; rename the "
+                                "shaft to put the idea on a robot"))
+    shapes = _idea_shapes(spec, parent, bench)
+    # the shapes' extent in the frame's coordinates: the same idea alone, under a body fixed at the origin
+    probe = mujoco.MjSpec()
+    probe.compiler.degree = False
+    _idea_shapes(probe, probe.worldbody.add_body(name="frame"), bench)
+    try:
+        m = probe.compile()
+    except ValueError as e:
+        raise BenchError(i18n.t("building the bench: {error}", error=e)) from None
+    d = mujoco.MjData(m)
+    mujoco.mj_kinematics(m, d)
+    boxes = [_aabb(m, m.geom(g).id, d.geom_xpos[m.geom(g).id], d.geom_xmat[m.geom(g).id].reshape(3, 3))
+             for g in shapes.names]
+    out = IdeaParts(shape_of_geom=dict(shapes.names), cad_wheels=shapes.cad_wheels, cad_material=shapes.cad_material,
+                    shaft_bodies={s: shapes.shaft(s) for s in bench.shafts},
+                    bar_bodies={b.name: f"bar:{b.name}" for b in bench.bars if b.spring is not None},
+                    belts={f"plate:{p.name}": (shapes.shaft(p.shaft), p.pulley_diameter / 2) for p in bench.plates
+                           if p.role == "belt"},
+                    inlet_boxes={i.name: _box(i.center, i.size) for i in bench.inlets},
+                    outlet_boxes={o.name: _box(o.center, o.size) for o in bench.outlets})
+    boxes += list(out.inlet_boxes.values()) + list(out.outlet_boxes.values())
+    if not boxes:
+        raise BenchError(i18n.t("the bench has no shapes, inlets or outlets; add at least one"))
+    out.bounds = (np.min([b[0] for b in boxes], axis=0) - BOUNDS_MARGIN,
+                  np.max([b[1] for b in boxes], axis=0) + BOUNDS_MARGIN)
+    return out
 
 
 def set_belt_speeds(m: mujoco.MjModel, d: mujoco.MjData, layout: BenchLayout) -> None:
