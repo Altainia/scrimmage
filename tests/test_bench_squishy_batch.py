@@ -179,3 +179,101 @@ def test_coincident_balls_are_skipped_on_both_paths(monkeypatch):
     for sq_, _, _ in (scalar, batched):
         assert not any({t.piece, t.other} == {a, b} for t in sq_.touches)
     _same_results(scalar, batched)
+
+
+# ------------------------------------------------------------------------------------------- the shape prefilter
+
+def _prefilter_model(mixed: bool, radius: float):
+    """Three boxes on mocap bodies (one thin and long, like a plate), and with `mixed` a capsule and a cylinder too,
+    and one free sphere of `radius`."""
+    shapes = ['<body mocap="true"><geom type="box" size="0.3 0.004 0.05"/></body>',
+              '<body mocap="true" pos="1 0 0"><geom type="box" size="0.05 0.05 0.05"/></body>',
+              '<body mocap="true" pos="2 0 0"><geom type="box" size="0.2 0.1 0.01"/></body>']
+    if mixed:
+        shapes += ['<body mocap="true" pos="3 0 0"><geom type="capsule" size="0.02 0.1"/></body>',
+                   '<body mocap="true" pos="4 0 0"><geom type="cylinder" size="0.05 0.02"/></body>']
+    xml = (f'<mujoco><worldbody>{"".join(shapes)}<body><freejoint/><geom type="sphere" size="{radius}"/></body>'
+           '</worldbody></mujoco>')
+    m = mujoco.MjModel.from_xml_string(xml)
+    return m, mujoco.MjData(m), np.arange(len(shapes)), len(shapes)
+
+
+def _prefilter(m, geoms, ball_geom, r):
+    """A SquishyContacts with only what `_near` reads: the model, the shape and piece geoms, and r."""
+    sq = SquishyContacts.__new__(SquishyContacts)
+    sq.m, sq.r = m, r
+    sq.geoms = np.asarray(geoms, dtype=int)
+    sq.piece_geoms = np.array([ball_geom])
+    sq.geom_rbound = m.geom_rbound[sq.geoms]
+    sq._setup_near()
+    return sq
+
+
+def _touching_dropped(near_fn, mixed: bool, radius: float, r: float, trials: int, seed: int) -> tuple[int, int]:
+    """Place the ball near a random shape (rotated at random) on its faces, edges and corners: (touching pairs,
+    those `near_fn` drops)."""
+    rng = np.random.default_rng(seed)
+    m, d, geoms, ball = _prefilter_model(mixed, radius)
+    sq = _prefilter(m, geoms, ball, r)
+    assert len(sq._box_cols) == 3 and (len(sq._box_cols) == len(geoms)) == (not mixed)
+    fromto = np.zeros(6)
+    touching = dropped = 0
+    Rm = np.zeros(9)
+    for _ in range(trials):
+        for b in range(len(geoms)):
+            q = rng.normal(size=4)
+            d.mocap_quat[b] = q / np.linalg.norm(q)
+            d.mocap_pos[b] = (b, 0, 0) + rng.normal(size=3) * 0.01
+        g = int(rng.integers(len(geoms)))
+        mujoco.mju_quat2Mat(Rm, d.mocap_quat[g])
+        if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX:
+            half = m.geom_size[g]
+        else:
+            half = np.full(3, m.geom_rbound[g])
+        where = rng.integers(3)   # a face, an edge or a corner: that many axes pushed out to the surface
+        loc = rng.uniform(-1, 1, 3) * half
+        axes = rng.choice(3, size=where + 1, replace=False)
+        loc[axes] = np.sign(rng.uniform(-1, 1, len(axes))) * (half[axes] + rng.uniform(-0.5, 1.0, len(axes)) * radius)
+        d.qpos[0:3] = d.mocap_pos[g] + Rm.reshape(3, 3) @ loc
+        d.qpos[3:7] = (1, 0, 0, 0)
+        mujoco.mj_kinematics(m, d)
+        near = near_fn(sq, d, np.array([0]))
+        for j in range(len(geoms)):
+            if mujoco.mj_geomDistance(m, d, ball, j, 1e-3, fromto) < 0.0:
+                touching += 1
+                dropped += not near[0, j]
+    return touching, dropped
+
+
+@pytest.mark.parametrize("mixed", [False, True], ids=["all boxes", "mixed"])
+@pytest.mark.parametrize("radius, r", [(0.075, 0.075), (0.09, 0.075), (0.06, 0.075)],
+                         ids=["ball is r", "ball bigger than r", "ball smaller than r"])
+def test_the_prefilter_never_drops_a_touching_pair(mixed, radius, r):
+    touching, dropped = _touching_dropped(SquishyContacts._near, mixed, radius, r, trials=4000, seed=7)
+    assert touching > 1500, touching
+    assert dropped == 0, (dropped, touching)
+
+
+def test_the_prefilter_check_catches_a_box_test_without_its_edges_and_corners(monkeypatch):
+    """The check above bites: a box test that adds the distances outside each face (the L1 norm, too big off an edge
+    or a corner) drops touching pairs, and the check counts them."""
+    def l1(self, d, diff, boxes):
+        q = np.vecdot(diff[:, :, None, :], d.geom_xmat[boxes].reshape(-1, 3, 3).transpose(0, 2, 1))
+        return np.maximum(np.abs(q) - self._box_half, 0.0).sum(axis=2) ** 2
+
+    monkeypatch.setattr(SquishyContacts, "_box_gap2", l1)
+    _, dropped = _touching_dropped(SquishyContacts._near, False, 0.075, 0.075, trials=2000, seed=7)
+    assert dropped > 0
+
+
+# --------------------------------------------------------------------------------------- the batch setting
+
+@pytest.mark.parametrize("value, want", [(None, 8), ("", 8), ("0", 0), ("12", 12), ("1e9", 10**9), (" 6 ", 6)])
+def test_batch_min_reads_the_environment_value(value, want):
+    assert squishy._batch_min(value) == want
+
+
+@pytest.mark.parametrize("value", ["many", "-1", "nan", "inf"])
+def test_batch_min_refuses_a_bad_value_naming_the_variable(value):
+    with pytest.raises(ValueError, match="SCRIMMAGE_SQUISHY_BATCH_MIN"):
+        squishy._batch_min(value)

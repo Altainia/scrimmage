@@ -60,8 +60,24 @@ _ZERO = (0.0, 0.0, 0.0)
 # (plates only) the batch is ahead from 6-8 contacts (110 vs 107 us at 6, 131 vs 114 at 8, 267 vs 164 at 24); on
 # hooded_fuel (wheels on shafts, whose MuJoCo calls stay per contact) it is still 30 us behind at 4, the most that
 # bench reaches. Whole runs moved less than their noise for BATCH_MIN 6 to 12.
-# SCRIMMAGE_SQUISHY_BATCH_MIN, read at import, overrides it (0 batches every step; a huge value never batches).
-BATCH_MIN = int(os.environ.get("SCRIMMAGE_SQUISHY_BATCH_MIN", "8"))
+# SCRIMMAGE_SQUISHY_BATCH_MIN, read at import, overrides it (0 batches every step; a huge value, 1e9 say, never does).
+
+
+def _batch_min(value: str | None, default: int = 8) -> int:
+    """BATCH_MIN from SCRIMMAGE_SQUISHY_BATCH_MIN's value: a count (1e9 is read as 1000000000), or the default if unset."""
+    if value is None or not value.strip():
+        return default
+    try:
+        n = float(value)
+    except ValueError:
+        n = math.nan
+    if not (n >= 0 and math.isfinite(n)):
+        raise ValueError(i18n.t("{variable} must be a contact count of 0 or more (like 8, or 1e9 to never batch), "
+                                "not {value}", variable="SCRIMMAGE_SQUISHY_BATCH_MIN", value=repr(value)))
+    return int(n)
+
+
+BATCH_MIN = _batch_min(os.environ.get("SCRIMMAGE_SQUISHY_BATCH_MIN"))
 _ROT1, _ROT2 = np.array([1, 2, 0]), np.array([2, 0, 1])
 # 0-d constants for the batched path: numpy takes a 0-d array operand far faster than a Python float (same value)
 _Z0, _ONE, _TWO, _TOL, _SPIN_MIN = np.array(0.0), np.array(1.0), np.array(2.0), np.array(1e-12), np.array(1e-9)
@@ -244,13 +260,19 @@ class SquishyContacts:
                    "K": np.array(b.stiffness_n), "q": np.array(0.25 * b.diameter),
                    "exp": np.array(b.stiffness_exponent),
                    "damp": np.array(C._damping(b.restitution)), "half": np.array(0.5)}
-        # the box shapes, for `_near` (a ball only: the box test is a sphere's)
-        spheres = len(self.piece_geoms) and bool(np.all(m.geom_type[self.piece_geoms] == mujoco.mjtGeom.mjGEOM_SPHERE))
+        self._setup_near()
+
+    def _setup_near(self) -> None:
+        """The prefilter's constants (`_near`), from the model, the shape geoms, the piece geoms and r."""
+        m, pg = self.m, self.piece_geoms
+        # a piece's reach: its bounding sphere (on a robot the range's balls need not be the idea's ball's size)
+        self._reach = max([self.r] + [float(v) for v in m.geom_rbound[pg]])
+        # the box shapes (a ball only: the box test is a sphere's)
+        spheres = bool(len(pg)) and bool(np.all(m.geom_type[pg] == mujoco.mjtGeom.mjGEOM_SPHERE))
         self._box_cols = (np.flatnonzero(m.geom_type[self.geoms] == mujoco.mjtGeom.mjGEOM_BOX) if spheres and
                           len(self.geoms) else np.zeros(0, dtype=int))
         self._box_half = m.geom_size[self.geoms[self._box_cols]] if len(self._box_cols) else np.zeros((0, 3))
-        reach = max(self.r, float(np.max(m.geom_size[self.piece_geoms, 0]))) if spheres else 0.0
-        self._box_reach2 = (reach + BOX_SLACK) ** 2
+        self._box_reach2 = (self._reach + BOX_SLACK) ** 2
 
     def _surfaces(self, bench: Bench) -> dict[int, _Surface]:
         m, lay = self.m, self.lay
@@ -344,7 +366,7 @@ class SquishyContacts:
         box = self._box_cols
         if len(box) == len(self.geoms):   # every shape a box: the box test alone
             return self._box_gap2(d, diff, self.geoms) < self._box_reach2
-        near = np.sqrt(np.vecdot(diff, diff)) < self.r + self.geom_rbound[None, :]
+        near = np.sqrt(np.vecdot(diff, diff)) < self._reach + self.geom_rbound[None, :]
         if len(box):
             near[:, box] &= self._box_gap2(d, diff[:, box], self.geoms[box]) < self._box_reach2
         return near
