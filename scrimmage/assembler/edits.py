@@ -16,6 +16,7 @@ from tomlkit.items import InlineTable, Table, Whitespace
 
 from .. import i18n
 from ..parts.assemble import PLACEMENT_KEYS
+from ..testrange.shooter import LAUNCHER_ONLY
 from ..testrange.spec import BUILTIN_RANGES
 from ..testrange.spec import FIELD_LENGTH, FIELD_WIDTH   # m: the generated field, the blue alliance wall at x = 0
 from .tomlutil import plain as _plain
@@ -177,6 +178,49 @@ def rename_part(doc, old: str, new: str) -> None:
         for key in ("intake_part", "launcher_part"):
             if shooter.get(key) == old:
                 _set_value(shooter, key, new)
+
+
+HANDOFF_ROLES = ("feeds", "fed", None)    # intake_part, launcher_part, neither
+
+
+def set_handoff(doc, name: str, role: str | None) -> list[str]:
+    """Where the Bench idea part `name` meets [shooter]'s counted path: "feeds" writes intake_part = name and removes
+    [shooter.intake] (the idea's physics picks the balls up), "fed" writes launcher_part = name and removes the
+    launcher model's keys (shooter.LAUNCHER_ONLY: the idea is the launcher), None removes this part's key. The part
+    leaves the other end. Returns what was removed as written ("[shooter.intake]", "part", "fit", ...)."""
+    p = _find(doc, name)
+    if role not in HANDOFF_ROLES:
+        raise EditError(f"{name}/handoff", i18n.t("a hand-off is feeds, fed or none, not {role}", role=repr(role)))
+    sec = doc.get("shooter")
+    if not isinstance(sec, dict):
+        raise EditError(f"{name}/handoff", i18n.t("the robot has no {shooter_table} for the idea to hand off to",
+                                                  shooter_table="[shooter]"))
+    if "bench" not in p:
+        raise EditError(f"{name}/handoff", i18n.t("only a Bench idea part hands off to the shooter's path"))
+    removed: list[str] = []
+
+    def drop(key: str) -> None:
+        if key not in sec:
+            return
+        if isinstance(sec[key], Table):         # a [shooter.<key>] sub-table, with the comments above it
+            removed.append(f"[shooter.{key}]")
+            _remove_table(sec, key)
+        else:
+            removed.append(key)
+            sec.pop(key)
+
+    own = {"feeds": "intake_part", "fed": "launcher_part", None: None}[role]
+    for key in ("intake_part", "launcher_part"):
+        if key != own and sec.get(key) == name:
+            drop(key)
+    if role == "feeds":
+        drop("intake")
+    elif role == "fed":
+        for key in LAUNCHER_ONLY:
+            drop(key)
+    if own is not None:
+        _set_value(sec, own, name, ("kind",))
+    return removed
 
 
 def set_attach(doc, name: str, attach, pos, rot) -> None:

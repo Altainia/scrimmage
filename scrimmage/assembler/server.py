@@ -293,7 +293,8 @@ Robot (`/api/robot/*`):
         rename  {name, new_name}   also rewrites attach targets, [[sensor]] bodies and [shooter] intake_part /
                 launcher_part naming it
         attach  {name, attach, pos, rot}
-        params  {name, params}   (a null value resets that parameter to its default)
+        params  {name, params}   (a null value resets that parameter to its default; a Bench idea part's are mass and
+                preload, a null removing the key)
         ids     {name, ids}
         start   {pose?: [x, y, deg] | null, named?: str | null, keep_pose?: bool,
                 range?: a built-in range's name ("2026", "ladder", "station", ...) | null, floor_balls?: bool}
@@ -326,6 +327,13 @@ Robot (`/api/robot/*`):
                 short ID. neutral null removes it (the device's default: coast for a TalonFX, else brake); invert
                 true flips the motor from the part's own direction, false or null removes it. Field error
                 motor/<slot> (a bad value, not a motor, no such slot).
+        handoff {name, role: "feeds"|"fed"|null}   where the Bench idea part meets [shooter]'s counted path
+                (edits.set_handoff): feeds writes [shooter] intake_part = name and removes [shooter.intake]; fed
+                writes launcher_part = name and removes the launcher model's keys (part, fit, setup, wheels, hood);
+                null removes this part's key; the part leaves the other end. Success also has removed: what went,
+                as written (["[shooter.intake]"], ["part", "fit"]). Field error <name>/handoff (another role, no
+                [shooter], not a Bench idea part); a lane count the idea's inlets don't match is the loader's
+                status error.
         Success: {ok: true, version}. A rejected edit (field errors or validation): 200 with
         {ok: false, errors: [{field, message}]} and nothing is written. An add's part `path` (or `bench`) outside the
         config's folder but in a team folder is written as `{cad}/...` / `{code}/...`.

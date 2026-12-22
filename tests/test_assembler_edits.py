@@ -522,3 +522,61 @@ def test_the_start_sentence_reads_the_field_frame():
     from scrimmage.assembler.server_common import start_sentence
     assert start_sentence([0.27, 4.0, 180.0]) == "Starts on the blue side, facing the red wall"
     assert start_sentence([-0.27, 4.0, 0.0]) == "Starts on the red side, facing the blue wall"
+
+
+_HANDOFF_PARTS = ('[[part]]\nname = "drive"\nstock = "chassis"\n\n'
+                  '[[part]]\nname = "tray"\nbench = "ideas/tray.toml"\nattach = "drive.top"\n\n'
+                  '[[part]]\nname = "launch"\nbench = "ideas/launch.toml"\nattach = "drive.top"\n\n')
+
+
+def test_feeds_the_path_writes_intake_part_and_drops_the_zone():
+    d = tomlkit.parse(_HANDOFF_PARTS + '[shooter]\nkind = "ball"\nlanes = [0.0]\n\n'
+                      '# where the robot picks balls up\n[shooter.intake]\npart = "intake"\nrate = 8.0\n\n'
+                      '[[shooter.stage]]\nname = "floor"\npart = "hopper_floor"\npath_length = 0.4\n')
+    assert edits.set_handoff(d, "tray", "feeds") == ["[shooter.intake]"]
+    assert d["shooter"]["intake_part"] == "tray" and "intake" not in d["shooter"]
+    text = tomlkit.dumps(d)
+    assert "where the robot picks balls up" not in text
+    assert '[shooter]\nkind = "ball"\nintake_part = "tray"\nlanes' in text      # after kind
+    assert tomllib.loads(text)["shooter"]["stage"][0]["name"] == "floor"
+
+
+def test_fed_by_the_path_writes_launcher_part_and_drops_the_launcher_keys():
+    d = tomlkit.parse(_HANDOFF_PARTS + '[shooter]\npart = "launcher"\nfit = "shots.fit.toml"\nlanes = [0.0]\n')
+    assert edits.set_handoff(d, "launch", "fed") == ["part", "fit"]
+    assert d["shooter"]["launcher_part"] == "launch"
+    assert "part" not in d["shooter"] and "fit" not in d["shooter"] and d["shooter"]["lanes"] == [0.0]
+
+
+def test_fed_by_the_path_removes_launcher_sub_tables_as_written():
+    d = tomlkit.parse(_HANDOFF_PARTS + '[shooter]\npart = "launcher"\nhood = { friction = 0.3 }\n\n'
+                      '[shooter.wheels]\ndurometer = 35.0\n')
+    assert edits.set_handoff(d, "launch", "fed") == ["part", "[shooter.wheels]", "hood"]
+    assert set(d["shooter"]) == {"launcher_part"}
+
+
+def test_switching_ends_takes_the_part_off_the_other_end():
+    d = tomlkit.parse(_HANDOFF_PARTS + '[shooter]\nlauncher_part = "tray"\n')
+    assert edits.set_handoff(d, "tray", "feeds") == ["launcher_part"]
+    assert dict(d["shooter"]) == {"intake_part": "tray"}
+
+
+def test_neither_removes_only_this_parts_key():
+    d = tomlkit.parse(_HANDOFF_PARTS + '[shooter]\nintake_part = "tray"\nlauncher_part = "launch"\n')
+    assert edits.set_handoff(d, "tray", None) == ["intake_part"]
+    assert dict(d["shooter"]) == {"launcher_part": "launch"}
+    assert edits.set_handoff(d, "tray", None) == []
+
+
+def test_handoff_refusals():
+    d = tomlkit.parse(_HANDOFF_PARTS)
+    with pytest.raises(EditError) as e:
+        edits.set_handoff(d, "tray", "feeds")
+    assert e.value.field == "tray/handoff" and "[shooter]" in e.value.message
+    d = tomlkit.parse(_HANDOFF_PARTS + '[shooter]\nlanes = [0.0]\n')
+    with pytest.raises(EditError) as e:
+        edits.set_handoff(d, "tray", "both")
+    assert e.value.field == "tray/handoff"
+    with pytest.raises(EditError) as e:
+        edits.set_handoff(d, "nope", "feeds")
+    assert e.value.field == "nope/part"

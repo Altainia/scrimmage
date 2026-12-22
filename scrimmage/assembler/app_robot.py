@@ -413,14 +413,22 @@ class RobotMixin:
             motor_slots = {m.name for m in world.motors} if world is not None else None
             return lambda doc: edits.set_motor(doc, b.get("slot"), motor_slots=motor_slots,
                                                **{k: b[k] for k in ("neutral", "invert") if k in b})
-        raise ApiError(400, i18n.t("unknown op {op} (add, remove, rename, attach, params, ids, start, battery, match_devices, motor)",
+        if op == "handoff":
+            removed: list[str] = []
+            fn = lambda doc: removed.extend(edits.set_handoff(doc, name, b.get("role")))  # noqa: E731
+            fn.removed = removed      # what the committed edit removed, for its answer
+            return fn
+        raise ApiError(400, i18n.t("unknown op {op} (add, remove, rename, attach, params, ids, start, battery, match_devices, motor, handoff)",
                                    op=repr(op)))
 
     def edit(self, body: dict) -> tuple[int, dict]:
         with self._lock:
             self._check_fresh(body, lambda: self.robot_version)
             self._require_robot_writable()
-            status, out = self._commit(self._apply(body.get("op"), body))
+            fn = self._apply(body.get("op"), body)
+            status, out = self._commit(fn)
+            if body.get("op") == "handoff" and out.get("ok"):
+                out["removed"] = list(fn.removed)
             if body.get("op") == "match_devices" and out.get("ok"):
                 out["restarting"], problem = self._restart_live()
                 if problem is not None:

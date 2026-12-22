@@ -16,7 +16,7 @@ import pytest
 from scrimmage.assembler import templates, validate
 from scrimmage.assembler.server import App
 from fs_helpers import interrupt
-from assembler_idea_fixtures import write_idea_robot
+from assembler_idea_fixtures import with_tray as _with_tray, write_idea_robot
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -689,15 +689,6 @@ def test_a_mount_named_like_a_body_wins_over_the_cad_placement(served, tmp_path)
     assert parts["p"]["cad"]["hangs_on"] == "q.arm" and parts["pm"]["cad"]["hangs_on"] == "qm.arm"
 
 
-def _with_tray(cfg: Path) -> str:
-    """The config text of `cfg` with the idea ideas/tray.toml on the chassis's top, weighing 2 kg."""
-    import tomlkit
-    doc = tomlkit.parse(cfg.read_text())
-    doc["part"].append({"name": "tray", "bench": "ideas/tray.toml", "attach": "drive.top", "pos": [0.0, 0.0, 0.3],
-                        "mass": 2.0})
-    return tomlkit.dumps(doc)
-
-
 def test_state_of_a_bench_part(served, tmp_path):
     cfg = write_idea_robot(tmp_path / "r", shooter=True)
     c, _ = served(text=_with_tray(cfg), name="r/robot.toml")
@@ -803,3 +794,40 @@ def test_an_outside_edit_to_a_file_the_idea_includes_reloads_the_robot(served, t
     s2 = c.get(f"/api/robot/state?since={s['version']}")[1]
     assert s2["version"] > s["version"]
     assert next(x for x in s2["parts"] if x["name"] == "tray")["idea"]["slots"] == {"roller": "motor"}
+
+
+def test_handoff_op_is_one_undo_step(served, tmp_path):
+    cfg = write_idea_robot(tmp_path / "r", shooter=True)
+    c, cfg = served(text=_with_tray(cfg), name="r/robot.toml")
+    original = cfg.read_text()
+    v = c.get("/api/robot/state")[1]["version"]
+    st, r = c.post("/api/robot/edit", {"version": v, "op": "handoff", "name": "tray", "role": "feeds"})
+    assert st == 200 and r["ok"], r
+    assert r["removed"] == ["[shooter.intake]"]
+    sh = tomllib.loads(cfg.read_text())["shooter"]
+    assert sh["intake_part"] == "tray" and "intake" not in sh
+    s = c.get("/api/robot/state")[1]
+    assert s["errors"] == [] and s["shooter"] == {"intake_part": "tray", "launcher_part": None, "intake_zone": False}
+    st, r = c.post("/api/robot/undo")
+    assert st == 200 and r["ok"], r
+    assert cfg.read_text() == original
+
+
+def test_handoff_op_refusals(served, tmp_path):
+    cfg = write_idea_robot(tmp_path / "r")
+    c, cfg = served(text=_with_tray(cfg), name="r/robot.toml")
+    v = c.get("/api/robot/state")[1]["version"]
+    st, r = c.post("/api/robot/edit", {"version": v, "op": "handoff", "name": "tray", "role": "feeds"})
+    assert st == 200 and not r["ok"] and r["errors"][0]["field"] == "tray/handoff", r
+    st, r = c.post("/api/robot/edit", {"version": v, "op": "nope"})
+    assert st == 400 and "handoff" in r["errors"][0]["message"], r
+
+
+def test_handoff_fed_on_a_two_lane_shooter_is_the_loaders_error(served, tmp_path):
+    cfg = write_idea_robot(tmp_path / "r", shooter=True)
+    text = _with_tray(cfg)
+    c, cfg = served(text=text, name="r/robot.toml")
+    v = c.get("/api/robot/state")[1]["version"]
+    st, r = c.post("/api/robot/edit", {"version": v, "op": "handoff", "name": "tray", "role": "fed"})
+    assert st == 200 and not r["ok"] and "lane count 2" in r["errors"][0]["message"], r
+    assert cfg.read_text() == text

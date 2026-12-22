@@ -1204,3 +1204,76 @@ def test_a_bench_idea_cant_be_the_first_part(make_page, tmp_path):
     assert "A Bench idea goes on another part: add the robot's base first." in page.inner_text("#add-dialog")
     assert page.is_disabled("#add-ok")
     page.click("#add-cancel")
+
+
+def test_the_inspector_of_a_bench_idea(make_page, tmp_path):
+    """A Bench idea part: its source row, a Bench idea section with its weight and preload (no Parameters list),
+    Device IDs from the idea's motorized shafts, and the Hand-off on a robot with a [shooter]."""
+    import tomllib
+    from assembler_idea_fixtures import with_tray, write_idea_robot
+    cfg = write_idea_robot(tmp_path / "r", shooter=True)
+    cfg.write_text(with_tray(cfg))
+    page, cfg = make_page(None, subdir="r")
+    page_units(page, "metric")
+    page.wait_for_function("window.__scrimmage.state && !__scrimmage.state.read_only")
+    page.evaluate("__scrimmage.select('tray')")
+    page.wait_for_selector("#insp-handoff-feeds")
+    src = page.inner_text("#inspector .source-row")
+    assert "Bench idea" in src and "ideas/tray.toml" in src and "Part folder" not in src
+    assert page.inner_text("label[for=insp-idea-mass]") == "Mass (kg)"
+    assert page.input_value("#insp-idea-mass") == "2"
+    assert page.inner_text("label[for=insp-idea-preload]") == "Preload (balls)"
+    assert page.input_value("#insp-idea-preload") == "0"
+    headings = page.locator("#inspector h3").all_inner_texts()
+    assert "Parameters" not in headings and "Bench idea" in headings and "Device IDs" in headings, headings
+    assert page.locator("#inspector .slot").count() == 1
+    assert page.inner_text("#inspector .slot .field-label").startswith("roller")
+    assert page.is_checked("#insp-handoff-none")
+    v = page.evaluate("__scrimmage.state.version")
+    page.check("#insp-handoff-feeds")
+    page.wait_for_function(f"__scrimmage.state.version > {v}")
+    page.wait_for_function("__scrimmage.state.shooter && __scrimmage.state.shooter.intake_part === 'tray'")
+    assert "[shooter.intake]" in page.inner_text("#notices")
+    assert page.is_checked("#insp-handoff-feeds")
+    # the weight: a new value is written, an empty box removes the key
+    v = page.evaluate("__scrimmage.state.version")
+    page.fill("#insp-idea-mass", "3.5")
+    page.keyboard.press("Enter")
+    page.wait_for_function(f"__scrimmage.state.version > {v}")
+    assert "mass = 3.5" in cfg.read_text()
+    v = page.evaluate("__scrimmage.state.version")
+    page.fill("#insp-idea-preload", "2")
+    page.keyboard.press("Enter")
+    page.wait_for_function(f"__scrimmage.state.version > {v}")
+    assert "preload = 2" in cfg.read_text()
+    v = page.evaluate("__scrimmage.state.version")
+    page.fill("#insp-idea-mass", "")
+    page.keyboard.press("Enter")
+    page.wait_for_function(f"__scrimmage.state.version > {v}")
+    assert "mass" not in tomllib.loads(cfg.read_text())["part"][-1]
+
+
+def test_a_bench_idea_without_a_shooter_has_no_hand_off(make_page, tmp_path):
+    from assembler_idea_fixtures import with_tray, write_idea_robot
+    cfg = write_idea_robot(tmp_path / "r")
+    cfg.write_text(with_tray(cfg))
+    page, cfg = make_page(None, subdir="r")
+    page.wait_for_function("window.__scrimmage.state && !__scrimmage.state.read_only")
+    page.evaluate("__scrimmage.select('tray')")
+    page.wait_for_selector("#insp-idea-mass")
+    assert page.locator("#insp-handoff-feeds").count() == 0
+    assert "Hand-off" not in page.inner_text("#inspector")
+
+
+def test_a_bench_idea_whose_file_is_missing_says_why(make_page, tmp_path):
+    from assembler_idea_fixtures import with_tray, write_idea_robot
+    cfg = write_idea_robot(tmp_path / "r")
+    cfg.write_text(with_tray(cfg))
+    page, cfg = make_page(None, subdir="r")
+    page.wait_for_function("window.__scrimmage.state && !__scrimmage.state.read_only")
+    page.evaluate("__scrimmage.select('tray')")
+    page.wait_for_selector("#insp-idea-mass")
+    (tmp_path / "r" / "ideas" / "tray.toml").unlink()       # the idea file is watched: the robot reloads
+    page.wait_for_selector("#insp-idea-error")
+    assert "tray.toml" in page.inner_text("#insp-idea-error")
+    assert page.input_value("#insp-idea-mass") != ""

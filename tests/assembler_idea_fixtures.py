@@ -64,3 +64,11 @@ def write_idea_robot(folder: Path, *, shooter: bool = False, rigid: bool = False
     path = folder / "robot.toml"
     path.write_text(tomlkit.dumps(cfg), encoding="utf-8")
     return path
+
+
+def with_tray(cfg: Path) -> str:
+    """The config text of `cfg` with the idea ideas/tray.toml on the chassis's top, weighing 2 kg."""
+    doc = tomlkit.parse(cfg.read_text())
+    doc["part"].append({"name": "tray", "bench": "ideas/tray.toml", "attach": "drive.top", "pos": [0.0, 0.0, 0.3],
+                        "mass": 2.0})
+    return tomlkit.dumps(doc)

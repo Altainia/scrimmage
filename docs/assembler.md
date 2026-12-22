@@ -87,6 +87,23 @@ per slot (a motor, an encoder, a gyro): type `PWM:3`, `DIO:4`, `TalonFX:3`, `CAN
 **Table** for a full table and **Per motor** when a slot drives several motors. Leave a slot empty to leave it
 unbound. A field is saved when you press Enter or leave it.
 
+A Bench idea part's source row says **Bench idea** and its file. In place of parameters it has a **Bench idea**
+section: **Mass** (the frame's weight, in the Units setting; an empty box removes `mass`, and the frame then counts
+as 1 kg with a warning) and **Preload (balls)** (a whole number; 0 removes `preload`). Its **Device IDs** rows are the
+idea's motorized shafts. When the idea file doesn't load, the section says why.
+
+On a robot with a `[shooter]`, a Bench idea part also has **Hand-off**: which end of the counted ball path it is (see
+[test-range.md](test-range.md#bench-ideas-at-the-ends-of-the-path)).
+
+- **Feeds the shooter's path** writes `[shooter] intake_part = "<part>"` and removes the `[shooter.intake]` zone.
+- **Fed by the shooter's path** writes `launcher_part = "<part>"` and removes the launcher model's `part`, `fit`,
+  `setup`, `wheels` and `hood`.
+- **Neither** removes this part's `intake_part` or `launcher_part`.
+
+A part moved to one end leaves the other. Each choice is one edit (one undo step), and a notice names what it removed;
+a robot the new end can't run (a launcher idea with fewer inlets than `lanes` has entries) is refused with the
+loader's error and nothing is written.
+
 ## The robot code panel
 
 ![The Robot code panel: the project found, the checklist, where it starts and the device table](img/robot-code.png)
