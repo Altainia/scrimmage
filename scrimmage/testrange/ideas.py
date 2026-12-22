@@ -213,3 +213,46 @@ class IdeaWatch:
                 out.append(i18n.t("{part}: a ball jammed at {shape} at {t} s", part=self.name, shape=what,
                                   t=f"{t_s:.2f}", lang=lang))
         return out
+
+
+class IdeaPreload:
+    """A Bench idea part's `preload = N`: at reset its N slots wait, and one by one each enters at the idea's first
+    inlet's center, with that inlet's velocity and spin (turned with the frame; no spreads), as soon as no in-play
+    ball's center is within one ball diameter of that center. Call `step` before the contacts each World step."""
+    WAIT_NOTE = 1.0     # s an inlet stays blocked before the balls still waiting are noted
+
+    def __init__(self, name: str, idea, frame: int, slots: range, balls):
+        self.name, self.frame, self.slots, self.balls = name, frame, list(slots), balls
+        inlet = idea.inlets[0]
+        self.center = np.asarray(inlet.center, float)
+        self.velocity = np.asarray(inlet.velocity, float)
+        self.spin = np.asarray(inlet.spin, float)
+        self.diameter = 2.0 * float(balls.radius[self.slots[0]]) if self.slots else 0.0
+        self.reset(0.0)
+
+    def reset(self, t_s: float) -> None:
+        self.waiting = list(self.slots)
+        self.since = t_s           # when the inlet last took a ball (or the reset)
+
+    def step(self, m: mujoco.MjModel, d: mujoco.MjData) -> None:
+        if not self.waiting:
+            return
+        R = d.xmat[self.frame].reshape(3, 3)
+        at = d.xpos[self.frame] + R @ self.center
+        balls = self.balls
+        play = np.flatnonzero(balls.field)
+        if len(play) and np.min(np.linalg.norm(balls._qpos[play, :3] - at, axis=1)) < self.diameter:
+            return
+        i = self.waiting.pop(0)
+        v6 = np.zeros(6)   # the frame's own motion at the inlet: angular, then linear at its origin (world frame)
+        mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_BODY, self.frame, v6, 0)
+        vel = v6[3:] + np.cross(v6[:3], at - d.xpos[self.frame]) + R @ self.velocity
+        from .build import BALL_BITS
+        balls.place(i, at, vel, R @ self.spin, BALL_BITS)
+        self.since = float(d.time)
+
+    def notes(self, t_s: float, lang=None) -> list[str]:
+        if not self.waiting or t_s - self.since < self.WAIT_NOTE:
+            return []
+        return [i18n.t("{part}: {n} of {total} preloaded balls are still waiting at its inlet", part=self.name,
+                       n=len(self.waiting), total=len(self.slots), lang=lang)]

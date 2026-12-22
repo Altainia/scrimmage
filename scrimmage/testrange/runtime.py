@@ -79,9 +79,11 @@ class RangeRuntime:
         else:
             air = _build_section("air", {"preset": "default"})
         self.balls = Balls(m, world.data, self.layout, self.range, air)
-        from .ideas import IdeaWatch, idea_contacts
+        from .ideas import IdeaPreload, IdeaWatch, idea_contacts
         self.ideas = idea_contacts(world, built, self.balls, self.range)   # the robot's Bench ideas (none: [])
         self.idea_watches = [IdeaWatch(m, c) for c in self.ideas]
+        self.idea_preloads = [IdeaPreload(c.name, c.idea, c.frame, self.layout.idea_slots[c.name], self.balls)
+                              for c in self.ideas if c.name in self.layout.idea_slots]
         # the soft pool (testrange/soft.py): a soft kind's NOTE swapped for a ring near the robot; None without one
         self.soft = None
         self.parked_rings = None        # its rings, held under the floor while free
@@ -167,6 +169,8 @@ class RangeRuntime:
             self.feeder.reset(s["seed"])
         for watch in self.idea_watches:
             watch.reset()
+        for preload in self.idea_preloads:
+            preload.reset(float(self.world.data.time))
         mujoco.mj_forward(self.world.model, self.world.data)
         self.events = []
         self.unstable = []
@@ -202,6 +206,8 @@ class RangeRuntime:
             current = self.shooter.supply_current()
         if self.feeder is not None:
             self.feeder.step(float(self.world.data.time))
+        for preload in self.idea_preloads:          # a Bench idea's preload enters at its inlet, as a feed does
+            preload.step(self.world.model, self.world.data)
         self._prev[:] = self.balls._qpos[:, :3]     # after the launches and feeds: a placed ball's first step moves
         self.balls.apply_flight_forces()
         self.balls.apply_rolling_resistance()
@@ -344,6 +350,7 @@ class RangeRuntime:
         MuJoCo found the simulation unstable and restarted it, one note at the first time (`unstable`)."""
         shooter = getattr(self.shooter, "notes", None)
         ideas = [n for w in self.idea_watches for n in w.notes(lang)]
+        ideas += [n for p in self.idea_preloads for n in p.notes(float(self.world.data.time), lang)]
         return self.soft_notes(lang) + (shooter(lang) if shooter is not None else []) + ideas + [i18n.t("MuJoCo found the simulation unstable at {t} s and restarted it",
                                                lang=lang, t=f"{t:.2f}") for t in self.unstable[:1]]
 

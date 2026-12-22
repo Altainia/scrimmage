@@ -619,6 +619,14 @@ def assemble(cfg: dict, cfg_dir: Path) -> Built:
     for inst in insts:
         if inst.part.idea is None:
             continue
+        if inst.idea_options.get("preload"):
+            if section is None:
+                raise PartError(t("{where}: preload needs balls, and this field has none (add a {range_table})",
+                                  where=inst.where, range_table="[range]"), where=inst.where, field="preload")
+            if not inst.part.idea.inlets:
+                raise PartError(t("{where}: preload puts balls in at the idea's first inlet, and it has none (add an "
+                                  "{inlet_table} in the Bench tab)", where=inst.where, inlet_table="[[inlet]]"),
+                                where=inst.where, field="preload")
         if section is None:
             idea_notes.append(t("{part}: this field has no balls, so the idea only adds its shapes", part=inst.name))
         else:
@@ -652,7 +660,9 @@ def assemble(cfg: dict, cfg_dir: Path) -> Built:
     layout = None
     if section is not None:
         from ..testrange.build import add_range
-        layout = add_range(spec, section.range, section.capacity, floor_balls=section.floor_balls)
+        layout = add_range(spec, section.range, section.capacity, floor_balls=section.floor_balls,
+                           idea_preloads={x.name: x.idea_options["preload"] for x in insts
+                                          if x.part.idea is not None and x.idea_options.get("preload")})
     partner = None
     if "partner" in cfg:
         from .partner import add_partner, check_start, floor_pieces
