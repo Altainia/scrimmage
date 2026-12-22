@@ -516,6 +516,8 @@ def _aim(args) -> None:
         rows = aim.aim_table(args.config, args.goal, distances, hood_step_deg=args.hood_step,
                               on_unreachable=lambda msg: print(f"scrimmage: warning: {msg}", file=sys.stderr),
                               model=model)
+        for msg in model.warnings:
+            print(f"scrimmage: warning: {msg}", file=sys.stderr)
         label = aim.calibration(model)
         print(label)
         print(aim.to_csv(rows).replace(",", "  "), end="")

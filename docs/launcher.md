@@ -572,4 +572,7 @@ doc](test-range.md#aiming-tables-scrimmage-launcher-aim).
 With a [Bench fit](test-range.md#a-bench-fit-as-the-shooter) as the shooter (`[shooter] fit`), the table is made
 from the fit instead of the launcher model: each shot is the fit's exit speed, elevation and backspin at that wheel
 speed and hood angle, flown with `[air]`. Only the fit's own speeds are searched, never past its edges, so a distance
-beyond them is unreachable with "the fit's speeds don't reach it: fit to higher speeds".
+beyond them is unreachable with "the fit's speeds don't reach it: fit to higher speeds". A [launcher
+idea](test-range.md#bench-ideas-at-the-ends-of-the-path) (`[shooter] launcher_part`) aims the same way from its own fit,
+`<idea>.fit.toml` beside the idea, at the one hood angle the idea has on the robot, the ball leaving tangent to its
+lead shaft; without that file aim says how to make it.

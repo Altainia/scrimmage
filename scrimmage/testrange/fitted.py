@@ -41,6 +41,34 @@ def _off(a: float, b: float) -> float:
     return abs(a - b) / abs(b) if b else math.inf
 
 
+def check_fit_ball(fit: Fit, ball, name: str) -> None:
+    """The range's ball against the fit's piece: a ValueError beyond BALL_DIAMETER_TOL or BALL_MASS_TOL (`name`, the
+    fit file's)."""
+    piece = fit.piece
+    if (_off(ball.diameter, piece["diameter"]) > BALL_DIAMETER_TOL
+            or _off(ball.mass, piece["mass"]) > BALL_MASS_TOL):
+        raise ValueError(i18n.t("fit {name} is for a {fd} m, {fm} kg ball ({piece}), but the range's ball is "
+                                "{bd} m, {bm} kg: the table is that ball's; fit the idea with the range's ball",
+                                name=name, fd=f"{piece['diameter']:g}", fm=f"{piece['mass']:g}",
+                                piece=piece.get("name", "?"), bd=f"{ball.diameter:g}", bm=f"{ball.mass:g}"))
+
+
+def idea_warnings(fit: Fit, name: str) -> list[str]:
+    """What the fit's idea file says of the fit: gone, or changed since it was fitted (`name`, the fit file's)."""
+    warnings: list[str] = []
+    idea = fit.idea_path
+    try:
+        text = idea.read_text(encoding="utf-8")
+    except OSError:
+        warnings.append(i18n.t("fit {name}'s idea {idea} isn't there: the fit still runs, but can't be made again "
+                               "from it", name=name, idea=fit.idea))
+    else:
+        if idea_sha256(text) != fit.idea_sha256:
+            warnings.append(i18n.t("the idea {idea} changed since it was fitted into {name}: fit it again",
+                                   idea=fit.idea, name=name))
+    return warnings
+
+
 def parse_fit(sec: dict, params: dict, ball, cfg_dir: Path | None) -> tuple[Fit, tuple[str, ...]]:
     """[shooter] fit: the fit file, read and checked against the launcher part's parameters and the range's ball,
     and the warnings it gives (spec section 3). A ValueError (its words after "[shooter] ") for a fit that can't
@@ -65,13 +93,7 @@ def parse_fit(sec: dict, params: dict, ball, cfg_dir: Path | None) -> tuple[Fit,
         raise ValueError(i18n.t("fit {name} was made with a {fitted} m wheel, but the launcher part's wheel_diameter "
                                 "is {wheel} m: the table's speeds are that wheel's", name=name,
                                 fitted=f"{fit.wheel_diameter:g}", wheel=f"{wheel:g}"))
-    piece = fit.piece
-    if (_off(ball.diameter, piece["diameter"]) > BALL_DIAMETER_TOL
-            or _off(ball.mass, piece["mass"]) > BALL_MASS_TOL):
-        raise ValueError(i18n.t("fit {name} is for a {fd} m, {fm} kg ball ({piece}), but the range's ball is "
-                                "{bd} m, {bm} kg: the table is that ball's; fit the idea with the range's ball",
-                                name=name, fd=f"{piece['diameter']:g}", fm=f"{piece['mass']:g}",
-                                piece=piece.get("name", "?"), bd=f"{ball.diameter:g}", bm=f"{ball.mass:g}"))
+    check_fit_ball(fit, ball, name)
     if fit.hood != params["hood"]:
         raise ValueError(i18n.t("fit {name} has a {fitted} hood but the launcher part's hood is {hood}: fit the idea "
                                 "{how}, or set the part's hood to match", name=name, fitted=fit.hood,
@@ -91,16 +113,7 @@ def parse_fit(sec: dict, params: dict, ball, cfg_dir: Path | None) -> tuple[Fit,
         warnings.append(i18n.t("fit {name}'s shafts have {fitted} kg m² of inertia, the launcher part's {inertia} "
                                "(wheel_moi + added_moi): the robot's wheel will dip by a different amount per shot",
                                name=name, fitted=f"{fit.shaft_inertia:g}", inertia=f"{inertia:g}"))
-    idea = fit.idea_path
-    try:
-        text = idea.read_text(encoding="utf-8")
-    except OSError:
-        warnings.append(i18n.t("fit {name}'s idea {idea} isn't there: the fit still runs, but can't be made again "
-                               "from it", name=name, idea=fit.idea))
-    else:
-        if idea_sha256(text) != fit.idea_sha256:
-            warnings.append(i18n.t("the idea {idea} changed since it was fitted into {name}: fit it again",
-                                   idea=fit.idea, name=name))
+    warnings += idea_warnings(fit, name)
     return fit, tuple(warnings)
 
 

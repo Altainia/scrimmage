@@ -43,11 +43,12 @@ def test_both_ends_hold_the_ball_once_all_the_way(tmp_path):
     assert r.counts()["fired"] == 1
 
 
-def test_aim_refuses_a_launcher_idea(tmp_path):
+def test_aim_needs_a_launcher_ideas_fit(tmp_path):
     path = tmp_path / "robot.toml"
     path.write_text(tomlkit.dumps(handoff_cfg(tmp_path, intake=TRAY_OUT, launcher=LAUNCH)), encoding="utf-8")
-    with pytest.raises(AimError, match=r"launcher_part = \"shooter\""):
+    with pytest.raises(AimError, match=r"launcher_part = \"shooter\"") as e:
         load_model(path, "hub_blue")
+    assert "Fit for a robot…" in str(e.value)
 
 
 def test_a_block_run_reports_goals_with_a_launcher_idea(tmp_path):

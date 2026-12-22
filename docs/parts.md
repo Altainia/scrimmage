@@ -215,13 +215,15 @@ What carries over from the Bench file:
 
   A ball is held once all the way: by the intake idea up to its outlet, by the counted path (`robot` in the ledger,
   `held_by` empty), then by the launcher idea from its inlet to its first outlet, where it is launched and no longer
-  held. With a launcher idea no launcher model is built: `scrimmage launcher aim` refuses the config (`[shooter]
-  launcher_part = "shooter": the aiming table is made from a launcher part's model; aiming a launcher idea comes with
-  its fit`), and a block test's run still reports the goals.
+  held. With a launcher idea no launcher model is built: `scrimmage launcher aim` aims from the idea's Bench fit,
+  `<idea>.fit.toml` beside it ([test-range.md](test-range.md#bench-ideas-at-the-ends-of-the-path)). Without that file it
+  says to make it (`[shooter] launcher_part = "shooter": aiming a launcher idea reads its fit, …/shooter.fit.toml,
+  which isn't there: make it with Fit for a robot… on the Bench tab, or scrimmage bench fit …/shooter.toml`). A
+  block test's run still reports the goals.
 - **No `[shooter]`: the ideas are the whole path.** Without `[shooter]` (or without these keys) nothing is handed off
   or counted: a ball through an intake idea's outlet stays in play, and whatever is beyond it (another idea, the
   floor) takes it physically.
-- **Not yet.** Aiming from an idea and the Drive tab's "slower than real time" reason are coming.
+- **Not yet.** The Drive tab's "slower than real time" reason is coming.
 
 ### Device IDs
 
