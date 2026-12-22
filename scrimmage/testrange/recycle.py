@@ -53,7 +53,8 @@ DEFAULT_HEIGHT = 0.3        # m: a sink takes a ball whose center is below this 
 SOURCE_TAPE = (0.1, 0.7, 0.2)   # a source's tape: colors.py's green
 SINK_TAPE = (0.9, 0.1, 0.1)     # a sink's: colors.py's red
 TRIES = 8                   # random spots a floor source tries for a ball, each interval
-RAY_TOP = 3.0               # m: a spot's rays start this high above the carpet, above any robot
+GAP = 0.001                 # m: a made piece is at least this far from every other solid but the carpet (estimate:
+                            # clear of contact, so it isn't pushed out on its first step)
 EPS = 1e-6                  # s: a ball due within this of now is due now (the step clock's rounding)
 _SOURCE = ("name", "at", "center", "size", "keep", "interval", "kind")
 _SINK = ("name", "center", "size", "height")
@@ -211,10 +212,14 @@ def source_kind(rng: Range, s: Source) -> str:
     return rng.piece_kind if s.at == "robot" else rng.default_kind
 
 
-def reserve(s: Source, capacity: int) -> int:
+def reserve(s: Source, capacity: int, ideas: bool = False) -> int:
     """Source `s`'s reserve: the parked slots built for it. At the robot its `keep`; on the floor its `keep` and as many
-    again as the robot holds (`capacity`), so the area fills again while the robot holds a load it picked up there."""
-    return s.keep if s.at == "robot" else s.keep + capacity
+    again as the robot holds (`capacity`), so the area fills again while the robot holds a load it picked up there,
+    and with Bench ideas on the robot (`ideas`) another `keep`: an idea holds balls in play (held_by), and how many
+    it can hold has no bound to read (my call: room for an area's worth)."""
+    if s.at == "robot":
+        return s.keep
+    return s.keep + capacity + (s.keep if ideas else 0)
 
 
 def zone_tape(rng: Range) -> tuple:
@@ -243,10 +248,11 @@ class Recycler:
       order it left.
     - A source takes its own reserve first (RangeLayout.source_slots), then the pool, oldest first. A ball that comes
       back has a fresh log (origin "source"); the goal counts stay.
-    - A spot is clear when no in-play piece's center is nearer it than the two pieces' radii together, and rays straight
-      down from RAY_TOP at its center and a radius out along x and y meet no moving body but the balls (they go on
-      under a ball): not the robot, a partner robot or a field element that moves. The carpet and the field's fixed
-      parts are not looked at.
+    - A spot is clear when no in-play piece's center is nearer it than the two pieces' radii together, and the piece set
+      there, turned as it would be, is at least GAP from every solid it would collide with but the balls and the
+      carpet (MuJoCo's mj_geomDistance, against where they are now): the robot (its corners too), a partner robot, a
+      field element (a raised one such as a bump, fixed or moving) and a goal. Something high above it (a trench's
+      roof) doesn't block it.
     - The spots and turns are drawn from numpy.random.default_rng(seed + 1), restarted with the range's seed."""
 
     def __init__(self, balls: Balls, layout: RangeLayout, rng: Range, ball_path: BallPath | None, seed: int):
@@ -258,7 +264,14 @@ class Recycler:
         for s, kind in zip(self.sources, self._kinds):
             if s.at == "robot":
                 self._check_robot(s, kind, rng)
-        self._geom = np.zeros(1, dtype=np.int32)
+        m = balls.model
+        # the solids a made piece must clear: every geom but the balls' (the two-radii rule's) and the carpet's
+        # (planes and height fields: the floor it is set down on); which of them collide is read at each check
+        own = np.zeros(m.ngeom, dtype=bool)
+        for g in balls._slot_geoms:
+            own[g] = True
+        floor = np.isin(m.geom_type, [int(mujoco.mjtGeom.mjGEOM_PLANE), int(mujoco.mjtGeom.mjGEOM_HFIELD)])
+        self._solids = np.flatnonzero(~own & ~floor)
         self.seed = seed
         self._clear()
 
@@ -274,8 +287,9 @@ class Recycler:
                                    where=s.where, at_robot=at_robot, shooter_table="[shooter]",
                                    at_floor='at = "floor"'))
         if kind != rng.piece_kind:
-            raise PartError(i18n.t("{where} ({at_robot}) kind {kind}: the robot's ball path holds only {piece} "
-                                   "pieces; leave kind out", where=s.where, at_robot=at_robot, kind=repr(kind),
+            raise PartError(i18n.t("{where} ({at_robot}) {kind_key} {kind}: the robot's ball path holds only {piece} "
+                                   "pieces; leave {kind_key} out", where=s.where, at_robot=at_robot, kind_key="kind",
+                                   kind=repr(kind),
                                    piece=repr(rng.piece_kind)))
         capacity = path.config.capacity
         if s.keep > capacity:
@@ -301,7 +315,6 @@ class Recycler:
             self.seed = seed
         self._clear()
         b = self.balls
-        mujoco.mj_kinematics(b.model, b.data)       # the robot where it is now, for the rays
         now = float(b.data.time)
         for k in range(len(self.sources)):
             while self._make(k):
@@ -339,15 +352,11 @@ class Recycler:
         i = self._next_ball(k)
         if i is None:
             return False
-        spot = self._spot(k, i)
-        if spot is None:
+        found = self._spot(k, i)
+        if found is None:
             return t is not None
+        spot, quat = found
         self._take(k, i)
-        yaw = float(self._rng.uniform(-math.pi, math.pi))
-        rest = b.rest_quat(i)
-        quat = np.zeros(4)
-        mujoco.mju_mulQuat(quat, np.array([math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)]),
-                           np.array(rest if rest is not None else [1.0, 0.0, 0.0, 0.0], dtype=float))
         from .build import BALL_BITS
         b.restart_log(i)
         b.put(i, spot, BALL_BITS, quat=quat)
@@ -385,40 +394,57 @@ class Recycler:
         inside = f[np.all(off <= np.array(s.size) / 2.0, axis=1)]
         return sum(1 for i in inside.tolist() if b.log[i].held_by is None)
 
-    def _spot(self, k: int, i: int) -> tuple[float, float, float] | None:
-        """A clear spot in source k's area for ball i at rest, of TRIES drawn at random; None when none is clear."""
+    def _spot(self, k: int, i: int) -> tuple[tuple[float, float, float], np.ndarray] | None:
+        """A clear spot in source k's area for piece i at rest, and its turn there (its rest pose turned a random angle
+        about vertical), of TRIES drawn at random; None when none is clear. The world's solids are read where they are
+        now (mj_kinematics first: after a step they still stand where it started)."""
         s, b = self.sources[k], self.balls
+        mujoco.mj_kinematics(b.model, b.data)
         z = b.rest_z_of(i)
         r = float(b.radius[i])
+        rest = b.rest_quat(i)
+        rest = np.array(rest if rest is not None else [1.0, 0.0, 0.0, 0.0], dtype=float)
         f = np.flatnonzero(b.field)
         centers, reach = b._qpos[f, :3], b.radius[f] + r
         for _ in range(TRIES):
-            u, v = self._rng.uniform(-0.5, 0.5, 2).tolist()
+            u, v, yaw = self._rng.uniform(-0.5, 0.5, 3).tolist()
             x, y = s.center[0] + u * s.size[0], s.center[1] + v * s.size[1]
-            if len(f) and (np.linalg.norm(centers - np.array([x, y, z]), axis=1) < reach).any():
+            spot = np.array([x, y, z])
+            if len(f) and (np.linalg.norm(centers - spot, axis=1) < reach).any():
                 continue
-            if any(self._covered(x + dx, y + dy) for dx, dy in ((0.0, 0.0), (r, 0.0), (-r, 0.0), (0.0, r),
-                                                                 (0.0, -r))):
+            quat = np.zeros(4)
+            yaw *= 2.0 * math.pi
+            mujoco.mju_mulQuat(quat, np.array([math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)]), rest)
+            if self._touches(i, spot, quat, r):
                 continue
-            return x, y, z
+            return (x, y, z), quat
         return None
 
-    def _covered(self, x: float, y: float) -> bool:
-        """Whether a ray straight down at (x, y) from RAY_TOP meets a moving body other than a ball above the carpet
-        (static geoms left out; it goes on under each ball it meets)."""
+    def _touches(self, i: int, pos: np.ndarray, quat: np.ndarray, r: float) -> bool:
+        """Whether piece i, set at `pos` turned to `quat`, comes within GAP of a solid it would collide with: the
+        robot, a partner, a field element (a bump's ramps) or a goal, but not another ball or the carpet. Its geoms
+        are posed there in `data` for MuJoCo's mj_geomDistance; the next step's kinematics puts them back."""
+        from .build import BALL_BITS
+
         b = self.balls
         m, d = b.model, b.data
-        z = RAY_TOP
-        for _ in range(16):
-            dist = mujoco.mj_ray(m, d, np.array([x, y, z]), np.array([0.0, 0.0, -1.0]), None, 0, -1, self._geom)
-            g = int(self._geom[0])
-            if g < 0 or z - dist < 0.0:       # nothing, or only the parked balls under the carpet
-                return False
-            j = int(b.ball_of_geom(g))
-            if j < 0:
-                return True
-            z = z - dist - 2.0 * float(b.radius[j]) - 1e-4    # on under the ball
-        return False
+        g = self._solids
+        hits = ((m.geom_contype[g] & BALL_BITS["conaffinity"]) | (m.geom_conaffinity[g] & BALL_BITS["contype"])) != 0
+        g = g[hits]
+        near = g[np.linalg.norm(d.geom_xpos[g] - pos, axis=1) - m.geom_rbound[g] < r + GAP]
+        if not len(near):
+            return False
+        rot = np.zeros(9)
+        mujoco.mju_quat2Mat(rot, quat)
+        rot = rot.reshape(3, 3)
+        own = b._slot_geoms[i]
+        for j in own.tolist():
+            local = np.zeros(9)
+            mujoco.mju_quat2Mat(local, m.geom_quat[j])
+            d.geom_xpos[j] = pos + rot @ m.geom_pos[j]
+            d.geom_xmat[j] = (rot @ local.reshape(3, 3)).ravel()
+        return any(mujoco.mj_geomDistance(m, d, j, int(o), GAP, None) < GAP for j in own.tolist()
+                   for o in near.tolist())
 
     def after(self) -> None:
         """After the ledger's work: the sinks take their balls, then every ball out of play since joins the pool."""

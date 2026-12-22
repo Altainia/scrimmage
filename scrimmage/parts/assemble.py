@@ -669,7 +669,8 @@ def assemble(cfg: dict, cfg_dir: Path) -> Built:
         from ..testrange.build import add_range
         layout = add_range(spec, section.range, section.capacity, floor_balls=section.floor_balls,
                            idea_preloads={x.name: x.idea_options["preload"] for x in insts
-                                          if x.part.idea is not None and x.idea_options.get("preload")})
+                                          if x.part.idea is not None and x.idea_options.get("preload")},
+                           ideas=any(x.part.idea is not None for x in insts))
     partner = None
     if "partner" in cfg:
         from .partner import add_partner, check_start, floor_pieces

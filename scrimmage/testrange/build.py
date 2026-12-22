@@ -326,14 +326,14 @@ def add_goal(spec: mujoco.MjSpec, goal: Goal) -> None:
 
 
 def add_range(spec: mujoco.MjSpec, rng: Range, n_slots: int, *, floor_balls: bool = True,
-              idea_preloads: dict[str, int] | None = None) -> RangeLayout:
+              idea_preloads: dict[str, int] | None = None, ideas: bool = False) -> RangeLayout:
     """The range's goals, field elements, stations' chutes and ball bodies into `spec`: the floor balls on the carpet
     (none when `floor_balls` is false: 360 parked balls would still cost each physics step about as much as the
     robot), then `n_slots` parked slots for the balls the robot holds, then each station's parked pool. The layout's
     `platforms` is filled in once the model is compiled (assemble), and so are its `bars` and `switches`. Last come
     `idea_preloads`' slots: each Bench idea part's `preload` balls (Range.piece's kind), parked, and then each
-    [[source]]'s reserve (recycle.reserve: its keep, and on the floor as many again as the robot's `n_slots`), of its
-    kind, parked. A range with sources or sinks has their areas taped on the carpet too."""
+    [[source]]'s reserve (recycle.reserve: its keep, and on the floor as many again as the robot's `n_slots`, and a
+    keep more when the robot carries Bench ideas, `ideas`), of its kind, parked. A range with sources or sinks has their areas taped on the carpet too."""
     from .build_elements import add_chute, add_element   # build_elements imports this module
     for goal in rng.goals:
         add_goal(spec, goal)
@@ -366,7 +366,7 @@ def add_range(spec: mujoco.MjSpec, rng: Range, n_slots: int, *, floor_balls: boo
     if rng.sources:
         from .recycle import reserve, source_kind
         for s in rng.sources:
-            kinds += [source_kind(rng, s)] * reserve(s, n_slots)
+            kinds += [source_kind(rng, s)] * reserve(s, n_slots, ideas)
     places = []
     for i in range(n_floor):
         z, quat = rest_pose(rng, kinds[i], None if turns is None else turns[i])
@@ -403,7 +403,7 @@ def add_range(spec: mujoco.MjSpec, rng: Range, n_slots: int, *, floor_balls: boo
         start += n
     source_slots = {}
     for s in rng.sources:
-        n = reserve(s, n_slots)
+        n = reserve(s, n_slots, ideas)
         source_slots[s.name] = range(start, start + n)
         start += n
     soft_names, soft_kinds = _add_soft_pool(spec, rng, kinds, len(kinds) - n_floor)

@@ -372,14 +372,90 @@ def test_the_robot_over_a_source_blocks_it():
     assert rt.recycler.made == {"s": 1}
 
 
-def test_a_robot_over_part_of_a_source_gets_no_ball_inside_it():
+def test_a_robot_over_part_of_a_source_gets_no_ball_touching_it():
+    """Its corners and slanted edges too: at headings from 0 to 84 degrees, six seeds each."""
     cfg = range_cfg(range=intake_range(source=[{"name": "s", "center": list(AREA), "size": [2.0, 2.0],
-                                                "keep": 20}]))
+                                                "keep": 40}]))
     w = zone_world(cfg, away=False)
-    w.set_robot_pose(*AREA, 30.0)
+    for seed in range(6):
+        for heading in range(0, 90, 7):
+            w.set_robot_pose(*AREA, float(heading))
+            w.test_range.reset(seed=seed)
+            assert w.test_range.recycler.made["s"] >= 10
+            assert robot_touches(w) == [], (seed, heading)
+
+
+def test_a_moving_robot_gets_no_ball_made_into_it():
+    """The spots are checked against where the robot is now, not where the last step left it."""
+    cfg = range_cfg(range=intake_range(source=[{"name": "s", "center": list(AREA), "size": [2.0, 2.0],
+                                                "keep": 40, "interval": 0.05}]))
+    w = zone_world(cfg, away=False)
+    w.set_robot_pose(AREA[0] - 1.5, AREA[1], 0.0)
     w.test_range.reset()
-    assert w.test_range.recycler.made["s"] >= 10
-    assert robot_touches(w) == []
+    rt, b = w.test_range, w.test_range.balls
+    for i in made_balls(w):                 # an empty area, so the source makes a ball every interval
+        b.set_state(i, BallState.OUT)
+        b.park(i)
+    m, d = w.model, w.data
+    hits = []
+    put = b.put
+
+    def watched(i, pos, bits, quat=None):
+        put(i, pos, bits, quat)
+        hits.extend(k for k in robot_touches(w) if k == i)
+
+    b.put = watched
+    hal = HalState()
+    for _ in range(1500):                   # the robot slid through the area at 2 m/s
+        d.qvel[w.free_dadr] = 2.0
+        w.step(hal)
+    assert rt.recycler.made["s"] > 40 and hits == []
+
+
+def test_a_source_on_a_bump_makes_no_ball_inside_it():
+    """A raised fixed element (the 2026 bump) is no place for a ball at carpet height; the carpet beside it is."""
+    on = range_cfg(range={"file": "2026", "floor_balls": False,
+                          "source": [{"name": "s", "center": [4.625, 5.557], "size": [0.8, 0.8]}]})
+    w = zone_world(on)
+    assert w.test_range.recycler.made == {"s": 0}
+    beside = range_cfg(range={"file": "2026", "floor_balls": False,
+                              "source": [{"name": "s", "center": [5.5, 5.557], "size": [0.8, 0.8], "keep": 10}]})
+    w = zone_world(beside)
+    b = w.test_range.balls
+    made = made_balls(w)
+    assert len(made) >= 5
+    mujoco.mj_forward(w.model, w.data)
+    for c in w.data.contact[:w.data.ncon]:
+        if b.ball_of_geom(c.geom1) >= 0 or b.ball_of_geom(c.geom2) >= 0:
+            assert c.dist > -1e-3
+    advance(w, 0.2)
+    assert all(np.linalg.norm(b.velocity(i)) < 0.5 for i in made)
+
+
+def test_an_idea_robots_area_fills_while_its_idea_holds_balls(tmp_path):
+    """A Bench idea holds balls in play (held_by): the floor reserve has room for a keep more."""
+    from test_bench_part_physics import LIPS, PLATE
+    from range_fixtures import KITBOT
+
+    (tmp_path / "idea.toml").write_text(PLATE + LIPS)
+    tray = {"name": "intake", "bench": "idea.toml", "attach": "drive.top", "pos": [0.0, 0.0, 0.4]}
+    cfg = range_cfg(part=[*KITBOT, tray],
+                    range=intake_range(source=[{"name": "s", "center": list(AREA), "keep": 3}]))
+    from scrimmage.world import World
+
+    w = World(cfg, tmp_path)
+    w.set_robot_pose(*AWAY)
+    advance(w, 0.3)                         # the robot settles on the carpet
+    w.test_range.reset()
+    rt, b = w.test_range, w.test_range.balls
+    assert len(w.parts.layout.source_slots["s"]) == 3 + 3
+    d, frame = w.data, w.model.body("intake.frame").id
+    for k, i in enumerate(in_area(w)[:2]):   # the idea picks two up
+        at = d.xpos[frame] + d.xmat[frame].reshape(3, 3) @ np.array([0.07 * (2 * k - 1), 0.0, 0.006 + 0.075])
+        b.place(i, at, np.zeros(3), np.zeros(3), BALL_BITS)
+    advance(w, 1.0 + 0.002)
+    assert sum(b.log[i].held_by == "intake" for i in range(b.n)) == 2
+    assert len(in_area(w)) == 3 and rt.recycler.made == {"s": 5}
 
 
 def test_balls_are_not_made_on_each_other():
