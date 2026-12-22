@@ -147,7 +147,20 @@ the robot code drives it`), so nobody wonders where the Bench's controller went.
 **Floor plates and moving plates.** A Bench file has no floor of its own: a plate under the inlet stands in for the
 carpet, and a moving plate stands in either for the robot driving or for a belt. On the robot the carpet and the
 driving are real, so a floor stand-in built as robot geometry would be a sled bolted under the robot, and a belt the
-robot code can't stop would be wrong. How a plate is told apart is the owner's question (Open questions).
+robot code can't stop would be wrong. The owner chose (2026-12-21) a new Bench key on each plate, set from the GUI:
+
+| `role` | On the Bench | On the robot |
+|---|---|---|
+| `part` (default) | as today | built as robot geometry; a `surface_speed` stays fixed (none), with a warning |
+| `floor` | as today (it stands in for the carpet; a moving one for the robot driving) | left out: the real carpet replaces it |
+| `belt` | its surface speed follows a shaft: `shaft = "<name>"` and `pulley_diameter` (m, or `_in`), speed = shaft rps x pi x pulley diameter, so a Bench run drives it through that shaft's motor and controller | the same, through the robot code driving that shaft's motor slot |
+
+`belt` needs `shaft` and `pulley_diameter`, and refuses `surface_speed`; `shaft` and `pulley_diameter` without
+`role = "belt"` are errors. A belt's sign follows the shaft (my call: positive shaft speed moves the surface along
+the plate's +x; negative runs it back). The Bench editor shows the key for a plate, and **Put on a robot…** asks about
+each moving plate and each plate under an inlet ("Is this the floor, a belt, or part of the idea?") before it adds the
+part, writing the key into the Bench file. The equivalence test feeds balls onto the carpet where an idea's floor
+plate was.
 
 **The ball.** The idea's `[piece]` must be the range's ball: the same preset, or the same diameter, mass and squishy
 numbers within float noise. Otherwise the config is refused with both pieces named (`intake was tried on the Bench
@@ -258,11 +271,6 @@ mm, 5 degrees), **Pick in 3D** and **Device IDs**.
   field-side piece.
 - Rigid pieces and flex NOTEs on the robot.
 - A physical stage in the middle of a counted path.
-
-## Open questions for the owner
-
-1. **Floor stand-ins and belts.** How does a plate say what it is on a robot? It decides whether piece 2 changes the
-   Bench format, and how the equivalence test feeds balls.
 
 ## Left to the builder
 
