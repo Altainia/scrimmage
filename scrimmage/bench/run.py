@@ -195,7 +195,9 @@ def _schedule(bench: Bench, built: Built) -> list[_Piece]:
 
 
 def _inside(p: np.ndarray, box: tuple[np.ndarray, np.ndarray]) -> bool:
-    return bool(np.all(p >= box[0]) and np.all(p <= box[1]))
+    lo, hi = box
+    # plain floats: numpy's per-call cost on a 3-vector was a visible share of a packed bench's run (squishy_speed.py)
+    return lo[0] <= p[0] <= hi[0] and lo[1] <= p[1] <= hi[1] and lo[2] <= p[2] <= hi[2]
 
 
 # ----------------------------------------------------------------------------------------------------- shafts
@@ -778,7 +780,7 @@ class _Run:
                 self.settle(p, "out", t, outlet)
             elif not _inside(c, lay.bounds):
                 self.settle(p, "escaped", t)
-            elif np.linalg.norm(c - p.anchor) > run.jam_distance:
+            elif math.dist(c, p.anchor) > run.jam_distance:
                 p.anchor, p.anchor_t = c, t
             elif t - p.anchor_t >= run.jam_time - 1e-12:
                 self.settle(p, "jammed", t)
