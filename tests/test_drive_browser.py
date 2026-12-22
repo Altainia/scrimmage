@@ -604,7 +604,8 @@ def test_the_overlay_counts_balls_a_source_makes_and_a_sink_takes(drive_page, tm
     """A floor source on the 2026 field: after Start the overlay's last line says the six balls it made and none
     sunk. The robot set down on the area scatters its balls and the source makes more once it is moved off; Reset
     robot (paused, so the source makes none meanwhile) moves only the robot, so the count it reached stays (a reset
-    fill would say 6 again). The overlay's text with and without zones is test_live_frontend's."""
+    fill would say 6 again); Reset all moves the robot back too and puts the field back, so it says 6. The overlay's
+    text with and without zones is test_live_frontend's."""
     from range_fixtures import shooter_cfg
     from test_drive_record_browser import drag_on_field, wait_pose_near
     from test_range_checks import write_config
@@ -631,3 +632,10 @@ def test_the_overlay_counts_balls_a_source_makes_and_a_sink_takes(drive_page, tm
     wait_pose_near(page, home["x"], home["y"])
     text = page.text_content("#drive-canvas .view-score")
     assert text.startswith("hub_blue 0\n") and text.endswith(f"made {reached} · sunk 0"), text
+    # Reset all puts the field back too: the source's first fill again, so the count says 6
+    drag_on_field(page, (area[0] - 2, area[1] + 1), (area[0] - 2, area[1] + 2))
+    wait_pose_near(page, area[0] - 2, area[1] + 1)
+    page.click("#drive-reset-all")
+    wait_pose_near(page, home["x"], home["y"])
+    page.wait_for_function(f"{score}.textContent.endsWith('made 6 · sunk 0')", timeout=10000)
+    assert page.evaluate("__scrimmage.live.state.state") == "paused"
