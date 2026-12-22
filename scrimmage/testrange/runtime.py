@@ -73,7 +73,7 @@ class RangeRuntime:
         m.tree_sleep_policy[ball_trees] = int(mujoco.mjtSleepPolicy.mjSLEEP_ALLOWED)
         config = parse_shooter(cfg, built, cfg_dir) if "shooter" in cfg else None
         if config is not None:
-            air = config.air if config.kind == "piece" else config.setup.air
+            air = config.air if config.kind == "piece" or config.launcher_part is not None else config.setup.air
         elif self.range.disc is not None:
             air = DiscAir()             # a disc range without a shooter: the disc model's sea-level air
         else:
@@ -97,16 +97,24 @@ class RangeRuntime:
             m.tree_sleep_policy[self.parked_rings.trees] = int(mujoco.mjtSleepPolicy.mjSLEEP_ALLOWED)
         self.disc = config is not None and config.kind == "disc"
         self.piece = config is not None and config.kind == "piece"     # a pinch shooter's rigid piece
-        if config is None:
+        launcher_port = config.launcher_part if config is not None else None
+        if config is None or launcher_port is not None:     # a launcher idea: no launcher model is built
             self.shooter = None
         else:
             self.shooter = (DiscShooter(world, config) if self.disc else PieceShooter(world, config) if self.piece
                             else Shooter(world, config))
-        self.ball_path = BallPath(config, self.balls, self.shooter) if config is not None else None
-        if config is not None:
+        if launcher_port is not None:
+            from .handoff import IdeaLauncherFeed
+            feed = IdeaLauncherFeed(launcher_port, m, world.data, self.balls, config.lanes)
+            self.ball_path = BallPath(config, self.balls, None, feed)
+            self._base = m.body(launcher_port.body).id      # the frame the idea works in
+        elif config is not None:
+            self.ball_path = BallPath(config, self.balls, self.shooter)
             # the frame the launcher model works in: the launcher's base (on its shaft), the disc or pinch shooter's
             # channel
             self._base = m.body(f"{config.part}.{'channel' if self.disc or self.piece else 'base'}").id
+        else:
+            self.ball_path = None
         # the stations' feeder, None on a range without stations
         self.feeder = Feeder(self.balls, self.layout, self.range, self._config["seed"]) if self.range.stations else None
         self._prev = np.zeros((self.balls.n, 3))
@@ -166,6 +174,7 @@ class RangeRuntime:
             self.world.set_robot_pose(*self.range.starts[s["start"]])
         if self.shooter is not None:     # its clock restarts with the world's
             self.shooter.reset()
+        if self.ball_path is not None:
             self.ball_path.reset()
             self.ball_path.preload(s["preload"])
         if self.feeder is not None:
@@ -208,6 +217,8 @@ class RangeRuntime:
         if self.shooter is not None:
             self._shoot(dt, vbatt)
             current = self.shooter.supply_current()
+        elif self.ball_path is not None:            # a launcher idea: the last stage places its ball at an inlet
+            self.ball_path.step(dt, float(self.world.data.time))
         if self.feeder is not None:
             self.feeder.step(float(self.world.data.time))
         for preload in self.idea_preloads:          # a Bench idea's preload enters at its inlet, as a feed does

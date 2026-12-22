@@ -54,6 +54,8 @@ class DiscShooterConfig:
     beam_breaks: tuple[BeamBreak, ...] = ()
     lanes: tuple[float, ...] = (DISC_LANE,)     # one: the channel takes one disc at a time
     kind: str = "disc"
+    intake_part: None = None            # the ball shooter's Bench-idea hand-offs: never set here
+    launcher_part: None = None
 
 
 def _disc_shafts(p: dict, spots: list[dict]) -> list[dict]:

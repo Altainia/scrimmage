@@ -239,6 +239,17 @@ class IdeaWatch:
         return out
 
 
+def inlet_release(m: mujoco.MjModel, d: mujoco.MjData, frame: int, center: np.ndarray,
+                  velocity: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Where a ball enters at an inlet whose center is `center` (the frame body's coordinates), and its velocity:
+    the frame's own motion at that point plus `velocity` turned with the frame (both in the world)."""
+    R = d.xmat[frame].reshape(3, 3)
+    at = d.xpos[frame] + R @ center
+    v6 = np.zeros(6)   # the frame's own motion at the inlet: angular, then linear at its origin (world frame)
+    mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_BODY, frame, v6, 0)
+    return at, v6[3:] + np.cross(v6[:3], at - d.xpos[frame]) + R @ velocity
+
+
 class IdeaPreload:
     """A Bench idea part's `preload = N`: at reset its N slots wait, and one by one each enters at the idea's first
     inlet's center, with that inlet's velocity and spin (turned with the frame; no spreads), as soon as no in-play
@@ -268,9 +279,7 @@ class IdeaPreload:
         if len(play) and np.min(np.linalg.norm(balls._qpos[play, :3] - at, axis=1)) < self.diameter:
             return
         i = self.waiting.pop(0)
-        v6 = np.zeros(6)   # the frame's own motion at the inlet: angular, then linear at its origin (world frame)
-        mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_BODY, self.frame, v6, 0)
-        vel = v6[3:] + np.cross(v6[:3], at - d.xpos[self.frame]) + R @ self.velocity
+        at, vel = inlet_release(m, d, self.frame, self.center, self.velocity)
         from .build import BALL_BITS
         balls.place(i, at, vel, R @ self.spin, BALL_BITS)
         self.since = float(d.time)

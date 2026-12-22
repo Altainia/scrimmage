@@ -216,8 +216,9 @@ ignored: your robot code controls the shaft, the range has the goals, and the ho
 ### Bench ideas at the ends of the path
 
 `intake_part = "<part>"` and `launcher_part = "<part>"` name `[[part]] bench = "idea.toml"` parts (see
-[parts.md](parts.md#bench-ideas-on-a-robot)) in place of the intake zone and of the stock launcher. The two keys only parse
-here; each end is checked when the config loads, and each mistake is an error naming the key.
+[parts.md](parts.md#bench-ideas-on-a-robot)) in place of the intake zone and of the stock launcher. Each end is checked when
+the config loads, and each mistake is an error naming the key. How the balls cross at each end is in
+[Lanes, stages, the hopper and the intake](#lanes-stages-the-hopper-and-the-intake).
 
 - **`intake_part`:** the idea's *first outlet* is the hand-off point. It must be a Bench idea part (a stock part is
   refused), have an outlet, and `[shooter.intake]` must be left out: the idea's physics sets the pickup.
@@ -455,7 +456,7 @@ The ball path inside the robot is bookkeeping, not bodies: a ball inside the rob
 sim tracks how far along it has got.
 
 ```
-intake zone or intake idea's first outlet --> hopper (a queue per lane) --> stage 1 --> stage 2 --> ... --> launcher model --> out
+intake zone or intake idea's first outlet --> hopper (a queue per lane) --> stage 1 --> stage 2 --> ... --> launcher model or launcher idea's inlet k --> out
 ```
 
 - **An intake idea's outlet.** With `[shooter] intake_part` the intake zone is not built. Every in-play ball of the
@@ -481,6 +482,13 @@ intake zone or intake idea's first outlet --> hopper (a queue per lane) --> stag
   hopper releases a lane's front ball onto the first stage while that stage runs forward. A ball at the end of the
   last stage is handed to the launcher model when no earlier ball in its lane is still within one diameter of the
   entry.
+- **A launcher idea's inlet.** With `[shooter] launcher_part` the ball at the end of the last stage in lane k goes
+  into play at the idea's inlet k (lane k, in `lanes` order, feeds the k-th inlet, in the Bench's inlet order): at the
+  inlet's center, moving at the last stage's surface speed along the inlet's `velocity` direction plus the idea
+  frame's own motion at that point, with no spin (a zero `velocity` moves it with the robot only). The inlet is free
+  when no in-play ball's center is within one ball diameter of its center; while it is not, the ball waits at the
+  end of the last stage. A ball handed to the idea is in play (`field`, held by the idea), so it no longer counts
+  toward `capacity`.
 - **Reverse.** A ball pushed back below the start of a stage goes to the end of the stage before (or to the front of
   its hopper lane); a ball already in the launcher model never comes back.
 - **No feed load.** The load of pushing balls along is not modeled: the rollers turn as if the balls weren't there.

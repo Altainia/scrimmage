@@ -2,13 +2,15 @@
 
 An `intake_part` idea hands the balls it carries to the hopper at its first outlet; a `launcher_part` idea takes them
 from the last stage at its inlets (one per lane, in the Bench's inlet order) and its first outlet is where a ball
-counts as launched. This module parses the two keys into their ports (the boxes and points, in the idea's frame); the
-hand-offs themselves are in ballpath.py."""
+counts as launched. This module parses the two keys into their ports (the boxes and points, in the idea's frame) and
+holds the launcher idea's feed (IdeaLauncherFeed); the intake hand-off itself is in ballpath.py."""
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+
+import numpy as np
 
 from .. import i18n
 
@@ -87,3 +89,44 @@ def inlet_ports(sec: dict, by_name: dict, n_lanes: int) -> InletPorts | None:
         directions.append((0.0, 0.0, 0.0) if speed < 1e-12 else tuple(x / speed for x in v))
     return InletPorts(part=inst.name, body=f"{inst.name}.frame", outlet=outlet, centers=tuple(centers),
                       directions=tuple(directions))
+
+
+class IdeaLauncherFeed:
+    """The last stage's hand-off to a launcher idea: lane k's ball enters at the idea's inlet k (its center, at the
+    last stage's surface speed along the inlet's direction, plus the frame's own motion there), in play, once no
+    in-play ball's center is within one ball diameter of that inlet. BallPath reaches it as it reaches a launcher
+    model (`busy_lanes`, `positions`), and calls `place` in place of the model's `feed`."""
+
+    def __init__(self, port: InletPorts, model, data, balls, lanes: tuple[float, ...]):
+        self.port, self.model, self.data, self.balls = port, model, data, balls
+        self.lanes = tuple(lanes)
+        self.frame = model.body(port.body).id
+        self.centers = [np.asarray(c, float) for c in port.centers]
+        self.directions = [np.asarray(u, float) for u in port.directions]
+
+    def _inlets_world(self):
+        d = self.data
+        rot = d.xmat[self.frame].reshape(3, 3)
+        return [d.xpos[self.frame] + rot @ c for c in self.centers]
+
+    def busy_lanes(self, d: float) -> set[float]:
+        """The lane positions whose inlet has an in-play ball's center within `d`."""
+        b = self.balls
+        play = np.flatnonzero(b.field)
+        if not len(play):
+            return set()
+        pos = b._qpos[play, :3]
+        return {self.lanes[k] for k, at in enumerate(self._inlets_world())
+                if np.min(np.linalg.norm(pos - at, axis=1)) < d}
+
+    def place(self, i: int, lane: int, speed: float) -> None:
+        """Ball i into play at lane `lane`'s inlet, moving at `speed` along its direction (turned with the frame)."""
+        from .build import BALL_BITS
+        from .ideas import inlet_release
+        pos, vel = inlet_release(self.model, self.data, self.frame, self.centers[lane],
+                                 speed * self.directions[lane])
+        self.balls.place(i, pos, vel, np.zeros(3), BALL_BITS)
+
+    def positions(self) -> list:
+        """No ball is inside a launcher model: always []."""
+        return []

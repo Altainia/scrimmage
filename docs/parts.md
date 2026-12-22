@@ -184,8 +184,9 @@ What carries over from the Bench file:
   spin (no spreads), as soon as no ball's center is within a diameter of it. If the inlet stays blocked for a second, a
   note says how many are still waiting. A preload needs an inlet and a `[range]`. The field's `[range] preload` (the
   counted ball path's) is separate.
-- **Not yet.** Handing balls to and from the counted path (`[shooter]`), aiming from an idea, and the Drive tab's
-  "slower than real time" reason are coming. Until then an idea and a `[shooter]` on one robot run side by side.
+- **Not yet.** Aiming from an idea and the Drive tab's "slower than real time" reason are coming. An idea hands balls
+  to and from the counted path (`[shooter]`) only when `intake_part` or `launcher_part` names it (see
+  [test-range.md](test-range.md#bench-ideas-at-the-ends-of-the-path)); any other idea runs beside it.
 
 ### Device IDs
 

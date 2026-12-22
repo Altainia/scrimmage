@@ -15,7 +15,10 @@ holding balls at an arc length s from 0 (its hopper side) to its path_length, th
 - **Forward.** A ball reaching the end of stage k enters stage k + 1 at 0 when that entry is clear, else it waits at
   the end; the hopper releases a lane's front ball onto the first stage at 0 while that stage runs forward and its
   entry is clear. A ball reaching the end of the last stage is fed to the launcher model (`FedBall`, at the stage's
-  surface speed) when no launcher ball in its lane is still within one diameter of the entry, else it waits.
+  surface speed) when no launcher ball in its lane is still within one diameter of the entry, else it waits. With a
+  launcher idea (`launcher_part`, a `handoff`: handoff.IdeaLauncherFeed) it is placed in play at the idea's inlet for
+  its lane instead, moving at the stage's surface speed along that inlet's direction, when no in-play ball's center
+  is within one diameter of that inlet, else it waits.
 - **Reverse.** A ball pushed below 0 on stage k goes to the end of stage k - 1, or back to the front of its hopper
   lane from the first stage; if that place is blocked it stops at 0. A ball in the launcher model never comes back.
   A ball resting at a boundary (nothing moving it) stays on the stage it's on.
@@ -27,7 +30,8 @@ holding balls at an arc length s from 0 (its hopper side) to its path_length, th
 
 A ball's launcher index (`Launcher.insert` numbers the balls it is fed) maps back to its range ball through `take`.
 The launcher is reached through the shooter (`busy_lanes`, `feed`, `positions`), so the same path feeds a ball
-launcher or a disc shooter.
+launcher or a disc shooter; a launcher idea's feed answers `busy_lanes` and `positions` the same way and takes the
+ball with `place`.
 
 **Discs** (a disc shooter, `[shooter] kind = "disc"`) take the same path in one lane (the channel holds one disc at
 a time): they lie flat in a single-file row on the stages, spaced by their diameter, the simplest choice (the path
@@ -67,8 +71,10 @@ STOPPED_SPEED = 1e-3
 
 
 class BallPath:
-    def __init__(self, config, balls: Balls, shooter):
+    def __init__(self, config, balls: Balls, shooter, handoff=None):
         self.config, self.balls, self.shooter = config, balls, shooter
+        self.handoff = handoff                  # an IdeaLauncherFeed: a launcher idea takes the balls (no shooter)
+        self._entry = handoff if handoff is not None else shooter     # busy_lanes and positions come from here
         m = balls.model
         self.lanes = config.lanes
         self.r = balls.r                        # the shooter's kind's (Balls.r): only its pieces take the path
@@ -150,11 +156,13 @@ class BallPath:
         """Move the balls on the stages dt seconds and feed the launcher model at its time t. The balls the launcher
         model turned away at once (no_contact, no_wheel), as (ball, ExitedBall): the caller logs them."""
         u = self.surface_speeds()
-        busy = self.shooter.busy_lanes(self.d)        # lane positions with a piece near the launcher's entry
+        busy = self._entry.busy_lanes(self.d)         # lane positions with a piece near the launcher's entry
         turned_away: list[tuple[int, ExitedBall]] = []
         for lane in range(len(self.lanes)):
             fed = self._move(lane, u, dt, self.lanes[lane] in busy)
-            if fed is not None:
+            if fed is not None and self.handoff is not None:
+                self.handoff.place(fed, lane, u[-1])    # into play at the launcher idea's inlet `lane`
+            elif fed is not None:
                 index, shot = self.shooter.feed(self.lanes[lane], u[-1], t)
                 if shot is not None:
                     turned_away.append((fed, shot))
@@ -309,7 +317,7 @@ class BallPath:
         """Per lane, (where, s) for each ball from the launcher's side back: "launcher" (s from its entry), a stage's
         name (s along it) or "hopper" (s 0)."""
         out = []
-        pos = {index: s for index, _, s in self.shooter.positions()}
+        pos = {index: s for index, _, s in self._entry.positions()}
         for lane in range(len(self.lanes)):
             row = [(LAUNCHER, float(pos.get(index, np.nan))) for index, (_, ln) in self.in_launcher.items()
                    if ln == lane]
@@ -328,7 +336,7 @@ class BallPath:
         if bb.at == HOPPER:
             return any(self.hopper[k] for k in lanes)
         if bb.at == LAUNCHER:
-            near = self.shooter.busy_lanes(self.d)
+            near = self._entry.busy_lanes(self.d)
             return any(self.lanes[k] in near for k in lanes)
         k = self._names.index(bb.at.removeprefix("stage:"))
         point = bb.fraction * self._length[k]
