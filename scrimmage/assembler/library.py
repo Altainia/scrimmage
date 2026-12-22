@@ -149,7 +149,8 @@ def ideas(dirs: list[Path], config_dir: Path) -> list[dict]:
     seen: set[Path] = set()
     for d in dirs:
         try:
-            files = sorted(f for f in Path(d).iterdir() if f.suffix == ".toml" and f.is_file())
+            files = sorted(f for f in Path(d).iterdir()
+                           if f.suffix == ".toml" and not f.name.startswith(".") and f.is_file())
         except OSError:
             continue
         for f in files:

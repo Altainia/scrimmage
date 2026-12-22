@@ -489,9 +489,9 @@ class BenchSession:
 
     def put_options(self, file) -> dict:
         """Put on a robot…'s choices for the idea: {idea: its file's absolute path, robots: [{path, display_path}] (the
-        robot configs in the session folder and its parent, by name), plates: [{name, why: "moving" | "under_inlet"}]
-        (the plates with no role written that have a surface speed, or that a ray straight down from an inlet's center
-        hits first), shafts: [the idea's shaft names]} (decisions 12, 14)."""
+        robot configs in the session folder and its parent, by name), plates: [{name, why: "moving" | "under_inlet",
+        surface_speed (a moving one's, as its file has it)}] (the plates with no role written that have a surface speed,
+        or that a ray straight down from an inlet's center hits first), shafts: [the idea's shaft names]} (decisions 12, 14)."""
         with self._lock:
             idea = self._need(file)
             bench = idea.bench
@@ -516,8 +516,9 @@ class BenchSession:
             asked = [p for p in bench.plates if "role" not in raw.get(p.name, {})]
             under = _under_inlets(bench) if asked else set()
             for p in asked:
-                if p.surface_speed:
-                    plates.append({"name": p.name, "why": "moving"})
+                if p.surface_speed:   # as the file has it: sent back for an answer that isn't a belt
+                    plates.append({"name": p.name, "why": "moving",
+                                   "surface_speed": raw.get(p.name, {}).get("surface_speed", p.surface_speed)})
                 elif p.name in under:
                     plates.append({"name": p.name, "why": "under_inlet"})
             shafts = list(bench.shafts)

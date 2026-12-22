@@ -228,6 +228,8 @@ class AttachMixin:
             # a part folder changed (Import again rewrites the folder, not the robot config): build the robot again,
             # past MuJoCo's cache, which keeps a mesh by its file name and time to the second
             mujoco.mj_clearCache(mujoco.mj_getCache())
+            if self.robot.doc is not None:
+                self.robot.read_only_reason = None   # worded again below: it may have been the part's old errors
             if not r_changed:
                 self.robot.version += 1
             r_changed = True

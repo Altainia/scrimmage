@@ -900,6 +900,8 @@ def test_robots_and_plate_questions(tmp_path):
         assert [Path(r["path"]).name for r in out["robots"]] == ["robot.toml"]
         assert out["robots"][0]["path"] == str((tmp_path / "robot.toml").resolve())
         assert {(p["name"], p["why"]) for p in out["plates"]} == {("floor", "under_inlet"), ("belt0", "moving")}
+        by = {p["name"]: p for p in out["plates"]}
+        assert by["belt0"]["surface_speed"] == 1 and "surface_speed" not in by["floor"], by   # sent back if not a belt
         assert out["shafts"] == ["roller"]
         assert out["idea"] == str(tray.resolve())
         code, body = s.edit({"file": "tray.toml", "op": "set", "version": s.state()["version"],

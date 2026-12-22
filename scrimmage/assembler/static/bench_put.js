@@ -13,7 +13,7 @@ const WHY = {
   moving: () => t("Its surface moves ({key}). On a robot a plate moves only with the robot, unless it is a belt a shaft runs.", { key: "surface_speed" }),
   under_inlet: () => t("The balls drop onto it. On a robot the floor is the field's carpet."),
 };
-let put = null;   // the dialog's idea: {file, idea (its absolute path), shafts, plates: Map name -> {fs, written, pending}}
+let put = null;   // the dialog's idea: {file, idea (its absolute path), shafts, plates: Map name -> {fs, written, pending, surface_speed}}
 
 function showErrors(list) {
   const ul = $("#bench-put-errors");
@@ -24,13 +24,18 @@ function showErrors(list) {
 const answerOf = (fs) => { const x = fs.querySelector("input[type=radio]:checked"); return x ? x.value : null; };
 
 // The plate's answer as bench keys ({error} when the belt's pulley diameter isn't a length); null when unanswered.
-// A belt's surface speed comes from its shaft, so its surface_speed goes; another answer leaves no belt keys.
+// A belt's surface speed comes from its shaft, so its surface_speed goes; another answer leaves no belt keys, and a
+// moving plate's surface_speed as the dialog found it (a belt answered first took it out of the file).
 function valuesOf(name, fs) {
   const answer = answerOf(fs);
   if (!answer) return null;
   const k = (x) => `plate.${name}.${x}`;
   const send = (key, v) => [valueOf(key).sendKey, v];
-  if (answer !== "belt") return Object.fromEntries([send(k("role"), answer), send(k("shaft"), null), send(k("pulley_diameter"), null)]);
+  if (answer !== "belt") {
+    const speed = put.plates.get(name).surface_speed;
+    return Object.fromEntries([send(k("role"), answer), send(k("shaft"), null), send(k("pulley_diameter"), null),
+      ...(speed !== undefined ? [send(k("surface_speed"), speed)] : [])]);
+  }
   const shaft = fs.querySelector("select").value;
   if (!shaft) return { error: t("The idea has no shaft to run a belt.") };
   const d = units.parse(fs.querySelector("input[inputmode=decimal]").value, "length");
@@ -108,7 +113,8 @@ export function initPut() {
     $("#bench-put-go").hidden = none;
     const qs = none ? [] : data.plates.map((p) => plateQuestion(p));
     $("#bench-put-plates").replaceChildren(...qs);
-    for (const fs of qs) put.plates.set(fs.dataset.plate, { fs, written: null, answer: null, pending: null });
+    const speeds = new Map(data.plates.map((p) => [p.name, p.surface_speed]));
+    for (const fs of qs) put.plates.set(fs.dataset.plate, { fs, written: null, answer: null, pending: null, surface_speed: speeds.get(fs.dataset.plate) });
     showErrors([]);
     dlg.showModal();
   });

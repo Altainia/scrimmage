@@ -244,6 +244,15 @@ def set_attach(doc, name: str, attach, pos, rot) -> None:
             _set_value(p, key, _vec(v), after)
 
 
+def set_pos(doc, name: str, pos) -> None:
+    """Only the part's pos (Snap): its attach and rot stay as they are written."""
+    p = _find(doc, name)
+    if _is_zero(pos):
+        p.pop("pos", None)
+    else:
+        _set_value(p, "pos", _vec(pos), ("attach", "stock", "path", "bench", "name"))
+
+
 _RESERVED = set(PLACEMENT_KEYS)      # a [[part]]'s keys that aren't a parameter (a path part's grip too)
 
 

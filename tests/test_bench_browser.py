@@ -1430,6 +1430,35 @@ def test_put_on_a_robot_a_belt_asks_for_its_shaft_and_pulley(make_bench_page, tm
     page.wait_for_selector("#bench-put-errors", state="hidden")   # the refusal goes once the edit is in
 
 
+def test_put_on_a_robot_a_belt_then_the_floor_keeps_its_surface_speed(make_bench_page, tmp_path):
+    """A moving plate answered "A belt" and then "The floor" gets its surface_speed back (and no belt keys): the
+    Bench still runs it as it did."""
+    import tomllib
+    from test_bench_server import BELT0
+
+    def before(folder):
+        _tray_session("parent")(folder)
+        (folder / "tray.toml").write_text((folder / "tray.toml").read_text() + BELT0)
+    page = make_bench_page(before=before, name="ideas")
+    _on_stage(page, "tray")
+    page.click("#bench-put")
+    page.wait_for_selector("#bench-put-dialog[open] [data-plate='belt0']")
+    page.check("#bench-put-plates [data-plate='belt0'] input[value='belt']")
+    page_units(page, "metric")
+    v0 = page.evaluate("__scrimmageBench.state.version")
+    page.fill("#bench-put-pulley-belt0", "50")
+    page.dispatch_event("#bench-put-pulley-belt0", "change")
+    page.wait_for_function(f"__scrimmageBench.state.version > {v0}")
+    plate = lambda: next(p for p in tomllib.loads((tmp_path / "ideas" / "tray.toml").read_text())["plate"]  # noqa: E731
+                         if p["name"] == "belt0")
+    assert plate()["role"] == "belt" and "surface_speed" not in plate()
+    page.check("#bench-put-plates [data-plate='belt0'] input[value='floor']")
+    page.wait_for_function("(__scrimmageBench.idea.merged.plate || []).some(p => p.name === 'belt0' && p.role === 'floor')")
+    got = plate()
+    assert got["role"] == "floor" and got["surface_speed"] == 1, got
+    assert "shaft" not in got and "pulley_diameter" not in got, got
+
+
 def test_put_on_a_robot_reloaded_doesnt_add_again(make_bench_page, tmp_path):
     """After landing in Add, a reload of the Robot tab doesn't open Add for the idea again (a second OK would add a
     second copy)."""

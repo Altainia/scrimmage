@@ -93,10 +93,11 @@ def snapped_pos(world, doc_part: dict, mine: tuple[str, str] | None, target: dic
     if name not in ideas:
         raise ValueError(i18n.t("only a Bench idea part snaps; {name} isn't one", name=repr(name)))
     if not isinstance(target, dict):
-        raise ValueError(i18n.t("target must be another idea's inlet or outlet, or the shooter's intake zone"))
+        raise ValueError(i18n.t("{target} must be another idea's inlet or outlet, or the shooter's intake zone",
+                                target="target"))
     t_part, t_kind, t_box = target.get("part"), target.get("kind"), target.get("box")
     if t_kind not in ("inlet", "outlet"):
-        raise ValueError(i18n.t("target {kind} must be {inlet} or {outlet}", kind=repr(t_kind),
+        raise ValueError(i18n.t("{target} {kind} must be {inlet} or {outlet}", target="target", kind=repr(t_kind),
                                 inlet="inlet", outlet="outlet"))
     if t_part is not None and t_part in _hanging_on(world, name):
         raise ValueError(i18n.t("{target} is on {name} or hangs on it, so it would move with it; snap to "

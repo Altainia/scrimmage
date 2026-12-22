@@ -170,7 +170,7 @@ class RobotMixin:
         outlets (their names), error (why it doesn't load, else None)}. Kept by its files' stats."""
         file = self._idea_file(path)
         if file is None:
-            why = i18n.t("bench must be a Bench idea's file")
+            why = i18n.t("{bench} must be a Bench idea's file", bench="bench")
             if isinstance(path, str) and path.strip():
                 try:
                     bench_path(self.robot.path.parent, path)
@@ -435,7 +435,7 @@ class RobotMixin:
                                            b.get("target"))
                 except ValueError as e:
                     raise EditError(f"{name}/snap", str(e)) from None
-                edits.set_attach(doc, name, _plain(p.get("attach")), pos, part.get("rot"))
+                edits.set_pos(doc, name, pos)
             return fn
         if op == "handoff":
             removed: list[str] = []

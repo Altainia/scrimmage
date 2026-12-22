@@ -894,3 +894,62 @@ def test_snap_op_refusals_are_on_the_snap_field(served, tmp_path):
     assert cfg.read_text() == original
     st, r = c.post("/api/robot/edit", {"version": v, "op": "nope"})
     assert "snap" in r["errors"][0]["message"], r
+
+
+def test_an_idea_broken_then_fixed_leaves_the_robot_writable(served, tmp_path):
+    """An idea file broken outside makes the robot read-only; fixed again, the robot is writable again (its reason
+    isn't kept from the broken look)."""
+    cfg = write_idea_robot(tmp_path / "r")
+    c, _ = served(text=_with_tray(cfg), name="r/robot.toml")
+    s = c.get("/api/robot/state")[1]
+    assert not s["read_only"], s
+    tray = tmp_path / "r" / "ideas" / "tray.toml"
+    good = tray.read_text()
+    tray.write_text(good + "\n[[plate]]\nname = 3\n")
+    s2 = c.get(f"/api/robot/state?since={s['version']}")[1]
+    assert s2["read_only"] and s2["errors"], s2
+    time.sleep(0.05)
+    tray.write_text(good)
+    s3 = c.get(f"/api/robot/state?since={s2['version']}")[1]
+    assert s3["errors"] == [], s3["errors"]
+    assert not s3["read_only"] and s3["read_only_reason"] is None, s3["read_only_reason"]
+
+
+def test_a_robot_that_isnt_toml_stays_read_only_when_an_idea_changes(served, tmp_path):
+    """A robot config that isn't valid TOML keeps saying so when a file beside it (an idea) changes."""
+    write_idea_robot(tmp_path / "r")
+    c, _ = served(text='[[part]\nname = "x"\n', name="r/robot.toml")
+    s = c.get("/api/robot/state")[1]
+    assert s["read_only"] and "not valid TOML" in s["read_only_reason"], s
+    tray = tmp_path / "r" / "ideas" / "tray.toml"
+    tray.write_text(tray.read_text() + "\n")
+    time.sleep(0.05)
+    s2 = c.get(f"/api/robot/state?since={s['version']}")[1]
+    assert s2["read_only"] and "not valid TOML" in s2["read_only_reason"], s2
+
+
+def test_library_skips_dot_files_beside_the_ideas(served, tmp_path):
+    """An editor's lock or backup file (.tray.toml, .#tray.toml) in the ideas folder isn't listed as an idea."""
+    cfg = write_idea_robot(tmp_path / "r")
+    ideas = tmp_path / "r" / "ideas"
+    for n in (".tray.toml", ".#tray.toml"):
+        (ideas / n).write_text((ideas / "tray.toml").read_text())
+    c, _ = served(text=cfg.read_text(), name="r/robot.toml")
+    _, lib = c.get("/api/robot/library")
+    assert sorted(i["path"] for i in lib["ideas"]) == ["ideas/launch.toml", "ideas/tray.toml"], lib["ideas"]
+
+
+def test_snap_writes_only_pos(served, tmp_path):
+    """Snap changes the idea's pos and nothing else: a hand-written rot = [0, 0, 30] stays as it was written."""
+    cfg = write_idea_robot(tmp_path / "r", shooter=True)
+    text = with_two_ideas(cfg).replace("rot = [0.0, 0.0, 30.0]", "rot = [0, 0, 30]", 1)
+    assert "rot = [0, 0, 30]\n" in text
+    c, cfg = served(text=text, name="r/robot.toml")
+    v = c.get("/api/robot/state")[1]["version"]
+    st, r = c.post("/api/robot/edit", {"version": v, "op": "snap", "name": "tray", "mine": {"kind": "outlet", "box": "out"},
+                                       "target": {"part": "launch", "kind": "inlet", "box": "feed"}})
+    assert st == 200 and r["ok"], r
+    after = cfg.read_text()
+    assert "rot = [0, 0, 30]\n" in after
+    changed = [ln for ln in set(after.splitlines()) ^ set(text.splitlines())]
+    assert changed and all(ln.startswith("pos = ") for ln in changed), changed

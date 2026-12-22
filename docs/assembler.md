@@ -65,10 +65,11 @@ written to the file and selected.
 When Bench ideas (the Bench tab's idea files) sit next to the robot file, in one of the folders beside it (such as
 `ideas/`) or in a folder added with **Add folder…**, the library lists them under **Bench ideas** with their motor
 slots, inlets and outlets. **Add** puts one on the robot as a `[[part]]` with `bench = "<file>"` (see
-[parts.md](parts.md), "Bench ideas"); the tree shows it as "Bench idea <file>". An idea that can't go on a robot
+[parts.md](parts.md#bench-ideas-on-a-robot)); the tree shows it as "Bench idea <file>". An idea that can't go on a robot
 (only ideas tried with a ball can, for now) or that has an error is listed with its Add button off and the reason
-under it. A Bench idea has no base of its own, so it goes on another part: on a robot with no parts the dialog says
-to add the robot's base first. When two ideas have the same name, their Add buttons name the file.
+under it. A Bench idea has no base of its own, so it goes on another part. A robot file with no parts yet opens
+read-only, its message saying how to start one (`scrimmage edit FILE --new swerve|differential`); put the idea on
+once the robot has its base. When two ideas have the same name, their Add buttons name the file.
 
 ## Attaching and moving parts
 
