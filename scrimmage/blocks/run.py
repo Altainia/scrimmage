@@ -526,7 +526,7 @@ class TestRun(_FailureWords):
                 result.seated[rod] = _w(lambda: seated_words(*got))
         result.notes = _ws(lambda: run_notes(self.world, self.program))
         tr = self.world.test_range
-        if tr is not None and tr.shooter is not None:
+        if tr is not None and tr.ball_path is not None:
             result.goals = dict(tr.counts()["goals"])
         if tr is not None:
             result.pieces = piece_log(tr)

@@ -191,9 +191,34 @@ What carries over from the Bench file:
   spin (no spreads), as soon as no ball's center is within a diameter of it. If the inlet stays blocked for a second, a
   note says how many are still waiting. A preload needs an inlet and a `[range]`. The field's `[range] preload` (the
   counted ball path's) is separate.
-- **Not yet.** Aiming from an idea and the Drive tab's "slower than real time" reason are coming. An idea hands balls
-  to and from the counted path (`[shooter]`) only when `intake_part` or `launcher_part` names it (see
-  [test-range.md](test-range.md#bench-ideas-at-the-ends-of-the-path)); any other idea runs beside it.
+- **Hand-offs.** `[shooter]` keeps the counted ball path (`[shooter.hopper]`, `[[shooter.stage]]`); two keys put ideas at its ends
+  (see [test-range.md](test-range.md#bench-ideas-at-the-ends-of-the-path)). `intake_part` names the idea whose first
+  outlet the hopper takes its balls from, in place of the `[intake]` zone; `launcher_part` names the idea whose inlets
+  the last stage places its balls at (lane k at inlet k), in place of the stock launcher, and whose first outlet is
+  the launch. Either can be left out (that end stays the stock one), or both set:
+
+  ```toml
+  [shooter]
+  intake_part = "intake"     # the path starts at this idea's first outlet, not the intake zone
+  launcher_part = "shooter"  # the path's last stage feeds this idea's inlets, not the launcher model or fit
+  lanes = [0.0]              # one inlet of the idea per lane
+  [shooter.hopper]
+  capacity = 4
+  [[shooter.stage]]
+  name = "feeder"
+  part = "feeder"
+  path_length = 0.25
+  ```
+
+  A ball is held once all the way: by the intake idea up to its outlet, by the counted path (`robot` in the ledger,
+  `held_by` empty), then by the launcher idea from its inlet to its first outlet, where it is launched and no longer
+  held. With a launcher idea no launcher model is built: `scrimmage launcher aim` refuses the config (`[shooter]
+  launcher_part = "shooter": the aiming table is made from a launcher part's model; aiming a launcher idea comes with
+  its fit`), and a block test's run still reports the goals.
+- **No `[shooter]`: the ideas are the whole path.** Without `[shooter]` (or without these keys) nothing is handed off
+  or counted: a ball through an intake idea's outlet stays in play, and whatever is beyond it (another idea, the
+  floor) takes it physically.
+- **Not yet.** Aiming from an idea and the Drive tab's "slower than real time" reason are coming.
 
 ### Device IDs
 

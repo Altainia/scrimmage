@@ -190,7 +190,7 @@ inputs** that the part doesn't already fix.
 
 | key | meaning |
 |---|---|
-| `part` | the stock launcher part's name (required) |
+| `part` | the stock launcher part's name (required, unless `launcher_part` names a Bench idea as the launcher) |
 | `fit` | optional path (relative to the config) to a [Bench fit](#a-bench-fit-as-the-shooter): the shooter shoots from it instead of the launcher model. With it, `setup`, `[wheels]` and `[hood]` are refused |
 | `setup` | optional path (relative to the config) to a [launcher setup file](launcher.md#inputs) to take `[wheels]`, `[hood]` and `[air]` from. Inline sections below win over it |
 | `lanes` | ball positions across the wheels, meters from the launcher's center; default `[0.0]` (one lane) |
@@ -231,6 +231,42 @@ the config loads, and each mistake is an error naming the key. How the balls cro
   `[[stage]]` is still needed.
 - Both keys can't name the same part. With `kind = "disc"` or `"piece"` the keys are unknown keys: ideas take only
   balls.
+
+Both set, the ideas are the two ends and the counted path (hopper and stages) is the middle: a ball is held by the
+intake idea up to its first outlet, counted in the path (`robot`), then held by the launcher idea from its inlet to
+its first outlet, where it is launched (`fired` goes up) and is no longer held.
+
+```toml
+[[part]]
+name = "intake"
+bench = "ideas/tray_intake.toml"
+attach = "drive.top"
+pos = [0.25, 0.0, 0.4]
+[[part]]
+name = "shooter"
+bench = "ideas/flywheel.toml"
+attach = "drive.top"
+pos = [-0.25, 0.0, 0.45]
+
+[shooter]
+intake_part = "intake"     # the path starts at this idea's first outlet, not the intake zone
+launcher_part = "shooter"  # the path's last stage feeds this idea's inlets, not the launcher model or fit
+lanes = [0.0]              # the idea has one inlet
+[shooter.hopper]
+capacity = 4
+[[shooter.stage]]
+name = "floor"
+part = "hopper_floor"
+path_length = 0.40
+[[shooter.stage]]
+name = "feeder"
+part = "feeder"
+path_length = 0.25
+```
+
+With a launcher idea there is no launcher model: `scrimmage launcher aim` refuses the config, naming
+`launcher_part`, and the shooter draws nothing from the battery itself (the idea's motors are the robot's motors). A
+block test's run still reports each goal's count.
 
 ### The shooter shaft in the world
 

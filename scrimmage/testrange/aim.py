@@ -175,6 +175,11 @@ def load_model(config_path: Path, goal: str, hood_step_deg: float = 2.0) -> AimM
                               "`{scrimmage_disc_run}`", config_path=config_path, shooter_table="[shooter]",
                               kind_setting="kind = \"disc\"", scrimmage_disc_table="scrimmage disc table",
                               scrimmage_disc_run="scrimmage disc run"))
+    if shooter.launcher_part is not None:
+        raise AimError(i18n.t("{config_path}: {shooter_table} {launcher_part_setting}: the aiming table is made from "
+                              "a launcher part's model; aiming a launcher idea comes with its fit",
+                              config_path=config_path, shooter_table="[shooter]",
+                              launcher_part_setting=f'launcher_part = "{shooter.launcher_part.part}"'))
     goals = {g.name: g for g in built.range.goals}
     if goal not in goals:
         raise AimError(i18n.t("goal {goal} isn't in range {name}; its goals: {goals}",
