@@ -6,7 +6,9 @@ set_default()  # before any mujoco import (scrimmage does the same): GLFW aborts
 
 import pytest
 
-pytest_plugins = ["shard_plugin"]   # --shard K/N and --shard-report (CI runs the suite in shards)
+# shard_plugin: --shard K/N and --shard-report (CI runs the suite in shards); deadline_plugin: a hung browser test
+# stops the run, naming it
+pytest_plugins = ["shard_plugin", "deadline_plugin"]
 
 
 def pytest_configure(config):
