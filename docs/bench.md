@@ -1060,6 +1060,15 @@ last line still says UNCALIBRATED, since it can't tell a typed number from an es
   piece's edge only one contact on a round wheel's tread, off center, which tips the piece; the prism gives the two
   the edge should have. The flats change a shot's speed by about half a percent. Balls still meet round wheels.
 
+
+### A coarser step
+
+A ball's contacts hold at a 1 ms step (the robot World's), not only at the bench's own 0.1 ms: the curved ramp's
+exit speed was 2.50 m/s at 1 ms against 2.48 m/s at 0.1 ms, and hooded FUEL's 8.72 against 8.89 m/s (within 2%), every
+ball out both times. At 1 ms twelve balls packed on a belt run about 4 times faster than real time on the development
+machine. If you change `scrimmage/bench/squishy.py`, run `tests/test_bench_squishy_oracle.py`, which checks it call
+by call against the frozen `tests/squishy_oracle.py`, and time it with `tools/squishy_speed.py`.
+
 ## CAD
 
 When the room has picked an idea, its rough shapes can be swapped for CAD one at a time, so the rough and the
