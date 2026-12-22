@@ -261,8 +261,11 @@ Robot (`/api/robot/*`):
         is in the robot, else the marker's "<part>.<body>"), null when the robot itself carries it. A Bench idea's
         part (`bench = "<idea>.toml"`) also has bench (as written) and idea: {file (absolute; null when a team folder
         isn't set), mass (its `mass` key, kg, or null), preload (its `preload`, 0 by default), slots ({motorized
-        shaft: "motor"}), inlets, outlets (their names), error (why the idea file doesn't load, else null)}, read
-        from the idea file even when the config is invalid; its params is {}. Other parts have neither key. An
+        shaft: "motor"}), inlets, outlets (their names), error (why the idea file doesn't load, else null), targets
+        (where Snap can put it: [{part, kind: "inlet"|"outlet", box, label}], every other idea's inlets and outlets
+        but those on a part hanging on this one, then {part: null, kind: "outlet", box: "intake"} for the
+        [shooter.intake] zone; [] while the robot doesn't load)}, read from the idea file even when the config is
+        invalid (targets aside); its params is {}. Other parts have neither key. An
         outside edit of an idea file (or a file it includes) builds the robot again, as a part folder's does. mass_kg, com,
         bodies and joints are null when the config is
         invalid or read-only; com: {height, forward, left} (m), the robot's center of gravity at its start pose
@@ -274,7 +277,9 @@ Robot (`/api/robot/*`):
         scenario_open: true when the opened file is a scenario (the page then shows the Scenario tab). range: the
         config's [range] file as written (null: the plain field).
   GET  /api/robot/view             -> model_view of the current world (com: the robot's CG in the world, for the 3D
-        view's CG marker), or {} when read-only/invalid.
+        view's CG marker), or {} when read-only/invalid. A robot with a Bench idea part also has ideas: [{instance,
+        boxes: [{kind: "inlet"|"outlet", name, size (half sizes, m), pos, quat (world, start pose), mover, lpos,
+        lquat (in the mover's frame, as a geom's)}]}], inlets first; a robot without one has no ideas key.
   GET  /api/robot/library          -> {stock, folders, ideas}; folders lists each part folder (a folder holding part.toml)
         in the config's directory, in its parts/ subfolder, and in any added folders, once each: {name, path,
         slots, mounts, error, cad} (cad: {import_id, part, attach} from its import-origin.toml when it was built
@@ -335,6 +340,12 @@ Robot (`/api/robot/*`):
                 ['launcher_part = "launch"'] for another idea's end). Field error <name>/handoff (another role, no
                 [shooter], not a Bench idea part); a lane count the idea's inlets don't match is the loader's
                 status error.
+        snap    {name, mine?: {kind, box}, target: {part, kind, box}}   moves the Bench idea part (only its pos;
+                attach and rot kept, rounded to 1 µm) so its box `mine` sits on the target's center at the start
+                pose (assembler/snap.py): an outlet on an inlet, an inlet on an outlet or the intake zone (target
+                {part: null, kind: "outlet", box: "intake"}). Without mine, its first box of the kind that meets
+                the target. Field error <name>/snap (not a Bench idea part, a robot that doesn't load, a target on
+                this part or one hanging on it, a box that doesn't exist or doesn't meet the target).
         Success: {ok: true, version}. A rejected edit (field errors or validation): 200 with
         {ok: false, errors: [{field, message}]} and nothing is written. An add's part `path` (or `bench`) outside the
         config's folder but in a team folder is written as `{cad}/...` / `{code}/...`.

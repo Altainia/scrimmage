@@ -1,6 +1,7 @@
 // The inspector (right column, below the tree): the selected part's name, placement, parameters and device IDs.
 // A Bench idea part has its weight and preload in place of parameters, the idea's motorized shafts as its slots and,
-// on a robot with a [shooter], its Hand-off: which end of the counted path it is (the op `handoff`).
+// on a robot with a [shooter], its Hand-off: which end of the counted path it is (the op `handoff`). Its Placement has
+// a Snap row (the op `snap`): one of its boxes onto another idea's box or the intake zone (the state's idea.targets).
 // A motor slot also has its brake / coast and invert controls (the op `motor`): scrimmage can't read those from the
 // robot code. A slot whose table holds only its device and those two settings is still shown in the short form.
 // Each change posts one edit. Every field's container carries data-field="<instance>/<key>" (the server's
@@ -19,6 +20,7 @@ const PARAM_KIND = { m: "length", kg: "mass", N: "force", "N*m": "torque", "N/m"
 const SHORT = { TalonFX: ["motor", "ctre"], CANcoder: ["encoder", "ctre"], Pigeon2: ["gyro", "ctre"], PWM: ["motor", "pwm"], DIO: ["encoder", "channel_a"],
   SparkMax: ["motor", "rev"], SparkFlex: ["motor", "rev"], SparkMaxAbs: ["encoder", "rev"], SparkFlexAbs: ["encoder", "rev"] };
 const LAUNCHER_ONLY = ["part", "fit", "setup", "wheels", "hood"];   // scrimmage/testrange/shooter.py's: a launcher idea has none
+const snapChoices = new Map();                // "<inst>" -> the Snap target last chosen ("<part>|<kind>|<box>")
 const slotModes = new Map();                  // "<inst>/<slot>" -> "short" | "table" | "list" chosen locally
 let rerendering = false;                      // removing a focused input must not commit it
 let lastRendered = null;                      // the part the inspector shows
@@ -262,7 +264,48 @@ function placementSection(part) {
       { hint: isRoot ? t("This is the robot's root part: start_pose places it.") : t("A mount of another part, or one of its bodies (at the body's origin).") }),
     vecs.pos.fieldEl, vecs.rot.fieldEl,
     cadLine(part),
+    part.bench ? snapRow(part) : null,
     mountsHere.length ? h("p", { class: "hint" }, t("Mounts on {name}: {mounts}", { name: n, mounts: mountsHere.join(", ") })) : null);
+}
+
+// Snap: put one of this idea's boxes on a target (an outlet on an inlet, an inlet on an outlet or the intake zone).
+// Only its pos changes. Our box is chosen only when the idea has more than one of the kind that meets the target.
+const targetKey = (tg) => `${tg.part ?? ""}|${tg.kind}|${tg.box}`;
+function targetLabel(tg) {
+  if (tg.part === null) return t("the shooter's intake zone");
+  return tg.kind === "inlet" ? t("{part}: inlet {name}", { part: tg.part, name: tg.box })
+    : t("{part}: outlet {name}", { part: tg.part, name: tg.box });
+}
+
+function snapRow(part) {
+  const n = part.name, idea = part.idea || {};
+  const targets = idea.targets || [];
+  if (!targets.length) return null;
+  const sel = h("select", { id: "insp-snap-target" },
+    ...targets.map((tg) => h("option", { value: targetKey(tg) }, targetLabel(tg))));
+  if (targets.some((tg) => targetKey(tg) === snapChoices.get(n))) sel.value = snapChoices.get(n);
+  const mine = h("select", { id: "insp-snap-mine", "aria-label": t("Our box") });
+  const current = () => targets.find((tg) => targetKey(tg) === sel.value) || targets[0];
+  const fillMine = () => {
+    const kind = current().kind === "inlet" ? "outlet" : "inlet";
+    const names = (kind === "inlet" ? idea.inlets : idea.outlets) || [];
+    mine.replaceChildren(...names.map((nm) => h("option", { value: nm },
+      kind === "inlet" ? t("our inlet {name}", { name: nm }) : t("our outlet {name}", { name: nm }))));
+    mine.dataset.kind = kind;
+    mine.hidden = names.length < 2;
+    btn.disabled = !names.length || (store.state && store.state.read_only);
+  };
+  const btn = h("button", { type: "button", class: "btn btn-small", id: "insp-snap",
+    title: t("Move this idea so the box sits on the chosen one (only its position changes)"),
+    onclick: async () => {
+      const tg = current();
+      await edit("snap", { name: n, mine: { kind: mine.dataset.kind, box: mine.value || null },
+        target: { part: tg.part, kind: tg.kind, box: tg.box } });
+    } }, t("Snap"));
+  sel.addEventListener("change", () => { snapChoices.set(n, sel.value); fillMine(); });
+  fillMine();
+  return field(`${n}/snap`, "insp-snap-target", t("Snap to"), h("div", { class: "insp-snap" }, sel, mine, btn),
+    { hint: t("An outlet goes on an inlet, an inlet on an outlet or the intake zone. Snap before Hand-off: Feeds the shooter's path removes the zone.") });
 }
 
 // A part made from a CAD file: whether it sits where the CAD has it (the state's cad_pos, for what it attaches to),

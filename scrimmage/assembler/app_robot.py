@@ -15,7 +15,7 @@ from .. import i18n, teamfolders
 from ..inspection.report import line_dict
 from ..bench.spec import BenchError, load_bench
 from ..parts.assemble import PLACEMENT_KEYS, bench_path
-from . import edits, library, validate
+from . import edits, library, snap, validate
 from .doc import FileChanged
 from .edits import EditError
 from .live import LiveError, UnsavedRecording
@@ -107,6 +107,10 @@ class RobotMixin:
             out["joints"] = sum(1 for j in range(m.njnt) if int(m.body_rootid[m.jnt_bodyid[j]]) == root
                                 and int(m.jnt_type[j]) != int(mujoco.mjtJoint.mjJNT_FREE))
             out["com"] = self._robot_com(w)
+        for entry in parts:     # a Bench idea's Snap targets: the world's boxes (none while the robot has errors)
+            if "idea" in entry:
+                entry["idea"]["targets"] = (snap.targets(w, entry["name"]) if w is not None and w.parts is not None
+                                            else [])
         out["inspection"] = _inspection(w)
         if d is not None and d.doc is not None and any("bench" in p for p in edits.parts(d.doc)):
             out["shooter"] = self._shooter_ends(d.doc)    # only with an idea: a robot without one keeps its keys
@@ -413,12 +417,32 @@ class RobotMixin:
             motor_slots = {m.name for m in world.motors} if world is not None else None
             return lambda doc: edits.set_motor(doc, b.get("slot"), motor_slots=motor_slots,
                                                **{k: b[k] for k in ("neutral", "invert") if k in b})
+        if op == "snap":
+            world = self.result.world if self.result is not None and self.result.ok else None
+            mine = b.get("mine")
+
+            def fn(doc):
+                p = next((x for x in edits.parts(doc) if x.get("name") == name), None)
+                if p is None or "bench" not in p:
+                    raise EditError(f"{name}/snap", i18n.t("only a Bench idea part snaps; {name} isn't one",
+                                                           name=repr(name)))
+                if world is None or world.parts is None:
+                    raise EditError(f"{name}/snap", i18n.t("Snap needs the robot to load; fix its errors first"))
+                part = {k: _plain(p.get(k)) for k in ("name", "pos", "rot") if k in p}
+                try:
+                    pos = snap.snapped_pos(world, part, (mine.get("kind"), mine.get("box"))
+                                           if isinstance(mine, dict) and mine.get("box") is not None else None,
+                                           b.get("target"))
+                except ValueError as e:
+                    raise EditError(f"{name}/snap", str(e)) from None
+                edits.set_attach(doc, name, _plain(p.get("attach")), pos, part.get("rot"))
+            return fn
         if op == "handoff":
             removed: list[str] = []
             fn = lambda doc: removed.extend(edits.set_handoff(doc, name, b.get("role")))  # noqa: E731
             fn.removed = removed      # what the committed edit removed, for its answer
             return fn
-        raise ApiError(400, i18n.t("unknown op {op} (add, remove, rename, attach, params, ids, start, battery, match_devices, motor, handoff)",
+        raise ApiError(400, i18n.t("unknown op {op} (add, remove, rename, attach, params, ids, start, battery, match_devices, motor, handoff, snap)",
                                    op=repr(op)))
 
     def edit(self, body: dict) -> tuple[int, dict]:

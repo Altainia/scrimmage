@@ -5,9 +5,12 @@
 //
 // Hover a part to highlight it; click it to select it (tree and inspector follow). Mount triads show where
 // parts attach; in "pick in 3D" mode (the Add dialog's button) they become clickable targets. The "CG" button shows the
-// robot's center of gravity (the view's com) as an orange ball with a line down to the floor.
+// robot's center of gravity (the view's com) as an orange ball with a line down to the floor. A Bench idea's inlet and
+// outlet boxes (the view's `ideas`) are see-through boxes, inlets green (--idea-inlet) and outlets blue
+// (--idea-outlet); they can't be clicked, and the Mounts button shows and hides them with the triads.
 //
-// For tests: window.__scrimmage.scene is {instances, meshes, mounts, cg (the CG marker is shown), background}; window.__scrimmage.screenPos(name) gives the
+// For tests: window.__scrimmage.scene is {instances, meshes, mounts, cg (the CG marker is shown), background, ideaBoxes
+// (the idea boxes drawn), ideaBoxColors ([{instance, kind, name, color: "#rrggbb", visible}])}; window.__scrimmage.screenPos(name) gives the
 // client {x, y} of a mount ("<instance>.<mount>") or of an instance's center, or null when off screen;
 // window.__scrimmage.gpuMemory() is three's count of live GPU geometries and textures.
 
@@ -25,7 +28,7 @@ const CG = new THREE.Color(0xff8c1a);         // the center of gravity marker
 const CLICK_SLOP = 5;                          // px a press may move and still count as a click
 
 let renderer, scene, camera, controls, robot, floor, tip;
-let built = { geoms: [], mounts: [], instances: [], triad: 0.1, cg: null };   // what the current view drew
+let built = { geoms: [], mounts: [], instances: [], triad: 0.1, cg: null, boxes: [] };   // what the current view drew
 let disposables = [];                                    // geometries/materials of the current view
 let hovered = null;            // {kind: "instance"|"mount", name}
 let picking = false;
@@ -52,7 +55,7 @@ export function initView() {
 
   scene = new THREE.Scene();
   scene.background = new THREE.Color(theme.color("--watch-bg"));   // the page's theme (app.css)
-  theme.onChange(() => { scene.background.set(theme.color("--watch-bg")); requestRender(); });
+  theme.onChange(() => { scene.background.set(theme.color("--watch-bg")); updateBoxColors(); requestRender(); });
   const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8f96, 2.0);
   hemi.position.set(0, 0, 1);                  // sky is +z
   scene.add(hemi);
@@ -116,7 +119,9 @@ export function initView() {
   Object.defineProperty(window.__scrimmage, "scene", {
     configurable: true, enumerable: true,
     get: () => ({ instances: [...built.instances], meshes: built.geoms.length, mounts: built.mounts.length,
-      cg: !!(built.cg && built.cg.visible), background: `#${scene.background.getHexString()}` }),
+      cg: !!(built.cg && built.cg.visible), background: `#${scene.background.getHexString()}`,
+      ideaBoxes: built.boxes.length,
+      ideaBoxColors: built.boxes.map((b) => ({ ...b.userData.box, color: `#${b.material.color.getHexString()}`, visible: b.visible })) }),
   });
   window.__scrimmage.screenPos = screenPos;
   window.__scrimmage.frameRobot = frameRobot;
@@ -133,7 +138,7 @@ function clear() {
   disposables = [];
   robot.clear();
   if (floor) { scene.remove(floor); floor = null; }
-  built = { geoms: [], mounts: [], instances: [], triad: 0.1, cg: null };
+  built = { geoms: [], mounts: [], instances: [], triad: 0.1, cg: null, boxes: [] };
 }
 
 function build(view) {
@@ -199,6 +204,10 @@ function build(view) {
   }
 
   if (view.com) built.cg = cgMarker(view.com, size);
+  for (const idea of view.ideas || []) {
+    for (const bd of idea.boxes) built.boxes.push(ideaBox(idea.instance, bd));
+  }
+  updateBoxColors();
 
   hovered = keep && (keep.kind === "instance" ? names.has(keep.name) : built.mounts.some((m) => m.userData.mount === keep.name)) ? keep : null;
   updateMountVisibility();
@@ -224,6 +233,31 @@ function cgMarker(com, size) {
   g.visible = showCg;
   robot.add(g);
   return g;
+}
+
+// A Bench idea's inlet or outlet box: see-through, with its edges, drawn after the parts so it shows inside them.
+function ideaBox(instance, bd) {
+  const geo = new THREE.BoxGeometry(2 * bd.size[0], 2 * bd.size[1], 2 * bd.size[2]);
+  const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.25, depthWrite: false });
+  const edgeGeo = new THREE.EdgesGeometry(geo);
+  const edgeMat = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.9 });
+  disposables.push(geo, mat, edgeGeo, edgeMat);
+  const box = new THREE.Mesh(geo, mat);
+  box.add(new THREE.LineSegments(edgeGeo, edgeMat));
+  setPose(box, bd.pos, bd.quat);
+  box.renderOrder = 1;
+  box.userData.box = { instance, kind: bd.kind, name: bd.name };
+  robot.add(box);
+  return box;
+}
+
+function updateBoxColors() {
+  const c = { inlet: theme.color("--idea-inlet"), outlet: theme.color("--idea-outlet") };
+  for (const b of built.boxes) {
+    const col = c[b.userData.box.kind];
+    b.material.color.set(col);
+    b.children[0].material.color.set(col);
+  }
 }
 
 function updateCg() {
@@ -301,6 +335,7 @@ function updateMountVisibility() {
     dot.material.color.copy(hot ? SELECTED : PICK);
     dot.scale.setScalar(built.triad * (hot ? 0.4 : 0.28));
   }
+  for (const b of built.boxes) b.visible = showMounts && !picking;
   requestRender();
 }
 

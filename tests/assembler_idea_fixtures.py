@@ -72,3 +72,16 @@ def with_tray(cfg: Path) -> str:
     doc["part"].append({"name": "tray", "bench": "ideas/tray.toml", "attach": "drive.top", "pos": [0.0, 0.0, 0.3],
                         "mass": 2.0})
     return tomlkit.dumps(doc)
+
+
+def with_two_ideas(cfg: Path) -> str:
+    """The config text of `cfg` with both ideas on: tray on the chassis's top turned 30 degrees (rot [0, 0, 30]),
+    and launch on the tip of a stock arm that is itself pitched (its rot [0, 20, 0]), launch turned on it too."""
+    doc = tomlkit.parse(cfg.read_text())
+    doc["part"].append({"name": "tray", "bench": "ideas/tray.toml", "attach": "drive.top", "pos": [0.0, 0.0, 0.3],
+                        "rot": [0.0, 0.0, 30.0], "mass": 2.0})
+    doc["part"].append({"name": "arm", "stock": "arm", "attach": "drive.top", "pos": [-0.2, 0.0, 0.5],
+                        "rot": [0.0, 20.0, 0.0]})
+    doc["part"].append({"name": "launch", "bench": "ideas/launch.toml", "attach": "arm.tip", "pos": [0.0, 0.0, 0.1],
+                        "rot": [0.0, 0.0, -15.0], "mass": 1.0})
+    return tomlkit.dumps(doc)

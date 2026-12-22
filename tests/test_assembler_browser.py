@@ -1321,3 +1321,44 @@ def test_an_ideas_weight_and_preload_errors_show_beside_their_boxes(make_page, t
     page.wait_for_selector('[data-field="tray/mass"] > .field-msgs .error')
     assert "more than 0" in page.inner_text('[data-field="tray/mass"] > .field-msgs')
     assert cfg.read_text() == before
+
+
+def test_idea_boxes_in_3d_and_snap(make_page, tmp_path):
+    """Two ideas on the robot: their inlet (green) and outlet (blue) boxes are drawn; Snap moves tray's outlet onto
+    launch's inlet, launch stays, and Undo puts tray back."""
+    import tomllib
+    from assembler_idea_fixtures import with_two_ideas, write_idea_robot
+    cfg = write_idea_robot(tmp_path / "r", shooter=True)
+    cfg.write_text(with_two_ideas(cfg))
+    page, cfg = make_page(None, subdir="r")
+    page.wait_for_function("window.__scrimmage.state && !__scrimmage.state.read_only")
+    page.wait_for_function("__scrimmage.scene.ideaBoxes === 4")
+    colors = page.evaluate("__scrimmage.scene.ideaBoxColors")
+    assert sorted((c["instance"], c["kind"], c["name"]) for c in colors) == [
+        ("launch", "inlet", "feed"), ("launch", "outlet", "out"), ("tray", "inlet", "feed"), ("tray", "outlet", "out")]
+    for c in colors:
+        r, g, b = (int(c["color"][i:i + 2], 16) for i in (1, 3, 5))
+        if c["kind"] == "inlet":
+            assert g > r and g > b, c
+        else:
+            assert b > r and b > g, c
+        assert c["visible"], c
+    page.click("#view-mounts")       # the Mounts button hides them with the triads
+    assert not any(c["visible"] for c in page.evaluate("__scrimmage.scene.ideaBoxColors"))
+    page.click("#view-mounts")
+    page.evaluate("__scrimmage.select('tray')")
+    page.wait_for_selector("#insp-snap-target")
+    options = page.locator("#insp-snap-target option").all_inner_texts()
+    assert options == ["launch: inlet feed", "launch: outlet out", "the shooter's intake zone"], options
+    assert page.is_hidden("#insp-snap-mine")      # one outlet: nothing to choose
+    before = {p["name"]: p for p in tomllib.loads(cfg.read_text())["part"]}
+    page.select_option("#insp-snap-target", label="launch: inlet feed")
+    v = page.evaluate("__scrimmage.state.version")
+    page.click("#insp-snap")
+    page.wait_for_function(f"__scrimmage.state.version > {v}")
+    after = {p["name"]: p for p in tomllib.loads(cfg.read_text())["part"]}
+    assert after["tray"]["pos"] != before["tray"]["pos"] and after["launch"] == before["launch"]
+    tray = page.evaluate("__scrimmage.state.parts.find(p => p.name === 'tray').pos")
+    assert tray == pytest.approx(after["tray"]["pos"])
+    _undo(page)
+    assert tomllib.loads(cfg.read_text())["part"] == list(before.values())

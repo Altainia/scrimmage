@@ -79,6 +79,15 @@ sent. An attach the config can't build (an unknown mount, a loop) is rejected wi
 but not scenario files that use its names (such as `joint.<part>.<joint>`); update those yourself. **Delete part** is
 refused while other parts are attached to it.
 
+A Bench idea part's inlet and outlet boxes are drawn in the 3D view as see-through boxes: inlets green, outlets
+blue. They can't be clicked, and the **Mounts** button shows and hides them with the mount triads. Its
+**Placement** has **Snap to**: choose another idea's inlet or outlet, or the shooter's intake zone (on a robot with
+a `[shooter.intake]`), and press **Snap**. The idea moves so its box sits on the one chosen, center on center at the
+start pose: its outlet goes on an inlet, its inlet on an outlet or on the intake zone. When the idea has more than one
+box of that kind, a second list picks which. Only `pos` changes (its **Attach to** and **Rotation** stay), and it is
+one undo step. A box on the idea itself, or on a part that hangs on it (it would move with it), isn't offered. Snap to
+the intake zone before choosing **Feeds the shooter's path** under Hand-off: that choice removes the zone.
+
 ## Parameters and device IDs
 
 The inspector lists the part's parameters with their units, defaults and limits. A value equal to the default is

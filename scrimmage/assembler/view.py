@@ -86,6 +86,9 @@ def model_view(world, include_world: bool = False) -> dict:
            "com": [float(v) for v in d.subtree_com[world.robot_body]],   # the robot's CG in the world (the CG marker)
            "cylinders": _cylinders(world, d, body_mover),
            "sensors": _sensors(world, d, body_mover)}
+    ideas = _ideas(world, d, body_mover)
+    if ideas:       # only a robot with a Bench idea: one without keeps its view JSON as it was
+        out["ideas"] = ideas
     rng = world.test_range.range if world.test_range is not None else None
     layout = rng.apriltags if rng is not None else None
     out["apriltags"] = [] if layout is None else [
@@ -93,6 +96,33 @@ def model_view(world, include_world: bool = False) -> dict:
     if include_world:
         out["world_geoms"] = _world_geoms(world, d, root, ms, meshes, remap)
         out["movable"] = world.movable_objects()
+    return out
+
+
+def _ideas(world, d, body_mover: dict[int, int]) -> list[dict]:
+    """Each Bench idea part's inlet and outlet boxes, for the 3D view to draw: [{instance, boxes: [{kind ("inlet" or
+    "outlet"), name, size (half sizes, m), pos, quat (world, start pose), mover, lpos, lquat (in the mover's frame, as
+    a geom's)}]}], inlets first; [] for a robot without one."""
+    m = world.model
+    out = []
+    for inst in (world.parts.instances if world.parts is not None else []):
+        ip = getattr(inst.part, "idea_parts", None)
+        if ip is None:
+            continue
+        f = m.body(f"{inst.name}.frame").id
+        R = d.xmat[f].reshape(3, 3)
+        mover = body_mover.get(f, -1)
+        boxes = []
+        for kind, table in (("inlet", ip.inlet_boxes), ("outlet", ip.outlet_boxes)):
+            for name, (lo, hi) in table.items():
+                c = (np.asarray(lo, float) + np.asarray(hi, float)) / 2.0
+                half = (np.asarray(hi, float) - np.asarray(lo, float)) / 2.0
+                at = d.xpos[f] + R @ c
+                boxes.append({"kind": kind, "name": name, "size": [float(v) for v in half],
+                              "pos": [float(v) for v in at], "quat": _quat(d.xmat[f]), "mover": mover,
+                              "lpos": [float(v) for v in c] if mover >= 0 else [0.0, 0.0, 0.0],
+                              "lquat": [1.0, 0.0, 0.0, 0.0]})
+        out.append({"instance": inst.name, "boxes": boxes})
     return out
 
 

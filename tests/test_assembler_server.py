@@ -16,7 +16,7 @@ import pytest
 from scrimmage.assembler import templates, validate
 from scrimmage.assembler.server import App
 from fs_helpers import interrupt
-from assembler_idea_fixtures import with_tray as _with_tray, write_idea_robot
+from assembler_idea_fixtures import with_tray as _with_tray, with_two_ideas, write_idea_robot
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -698,7 +698,8 @@ def test_state_of_a_bench_part(served, tmp_path):
     assert p["bench"] == "ideas/tray.toml" and p["params"] == {}
     assert p["idea"] == {"file": str((tmp_path / "r" / "ideas" / "tray.toml").resolve()), "mass": 2.0,
                          "preload": 0, "slots": {"roller": "motor"}, "inlets": ["feed"], "outlets": ["out"],
-                         "error": None}
+                         "error": None, "targets": [{"part": None, "kind": "outlet", "box": "intake",
+                                                     "label": "the shooter's intake zone"}]}
     assert s["shooter"] == {"intake_part": None, "launcher_part": None, "intake_zone": True}
     assert all("bench" not in x and "idea" not in x for x in s["parts"] if x["name"] != "tray")
 
@@ -831,3 +832,65 @@ def test_handoff_fed_on_a_two_lane_shooter_is_the_loaders_error(served, tmp_path
     st, r = c.post("/api/robot/edit", {"version": v, "op": "handoff", "name": "tray", "role": "fed"})
     assert st == 200 and not r["ok"] and "lane count 2" in r["errors"][0]["message"], r
     assert cfg.read_text() == text
+
+
+def test_view_json_of_a_robot_without_ideas_is_unchanged(served):
+    for src in ("configs/kitbot.toml", "configs/swerve.toml"):
+        c, _ = served(src=src, name=Path(src).name)
+        _, v = c.get("/api/robot/view")
+        assert v["geoms"] and "ideas" not in v, src
+
+
+def test_view_of_a_robot_with_ideas_has_their_boxes(served, tmp_path):
+    cfg = write_idea_robot(tmp_path / "r", shooter=True)
+    c, _ = served(text=with_two_ideas(cfg), name="r/robot.toml")
+    _, v = c.get("/api/robot/view")
+    got = {i["instance"]: [(b["kind"], b["name"]) for b in i["boxes"]] for i in v["ideas"]}
+    assert got == {"tray": [("inlet", "feed"), ("outlet", "out")], "launch": [("inlet", "feed"), ("outlet", "out")]}
+    box = v["ideas"][0]["boxes"][1]     # tray's outlet: center [0.22, 0, 0.08], size [0.1, 0.3, 0.2]
+    assert box["size"] == pytest.approx([0.05, 0.15, 0.1]) and box["lpos"] == pytest.approx([0.22, 0.0, 0.08])
+    assert set(box) == {"kind", "name", "size", "pos", "quat", "mover", "lpos", "lquat"}
+    assert box["mover"] >= 0
+
+
+def test_state_of_a_bench_part_has_its_snap_targets(served, tmp_path):
+    cfg = write_idea_robot(tmp_path / "r", shooter=True)
+    c, _ = served(text=with_two_ideas(cfg), name="r/robot.toml")
+    s = c.get("/api/robot/state")[1]
+    tray = next(x for x in s["parts"] if x["name"] == "tray")
+    assert [(t["part"], t["kind"], t["box"]) for t in tray["idea"]["targets"]] == [
+        ("launch", "inlet", "feed"), ("launch", "outlet", "out"), (None, "outlet", "intake")]
+
+
+def test_snap_op_moves_only_the_idea_and_is_one_undo_step(served, tmp_path):
+    cfg = write_idea_robot(tmp_path / "r", shooter=True)
+    c, cfg = served(text=with_two_ideas(cfg), name="r/robot.toml")
+    original = cfg.read_text()
+    v = c.get("/api/robot/state")[1]["version"]
+    st, r = c.post("/api/robot/edit", {"version": v, "op": "snap", "name": "tray", "mine": {"kind": "outlet", "box": "out"},
+                                       "target": {"part": "launch", "kind": "inlet", "box": "feed"}})
+    assert st == 200 and r["ok"], r
+    parts = {p["name"]: p for p in tomllib.loads(cfg.read_text())["part"]}
+    before = {p["name"]: p for p in tomllib.loads(original)["part"]}
+    assert parts["tray"]["pos"] != before["tray"]["pos"]
+    assert parts["tray"]["rot"] == before["tray"]["rot"] and parts["tray"]["attach"] == "drive.top"
+    assert parts["launch"] == before["launch"]
+    st, r = c.post("/api/robot/undo")
+    assert st == 200 and r["ok"], r
+    assert cfg.read_text() == original
+
+
+def test_snap_op_refusals_are_on_the_snap_field(served, tmp_path):
+    cfg = write_idea_robot(tmp_path / "r", shooter=True)
+    c, cfg = served(text=with_two_ideas(cfg), name="r/robot.toml")
+    original = cfg.read_text()
+    v = c.get("/api/robot/state")[1]["version"]
+    st, r = c.post("/api/robot/edit", {"version": v, "op": "snap", "name": "tray",
+                                       "target": {"part": "tray", "kind": "outlet", "box": "out"}})
+    assert st == 200 and not r["ok"] and r["errors"][0]["field"] == "tray/snap", r
+    st, r = c.post("/api/robot/edit", {"version": v, "op": "snap", "name": "arm",
+                                       "target": {"part": "launch", "kind": "inlet", "box": "feed"}})
+    assert st == 200 and not r["ok"] and r["errors"][0]["field"] == "arm/snap", r
+    assert cfg.read_text() == original
+    st, r = c.post("/api/robot/edit", {"version": v, "op": "nope"})
+    assert "snap" in r["errors"][0]["message"], r
