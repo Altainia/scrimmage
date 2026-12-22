@@ -20,6 +20,7 @@ from ..checks import consume_peaks, resolve_signal
 from ..devicecheck import check_devices
 from ..driverstation import MATCH_KEYS, REAL_DS_WAITING, STATIONS, MatchSettings, check_game_data, normalize_mode
 from ..session import REAL_DS_INPUTS, Session, SessionError
+from ..speedwatch import SpeedWatch
 from ..tracks import PortInputs
 from .recorder import DriveRecorder, RecordingError, RecordingExists
 from .simlock import SimLock
@@ -137,6 +138,8 @@ class LiveManager:
         self._opmode: str | None = None   # the opmode the page chose for its mode (None: the only one, or none)
         self._speed: float | None = 1.0
         self._speed_locked: str | None = None
+        # what a slow session with Bench ideas spends its time on (SpeedWatch.slow); None without ideas
+        self._slow: dict | None = None
         # the FRC Driver Station app drives (Session.real_ds): None from start() until the session has read its config
         # (start()'s real_ds, or the config's [driver_station] real); the last session's stays after it ends
         self._real_ds: bool | None = False
@@ -175,6 +178,7 @@ class LiveManager:
         self._last_frame = self._last_state = -math.inf
         self._frame_t: float | None = None
         self._dirty = True   # a poke moved something since the last frame
+        self._watch: SpeedWatch | None = None   # set only while a session with Bench ideas runs
 
     # -- public ---------------------------------------------------------------------------------------------
 
@@ -206,7 +210,7 @@ class LiveManager:
             self._state, self._error, self._config_path, self._step = "starting", None, config_path, None
             self._t, self._mode, self._enabled, self._paused = 0.0, "teleop", False, False
             self._opmode = None
-            self._speed, self._speed_locked = speed, None
+            self._speed, self._speed_locked, self._slow = speed, None, None
             self._real_ds, self._ds_report = (None if real_ds is None else bool(real_ds)), None
             # restart() keeps the match settings, the box and the robot's game data: a restart is the same match,
             # as restart_robot keeps the game data
@@ -263,6 +267,7 @@ class LiveManager:
                    "chosen_mode": self._mode, "enabled": self._enabled,
                    "match": dict(self._match) if self._match is not None else None, "stations": list(STATIONS),
                    "paused": self._paused, "speed": self._speed, "speed_locked": self._speed_locked,
+                   "slow": dict(self._slow) if self._slow is not None else None,
                    "recording": rec is not None and rec.recording, "pokes": rec.pokes if rec is not None else 0,
                    "can_save": rec is not None and not rec.empty and self._state not in ("idle", "starting"),
                    "real_ds": self._real_ds is True, "chosen_opmode": self._opmode,
@@ -489,6 +494,7 @@ class LiveManager:
             else:
                 await self._until_stopped(session.start(), stopping)
             self._session = session
+            self._watch = SpeedWatch.for_world(session.world)
             self._rev_noticed = False
             if not session.real_ds:
                 session.set_mode("disabled")
@@ -499,6 +505,9 @@ class LiveManager:
             await self._run(session, stopping)
         finally:
             self._session = None   # stopping: state messages keep the last readouts
+            self._watch = None
+            with self._lock:
+                self._slow = None
             if session.bridge is not None:
                 with self._lock:
                     self._robot_game_data = session.bridge.ds.game_data
@@ -773,6 +782,13 @@ class LiveManager:
                 self._speed_locked = b.realtime_reason if b.frees_clock else None
                 if session.real_ds:
                     self._ds_report = dict(self._readouts["match"])
+                if self._watch is not None:   # only a robot with Bench ideas
+                    if self._state != "running" or self._paused:
+                        self._watch.reset()
+                        self._slow = None
+                    else:
+                        self._watch.sample(now, session.t, b.physics_skipped)
+                        self._slow = self._watch.slow(self._speed, realtime=b.frees_clock or session.real_ds)
             for sig in self._signals:
                 try:
                     signals[sig.name] = sig.read(session)

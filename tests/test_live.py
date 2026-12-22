@@ -135,6 +135,7 @@ def test_start_runs_and_frames_decode(running):
     s = st[-1]
     assert s["source"] == "live" and "pose" in s["readouts"] and isinstance(s["console_seq"], int)
     assert s["mode"] == "disabled" and s["enabled"] is False and s["speed"] == 1.0 and s["speed_locked"] is None
+    assert s["slow"] is None   # a robot with no Bench idea: never a reason
 
 
 def test_pause_holds_time_and_step_advances_exactly(running):
