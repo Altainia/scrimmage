@@ -205,3 +205,12 @@ def test_belts_pass_the_energy_check(piece):
     (p,) = result.pieces
     assert p.status == "out", p.status
     assert result.energy and all(e.ok for e in result.energy), result.energy
+
+
+def test_the_editor_offers_the_plate_roles():
+    from scrimmage.bench.fields import fields_payload
+    p = fields_payload()
+    assert p["fields"]["plate.role"]["choices"] == "plate_roles"
+    assert p["choices"]["plate_roles"] == ["part", "floor", "belt"]
+    assert p["fields"]["plate.pulley_diameter"]["length"] is True
+    assert p["fields"]["plate.shaft"]["choices"] == "shafts"

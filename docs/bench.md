@@ -549,6 +549,35 @@ checks and summary say so for each moving plate.
 An `[[inlet]]`'s `velocity` sets how a piece starts; a moving plate keeps it moving. Every face of the box moves
 (MuJoCo's surface velocity covers the whole box), so a piece touching its side or underside is pushed along x too.
 
+#### Belts
+
+A plate with `role = "belt"` is a belt a shaft drives: its surface runs at the shaft's speed (rps) times pi times
+`pulley_diameter`, along the plate's +x, backward when the shaft turns backward. The shaft feels the belt's load: the
+pull on every piece on the belt goes back through the pulley as a torque, so a loaded belt slows its motor as a loaded
+wheel does. A shaft can carry both a belt and wheels (a roller with its belt), or nothing but the belt; its
+`wheel_inertia` is then the pulleys' and the belt's.
+
+```toml
+[shaft.conveyor]
+motor = "NEO550"
+gearing = 12.0
+wheel_inertia = 0.0005
+target_rps = 8
+kP = 0.5
+
+[[plate]]
+name = "hopper_floor"
+role = "belt"
+shaft = "conveyor"
+pulley_diameter_in = 1.5     # 8 rps x pi x 1.5 in = 0.96 m/s
+center = [0.3, 0.0, 0.0]
+size = [0.6, 0.3, 0.01]
+```
+
+On a robot (Bench ideas on a robot, coming), a belt's shaft is a motor the robot code drives, a `floor` plate is left
+off because the real carpet is there, and a `part` plate is built as it is, still, with a warning if it has a
+`surface_speed`.
+
 ### `[[bar]]`
 
 A round bar or tube (a capsule): give its two ends `a` and `b`, or `center`, `axis` and `length`.
