@@ -254,9 +254,14 @@ preset = "default"
   angles, the part's inertia (`wheel_moi + added_moi`) more than 20% from the fit's driven shafts', and an idea
   changed since it was fitted (or gone): warnings, in the log, the session's warnings, the scenario report and the
   Test tab's notes; the shooter still runs.
-- **Said once per run** (the report's and the Test tab's notes): a shot at a wheel speed or hood angle outside the
-  fit (it used the edge value), a shot at a point where under 90% of the Bench's balls got out, and balls reaching
-  the shooter more than 50% faster or slower than the Bench fed them.
+- **Balls it doesn't shoot**, taken out of play as `stuck` like the launcher model's, each with its own reason in
+  the report (`launcher: ...`): `too_slow`, the wheel more than 5% slower than the fit's slowest point when the ball
+  reached it (the Bench never tried that speed; a wheel at rest doesn't throw), and `none_out`, a point where none
+  of the Bench's balls got out. Neither is reported as `jammed`: the table doesn't say why the Bench's balls stayed
+  in.
+- **Said once per run** (the report's and the Test tab's notes): each of those two; a shot faster than the fit's
+  fastest point or at a hood angle outside it (it used the edge's numbers); a shot at a point where under 90% of
+  the Bench's balls got out; and balls reaching the shooter more than 50% faster or slower than the Bench fed them.
 - **UNCALIBRATED**, always: the aiming table's line names the fit.
 
 ## The launcher part
@@ -460,7 +465,7 @@ hopper model](launcher.md#feeding-balls-from-your-own-hopper-model-fedball)): th
 the entry speed (the last stage's surface speed) and the range's ball. In the world the simulator builds it for you;
 in standalone Python you build it yourself. A ball the launcher turns away at the entry (`no_contact`: the gap is too
 big to squeeze it, or `no_wheel`: no wheel under its lane) or that jams is taken out of play as `stuck`, and the
-report says why.
+report says why. A [fitted shooter](#a-bench-fit-as-the-shooter) adds `too_slow` and `none_out`.
 
 **The intake zone.** `[shooter.intake]` is a box that rides on a robot body:
 

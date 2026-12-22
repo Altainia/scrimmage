@@ -6,7 +6,10 @@ same way. The shaft is the same ShaftModel (the part's motor, count, gearing and
 in takes the table's numbers at the wheel's speed as it meets it: for the table's contact time it loads the shaft with
 a torque that takes the table's energy out of it (energy / (contact x the shaft's speed then), so the work over the
 pass is the table's energy at whatever speed the shaft runs), then it leaves at the table's speed, elevation, yaw and
-backspin, at the hood angle of that moment. A table point with nothing out makes a jam.
+backspin, at the hood angle of that moment. A table point with nothing out (the Bench's balls jammed, escaped or
+stalled there: the table doesn't say which) ends the ball unshot, "none_out"; a wheel slower than the fit's slowest
+point turns the ball away unshot, "too_slow". Neither is called a jam: the launcher model's "jammed" is a ball it
+saw stall, which the table never shows.
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ from ..launcher.shaft import ShaftModel
 SUBSTEP = 1e-3               # s, the longest step while a ball is in contact
 MIN_OMEGA = 1.0              # rad/s: the load torque's speed floor (a stopped wheel takes no energy anyway)
 LOW_OUT = 0.9                # a table point where fewer of the Bench's balls got out than this is noted
+SLOW_TOLERANCE = 0.05        # a wheel slower than the fit's slowest point by more than this share isn't shot at all
 FEED_SPREAD = 0.5            # a feed this much faster or slower than the fit's is noted
 WHEEL_TOL = 0.02             # the part's wheel diameter against the fit's: an error beyond this
 BALL_DIAMETER_TOL = 0.03     # the range's ball against the fit's piece: errors beyond these
@@ -168,9 +172,9 @@ class FittedLauncher:
                                       "made at; the shot used the nearest", angle=f"{self.exit_angle_deg:.0f}",
                                       low=f"{a:g}", high=f"{b:g}"))
         if not math.isfinite(shot.exit_speed):
-            self._note("jam", i18n.t("a shot at {rps} rps is where none of the Bench's balls got out: it jammed",
-                                     rps=f"{rps:.0f}"))
-        if not math.isfinite(shot.contact_s):        # no ball met the wheel there: it sits jammed, as the model's do
+            self._note("none_out", i18n.t("a ball reached the shooter at {rps} rps, where none of the Bench's balls "
+                                          "got out, so it wasn't shot", rps=f"{rps:.0f}"))
+        if not math.isfinite(shot.contact_s):        # no ball met the wheel there: it sits in the shooter, as a jam's does
             shot = dataclasses.replace(shot, contact_s=JAM_TIME)
         if not math.isfinite(shot.energy_j):
             shot = dataclasses.replace(shot, energy_j=0.0)
@@ -180,8 +184,23 @@ class FittedLauncher:
         return shot
 
     def insert(self, fed: FedBall, t: float) -> ExitedBall | None:
-        """Feed a ball: it is in contact from now. Never turned away (None)."""
+        """Feed a ball: it is in contact from now (None), or, for a wheel slower than any the fit tried, turned away
+        at once: its ExitedBall, status "too_slow" (the Bench never saw that speed, so the table says nothing about
+        it; a wheel at rest doesn't throw a ball)."""
         rps = abs(self.shaft.speed) / (2.0 * math.pi)
+        low = self.fit.rps_range[0]
+        if rps < (1.0 - SLOW_TOLERANCE) * low:
+            self._note("too_slow", i18n.t("a ball reached the shooter with its wheel at {rps} rps, slower than the "
+                                          "{low} rps the Bench fit starts at, so it wasn't shot; spin the wheel up "
+                                          "before feeding, or fit the idea down to slower speeds", rps=f"{rps:.0f}",
+                                          low=f"{low:g}"))
+            index = self._count
+            self._count += 1
+            m = fed.ball.mass
+            nan = math.nan
+            energy = Energy(0.0, 0.5 * m * fed.entry_speed ** 2, nan, nan, 0.0, 0.0, 0.0)
+            return ExitedBall(index=index, status="too_slow", t_enter=t, t_exit=nan, speed=nan, spin=nan,
+                              launch_deg=nan, yaw_deg=nan, lane=fed.lane, energy=energy)
         feed = self.fit.feed_speed
         if feed > 0.0 and abs(fed.entry_speed - feed) > FEED_SPREAD * feed:
             self._note("feed", i18n.t("balls reached the shooter at {speed} m/s; the Bench fed them at {feed} m/s, "
@@ -198,7 +217,7 @@ class FittedLauncher:
         if s.exit_speed != s.exit_speed:           # NaN: nothing got out at this point on the Bench
             energy = Energy(from_shaft=p.from_shaft, entry_kinetic=entry, exit_linear=0.0, exit_spin=0.0,
                             potential=0.0, slip_loss=p.from_shaft + entry, hysteresis_loss=0.0)
-            return ExitedBall(index=p.index, status="jammed", t_enter=p.t_enter, t_exit=math.nan, speed=math.nan,
+            return ExitedBall(index=p.index, status="none_out", t_enter=p.t_enter, t_exit=math.nan, speed=math.nan,
                               spin=math.nan, launch_deg=math.nan, yaw_deg=math.nan, lane=p.fed.lane, energy=energy)
         spin = s.backspin_rps * 2.0 * math.pi
         linear = 0.5 * m * s.exit_speed ** 2

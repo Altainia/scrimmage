@@ -250,7 +250,7 @@ def warnings(fit: Fit) -> list[str]:
     for p in fit.points:
         at = f"{p.rps:g} rps" + (f", {p.hood_deg:g}°" if p.hood_deg is not None else "")
         if math.isnan(p.exit_speed):
-            out.append(i18n.t("at {at} no ball got out: a robot shot there jams", at=at))
+            out.append(i18n.t("at {at} no ball got out: a robot's ball there isn't shot", at=at))
         elif p.out_fraction < 0.9:
             out.append(i18n.t("at {at} only {share} of the balls got out", at=at, share=f"{p.out_fraction:.0%}"))
     return out

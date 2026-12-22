@@ -966,9 +966,11 @@ scrimmage bench fit pinch.toml --shaft top --speeds 30:90:7 --pieces 5 --out ../
   every driven shaft gave the ball, and the share of the balls fed that got out.
 - **The hood:** `--hood CURVE=LOW:HIGH:N` moves that curve's end so the exit angle is each value (its `end_deg` is the
   exit angle + 90).
-- **What it drops:** sidespin (the robot's ball takes backspin only). Between points the robot interpolates; beyond
-  the table it uses the edge value and says so once per run, and never extrapolates. A point where no ball got out
-  makes a jam on the robot.
+- **What it drops:** sidespin (the robot's ball takes backspin only). Between points the robot interpolates; above
+  the table's fastest point it uses that point's numbers and says so once per run, and never extrapolates. Below its
+  slowest point (by more than 5%) the robot doesn't shoot the ball at all (`too_slow`): the Bench never saw that
+  speed, and a wheel at rest doesn't throw. A point where no ball got out doesn't shoot the robot's ball either
+  (`none_out`). Neither is called a jam: the table doesn't say why the Bench's balls stayed in.
 - **Several motors:** the robot part has one shaft, which carries the whole shot: a pinch idea's two driven shafts
   are the robot part's `count = 2`, and the table's energy is both shafts'.
 - **Always UNCALIBRATED:** the Bench takes no measurement files yet, so a fitted shooter's numbers are estimates

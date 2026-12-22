@@ -6,7 +6,7 @@ A table point is the wheel at that speed as a ball meets it: the robot makes its
 Bench's dip is not in the numbers. The points cover a grid: every speed at every hood angle (one row for a fixed hood).
 Between points every number is interpolated linearly in speed and in angle; outside the grid the edge's numbers are
 used and `Shot.clamped` says which edge. A point where nothing got out has no exit speed (NaN): a shot interpolated
-from it has none either, and the robot calls it jammed.
+from it has none either, and the robot doesn't shoot that ball (status "none_out").
 """
 
 from __future__ import annotations
