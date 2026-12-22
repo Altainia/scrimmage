@@ -1362,3 +1362,29 @@ def test_idea_boxes_in_3d_and_snap(make_page, tmp_path):
     assert tray == pytest.approx(after["tray"]["pos"])
     _undo(page)
     assert tomllib.loads(cfg.read_text())["part"] == list(before.values())
+
+
+def test_an_idea_sunk_into_the_chassis_warns_on_its_tree_row(make_page, tmp_path):
+    """tray's floor plate 5 mm into the chassis's top: its tree row has a warning dot and the status line counts the
+    warning; raised clear (an edit), the dot goes."""
+    import tomlkit
+    from assembler_idea_fixtures import with_tray, write_idea_robot
+    cfg = write_idea_robot(tmp_path / "r")
+    doc = tomlkit.parse(with_tray(cfg))
+    tray = next(p for p in doc["part"] if p["name"] == "tray")
+    tray["pos"] = [0.0, 0.0, 0.0]
+    tray["ids"] = {"roller": "PWM:4"}           # so its only warning is the overlap
+    cfg.write_text(tomlkit.dumps(doc))
+    page, cfg = make_page(None, subdir="r")
+    page.wait_for_function("window.__scrimmage.state && !__scrimmage.state.read_only")
+    page.wait_for_selector('.tree-item[data-name="tray"] > .tree-row .dot-warning')
+    fields = page.evaluate("__scrimmage.state.warnings.map(w => w.field)")
+    assert [f for f in fields if f.startswith("tray/")] == ["tray/overlap"], fields
+    assert f"{len(fields)} warning" in _problems(page)
+    assert "tray's floor is inside drive's chassis" in page.inner_text("body")
+    page.evaluate("__scrimmage.select('tray')")
+    page.wait_for_selector("#insp-pos-2")
+    page.fill("#insp-pos-2", "12")             # inches (the default Units): 0.3 m up, clear of the chassis
+    page.keyboard.press("Enter")
+    page.wait_for_function("!__scrimmage.state.warnings.some(w => w.field === 'tray/overlap')")
+    assert page.locator('.tree-item[data-name="tray"] > .tree-row .dot').count() == 0

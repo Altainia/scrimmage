@@ -165,6 +165,11 @@ field it is about (for example "unknown device type" under a bad ID). Problems t
 all warnings, are listed above the status bar, with the part's name as a link. The status
 bar counts them. A part with problems has a dot in the tree.
 
+A Bench idea whose shapes sit inside another part at the start pose (the chassis, a stock part, or another idea) warns
+on the idea's row: "tray's floor is inside drive's chassis: a ball can be caught there". Up to 2 mm in is a mounting
+face and doesn't warn. Each pair of parts warns once, naming the first pair of pieces found; of two ideas, the one
+first in the file has the warning. Robots without a Bench idea are not checked.
+
 ## Undo
 
 **Undo** and **Redo** (top right) step through this session's edits; the file is rewritten each time. The server

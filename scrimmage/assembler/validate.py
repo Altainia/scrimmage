@@ -52,7 +52,8 @@ def _map_warning(message: str) -> FieldError:
 def check(text: str, path) -> Result:
     """Run `text` through load_config_text and build_world; never raises for a bad config. A config with an
     [inspection] section also warns of each limit the robot is over at its start pose (inspection.report.warnings,
-    in the Units and Language settings)."""
+    in the Units and Language settings). A Bench idea's shape inside another part warns on the idea's row
+    (overlap.idea_overlaps)."""
     try:
         cfg = load_config_text(text, path)
         world = build_world(cfg)
@@ -60,7 +61,8 @@ def check(text: str, path) -> Result:
         return Result(False, _map_error(_strip_path(str(e), path), e.fields), [], None)
     except Exception as e:   # a bug-shaped failure still must not take the server down
         return Result(False, [FieldError("status", f"{type(e).__name__}: {e}")], [], None)
-    found = [_map_warning(w) for w in world.warnings]
+    from .overlap import idea_overlaps   # here: overlap imports FieldError from this module
+    found = [_map_warning(w) for w in world.warnings] + idea_overlaps(world)
     if world.inspection is not None:     # an [inspection] section: its over-limit lines on the status line
         found += [FieldError("status", shown(w)) for w in warnings(world.inspection.start)]
     return Result(True, [], found, world)
