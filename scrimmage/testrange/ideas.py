@@ -299,20 +299,22 @@ class IdeaPreload:
         self.waiting = list(self.slots)
         self.since = t_s           # when the inlet last took a ball (or the reset)
 
-    def step(self, m: mujoco.MjModel, d: mujoco.MjData) -> None:
+    def step(self, m: mujoco.MjModel, d: mujoco.MjData) -> int | None:
+        """The ball that entered at the inlet this step, or None."""
         if not self.waiting:
-            return
+            return None
         R = d.xmat[self.frame].reshape(3, 3)
         at = d.xpos[self.frame] + R @ self.center
         balls = self.balls
         play = np.flatnonzero(balls.field)
         if len(play) and np.min(np.linalg.norm(balls._qpos[play, :3] - at, axis=1)) < self.diameter:
-            return
+            return None
         i = self.waiting.pop(0)
         at, vel = inlet_release(m, d, self.frame, self.center, self.velocity)
         from .build import BALL_BITS
         balls.place(i, at, vel, R @ self.spin, BALL_BITS)
         self.since = float(d.time)
+        return i
 
     def notes(self, t_s: float, lang=None) -> list[str]:
         if not self.waiting or t_s - self.since < self.WAIT_NOTE:

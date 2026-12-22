@@ -95,7 +95,9 @@ class IdeaLauncherFeed:
     """The last stage's hand-off to a launcher idea: lane k's ball enters at the idea's inlet k (its center, at the
     last stage's surface speed along the inlet's direction, plus the frame's own motion there), in play, once no
     in-play ball's center is within one ball diameter of that inlet. BallPath reaches it as it reaches a launcher
-    model (`busy_lanes`, `positions`), and calls `place` in place of the model's `feed`."""
+    model (`busy_lanes`, `positions`), and calls `place` in place of the model's `feed`. `handed` is the balls
+    handed to the idea and not yet launched: only those launch at its first outlet (RangeRuntime._idea_launch), not a
+    ball that bounced in from the field."""
 
     def __init__(self, port: InletPorts, model, data, balls, lanes: tuple[float, ...]):
         self.port, self.model, self.data, self.balls = port, model, data, balls
@@ -103,6 +105,11 @@ class IdeaLauncherFeed:
         self.frame = model.body(port.body).id
         self.centers = [np.asarray(c, float) for c in port.centers]
         self.directions = [np.asarray(u, float) for u in port.directions]
+        self.handed: set[int] = set()
+
+    def reset(self) -> None:
+        """No ball handed off yet (BallPath.reset)."""
+        self.handed = set()
 
     def _inlets_world(self):
         d = self.data
@@ -126,6 +133,7 @@ class IdeaLauncherFeed:
         pos, vel = inlet_release(self.model, self.data, self.frame, self.centers[lane],
                                  speed * self.directions[lane])
         self.balls.place(i, pos, vel, np.zeros(3), BALL_BITS)
+        self.handed.add(i)
 
     def positions(self) -> list:
         """No ball is inside a launcher model: always []."""

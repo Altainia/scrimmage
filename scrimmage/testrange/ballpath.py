@@ -107,6 +107,8 @@ class BallPath:
         self.path: list[list[list]] = [[] for _ in range(n)]   # per lane [ball, stage, s], the launcher's side first
         self.in_launcher: dict[int, tuple[int, int]] = {}      # launcher index -> (ball, lane)
         self._last_pickup = -np.inf
+        if self.handoff is not None:
+            self.handoff.reset()
 
     def unload_launcher(self) -> None:
         """The launcher model's balls back to the front of their lanes' hoppers (still the robot's), in the order they

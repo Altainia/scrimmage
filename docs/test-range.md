@@ -649,8 +649,11 @@ and it is launched in the step its center enters the idea's first outlet box. It
 going straight up or down), and the robot's pose and velocity. `hood_deg`, `shooter_rps` and `exit_slip` stay empty,
 as the idea has no hood or launcher shaft. The `fired` count goes up, and the first hit, apex and nearest goal are
 tracked from the exit. The ball keeps flying as it was, with no launch clearance: the idea's outlet is where it
-already is. A ball through another outlet, or one that falls out of the idea elsewhere, is not a launch (the second is
-noted as having left).
+already is. Only a ball the counted path handed to the idea (or one of the idea's own `preload`) launches, once per
+hand-off: a ball that bounces into the idea's mouth off the field, or one that left the idea's bounds without
+launching, records its exit (`idea_outlet`) and is no launch; picked up and handed off again, it launches again. A
+ball through another outlet, or one that falls out of the idea elsewhere, is not a launch (the second is noted as
+having left).
 
 **Launch clearance.** The launcher's own geometry doesn't collide (unless its part has
 [`collide = true`](parts.md#stock-parts-that-collide)), but the robot's frame and bumpers do, and an exit

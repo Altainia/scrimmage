@@ -228,7 +228,9 @@ class RangeRuntime:
         if self.feeder is not None:
             self.feeder.step(float(self.world.data.time))
         for preload in self.idea_preloads:          # a Bench idea's preload enters at its inlet, as a feed does
-            preload.step(self.world.model, self.world.data)
+            i = preload.step(self.world.model, self.world.data)
+            if i is not None and self._launcher_watch is not None and preload.name == self._launcher_watch.name:
+                self.ball_path.handoff.handed.add(i)    # a launcher idea's preloaded ball is the robot's: it launches
         self._prev[:] = self.balls._qpos[:, :3]     # after the launches and feeds: a placed ball's first step moves
         self.balls.apply_flight_forces()
         self.balls.apply_rolling_resistance()
@@ -348,10 +350,14 @@ class RangeRuntime:
         self.events = self.balls.after_step(self._prev)
         for watch in self.idea_watches:   # after the ledger's work (a ball scored is out of play), before the intake
             watch.update(self.world.model, self.world.data, self.balls)
-            if watch is self._launcher_watch:     # a launcher idea's first outlet: the exit is a launch
+            if watch is self._launcher_watch:     # a launcher idea's first outlet: a handed-off ball's exit is a launch
+                handed = self.ball_path.handoff.handed
                 for i, name in watch.exits:
-                    if name == self._launch_outlet:
+                    if name == self._launch_outlet and i in handed:
+                        handed.discard(i)
                         self._idea_launch(i)
+                # a handed-off ball that left the idea's bounds (or play) some other way is no longer handed off
+                handed &= set(watch.c.slots[watch.inside].tolist())
         for watch in self.idea_watches:   # a ball one idea let go of inside another's bounds: the other holds it
             watch.claim(self.balls)
         if soft is not None:

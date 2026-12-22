@@ -4,7 +4,7 @@ import math
 import numpy as np
 import pytest
 
-from handoff_fixtures import LAUNCH, TRAY_OUT, handoff_world
+from handoff_fixtures import LAUNCH, TRAY_OUT, handoff_cfg, handoff_world
 from range_fixtures import drive
 from scrimmage.testrange.balls import BallState
 from scrimmage.testrange.build import BALL_BITS
@@ -27,9 +27,12 @@ def to_world(w, p):
     return w.data.xpos[b] + w.data.xmat[b].reshape(3, 3) @ np.asarray(p, float)
 
 
-def throw(w, i, p_frame, vel, ang_vel=(0, 0, 0)):
-    """Ball i at p_frame (the shooter idea's frame) with world velocity `vel` and angular velocity `ang_vel`."""
+def throw(w, i, p_frame, vel, ang_vel=(0, 0, 0), handed=True):
+    """Ball i at p_frame (the shooter idea's frame) with world velocity `vel` and angular velocity `ang_vel`; with
+    `handed` the counted path has handed it to the launcher idea (as IdeaLauncherFeed.place marks it)."""
     w.test_range.balls.place(i, to_world(w, p_frame), vel, ang_vel, BALL_BITS)
+    if handed:
+        w.test_range.ball_path.handoff.handed.add(i)
 
 
 def launched(tmp_path):
@@ -106,3 +109,46 @@ def test_a_launched_ball_is_no_longer_held(tmp_path):
         assert counts["held"] == 0 and counts["fired"] == 1, counts
         assert log["held_by"] is None and log["outcome"] != "held", log
         drive(w, w.model.opt.timestep)
+
+
+def test_a_ball_the_path_never_handed_off_is_not_launched(tmp_path):
+    # a ball bouncing into the launcher idea's mouth from the field: its exit is recorded, but it is no launch
+    w = handoff_world(tmp_path, launcher=LAUNCH)
+    throw(w, 0, BACK_FACE, (3, 0, 1), (0, -20, 0), handed=False)
+    drive(w, 0.01)
+    log = w.test_range.ball_log()[0]
+    assert log["idea_outlet"] == "out", log
+    assert log["launcher_status"] is None and log["fired_t"] is None
+    assert w.test_range.counts()["fired"] == 0
+
+
+def test_a_handed_off_ball_that_left_is_no_longer_handed_off(tmp_path):
+    w = handoff_world(tmp_path, launcher=LAUNCH)
+    throw(w, 0, INLET, (-1.5, 0, 0))     # out the tray's back edge
+    drive(w, 1.0)
+    assert 0 not in w.test_range.ball_path.handoff.handed
+    throw(w, 0, BACK_FACE, (3, 0, 1), handed=False)    # back into the mouth, not through the path
+    drive(w, 0.01)
+    assert w.test_range.ball_log()[0]["idea_outlet"] == "out"
+    assert w.test_range.counts()["fired"] == 0
+
+
+def test_a_handed_off_ball_launches_again_when_handed_off_again(tmp_path):
+    w, _ = launched(tmp_path)
+    assert w.test_range.counts()["fired"] == 1
+    drive(w, 1.0)                                   # out of the idea's bounds
+    throw(w, 0, BACK_FACE, (3, 0, 1))
+    drive(w, 0.01)
+    assert w.test_range.counts()["fired"] == 2
+
+
+def test_a_ball_preloaded_into_the_launcher_idea_is_launched(tmp_path):
+    from scrimmage.world import World
+    cfg = handoff_cfg(tmp_path, launcher=LAUNCH)
+    next(p for p in cfg["part"] if p["name"] == "shooter")["preload"] = 1
+    w = World({**cfg, "range": {**cfg["range"], "floor_balls": True}}, tmp_path)
+    drive(w, 1.5)       # it enters at the inlet `feed` and rolls along +x into the outlet
+    r = w.test_range
+    i = r.layout.idea_slots["shooter"][0]
+    assert r.ball_log()[i]["launcher_status"] == "launched", r.ball_log()[i]
+    assert r.counts()["fired"] == 1
