@@ -391,14 +391,15 @@ The config is TOML, a plain text format of `key = value` lines. Each `[[part]]` 
 Two words to know: a **slot** is a place on a part where a device plugs in (the elevator has a `lift` motor
 slot and an `encoder` slot), and a **mount** is a named spot on a part that other parts bolt onto (the chassis
 has `front_left`, `center`, `top`...). Parts and their slots and mounts are listed by `scrimmage parts`.
-**Field coordinates.** Every position you give scrimmage or read from it (`[robot] start_pose`, `[partner] start`,
-scenario `pose` checks, the MCP tools, `/MuJoCo/GroundTruthPose`, `run.csv`, reports and the web app's numbers) is in
-WPILib 2027's field coordinates: meters from the field's center, +x toward the blue alliance wall, +y to the left when
-facing +x, and headings in degrees counterclockwise from +x. So `[6.27, 0.0, 180.0]` on the 16.54 m field is 2 m from
-the blue wall on the center line, facing the red wall. The web app draws the field with the blue wall on the left.
-Range files (`[[element]]` centers, named starts, goals) keep the 2026 corner coordinates they were written in; scrimmage
-converts at its edges. A hand-written `[model] mjcf` robot with no range is placed on a 16.54 × 8.07 m field whose center is at
-MuJoCo (8.27, 4.035); the web app takes the center from the floor plane, so center a hand-written floor there too.
+**Field coordinates.** Every position you give scrimmage or read from it (`[robot] start_pose`, `[partner] start`, a
+config's `[[range.source]]` and `[[range.sink]]` centers, scenario `pose` checks, the MCP tools,
+`/MuJoCo/GroundTruthPose`, `run.csv`, reports and the web app's numbers) is in WPILib 2027's field coordinates: meters
+from the field's center, +x toward the blue alliance wall, +y to the left when facing +x, and headings in degrees
+counterclockwise from +x. So `[6.27, 0.0, 180.0]` on the 16.54 m field is 2 m from the blue wall on the center line,
+facing the red wall. The web app draws the field with the blue wall on the left. Range files (`[[element]]` centers,
+named starts, goals) keep the 2026 corner coordinates they were written in; scrimmage converts at its edges. A
+hand-written `[model] mjcf` robot with no range is placed on a 16.54 × 8.07 m field whose center is at MuJoCo (8.27,
+4.035); the web app takes the center from the floor plane, so center a hand-written floor there too.
 
 This is a swerve robot, shortened from `configs/swerve.toml`:
 

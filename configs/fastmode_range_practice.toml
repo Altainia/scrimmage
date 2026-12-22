@@ -28,7 +28,7 @@ floor_balls = false
 # a HUB comes back here too.
 [[range.source]]
 name = "intake_practice"
-center = [6.0, 1.5]       # m, field x and y (WPILib 2026 coordinates, blue wall at x = 0)
+center = [2.27, 2.535]    # m from the field's center (WPILib 2027 field frame, +x toward the blue wall)
 size = [1.0, 1.0]         # m along x and y
 keep = 6
 interval = 0.5            # s
@@ -46,7 +46,7 @@ interval = 0.5            # s
 # HUB, on the NEUTRAL ZONE side, out of play and gives them back to the source. Move it to where your misses end up.
 [[range.sink]]
 name = "behind_the_hub"
-center = [5.8, 4.035]     # m: the HUB's far side is at x = 5.22 and the BUMPs end at x = 5.19, short of this area
+center = [2.47, 0.0]      # m: the HUB's far side is at x = 3.05 and the BUMPs end at x = 3.08, short of this area
 size = [1.0, 2.0]
 height = 0.3              # m: balls on the carpet or bouncing low, not ones flying over
 

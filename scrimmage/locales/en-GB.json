@@ -104,5 +104,6 @@
   "{mass} modeled": "{mass} modelled",
   "x (toward the blue wall)": "x (towards the blue wall)",
   "y (toward the left side, seen from red)": "y (towards the left side, seen from red)",
-  "Field direction: 0° is +x (toward the blue wall), 90° is +y": "Field direction: 0° is +x (towards the blue wall), 90° is +y"
+  "Field direction: 0° is +x (toward the blue wall), 90° is +y": "Field direction: 0° is +x (towards the blue wall), 90° is +y",
+  "area ({x0}..{x1} x {y0}..{y1} m) must lie inside the field ({lo_x}..{hi_x} x {lo_y}..{hi_y} m from its center)": "area ({x0}..{x1} x {y0}..{y1} m) must lie inside the field ({lo_x}..{hi_x} x {lo_y}..{hi_y} m from its centre)"
 }

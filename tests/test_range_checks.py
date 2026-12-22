@@ -272,8 +272,8 @@ def test_scenario_range_mismatch_on_passed_session(tmp_path):
     assert settings["preload"] == 0          # nothing was applied
 
 
-ZONE = {"name": "s", "center": [6.0, 4.0], "keep": 2}
-ZONE_SCENARIO = ('[range]\nfloor_balls = false\n\n[[range.source]]\nname = "s"\ncenter = [6.0, 4.0]\nkeep = 2\n\n'
+ZONE = {"name": "s", "center": [2.27, 0.035], "keep": 2}   # WPILib 2027 field frame
+ZONE_SCENARIO = ('[range]\nfloor_balls = false\n\n[[range.source]]\nname = "s"\ncenter = [2.27, 0.035]\nkeep = 2\n\n'
                  '[[step]]\nmode = "disabled"\nduration = 0.2\n')
 
 

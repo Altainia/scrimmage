@@ -33,6 +33,13 @@ def section(tmp_path, text):
     return parse_range_section(tomllib.loads(new_config("standin") + '\n[range]\nfile = "2026"\n' + text), tmp_path)
 
 
+def f27(x, y):
+    """A world point (the 2026 corner frame) in WPILib 2027's field frame, as a config's zone center is written."""
+    from scrimmage.parts.field import FIELD_LENGTH, FIELD_WIDTH
+
+    return [round(FIELD_LENGTH / 2 - x, 6), round(FIELD_WIDTH / 2 - y, 6)]
+
+
 def test_a_floor_source_parses_with_its_defaults(tmp_path):
     rng = parse(tmp_path, HEAD + SOURCE)
     (s,) = rng.sources
@@ -116,8 +123,8 @@ def test_a_sink_over_a_source_warns(tmp_path):
 
 
 def test_a_configs_range_adds_zones_to_the_file(tmp_path):
-    sec = section(tmp_path, '[[range.source]]\nname = "s"\ncenter = [3.0, 4.0]\n'
-                            '[[range.sink]]\nname = "k"\ncenter = [10.0, 4.0]\nheight = 0.5\n')
+    sec = section(tmp_path, '[[range.source]]\nname = "s"\ncenter = [5.27, 0.035]\n'
+                            '[[range.sink]]\nname = "k"\ncenter = [-1.73, 0.035]\nheight = 0.5\n')
     base = load_range("2026", ROOT)
     assert sec.range.name == base.name and len(sec.range.goals) == len(base.goals)
     assert [s.name for s in sec.range.sources] == ["s"] and sec.range.sources[0].keep == 6
@@ -128,7 +135,7 @@ def test_a_configs_bad_zone_names_its_key(tmp_path):
     from scrimmage.parts.model import PartError
 
     with pytest.raises(PartError, match=r"\[\[range\.source\]\] #1 's' keep"):
-        section(tmp_path, '[[range.source]]\nname = "s"\ncenter = [3.0, 4.0]\nkeep = 0\n')
+        section(tmp_path, '[[range.source]]\nname = "s"\ncenter = [5.27, 0.035]\nkeep = 0\n')
     with pytest.raises(PartError, match=r"^\[range\] source: source must be an array of tables"):
         section(tmp_path, 'source = 3\n')
 
@@ -140,14 +147,14 @@ def test_a_config_zone_named_as_the_files_is_refused(tmp_path):
     (tmp_path / "r.toml").write_text(HEAD + SOURCE, encoding="utf-8")
     rng = load_range("r.toml", tmp_path)
     with pytest.raises(RangeError, match=r"\[\[range\.source\]\] #1 's' shares its name"):
-        with_zones(rng, [{"name": "s", "center": [5.0, 4.0]}], [])
+        with_zones(rng, [{"name": "s", "center": f27(5.0, 4.0)}], [])
     from scrimmage.testrange.build import parse_range_section
 
-    cfg = {"range": {"file": "r.toml", "source": [{"name": "s", "center": [5.0, 4.0]}]}}
+    cfg = {"range": {"file": "r.toml", "source": [{"name": "s", "center": f27(5.0, 4.0)}]}}
     with pytest.raises(PartError, match=r"\[\[range\.source\]\] #1 's' shares its name"):
         parse_range_section(cfg, tmp_path)
     with pytest.raises(PartError, match=r"\[\[range\.sink\]\] #2 'k' shares its name"):
-        section(tmp_path, '[[range.sink]]\nname = "k"\ncenter = [3.0, 4.0]\n' * 2)
+        section(tmp_path, '[[range.sink]]\nname = "k"\ncenter = [5.27, 0.035]\n' * 2)
 
 
 def test_a_config_robot_source_with_the_files_is_refused(tmp_path):
@@ -163,7 +170,7 @@ def test_a_config_sink_over_the_files_source_warns(tmp_path):
     from scrimmage.testrange.recycle import with_zones
 
     (tmp_path / "r.toml").write_text(HEAD + SOURCE, encoding="utf-8")
-    rng = with_zones(load_range("r.toml", tmp_path), [], [{"name": "k", "center": [3.0, 4.5]}])
+    rng = with_zones(load_range("r.toml", tmp_path), [], [{"name": "k", "center": f27(3.0, 4.5)}])
     assert len([w for w in rng.warnings if "'k'" in shown(w)]) == 1
 
 
@@ -228,7 +235,7 @@ def made_balls(w) -> list[int]:
 
 
 def test_a_floor_source_keeps_its_area_filled():
-    w = zone_world(shooter_cfg(range=intake_range(source=[{"name": "s", "center": list(AREA)}])))
+    w = zone_world(shooter_cfg(range=intake_range(source=[{"name": "s", "center": f27(*AREA)}])))
     rt = w.test_range
     # its reserve: its keep and as many again as the robot holds, so the area refills while the robot is full
     assert len(w.parts.layout.source_slots["s"]) == 6 + 4
@@ -302,8 +309,8 @@ def test_scored_balls_come_back():
 
 
 def test_a_sink_takes_a_ball_and_a_source_reuses_it():
-    cfg = range_cfg(range=intake_range(source=[{"name": "s", "center": list(AREA), "keep": 1}],
-                                       sink=[{"name": "k", "center": [10.0, 2.0]}]))
+    cfg = range_cfg(range=intake_range(source=[{"name": "s", "center": f27(*AREA), "keep": 1}],
+                                       sink=[{"name": "k", "center": f27(10.0, 2.0)}]))
     w = zone_world(cfg)
     rt, b = w.test_range, w.test_range.balls
     assert len(w.parts.layout.source_slots["s"]) == 1      # no [shooter]: the robot holds none
@@ -318,7 +325,7 @@ def test_a_sink_takes_a_ball_and_a_source_reuses_it():
 
 
 def test_a_ball_flying_over_a_sink_stays():
-    cfg = range_cfg(range=intake_range(sink=[{"name": "k", "center": [10.0, 2.0], "height": 0.3}]))
+    cfg = range_cfg(range=intake_range(sink=[{"name": "k", "center": f27(10.0, 2.0), "height": 0.3}]))
     w = zone_world(cfg)
     rt, b = w.test_range, w.test_range.balls
     i = 0                                                   # the intake range's floor ball
@@ -331,7 +338,7 @@ def test_a_ball_flying_over_a_sink_stays():
 
 def test_a_held_ball_over_a_sink_stays():
     """Review focus 3: a ball a Bench idea holds over a sink is not taken."""
-    cfg = range_cfg(range=intake_range(sink=[{"name": "k", "center": [10.0, 2.0]}]))
+    cfg = range_cfg(range=intake_range(sink=[{"name": "k", "center": f27(10.0, 2.0)}]))
     w = zone_world(cfg)
     rt, b = w.test_range, w.test_range.balls
     b.put(0, (10.0, 2.0, b.rest_z_of(0)), BALL_BITS)
@@ -358,7 +365,7 @@ def robot_touches(w) -> list[int]:
 
 def test_the_robot_over_a_source_blocks_it():
     """Review focus 2: no ball is made inside the robot."""
-    cfg = range_cfg(range=intake_range(source=[{"name": "s", "center": list(AREA), "size": [0.4, 0.4],
+    cfg = range_cfg(range=intake_range(source=[{"name": "s", "center": f27(*AREA), "size": [0.4, 0.4],
                                                 "keep": 3}]))
     w = zone_world(cfg, away=False)
     w.set_robot_pose(*AREA, 0.0)          # over the whole area
@@ -374,7 +381,7 @@ def test_the_robot_over_a_source_blocks_it():
 
 def test_a_robot_over_part_of_a_source_gets_no_ball_touching_it():
     """Its corners and slanted edges too: at headings from 0 to 84 degrees, six seeds each."""
-    cfg = range_cfg(range=intake_range(source=[{"name": "s", "center": list(AREA), "size": [2.0, 2.0],
+    cfg = range_cfg(range=intake_range(source=[{"name": "s", "center": f27(*AREA), "size": [2.0, 2.0],
                                                 "keep": 40}]))
     w = zone_world(cfg, away=False)
     for seed in range(6):
@@ -387,7 +394,7 @@ def test_a_robot_over_part_of_a_source_gets_no_ball_touching_it():
 
 def test_a_moving_robot_gets_no_ball_made_into_it():
     """The spots are checked against where the robot is now, not where the last step left it."""
-    cfg = range_cfg(range=intake_range(source=[{"name": "s", "center": list(AREA), "size": [2.0, 2.0],
+    cfg = range_cfg(range=intake_range(source=[{"name": "s", "center": f27(*AREA), "size": [2.0, 2.0],
                                                 "keep": 40, "interval": 0.05}]))
     w = zone_world(cfg, away=False)
     w.set_robot_pose(AREA[0] - 1.5, AREA[1], 0.0)
@@ -415,11 +422,11 @@ def test_a_moving_robot_gets_no_ball_made_into_it():
 def test_a_source_on_a_bump_makes_no_ball_inside_it():
     """A raised fixed element (the 2026 bump) is no place for a ball at carpet height; the carpet beside it is."""
     on = range_cfg(range={"file": "2026", "floor_balls": False,
-                          "source": [{"name": "s", "center": [4.625, 5.557], "size": [0.8, 0.8]}]})
+                          "source": [{"name": "s", "center": f27(4.625, 5.557), "size": [0.8, 0.8]}]})
     w = zone_world(on)
     assert w.test_range.recycler.made == {"s": 0}
     beside = range_cfg(range={"file": "2026", "floor_balls": False,
-                              "source": [{"name": "s", "center": [5.5, 5.557], "size": [0.8, 0.8], "keep": 10}]})
+                              "source": [{"name": "s", "center": f27(5.5, 5.557), "size": [0.8, 0.8], "keep": 10}]})
     w = zone_world(beside)
     b = w.test_range.balls
     made = made_balls(w)
@@ -440,7 +447,7 @@ def test_an_idea_robots_area_fills_while_its_idea_holds_balls(tmp_path):
     (tmp_path / "idea.toml").write_text(PLATE + LIPS)
     tray = {"name": "intake", "bench": "idea.toml", "attach": "drive.top", "pos": [0.0, 0.0, 0.4]}
     cfg = range_cfg(part=[*KITBOT, tray],
-                    range=intake_range(source=[{"name": "s", "center": list(AREA), "keep": 3}]))
+                    range=intake_range(source=[{"name": "s", "center": f27(*AREA), "keep": 3}]))
     from scrimmage.world import World
 
     w = World(cfg, tmp_path)
@@ -459,7 +466,7 @@ def test_an_idea_robots_area_fills_while_its_idea_holds_balls(tmp_path):
 
 
 def test_balls_are_not_made_on_each_other():
-    cfg = range_cfg(range=intake_range(source=[{"name": "s", "center": list(AREA), "keep": 20, "interval": 0.05}]))
+    cfg = range_cfg(range=intake_range(source=[{"name": "s", "center": f27(*AREA), "keep": 20, "interval": 0.05}]))
     w = zone_world(cfg)
     b = w.test_range.balls
     near = []                               # each made ball's least gap to an in-play ball, less their radii, then
@@ -480,8 +487,8 @@ def test_balls_are_not_made_on_each_other():
 
 def test_reset_starts_the_zones_over():
     """Review focus 4: the same balls made in the same places for the same seed, the counts back to zero."""
-    cfg = shooter_cfg(range=intake_range(source=[{"name": "s", "center": list(AREA)}],
-                                         sink=[{"name": "k", "center": [10.0, 2.0]}]))
+    cfg = shooter_cfg(range=intake_range(source=[{"name": "s", "center": f27(*AREA)}],
+                                         sink=[{"name": "k", "center": f27(10.0, 2.0)}]))
     w = zone_world(cfg)
     rt, b = w.test_range, w.test_range.balls
     first = {i: b.position(i).copy() for i in made_balls(w)}
@@ -502,7 +509,7 @@ def test_a_disc_source_lays_its_discs_flat():
     from scrimmage.world import World
 
     cfg = range_cfg(range={"file": "2013", "floor_balls": False,
-                           "source": [{"name": "s", "center": list(AREA), "keep": 4}]})
+                           "source": [{"name": "s", "center": f27(*AREA), "keep": 4}]})
     w = World(cfg, None)
     w.set_robot_pose(*AWAY)
     w.test_range.reset()
@@ -523,8 +530,8 @@ def test_the_zones_are_taped_on_the_carpet():
     def taped(w, rgb):
         return int(np.all(np.abs(w.model.geom_rgba[:, :3] - np.array(rgb)) < 1e-6, axis=1).sum())
 
-    cfg = range_cfg(range=intake_range(source=[{"name": "s", "center": list(AREA)}],
-                                       sink=[{"name": "k", "center": [10.0, 2.0]}]))
+    cfg = range_cfg(range=intake_range(source=[{"name": "s", "center": f27(*AREA)}],
+                                       sink=[{"name": "k", "center": f27(10.0, 2.0)}]))
     w = zone_world(cfg)
     assert taped(w, SOURCE_TAPE) == 4 and taped(w, SINK_TAPE) == 4
 
@@ -541,7 +548,7 @@ def test_without_zones_the_model_and_counts_are_as_before():
         assert lay.source_slots == {} and plain.test_range.recycler is None
         assert len(lay.ball_names) == lay.n_floor + len(lay.robot_slots) + sum(map(len, lay.station_slots.values()))
         assert set(plain.test_range.counts()) == keys
-        zoned = World(shooter_cfg(range={"file": file, "source": [{"name": "s", "center": list(AREA), "keep": 2}]}),
+        zoned = World(shooter_cfg(range={"file": file, "source": [{"name": "s", "center": f27(*AREA), "keep": 2}]}),
                       None)
         assert zoned.model.nbody == plain.model.nbody + 2 + 4          # its keep, and the 4 the robot holds
         assert zoned.model.ngeom == plain.model.ngeom + 2 + 4 + 4       # their geoms, and the area's 4 tape edges
@@ -558,7 +565,7 @@ def test_a_scenarios_range_takes_zones(tmp_path):
     cfg.write_text(new_config("standin") + '\n[range]\nfile = "2026"\n', encoding="utf-8")
     scn = tmp_path / "practice.scenario.toml"
     scn.write_text('config = "robot.toml"\n\n[range]\nfloor_balls = false\n\n[[range.source]]\nname = "s"\n'
-                   'center = [3.0, 4.0]\n\n[[range.sink]]\nname = "k"\ncenter = [10.0, 4.0]\n\n'
+                   'center = [5.27, 0.035]\n\n[[range.sink]]\nname = "k"\ncenter = [-1.73, 0.035]\n\n'
                    '[[step]]\nmode = "disabled"\nduration = 0.2\n', encoding="utf-8")
     scenario = load_scenario(scn)
     config = config_for(scenario, load_config(scenario.config_path))
@@ -572,7 +579,7 @@ def test_a_full_source_counts_once_an_interval(monkeypatch):
     """A full floor source looks at its area once each interval, not each step: one ball every interval still."""
     from scrimmage.testrange.recycle import Recycler
 
-    w = zone_world(range_cfg(range=intake_range(source=[{"name": "s", "center": list(AREA)}])))
+    w = zone_world(range_cfg(range=intake_range(source=[{"name": "s", "center": f27(*AREA)}])))
     rt = w.test_range
     assert len(in_area(w)) == 6
     calls = []
@@ -623,8 +630,8 @@ def test_the_pool_from_the_steps_events_matches_a_full_scan():
     from scrimmage.protocol import pwm_key
 
     rng = {"file": "2026", "floor_balls": True,
-           "source": [{"name": "s", "center": list(AREA)}, {"name": "r", "at": "robot", "keep": 2}],
-           "sink": [{"name": "k", "center": [10.0, 2.0]}]}
+           "source": [{"name": "s", "center": f27(*AREA)}, {"name": "r", "at": "robot", "keep": 2}],
+           "sink": [{"name": "k", "center": f27(10.0, 2.0)}]}
     worlds = [zone_world(shooter_cfg(range=rng)) for _ in range(2)]
     ref = worlds[1].test_range.recycler
     ref.after = types.MethodType(old_after, ref)
@@ -674,7 +681,7 @@ def test_the_retired_rows_are_kept_not_rebuilt(monkeypatch):
     import scrimmage.testrange.runtime as runtime
     from scrimmage.testrange.balls import log_dict
 
-    w = zone_world(range_cfg(range=intake_range(source=[{"name": "s", "center": list(AREA)}])))
+    w = zone_world(range_cfg(range=intake_range(source=[{"name": "s", "center": f27(*AREA)}])))
     rt, b = w.test_range, w.test_range.balls
     for i in in_area(w):
         b.set_state(i, BallState.SCORED)
@@ -715,7 +722,7 @@ def test_a_configs_non_finite_zone_number_is_refused(tmp_path):
     from scrimmage.parts.model import PartError
 
     with pytest.raises(PartError, match=r"\[\[range\.source\]\] #1 's' interval must be a number"):
-        section(tmp_path, '[[range.source]]\nname = "s"\ncenter = [3.0, 4.0]\ninterval = inf\n')
+        section(tmp_path, '[[range.source]]\nname = "s"\ncenter = [5.27, 0.035]\ninterval = inf\n')
     with pytest.raises(PartError, match=r"\[\[range\.sink\]\] #1 'k' center must be a list of 2 numbers"):
         section(tmp_path, '[[range.sink]]\nname = "k"\ncenter = [nan, 0]\n')
 
@@ -728,8 +735,8 @@ def test_the_overlap_warning_names_the_tables_as_written(tmp_path):
     (w,) = [shown(w) for w in rng.warnings if "'k'" in shown(w)]
     assert w.startswith("[[sink]] 'k' overlaps [[source]] 's'"), w
     (tmp_path / "r.toml").write_text(HEAD + SOURCE, encoding="utf-8")
-    rng = with_zones(load_range("r.toml", tmp_path), [{"name": "c", "center": [8.0, 4.0]}],
-                     [{"name": "k", "center": [3.5, 4.0]}, {"name": "m", "center": [8.5, 4.0]}])
+    rng = with_zones(load_range("r.toml", tmp_path), [{"name": "c", "center": f27(8.0, 4.0)}],
+                     [{"name": "k", "center": f27(3.5, 4.0)}, {"name": "m", "center": f27(8.5, 4.0)}])
     ws = sorted(shown(w) for w in rng.warnings if "overlaps" in shown(w))
     assert [w.split(":")[0] for w in ws] == ["[[range.sink]] 'k' overlaps [[source]] 's'",
                                              "[[range.sink]] 'm' overlaps [[range.source]] 'c'"], ws
@@ -743,17 +750,17 @@ def test_a_configs_zone_error_is_prefixed_as_its_other_range_errors(tmp_path):
     from scrimmage.parts.model import PartError
 
     with pytest.raises(PartError) as e:
-        section(tmp_path, '[[range.source]]\nname = "s"\ncenter = [3.0, 4.0]\nkeep = 0\n')
+        section(tmp_path, '[[range.source]]\nname = "s"\ncenter = [5.27, 0.035]\nkeep = 0\n')
     assert str(e.value).startswith("[range] source: [[range.source]] #1 's' keep must be"), str(e.value)
     with pytest.raises(PartError) as e:
-        section(tmp_path, '[[range.sink]]\nname = "k"\ncenter = [3.0, 4.0]\nheight = 0\n')
+        section(tmp_path, '[[range.sink]]\nname = "k"\ncenter = [5.27, 0.035]\nheight = 0\n')
     assert str(e.value).startswith("[range] sink: [[range.sink]] #1 'k' height must be"), str(e.value)
     with pytest.raises(PartError) as e:
         section(tmp_path, 'source = 3\n')
     assert str(e.value).startswith("[range] source: "), str(e.value)
     cfg = tmp_path / "robot.toml"
     cfg.write_text(new_config("standin") + '\n[range]\nfile = "2026"\n\n[[range.source]]\nname = "s"\n'
-                   'center = [3.0, 4.0]\nkeep = 0\n', encoding="utf-8")
+                   'center = [5.27, 0.035]\nkeep = 0\n', encoding="utf-8")
     with pytest.raises(ConfigError) as e:
         build_world(load_config(cfg))
     assert str(e.value).startswith(f"{cfg.resolve()}: [range] source: [[range.source]] #1 's' keep"), str(e.value)
@@ -778,15 +785,15 @@ def test_an_open_sessions_zones_compare_after_their_defaults():
     from scrimmage.scenario import ScenarioError
     from scrimmage.scenario_runner import _check_session_range
 
-    session = session_on({"source": [{"name": "s", "center": [6.0, 4.0]}],
-                          "sink": [{"name": "k", "center": [10.0, 4.0]}]})
-    same = SimpleNamespace(range={"source": [{"name": "s", "center": [6, 4], "keep": 6, "interval": 0.5,
+    session = session_on({"source": [{"name": "s", "center": f27(6.0, 4.0)}],
+                          "sink": [{"name": "k", "center": f27(10.0, 4.0)}]})
+    same = SimpleNamespace(range={"source": [{"name": "s", "center": f27(6, 4), "keep": 6, "interval": 0.5,
                                               "at": "floor", "size": [1.0, 1.0], "kind": "2026-fuel"}],
-                                  "sink": [{"name": "k", "center": [10.0, 4.0], "height": 0.3}]})
+                                  "sink": [{"name": "k", "center": f27(10.0, 4.0), "height": 0.3}]})
     _check_session_range(same, session)
-    for scenario_range in ({"source": [{"name": "s", "center": [6.0, 4.0], "keep": 5}]},
-                           {"source": [{"name": "s", "center": [6.5, 4.0]}]},
-                           {"sink": [{"name": "k", "center": [10.0, 4.0], "height": 0.4}]},
+    for scenario_range in ({"source": [{"name": "s", "center": f27(6.0, 4.0), "keep": 5}]},
+                           {"source": [{"name": "s", "center": f27(6.5, 4.0)}]},
+                           {"sink": [{"name": "k", "center": f27(10.0, 4.0), "height": 0.4}]},
                            {"sink": []}):
         with pytest.raises(ScenarioError, match=r"aren't this session's"):
             _check_session_range(SimpleNamespace(range=scenario_range), session)
@@ -799,7 +806,7 @@ def test_untouched_made_balls_are_counted_not_listed():
     from scrimmage.scenario_runner import Report, _capture_range
 
     w = zone_world(shooter_cfg(range={"file": "2026", "floor_balls": False,
-                                      "source": [{"name": "s", "center": list(AREA), "keep": 3}]}))
+                                      "source": [{"name": "s", "center": f27(*AREA), "keep": 3}]}))
     rt = w.test_range
     advance(w, 0.5)
     made = made_balls(w)
@@ -819,3 +826,15 @@ def test_untouched_made_balls_are_counted_not_listed():
     _capture_range(SimpleNamespace(world=w), rep, True)
     listed = [b["id"] for b in rep.balls]
     assert i in listed and not set(listed) & (set(made) - {i}), rep.balls
+
+
+def test_a_configs_zone_centers_are_in_the_wpilib_2027_field_frame(tmp_path):
+    """[[range.source]] and [[range.sink]] are written as [robot] start_pose is: meters from the field's center, +x
+    toward the blue wall (README, field coordinates). The range file's own [[source]] keeps the file's corner frame."""
+    sec = section(tmp_path, '[[range.source]]\nname = "s"\ncenter = [2.27, 2.535]\n'
+                            '[[range.sink]]\nname = "k"\ncenter = [-1.73, 0.0]\n')
+    assert sec.range.sources[0].center == pytest.approx((6.0, 1.5))       # world: the 2026 corner frame
+    assert sec.range.sinks[0].center == pytest.approx((10.0, 4.035))
+    with pytest.raises(Exception, match=r"must lie inside the field \(-8\.27\.\.8\.27 x -4\.035\.\.4\.035 m"):
+        section(tmp_path, '[[range.source]]\nname = "s"\ncenter = [8.0, 0.0]\n')
+    assert parse(tmp_path, HEAD + SOURCE).sources[0].center == (3.0, 4.0)
