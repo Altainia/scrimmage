@@ -660,3 +660,33 @@ def test_the_overlay_counts_balls_a_source_makes_and_a_sink_takes(drive_page, tm
     wait_pose_near(page, home["x"], home["y"])
     page.wait_for_function(f"{score}.textContent.endsWith('made 6 · sunk 0')", timeout=10000)
     assert page.evaluate("__scrimmage.live.state.state") == "paused"
+
+
+def test_the_practice_switch_writes_the_zones_and_they_come_at_the_next_start(drive_page, tmp_path):
+    """The Driver Station column's Practice switch: hidden off the 2026 field; on it, Intake writes the practice
+    source and the sink into the robot config, and the next Start makes the source's six balls. While the robot runs
+    a hint says a change waits for the next Start."""
+    import tomllib
+    from range_fixtures import shooter_cfg
+    from test_range_checks import write_config
+    plain = drive_page()
+    assert plain.is_hidden("#drive-practice-row")
+    (tmp_path / "robot").mkdir()
+    cfg = write_config(tmp_path / "robot", shooter_cfg(range={"start": "blue_center"}))
+    page = drive_page(cfg)
+    page.wait_for_selector("#drive-practice-row:not([hidden])")
+    assert page.input_value("#drive-practice") == "off"
+    page.select_option("#drive-practice", "intake")
+    page.wait_for_function("__scrimmage.state.practice === 'intake'")
+    rng = tomllib.loads(cfg.read_text())["range"]
+    assert [s["name"] for s in rng["source"]] == ["intake_practice"] and [k["name"] for k in rng["sink"]] == ["behind_the_hub"]
+    assert page.is_hidden("#drive-practice-hint")
+    start(page)
+    score = "document.querySelector('#drive-canvas .view-score')"
+    page.wait_for_function(f"!{score}.hidden && {score}.textContent.endsWith('made 6 · sunk 0')", timeout=30000)
+    assert page.is_visible("#drive-practice-hint")
+    page.select_option("#drive-practice", "off")
+    page.wait_for_function("__scrimmage.state.practice === 'off'")
+    assert "source" not in tomllib.loads(cfg.read_text())["range"]
+    stop(page)
+    assert page.is_hidden("#drive-practice-hint")

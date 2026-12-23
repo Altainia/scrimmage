@@ -12,8 +12,10 @@ import re
 from pathlib import Path
 from typing import Any
 
+import tomllib
+
 import tomlkit
-from tomlkit.items import InlineTable, Table, Whitespace
+from tomlkit.items import AoT, InlineTable, Table, Whitespace
 
 from .. import i18n
 from ..parts.assemble import PLACEMENT_KEYS
@@ -21,7 +23,7 @@ from ..testrange.shooter import LAUNCHER_ONLY
 from ..testrange.spec import BUILTIN_RANGES
 from ..testrange.spec import FIELD_LENGTH, FIELD_WIDTH   # m: the generated field, the blue alliance wall at x = 0
 from .tomlutil import plain as _plain
-from .tomlutil import ensure_newline_end, remove_aot_item, remove_table as _remove_table
+from .tomlutil import ensure_newline_end, insert_aot_item, remove_aot_item, remove_table as _remove_table
 from .tomlutil import set_value as _set_value, tail_start as _tail_start
 
 _NAME_RE = re.compile(r"[A-Za-z0-9_]+")
@@ -316,6 +318,113 @@ def _number(field: str, v, *, positive: bool) -> float:
         raise EditError(field, i18n.t("must be a number above 0, not {value}", value=repr(v)) if positive
                         else i18n.t("must be a number of at least 0, not {value}", value=repr(v)))
     return float(v)
+
+
+# The Drive tab's Practice switch: the zones configs/range_practice.toml uses (WPILib 2027 field frame, the blue
+# side of the 2026 field). Intake: FUEL kept on clear carpet in front of the right BUMP; Shooting: FUEL handed to the
+# robot; both: a sink behind the blue HUB that gives the misses back. Only zones by these names are the switch's.
+PRACTICE_FIELD = "2026"
+PRACTICE_SOURCES = {
+    "intake": {"name": "intake_practice", "center": [2.27, 2.535], "size": [1.0, 1.0], "keep": 6, "interval": 0.5},
+    "shooting": {"name": "shooting_practice", "at": "robot", "keep": 8, "interval": 0.5},
+}
+PRACTICE_SINK = {"name": "behind_the_hub", "center": [2.47, 0.0], "size": [1.0, 2.0], "height": 0.3}
+PRACTICE_MODES = ("off", "intake", "shooting")
+
+
+def _zone_names(rng, key: str) -> list:
+    return [_plain(z.get("name")) for z in rng.get(key, [])] if isinstance(rng.get(key), list) else []
+
+
+def practice_mode(doc) -> str | None:
+    """The Practice switch's position for this config: "intake" or "shooting" when its practice source is there,
+    else "off"; None when the robot isn't on the 2026 field (the presets are for it)."""
+    rng = doc.get("range")
+    if not isinstance(rng, dict) or _plain(rng.get("file")) != PRACTICE_FIELD:
+        return None
+    names = _zone_names(rng, "source")
+    for mode in ("shooting", "intake"):
+        if PRACTICE_SOURCES[mode]["name"] in names:
+            return mode
+    return "off"
+
+
+def _remove_zone(rng, key: str, name: str) -> None:
+    names = _zone_names(rng, key)
+    if name in names:
+        i = names.index(name)
+        remove_aot_item(rng, key, i, own_block_first=i == 0)
+
+
+def _add_zone(rng, key: str, values: dict) -> None:
+    t = tomlkit.table()
+    for k, v in values.items():
+        if isinstance(v, list):
+            arr = tomlkit.array()
+            arr.extend(v)
+            t[k] = arr
+        else:
+            t[k] = v
+    new = key not in rng
+    insert_aot_item(rng, key, t)
+    if new:     # a new array, after the range's other text: a blank line before its header
+        t.trivia.indent = "\n"
+
+
+def _practice_range(doc):
+    """The config's [range] table when the switch can edit it in place: a [range] table with its zones as
+    [[range.source]] / [[range.sink]] tables right after it. Else an EditError that says how to write it."""
+    rng = doc["range"]
+    zones_ok = all(k not in rng or isinstance(rng[k], AoT) for k in ("source", "sink")) \
+        if isinstance(rng, Table) else False
+    if not isinstance(rng, Table) or isinstance(rng, InlineTable) or rng.is_super_table() or not zones_ok:
+        raise EditError("practice", i18n.t("the Practice switch edits a {range} table whose zones are {source} and "
+                                           "{sink} tables right after it; write the config's {range} that way, or "
+                                           "set its zones by hand", range="[range]", source="[[range.source]]",
+                                           sink="[[range.sink]]"))
+    return rng
+
+
+def _robot_keep(doc, keep: int) -> int:
+    """A robot source's keep: at most what the robot holds ([shooter] hopper capacity, its default when left out).
+    An EditError when the robot holds no balls (no [shooter], or a hopper of 0)."""
+    from ..testrange.build import _capacity
+    try:
+        capacity = _capacity(tomllib.loads(tomlkit.dumps(doc)))   # a copy: plain() would strip the comments
+    except Exception:  # noqa: BLE001 - a capacity the loader refuses: the validator says why
+        return keep
+    if not capacity:
+        raise EditError("practice", i18n.t("Shooting practice hands balls to the robot's hopper, and this robot "
+                                           "holds none: give it a {shooter} with a {hopper} {capacity}",
+                                           shooter="[shooter]", hopper="[shooter.hopper]", capacity="capacity"))
+    return min(keep, capacity)
+
+
+def set_practice(doc, mode: str) -> None:
+    """The Practice switch: "off" removes the practice zones; "intake" or "shooting" writes that mode's source (a
+    zone by that name already there stays as it is: its center may have been moved) and the sink behind the hub, and
+    removes the other mode's source. A robot source keeps at most what the robot's hopper holds. Zones by other names
+    stay. Needs the 2026 field."""
+    if mode not in PRACTICE_MODES:
+        raise EditError("practice", i18n.t("practice is off, intake or shooting, not {mode}", mode=repr(mode)))
+    if practice_mode(doc) is None:
+        raise EditError("practice", i18n.t("the practice presets are for the {field} field; put the robot on it "
+                                           "(the Test tab's Setup or the start picker), or set its zones in the "
+                                           "config", field=PRACTICE_FIELD))
+    rng = _practice_range(doc)
+    for other, src in PRACTICE_SOURCES.items():
+        if other != mode:
+            _remove_zone(rng, "source", src["name"])
+    if mode == "off":
+        _remove_zone(rng, "sink", PRACTICE_SINK["name"])
+        return
+    src = dict(PRACTICE_SOURCES[mode])
+    if src.get("at") == "robot":
+        src["keep"] = _robot_keep(doc, src["keep"])
+    if src["name"] not in _zone_names(rng, "source"):
+        _add_zone(rng, "source", src)
+    if PRACTICE_SINK["name"] not in _zone_names(rng, "sink"):
+        _add_zone(rng, "sink", PRACTICE_SINK)
 
 
 def set_battery(doc, values: dict) -> None:

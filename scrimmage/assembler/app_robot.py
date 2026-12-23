@@ -96,7 +96,8 @@ class RobotMixin:
                "can_redo": d is not None and d.can_redo,
                "scenario_open": self.scenario is not None,
                "mass_kg": None, "bodies": None, "joints": None, "part_bodies": None, "com": None,
-               "range": self._range_file(), "start": self._range_start()}
+               "range": self._range_file(), "start": self._range_start(),
+               "practice": edits.practice_mode(d.doc) if d is not None and d.doc is not None else None}
         w = self.result.world if self.result.ok else None
         if w is not None and w.parts is not None:
             m = w.model
@@ -408,6 +409,8 @@ class RobotMixin:
         if op == "start":
             keys = ("range", "pose", "named", "keep_pose", "floor_balls")
             return lambda doc: edits.set_start(doc, {k: b[k] for k in keys if k in b}, self.robot.path.parent)
+        if op == "practice":
+            return lambda doc: edits.set_practice(doc, b.get("mode"))
         if op == "battery":
             return lambda doc: edits.set_battery(doc, {k: b[k] for k in ("nominal_voltage", "resistance") if k in b})
         if op == "match_devices":
@@ -442,7 +445,7 @@ class RobotMixin:
             fn = lambda doc: removed.extend(edits.set_handoff(doc, name, b.get("role")))  # noqa: E731
             fn.removed = removed      # what the committed edit removed, for its answer
             return fn
-        raise ApiError(400, i18n.t("unknown op {op} (add, remove, rename, attach, params, ids, start, battery, match_devices, motor, handoff, snap)",
+        raise ApiError(400, i18n.t("unknown op {op} (add, remove, rename, attach, params, ids, start, practice, battery, match_devices, motor, handoff, snap)",
                                    op=repr(op)))
 
     def edit(self, body: dict) -> tuple[int, dict]:

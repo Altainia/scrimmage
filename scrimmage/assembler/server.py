@@ -258,7 +258,9 @@ Part (`/api/part/*`; 404 unless a part is open, except upload). Pieces are keyed
 Robot (`/api/robot/*`):
   GET  /api/robot/state[?since=N]  -> {version, path, display_path, read_only, read_only_reason, parts, errors,
         warnings, other_sections, can_undo, can_redo, mass_kg, com, bodies, joints, part_bodies, scenario_open,
-        range, start, shooter?} (range: [range] file as written or null; start: its named start or null; shooter:
+        range, start, practice, shooter?} (range: [range] file as written or null; start: its named start or null;
+        practice: the Drive tab's Practice switch, "off", "intake" or "shooting" (edits.practice_mode), null off the
+        2026 field; shooter:
         only when a part is a Bench idea, null without a [shooter], else {intake_part, launcher_part (as written or
         null), intake_zone: it has a [shooter.intake]}). With `since`, returns
         at once if version != N, else long-polls up to 25 s (also noticing outside edits of either file).
@@ -323,6 +325,9 @@ Robot (`/api/robot/*`):
                 [range] floor_balls = false, true removes it. Field errors: start/range (another range), start/pose
                 (not 3 numbers, off the 16.54 x 8.07 m field), start/named (the plain field has none),
                 start/floor_balls, start/keep_pose; an unknown named start is the loader's status error.
+        practice {mode: "off" | "intake" | "shooting"}   the Drive tab's Practice switch (edits.set_practice): writes
+                that mode's practice source and the sink behind the hub, or removes them (off); zones by other
+                names stay. Field error practice (another mode, or a robot not on the 2026 field)
         battery {nominal_voltage?, resistance?}   [battery] (V, ohm); null removes the key (the default);
                 field errors battery/nominal_voltage (a number above 0), battery/resistance (0 or more)
         match_devices {matches: {slot: device}}   points each slot's ID (in its part's `ids`) at a device the

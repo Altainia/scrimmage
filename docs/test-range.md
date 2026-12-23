@@ -1367,6 +1367,9 @@ copying it. A config's or a scenario's area `center` is in WPILib 2027's field c
 session (`run_scenario` on the session it started) must have the session's: other ones are an error; run the scenario
 on its own, or start a session with them.
 
+On the 2026 field, the Drive tab's **Practice** switch writes a ready-made set for you: an intake area or balls handed
+to the robot, and a sink behind the blue HUB ([docs/drive.md](drive.md)).
+
 A **floor source** keeps `keep` balls lying in its area. Each time a robot takes one out (picks it up, or pushes it
 off the area), the source puts another down at a random clear spot inside the area, one every `interval` seconds,
 until there are `keep` again. It looks at its area once each `interval`, so the first ball after one is taken can

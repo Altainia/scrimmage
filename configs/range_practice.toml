@@ -33,29 +33,32 @@ file = "2026"
 preload = 8
 floor_balls = false
 
+# Practice zones. The Drive tab's Practice switch (Off, Intake or Shooting) writes or removes the two below; it
+# changes only zones with these names, and takes effect at the next Start. Positions are in WPILib 2027's field
+# frame: meters from the field's center, +x toward the blue alliance wall.
+#
+# Shooting practice, instead of intake practice, hands FUEL to the robot until it holds `keep` (the 8 preloaded
+# count toward it; at most the hopper's 12), one every half second:
+#   [[range.source]]
+#   name = "shooting_practice"
+#   at = "robot"
+#   keep = 8
+#   interval = 0.5
+
+[[range.source]]
 # Intake practice: six FUEL lie on 1 m of clear carpet in the NEUTRAL ZONE, in front of the right BUMP (on the
 # driver's right, seen from the blue wall); when the robot picks some up, the source puts more down, one every half
-# second, until there are six again. A ball scored in a HUB comes back here too. Positions are in WPILib 2027's field
-# frame: meters from the field's center, +x toward the blue alliance wall.
-[[range.source]]
+# second, until there are six again. A ball scored in a HUB comes back here too.
 name = "intake_practice"
 center = [2.27, 2.535]    # m: 6 m from the blue wall, 1.5 m from the right guardrail
 size = [1.0, 1.0]         # m along x and y
 keep = 6
 interval = 0.5            # s
 
-# Shooting practice instead: take out the [[range.source]] above and uncomment this one. The robot is handed FUEL
-# until it holds `keep` (the 8 preloaded count toward it; at most the hopper's 12), one every half second.
-# [[range.source]]
-# name = "shooting_practice"
-# at = "robot"
-# keep = 8
-# interval = 0.5
-
+[[range.sink]]
 # A shot that misses the HUB, or a ball bumped out of the source's area, stays on the carpet: it never comes back to
 # a source, and over a long session the source runs dry. This sink takes the balls that come to rest behind the blue
 # HUB, on the NEUTRAL ZONE side, out of play and gives them back to the source. Move it to where your misses end up.
-[[range.sink]]
 name = "behind_the_hub"
 center = [2.47, 0.0]      # m: the HUB's far side is at x = 3.05 and the BUMPs end at x = 3.08, short of this area
 size = [1.0, 2.0]
