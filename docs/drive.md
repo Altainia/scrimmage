@@ -140,7 +140,8 @@ hand. **Intake** keeps six balls on the carpet in front of the right BUMP, **Sho
 it holds 8 (or what its hopper holds), and both add a sink behind the blue HUB that gives the misses back. **Off**
 takes them out. The switch writes `[[range.source]]` and `[[range.sink]]` tables named `intake_practice`,
 `shooting_practice` and `behind_the_hub` into the robot config (Undo on the Robot tab puts it back) and leaves zones
-by other names alone. The balls are built into the world at Start, so a change takes effect at the next Start.
+by other names alone. The balls are built into the world at Start, so a change takes effect at the next Start;
+**Reset all** keeps the zones the run started with.
 
 ## Poking the robot
 

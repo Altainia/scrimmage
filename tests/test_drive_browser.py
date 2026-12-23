@@ -52,6 +52,7 @@ def drive_page(browser, tmp_path, monkeypatch):
         page.wait_for_function("__scrimmage.live && __scrimmage.live.connected")
         return page
 
+    make.logs = logs   # a test that makes the page log an error on purpose takes it out
     yield make
     for c in contexts:
         close_context(c)
@@ -75,6 +76,26 @@ def x_now(page):
 def stop(page):
     page.click("#drive-stop")
     page.wait_for_function("__scrimmage.live.state.state === 'stopped'", timeout=30000)
+
+
+def test_a_redraw_that_fails_partway_still_shows_stopped_and_frees_start(drive_page):
+    """One part of the Drive tab's redraw failing (here the bar's time line) must not leave the rest stale: after
+    Stop the status says Stopped and Start can be pressed again, and the failure is logged where it can be read."""
+    page = drive_page()
+    start(page)
+    page.evaluate("() => { document.querySelector('#drive-hud').replaceChildren = () => { throw new Error('injected hud failure'); }; }")
+    stop(page)
+    page.wait_for_function("document.querySelector('#drive-state').textContent === 'Stopped'", timeout=10000)
+    assert page.is_enabled("#drive-start")
+    assert page.is_disabled("#drive-stop")
+    errors = page.evaluate("__scrimmage.live.renderErrors")
+    assert errors and all("injected hud failure" in e for e in errors)
+    logged = [m for m in drive_page.logs if "injected hud failure" in m]
+    assert logged
+    for m in logged:
+        drive_page.logs.remove(m)
+    start(page)    # and it starts again
+    stop(page)
 
 
 def test_drive_with_the_keyboard_pause_step_speed(drive_page):

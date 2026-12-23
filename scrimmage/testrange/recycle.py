@@ -269,9 +269,10 @@ class Recycler:
       the ball is stored as a preload is (BallPath.store).
     - `after()`, after the ledger's work (Balls.after_step, the ideas' watches): each sink takes every in-play ball no
       Bench idea holds (`held_by`), of any kind, whose center is inside its area and below its height: parked, SPARE,
-      counted. Then every ball that has left play since (scored, out, stuck, sunk) joins the pool of its kind, in the
-      order it left (the sunk first; those the step scored, put out or found stuck by ball number). The step's own
-      record says which left (Balls.left_play), so no step reads every slot.
+      counted, its log's outcome "sunk" and its last position where it was taken. Then every ball that has left play
+      since (scored, out, stuck, sunk) joins the pool of its kind, in the order it left (the sunk first; those the step
+      scored, put out or found stuck by ball number). The step's own record says which left (Balls.left_play), so no
+      step reads every slot.
     - A source takes its own reserve first (RangeLayout.source_slots), then the pool, oldest first. A ball that comes
       back has a fresh log (origin "source"); the goal counts stay, and so does its earlier log (Balls.retired),
       which the points and the scenario report's ball table read.
@@ -499,10 +500,13 @@ class Recycler:
                 for i in np.flatnonzero(inside).tolist():
                     if b.log[i].held_by is not None or not b.field[i]:
                         continue
+                    at = (float(x[i]), float(y[i]), float(z[i]))
                     b.set_state(i, BallState.SPARE)
                     b.park(i)
                     self.sunk[k.name] += 1
                     self._pool_ball(i)
+                    log = b.log[i]      # out of play as a spare, but its log says it was sunk, and where
+                    log.outcome, log.last_pos, log.at_rest = "sunk", at, None
         left = b.left_play
         if left:
             b.left_play = []

@@ -151,8 +151,8 @@ from .program import DRIVE_TIMEOUT, DRIVE_VOLTS, MOVE_TIMEOUT, REPEAT_MAX, WAIT_
 # run_notes', run_setup's and run_words' names, used here and re-exported (other modules and the tests import them
 # from here)
 from .run_notes import (DEFAULT_GRIP_NOTE, GRIP_CONDITIONS, PNEUMATIC_ESTIMATES, air_lines,  # noqa: F401
-                        clearance_lines, default_grip_note, goal_lines, piece_lines, piece_log, piece_notes,
-                        pneumatic_note, points_lines, rules_lines, run_notes)
+                        attach_feeds, clearance_lines, default_grip_note, goal_lines, piece_lines, piece_log,
+                        piece_notes, pneumatic_note, points_lines, rules_lines, run_notes)
 from .run_setup import (COLOR_NAMES, hang_words, partner_overlap, sensor_value, setup_config,  # noqa: F401
                         setup_partner, setup_partner_words, world_for)
 from .run_words import _FailureWords, _keep_words, _recast, _v, _w, _where, _ws  # noqa: F401
@@ -530,10 +530,7 @@ class TestRun(_FailureWords):
             result.goals = dict(tr.counts()["goals"])
         if tr is not None:
             result.pieces = piece_log(tr)
-            by_ball = {r["ball"]: r for r in rows}
-            for piece in result.pieces:
-                r = by_ball.get(piece["id"])
-                piece["feed"] = None if r is None else {"outcome": r["outcome"], "body": r["body"], "why": r["why"]}
+            attach_feeds(result.pieces, rows)
             result.soft_resets = tr.soft.resets if tr.soft is not None else 0
         if self.air is not None:
             result.air = dict(self.air.out)
