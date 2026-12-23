@@ -26,7 +26,6 @@ from .render import contact_sheet, to_png
 from .scenario_points import ScenarioMatch
 from .scenario import Scenario, ScenarioError, config_for, match_for, no_range_message, range_file, validate
 from .session import ModeRefused, Session, SessionError
-from .testrange.balls import took_part  # here before; the Test tab's runs (blocks/run_notes.py) use it too
 
 log = logging.getLogger("scrimmage")
 
@@ -167,8 +166,8 @@ class Report:
     effective_speed: float | None = None  # set when the run's speed was forced (Phoenix 6: 1x)
     notes: list[str] = field(default_factory=list)
     range: dict | None = None    # the test range's counts() at the end of the run (None without a range)
-    # ball_log() and retired_log() rows of the balls that took part (took_part), by ball id: a ball a [[source]] made
-    # again has a row for each life that did
+    # ball_log() and retired_log() rows of the balls that took part (RangeRuntime.taking_part), by ball id: a ball a
+    # [[source]] made again has a row for each life that did
     balls: list[dict] = field(default_factory=list)
     ball_states: list[str] = field(default_factory=list)   # every ball's outcome, by ball id
     ball_summary: dict | None = None    # the balls not in `balls`: {"untouched": floor balls, "spare": spares}
@@ -291,6 +290,8 @@ def _ball_result(b: dict) -> str:
         xyz = f"({_fu(pos[0], 'field')}, {_fu(pos[1], 'field')}, {_fu(pos[2], 'field')}) {u}"
         if out == "out_of_field":
             parts.append(t("left at {where}", where=xyz))
+        elif out == "sunk":
+            parts.append(t("sunk at {where}", where=xyz))
         elif out == "in_flight":
             parts.append(t("flying at {where}", where=xyz))
         elif out == "on_field" and b.get("at_rest"):
@@ -615,27 +616,10 @@ def _capture_range(session: Session, report: Report, own: bool) -> None:
         match.close()
         report.points = match.report()
         session.world.scenario_match = None
-    logs, retired = rng.ball_log(), rng.retired_log()
-    starts, r = rng.range.floor_balls, rng.balls.radius      # each piece's own radius
-    lift = rng.range.floor_heights if len(rng.range.floor_heights) == len(starts) else [0.0] * len(starts)
-
-    made_at = rng.recycler.made_at if rng.recycler is not None else {}
-
-    def took(b):
-        i = b["id"]
-        if b["origin"] == "source":     # a [[source]]'s, from where it was made (none: a robot source's)
-            at = made_at.get(i)
-            return took_part(b, at[:2] if at else None, float(r[i]), at[2] - float(r[i]) if at else 0.0)
-        return took_part(b, starts[i] if b["origin"] == "floor" else None, float(r[i]),
-                         float(lift[i]) if b["origin"] == "floor" else 0.0)
+    rows, report.ball_summary = rng.taking_part()
     size = fieldframe.field_size(session.world)
-    now = [b for b in logs if took(b)]
-    # a ball a [[source]] made again: a row for each life that took part, its earlier ones first
-    rows = sorted([b for b in retired if took(b)] + now, key=lambda b: b["id"])
     report.balls = [fieldframe.ball_row_to_field(b, size) for b in rows]
-    report.ball_states = [b["outcome"] for b in logs]
-    spare = sum(b["outcome"] == "spare" for b in logs)
-    report.ball_summary = {"untouched": len(logs) - len(now) - spare, "spare": spare}
+    report.ball_states = [b["outcome"] for b in rng.ball_log()]
     _drop_overrides(session, own)
 
 

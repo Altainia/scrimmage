@@ -384,7 +384,8 @@ export function ballResult(b) {
   else if (p) {
     const u = units.name("field");
     const xyz = `(${fu(p[0], "field")}, ${fu(p[1], "field")}, ${fu(p[2], "field")}) ${u}`;
-    const at = { out_of_field: () => t("left at {where}", { where: xyz }), in_flight: () => t("flying at {where}", { where: xyz }),
+    const at = { out_of_field: () => t("left at {where}", { where: xyz }),
+      sunk: () => t("sunk at {where}", { where: xyz }), in_flight: () => t("flying at {where}", { where: xyz }),
       on_field: () => (b.at_rest ? t("rest at {where}", { where: `(${fu(p[0], "field")}, ${fu(p[1], "field")}) ${u}` })
         : t("moving at {where}", { where: xyz })) }[b.outcome];
     parts.push(at ? at() : xyz);
