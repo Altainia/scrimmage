@@ -174,7 +174,8 @@ export function gridLabels(lo, hi, every, grid = fieldGrid(), named = false, cen
   return out;
 }
 
-// Draws the floor with a grid and its labels in the chosen units (fieldGrid), the world geoms and an x / y legend.
+// Draws the floor with a grid and its labels in the chosen units (fieldGrid), the world geoms and an x / y / heading
+// legend (drawAxes).
 // toCanvas(x, y) -> [px, py] in the context's (CSS pixel) coordinates; the caller paints the background.
 export function drawField(ctx, geometry, toCanvas) {
   const { floor: fr, outlines } = geometry;
@@ -208,16 +209,39 @@ export function drawField(ctx, geometry, toCanvas) {
     const [r, gg, bb, a] = (o.rgba || [0.6, 0.6, 0.6, 1]).map((c, k) => (k < 3 ? Math.round(c * 255) : c));
     fieldPoly(ctx, toCanvas, o.poly, `rgba(${r},${gg},${bb},${Math.max(0.55, a)})`, `rgba(${Math.round(r * 0.6)},${Math.round(gg * 0.6)},${Math.round(bb * 0.6)},0.9)`);
   }
-  // the field frame's axes legend (+x toward the blue wall, the drawing's left; +y down), in the floor's top right
-  // corner, where both arrows point into the floor
+  drawAxes(ctx, ...toCanvas(fr.maxx, fr.maxy));
+}
+
+// The field frame's axes legend, in the floor's top right corner (lx, ly), where both arrows point into the floor:
+// +x toward the blue wall (the drawing's left), +y down, and the heading: 0° along +x, turning toward +y (counter-
+// clockwise, as seen from above) for a positive angle, drawn as an arc from the x arrow with its head near the y one.
+const AXES_LEGEND = { inset: 12, arm: 26, arc: 17 };
+function drawAxes(ctx, lx, ly) {
+  const c = theme.color, { inset, arm, arc } = AXES_LEGEND;
   ctx.save();
-  const [lx, ly] = toCanvas(fr.maxx, fr.maxy);
-  ctx.translate(lx - 12, ly + 12);
+  ctx.translate(lx - inset, ly + inset);
   ctx.lineWidth = 2;
-  ctx.strokeStyle = c("--field-axis-x"); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-26, 0); ctx.stroke();
-  ctx.strokeStyle = c("--field-axis-y"); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 26); ctx.stroke();
-  ctx.fillStyle = c("--text"); ctx.font = "600 10px system-ui, sans-serif"; ctx.textBaseline = "middle"; ctx.textAlign = "right";
-  ctx.fillText("x", -29, 0); ctx.textAlign = "center"; ctx.fillText("y", 0, 34);
+  ctx.strokeStyle = c("--field-axis-x"); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-arm, 0); ctx.stroke();
+  ctx.strokeStyle = c("--field-axis-y"); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, arm); ctx.stroke();
+  // the heading's arc: from +x (the canvas's angle π) toward +y (π / 2), stopping short of the y arrow for its head
+  const end = Math.PI / 2 + 0.3;
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = c("--text");
+  ctx.beginPath(); ctx.arc(0, 0, arc, Math.PI, end, true); ctx.stroke();
+  const [hx, hy] = [arc * Math.cos(end), arc * Math.sin(end)];
+  const [tx, ty] = [Math.sin(end), -Math.cos(end)];   // the way the arc runs at its end
+  const [nx, ny] = [-ty, tx];
+  ctx.fillStyle = c("--text");
+  ctx.beginPath();
+  ctx.moveTo(hx + tx * 5, hy + ty * 5);
+  ctx.lineTo(hx - tx * 1 + nx * 3.5, hy - ty * 1 + ny * 3.5);
+  ctx.lineTo(hx - tx * 1 - nx * 3.5, hy - ty * 1 - ny * 3.5);
+  ctx.closePath(); ctx.fill();
+  ctx.font = "600 10px system-ui, sans-serif"; ctx.textBaseline = "middle"; ctx.textAlign = "right";
+  ctx.fillText("x", -arm - 3, 0); ctx.textAlign = "center"; ctx.fillText("y", 0, arm + 8);
+  ctx.font = "10px system-ui, sans-serif";
+  ctx.textAlign = "right"; ctx.textBaseline = "top"; ctx.fillText("0°", -arm - 3, 6);
+  ctx.fillText("+θ", -arc * 0.72 - 3, arc * 0.72 + 1);
   ctx.restore();
 }
 
