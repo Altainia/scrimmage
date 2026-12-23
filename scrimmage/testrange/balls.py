@@ -107,7 +107,7 @@ class BallLog:
     exit_slip: float = NAN
     lane: int | None = None
     launcher_status: str | None = None
-    outcome: str = "spare"      # held, on_field, in_flight, scored, out_of_field, stuck, spare
+    outcome: str = "spare"      # held, on_field, in_flight, scored, out_of_field, stuck, sunk (by a sink), spare
     goal: str | None = None
     scored_t: float = NAN
     first_hit: str | None = None    # the first geom (or body) it touched after its release
@@ -406,6 +406,12 @@ class Balls:
             self.retired_rows.append(row)
         self.log[i] = BallLog(id=i, origin=origin)
         self._released[i] = -np.inf
+
+    def life_of(self, log: BallLog) -> int:
+        """Which life of its ball `log` is, from 0: its place among the ball's retired logs, or, the ball's current
+        log, how many it has (restart_log keeps only lives something happened in, so both count the same lives)."""
+        earlier = [r for r in self.retired if r.id == log.id]
+        return next((k for k, r in enumerate(earlier) if r is log), len(earlier))
 
     def mark_released(self, i: int) -> None:
         """Ball i is released where it is now: its first hit and apex are tracked from here, read against the goal

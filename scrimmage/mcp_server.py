@@ -761,19 +761,19 @@ async def test_run(path: str) -> dict:
     one is an estimate, else measured, naming the file, who, when and how many trials; a soft NOTE that blew up and
     was reset, or MuJoCo restarting an unstable simulation; say them with the outcome), "goals" (on a field with a
     shooter: the balls scored in each goal, else null), "pieces" (each game piece that took part: id, kind, origin
-    (floor, preload or station), fired_t, exit_speed (m/s), outcome (held, on_field, in_flight, scored, out_of_field,
-    stuck), goal and scored_t when it scored, first_hit (what it touched first after its release), last_pos [x, y, z]
-    (m), at_rest; null for what never happened: where each shot went, scored or not; and feed: {outcome, body, why}
-    from its "feeds" row, or null for a piece the run didn't track; a NOTE in a hopper reads outcome on_field but
-    feed.outcome "in"), "soft_resets" (how many times a soft NOTE blew up and was reset to its rest shape; 0 is
-    normal, and above 0 a note says when, so results near then aren't trustworthy), "air" (on a robot with cylinders:
-    start_psi, end_psi, low_psi, low_t, compressor_s, below_working_t (when the tanks fell below working_psi, the
-    cylinders weaker from then on; null if never), and working_psi; else null), "air_lines" (the air in words),
-    "clearance" (each field element the test measures, in a clears check or a clearance.<element> chart signal:
-    min_in, its smallest clearance in inches, and t, when; both null when it was never within 0.5 m (20 in); null
-    when it measures none), "clearance_lines" (those in words: "closest to trench: 0.82 in at 3.1 s") and
-    "run_folder", where the run is kept (the app's Test tab replays it). path: an absolute path. A bad test file
-    or robot is a plain error naming the block."""
+    (floor, preload, station or source), fired_t, exit_speed (m/s), outcome (held, on_field, in_flight, scored,
+    out_of_field, stuck, sunk), goal and scored_t when it scored, first_hit (what it touched first after its release),
+    last_pos [x, y, z] (m), at_rest; a source's ball made again has a row for each time it took part (its life: 0, 1,
+    ...); null for what never happened: where each shot went, scored or not; and feed: {outcome, body, why} from its
+    "feeds" row, or null for a piece the run didn't track; a NOTE in a hopper reads outcome on_field but feed.outcome
+    "in"), "soft_resets" (how many times a soft NOTE blew up and was reset to its rest shape; 0 is normal, and above 0 a
+    note says when, so results near then aren't trustworthy), "air" (on a robot with cylinders: start_psi, end_psi,
+    low_psi, low_t, compressor_s, below_working_t (when the tanks fell below working_psi, the cylinders weaker from then
+    on; null if never), and working_psi; else null), "air_lines" (the air in words), "clearance" (each field element the
+    test measures, in a clears check or a clearance.<element> chart signal: min_in, its smallest clearance in inches,
+    and t, when; both null when it was never within 0.5 m (20 in); null when it measures none), "clearance_lines" (those
+    in words: "closest to trench: 0.82 in at 3.1 s") and "run_folder", where the run is kept (the app's Test tab replays
+    it). path: an absolute path. A bad test file or robot is a plain error naming the block."""
     file = _test_file(path)
 
     def work():

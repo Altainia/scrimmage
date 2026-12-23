@@ -454,7 +454,8 @@ def test_report_ball_row_says_where_it_scored(tmp_path):
 
 
 @pytest.mark.parametrize("outcome,where", [("on_field", "rest at (6.10, 4.20) m"),
-                                           ("out_of_field", "left at (6.10, 4.20, 0.08) m")])
+                                           ("out_of_field", "left at (6.10, 4.20, 0.08) m"),
+                                           ("sunk", "sunk at (6.10, 4.20, 0.08) m")])
 def test_report_ball_row_compares_a_misses_apex_with_the_rim(outcome, where, units):
     """A ball fired that didn't score: its row says how high it got against the rim of the goal nearest its release
     (did it fall short or go over?)."""
