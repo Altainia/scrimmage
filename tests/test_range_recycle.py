@@ -505,6 +505,34 @@ def test_reset_starts_the_zones_over():
     assert not all(np.allclose(other[i], first[i]) for i in first)
 
 
+def test_reset_all_puts_the_robot_and_the_field_back_and_keeps_the_clock():
+    """The Drive tab's Reset all (World.reset_all): the robot at its start pose, each ball as the run began (the
+    source's first fill again, same seed), every count back to zero, and the simulated time going on (the robot
+    program keeps running)."""
+    cfg = shooter_cfg(range=intake_range(source=[{"name": "s", "center": f27(*AREA)}],
+                                         sink=[{"name": "k", "center": f27(10.0, 2.0)}]))
+    w = zone_world(cfg, away=False)
+    rt, b = w.test_range, w.test_range.balls
+    start = w.robot_pose()
+    first = {i: b.position(i).copy() for i in made_balls(w)}
+    i = next(iter(first))
+    b.put(i, (10.0, 2.0, b.rest_z_of(i)), BALL_BITS)
+    w.set_robot_pose(*AWAY)
+    advance(w, 0.6)
+    assert rt.recycler.sunk == {"k": 1}
+    t = w.time
+    w.reset_all()
+    assert w.time == pytest.approx(t)
+    assert np.allclose(w.robot_pose(), start, atol=1e-6)
+    assert rt.recycler.made == {"s": 6} and rt.recycler.sunk == {"k": 0}
+    counts = rt.counts()
+    assert counts["score"] == 0 and counts["fired"] == 0
+    again = {i: b.position(i).copy() for i in made_balls(w)}
+    assert again.keys() == first.keys() and all(np.allclose(again[i], first[i]) for i in first)
+    advance(w, 0.1)
+    assert w.time > t
+
+
 def test_the_test_tabs_ball_table_lists_the_balls_the_report_lists():
     """The Test tab's pieces (blocks/run_notes.py piece_log) are the scenario report's ball rows: a ball a source made
     that nothing touched isn't listed, and a ball a sink took is listed as sunk, where it was taken."""

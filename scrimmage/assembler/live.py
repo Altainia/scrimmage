@@ -37,7 +37,7 @@ MAX_SIGNALS = 4
 MAX_STEPS = 500
 SETTLED_AFTER = MISSING_AFTER + 1.0   # robot seconds: every device the code makes at start-up is in by then
 DEVICES_WAIT = 25.0                  # s a devices long-poll waits for a change
-SIMPLE = ("enable", "disable", "pause", "resume", "reset", "record_start", "record_stop")
+SIMPLE = ("enable", "disable", "pause", "resume", "reset", "reset_all", "record_start", "record_stop")
 ENDED = ("stopped", "error")
 # what a session the FRC Driver Station app drives refuses (D6, D7): the DS's own controls, and what needs the clock held
 # N_(): said with translated()
@@ -662,11 +662,14 @@ class LiveManager:
         elif name == "move_body":
             session.move_body(cmd["name"], cmd["x"], cmd["y"], yaw_deg=cmd["yaw_deg"])
             self._poked()
-        elif name == "reset":
+        elif name in ("reset", "reset_all"):
             # at rest at its start pose: a push still running ends here (else it shoves the robot off again)
             session.world.set_robot_force(0.0, 0.0)
             self._push_until = None
-            session.reset_robot()
+            if name == "reset":
+                session.reset_robot()
+            else:
+                session.reset_all()
             self._poked()
         elif name == "record_start":
             self._sync(session, session.t)
