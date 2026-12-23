@@ -1,8 +1,11 @@
 // The Part tab's 3D view: the pieces from /api/part/view in robot coordinates (plugin mode: one entry per body, in
 // the part frame), drawn with three.js. z is up, as in the robot view (see scene3d.js).
 //
-// Drag to orbit, right-drag to pan, scroll to zoom. A click selects a piece (plugin mode: a body); Shift-click adds
-// it to the selection; a click on nothing clears it. A body's pieces share its color (the tree's swatch); the
+// Drag to turn, right-drag (or Shift-drag) to pan, scroll to zoom, all about the point under the pointer (orbitpivot.js).
+// A click selects a piece (plugin mode: a body); a second click on that piece selects its body, and a third the piece
+// again (as successive clicks walk up in FreeCAD); Shift-click adds a piece to the selection; a click on nothing clears
+// it. Hovering lights what a click there would select (a lighter tint), and the tree's row for it; hovering a body's
+// or a piece's row in the tree lights those pieces. A body's pieces share its color (the tree's swatch); the
 // selection is blue. Left-out pieces are not drawn; "Show left out" draws them faint (and clickable, to put back).
 // Orange dots are the centers of gravity: a small one per body, a large one per part.
 //
@@ -34,6 +37,7 @@
 
 import * as THREE from "three";
 import { OrbitControls } from "./vendor/OrbitControls.js";
+import { cursorOrbit } from "./orbitpivot.js";
 import { $, h, notice } from "./app.js";
 import { part, onPart, onView, select, bodyColor, view3d } from "./part.js";
 import { decode } from "./scene3d.js";
@@ -42,6 +46,7 @@ import { t, live as L, liveAttr } from "./i18n.js";
 import { toRobot, cadToRobot, dirToRobot, normalize, bodyPoses, apply } from "./part_frame.js";
 
 const SELECTED = new THREE.Color(0x2f7ff0);
+const HOVER = new THREE.Color(0x8fb8f5), HOVER_MIX = 0.55;   // a hovered piece: its color this far toward HOVER
 const COG = 0xe8590c;
 const TURNS = 0xd58a3a, SLIDES = 0x3a7bd5, MOUNT = 0x2a9d55, FRONT = 0xc62828;
 const CLICK_SLOP = 5;
@@ -54,6 +59,8 @@ let mergedSig = null;          // which pieces each merged mesh holds
 let framed = false;
 let pending = false;
 let down = null;
+let hovered = null;            // {kind: "piece"|"body", key}: what is lit, from the 3D view or the tree
+let orbit = null;
 let disposables = [];
 let overlayParts = [];         // geometries and materials of the overlay, disposed on each redraw
 let arrows = [];               // bodies whose joint axis is drawn
@@ -77,7 +84,7 @@ export function initPartView() {
   const cv = renderer.domElement;
   cv.className = "view-canvas";
   cv.setAttribute("role", "img");
-  liveAttr(cv, "aria-label", () => t("3D view of the part. Drag to orbit, right-drag to pan, scroll to zoom; click a piece to select it, Shift-click to add one. The list on the left does the same."));
+  liveAttr(cv, "aria-label", () => t("3D view of the part. Drag to turn, right-drag to pan, scroll to zoom, about the point under the pointer; click a piece to select it, click it again to select its body, Shift-click to add one. The list on the left does the same."));
 
   scene = new THREE.Scene();
   setBackground();
@@ -94,6 +101,7 @@ export function initPartView() {
   controls.addEventListener("change", requestRender);
 
   root = new THREE.Group();
+  orbit = cursorOrbit(controls, root);
   cogs = new THREE.Group();
   scene.add(root, cogs, overlay);
 
@@ -126,6 +134,14 @@ export function initPartView() {
   });
   cv.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY, button: e.button }; });
   cv.addEventListener("pointerup", onUp);
+  cv.addEventListener("pointermove", onMove);
+  cv.addEventListener("pointerleave", () => setHover(null));
+  const treeBox = $("#part-tree");
+  treeBox.addEventListener("pointerover", (e) => {
+    const piece = e.target.closest("[data-piece]"), body = e.target.closest(".part-body-row");
+    setHover(piece ? { kind: "piece", key: piece.dataset.piece } : body ? { kind: "body", key: body.dataset.body } : null);
+  });
+  treeBox.addEventListener("pointerleave", () => setHover(null));
   document.addEventListener("keydown", (e) => {
     if (pick && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancelPick(); }
   }, true);
@@ -135,6 +151,8 @@ export function initPartView() {
   hook.screenPos = screenPos;
   Object.defineProperty(hook, "scene", { configurable: true, enumerable: true, get: sceneInfo });
   hook.pickAt = pickAt;
+  hook.pivot = () => { const p = orbit.pivot(); return p ? p.toArray() : null; };
+  hook.screenOf = (p) => toScreen(new THREE.Vector3(...p));
   hook.screenPoint = screenPoint;
   Object.assign(view3d, { startPick, cancelPick, picking: () => !!pick, pickOwner: () => (pick ? pick.owner || null : null),
     pose: () => { applyPoses(); updateCogs(); drawOverlay(); requestRender(); }, solidBox });
@@ -232,6 +250,7 @@ function update() {
     for (const [g, keys] of groups) meshes.push(merge(keys, g === "\u0000faint", g));
   }
   recolor(where);
+  markRows();
   applyPoses();
   updateCogs();
   drawOverlay();
@@ -255,11 +274,57 @@ function recolor(where) {
       const w = where.get(k);
       const chosen = (sel.kind === "piece" && sel.keys.has(k)) || (sel.kind === "body" && w && sel.keys.has(w.body));
       if (chosen) color.copy(SELECTED);
-      else color.set(bodyColor(w ? w.body : null));   // three converts the sRGB hex to linear
+      else {
+        color.set(bodyColor(w ? w.body : null));   // three converts the sRGB hex to linear
+        if (lit(k, w)) color.lerp(HOVER, HOVER_MIX);
+      }
       for (let v = m.vStart[j]; v < m.vStart[j + 1]; v++) col.setXYZ(v, color.r, color.g, color.b);
     });
     col.needsUpdate = true;
   }
+}
+
+const lit = (k, w) => !!hovered && (hovered.kind === "piece" ? hovered.key === k : !!w && w.body === hovered.key);
+
+// What a click on piece `key` selects: the piece, or its body when that piece alone is selected (then the piece again).
+function clickChoice(key) {
+  const w = placement().get(key);
+  if (!w || (part.state && part.state.mode === "plugin")) return { kind: "body", key };
+  const sel = part.sel;
+  if (sel.kind === "piece" && sel.keys.size === 1 && sel.keys.has(key) && !w.faint) return { kind: "body", key: w.body };
+  return { kind: "piece", key };
+}
+
+function setHover(next) {
+  if (next && hovered && next.kind === hovered.kind && next.key === hovered.key) return;
+  if (!next && !hovered) return;
+  hovered = next;
+  markRows();
+  recolor(placement());
+  requestRender();
+}
+
+// The tree's row for what is lit from the 3D view (the tree's own hover is the row's :hover)
+function markRows() {
+  for (const li of document.querySelectorAll("#part-tree .part-item.hovered")) li.classList.remove("hovered");
+  if (!hovered) return;
+  const sel = hovered.kind === "piece" ? `[data-piece="${CSS.escape(hovered.key)}"]` : `[data-name="${CSS.escape(hovered.key)}"]`;
+  const li = document.querySelector(`#part-tree li${sel}`);
+  if (li) li.classList.add("hovered");
+}
+
+let moveAt = null;     // the pointer's last spot, looked at once a frame
+function onMove(e) {
+  if (e.buttons) { setHover(null); return; }   // dragging the view
+  const first = !moveAt;
+  moveAt = { x: e.clientX, y: e.clientY };
+  if (!first) return;
+  requestAnimationFrame(() => {
+    const at = moveAt;
+    moveAt = null;
+    const hit = at && pickAt(at.x, at.y);
+    setHover(hit ? (pick ? { kind: "piece", key: hit.key } : clickChoice(hit.key)) : null);
+  });
 }
 
 function drawnBox() {
@@ -521,8 +586,12 @@ function onUp(e) {
   if (pick) { pickClick(e); return; }
   const t = pickAt(e.clientX, e.clientY);
   const kind = part.state && part.state.mode === "plugin" ? "body" : "piece";
-  if (t) select(kind, [t.key], { add: e.shiftKey || e.ctrlKey || e.metaKey });
+  const add = e.shiftKey || e.ctrlKey || e.metaKey;
+  if (t && add) select(kind, [t.key], { add: true });
+  else if (t) { const c = clickChoice(t.key); select(c.kind, [c.key]); }
   else if (!e.shiftKey) select(null);
+  // the next click's choice changed with the selection
+  if (t) setHover(clickChoice(t.key));
 }
 
 // -- test hook --------------------------------------------------------------------------------------------
@@ -584,6 +653,17 @@ function screenPoint(key) {
   return null;
 }
 
+// The color (#rrggbb, linear) the first vertex of piece `key` is drawn in, or null.
+function colorOf(key) {
+  for (const m of meshes) {
+    const j = m.keys.indexOf(key);
+    if (j < 0) continue;
+    const c = m.mesh.geometry.getAttribute("color"), v = m.vStart[j];
+    return `#${new THREE.Color(c.getX(v), c.getY(v), c.getZ(v)).getHexString()}`;
+  }
+  return null;
+}
+
 function sceneInfo() {
   const drawn = [], faint = [];
   let triangles = 0;
@@ -594,5 +674,6 @@ function sceneInfo() {
   }
   const box = solidBox();
   return { drawn, faint, meshes: meshes.length, triangles, arrows: [...arrows], dashed: [...dashed], mounts: mountsDrawn, lowest: box ? box.min[2] : null,
-    background: scene.background ? `#${scene.background.getHexString()}` : null };
+    background: scene.background ? `#${scene.background.getHexString()}` : null, hovered: hovered ? { ...hovered } : null,
+    colorOf };
 }

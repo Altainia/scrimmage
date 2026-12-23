@@ -3,7 +3,8 @@
 // MuJoCo's world is z-up and three.js is y-up by default. The scene keeps MuJoCo's frame (positions and
 // quaternions are copied as they are) and the camera is told that +z is up instead.
 //
-// Hover a part to highlight it; click it to select it (tree and inspector follow). Mount triads show where
+// Drag to turn, right-drag (or Shift-drag) to pan, scroll to zoom, all about the point under the pointer
+// (orbitpivot.js). Hover a part to highlight it; click it to select it (tree and inspector follow). Mount triads show where
 // parts attach; in "pick in 3D" mode (the Add dialog's button) they become clickable targets. The "CG" button shows the
 // robot's center of gravity (the view's com) as an orange ball with a line down to the floor. A Bench idea's inlet and
 // outlet boxes (the view's `ideas`) are see-through boxes, inlets green (--idea-inlet) and outlets blue
@@ -16,6 +17,7 @@
 
 import * as THREE from "three";
 import { OrbitControls } from "./vendor/OrbitControls.js";
+import { cursorOrbit } from "./orbitpivot.js";
 import { $, h, store, select, attachGroups } from "./app.js";
 import { meshGeometry, primitive, setPose, geomMaterial, buildFloor } from "./scene3d.js";
 import { theme } from "./theme.js";
@@ -50,7 +52,7 @@ export function initView() {
   renderer.setPixelRatio(window.devicePixelRatio || 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.domElement.className = "view-canvas";
-  liveAttr(renderer.domElement, "aria-label", () => t("3D view of the robot. Drag to orbit, right-drag to pan, scroll to zoom; click a part to select it."));
+  liveAttr(renderer.domElement, "aria-label", () => t("3D view of the robot. Drag to turn, right-drag to pan, scroll to zoom, about the point under the pointer; click a part to select it."));
   renderer.domElement.setAttribute("role", "img");
 
   scene = new THREE.Scene();
@@ -72,6 +74,7 @@ export function initView() {
 
   robot = new THREE.Group();
   scene.add(robot);
+  const orbit = cursorOrbit(controls, robot);
 
   tip = h("div", { class: "view-tip", hidden: true });
   const mountsBtn = liveAttr(h("button", {
@@ -124,6 +127,8 @@ export function initView() {
       ideaBoxColors: built.boxes.map((b) => ({ ...b.userData.box, color: `#${b.material.color.getHexString()}`, visible: b.visible })) }),
   });
   window.__scrimmage.screenPos = screenPos;
+  window.__scrimmage.pivot = () => { const p = orbit.pivot(); return p ? p.toArray() : null; };
+  window.__scrimmage.screenOf = (p) => toScreen(new THREE.Vector3(...p));
   window.__scrimmage.frameRobot = frameRobot;
   window.__scrimmage.gpuMemory = () => ({ ...renderer.info.memory });   // {geometries, textures}: leak checks
 

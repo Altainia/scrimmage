@@ -44,7 +44,8 @@ it, lists the same recent files and folders from any tab: a click opens one, wit
   holding a `part.toml` next to your config or in a `parts/` folder next to it (`parts/<name>/part.toml`, where the
   FreeCAD exporter puts them). Use the form at the bottom to add another folder (a path relative to the
   config, or absolute). A folder whose `part.toml` has an error is listed with the error and can't be added.
-- **Middle: 3D view.** The robot as it will be assembled. Drag to orbit, right-drag to pan, scroll to zoom; **Frame
+- **Middle: 3D view.** The robot as it will be assembled. Drag to turn, right-drag (or Shift-drag) to pan, scroll
+  to zoom, all about the point under the pointer; **Frame
   robot** fits it in the view. Click a part to select it; hovering a part highlights its row in the tree and the
   other way round. The colored triads are mounts (where parts attach); **Mounts** hides them.
 - **Right: Robot and Inspector.** The tree shows each part, what it attaches to, and a dot when it has problems.
