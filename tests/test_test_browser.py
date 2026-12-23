@@ -36,6 +36,48 @@ do = "wait"
 seconds = 0.5
 """
 # every kind of block and condition, with the settings that have no box of their own
+VIEW = """(() => { const m = __scrimmageTest.workspace.getMetricsManager(); const v = m.getViewMetrics(),
+  c = m.getContentMetrics(); return {vl: v.left, vt: v.top, vw: v.width, vh: v.height, cl: c.left, ct: c.top,
+  cw: c.width, ch: c.height}; })()"""
+
+
+def _tab(page, name):
+    page.evaluate("(n) => import('/app.js').then((app) => app.setTab(n))", name)
+    page.wait_for_function("(n) => __scrimmage.tab === n", arg=name)
+
+
+def test_the_blocks_start_centered_or_top_left_and_keep_their_place_across_tabs_and_reloads(test_page):
+    # a test that fits: centered
+    page, _ = test_page()
+    v = page.evaluate(VIEW)
+    assert v["cw"] < v["vw"] and v["ch"] < v["vh"]
+    assert abs(v["vl"] + v["vw"] / 2 - (v["cl"] + v["cw"] / 2)) < 2
+    assert abs(v["vt"] + v["vh"] / 2 - (v["ct"] + v["ch"] / 2)) < 2
+
+    # a test too big for the view, first shown after another tab (the tab was hidden while the blocks were loaded):
+    # its top-left corner is 16 px in
+    page, _ = test_page(blocks=EVERYTHING, viewport=(1366, 768))
+    page.evaluate("sessionStorage.clear(); location.hash = location.hash.replace(/^#\\w+/, '#robot'); location.reload()")
+    page.wait_for_function(READY)
+    assert page.evaluate("__scrimmage.tab") == "robot"
+    _tab(page, "test")
+    v = page.evaluate(VIEW)
+    assert v["ch"] > v["vh"] and v["cw"] > v["vw"]
+    assert abs(v["vt"] - (v["ct"] - 16)) < 2
+    assert abs(v["vl"] - (v["cl"] - 16)) < 2
+
+    # where the person leaves it is where it comes back, after another tab and after a reload
+    page.evaluate("__scrimmageTest.workspace.scroll(-120, -200)")
+    _tab(page, "robot")
+    _tab(page, "test")
+    v = page.evaluate(VIEW)
+    assert (round(v["vl"]), round(v["vt"])) == (120, 200)
+    page.reload()
+    page.wait_for_function(READY)
+    v = page.evaluate(VIEW)
+    assert (round(v["vl"]), round(v["vt"])) == (120, 200)
+
+
 EVERYTHING = """
 [[block]]
 do = "move"
