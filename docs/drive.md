@@ -132,7 +132,7 @@ On a test range ([docs/test-range.md](test-range.md)), a score overlay in the vi
 balls and the balls fired and held (`fired 2 · held 6`). A range with sources or sinks, which keep balls coming for
 practice ([Endless balls](test-range.md#endless-balls-sources-and-sinks)), adds a line `made 8 · sunk 1`: the balls
 the sources have made and the sinks have taken since Start. **Reset robot** puts only the robot back: the balls on
-the field, and these counts, stay. [`configs/range_practice.toml`](../configs/range_practice.toml) is a robot set
+the field, and these counts, stay. **Reset all** puts the field back too. [`configs/range_practice.toml`](../configs/range_practice.toml) is a robot set
 up for intake practice, run by a RobotPy program with no vendor libraries (`examples/robotpy_range`).
 
 ## Poking the robot
@@ -144,6 +144,9 @@ restarting:
 - **Drag a game piece** (any free body in the world) to move it. Walls and other fixed obstacles can't be dragged.
 - **Push** applies a force (N) in a field direction (0 degrees is +x, 90 degrees is +y) for a number of seconds.
 - **Reset robot** puts the robot back at its start pose.
+- **Reset all** puts the robot back at its start pose and the field as the run began: the balls where they started
+  (the preload, the floor balls, each source's first fill, with the same seed), the score and the counts at 0. The
+  robot program keeps running, and the time goes on. The gyro reads 0 again, as at Start.
 
 The panel is grayed out and takes no drags until you press **Start**, and again once the session stops. A drag while
 the robot program is still starting is applied as soon as the session runs.

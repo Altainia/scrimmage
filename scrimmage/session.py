@@ -753,6 +753,13 @@ class Session:
         self.world.reset_robot()
         return self.state()
 
+    def reset_all(self) -> dict:
+        """The robot at its start pose and the field as the run began (a range's balls, counts and sources too); the
+        simulated time and the robot program go on. Physics only."""
+        self._require_started()
+        self.world.reset_all()
+        return self.state()
+
     # ------------------------------------------------------------------ live view helpers
     def movers(self) -> list[Mover]:
         self._require_started()

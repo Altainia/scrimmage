@@ -483,6 +483,7 @@ class PartnerMonitor:
         self.body = world.model.body(info.body).id
         self._start: tuple[float, np.ndarray] | None = None     # (lowest corner z, center xy) at the reset
         self._rest: tuple[float, np.ndarray] | None = None      # ... once settled
+        self._since = 0.0                                       # s: the world time of the reset
 
     def _now(self) -> tuple[float, np.ndarray]:
         d = self.world.data
@@ -491,11 +492,14 @@ class PartnerMonitor:
         return z, d.xpos[self.body][:2].copy()
 
     def reset(self) -> None:
-        """After World.reset (its kinematics current): the start is the reference until it settles."""
+        """After World.reset (its kinematics current): the start is the reference until it settles, settle_s after
+        the reset (a Reset all keeps the clock running, so not at a fixed time)."""
         self._start, self._rest = self._now(), None
+        self._since = float(self.world.data.time)
 
     def after_physics(self) -> None:
-        if self._rest is None and float(self.world.data.time) >= self.settle_s - 0.5 * self.world.model.opt.timestep:
+        t = float(self.world.data.time) - self._since
+        if self._rest is None and t >= self.settle_s - 0.5 * self.world.model.opt.timestep:
             self._rest = self._now()
 
     def _ref(self) -> tuple[float, np.ndarray]:

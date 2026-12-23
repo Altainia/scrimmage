@@ -572,7 +572,7 @@ function renderControls(s, live, active) {
   const lock = $("#drive-speed-lock");
   lock.hidden = !(live && s.speed_locked);
   lock.textContent = live && s.speed_locked ? t("Speed locked at 1×: {why}", { why: s.speed_locked }) : "";
-  for (const id of ["#push-go", "#drive-reset", "#drive-record"]) $(id).disabled = !live;
+  for (const id of ["#push-go", "#drive-reset", "#drive-reset-all", "#drive-record"]) $(id).disabled = !live;
   const rec = live && !!s.recording;
   const recBtn = $("#drive-record");
   if (real) recBtn.disabled = true;
@@ -956,6 +956,7 @@ export function initDrive() {
     if (drive.started) refreshInfo();   // why Start is unavailable is the server's words
   });
   $("#drive-reset").addEventListener("click", () => cmd("reset"));
+  $("#drive-reset-all").addEventListener("click", () => cmd("reset_all"));
   $("#drive-record").addEventListener("click", () => cmd(drive.state && drive.state.recording ? "record_stop" : "record_start"));
   $("#drive-save").addEventListener("click", openSaveDialog);
   $("#save-form").addEventListener("submit", (e) => { e.preventDefault(); saveRecording(false); });

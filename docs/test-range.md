@@ -1473,7 +1473,8 @@ have made and all sinks have taken since the run started ([docs/drive.md](drive.
 (`get_state`'s `readouts.range`) add `made` and `sunk`, one number per source and per sink; a range with no sources
 or sinks has neither. A new run (Start on the Drive tab, a scenario's next run) empties the pool, puts every count
 back to 0 and fills each source again, and the same `[range] seed` makes the same balls in the same places. The Drive
-tab's **Reset robot** moves only the robot: the field's balls and the counts stay.
+tab's **Reset robot** moves only the robot: the field's balls and the counts stay. Its **Reset all** does what a new run
+does to the balls and the counts, while the robot program keeps running.
 
 ### Geometry conventions
 

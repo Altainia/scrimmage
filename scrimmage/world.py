@@ -258,10 +258,22 @@ class World:
         return float(self.data.time)
 
     def reset(self) -> None:
+        self._reset(keep_time=False)
+
+    def reset_all(self) -> None:
+        """The Drive tab's Reset all: everything as reset() puts it (the robot at its start pose, every other body at
+        its start, a range's balls, counts and sources as a run begins), but the simulated time goes on, so a robot
+        program that is running keeps running."""
+        self._reset(keep_time=True)
+
+    def _reset(self, keep_time: bool) -> None:
+        t = float(self.data.time)
         self.model.geom_pos[:] = self._geom_pos0
         self.model.geom_quat[:] = self._geom_quat0
         self.model.dof_damping[:] = self._base_damping
         mujoco.mj_resetData(self.model, self.data)
+        if keep_time:
+            self.data.time = t
         self._apply_start_pose()
         if self.test_range is not None:
             self.test_range.reset()

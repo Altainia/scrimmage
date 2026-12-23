@@ -241,6 +241,24 @@ def test_reset_ends_a_push(running):
     assert abs(pose["x"] - 6.27) < 0.01 and abs(pose["y"]) < 0.01
 
 
+def test_reset_all_puts_the_robot_back_and_the_session_runs_on(running):
+    """Reset all: the robot back at rest at its start pose, a push ended, and the session still running with its
+    time going on (the robot program isn't restarted)."""
+    mgr, pub, _ = running
+    mgr.command({"cmd": "set_pose", "x": 3.0, "y": 2.0, "heading_deg": 90})
+    wait_for(lambda: abs(readouts(pub)["pose"]["x"] - 3.0) < 0.01)
+    mgr.command({"cmd": "push", "force_n": 400, "direction_deg": 90, "duration_s": 30})
+    world = mgr._session.world
+    wait_for(lambda: world.data.xfrc_applied[world.robot_body, 1] != 0, 5, "the push force")
+    t = mgr.status()["t"]
+    mgr.command({"cmd": "reset_all"})
+    wait_for(lambda: world.data.xfrc_applied[world.robot_body, 1] == 0, 5, "the push force to clear")
+    wait_for(lambda: mgr.status()["t"] > t + 0.3)
+    pose = readouts(pub)["pose"]
+    assert abs(pose["x"] - 6.27) < 0.01 and abs(pose["y"]) < 0.01
+    assert mgr.status()["state"] == "running"
+
+
 def test_signals(running):
     mgr, pub, _ = running
     n = len(notices(pub))
