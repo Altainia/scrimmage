@@ -30,6 +30,10 @@
 // not joined to the test); Run is off while there are any, and runs only the test as it is on screen. Blockly's
 // theme follows the page's (theme.js: light or dark), its colors read from app.css's tokens.
 //
+// Where the blocks' view stands: on a test first shown, its blocks centered, or along a direction they don't fit their
+// top-left corner in view; after that, where the person left it (kept for each test file for the browser tab's life,
+// so switching tabs, a reload or Recent come back to it). Blockly's view is only measured while the tab is shown.
+//
 // Test hook: window.__scrimmageTest {workspace, state, toJSON(), saved: a promise for the save under way (or
 // resolved), replay: test_run.js's replay(), sweep: test_run.js's sweepShown(), spread: its spreadShown(), robot: the
 // robot state Setup shows, sweepFor: the sweep form's numbers, trySweep(blockId): opens the sweep form for that
@@ -119,6 +123,7 @@ function inject() {
   T.toolboxKey = toolboxKey(T.state.palette);
   T.shownUnits = units.system;
   T.ws.addChangeListener(onChange);
+  T.ws.addChangeListener((e) => { if (e.type === B.Events.VIEWPORT_CHANGE) keepView(); });
   registerTryValues();
   registerSettings();
   if (!followsTheme) followsTheme = pageTheme.onChange(() => { if (T.ws) T.ws.setTheme(theme()); });
@@ -129,6 +134,45 @@ function inject() {
 function fitHeads() {
   const fl = T.ws && T.ws.getFlyout();
   if (fl) $(".test-heads").style.setProperty("--flyout-w", `${Math.round(fl.getWidth())}px`);
+}
+
+// -- the view ---------------------------------------------------------------------------------------------------------
+const VIEW_INSET = 16;       // px between the view's edge and blocks that don't fit
+const viewKey = () => `scrimmage-test-view:${T.state ? T.state.path : ""}`;
+const viewShown = () => currentTab() === "test" && T.ws && T.ws.getMetricsManager().getViewMetrics().width > 0;
+
+function keepView() {
+  if (!viewShown()) return;
+  try { sessionStorage.setItem(viewKey(), JSON.stringify({ x: T.ws.scrollX, y: T.ws.scrollY, scale: T.ws.scale })); } catch { /* no storage */ }
+}
+
+function keptView() {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(viewKey()) || "null");
+    return v && [v.x, v.y, v.scale].every(Number.isFinite) && v.scale > 0 ? v : null;
+  } catch { return null; }
+}
+
+// Blocks that fit are centered; along a direction they don't, their top-left corner is VIEW_INSET px in.
+function placeView() {
+  const m = T.ws.getMetricsManager();
+  const v = m.getViewMetrics(), c = m.getContentMetrics();
+  if (!c.width || !c.height) { T.ws.scroll(0, 0); return; }
+  const left = (size, start, room) => (size <= room ? start - (room - size) / 2 : start - VIEW_INSET);
+  T.ws.scroll(-left(c.width, c.left, v.width), -left(c.height, c.top, v.height));
+}
+
+// The tab is shown: the view the person left, or the first one.
+function showView() {
+  window.Blockly.svgResize(T.ws);
+  if (!viewShown()) return;
+  const v = keptView();
+  if (!v) placeView();
+  else {
+    if (v.scale !== T.ws.scale) T.ws.setScale(v.scale);
+    T.ws.scroll(v.x, v.y);
+  }
+  keepView();
 }
 
 function show(test) {
@@ -428,7 +472,8 @@ export async function initTest() {
     renderTop,
     undo() { if (T.ws) T.ws.undo(false); },
     redo() { if (T.ws) T.ws.undo(true); },
-    onShow() { if (T.ws) { window.Blockly.svgResize(T.ws); fitHeads(); } render(); loadRobot(); },
+    onHide() { keepView(); },
+    onShow() { if (T.ws) { showView(); fitHeads(); } render(); loadRobot(); },
   });
   $("#test-run").addEventListener("click", run);
   $("#test-setup").addEventListener("toggle", () => { if ($("#test-setup").open) loadRobot(); renderSetup(); });
@@ -449,6 +494,7 @@ export async function initTest() {
   await loadScript("vendor/blockly.min.js");
   inject();
   show(T.state.test);
+  showView();
   fitHeads();
   render();
   loadRobot();
