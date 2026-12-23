@@ -12,8 +12,10 @@ import re
 from pathlib import Path
 from typing import Any
 
+import tomllib
+
 import tomlkit
-from tomlkit.items import InlineTable, Table, Whitespace
+from tomlkit.items import AoT, InlineTable, Table, Whitespace
 
 from .. import i18n
 from ..parts.assemble import PLACEMENT_KEYS
@@ -21,7 +23,7 @@ from ..testrange.shooter import LAUNCHER_ONLY
 from ..testrange.spec import BUILTIN_RANGES
 from ..testrange.spec import FIELD_LENGTH, FIELD_WIDTH   # m: the generated field, the blue alliance wall at x = 0
 from .tomlutil import plain as _plain
-from .tomlutil import ensure_newline_end, remove_aot_item, remove_table as _remove_table
+from .tomlutil import ensure_newline_end, insert_aot_item, remove_aot_item, remove_table as _remove_table
 from .tomlutil import set_value as _set_value, tail_start as _tail_start
 
 _NAME_RE = re.compile(r"[A-Za-z0-9_]+")
@@ -363,13 +365,39 @@ def _add_zone(rng, key: str, values: dict) -> None:
             t[k] = arr
         else:
             t[k] = v
-    if key in rng:
-        rng[key].append(t)
-    else:
-        ensure_newline_end(rng)
-        aot = tomlkit.aot()
-        aot.append(t)
-        rng[key] = aot
+    new = key not in rng
+    insert_aot_item(rng, key, t)
+    if new:     # a new array, after the range's other text: a blank line before its header
+        t.trivia.indent = "\n"
+
+
+def _practice_range(doc):
+    """The config's [range] table when the switch can edit it in place: a [range] table with its zones as
+    [[range.source]] / [[range.sink]] tables right after it. Else an EditError that says how to write it."""
+    rng = doc["range"]
+    zones_ok = all(k not in rng or isinstance(rng[k], AoT) for k in ("source", "sink")) \
+        if isinstance(rng, Table) else False
+    if not isinstance(rng, Table) or isinstance(rng, InlineTable) or rng.is_super_table() or not zones_ok:
+        raise EditError("practice", i18n.t("the Practice switch edits a {range} table whose zones are {source} and "
+                                           "{sink} tables right after it; write the config's {range} that way, or "
+                                           "set its zones by hand", range="[range]", source="[[range.source]]",
+                                           sink="[[range.sink]]"))
+    return rng
+
+
+def _robot_keep(doc, keep: int) -> int:
+    """A robot source's keep: at most what the robot holds ([shooter] hopper capacity, its default when left out).
+    An EditError when the robot holds no balls (no [shooter], or a hopper of 0)."""
+    from ..testrange.build import _capacity
+    try:
+        capacity = _capacity(tomllib.loads(tomlkit.dumps(doc)))   # a copy: plain() would strip the comments
+    except Exception:  # noqa: BLE001 - a capacity the loader refuses: the validator says why
+        return keep
+    if not capacity:
+        raise EditError("practice", i18n.t("Shooting practice hands balls to the robot's hopper, and this robot "
+                                           "holds none: give it a {shooter} with a {hopper} {capacity}",
+                                           shooter="[shooter]", hopper="[shooter.hopper]", capacity="capacity"))
+    return min(keep, capacity)
 
 
 def set_practice(doc, mode: str) -> None:
@@ -383,7 +411,7 @@ def set_practice(doc, mode: str) -> None:
         raise EditError("practice", i18n.t("the practice presets are for the {field} field; put the robot on it "
                                            "(the Test tab's Setup or the start picker), or set its zones in the "
                                            "config", field=PRACTICE_FIELD))
-    rng = doc["range"]
+    rng = _practice_range(doc)
     for other, src in PRACTICE_SOURCES.items():
         if other != mode:
             _remove_zone(rng, "source", src["name"])
@@ -392,10 +420,7 @@ def set_practice(doc, mode: str) -> None:
         return
     src = dict(PRACTICE_SOURCES[mode])
     if src.get("at") == "robot":
-        hopper = doc.get("shooter", {}).get("hopper", {})
-        capacity = _plain(hopper.get("capacity")) if isinstance(hopper, dict) else None
-        if isinstance(capacity, int) and not isinstance(capacity, bool) and capacity >= 1:
-            src["keep"] = min(src["keep"], capacity)
+        src["keep"] = _robot_keep(doc, src["keep"])
     if src["name"] not in _zone_names(rng, "source"):
         _add_zone(rng, "source", src)
     if PRACTICE_SINK["name"] not in _zone_names(rng, "sink"):

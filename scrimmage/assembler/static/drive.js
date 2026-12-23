@@ -840,7 +840,9 @@ async function setPractice(mode) {
   renderPractice();
   try {
     const r = await edit("practice", { mode }, { ownErrors: true });
-    if (!r.ok && !r.conflict) notice(t("Couldn't change Practice: {why}", { why: r.errors.map((e) => e.message).join("; ") }), "error");
+    // a refusal says why here; a conflict or a read-only robot has already said why itself
+    if (!r.ok && !r.conflict && r.errors.length) notice(t("Couldn't change Practice: {why}", { why: r.errors.map((e) => e.message).join("; ") }), "error");
+    store.lastErrors = [];
   } finally {
     drive.practiceSending = false;
     renderPractice();

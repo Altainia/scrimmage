@@ -112,3 +112,40 @@ def test_the_practice_edit_writes_the_config_and_undo_puts_it_back(served):
 def test_a_robot_off_the_2026_field_has_no_practice_switch(served):
     c, _ = served()
     assert c.call("GET", "/api/robot/state")[1]["practice"] is None
+
+
+@pytest.mark.parametrize("text", [
+    'range = {file = "2026"}\n',
+    '[range]\nfile = "2026"\nsource = [{name = "mine", center = [1.0, 1.0]}]\n',
+    '[range]\nfile = "2026"\n\n[shooter]\nx = 1\n\n[[range.source]]\nname = "intake_practice"\ncenter = [1.0, 1.0]\n',
+])
+@pytest.mark.parametrize("mode", ["intake", "shooting", "off"])
+def test_a_range_the_switch_cant_edit_is_refused_in_words(text, mode):
+    """An inline [range], inline zone arrays, or zone tables away from [range]: a plain refusal that says how to
+    write them, not a broken file or a Python error."""
+    with pytest.raises(EditError) as e:
+        edits.set_practice(tomlkit.parse(text), mode)
+    assert e.value.field == "practice" and "[[range.source]]" in e.value.message
+
+
+def test_the_new_zones_keep_a_blank_line_before_the_next_table():
+    doc = tomlkit.parse('[range]\nfile = "2026"\n\n[robot_program]\ncommand = ["x"]\n')
+    edits.set_practice(doc, "intake")
+    out = tomlkit.dumps(doc)
+    assert "\n\n[robot_program]" in out and "\n\n\n" not in out
+    tomllib.loads(out)
+
+
+@pytest.mark.parametrize("shooter,keep", [("", None), ("\n[shooter]\npart = \"x\"\n", None),
+                                          ('\n[shooter]\nkind = "disc"\n', 4)])
+def test_shooting_needs_a_hopper_that_holds_balls(shooter, keep):
+    """Shooting caps its keep at the hopper as the loader reads it (its default when capacity is left out); a robot
+    whose hopper holds no balls is refused in words."""
+    doc = tomlkit.parse(RANGE + shooter)
+    if keep is None:
+        with pytest.raises(EditError) as e:
+            edits.set_practice(doc, "shooting")
+        assert e.value.field == "practice" and "hopper" in e.value.message
+    else:
+        edits.set_practice(doc, "shooting")
+        assert zones(doc)[0][0]["keep"] == keep
