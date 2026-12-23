@@ -502,16 +502,16 @@ function renderRealDs(s, real) {
   $("#drive-real-ds-match").hidden = !parts.length;
 }
 
-// One part of the redraw that fails is logged (once per message, and in __scrimmage.live.renderErrors) and the
-// rest still runs, so a fault in, say, the readouts can't leave Start or the status showing an old session.
-const renderFailed = new Set();
+// One part of the redraw that fails is logged (its first failure, once per part, and in
+// __scrimmage.live.renderErrors) and the rest still runs, so a fault in, say, the readouts can't leave Start or the
+// status showing an old session.
+const renderFailed = new Map();     // part name -> its first failure's message
 function guarded(part, ...args) {
   try {
     part(...args);
   } catch (e) {
-    const what = `${part.name}: ${(e && e.message) || e}`;
-    if (renderFailed.has(what)) return;
-    renderFailed.add(what);
+    if (renderFailed.has(part.name)) return;
+    renderFailed.set(part.name, String((e && e.message) || e));
     console.error(`Drive tab: couldn't redraw ${part.name}`, e);
   }
 }
@@ -977,7 +977,7 @@ export function initDrive() {
     get assignments() { return drive.router.assignments(); },
     get posting() { return drive.posting; },
     get startProblem() { return drive.startProblem; },
-    get renderErrors() { return [...renderFailed]; },
+    get renderErrors() { return [...renderFailed].map(([name, why]) => `${name}: ${why}`); },
   };
   render();
   registerTab("drive", {
