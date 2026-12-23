@@ -398,7 +398,11 @@ addSection({
       return h("section", { class: "insp-section" }, ...rows);
     }
     if (b.joint) rows.push(...motorRows(c, b));
-    else rows.push(h("p", { class: "hint", text: t("A motor and an encoder need a joint: make it turn or slide first.") }));
+    else {
+      // grayed out, so it shows where the motor goes and what comes first
+      const sel = h("select", { id: "part-motor", disabled: true }, h("option", { value: "" }, t("None")));
+      rows.push(field(t("Motor"), sel, "motor", t("Give it a joint first: pick Turns or Slides under How it moves, above.")));
+    }
     const gyro = h("input", { type: "checkbox", id: "part-gyro" });
     gyro.checked = !!b.gyro;
     gyro.addEventListener("change", () => { if (live(gyro)) editOp("set_gyro", { body: b.name, on: gyro.checked }); });
