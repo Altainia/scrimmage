@@ -25,7 +25,8 @@
 // focused button); neither while typing in a text box or while a dialog is open.
 // While the device check (code_devices.js) has devices that don't match the model, a line under the banner says how many,
 // with "see Robot code" (the panel's device table).
-// Test hook: window.__scrimmage.live = {state, frames, lastFrame: {t, poses}, connected, plots, assignments}.
+// Test hook: window.__scrimmage.live = {state, frames, lastFrame: {t, poses}, connected, plots, assignments, posting,
+// startProblem, renderErrors (the redraw parts that failed, each once)}.
 
 import { $, h, api, notice, registerTab, setTab, showPath, currentTab, store, showMeasure, readMeasure, measureError, convertTyped } from "./app.js";
 import { units } from "./units.js";
@@ -501,13 +502,43 @@ function renderRealDs(s, real) {
   $("#drive-real-ds-match").hidden = !parts.length;
 }
 
+// One part of the redraw that fails is logged (its first failure, once per part, and in
+// __scrimmage.live.renderErrors) and the rest still runs, so a fault in, say, the readouts can't leave Start or the
+// status showing an old session.
+const renderFailed = new Map();     // part name -> its first failure's message
+function guarded(part, ...args) {
+  try {
+    part(...args);
+  } catch (e) {
+    if (renderFailed.has(part.name)) return;
+    renderFailed.set(part.name, String((e && e.message) || e));
+    console.error(`Drive tab: couldn't redraw ${part.name}`, e);
+  }
+}
+
 function render() {
   const s = drive.state || { state: "idle" };
   const live = isLive(s), active = isActive(s);
-  renderSource(s);
-  const real = realDs(s);
+  // Start, Stop and the status first, so they always follow the session
   $("#drive-start").disabled = active || drive.posting || !!drive.startProblem;
   $("#drive-stop").disabled = !active;
+  guarded(renderStatus, s);
+  guarded(renderBanner);
+  guarded(renderSource, s);
+  guarded(renderControls, s, live, active);
+  guarded(renderMatch, s);
+  guarded(renderHud, s);
+  guarded(renderReadouts, $("#drive-values"), s);
+  if (drive.view) guarded(renderScore, s);
+  guarded(renderSignals, s);
+  guarded(renderConsole, s);
+}
+
+const renderScore = (s) => drive.view.setScore(s.readouts && s.readouts.range);
+
+// The bar's mode, enable, pause, speed and poke controls
+function renderControls(s, live, active) {
+  const real = realDs(s);
   for (const m of MODES) {
     const b = document.querySelector(`#drive-ds [data-key="mode-${m}"]`);
     b.setAttribute("aria-pressed", String(real ? live && s.mode === m : drive.mode === m));
@@ -552,14 +583,6 @@ function render() {
   $("#drive-save").disabled = !s.can_save || drive.saving;
   $("#drive-pokes").classList.toggle("off", !active);
   if (drive.field) drive.field.setEnabled(active);   // drags only while a session is starting, running or paused
-  renderMatch(s);
-  renderHud(s);
-  renderReadouts($("#drive-values"), s);
-  if (drive.view) drive.view.setScore(s.readouts && s.readouts.range);
-  renderSignals(s);
-  renderConsole(s);
-  renderStatus(s);
-  renderBanner();
 }
 
 function renderHud(s) {
@@ -952,6 +975,9 @@ export function initDrive() {
     get connected() { return drive.connected; },
     get plots() { return drive.plots.map((p) => p.plot.length); },
     get assignments() { return drive.router.assignments(); },
+    get posting() { return drive.posting; },
+    get startProblem() { return drive.startProblem; },
+    get renderErrors() { return [...renderFailed].map(([name, why]) => `${name}: ${why}`); },
   };
   render();
   registerTab("drive", {
