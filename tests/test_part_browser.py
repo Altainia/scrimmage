@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 
 import pytest
+from playwright.sync_api import expect
 
 from browser_harness import page_units, close_context
 from test_assembler_browser import Server, browser  # noqa: F401  (fixtures)
@@ -332,6 +333,21 @@ def test_hook_turns_on_arm_a_and_try_it_moves_it(part_page):
     page.wait_for_timeout(400)
     assert not sent, f"Try it never edits the part: {sent}"
     assert imp.read_text() == saved
+
+
+def test_a_welded_body_shows_the_motor_grayed_out_until_it_has_a_joint(part_page):
+    page, _ = part_page
+    _pick_body(page, "arm_A")
+    assert _body(page, "arm_A").get("joint") is None
+    motor = page.locator("#part-motor")
+    expect(motor).to_be_disabled()
+    hint = page.locator('[data-field="motor"] .hint')
+    expect(hint).to_have_text("Give it a joint first: pick Turns or Slides under How it moves, above.")
+    page.select_option("#part-joint-kind", "slide")
+    page.wait_for_selector("#part-pick-hint")
+    _edit(page, lambda: page.click("#part-snap-z"))
+    expect(motor).to_be_enabled()
+    expect(hint).to_have_count(0)
 
 
 def test_neo_on_a_sliding_arm_writes_its_gearing(part_page):

@@ -177,7 +177,8 @@ motor is not saved until the spool diameter is typed, and the Inspector says so.
 reads how far the joint has moved, **On the joint** or **On the motor**. A body can also have a gyro (like a navX or
 a Pigeon).
 
-A motor or encoder needs a joint, so make the body turn or slide first.
+A motor or encoder needs a joint, so make the body turn or slide first. Until it does, the **Motor** menu is grayed out
+and says so.
 
 ## Mounts
 
