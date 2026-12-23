@@ -183,11 +183,13 @@ class LiveManager:
     # -- public ---------------------------------------------------------------------------------------------
 
     def start(self, config_path: Path | str, speed: float | None = 1.0, discard_recording: bool = False,
-              *, restarting: bool = False, real_ds: bool | None = None) -> None:
+              *, restarting: bool = False, real_ds: bool | None = None, station: str | None = None) -> None:
         """Start a live session on `config_path`'s robot program; raises SimBusy when a scenario run holds the
         simulation, LiveError when a session is already live (or `speed` is bad), and UnsavedRecording (a LiveError)
         when the last session left a recording that was never saved, unless `discard_recording`. `real_ds`: the FRC
-        Driver Station app drives the robot (None: the config's [driver_station] real); fixed for the session."""
+        Driver Station app drives the robot (None: the config's [driver_station] real); fixed for the session.
+        `station` (one of STATIONS): the station the session starts at instead of the config's [match] station (the
+        Drive tab's choice while stopped); a restart keeps the match it had, and the real DS sets its own."""
         if speed is not None:
             speed = _number("speed", speed)
             if speed <= 0:
@@ -222,7 +224,7 @@ class LiveManager:
             self._devices_bump()
             self._reset_loop_state()
             self._thread = threading.Thread(target=self._work, name="live", daemon=True,
-                                            args=(config_path, speed, self._stopping, kept, self._real_ds))
+                                            args=(config_path, speed, self._stopping, kept, self._real_ds, station))
             self._thread.start()
         self._publish_state(force=True)
 
@@ -457,10 +459,10 @@ class LiveManager:
     # -- worker ---------------------------------------------------------------------------------------------
 
     def _work(self, config_path: Path, speed, stopping: threading.Event, kept: tuple | None = None,
-              real_ds: bool | None = False) -> None:
+              real_ds: bool | None = False, station: str | None = None) -> None:
         error = None
         try:
-            asyncio.run(self._main(config_path, speed, stopping, kept, real_ds))
+            asyncio.run(self._main(config_path, speed, stopping, kept, real_ds, station))
         except _Stopped:
             pass
         except BaseException as e:  # noqa: BLE001 - the worker must always settle the session
@@ -478,21 +480,24 @@ class LiveManager:
         self._publish_state(force=True)
 
     async def _main(self, config_path: Path, speed, stopping: threading.Event, kept: tuple | None,
-                    real_ds: bool | None) -> None:
+                    real_ds: bool | None, station: str | None = None) -> None:
         with self._lock:
             self._loop, self._wake = asyncio.get_running_loop(), asyncio.Event()
         session = Session(config_path, speed=speed, real_ds=real_ds)
         session.set_speed(speed)   # the --speed rule for this config's step
+        match = session.config.match
+        if station is not None and kept is None and not session.real_ds:
+            match = dataclasses.replace(match, station=station)
         with self._lock:
             self._real_ds = session.real_ds
             self._step = session.config.step
-            self._recorder = DriveRecorder(session.config.step, dataclasses.asdict(session.config.match))
+            self._recorder = DriveRecorder(session.config.step, dataclasses.asdict(session.config.match))   # the file's: what a scenario must say
         try:
             if kept is not None:
                 await self._until_stopped(session.start(
                     match=MatchSettings(**{k: kept[0][k] for k in MATCH_KEYS}), game_data=kept[1]), stopping)
             else:
-                await self._until_stopped(session.start(), stopping)
+                await self._until_stopped(session.start(match=match), stopping)
             self._session = session
             self._watch = SpeedWatch.for_world(session.world)
             self._rev_noticed = False

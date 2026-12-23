@@ -4,6 +4,7 @@ axis 1, pushed forward = -1, while enabled, PWM 1 negated to match the config's 
 straight).
 """
 import json
+import math
 import os
 import re
 import urllib.request
@@ -746,3 +747,44 @@ def test_free_orbit_turns_pans_and_zooms_about_the_point_under_the_pointer(drive
     assert abs(sx - x) < 3 and abs(sy - y) < 3, (sx, sy, x, y)
     d0 = sum((a - b) ** 2 for a, b in zip(eye0, pivot)) ** 0.5
     assert sum((a - b) ** 2 for a, b in zip(eye, pivot)) ** 0.5 < d0
+
+
+def test_the_station_is_picked_while_stopped_and_the_driver_camera_stands_there(drive_page):
+    """Station works while stopped: it picks where the next Start begins, and the Driver station camera stands
+    behind that station in its alliance wall (1 is the leftmost as seen from the station; red looks the other way)
+    with a wider view. Dragging turns the driver's head; a double-click looks straight out again."""
+    page = drive_page()
+    page.select_option("#drive-camera", "driver")
+    page.wait_for_function("__scrimmage.live3d && __scrimmage.live3d.camera === 'driver' && __scrimmage.live3d.groups > 0")
+    assert page.is_enabled("#drive-station") and page.input_value("#drive-station") == "blue1"
+    v = page.evaluate("__scrimmage.live3d")
+    assert v["station"] == "blue1" and v["fov"] == 65 and abs(v["eye"][2] - 1.7) < 1e-9
+    blue1 = v["eye"]
+    page.select_option("#drive-station", "red1")
+    page.wait_for_function("__scrimmage.live3d.station === 'red1'")
+    red1 = page.evaluate("__scrimmage.live3d.eye")
+    assert red1[0] - blue1[0] > 16   # across the field, both behind their walls
+    assert abs((blue1[1] - red1[1]) - 2 * 1.83) < 1e-6   # blue1 is blue's left (+y), red1 is red's (-y)
+    page.select_option("#drive-station", "red3")
+    page.wait_for_function("__scrimmage.live3d.station === 'red3'")
+    assert abs(page.evaluate("__scrimmage.live3d.eye")[1] - (red1[1] + 2 * 1.83)) < 1e-6
+
+    box = page.locator("#tab-drive canvas.view-canvas").bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    eye = page.evaluate("__scrimmage.live3d.eye")
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 60, y + 30)
+    page.mouse.up()
+    look = page.evaluate("__scrimmage.live3d.look")
+    assert look["yaw"] > 0.02 and look["pitch"] > -12 * math.pi / 180 + 0.01   # left and up: the scene follows the pointer
+    assert page.evaluate("__scrimmage.live3d.eye") == eye   # the head turns; the driver stays put
+    page.mouse.dblclick(x, y)
+    assert page.evaluate("__scrimmage.live3d.look")["yaw"] == 0
+
+    start(page)
+    assert page.evaluate("__scrimmage.live.state.match.station") == "red3"
+    stop(page)
+    assert page.is_enabled("#drive-station") and page.input_value("#drive-station") == "red3"
+    page.select_option("#drive-camera", "top")
+    assert page.evaluate("__scrimmage.live3d.fov") == 50

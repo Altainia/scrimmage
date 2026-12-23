@@ -21,13 +21,15 @@
 // ({goals, fired, held}, or null for none) as an overlay in the top-left corner.
 //
 // Camera modes: follow (behind and above the robot's root mover, yaw-following, smoothed), top (straight down over
-// the floor), driver (from the blue alliance wall at x = 0 looking +x, 1.7 m up), free (OrbitControls, turning, panning and
+// the floor), driver (a driver's eyes behind their station in the alliance wall, setStation(); drag to turn the head,
+// double-click to look straight out again: driverview.js), free (OrbitControls, turning, panning and
 // zooming about the point under the pointer: orbitpivot.js). Rendering is
 // on demand. The follow camera tracks view.root_mover (-1: it looks at the floor center instead).
 // Where WebGL is software (SwiftShader, llvmpipe: no GPU acceleration) the view draws at half resolution without
 // antialiasing and at most every SOFTWARE_MS, so drawing doesn't starve the page.
 // For tests: window.__scrimmage.live3d = {groups, lastSeq, camera, root, follow, software, tagLabels, background (#rrggbb:
 // --watch-bg in the page's theme), hiddenMovers() (how many movers the last frame hid: parked under PARK_Z_HIDE),
+// station and look (the driver camera's: setStation's, and its head turn {yaw, pitch}), fov (the camera's, degrees),
 // pivot (the free orbit's last picked point, [x, y, z] or null), screenOf([x, y, z]) (that world point's client
 // [x, y] on the canvas)} of the
 // newest live view not yet
@@ -37,12 +39,13 @@
 import * as THREE from "three";
 import { OrbitControls } from "./vendor/OrbitControls.js";
 import { cursorOrbit } from "./orbitpivot.js";
+import { driverEye, startLook, turnLook, FOV as DRIVER_FOV } from "./driverview.js";
 import { meshGeometry, primitive, setPose, geomMaterial, buildFloor } from "./scene3d.js";
 import { theme } from "./theme.js";
 import { t, liveAttr } from "./i18n.js";
 
 const FOLLOW_BACK = 2.2, FOLLOW_UP = 1.4, FOLLOW_LOOK_UP = 0.25, FOLLOW_SMOOTH = 0.18;
-const DRIVER_HEIGHT = 1.7;
+const VIEW_FOV = 50;   // degrees, vertical: every camera but the driver's (driverview.js)
 const MODES = ["follow", "top", "driver", "free"];
 const PARK_Z_HIDE = -10;   // movers below this are parked, not drawn
 const SOFTWARE_MS = 66;   // about 15 drawings a second
@@ -83,6 +86,7 @@ function hook() {
     get: () => ({ groups: v.groups.length, lastSeq: v.lastSeq, camera: v.mode, root: v.rootMover, follow: v.followTarget.toArray(), eye: v.camera.position.toArray(),
                   software: v.software, tagLabels: v.tagLabels.length, background: `#${v.scene.background.getHexString()}`,
                   hiddenMovers: () => v.groups.filter((g) => !g.visible).length,
+                  station: v.station, look: { ...v.look }, fov: v.camera.fov,
                   pivot: v.orbit.pivot() ? v.orbit.pivot().toArray() : null, screenOf: (p) => v.screenOf(p) }),
   });
 }
@@ -130,7 +134,7 @@ export class LiveView {
     sun.position.set(3, -2, 6);
     this.scene.add(hemi, sun, sun.target);
 
-    this.camera = new THREE.PerspectiveCamera(50, 1, 0.02, 200);
+    this.camera = new THREE.PerspectiveCamera(VIEW_FOV, 1, 0.02, 200);
     this.camera.up.set(0, 0, 1);   // before OrbitControls, which reads camera.up once
     this.camera.position.set(-2, -3, 3);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -151,6 +155,8 @@ export class LiveView {
     this.floorInfo = { pos: [8, 4, 0], size: [8, 4] };
     this.rootMover = 0;
     this.mode = "follow";
+    this.station = null;      // the driver camera's station ("blue1" ... "red3"; null: blue2)
+    this.look = startLook();  // the driver camera's head turn ({yaw, pitch}: driverview.js)
     this.lastSeq = -1;
     this.followYaw = null;
     this.followTarget = new THREE.Vector3();
@@ -161,6 +167,7 @@ export class LiveView {
     this.score.className = "view-score";
     this.score.hidden = true;
     container.replaceChildren(this.renderer.domElement, this.score);
+    this.offLook = this.lookListeners();
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(container);
     this.onLost = (e) => e.preventDefault();
@@ -415,9 +422,60 @@ export class LiveView {
     return [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height];
   }
 
+  // The driver camera's station; a new one starts the look straight out again.
+  setStation(station) {
+    if ((station || null) === this.station) return;
+    this.station = station || null;
+    this.look = startLook();
+    if (this.mode === "driver") { this.placeCamera(true); this.requestRender(); }
+  }
+
+  // The driver camera's head turn: drag to look around (the scene follows the pointer), double-click to look straight
+  // out again. Returns a function that takes the listeners off.
+  lookListeners() {
+    const el = this.renderer.domElement;
+    let drag = null;
+    const down = (e) => {
+      if (this.mode !== "driver" || e.button !== 0 || drag) return;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      el.setPointerCapture?.(e.pointerId);
+    };
+    const move = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      drag.x = e.clientX; drag.y = e.clientY;
+      if (this.mode !== "driver" || (!dx && !dy)) return;
+      this.look = turnLook(this.look, dx, dy, el.clientHeight);
+      this.placeCamera(true);
+      this.requestRender();
+    };
+    const up = (e) => { if (drag && e.pointerId === drag.id) drag = null; };
+    const reset = () => {
+      if (this.mode !== "driver") return;
+      this.look = startLook();
+      this.placeCamera(true);
+      this.requestRender();
+    };
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    el.addEventListener("dblclick", reset);
+    return () => {
+      el.removeEventListener("pointerdown", down);
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+      el.removeEventListener("dblclick", reset);
+    };
+  }
+
   setCamera(mode) {
     if (!MODES.includes(mode)) return;
+    if (mode === "driver" && this.mode !== "driver") this.look = startLook();
     this.mode = mode;
+    const fov = mode === "driver" ? DRIVER_FOV : VIEW_FOV;
+    if (this.camera.fov !== fov) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     this.controls.enabled = mode === "free";
     if (mode === "top") this.camera.up.set(0, 1, 0); else this.camera.up.set(0, 0, 1);   // top: +y up the screen
     if (mode === "free") {
@@ -450,8 +508,9 @@ export class LiveView {
       cam.position.set(cx, cy, need * 1.05);
       cam.lookAt(cx, cy, 0);
     } else if (this.mode === "driver") {
-      cam.position.set(0, cy, DRIVER_HEIGHT);
-      cam.lookAt(cx, cy, 0.4);
+      const { pos, dir } = driverEye(this.floorInfo, this.station, this.look);
+      cam.position.set(...pos);
+      cam.lookAt(pos[0] + dir[0], pos[1] + dir[1], pos[2] + dir[2]);
     } else if (this.mode === "follow") {
       const r = this.rootPose();
       if (!r) { cam.position.set(cx - 3, cy - 3, 3); cam.lookAt(cx, cy, 0); return false; }
@@ -508,6 +567,7 @@ export class LiveView {
     this.observer.disconnect();
     this.renderer.domElement.removeEventListener("webglcontextlost", this.onLost);
     this.orbit.off();
+    this.offLook();
     this.controls.dispose();
     this.clear();
     this.renderer.dispose();

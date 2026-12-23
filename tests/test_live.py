@@ -685,6 +685,22 @@ def test_the_match_command_sets_the_station_fms_and_timer(running):
     wait_for(lambda: ds.match.station == "blue1" and not ds.match.fms and not ds.match.timer, 5, "back")
 
 
+def test_a_start_at_a_chosen_station_begins_there(tmp_path, monkeypatch):
+    """The Drive tab's Station, picked while stopped, is where the next Start begins (instead of the config's
+    [match] station): the robot has it from its first frame."""
+    monkeypatch.setattr(session_mod, "NT_CONNECT_TIMEOUT", 0.5)
+    mgr = LiveManager(SimLock(), lambda kind, msg: None)
+    mgr.start(config_copy(tmp_path), station="red3")
+    try:
+        wait_for(lambda: mgr.status()["state"] in ("running", "error"), 30, "the session to run")
+        assert mgr.status()["state"] == "running", mgr.status()
+        assert mgr.status()["match"]["station"] == "red3"
+        assert mgr._session.bridge.ds.match.station == "red3"
+    finally:
+        mgr.stop()
+        mgr.join(10)
+
+
 def test_a_restart_keeps_the_match_settings_and_the_game_data(tmp_path, monkeypatch):
     """A Drive tab restart (the robot's IDs changed) is the same match, as restart_robot is: the station, FMS and
     timer settings, the game data box and the robot's game data all stay. A new Start goes back to the config's."""
