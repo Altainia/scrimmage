@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .. import i18n
 from ..config import ConfigError, load_config_text
+from ..driverstation import STATIONS, MatchSettings
 from ..lockstep import parse_speed
 from ..scenario import ScenarioError
 from ..scenario_runner import UNSET
@@ -130,7 +131,8 @@ class LiveMixin:
         return {"port": self.hub.port, "status": self.live.status(), "run_active": self.runs.running,
                 "can_start": problem is None, "start_problem": problem, "start_picked": picked,
                 "no_program": problem is not None and problem == _no_program(),
-                "real_ds_default": cfg is not None and cfg.real_ds}
+                "real_ds_default": cfg is not None and cfg.real_ds,
+                "station_default": cfg.match.station if cfg is not None else MatchSettings().station}
 
     def _drivable(self):
         """(config path, config, None) when the robot document can be driven, else (None, None, why not)."""
@@ -160,6 +162,10 @@ class LiveMixin:
         real_ds = body.get("real_ds")
         if real_ds is not None and not isinstance(real_ds, bool):
             raise ApiError(400, i18n.t("real_ds must be true, false or null"))
+        station = body.get("station")
+        if station is not None and station not in STATIONS:
+            raise ApiError(400, i18n.t("station must be one of {stations}, not {value}", stations=", ".join(STATIONS),
+                                       value=repr(station)))
         # under the lock from the robot check to the start: no scenario open or edit switches the robot document
         # in between (LiveManager never calls back into the app, so holding it here can't deadlock)
         with self._lock:
@@ -183,7 +189,7 @@ class LiveMixin:
                                      "and the robot's 2 s watchdog would release the clock", speed=f"{speed:g}",
                                      step=f"{cfg.step:g}", wall=f"{cfg.step / speed:g}"))
             try:
-                self.live.start(path, speed, discard_recording=discard, real_ds=real_ds)
+                self.live.start(path, speed, discard_recording=discard, real_ds=real_ds, station=station)
             except SimBusy as e:
                 raise ApiError(409, str(e), field=f"busy/{e.holder}") from None     # busy/run: a scenario run
             except UnsavedRecording as e:
@@ -197,7 +203,7 @@ class LiveMixin:
     def robot_check(self, body: dict) -> tuple[int, dict]:
         """Start and check devices: Drive's start (refused the same ways), disabled until someone enables it in
         Drive; /api/robot/devices then fills in."""
-        return self.live_start({k: body[k] for k in ("speed", "discard_recording", "real_ds") if k in body})
+        return self.live_start({k: body[k] for k in ("speed", "discard_recording", "real_ds", "station") if k in body})
 
     def live_stop(self) -> dict:
         self.live.stop()

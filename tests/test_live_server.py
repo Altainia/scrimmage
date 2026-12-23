@@ -209,6 +209,11 @@ def test_start_refusals(served, robot, work):
     for speed in (0, -1, "fast", True):
         code, r = c.call("POST", "/api/live/start", {"speed": speed})
         assert code == 200 and r["ok"] is False and r["errors"][0]["field"] == "status", (speed, r)
+    for station in ("green1", 3, "Blue1"):
+        code, r = c.call("POST", "/api/live/start", {"station": station})
+        assert code == 400 and "station must be one of" in r["error"], (station, r)
+    code, info = c.get("/api/live/info")
+    assert info["station_default"] == "blue1"   # the robot's config has no [match] station
     assert status(c)["state"] == "idle"
 
     text = robot.read_text()

@@ -583,7 +583,7 @@ docstring gives the file's JSON (`file`):
 
 Live (`/api/live/*`; one simulation at a time: a drive session, a scenario run, a bench job or a test run):
   GET  /api/live/info              -> {port, status, run_active, can_start, start_problem, start_picked,
-        real_ds_default}: port is the stream's
+        real_ds_default, station_default}: port is the stream's
         WebSocket port; status is the session's {state: idle|starting|running|paused|stopped|error, error, config,
         t, mode, chosen_mode, enabled, paused, speed, speed_locked, recording, pokes, can_save, match, stations} (mode
         is the effective mode, "disabled" while not enabled; chosen_mode is the one Enable runs; match is the
@@ -593,16 +593,18 @@ Live (`/api/live/*`; one simulation at a time: a drive session, a scenario run, 
         or has no [robot_program]), with start_problem saying why in Start's own words (else null). start_picked
         is false while a [[part]] robot has neither [robot] start_pose nor [range] start (Start then asks).
         real_ds_default is the robot config's [driver_station] real (false when it doesn't load): where the Drive
-        tab's Driver Station choice starts. status.real_ds is true while (and after) a session the FRC Driver Station
+        tab's Driver Station choice starts; station_default is its [match] station (blue1 when it doesn't load),
+        where the Station choice starts. status.real_ds is true while (and after) a session the FRC Driver Station
         app drives; its mode, enabled and match then come from the robot's own reports (real_ds_report), and
         status.driver_station is "connected" or "waiting for the Driver Station", and status.match.silent is true
         while connected but no DS packet has come for over 1 s.
   GET  /api/live/view              -> model_view(world, include_world=True) of the robot document (movers and
         movable included; frames list poses in its movers order), or {} when the robot config doesn't load.
   GET  /api/live/signals           -> signals(world) of the robot document, or {}.
-  POST /api/live/start             -> body {speed?, discard_recording?, real_ds?} (speed: a positive number,
-        default 1, or "max"; real_ds: true when the FRC Driver Station app drives, null or absent for the config's
-        [driver_station] real): drives the robot document's config. While the real DS drives, the stream's mode,
+  POST /api/live/start             -> body {speed?, discard_recording?, real_ds?, station?} (speed: a positive
+        number, default 1, or "max"; real_ds: true when the FRC Driver Station app drives, null or absent for the
+        config's [driver_station] real; station: one of the six, where the session starts instead of the config's
+        [match] station, ignored when the real DS drives; 400 for any other value): drives the robot document's config. While the real DS drives, the stream's mode,
         enable, disable, match, pause, resume, step and record_start commands and its inputs are refused with a
         notice saying why. {ok: true}; 200 {ok: false, errors: [{field: "status",
         message}]} when the robot config doesn't load, has no [robot_program] or the speed is bad; 200 {ok: false,

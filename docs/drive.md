@@ -26,7 +26,8 @@ Click **Start**. Scrimmage launches the config's `[robot_program]` (the same com
 to it and shows the robot in the live view. The status line at the bottom reads Not started, Starting the robot
 program, Running, Paused, Stopped or Error. **Stop** ends the session; after an error, **Restart** starts again.
 When the robot code panel restarts a running robot on new IDs, the Match settings and game data stay (a restart is
-the same match); a new Start, or Restart after an error, begins again from the config's `[match]`.
+the same match); a new Start, or Restart after an error, begins again from the config's `[match]`, except the
+station: Start uses the one the Station menu shows.
 
 The Robot tab's **Robot code** panel can start the session too: its **Drive** button asks where the robot starts
 (there is no default), then opens this tab and starts. Where the robot code panel's device check finds devices that don't
@@ -62,8 +63,10 @@ The controls are in the left column.
 - **Joysticks:** ports 0 to 5, each set to None, the Keyboard or a gamepad (below). Small bars show each port's
   axes and buttons, so you can see what the robot is being sent.
 - **Match:** the **Station** menu (red1 to blue3), the **Game data** box, and the **FMS attached** and **Match timer**
-  checkboxes. They start at the robot config's `[match]` when you press Start. The station, FMS and timer reach the
-  robot at once. The game data box works like the real Driver Station's: the robot gets it each time it is enabled in
+  checkboxes. They start at the robot config's `[match]` when you press Start. The Station menu also works while
+  the robot is stopped: it picks the station the next Start begins at, and the Driver station camera moves there.
+  After a session, it keeps that session's station. (When the FRC Driver Station app drives, the app sets the
+  station.) The station, FMS and timer reach the robot at once. The game data box works like the real Driver Station's: the robot gets it each time it is enabled in
   Teleop, and a change made while it is enabled in Teleop is sent when you press **Enter** or leave the box. There
   are no fields for the Auto and Teleop lengths: set `auto_seconds` and `teleop_seconds` in the config's `[match]`.
   See [match data](match.md#in-the-drive-tab).
@@ -112,7 +115,11 @@ Above the live view:
 - **Pause / Resume** freezes the simulation. Held inputs stay as they were.
 - **Step** (while paused) advances exactly one robot step, then pauses again.
 - **Speed:** 0.25x, 0.5x, 1x, 2x or max (as fast as the computer allows).
-- **Camera:** Follow, Top, Driver station or Free orbit. In Free orbit, drag to turn, right-drag (or Shift-drag) to
+- **Camera:** Follow, Top, Driver station or Free orbit. Driver station shows what a driver sees: standing behind the
+  station picked in **Match** (1, 2 and 3 run left to right as seen from that station), eyes 1.7 m up and 1.5 m back
+  from the alliance wall, with the wall's top in front. Drag to turn your head (up to 100° to either side, from
+  straight down at 70° to 30° up), and double-click to look straight out again. The stations' places along the wall
+  are approximate: 1.83 m (6 ft) apart, the middle one on the field's center line. In Free orbit, drag to turn, right-drag (or Shift-drag) to
   pan, and scroll to zoom. Each one works about whatever is under the pointer when you start: a turn swings the view
   around that point, a pan carries it with the pointer, and a zoom closes in on it. A robot on the far side of the
   field turns, pans and zooms as easily as one nearby.

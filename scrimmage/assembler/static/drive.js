@@ -94,6 +94,8 @@ const drive = {
   movers: null,         // {root, objects: [[name, mover index]]} from the live view
   saving: false,        // a save request is on its way
   realDsDefault: false, // the config's [driver_station] real (/api/live/info): where the Driver Station choice starts
+  stationDefault: "blue1", // the config's [match] station (/api/live/info): where the Station choice starts
+  stationChoice: null,  // the Station picked (while stopped, or the session's last): the next Start's; null: the default
   dsTouched: false,     // the student picked the Driver Station choice themselves
 };
 
@@ -413,9 +415,20 @@ function sessionBegan(prev) {
 }
 
 // The match controls show the session's settings and game data box (state.match, from the config's [match] at
-// Start); they work only while a session is live. The server sends the box to the robot when it is enabled in Teleop.
+// Start); they work only while a session is live, but the Station: while stopped it picks where the next Start
+// begins (drive.stationChoice, else the config's), and a session's station stays the choice after it. The server sends the box to the robot when it is enabled in Teleop.
 function sendMatch(key, value) {
   if (cmd("match", { [key]: value })) drive.matchSent[key] = { value, at: performance.now() };
+}
+
+// The station the next Start begins at: the one picked, else the config's.
+const chosenStation = () => drive.stationChoice || drive.stationDefault;
+
+// Where the driver stands: the session's station while one runs (the real DS's, when it drives), else the next
+// Start's. The Driver station camera stands there.
+function viewStation(s) {
+  const m = isLive(s) && s.match;
+  return (m && m.station && m.station !== "unknown") ? m.station : chosenStation();
 }
 
 function renderMatch(s) {
@@ -424,6 +437,7 @@ function renderMatch(s) {
   if (s.stations && station.options.length !== s.stations.length) {
     station.replaceChildren(...s.stations.map((st) => h("option", { value: st }, st)));
   }
+  if (drive.view) drive.view.setStation(viewStation(s));
   const real = realDs(s);
   // a robot whose reports carry the DS's game data (RobotPy 2026's don't) shows it in the Game data box
   const shown = real && m && typeof m.game_data === "string";
@@ -439,6 +453,7 @@ function renderMatch(s) {
     setWhy(timer, t("The Driver Station app runs the match timer: its match time shows in the bar above while it counts"));
     if (!m) return;
     station.value = m.station || "";
+    if (drive.view) drive.view.setStation(viewStation(s));
     $("#drive-fms").checked = !!m.fms;
     $("#drive-game-data").value = shown ? m.game_data : "";
     return;
@@ -447,12 +462,20 @@ function renderMatch(s) {
   for (const [key, id] of Object.entries(MATCH_CONTROLS)) {
     const el = $(id);
     el.disabled = !m;
+    if (key === "station" && !isActive(s) && !drive.posting) {   // stopped: the station picks the next Start's
+      const app = $("#drive-ds-source").value === "real";   // the FRC Driver Station app sets its own
+      el.disabled = app;
+      setWhy(el, app ? t("The Driver Station app sets the station") : "");
+      if (document.activeElement !== el) el.value = chosenStation();
+      continue;
+    }
     if (!m) continue;
     const sent = drive.matchSent[key];
     if (sent && sent.value !== m[key] && performance.now() - sent.at < MODE_SETTLE) continue;
     delete drive.matchSent[key];
     if (el.type === "checkbox") el.checked = !!m[key];
     else if (document.activeElement !== el) el.value = m[key];
+    if (key === "station") drive.stationChoice = m.station;   // the next Start begins where this session is
   }
 }
 
@@ -660,7 +683,8 @@ async function startSession(discard = false) {
     await loadView();
     const sp = $("#drive-speed").value;
     const { status, data } = await api("POST", "/api/live/start",
-      { speed: sp === "max" ? "max" : Number(sp), discard_recording: discard, real_ds: $("#drive-ds-source").value === "real" });
+      { speed: sp === "max" ? "max" : Number(sp), discard_recording: discard, real_ds: $("#drive-ds-source").value === "real",
+        station: chosenStation() });
     if (status === 200 && data.ok) {
       drive.startTaken = true;
       drive.starts++;
@@ -721,6 +745,7 @@ async function refreshInfo() {
   drive.startProblem = data.can_start ? null : data.start_problem || t("this robot can't be driven");
   drive.noProgram = !data.can_start && !!data.no_program;   // the Robot code panel is where it gets its code
   drive.realDsDefault = !!data.real_ds_default;
+  if (data.station_default) drive.stationDefault = data.station_default;
   // a state message that came meanwhile is newer than this status; else keep the last readouts until the next one
   if (drive.messages === seen) onState({ ...(drive.state || {}), ...data.status });
   else render();
@@ -957,7 +982,11 @@ export function initDrive() {
     if (e.target.value) chooseMode(drive.mode, e.target.value);
     e.target.blur();   // the driving keys go back to the robot
   });
-  $("#drive-station").addEventListener("change", (e) => sendMatch("station", e.target.value));
+  $("#drive-station").addEventListener("change", (e) => {
+    drive.stationChoice = e.target.value;
+    if (isLive(drive.state)) sendMatch("station", e.target.value);
+    else render();
+  });
   for (const key of ["fms", "timer"]) $(MATCH_CONTROLS[key]).addEventListener("change", (e) => sendMatch(key, e.target.checked));
   $("#drive-game-data").addEventListener("change", (e) => sendMatch("game_data", e.target.value));
   $("#drive-enable").addEventListener("click", () => cmd("enable"));
