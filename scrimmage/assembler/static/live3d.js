@@ -21,18 +21,22 @@
 // ({goals, fired, held}, or null for none) as an overlay in the top-left corner.
 //
 // Camera modes: follow (behind and above the robot's root mover, yaw-following, smoothed), top (straight down over
-// the floor), driver (from the blue alliance wall at x = 0 looking +x, 1.7 m up), free (OrbitControls). Rendering is
+// the floor), driver (from the blue alliance wall at x = 0 looking +x, 1.7 m up), free (OrbitControls, turning, panning and
+// zooming about the point under the pointer: orbitpivot.js). Rendering is
 // on demand. The follow camera tracks view.root_mover (-1: it looks at the floor center instead).
 // Where WebGL is software (SwiftShader, llvmpipe: no GPU acceleration) the view draws at half resolution without
 // antialiasing and at most every SOFTWARE_MS, so drawing doesn't starve the page.
 // For tests: window.__scrimmage.live3d = {groups, lastSeq, camera, root, follow, software, tagLabels, background (#rrggbb:
-// --watch-bg in the page's theme), hiddenMovers() (how many movers the last frame hid: parked under PARK_Z_HIDE)} of the
+// --watch-bg in the page's theme), hiddenMovers() (how many movers the last frame hid: parked under PARK_Z_HIDE),
+// pivot (the free orbit's last picked point, [x, y, z] or null), screenOf([x, y, z]) (that world point's client
+// [x, y] on the canvas)} of the
 // newest live view not yet
 // disposed (the Drive tab's, or the Scenario run panel's Watch view while it is shown). tagLabels is how many AprilTag
 // ID labels (sprites, one per view.apriltags entry, 3 cm out from the tag's face) the view draws.
 
 import * as THREE from "three";
 import { OrbitControls } from "./vendor/OrbitControls.js";
+import { cursorOrbit } from "./orbitpivot.js";
 import { meshGeometry, primitive, setPose, geomMaterial, buildFloor } from "./scene3d.js";
 import { theme } from "./theme.js";
 import { t, liveAttr } from "./i18n.js";
@@ -78,7 +82,8 @@ function hook() {
     configurable: true, enumerable: true,
     get: () => ({ groups: v.groups.length, lastSeq: v.lastSeq, camera: v.mode, root: v.rootMover, follow: v.followTarget.toArray(), eye: v.camera.position.toArray(),
                   software: v.software, tagLabels: v.tagLabels.length, background: `#${v.scene.background.getHexString()}`,
-                  hiddenMovers: () => v.groups.filter((g) => !g.visible).length }),
+                  hiddenMovers: () => v.groups.filter((g) => !g.visible).length,
+                  pivot: v.orbit.pivot() ? v.orbit.pivot().toArray() : null, screenOf: (p) => v.screenOf(p) }),
   });
 }
 
@@ -133,6 +138,7 @@ export class LiveView {
 
     this.model = new THREE.Group();
     this.scene.add(this.model);
+    this.orbit = cursorOrbit(this.controls, this.model);   // free orbit turns, pans and zooms about the pointer's point
     this.groups = [];
     this.disposables = [];
     this.outlines = [];       // the outline(i) rim's meshes (their geometries are the mover's own)
@@ -402,6 +408,13 @@ export class LiveView {
     this.score.hidden = false;
   }
 
+  screenOf([x, y, z]) {   // a world point's client coordinates on the canvas (for tests)
+    const r = this.renderer.domElement.getBoundingClientRect();
+    this.camera.updateMatrixWorld();
+    const p = new THREE.Vector3(x, y, z).project(this.camera);
+    return [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height];
+  }
+
   setCamera(mode) {
     if (!MODES.includes(mode)) return;
     this.mode = mode;
@@ -494,6 +507,7 @@ export class LiveView {
     this.offTheme();
     this.observer.disconnect();
     this.renderer.domElement.removeEventListener("webglcontextlost", this.onLost);
+    this.orbit.off();
     this.controls.dispose();
     this.clear();
     this.renderer.dispose();

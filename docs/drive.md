@@ -112,7 +112,10 @@ Above the live view:
 - **Pause / Resume** freezes the simulation. Held inputs stay as they were.
 - **Step** (while paused) advances exactly one robot step, then pauses again.
 - **Speed:** 0.25x, 0.5x, 1x, 2x or max (as fast as the computer allows).
-- **Camera:** Follow, Top, Driver station or Free orbit.
+- **Camera:** Follow, Top, Driver station or Free orbit. In Free orbit, drag to turn, right-drag (or Shift-drag) to
+  pan, and scroll to zoom. Each one works about whatever is under the pointer when you start: a turn swings the view
+  around that point, a pan carries it with the pointer, and a zoom closes in on it. A robot on the far side of the
+  field turns, pans and zooms as easily as one nearby.
 
 If the robot code uses **Phoenix 6** devices, the speed is locked at 1x with the reason shown next to it, because
 Phoenix 6's own simulation runs on the wall clock: the robot runs in real time, not lockstep. Pause and Step can't
@@ -146,7 +149,8 @@ by other names alone. The balls are built into the world at Start, so a change t
 ## Poking the robot
 
 The **Poke** panel (top right) is a small top-down drawing of the field. Use it to set up or disturb a run without
-restarting:
+restarting. Its top right corner shows the field's axes: +x, +y, and the heading's arc (0° along +x; a positive
+heading turns toward +y, counterclockwise seen from above).
 
 - **Drag on the field** to put the robot there, facing the way you dragged. A plain click keeps its heading.
 - **Drag a game piece** (any free body in the world) to move it. Walls and other fixed obstacles can't be dragged.

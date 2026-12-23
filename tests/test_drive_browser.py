@@ -690,3 +690,59 @@ def test_the_practice_switch_writes_the_zones_and_they_come_at_the_next_start(dr
     assert "source" not in tomllib.loads(cfg.read_text())["range"]
     stop(page)
     assert page.is_hidden("#drive-practice-hint")
+
+
+def _free_orbit(page):
+    page.select_option("#drive-camera", "free")
+    page.wait_for_function("__scrimmage.live3d && __scrimmage.live3d.camera === 'free' && __scrimmage.live3d.groups > 0")
+    box = page.locator("#tab-drive canvas.view-canvas").bounding_box()
+    return box
+
+
+def _on_screen(page, p):
+    return page.evaluate("(p) => __scrimmage.live3d.screenOf(p)", p)
+
+
+def test_free_orbit_turns_pans_and_zooms_about_the_point_under_the_pointer(drive_page):
+    """Free orbit takes its reference point from under the pointer: a turn swings the view about that point (it stays
+    put on the screen), a pan carries it with the pointer, and a zoom closes in on it (it stays under the pointer)."""
+    page = drive_page()
+    box = _free_orbit(page)
+    # a point toward the far side of the field, away from the view's center (the old fixed turning point)
+    x, y = box["x"] + box["width"] * 0.75, box["y"] + box["height"] * 0.4
+    page.mouse.move(x, y)
+    page.mouse.down()
+    pivot = page.evaluate("__scrimmage.live3d.pivot")
+    assert pivot is not None
+    sx, sy = _on_screen(page, pivot)
+    assert abs(sx - x) < 1.5 and abs(sy - y) < 1.5   # the picked point is the one under the pointer
+    eye0 = page.evaluate("__scrimmage.live3d.eye")
+    for k in range(1, 9):
+        page.mouse.move(x + 10 * k, y + 4 * k)
+    page.mouse.up()
+    assert page.evaluate("__scrimmage.live3d.eye") != eye0   # the view turned
+    sx, sy = _on_screen(page, pivot)
+    assert abs(sx - x) < 1.5 and abs(sy - y) < 1.5, (sx, sy, x, y)   # about the picked point
+
+    # a pan (the right button) carries the point under the pointer along with it
+    page.mouse.move(x, y)
+    page.mouse.down(button="right")
+    pivot = page.evaluate("__scrimmage.live3d.pivot")
+    page.mouse.move(x - 30, y + 10)
+    page.mouse.move(x - 60, y + 20)
+    page.mouse.up(button="right")
+    sx, sy = _on_screen(page, pivot)
+    assert abs(sx - (x - 60)) < 3 and abs(sy - (y + 20)) < 3, (sx, sy, x - 60, y + 20)
+
+    # a zoom closes in on the point under the pointer and leaves it there
+    x, y = x - 60, y + 20
+    page.mouse.move(x, y)
+    for _ in range(3):
+        page.mouse.wheel(0, -200)
+        page.wait_for_timeout(50)
+    pivot = page.evaluate("__scrimmage.live3d.pivot")
+    eye = page.evaluate("__scrimmage.live3d.eye")
+    sx, sy = _on_screen(page, pivot)
+    assert abs(sx - x) < 3 and abs(sy - y) < 3, (sx, sy, x, y)
+    d0 = sum((a - b) ** 2 for a, b in zip(eye0, pivot)) ** 0.5
+    assert sum((a - b) ** 2 for a, b in zip(eye, pivot)) ** 0.5 < d0
