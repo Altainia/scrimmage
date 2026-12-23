@@ -294,7 +294,8 @@ def test_canvas_colors_are_tokens():
     # three.js colors given as numbers: the selection and marker tints stay as they are in both themes (bright
     # enough on either background, and the same as the 2D drawings' accents)
     numeric_allowed = {("view3d.js", "HOVER"), ("view3d.js", "SELECTED"), ("view3d.js", "PICK"), ("view3d.js", "CG"),
-                       ("bench_edit.js", "HOVER"), ("bench_edit.js", "SELECTED"), ("part3d.js", "SELECTED")}
+                       ("bench_edit.js", "HOVER"), ("bench_edit.js", "SELECTED"), ("part3d.js", "SELECTED"),
+                       ("part3d.js", "HOVER")}
     found = []
     for js in sorted(STATIC.glob("*.js")):
         for n, line in enumerate(js.read_text(encoding="utf-8").splitlines(), 1):
