@@ -166,20 +166,31 @@ def _climb_level(result: RunResult) -> str:
 def piece_log(tr) -> list[dict]:
     """The game pieces that took part in the run on range runtime `tr`, as the scenario report's ball table lists
     them (RangeRuntime.taking_part: a ball a source made and nothing touched isn't listed, a ball made again has a row
-    for each life that took part): each its ball log (log_dict: SI, None for unset), its kind, and its last position
-    as a list (as result.json keeps it). Spares and untouched floor pieces are left out."""
+    for each life that took part): each its ball log (log_dict: SI, None for unset), its kind, its life (0 unless a
+    source made the ball again), and its last position as a list (as result.json keeps it). Spares and untouched floor
+    pieces are left out."""
     from .. import fieldframe
     kinds = tr.layout.kinds
     size = fieldframe.size_of_range(tr.range)
     out = []
-    for b in tr.taking_part()[0]:
+    rows, _, lives = tr.taking_part(lives=True)
+    for b, life in zip(rows, lives):
         i = b["id"]
-        row = {**fieldframe.ball_row_to_field(b, size), "kind": kinds[i] if i < len(kinds) else None}
+        row = {**fieldframe.ball_row_to_field(b, size), "kind": kinds[i] if i < len(kinds) else None, "life": life}
         for k in ("last_pos", "robot_pose", "robot_velocity"):
             if row.get(k) is not None:
                 row[k] = [float(v) for v in row[k]]
         out.append(row)
     return out
+
+
+def attach_feeds(pieces: list[dict], feeds: list[dict]) -> None:
+    """Each piece's feed: the {outcome, body, why} of its "feeds" row, the same ball and the same life (a ball a source
+    made again is another piece), or None for a piece the run didn't track."""
+    by_life = {(r["ball"], r.get("life", 0)): r for r in feeds}
+    for piece in pieces:
+        r = by_life.get((piece["id"], piece.get("life", 0)))
+        piece["feed"] = None if r is None else {"outcome": r["outcome"], "body": r["body"], "why": r["why"]}
 
 
 def piece_lines(result: RunResult) -> list[str]:

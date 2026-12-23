@@ -279,7 +279,8 @@ class Outcomes:
     def final(self) -> list[dict]:
         """One row per tracked piece that counts, in the order fed: ball, source, t, outcome ("in" | "placed" | "stuck" |
         "missed"), why (a placed piece's: the rod or element), t_outcome, body (the robot body a stuck piece rests on,
-        or the hopper body an "in" piece is in or held by; else None)."""
+        or the hopper body an "in" piece is in or held by; else None), life (which life of its ball it was:
+        Balls.life_of, 0 unless a [[source]] made the ball again)."""
         m = self.model
         rows = []
         for pc in self._counted():
@@ -287,7 +288,8 @@ class Outcomes:
             rows.append({"ball": pc.ball, "source": pc.source, "t": pc.t, "outcome": outcome, "why": why,
                          "t_outcome": None if math.isnan(when) else float(when),
                          "body": m.body(pc.body).name if outcome == "stuck" else
-                         self._in_body(pc) if outcome == "in" else None})
+                         self._in_body(pc) if outcome == "in" else None,
+                         "life": self.balls.life_of(pc.log)})
         return rows
 
 

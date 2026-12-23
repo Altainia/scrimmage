@@ -523,6 +523,29 @@ def test_the_test_tabs_ball_table_lists_the_balls_the_report_lists():
     assert rows[0]["kind"] and rows[0]["last_pos"] is not None
 
 
+def test_a_ball_made_again_is_a_new_life_and_its_feed_stays_with_its_own_life():
+    """Balls.life_of numbers a ball's lives (0 the first); the Test tab's pieces carry it, and a feed row is attached
+    only to the piece of the same ball and life (review: a remade ball got its old feed on every row)."""
+    from scrimmage.blocks.run_notes import attach_feeds, piece_log
+
+    w = zone_world(shooter_cfg(range=intake_range(source=[{"name": "s", "center": f27(*AREA)}])))
+    rt, b = w.test_range, w.test_range.balls
+    i = made_balls(w)[0]
+    first = b.log[i]
+    b.put(i, (AREA[0] + 3.0, AREA[1], b.rest_z_of(i)), BALL_BITS)   # moved off: it took part
+    advance(w, 0.01)
+    b.restart_log(i)                                                 # made again
+    b.put(i, (AREA[0] + 3.0, AREA[1] + 1.0, b.rest_z_of(i)), BALL_BITS)
+    advance(w, 0.01)
+    assert b.life_of(first) == 0 and b.life_of(b.log[i]) == 1
+    rows, _, lives = rt.taking_part(lives=True)
+    assert [life for r, life in zip(rows, lives) if r["id"] == i] == [0, 1]
+    pieces = [p for p in piece_log(rt) if p["id"] == i]
+    assert [p["life"] for p in pieces] == [0, 1]
+    attach_feeds(pieces, [{"ball": i, "life": 0, "outcome": "in", "body": "hopper", "why": None}])
+    assert pieces[0]["feed"] == {"outcome": "in", "body": "hopper", "why": None} and pieces[1]["feed"] is None
+
+
 def test_a_disc_source_lays_its_discs_flat():
     from scrimmage.world import World
 
