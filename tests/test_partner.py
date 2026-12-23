@@ -584,3 +584,16 @@ def test_setups_hanging_partner_past_its_limits_is_worded_in_the_units(tmp_path,
     units("metric")
     assert refusal(far) == (
         "the partner robot (Setup) hangs 1270 mm from the chain's low point; at most 1144 mm either way")
+
+
+def test_after_a_reset_all_the_partner_settles_again_before_its_rest_is_taken(tmp_path):
+    """Reset all (World.reset_all) keeps the clock: the partner's rest reference waits settle_s from the reset, not
+    from t = 0 (review: it was taken on the next step, before the partner settled)."""
+    w = _world(tmp_path, "\n[partner]\nstart = [4.27, 0.035, 180]\n")
+    _settle(w, w.partner.settle_s + 0.1)
+    assert w.partner._rest is not None
+    w.reset_all()
+    _settle(w, 0.01)
+    assert w.partner._rest is None
+    _settle(w, w.partner.settle_s)
+    assert w.partner._rest is not None

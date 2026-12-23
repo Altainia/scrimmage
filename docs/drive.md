@@ -146,7 +146,8 @@ restarting:
 - **Reset robot** puts the robot back at its start pose.
 - **Reset all** puts the robot back at its start pose and the field as the run began: the balls where they started
   (the preload, the floor balls, each source's first fill, with the same seed), the score and the counts at 0. The
-  robot program keeps running, and the time goes on.
+  robot program keeps running, and the time goes on. The gyro reads 0 again, as at Start, so the robot's odometry
+  agrees with its start pose only if the code resets it too.
 
 The panel is grayed out and takes no drags until you press **Start**, and again once the session stops. A drag while
 the robot program is still starting is applied as soon as the session runs.
