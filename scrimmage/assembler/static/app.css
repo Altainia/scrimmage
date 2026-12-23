@@ -1092,7 +1092,7 @@ dialog.start-dialog { width: auto; max-width: 96vw; }
 .part-body-row { padding-top: 6px; }
 .part-piece > .part-row { padding-left: 30px; font-family: var(--mono); font-size: 12.5px; }
 .part-item:focus-visible > .part-row { box-shadow: inset 0 0 0 2px var(--accent); }
-.part-row:hover { background: var(--subtle); }
+.part-row:hover, .part-item.hovered > .part-row { background: var(--subtle); }
 .part-item.selected > .part-row { background: var(--accent-soft); border-left-color: var(--accent-text); }
 .part-row.drop-here, .part-piece.drop-here > .part-row { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
 .part-piece[draggable="true"] > .part-row { cursor: grab; }

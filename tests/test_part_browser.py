@@ -4,6 +4,7 @@ The fixtures (Chromium lookup, the Server helper) live in tests/test_assembler_b
 tests/data/cad/climber.step makes parts/climber.import.toml next to it; its five bodies are base_plate (with six
 bolts folded in as hardware), arm_A, arm_B, hook_assy and hook_assy_2.
 """
+import re
 import shutil
 import time
 import tomllib
@@ -12,6 +13,7 @@ from pathlib import Path
 import numpy as np
 
 import pytest
+from playwright.sync_api import expect
 
 from browser_harness import page_units, close_context
 from test_assembler_browser import Server, browser  # noqa: F401  (fixtures)
@@ -112,6 +114,81 @@ def test_click_in_3d_selects_the_tree_row(part_page):
     # Shift-click adds the other arm to the selection
     _click_piece_in_3d(page, "Climber/arm_B", shift=True)
     page.wait_for_function("__scrimmagePart.store.sel.keys.size === 2")
+
+
+def _sel(page):
+    return page.evaluate("[__scrimmagePart.store.sel.kind, [...__scrimmagePart.store.sel.keys]]")
+
+
+def test_a_second_click_on_a_piece_selects_its_body_and_a_third_the_piece_again(part_page):
+    page, _ = part_page
+    _click_piece_in_3d(page, ARM)
+    page.wait_for_function("__scrimmagePart.store.sel.kind === 'piece'")
+    assert _sel(page) == ["piece", [ARM]]
+    _click_piece_in_3d(page, ARM)
+    page.wait_for_function("__scrimmagePart.store.sel.kind === 'body'")
+    assert _sel(page) == ["body", ["arm_A"]]
+    expect(page.locator('#part-tree [data-body="arm_A"]').locator("..")).to_have_attribute("aria-selected", "true")
+    _click_piece_in_3d(page, ARM)
+    page.wait_for_function("__scrimmagePart.store.sel.kind === 'piece'")
+    assert _sel(page) == ["piece", [ARM]]
+
+
+def _hovered(page):
+    return page.evaluate("__scrimmagePart.scene.hovered")
+
+
+def test_hovering_lights_what_a_click_would_select_and_its_row(part_page):
+    page, _ = part_page
+    plain = page.evaluate(f"__scrimmagePart.scene.colorOf({ARM!r})")
+    pos = page.evaluate(f"__scrimmagePart.screenPos({ARM!r})")
+    page.mouse.move(pos["x"], pos["y"])
+    page.wait_for_function("__scrimmagePart.scene.hovered !== null")
+    assert _hovered(page) == {"kind": "piece", "key": ARM}
+    assert page.evaluate(f"__scrimmagePart.scene.colorOf({ARM!r})") != plain
+    expect(page.locator(f'#part-tree [data-piece="{ARM}"]')).to_have_class(re.compile(r"\bhovered\b"))
+    # once the piece is selected, hovering it lights its body: the next click's choice
+    page.mouse.click(pos["x"], pos["y"])
+    page.wait_for_function("__scrimmagePart.store.sel.kind === 'piece'")
+    page.mouse.move(pos["x"] + 1, pos["y"])
+    page.wait_for_function("__scrimmagePart.scene.hovered && __scrimmagePart.scene.hovered.kind === 'body'")
+    assert _hovered(page) == {"kind": "body", "key": "arm_A"}
+    # off the part: nothing is lit
+    box = page.locator("#part-view canvas").bounding_box()
+    page.mouse.move(box["x"] + 5, box["y"] + 5)
+    page.wait_for_function("__scrimmagePart.scene.hovered === null")
+    # a body's row in the list lights its pieces
+    page.hover('#part-tree [data-body="base_plate"]')
+    page.wait_for_function("__scrimmagePart.scene.hovered !== null")
+    assert _hovered(page) == {"kind": "body", "key": "base_plate"}
+    page.mouse.move(box["x"] + 5, box["y"] + 5)
+    page.wait_for_function("__scrimmagePart.scene.hovered === null")
+
+
+def test_the_part_view_turns_and_pans_about_the_point_under_the_pointer(part_page):
+    page, _ = part_page
+    pos = page.evaluate(f"__scrimmagePart.screenPos({ARM!r})")
+    x, y = pos["x"], pos["y"]
+    page.mouse.move(x, y)
+    page.mouse.down()
+    pivot = page.evaluate("__scrimmagePart.pivot()")
+    assert pivot is not None
+    for k in range(1, 9):
+        page.mouse.move(x + 8 * k, y + 3 * k)
+    page.mouse.up()
+    sx, sy = page.evaluate("(p) => { const s = __scrimmagePart.screenOf(p); return [s.x, s.y]; }", pivot)
+    assert abs(sx - x) < 1.5 and abs(sy - y) < 1.5, (sx, sy, x, y)
+    # a drag is not a click: the selection is untouched
+    assert _sel(page)[0] is None
+    # a pan carries the point under the pointer with it
+    page.mouse.move(x, y)
+    page.mouse.down(button="right")
+    pivot = page.evaluate("__scrimmagePart.pivot()")
+    page.mouse.move(x - 30, y + 10)
+    page.mouse.move(x - 60, y + 20)
+    page.mouse.up(button="right")
+    sx, sy = page.evaluate("(p) => { const s = __scrimmagePart.screenOf(p); return [s.x, s.y]; }", pivot)
+    assert abs(sx - (x - 60)) < 3 and abs(sy - (y + 20)) < 3, (sx, sy)
 
 
 def test_steel_raises_the_mass_and_is_saved(part_page):

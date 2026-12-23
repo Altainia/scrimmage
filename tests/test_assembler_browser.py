@@ -182,6 +182,31 @@ def test_new_swerve_page_has_five_instances(make_page):
     assert page.inner_text("#file-path").startswith("robot.toml")
 
 
+def test_the_robot_view_turns_and_pans_about_the_point_under_the_pointer(make_page):
+    page, _ = make_page(None, "--new", "swerve")
+    pos = page.evaluate("__scrimmage.screenPos('drive')")
+    assert pos, "the chassis is not on screen"
+    x, y = pos["x"], pos["y"]
+    on_screen = "(p) => { const s = __scrimmage.screenOf(p); return [s.x, s.y]; }"
+    page.mouse.move(x, y)
+    page.mouse.down()
+    pivot = page.evaluate("__scrimmage.pivot()")
+    assert pivot is not None
+    for k in range(1, 9):
+        page.mouse.move(x + 8 * k, y + 3 * k)
+    page.mouse.up()
+    sx, sy = page.evaluate(on_screen, pivot)
+    assert abs(sx - x) < 1.5 and abs(sy - y) < 1.5, (sx, sy, x, y)
+    page.mouse.move(x, y)
+    page.mouse.down(button="right")
+    pivot = page.evaluate("__scrimmage.pivot()")
+    page.mouse.move(x - 30, y + 10)
+    page.mouse.move(x - 60, y + 20)
+    page.mouse.up(button="right")
+    sx, sy = page.evaluate(on_screen, pivot)
+    assert abs(sx - (x - 60)) < 3 and abs(sy - (y + 20)) < 3, (sx, sy)
+
+
 # WCAG AA contrast of every piece of visible text under a root: {lum(cssColor), check(root) -> [failures]}. The
 # background is the nearest ancestor's opaque one (a translucent one is blended over the one under it). Disabled
 # controls are exempt (as WCAG says); large text (24 px, or 18.66 px bold) needs 3:1, the rest 4.5:1. The Test tab's

@@ -63,8 +63,11 @@ under `parts/`. See [Bodies](#bodies).
   Drag a piece onto another body to move it there. Bolts, nuts and other hardware are folded into the body they belong
   to and show as "+N hardware". **New body from selection** and **Leave out** act on the pieces you selected (Shift-click
   adds more). Below the tree is the [checklist](#the-checklist).
-- **Middle: the 3D view.** Drag to orbit, right-drag to pan, scroll to zoom. **Fit to view** fits the part in the
-  window. **Show left out** draws the pieces you left out, faintly. Click a piece to select it. Before you have checked
+- **Middle: the 3D view.** Drag to turn, right-drag (or Shift-drag) to pan, scroll to zoom. All three work about the
+  point under the pointer, so put the pointer on what you want to look at. **Fit to view** fits the part in the
+  window. **Show left out** draws the pieces you left out, faintly. Click a piece to select it; click it again to
+  select its body, and a third time for the piece again. Hovering lights up what a click there would select, and its
+  row in the list; hovering a body or a piece in the list lights it up in the view. Before you have checked
   the robot frame, the [Where's the robot?](#wheres-the-robot) step sits over the view.
 - **Right: the Inspector.** It shows what you can change for the selected piece or body: material, weight, joint,
   motor, mounts and so on.
