@@ -91,6 +91,9 @@ def test_a_job_that_cant_be_made_or_joined_is_one_line_and_no_error(no_job, capl
 def test_kill_by_token_on_windows_asks_cim_for_the_command_line_and_taskkills(monkeypatch, caplog):
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(robot_process, "_warned_query", False)
+    # its failed queries set the run's "failed both tries" flag: put it back after, or the real query below gets
+    # one try only (CI flake, 2026-12-22: Get-CimInstance's first start on a busy runner fails or runs past 10 s)
+    monkeypatch.setattr(robot_process, "_query_failed", False)
     token, seen, killed = uuid.uuid4().hex, [], []
 
     def run(cmd, **kw):
@@ -219,10 +222,11 @@ def test_the_robot_program_and_its_children_die_when_scrimmage_is_killed():
 
 
 @windows
-def test_kill_by_token_finds_a_process_by_the_token_on_its_command_line():
+def test_kill_by_token_finds_a_process_by_the_token_on_its_command_line(monkeypatch):
     token, other = uuid.uuid4().hex, uuid.uuid4().hex
     sleep = [sys.executable, "-c", "import time; time.sleep(600)"]
     mine, theirs = (subprocess.Popen([*sleep, f"{RUN_TOKEN_ARG}{t}"]) for t in (token, other))
+    monkeypatch.setattr(robot_process, "_query_failed", False)   # both tries, as a fresh scrimmage has
     try:
         time.sleep(1)   # let both show up in CIM
         robot_process.kill_by_token(token)
