@@ -260,7 +260,9 @@ def test_sixty_inserted_spacers_one_solve_fast():
     t = time.perf_counter()
     m = solve(exp, u)
     d = drop_self_spin(exp, u, m)
-    assert time.perf_counter() - t < 1.0
+    # about 0.08 s on a desktop; a loaded CI runner took 1.7 s once. The budget catches a solve that grows with the
+    # spacers (one solve each would be seconds per spacer), not a slow machine.
+    assert time.perf_counter() - t < 5.0
     assert m.modes.shape[1] == 4 + 60 and d.modes.shape[1] == 1 + 60     # each spacer turns alone in its hole
     assert sorted(d.lone_spinners) == sorted(f"S:{i}" for i in range(60))
     assert all(set_of(d, f"S:{i}") == {f"S:{i}"} for i in range(60))
