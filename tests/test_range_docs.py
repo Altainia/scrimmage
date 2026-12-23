@@ -112,14 +112,15 @@ def test_the_practice_example_loads_and_its_floor_source_fills_its_area():
     assert len(inside) == 6
 
 
-def test_the_practice_examples_commented_robot_source_works_uncommented():
-    """Shooting practice: the commented-out `at = "robot"` source, uncommented in place of the floor source, loads;
-    the robot holds its keep after a reset (the preload counts toward it)."""
-    text = PRACTICE.read_text(encoding="utf-8")
-    floor, robot = text.split("# [[range.source]]", 1)
-    floor = re.sub(r"\[\[range\.source\]\]\n(?:[a-z].*\n)+", "", floor, count=1)
-    robot = "[[range.source]]" + re.sub(r"(?m)^# ", "", robot.split("\n\n", 1)[0]) + "\n\n" + robot.split("\n\n", 1)[1]
-    w = _practice_world(floor + robot)
+def test_the_practice_examples_shooting_switch_works():
+    """Shooting practice: the Drive tab's Practice switch set to Shooting (edits.set_practice) puts the `at = "robot"`
+    source in place of the floor source; it loads and the robot holds its keep after a reset (the preload counts
+    toward it)."""
+    import tomlkit
+    from scrimmage.assembler import edits
+    doc = tomlkit.parse(PRACTICE.read_text(encoding="utf-8"))
+    edits.set_practice(doc, "shooting")
+    w = _practice_world(tomlkit.dumps(doc))
     (s,) = w.test_range.range.sources
     assert s.at == "robot"
     assert w.test_range.counts()["held"] == s.keep

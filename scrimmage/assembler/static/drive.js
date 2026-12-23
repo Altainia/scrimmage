@@ -27,7 +27,7 @@
 // with "see Robot code" (the panel's device table).
 // Test hook: window.__scrimmage.live = {state, frames, lastFrame: {t, poses}, connected, plots, assignments}.
 
-import { $, h, api, notice, registerTab, setTab, showPath, currentTab, store, showMeasure, readMeasure, measureError, convertTyped } from "./app.js";
+import { $, h, api, edit, notice, registerTab, setTab, showPath, currentTab, store, showMeasure, readMeasure, measureError, convertTyped } from "./app.js";
 import { units } from "./units.js";
 import { lastSep } from "./paths.js";
 import { sharedStream } from "./livestream.js";
@@ -76,6 +76,7 @@ const drive = {
   matchSent: {},        // key -> {value, at}: a match setting this page just sent, likewise
   port0Default: true,   // port 0 still holds the keyboard it got at load (a gamepad connected later takes it)
   startProblem: null,   // why the robot can't be driven (/api/live/info's start_problem): Start is disabled
+  practiceSending: false,   // the Practice switch's edit is on its way
   startError: null,     // why the last Start press failed (busy, bad speed, no answer); Start stays usable
   notBuilt: false,      // it failed because the Java code hasn't built (start/not_built): the banner links Build now
   posting: false,       // a Start request is on its way
@@ -560,6 +561,7 @@ function render() {
   renderConsole(s);
   renderStatus(s);
   renderBanner();
+  renderPractice();
 }
 
 function renderHud(s) {
@@ -819,7 +821,34 @@ function onKey(e) {
 }
 
 // -- tab ------------------------------------------------------------------------------------------------------
+// The Practice switch (robot state's `practice`: off, intake or shooting; null off the 2026 field, where it hides)
+// writes the practice zones into the robot config (op practice, one undo step on the Robot tab). The zones' balls are
+// built into the world at Start, so while the robot runs a hint says a change waits for the next Start.
+function renderPractice() {
+  const s = store.state;
+  const mode = s ? s.practice : null;
+  $("#drive-practice-row").hidden = mode == null;
+  if (mode == null) return;
+  const sel = $("#drive-practice");
+  if (!drive.practiceSending) sel.value = mode;
+  sel.disabled = !!s.read_only || drive.practiceSending;
+  $("#drive-practice-hint").hidden = !isActive(drive.state || { state: "idle" });
+}
+
+async function setPractice(mode) {
+  drive.practiceSending = true;
+  renderPractice();
+  try {
+    const r = await edit("practice", { mode }, { ownErrors: true });
+    if (!r.ok && !r.conflict) notice(t("Couldn't change Practice: {why}", { why: r.errors.map((e) => e.message).join("; ") }), "error");
+  } finally {
+    drive.practiceSending = false;
+    renderPractice();
+  }
+}
+
 function renderTop() {
+  renderPractice();
   const s = store.state;
   if (s) showPath(s.display_path || s.path || "", s.path || "");
   $("#undo").disabled = true;
@@ -933,6 +962,7 @@ export function initDrive() {
     if (drive.started) refreshInfo();   // why Start is unavailable is the server's words
   });
   $("#drive-reset").addEventListener("click", () => cmd("reset"));
+  $("#drive-practice").addEventListener("change", (e) => setPractice(e.target.value));
   $("#drive-record").addEventListener("click", () => cmd(drive.state && drive.state.recording ? "record_stop" : "record_start"));
   $("#drive-save").addEventListener("click", openSaveDialog);
   $("#save-form").addEventListener("submit", (e) => { e.preventDefault(); saveRecording(false); });

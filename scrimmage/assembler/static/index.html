@@ -334,6 +334,15 @@
             <option value="real" data-i18n="The FRC Driver Station app">The FRC Driver Station app</option>
           </select>
         </div>
+        <div class="ds-source" id="drive-practice-row" hidden>
+          <label class="ds-label" for="drive-practice" data-i18n="Practice">Practice</label>
+          <select id="drive-practice" title="Endless balls for practice: the practice zones written into the robot config" data-i18n-title="Endless balls for practice: the practice zones written into the robot config">
+            <option value="off" data-i18n="Off">Off</option>
+            <option value="intake" data-i18n="Intake: balls kept on the floor">Intake: balls kept on the floor</option>
+            <option value="shooting" data-i18n="Shooting: balls handed to the robot">Shooting: balls handed to the robot</option>
+          </select>
+          <p class="hint" id="drive-practice-hint" hidden data-i18n="A change takes effect at the next Start.">A change takes effect at the next Start.</p>
+        </div>
         <div class="row">
           <button type="button" id="drive-start" class="btn btn-primary" data-i18n="Start">Start</button>
           <button type="button" id="drive-stop" class="btn" disabled data-i18n="Stop">Stop</button>

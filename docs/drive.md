@@ -135,6 +135,13 @@ the sources have made and the sinks have taken since Start. **Reset robot** puts
 the field, and these counts, stay. [`configs/range_practice.toml`](../configs/range_practice.toml) is a robot set
 up for intake practice, run by a RobotPy program with no vendor libraries (`examples/robotpy_range`).
 
+**Practice** (in the Driver Station column, on the 2026 field) sets up endless balls without editing the config by
+hand. **Intake** keeps six balls on the carpet in front of the right BUMP, **Shooting** hands balls to the robot until
+it holds 8 (or what its hopper holds), and both add a sink behind the blue HUB that gives the misses back. **Off**
+takes them out. The switch writes `[[range.source]]` and `[[range.sink]]` tables named `intake_practice`,
+`shooting_practice` and `behind_the_hub` into the robot config (Undo on the Robot tab puts it back) and leaves zones
+by other names alone. The balls are built into the world at Start, so a change takes effect at the next Start.
+
 ## Poking the robot
 
 The **Poke** panel (top right) is a small top-down drawing of the field. Use it to set up or disturb a run without

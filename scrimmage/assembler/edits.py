@@ -318,6 +318,90 @@ def _number(field: str, v, *, positive: bool) -> float:
     return float(v)
 
 
+# The Drive tab's Practice switch: the zones configs/range_practice.toml uses (WPILib 2027 field frame, the blue
+# side of the 2026 field). Intake: FUEL kept on clear carpet in front of the right BUMP; Shooting: FUEL handed to the
+# robot; both: a sink behind the blue HUB that gives the misses back. Only zones by these names are the switch's.
+PRACTICE_FIELD = "2026"
+PRACTICE_SOURCES = {
+    "intake": {"name": "intake_practice", "center": [2.27, 2.535], "size": [1.0, 1.0], "keep": 6, "interval": 0.5},
+    "shooting": {"name": "shooting_practice", "at": "robot", "keep": 8, "interval": 0.5},
+}
+PRACTICE_SINK = {"name": "behind_the_hub", "center": [2.47, 0.0], "size": [1.0, 2.0], "height": 0.3}
+PRACTICE_MODES = ("off", "intake", "shooting")
+
+
+def _zone_names(rng, key: str) -> list:
+    return [_plain(z.get("name")) for z in rng.get(key, [])] if isinstance(rng.get(key), list) else []
+
+
+def practice_mode(doc) -> str | None:
+    """The Practice switch's position for this config: "intake" or "shooting" when its practice source is there,
+    else "off"; None when the robot isn't on the 2026 field (the presets are for it)."""
+    rng = doc.get("range")
+    if not isinstance(rng, dict) or _plain(rng.get("file")) != PRACTICE_FIELD:
+        return None
+    names = _zone_names(rng, "source")
+    for mode in ("shooting", "intake"):
+        if PRACTICE_SOURCES[mode]["name"] in names:
+            return mode
+    return "off"
+
+
+def _remove_zone(rng, key: str, name: str) -> None:
+    names = _zone_names(rng, key)
+    if name in names:
+        i = names.index(name)
+        remove_aot_item(rng, key, i, own_block_first=i == 0)
+
+
+def _add_zone(rng, key: str, values: dict) -> None:
+    t = tomlkit.table()
+    for k, v in values.items():
+        if isinstance(v, list):
+            arr = tomlkit.array()
+            arr.extend(v)
+            t[k] = arr
+        else:
+            t[k] = v
+    if key in rng:
+        rng[key].append(t)
+    else:
+        ensure_newline_end(rng)
+        aot = tomlkit.aot()
+        aot.append(t)
+        rng[key] = aot
+
+
+def set_practice(doc, mode: str) -> None:
+    """The Practice switch: "off" removes the practice zones; "intake" or "shooting" writes that mode's source (a
+    zone by that name already there stays as it is: its center may have been moved) and the sink behind the hub, and
+    removes the other mode's source. A robot source keeps at most what the robot's hopper holds. Zones by other names
+    stay. Needs the 2026 field."""
+    if mode not in PRACTICE_MODES:
+        raise EditError("practice", i18n.t("practice is off, intake or shooting, not {mode}", mode=repr(mode)))
+    if practice_mode(doc) is None:
+        raise EditError("practice", i18n.t("the practice presets are for the {field} field; put the robot on it "
+                                           "(the Test tab's Setup or the start picker), or set its zones in the "
+                                           "config", field=PRACTICE_FIELD))
+    rng = doc["range"]
+    for other, src in PRACTICE_SOURCES.items():
+        if other != mode:
+            _remove_zone(rng, "source", src["name"])
+    if mode == "off":
+        _remove_zone(rng, "sink", PRACTICE_SINK["name"])
+        return
+    src = dict(PRACTICE_SOURCES[mode])
+    if src.get("at") == "robot":
+        hopper = doc.get("shooter", {}).get("hopper", {})
+        capacity = _plain(hopper.get("capacity")) if isinstance(hopper, dict) else None
+        if isinstance(capacity, int) and not isinstance(capacity, bool) and capacity >= 1:
+            src["keep"] = min(src["keep"], capacity)
+    if src["name"] not in _zone_names(rng, "source"):
+        _add_zone(rng, "source", src)
+    if PRACTICE_SINK["name"] not in _zone_names(rng, "sink"):
+        _add_zone(rng, "sink", PRACTICE_SINK)
+
+
 def set_battery(doc, values: dict) -> None:
     """[battery] nominal_voltage (V) and resistance (ohm); a null value removes the key (scrimmage's default)."""
     sec = None
