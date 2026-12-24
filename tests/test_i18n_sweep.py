@@ -267,6 +267,8 @@ ALLOWED = {
     ('scrimmage/assembler/static/scenario.js', 'sc-field sc-desc'): 'CSS classes',
     ('scrimmage/assembler/static/settings.js', "can't reach the editor (is scrimmage edit still running?)"): FALLBACK,
     ('scrimmage/assembler/static/settings.js', 'the server answered {}'): FALLBACK,
+    ('scrimmage/assembler/static/part.js',
+     '<svg viewBox="0 0 16 16" class="icon" aria-hidden="true"><path d="{}"/></svg>'): MARKUP + ' (the eye icon)',
     ('scrimmage/assembler/static/step_editor.js',
      '<svg viewBox="0 0 16 16" class="icon icon-{}" aria-hidden="true"><path d="{}"/></svg>'):
         MARKUP + ' (an icon)',

@@ -76,13 +76,10 @@ export const showAll = () => setHidden([...part.hidden], false);
 // An eye button for a tree row: hides `keys` (or shows them, when they are all hidden already).
 function eye(keys, name) {
   const off = keys.length > 0 && keys.every((k) => part.hidden.has(k));
-  const NS = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(NS, "svg"), path = document.createElementNS(NS, "path");
-  svg.setAttribute("viewBox", "0 0 16 16");
-  svg.setAttribute("class", "icon");
-  svg.setAttribute("aria-hidden", "true");
-  path.setAttribute("d", off ? EYE_OFF : EYE);
-  svg.append(path);
+  // the HTML parser puts <svg> in the SVG namespace (as step_editor.js icon()); the markup is only these constant paths
+  const tpl = document.createElement("template");
+  tpl.innerHTML = `<svg viewBox="0 0 16 16" class="icon" aria-hidden="true"><path d="${off ? EYE_OFF : EYE}"/></svg>`;
+  const svg = tpl.content.firstChild;
   return h("button", { type: "button", class: `part-eye${off ? " off" : ""}`, tabindex: "-1", "aria-pressed": String(off),
     "aria-label": off ? t("Show {name}", { name }) : t("Hide {name}", { name }),
     title: off ? t("Show it in the view") : t("Hide it in the view, to reach what's behind it"),
