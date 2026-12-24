@@ -7,6 +7,8 @@
 // it. Hovering lights what a click there would select (a lighter tint), and the tree's row for it; hovering a body's
 // or a piece's row in the tree lights those pieces. A body's pieces share its color (the tree's swatch); the
 // selection is blue. Left-out pieces are not drawn; "Show left out" draws them faint (and clickable, to put back).
+// Hidden pieces (part.hidden: the tree's eye buttons, "Hide" for the selection, "Show all") are not drawn at all, so a
+// click reaches what is behind them.
 // Orange dots are the centers of gravity: a small one per body, a large one per part.
 //
 // Large imports stay smooth: the pieces of a body are merged into one BufferGeometry (with vertex colors, so a
@@ -22,8 +24,10 @@
 // "Try it" (part.tryit, set by the inspector's sliders) moves each body's merged mesh, and the bodies hanging on it,
 // with a matrix: nothing is sent to the server. Picking still finds the right piece and triangle of a moved body.
 //
-// Pick mode (view3d.startPick({hint, onPick, owner, key, onCancel})): a hint shows over the view, the next click on a
+// Pick mode (view3d.startPick({hint, onPick, onPiece, owner, key, onCancel})): a hint shows over the view, the next click on a
 // piece calls onPick({key, triangle, point, rest}) instead of selecting (rest: the point with the body at zero pose);
+// with onPiece, a piece's row in the tree picks too (view3d.pickPiece(key) calls onPiece(key) and says it did): a pin
+// hidden inside what it holds is picked whole, and the hint says so;
 // onPick may resolve {again: message} to stay in pick mode with that message, and one that fails ends pick mode with
 // a notice. Esc or Cancel stops it and calls onCancel, as does another pick with a different key.
 //
@@ -39,7 +43,7 @@ import * as THREE from "three";
 import { OrbitControls } from "./vendor/OrbitControls.js";
 import { cursorOrbit } from "./orbitpivot.js";
 import { $, h, notice } from "./app.js";
-import { part, onPart, onView, select, bodyColor, view3d } from "./part.js";
+import { part, onPart, onView, select, bodyColor, view3d, render, selectedKeys, setHidden, showAll } from "./part.js";
 import { decode } from "./scene3d.js";
 import { theme } from "./theme.js";
 import { t, live as L, liveAttr } from "./i18n.js";
@@ -117,12 +121,17 @@ export function initPartView() {
   const tools = h("div", { class: "view-tools" },
     liveAttr(h("button", { type: "button", class: "btn btn-small", id: "part-frame-view", onclick: () => frameAll() }, L(() => t("Fit to view"))),
       "title", () => t("Fit the part in the view")),
-    leftBtn);
+    leftBtn,
+    liveAttr(h("button", { type: "button", class: "btn btn-small", id: "part-hide", disabled: true,
+      onclick: () => setHidden(selectedKeys(), true) }, L(() => t("Hide"))), "title", () => t("Hide the selection in the view, to reach what's behind it")),
+    liveAttr(h("button", { type: "button", class: "btn btn-small", id: "part-show-all", disabled: true, onclick: () => showAll() },
+      L(() => t("Show all"))), "title", () => t("Show the hidden pieces again")));
   const legend = h("p", { class: "part-legend" }, h("span", { class: "part-cog-dot", "aria-hidden": "true" }), " ", L(() => t("center of gravity")),
     h("span", { id: "part-legend-front", hidden: true }, h("span", { class: "part-front-dot", "aria-hidden": "true" }), " ", L(() => t("front"))));
   const empty = h("p", { class: "view-placeholder", id: "part-view-empty", hidden: true });
   const hint = h("div", { class: "part-pick-hint", id: "part-pick-hint", hidden: true, role: "status" },
-    h("span", { id: "part-pick-text" }),
+    h("span", { class: "part-pick-words" }, h("span", { id: "part-pick-text" }),
+      h("span", { id: "part-pick-list", hidden: true }, L(() => t("Or click a pin or a shaft in the list: its center line.")))),
     h("button", { type: "button", class: "btn btn-small", id: "part-pick-cancel", onclick: () => cancelPick() }, L(() => t("Cancel (Esc)"))));
   host.replaceChildren(cv, tools, legend, empty, hint);
 
@@ -154,11 +163,12 @@ export function initPartView() {
   hook.pivot = () => { const p = orbit.pivot(); return p ? p.toArray() : null; };
   hook.screenOf = (p) => toScreen(new THREE.Vector3(...p));
   hook.screenPoint = screenPoint;
-  Object.assign(view3d, { startPick, cancelPick, picking: () => !!pick, pickOwner: () => (pick ? pick.owner || null : null),
+  Object.assign(view3d, { startPick, cancelPick, pickPiece, picking: () => !!pick, pickOwner: () => (pick ? pick.owner || null : null),
     pose: () => { applyPoses(); updateCogs(); drawOverlay(); requestRender(); }, solidBox });
 
   onView(build);
   onPart(update);
+  render();   // the tree's eye buttons need the view
   return true;
 }
 
@@ -186,8 +196,8 @@ function placement() {
   const s = part.state;
   const out = new Map();
   if (!s) return out;
-  if (s.mode === "plugin") { for (const k of pieces.keys()) out.set(k, { body: k, faint: false }); return out; }
-  for (const p of s.pieces) if (pieces.has(p.key)) out.set(p.key, { body: p.body, faint: !!p.left_out });
+  if (s.mode === "plugin") { for (const k of pieces.keys()) if (!part.hidden.has(k)) out.set(k, { body: k, faint: false }); return out; }
+  for (const p of s.pieces) if (pieces.has(p.key) && !part.hidden.has(p.key)) out.set(p.key, { body: p.body, faint: !!p.left_out });
   return out;
 }
 
@@ -251,6 +261,8 @@ function update() {
   }
   recolor(where);
   markRows();
+  $("#part-hide").disabled = !selectedKeys().some((k) => pieces.has(k) && !part.hidden.has(k));
+  $("#part-show-all").disabled = !part.hidden.size;
   applyPoses();
   updateCogs();
   drawOverlay();
@@ -484,6 +496,8 @@ function startPick(opts) {
   if (pick && pick.onCancel && pick.key !== opts.key) pick.onCancel();   // another pick replaces this one
   pick = { ...opts, busy: false };
   $("#part-pick-text").textContent = opts.hint;
+  $("#part-pick-list").hidden = !opts.onPiece;
+  $("#part-tree").classList.toggle("picking", !!opts.onPiece);
   $("#part-pick-hint").hidden = false;
   $("#part-view").classList.add("picking");
   requestRender();
@@ -496,19 +510,31 @@ function cancelPick() {
   if (was.onCancel) was.onCancel();
   $("#part-pick-hint").hidden = true;
   $("#part-view").classList.remove("picking");
+  $("#part-tree").classList.remove("picking");
   const b = document.getElementById("part-pick-axis");
   if (b) b.setAttribute("aria-pressed", "false");
 }
 
 async function pickClick(e) {
   const target = pickAt(e.clientX, e.clientY);
+  if (!target) { $("#part-pick-text").textContent = t("{hint} (That click missed: click on a piece.)", { hint: pick.hint }); return; }
+  runPick((cur) => cur.onPick(target));
+}
+
+// A piece's row in the tree clicked while picking: true when the pick took it (its onPiece ran).
+function pickPiece(key) {
+  if (!pick || !pick.onPiece) return false;
+  runPick((cur) => cur.onPiece(key));
+  return true;
+}
+
+async function runPick(fn) {
   const text = $("#part-pick-text");
-  if (!target) { text.textContent = t("{hint} (That click missed: click on a piece.)", { hint: pick.hint }); return; }
   if (pick.busy) return;
   const cur = pick;
   cur.busy = true;
   try {
-    const r = await cur.onPick(target);
+    const r = await fn(cur);
     if (pick === cur && r && r.again) text.textContent = `${r.again} ${cur.hint}`;
   } catch (err) {
     if (pick === cur) cancelPick();

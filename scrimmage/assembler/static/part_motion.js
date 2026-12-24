@@ -43,14 +43,17 @@ function pickAxis(name) {
     hint: turns ? t("Click inside a hole or on a round face: {body} turns about its center line.", { body: name })
       : t("Click a flat face that faces the way {body} slides.", { body: name }),
     onCancel: () => dropDraft(name),
-    onPick: async (hit) => {
-      const { status, data } = await api("POST", "/api/part/axis", { piece: hit.key, triangle: hit.triangle, kind: turns ? "round" : "flat" });
-      if (status !== 200) return { again: why(data) };
-      if (draftKind(name)) jointDraft = null;
-      view3d.cancelPick();
-      await saveJoint(name, kind, data.point, data.axis);
-    },
+    onPick: (hit) => fit({ piece: hit.key, triangle: hit.triangle, kind: turns ? "round" : "flat" }),
+    // a turn's pin or shaft from the tree, as it may be hidden inside what it holds: the whole piece's center line
+    onPiece: turns ? (key) => fit({ piece: key, kind: "round" }) : null,
   });
+  async function fit(req) {
+    const { status, data } = await api("POST", "/api/part/axis", req);
+    if (status !== 200) return { again: why(data) };
+    if (draftKind(name)) jointDraft = null;
+    view3d.cancelPick();
+    await saveJoint(name, kind, data.point, data.axis);
+  }
 }
 
 // Snap the axis to the robot's x, y or z (keeping its sign); a draft joint is saved through its center of gravity.

@@ -67,7 +67,10 @@ under `parts/`. See [Bodies](#bodies).
   point under the pointer, so put the pointer on what you want to look at. **Fit to view** fits the part in the
   window. **Show left out** draws the pieces you left out, faintly. Click a piece to select it; click it again to
   select its body, and a third time for the piece again. Hovering lights up what a click there would select, and its
-  row in the list; hovering a body or a piece in the list lights it up in the view. Before you have checked
+  row in the list; hovering a body or a piece in the list lights it up in the view. To reach a piece hidden behind or
+  inside others, hide what's in the way: the eye on a row in the list hides that piece or body (hover the row to see
+  it), **Hide** hides the selection, and **Show all** brings them all back. Hiding only changes the view: the pieces
+  stay in the part, and the page remembers what you hid until you close the tab. Before you have checked
   the robot frame, the [Where's the robot?](#wheres-the-robot) step sits over the view.
 - **Right: the Inspector.** It shows what you can change for the selected piece or body: material, weight, joint,
   motor, mounts and so on.
@@ -137,6 +140,8 @@ it an axis:
 - **Pick the axis** then click, in the 3D view, a hole or a round face (a bearing or a shaft) for something that turns,
   or a flat face that faces the way it slides. A hex bore (like a 1/2" hex shaft hole) works too: click one of its
   flat walls.
+- Or, for something that turns, click a pin or a shaft in the list while the axis is being picked. Its center line
+  becomes the axis, even when the pin is hidden inside what it holds.
 - Or **Snap to** the robot's X, Y or Z. A snapped turn goes through the body's center of gravity at first. If that is
   not where it turns, type the **Pivot point** (x forward, y left, z up, in meters, as the Inspector shows points).
 
@@ -170,7 +175,8 @@ the picture. Nothing is saved.
 
 Two more joint kinds are in **More: turns with another joint, pinned to another body**: **Turns with another joint**
 (gears or a belt: the two move together) and **Pinned to another body** (for a linkage that closes on itself, like a
-four-bar).
+four-bar). For a pin, press **Click the pin** and click where the two bodies are pinned together, or click the pin's
+row in the list: the middle of its center line is the point.
 
 ## Motors and sensors
 
@@ -288,7 +294,9 @@ plugin.
 - **The robot lies on its side, or the CG height looks wrong.** The up direction is wrong. Open the Inspector's
   **Robot frame**, press **Check up and front**, and press **Y is up** or **Z is up**.
 - **The robot faces the wrong way.** Press **Turn front 90°** in the same step.
-- **A piece is missing from the 3D view.** It may be left out (turn on **Show left out**), or the CAD file has an open
+- **I can't click a piece: others are in front of it or around it.** Hide them with the eye on their rows, or select
+  them and press **Hide**. For an axis or a pin, you can also click the pin's row in the list.
+- **A piece is missing from the 3D view.** It may be hidden (press **Show all**) or left out (turn on **Show left out**), or the CAD file has an open
   surface instead of a solid. Check the list for "no volume".
 - **My arm weighs nothing / the total is too small.** Open shapes have no volume. Type a weight for the body.
 - **"That face isn't round" or "That click didn't work".** The click missed the part or hit a flat face when an axis

@@ -207,6 +207,17 @@ def test_axis_route(part_app):
     assert s == 400
 
 
+def test_axis_route_without_a_triangle_fits_the_whole_piece(part_app):
+    """A piece picked from the list (no triangle): its largest round face's center line; a flat pick needs a click."""
+    c, _ = part_app()
+    _built(c)
+    s, b = _post(c, "/api/part/axis", {"piece": HOOK, "kind": "round"})
+    assert s == 200, b
+    assert np.allclose(np.abs(b["axis"]), [1, 0, 0], atol=1e-3) and np.allclose(b["point"][1:], [0.1, 0.818], atol=2e-3)
+    s, b = _post(c, "/api/part/axis", {"piece": HOOK, "kind": "flat"})
+    assert s == 400 and "click" in b["error"]
+
+
 def test_undo_redo(part_app, tmp_path):
     c, _ = part_app()
     _built(c)
