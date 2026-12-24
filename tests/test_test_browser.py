@@ -2813,13 +2813,40 @@ def test_a_roller_is_charted_by_its_speed(test_page, tmp_path):
     assert page.is_visible("#test-signals [data-signal='arm.pivot.speed']")
 
 
+def _dist(a, b):
+    return sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5
+
+
 def test_the_replay_camera_is_close_enough_to_see_the_mechanism(test_page):
-    """The replay box is small and a test is about a mechanism: its follow camera sits nearer the robot than the
-    Drive tab's (2.2 m back, 1.4 m up)."""
+    """The replay box is small and a test is about a mechanism: it starts where a follow camera nearer the robot than
+    the Drive tab's (2.2 m back, 1.4 m up) would be, as a free orbit about the robot."""
     page, _ = test_page()
     _run(page, "001")
     page.wait_for_function("window.__scrimmage.live3d && __scrimmage.live3d.root >= 0")
     v = page.evaluate("__scrimmage.live3d")
-    assert v["camera"] == "follow"
-    d = sum((a - b) ** 2 for a, b in zip(v["eye"], v["follow"])) ** 0.5
-    assert d < 1.8, d
+    assert v["camera"] == "free"
+    assert _dist(v["eye"], v["follow"]) < 1.8, v
+
+
+def test_the_replay_turns_pans_and_zooms_and_keeps_its_view_for_the_next_run(test_page):
+    page, _ = test_page()
+    _run(page, "001")
+    page.wait_for_function("window.__scrimmage.live3d && __scrimmage.live3d.root >= 0")
+    box = page.locator("#test-replay canvas").bounding_box()
+    cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    eye0 = page.evaluate("__scrimmage.live3d.eye")
+    page.mouse.move(cx, cy)
+    page.mouse.down()
+    page.mouse.move(cx + 80, cy + 20, steps=8)
+    page.mouse.up()
+    eye1 = page.evaluate("__scrimmage.live3d.eye")
+    assert _dist(eye0, eye1) > 0.05, "a drag turns the view"
+    page.mouse.move(cx, cy)
+    page.mouse.wheel(0, -400)
+    page.wait_for_timeout(200)
+    eye2 = page.evaluate("__scrimmage.live3d.eye")
+    assert _dist(eye1, eye2) > 0.02, "the wheel zooms"
+    # another run of the same test keeps the view
+    _run(page, "002")
+    page.wait_for_timeout(300)
+    assert _dist(page.evaluate("__scrimmage.live3d.eye"), eye2) < 1e-6
