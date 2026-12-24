@@ -538,6 +538,9 @@ Test (`/api/test/*`; 404 "no test is open" unless a test is open, except /api/te
         the robot is built again; {ok, version}. 400 (nothing written) for a grip parts/grip.py refuses, a stock
         part, a body the part doesn't have or that touches nothing, or one the robot config's own [[part]] grip sets;
         409 while a run, sweep or spread goes.
+  GET  /api/test/start_view[?hook=&bar=] -> Setup's start preview (test_session.start_view): {view (model_view of the
+        robot config's world with the field, poses at its own start), frame (that start's [x, y, heading deg], world
+        frame), forward (m the robot slides ahead until hook touches bar; 0 without them or when it can't), problem}.
   GET  /api/test/run/<id>          -> (<id>: "004", "sweep-002/003", "spread-001/002") result.json's fields plus id,
         signals and lines (the goal and air sentences `scrimmage test` prints); /view -> view.json; /motion -> motion.bin (application/octet-stream); 404 for a run that isn't
         kept.

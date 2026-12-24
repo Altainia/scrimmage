@@ -19,7 +19,7 @@
   "Or click a pin or a shaft in the list: its center line.": "Or click a pin or a shaft in the list: its centre line.",
   "Pulls it back toward its rest position. Empty means no spring.": "Pulls it back towards its rest position. Empty means no spring.",
   "toward me": "towards me",
-  "Tick the bodies a piece should end up in or be held by: a hopper, an intake, a claw. A piece whose center is inside one, or that one holds when the run ends, made it in.": "Tick the bodies a piece should end up in or be held by: a hopper, an intake, a claw. A piece whose centre is inside one, or that one holds when the run ends, made it in.",
+  "Tick the bodies a piece should end up in or be held by. The test counts a piece as in when its center is inside one, or one holds it, when the run ends.": "Tick the bodies a piece should end up in or be held by. The test counts a piece as in when its centre is inside one, or one holds it, when the run ends.",
   "Center of mass {axis} ({unit})": "Centre of mass {axis} ({unit})",
   "Center of mass ({unit})": "Centre of mass ({unit})",
   "Center of mass {axis}": "Centre of mass {axis}",

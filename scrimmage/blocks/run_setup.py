@@ -104,14 +104,22 @@ def _range_setup(raw: dict, setup: dict) -> dict:
 
 
 def world_for(program: Program):
-    """The World of the test's robot config (its `robot`, relative to the test file), with the test's setup applied.
+    """The World of the test's robot config (its `robot`, relative to the test file), with the test's setup applied
+    (its start first: placement.py).
     When Setup places the partner and it starts inside the robot or an element, the TestFileError says Setup's partner
     ("the partner robot (Setup) starts inside the robot (their outlines overlap by 7.87 in)", in the Units setting;
     machine text keeps the old 0.20 m), not the config's [partner]: the student only ticked Setup."""
     from ..config import ConfigError, build_world, load_config
+    from .placement import placed_config
     config = load_config(Path(program.path).parent / program.robot)
+    setup = found_setup(program)
+    raw = config.raw
+    if setup.get("start"):      # first: a partner is placed ahead of where the robot starts
+        plain = {k: v for k, v in setup.items() if k not in ("start", "partner")}
+        raw = placed_config(raw, setup["start"], config.dir,
+                            lambda: build_world(replace(config, raw=setup_config(config.raw, plain, config.dir))))
     try:
-        return build_world(replace(config, raw=setup_config(config.raw, found_setup(program), config.dir)))
+        return build_world(replace(config, raw=setup_config(raw, setup, config.dir)))
     except ConfigError as e:
         if not isinstance(program.setup.get("partner"), dict):
             raise

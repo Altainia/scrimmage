@@ -276,6 +276,31 @@ def test_a_save_keeps_a_top_comment_that_python_would_split(newline):
     assert saved == "# a \u2028 b \u2029 c \u0085 d\n# e\n" + body
 
 
+def test_a_setup_start_round_trips():
+    """[setup] start: a hook at a bar, and how far to move it from there (or from the field's start, without one)."""
+    text = ('[test]\nrobot = "r.toml"\n\n[setup]\nstart = { hook = "climber.hook_A", bar = "rung1", forward_in = -1.5, '
+            'left_in = 2, turn_deg = 5 }\n')
+    p = P.loads(text, PATH)
+    assert p.setup["start"] == {"hook": "climber.hook_A", "bar": "rung1", "forward_in": -1.5, "left_in": 2.0,
+                                "turn_deg": 5.0}
+    assert P.loads(P.dumps(p), PATH) == p and P.from_json(P.to_json(p), PATH) == p
+    p = P.loads('[test]\nrobot = "r.toml"\n\n[setup]\nstart = { forward_in = 3 }\n', PATH)
+    assert p.setup["start"] == {"forward_in": 3.0}
+
+
+@pytest.mark.parametrize("bad, words", [
+    ('[setup]\nstart = { hook = "climber.hook_A" }', "a hook and a bar"),
+    ('[setup]\nstart = { bar = "rung1" }', "a hook and a bar"),
+    ('[setup]\nstart = { hook = 3, bar = "rung1" }', "hook must be a body's name"),
+    ('[setup]\nstart = { forward_in = "far" }', "forward_in"),
+    ('[setup]\nstart = { up_in = 2 }', "'up_in' isn't something"),
+    ('[setup]\nstart = 3', "start is a table"),
+])
+def test_a_bad_setup_start_says_what_is_wrong(bad, words):
+    with pytest.raises(P.TestFileError, match=words):
+        P.loads('[test]\nrobot = "r.toml"\n\n' + bad + "\n", PATH)
+
+
 @pytest.mark.parametrize("bad, words", [
     ('[setup]\ncolour = "red"', '"colour" isn\'t a setting'),
     ("[setup]\nseed = 2.5", "seed must be a whole number"),

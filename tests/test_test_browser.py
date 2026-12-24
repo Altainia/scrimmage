@@ -1369,7 +1369,7 @@ def test_add_the_station_blocks_appends_them(test_page, tmp_path):
     page, _ = test_page(path=path)
     _open_setup(page)
     assert page.inner_text("#test-setup .test-setup-starter .hint") == (
-        "Start feeding, wait until 5 pieces are where a piece should end up, stop feeding: added at the end of the test.")
+        "Start feeding, wait until 5 pieces are in what holds a piece, stop feeding: added at the end of the test.")
     page.click("#test-add-station-blocks")
     _wait_file(lambda: len(_file_blocks(path)) == 4, path)
     assert [b["do"] for b in _file_blocks(path)] == ["wait", "start_feeding", "wait_until", "stop_feeding"]
@@ -1573,11 +1573,11 @@ def test_setup_picks_a_piece_and_saves_it_as_piece(test_page, tmp_path):
     page.select_option("#test-piece", field)
     _wait_file(lambda: "piece" not in _toml(path)["setup"], path)
     assert "ball" not in _toml(path)["setup"]
-    # the old Hopper box: where a piece should end up
-    assert page.inner_text("#test-setup .test-setup-hopper legend") == "Where a piece should end up"
+    # the old Hopper box: what holds a piece
+    assert page.inner_text("#test-setup .test-setup-hopper legend") == "What holds a piece: a hopper, an intake, a claw"
     assert page.inner_text("#test-setup .test-setup-hopper .hint") == (
-        "Tick the bodies a piece should end up in or be held by: a hopper, an intake, a claw. A piece whose center "
-        "is inside one, or that one holds when the run ends, made it in.")
+        "Tick the bodies a piece should end up in or be held by. The test counts a piece as in when its center "
+        "is inside one, or one holds it, when the run ends.")
 
 
 def test_setup_grip_writes_the_parts_overlay_and_offers_try_values(test_page, tmp_path):
@@ -2850,3 +2850,71 @@ def test_the_replay_turns_pans_and_zooms_and_keeps_its_view_for_the_next_run(tes
     _run(page, "002")
     page.wait_for_timeout(300)
     assert _dist(page.evaluate("__scrimmage.live3d.eye"), eye2) < 1e-6
+
+
+# -- Setup: where it starts ----------------------------------------------------------------------------------------
+
+def _ladder_test(tmp_path):
+    ex = Path(__file__).resolve().parent.parent / "examples" / "blocks" / "ladder_climber"
+    shutil.copy(ex / "climber-standin.toml", tmp_path / "climber-standin.toml")
+    shutil.copytree(ex / "parts", tmp_path / "parts")
+    path = tmp_path / "climb.test.toml"
+    path.write_text('[test]\nrobot = "climber-standin.toml"\nhooks = ["climber.hook_A", "climber.hook_B"]\n\n'
+                    '[[block]]\ndo = "wait"\nseconds = 0.2\n', encoding="utf-8")
+    return path
+
+
+def _wait_text(pred, path):
+    _wait_file(lambda: pred(path.read_text(encoding="utf-8")), path)
+
+
+def _root(page):
+    return page.evaluate("__scrimmageTest.start().root")
+
+
+def test_setup_lists_the_hooks_first_on_a_ladder_and_no_piece_list(test_page, tmp_path):
+    page, _ = test_page(path=_ladder_test(tmp_path))
+    page.click("#test-setup summary")
+    page.wait_for_selector("#test-setup legend:text-is('Hooks: what grabs a bar')")
+    legends = page.eval_on_selector_all("#test-setup legend", "xs => xs.map(x => x.textContent)")
+    assert not [x for x in legends if "holds a piece" in x], legends
+    assert legends.index("Where it starts") < legends.index("Hooks: what grabs a bar")
+
+
+def test_a_hook_at_a_bar_places_the_robot_and_the_spin_boxes_move_it_at_once(test_page, tmp_path):
+    page, path = test_page(path=_ladder_test(tmp_path))
+    page.click("#test-setup summary")
+    page.select_option("#test-start-at", "bar")
+    page.wait_for_function("__scrimmageTest.start().forward > 0.4 && __scrimmageTest.start().root")
+    assert page.input_value("#test-start-hook") == "climber.hook_A" and page.input_value("#test-start-bar") == "rung1"
+    _wait_text(lambda t: 'hook = "climber.hook_A"' in t and 'bar = "rung1"' in t, path)
+    page.wait_for_function("__scrimmageTest.start().root")
+    r0 = _root(page)
+    # four clicks down on Forward (0.25 in each): the robot backs 1 in off the bar at once, before anything is saved
+    page.focus("#test-start-forward")
+    for _ in range(4):
+        page.keyboard.press("ArrowDown")
+    r1 = _root(page)
+    assert abs(((r1[0] - r0[0]) ** 2 + (r1[1] - r0[1]) ** 2) ** 0.5 - 0.0254) < 1e-4, (r0, r1)
+    _wait_text(lambda t: "forward_in = -1" in t, path)
+    # Turn: the robot turns about its start-pose point
+    page.fill("#test-start-turn", "90")
+    page.wait_for_function(f"Math.abs(__scrimmageTest.start().root[6] - {r1[6]}) > 0.3")
+    _wait_text(lambda t: "turn_deg = 90" in t, path)
+    page.fill("#test-start-turn", "0")
+    _wait_text(lambda t: "turn_deg" not in t, path)
+    # a run starts where the preview shows it (the robot settles onto its wheels: within 2 mm)
+    shown = _root(page)
+    _run(page, "001")
+    view = json.loads(next(tmp_path.rglob("001/view.json")).read_text(encoding="utf-8"))
+    k = view["root_mover"] * 7
+    assert abs(view["poses"][k] - shown[0]) < 2e-3 and abs(view["poses"][k + 1] - shown[1]) < 2e-3, (view["poses"][k:k + 3], shown)
+
+
+def test_a_bar_the_hook_cant_reach_says_so_in_setup(test_page, tmp_path):
+    page, _ = test_page(path=_ladder_test(tmp_path))
+    page.click("#test-setup summary")
+    page.select_option("#test-start-at", "bar")
+    page.wait_for_function("__scrimmageTest.start().forward > 0.4")
+    page.select_option("#test-start-bar", "rung4")
+    expect(page.locator("#test-start-problem")).to_contain_text("never touches rung4")

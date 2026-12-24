@@ -239,9 +239,9 @@ def test_feed_problems():
     w = station_world()
     assert msgs(sprog(FEED.format("nope"), ["drive.chassis"]), w) == ['no station "nope" on this field']
     assert msgs(sprog(FEED.format("feeder")), w) == []
-    assert msgs(sprog(WAIT_HOPPER.format()), w) == ["tick where a piece should end up in Setup: the bodies a piece lands in or is held by"]
+    assert msgs(sprog(WAIT_HOPPER.format()), w) == ["tick what holds a piece in Setup: the bodies a piece lands in or is held by"]
     assert msgs(sprog(WAIT_HOPPER.format(), ["drive.chassis"]), w) == []
-    assert msgs(sprog(WAIT_MADE_IT.format()), w) == ["tick where a piece should end up in Setup: the bodies a piece lands in or is held by"]
+    assert msgs(sprog(WAIT_MADE_IT.format()), w) == ["tick what holds a piece in Setup: the bodies a piece lands in or is held by"]
     assert msgs(sprog(WAIT_MADE_IT.format(), ["drive.chassis"]), w) == []
     assert '"feeder" never runs out' in msgs(sprog(WAIT_EMPTY.format(), ["drive.chassis"]), w)[0]
     stocked = '\n[setup.station.feeder]\nstock = 3\n'
@@ -432,3 +432,17 @@ def test_a_setup_piece_reaches_the_world():
     pal = palette(build_world(replace(config, raw=raw)), [])
     assert pal["piece"] == "2025-coral" and list(pal["floor_kinds"].values()) == list(pal["kinds"])
     assert next(iter(pal["kinds"].values()))["label"] == "coral"
+
+
+def test_a_setup_start_the_hook_cant_reach_is_a_setup_problem():
+    from pathlib import Path
+    from scrimmage.blocks.program import loads
+    from scrimmage.config import build_world, load_config
+    ex = Path(__file__).resolve().parent.parent / "examples" / "blocks" / "ladder_climber"
+    world = build_world(load_config(ex / "climber-standin.toml"))
+    def test(start):
+        return loads(f'[test]\nrobot = "climber-standin.toml"\n\n[setup]\nstart = {start}\n', ex / "t.test.toml")
+    ok = problems(test('{ hook = "climber.hook_A", bar = "rung1" }'), world)
+    assert not ok, ok
+    bad = problems(test('{ hook = "climber.hook_A", bar = "rung4" }'), world)
+    assert [p["place"] for p in bad] == [[]] and "never touches rung4" in bad[0]["message"]

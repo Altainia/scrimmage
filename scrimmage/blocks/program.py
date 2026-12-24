@@ -19,7 +19,10 @@ An optional `[setup]` table sets the field up for the test: ball or piece (the f
 any piece or ball preset), seed, station (a human player's settings by name), floor_spread (several placements of
 the robot on the floor) and partner (a passive partner robot: `{ ahead_in = 60, heading_deg = 0, brake = true }`, its
 center that far ahead of the robot's start along the robot's heading, turned heading_deg from it; or hanging from a
-chain, `{ hang = "chain_blue_center", along_in = 35 }`; or false for none, even when the robot config has a [partner]).
+chain, `{ hang = "chain_blue_center", along_in = 35 }`; or false for none, even when the robot config has a [partner]),
+and start (where the robot starts: `{ hook = "climber.hook_A", bar = "rung1" }` slides it straight ahead from the
+field's start until that hook touches that bar, then forward_in, left_in and turn_deg move it from there, or from the
+field's start without a hook and bar: placement.py).
 
 A `repeat` block holds its blocks as `[[block.body]]` tables (`[[block.body.body]]` one level in). Only the file's
 shape is checked here (kinds, types, ranges); names are checked against the robot elsewhere.
@@ -75,7 +78,8 @@ ZONE_IS = ("in", "out")
 DRIVE_DIRECTIONS = ("forward", "back", "left", "right")
 _OPPOSITE = {"back": "forward", "left": "right", "right": "left"}     # where a minus distance goes instead
 SPREAD_AXES = ("offset_in", "distance_in", "angle_deg", "rotation_deg", "tip_deg")
-SETUP_KEYS = ("ball", "piece", "seed", "station", "floor_spread", "partner")
+SETUP_KEYS = ("ball", "piece", "seed", "station", "floor_spread", "partner", "start")
+START_SETUP_KEYS = ("hook", "bar", "forward_in", "left_in", "turn_deg")
 PARTNER_SETUP_KEYS = ("ahead_in", "heading_deg", "brake", "hang", "along_in", "across_in")
 _STATION_LISTS = ("spread_position", "spread_rotation_deg")
 
@@ -539,6 +543,31 @@ def _setup(raw: dict) -> dict:
                                       count=n, high=MAX_PLACEMENTS))
     if "partner" in raw:
         out["partner"] = _partner_setup(raw["partner"])
+    if "start" in raw:
+        out["start"] = _start_setup(raw["start"])
+    return out
+
+
+def _start_setup(t) -> dict:
+    """`[setup] start`: {hook, bar} (both or neither: the robot slides ahead from the field's start until that hook
+    touches that bar), then {forward_in, left_in, turn_deg} from there (or from the field's start), each optional."""
+    where = "[setup] start"
+    if not isinstance(t, dict):
+        raise _fail(where, i18n.t("start is a table like {start_setting}",
+                                  start_setting='start = { hook = "climber.hook_A", bar = "rung1" }'))
+    _keys(t, START_SETUP_KEYS, where)
+    if ("hook" in t) != ("bar" in t):
+        raise _fail(where, i18n.t("give a hook and a bar together: the robot starts with that hook at that bar"))
+    out: dict = {}
+    for key in ("hook", "bar"):
+        if key in t:
+            if not isinstance(t[key], str) or not t[key]:
+                raise _fail(where, i18n.t("hook must be a body's name") if key == "hook"
+                            else i18n.t("bar must be the name of one of the field's bars"))
+            out[key] = t[key]
+    for key in ("forward_in", "left_in", "turn_deg"):
+        if key in t:
+            out[key] = _num(t[key], where, key)
     return out
 
 

@@ -313,6 +313,9 @@ class _Handler(BaseHTTPRequestHandler):
         if method == "GET" and path == "/api/test/state":
             return 200, app.wait_test_state(self._since(url))
         test = app.need_test()
+        if method == "GET" and path == "/api/test/start_view":
+            q = parse_qs(url.query)
+            return 200, test.start_view(q.get("hook", [None])[0], q.get("bar", [None])[0])
         if method == "GET" and path.startswith("/api/test/run/"):
             rest = unquote(path[len("/api/test/run/"):])
             for what, ctype in (("view", "application/json"), ("motion", "application/octet-stream")):

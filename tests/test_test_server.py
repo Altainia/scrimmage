@@ -1335,3 +1335,24 @@ def test_a_sensor_run_keeps_its_sensors_in_the_view_and_its_signal_in_the_result
     s, res = c.get(f"/api/test/run/{run['id']}")
     assert s == 200
     assert set(res["signals"]["sensor.mouth"]) == {0.0, 1.0} and res["signals"]["sensor.mouth"][-1] == 1.0
+
+
+def test_the_start_view_is_the_robot_at_the_fields_start_and_how_far_the_hook_slides(tmp_path, test_app):
+    """Setup's preview: the scene at the robot config's start (the frame's world pose) and how far a hook slides to a
+    bar; the page moves the robot by Setup's offsets itself, as the boxes change."""
+    import shutil
+    ex = Path(__file__).resolve().parent.parent / "examples" / "blocks" / "ladder_climber"
+    shutil.copy(ex / "climber-standin.toml", tmp_path / "climber-standin.toml")
+    shutil.copytree(ex / "parts", tmp_path / "parts")
+    path = tmp_path / "t.test.toml"
+    path.write_text('[test]\nrobot = "climber-standin.toml"\n\n[[block]]\ndo = "wait"\nseconds = 0.1\n', encoding="utf-8")
+    c = test_app(path)
+    _state(c)
+    s, b = c.get("/api/test/start_view?hook=climber.hook_A&bar=rung1")
+    assert s == 200, b
+    assert b["problem"] is None and 0.4 < b["forward"] < 0.7
+    assert len(b["frame"]) == 3 and b["view"]["root_mover"] >= 0 and b["view"]["world_geoms"]
+    s, b = c.get("/api/test/start_view")
+    assert s == 200 and b["forward"] == 0 and b["problem"] is None
+    s, b = c.get("/api/test/start_view?hook=climber.hook_A&bar=rung4")
+    assert s == 200 and b["forward"] == 0 and "never touches rung4" in b["problem"]
