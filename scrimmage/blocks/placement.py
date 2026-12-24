@@ -17,6 +17,7 @@ import mujoco
 import numpy as np
 
 from .. import i18n
+from ..flexcontact import contact_ids
 from .program import TestFileError
 
 IN = 0.0254
@@ -93,9 +94,10 @@ def touch_forward(world, hook: str, bar: str) -> float:
     def touching(t: float) -> bool:
         d.qpos[q], d.qpos[q + 1] = x0 + t * c, y0 + t * s
         mujoco.mj_fwdPosition(m, d)
+        ids = contact_ids(m, d)
         for i in range(d.ncon):
-            k = d.contact[i]
-            if k.dist < 0 and ((k.geom1 in mine and k.geom2 in bars) or (k.geom2 in mine and k.geom1 in bars)):
+            a, b = int(ids[i, 0]), int(ids[i, 1])
+            if d.contact.dist[i] < 0 and ((a in mine and b in bars) or (b in mine and a in bars)):
                 return True
         return False
 

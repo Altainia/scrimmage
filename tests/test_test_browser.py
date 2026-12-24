@@ -2875,8 +2875,8 @@ def _root(page):
 def test_setup_lists_the_hooks_first_on_a_ladder_and_no_piece_list(test_page, tmp_path):
     page, _ = test_page(path=_ladder_test(tmp_path))
     page.click("#test-setup summary")
+    page.wait_for_selector("#test-setup legend:text-is('Hooks: what grabs a bar')")
     legends = page.eval_on_selector_all("#test-setup legend", "xs => xs.map(x => x.textContent)")
-    assert "Hooks: what grabs a bar" in legends
     assert not [x for x in legends if "holds a piece" in x], legends
     assert legends.index("Where it starts") < legends.index("Hooks: what grabs a bar")
 
