@@ -1156,3 +1156,105 @@ def test_test_it_and_the_part_lead_back_to_each_other_in_the_page(part_page):
     assert page.text_content("#back-robot").strip() == "Back to the test"
     page.click("#back-robot")
     page.wait_for_function("window.__scrimmageTest && __scrimmageTest.state && __scrimmage.tab === 'test'")
+
+
+# -- hiding pieces, and picking a piece from the list ------------------------------------------------------------
+
+def _drawn(page):
+    return set(page.evaluate("__scrimmagePart.scene.drawn"))
+
+
+def test_the_eye_hides_a_piece_or_a_body_and_show_all_brings_them_back(part_page):
+    page, imp = part_page
+    saved = imp.read_text()
+    expect(page.locator("#part-show-all")).to_be_disabled()
+    before = page.evaluate(f"__scrimmagePart.screenPos({HOOK!r})")
+    assert before
+    page.click(f'#part-tree [data-piece="{HOOK}"] .part-eye')
+    page.wait_for_function(f"!__scrimmagePart.scene.drawn.includes({HOOK!r})")
+    expect(page.locator(f'#part-tree [data-piece="{HOOK}"]')).to_have_class(re.compile(r"\bhidden-piece\b"))
+    # the eye doesn't select the piece, and a click where the hook was no longer finds it
+    assert _sel(page) == [None, []]
+    hit = page.evaluate(f"__scrimmagePart.pickAt({before['x']}, {before['y']})")
+    assert not hit or hit["key"] != HOOK
+    # a body's eye hides all of its pieces
+    page.click('#part-tree [data-body="arm_A"] .part-eye')
+    page.wait_for_function(f"!__scrimmagePart.scene.drawn.includes({ARM!r})")
+    # Hide hides the selection: here a body
+    _pick_body(page, "hook_assy_2")
+    page.click("#part-hide")
+    page.wait_for_function("!__scrimmagePart.scene.drawn.includes('Climber/hook_assy#2/hook')")
+    assert {HOOK, ARM, "Climber/hook_assy#2/hook"}.isdisjoint(_drawn(page))
+    assert "Climber/base_plate" in _drawn(page)
+    # kept across a reload of the page, but never written to the part
+    page.reload()
+    page.wait_for_function(READY)
+    assert {HOOK, ARM, "Climber/hook_assy#2/hook"}.isdisjoint(_drawn(page))
+    page.click("#part-show-all")
+    page.wait_for_function(f"__scrimmagePart.scene.drawn.includes({HOOK!r}) && __scrimmagePart.scene.drawn.includes({ARM!r})")
+    expect(page.locator("#part-show-all")).to_be_disabled()
+    assert not page.locator("#part-tree .hidden-piece").count()
+    assert imp.read_text() == saved
+
+
+def test_a_hinge_axis_can_be_picked_from_the_list(part_page):
+    """A pin hidden inside what it holds: a click on its row, while the axis is being picked, picks its center line."""
+    page, imp = part_page
+    _pick_body(page, "hook_assy")
+    _edit(page, lambda: page.select_option("#part-joint-parent", "arm_A"))
+    page.select_option("#part-joint-kind", "hinge")
+    page.wait_for_selector("#part-pick-hint")
+    expect(page.locator("#part-pick-list")).to_be_visible()
+    _edit(page, lambda: page.click(f'#part-tree [data-piece="{HOOK}"]'))
+    j = _body(page, "hook_assy")["joint"]
+    assert j["kind"] == "hinge"
+    assert np.allclose(np.abs(j["axis"]), [1, 0, 0], atol=1e-3)
+    assert np.allclose(j["anchor"][1:], [0.1, 0.818], atol=2e-3)
+    page.wait_for_selector("#part-pick-hint", state="hidden")
+    assert _sel(page) == ["body", ["hook_assy"]]      # the row picked; it didn't select the piece
+
+
+def test_a_piece_with_no_round_face_picked_from_the_list_says_so(part_page):
+    page, _ = part_page
+    _pick_body(page, "hook_assy")
+    page.select_option("#part-joint-kind", "hinge")
+    page.wait_for_selector("#part-pick-hint")
+    page.click('#part-tree [data-piece="Climber/base_plate"]')
+    expect(page.locator("#part-pick-text")).to_contain_text("no round face")
+    assert _body(page, "hook_assy")["joint"] is None
+    expect(page.locator("#part-pick-hint")).to_be_visible()
+
+
+def test_a_pin_point_can_be_picked_from_the_list(part_page):
+    page, _ = part_page
+    _pick_body(page, "hook_assy_2")
+    page.click("#part-links summary")
+    page.select_option("#part-loop-with", "arm_B")
+    page.click("#part-loop-pick")
+    page.wait_for_selector("#part-pick-hint")
+    expect(page.locator("#part-pick-list")).to_be_visible()
+    _edit(page, lambda: page.click('#part-tree [data-piece="Climber/hook_assy#2/hook"]'))
+    loops = page.evaluate("__scrimmagePart.store.state.loops")
+    assert [(x["body1"], x["body2"]) for x in loops] == [("hook_assy_2", "arm_B")]
+    assert np.allclose(loops[0]["point"], [0.24, 0.1, 0.818], atol=2e-3)     # the hook's center line, in CAD meters
+
+
+def test_a_flat_pick_takes_no_piece_from_the_list(part_page):
+    page, _ = part_page
+    _pick_body(page, "base_plate")
+    page.click("#part-add-mount")
+    page.wait_for_selector("#part-pick-hint")
+    expect(page.locator("#part-pick-list")).to_be_hidden()
+
+
+def test_a_click_on_the_pick_hint_words_reaches_the_view(part_page):
+    page, _ = part_page
+    _pick_body(page, "hook_assy")
+    page.select_option("#part-joint-kind", "hinge")
+    page.wait_for_selector("#part-pick-hint")
+    box = page.locator("#part-pick-text").bounding_box()
+    hit = page.evaluate(f"document.elementFromPoint({box['x'] + 5}, {box['y'] + box['height'] / 2}).tagName")
+    assert hit == "CANVAS"
+    expect(page.locator("#part-pick-cancel")).to_be_enabled()
+    page.click("#part-pick-cancel")
+    page.wait_for_selector("#part-pick-hint", state="hidden")

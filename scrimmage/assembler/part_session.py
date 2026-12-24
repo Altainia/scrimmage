@@ -39,7 +39,7 @@ import numpy as np
 
 from .. import i18n, teamfolders
 from ..cad import CadError
-from ..cad.axis import fit_axis
+from ..cad.axis import fit_axis, piece_axis
 from ..cad.bodies import assembly_diagonal, is_hardware
 from ..cad.build import MARKER, BuildResult, _resolve, body_home, build_parts, part_folder, write_parts
 from ..cad.checklist import checklist
@@ -822,12 +822,14 @@ class PartSession(_Session):
             p, tri, kind = pieces.get(body.get("piece")), body.get("triangle"), body.get("kind")
             if p is None:
                 raise SessionError(400, i18n.t("there is no such piece: click on a piece"))
-            if isinstance(tri, bool) or not isinstance(tri, int):
+            if tri is not None and (isinstance(tri, bool) or not isinstance(tri, int)):
                 raise SessionError(400, i18n.t("triangle must be a whole number (the triangle clicked)"))
             if kind not in ("round", "flat"):
                 raise SessionError(400, i18n.t("kind is round or flat"))
+            if tri is None and kind == "flat":
+                raise SessionError(400, i18n.t("a flat face has to be clicked in the view: hide what is in the way"))
             try:
-                point, d = fit_axis(p, tri, kind)
+                point, d = piece_axis(p) if tri is None else fit_axis(p, tri, kind)
             except CadError as e:
                 raise SessionError(400, str(e)) from None
             return {"point": _floats(point), "axis": _floats(d)}

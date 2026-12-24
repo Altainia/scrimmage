@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from scrimmage.cad import CadError
-from scrimmage.cad.axis import fit_axis
+from scrimmage.cad.axis import fit_axis, piece_axis
 from scrimmage.cad.source import Piece
 
 N = 48
@@ -141,3 +141,31 @@ def test_a_chamfered_bar_is_not_a_bore():
     p = piece(v, f)
     with pytest.raises(CadError, match="isn't round"):
         fit_axis(p, 4, "round")        # the flat top, between the chamfers
+
+
+# -- a whole piece (a pin or a shaft picked from the list, not clicked): its largest round face's center line --------
+
+def test_a_whole_cylinder_gives_its_center_line():
+    point, d = piece_axis(cylinder())
+    assert np.allclose(d, [1, 0, 0], atol=1e-6)
+    assert np.allclose(point, [0.02, 0.01, 0.02], atol=1e-4)
+
+
+def test_a_whole_washer_gives_its_center_line():
+    point, d = piece_axis(washer())
+    assert np.allclose(d, [1, 0, 0], atol=1e-6)
+    assert np.allclose(point, [0.005, 0.1, 0.05], atol=1e-4)
+
+
+def test_a_whole_hex_plate_gives_its_bore_center():
+    point, d = piece_axis(bore(6))
+    assert np.allclose(d, [1, 0, 0], atol=1e-6)
+    assert np.allclose(point, [0.005, 0.1, 0.05], atol=1e-9)
+
+
+def test_a_piece_with_no_round_face_is_an_error():
+    box = piece([[x, y, z] for x in (0, 1) for y in (0, 1) for z in (0, 1)],
+                [[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1],
+                 [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
+    with pytest.raises(CadError, match="no round face"):
+        piece_axis(box)

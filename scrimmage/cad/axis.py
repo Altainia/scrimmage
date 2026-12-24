@@ -8,6 +8,9 @@ takes in a hex or octagon bore's flat walls (60 and 45 degrees apart; 1/2" hex i
 only if the walls go all the way round and their corners sit on one circle. `flat` finds a slide direction: grow
 coplanar triangles (2 degrees) and return the area-weighted normal and the region's centroid. Meshes have shared
 vertex indices, so triangles meet where they share two indices. Bad clicks raise `CadError` in plain words; a NaN axis is never returned.
+
+`piece_axis` is the same round fit for a whole piece (a pin or a shaft picked from the list, as it may be hidden inside
+what it holds): every round region is tried, cylinders first and then hex-like bores, and the largest by area wins.
 """
 
 from collections import defaultdict, deque
@@ -26,16 +29,24 @@ FLAT_ANGLE_DEG = 2.0
 CYLINDER_RATIO = 0.05       # smallest/largest eigenvalue above this is not a cylinder
 NOT_ROUND = i18n.N_("that face isn't round; click inside a hole, a hex bore or on a round face, or snap the axis and "
                     "type the pivot point")      # (N_(): raised translated())
+NO_ROUND_FACE = i18n.N_("that piece has no round face; pick a pin or a shaft, or snap the axis and type the pivot point")
 NOT_A_FACE = i18n.N_("that spot has no surface to measure; click a different part of the piece")
 
 
-def _grow(p: Piece, start: int, normals: np.ndarray, valid: np.ndarray, angle_deg: float) -> list[int]:
-    """Triangles reachable from `start` across shared edges whose normals differ by less than `angle_deg`."""
+def _edges(p: Piece, valid: np.ndarray) -> dict:
+    """Each edge (a frozenset of two vertex indices) -> the valid triangles that have it."""
     edges = defaultdict(list)
     for t, tri in enumerate(p.f):
         if valid[t]:
             for a, b in ((0, 1), (1, 2), (2, 0)):
                 edges[frozenset((int(tri[a]), int(tri[b])))].append(t)
+    return edges
+
+
+def _grow(p: Piece, start: int, normals: np.ndarray, valid: np.ndarray, angle_deg: float, edges=None) -> list[int]:
+    """Triangles reachable from `start` across shared edges whose normals differ by less than `angle_deg`."""
+    if edges is None:
+        edges = _edges(p, valid)
     cos_limit = np.cos(np.radians(angle_deg))
     seen = {start}
     queue = deque([start])
@@ -50,19 +61,24 @@ def _grow(p: Piece, start: int, normals: np.ndarray, valid: np.ndarray, angle_de
     return sorted(seen)
 
 
-def fit_axis(p: Piece, triangle: int, kind: str) -> tuple[np.ndarray, np.ndarray]:
-    """(point, unit direction) in CAD coordinates for the face under triangle `triangle`; kind "round" or "flat"."""
-    if not 0 <= triangle < len(p.f):
-        raise CadError(i18n.t("That click is outside the piece: click on the piece itself."))
+def _faces(p: Piece) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """(triangle vertices, unit normals (zero for a degenerate triangle), areas, valid) of every triangle."""
     tv = p.v[p.f]
     cross = np.cross(tv[:, 1] - tv[:, 0], tv[:, 2] - tv[:, 0])
     length = np.linalg.norm(cross, axis=1)
     valid = length > 1e-18
-    if not valid[triangle]:
-        raise CadError(i18n.translated(NOT_A_FACE))
-    area = length / 2
     normals = np.zeros_like(cross)
     normals[valid] = cross[valid] / length[valid, None]
+    return tv, normals, length / 2, valid
+
+
+def fit_axis(p: Piece, triangle: int, kind: str) -> tuple[np.ndarray, np.ndarray]:
+    """(point, unit direction) in CAD coordinates for the face under triangle `triangle`; kind "round" or "flat"."""
+    if not 0 <= triangle < len(p.f):
+        raise CadError(i18n.t("That click is outside the piece: click on the piece itself."))
+    tv, normals, area, valid = _faces(p)
+    if not valid[triangle]:
+        raise CadError(i18n.translated(NOT_A_FACE))
 
     if kind == "flat":
         region = _grow(p, triangle, normals, valid, FLAT_ANGLE_DEG)
@@ -77,6 +93,26 @@ def fit_axis(p: Piece, triangle: int, kind: str) -> tuple[np.ndarray, np.ndarray
     if fit is None:
         raise CadError(i18n.translated(NOT_ROUND))
     return fit
+
+
+def piece_axis(p: Piece) -> tuple[np.ndarray, np.ndarray]:
+    """(point, unit direction) in CAD coordinates of the whole piece's largest round face (see the module docstring)."""
+    _, normals, area, valid = _faces(p)
+    edges = _edges(p, valid)
+    for angle, bore in ((ROUND_ANGLE_DEG, False), (BORE_ANGLE_DEG, True)):
+        seen = np.zeros(len(p.f), bool)
+        best, best_area = None, 0.0
+        for t in np.flatnonzero(valid):
+            if seen[t]:
+                continue
+            region = _grow(p, int(t), normals, valid, angle, edges)
+            seen[region] = True
+            fit = _round(p, normals, area, region, bore=bore)
+            if fit is not None and area[region].sum() > best_area:
+                best, best_area = fit, float(area[region].sum())
+        if best is not None:
+            return best
+    raise CadError(i18n.translated(NO_ROUND_FACE))
 
 
 def _round(p: Piece, normals: np.ndarray, area: np.ndarray, region: list[int],

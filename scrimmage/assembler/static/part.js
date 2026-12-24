@@ -39,7 +39,8 @@ export const part = {
   openHardware: new Set(),   // bodies whose hardware rows are unfolded
   appPath: "",        // /api/app/state's display path of the import file (or part folder)
   tryit: new Map(),   // body -> its "Try it" slider (degrees or meters): the 3D view only, never sent
-};
+  hidden: new Set(),  // drawn keys (pieces; plugin mode: bodies) hidden from the 3D view: never sent, kept per file
+};                    // in sessionStorage so a reload keeps them
 
 // The 3D view's controls, filled in by part3d.js when it loads (empty when WebGL is missing).
 export const view3d = {};
@@ -47,6 +48,45 @@ export const view3d = {};
 const listeners = [], viewListeners = [];
 export function onPart(fn) { listeners.push(fn); }
 export function onView(fn) { viewListeners.push(fn); if (part.view) fn(part.view); }
+
+// -- hiding (the 3D view only: a hidden piece isn't drawn or clicked, so what's behind it can be) ------------------
+const hiddenKey = () => `scrimmage-part-hidden:${part.appPath}`;
+function loadHidden() {
+  try { const v = JSON.parse(sessionStorage.getItem(hiddenKey()) || "[]"); part.hidden = new Set(Array.isArray(v) ? v.filter((k) => typeof k === "string") : []); }
+  catch { part.hidden = new Set(); }
+}
+// The drawn keys of a body: its pieces (plugin mode: the body itself).
+export function bodyKeys(name) {
+  return plugin() ? [name] : part.state.pieces.filter((p) => p.body === name).map((p) => p.key);
+}
+// The drawn keys of the selection.
+export function selectedKeys() {
+  const sel = part.sel;
+  if (sel.kind === "piece") return [...sel.keys];
+  if (sel.kind === "body") return [...sel.keys].flatMap(bodyKeys);
+  return [];
+}
+export function setHidden(keys, hide) {
+  for (const k of keys) { if (hide) part.hidden.add(k); else part.hidden.delete(k); }
+  try { sessionStorage.setItem(hiddenKey(), JSON.stringify([...part.hidden])); } catch {}
+  render();
+}
+export const showAll = () => setHidden([...part.hidden], false);
+
+// An eye button for a tree row: hides `keys` (or shows them, when they are all hidden already).
+function eye(keys, name) {
+  const off = keys.length > 0 && keys.every((k) => part.hidden.has(k));
+  // the HTML parser puts <svg> in the SVG namespace (as step_editor.js icon()); the markup is only these constant paths
+  const tpl = document.createElement("template");
+  tpl.innerHTML = `<svg viewBox="0 0 16 16" class="icon" aria-hidden="true"><path d="${off ? EYE_OFF : EYE}"/></svg>`;
+  const svg = tpl.content.firstChild;
+  return h("button", { type: "button", class: `part-eye${off ? " off" : ""}`, tabindex: "-1", "aria-pressed": String(off),
+    "aria-label": off ? t("Show {name}", { name }) : t("Hide {name}", { name }),
+    title: off ? t("Show it in the view") : t("Hide it in the view, to reach what's behind it"),
+    onclick: (e) => { e.stopPropagation(); setHidden(keys, !off); } }, svg);
+}
+const EYE = "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4z";
+const EYE_OFF = "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z M2.5 13.5l11-11";
 
 let busy = 0, working = "";   // working: a re-import or upload in progress ("Reading the CAD file…")
 let reveal = false;           // after the next render, scroll the selected tree row into view
@@ -296,7 +336,9 @@ function renderTools() {
 }
 
 // The tree: [role=tree] with bodies (li[role=treeitem] > .part-row[data-body] + ul[role=group]) and pieces
-// (li[role=treeitem][data-piece]). Arrow keys move, Space or Enter selects (with Shift or Ctrl: adds).
+// (li[role=treeitem][data-piece]). Arrow keys move, Space or Enter selects (with Shift or Ctrl: adds). Each row has an
+// eye button (with the 3D view) that hides its pieces there; while a pick that takes a whole piece waits
+// (view3d.pickPiece), a piece row's click or Space picks that piece instead of selecting it.
 function renderTree() {
   const s = part.state, box = $("#part-tree");
   const focused = box.contains(document.activeElement) ? document.activeElement.dataset.key : null;
@@ -318,12 +360,15 @@ function renderTree() {
       if (open) for (const p of hw) group.append(pieceItem(p, drag));
     }
     const chosen = sel.kind === "body" && sel.keys.has(b.name);
+    const keys = view3d.startPick ? bodyKeys(b.name) : [];
     const row = h("div", { class: "part-row part-body-row", dataset: { body: b.name } },
       h("span", { class: "part-swatch", dataset: { swatch: b.name }, "aria-hidden": "true" }),
       h("span", { class: "tree-name", text: b.name }),
-      h("span", { class: "tree-src", text: ` · ${bodyWords(b, mine.length)}` }));
+      h("span", { class: "tree-src", text: ` · ${bodyWords(b, mine.length)}` }),
+      keys.length ? eye(keys, b.name) : null);
+    const gone = keys.length > 0 && keys.every((k) => part.hidden.has(k));
     if (drag) dropTarget(row, b.name);
-    tree.append(h("li", { role: "treeitem", class: `part-item part-body${chosen ? " selected" : ""}`, tabindex: "-1",
+    tree.append(h("li", { role: "treeitem", class: `part-item part-body${chosen ? " selected" : ""}${gone ? " hidden-piece" : ""}`, tabindex: "-1",
       "aria-selected": String(chosen), "aria-expanded": "true", dataset: { key: `b:${b.name}`, name: b.name },
       onclick: (e) => { if (e.target.closest(".part-row") === row) select("body", [b.name], { add: e.shiftKey || e.ctrlKey || e.metaKey, show: false }); } },
     row, mine.length || plugin() ? group : h("p", { class: "hint part-empty" }, t("No pieces: drag some here."))));
@@ -355,14 +400,19 @@ function bodyWords(b, n) {
 
 function pieceItem(p, drag) {
   const chosen = part.sel.kind === "piece" && part.sel.keys.has(p.key);
-  const li = h("li", { role: "treeitem", class: `part-item part-piece${chosen ? " selected" : ""}${p.left_out ? " left-out" : ""}`,
+  const gone = part.hidden.has(p.key);
+  const li = h("li", { role: "treeitem", class: `part-item part-piece${chosen ? " selected" : ""}${p.left_out ? " left-out" : ""}${gone ? " hidden-piece" : ""}`,
     tabindex: "-1", "aria-selected": String(chosen), draggable: drag ? "true" : null, title: p.key,
     dataset: { piece: p.key, key: `p:${p.key}` },
-    onclick: (e) => select("piece", [p.key], { add: e.shiftKey || e.ctrlKey || e.metaKey, show: false }) },
+    onclick: (e) => {
+      if (view3d.pickPiece && view3d.pickPiece(p.key)) return;   // a pick that takes a whole piece (a hidden pin)
+      select("piece", [p.key], { add: e.shiftKey || e.ctrlKey || e.metaKey, show: false });
+    } },
   h("span", { class: "part-row" },
     h("span", { class: "part-piece-name", text: tail(p.key) }),
     p.left_out ? h("span", { class: "part-tag", text: t("left out") }) : null,
-    p.material ? h("span", { class: "part-mat", text: matLabel(p.material, true) }) : null));
+    p.material ? h("span", { class: "part-mat", text: matLabel(p.material, true) }) : null,
+    view3d.startPick ? eye([p.key], tail(p.key)) : null));
   if (drag) {
     li.addEventListener("dragstart", (e) => {
       const keys = part.sel.kind === "piece" && part.sel.keys.has(p.key) ? [...part.sel.keys] : [p.key];
@@ -408,6 +458,7 @@ function treeKeys(e) {
   else if ((e.key === " " || e.key === "Enter") && at >= 0) {
     e.preventDefault();
     const it = items[at], add = e.shiftKey || e.ctrlKey || e.metaKey;
+    if (it.dataset.piece && view3d.pickPiece && view3d.pickPiece(it.dataset.piece)) return;
     if (it.dataset.piece) select("piece", [it.dataset.piece], { add, show: false });
     else select("body", [it.dataset.name], { add, show: false });
     return;
@@ -716,6 +767,7 @@ export async function initPart() {
   if (m.status === 200) part.materials = m.data;
   else notice(t("Couldn't load the list of materials; reload the page to try again."), "error");
   if (app.status === 200) part.appPath = app.data.display_path || app.data.path || "";
+  loadHidden();
   import("./part3d.js").then((v) => v.initPartView()).catch((e) => {
     console.error(e);
     $("#part-view").replaceChildren(h("p", { class: "view-placeholder" }, t("The 3D view failed to load: {why}", { why: e.message || e })));

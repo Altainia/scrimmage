@@ -176,6 +176,13 @@ function pickPin(name, other) {
       view3d.cancelPick();
       await editOp("add_loop", { body1: name, body2: other, point: robotToCad(rt(), hit.rest) });
     },
+    // the pin from the tree (it may be hidden inside what it joins): the middle of its center line
+    onPiece: async (key) => {
+      const { status, data } = await api("POST", "/api/part/axis", { piece: key, kind: "round" });
+      if (status !== 200) return { again: why(data) };
+      view3d.cancelPick();
+      await editOp("add_loop", { body1: name, body2: other, point: data.point });
+    },
   });
 }
 

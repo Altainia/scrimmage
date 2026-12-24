@@ -240,7 +240,8 @@ Part (`/api/part/*`; 404 unless a part is open, except upload). Pieces are keyed
         folders it wrote is never undone); 200 with the state ({..., ok: false} when there is nothing to undo).
   POST /api/part/axis              -> body {piece, triangle, kind: round|flat}: cad.axis.fit_axis on the clicked
         triangle (an index into the piece's view faces); {point, axis} in CAD coordinates; 400 with the plain reason
-        (a flat face picked as round, a click outside the piece, an unknown piece).
+        (a flat face picked as round, a click outside the piece, an unknown piece). With no triangle (a piece picked
+        from the list) and kind round: cad.axis.piece_axis, the whole piece's largest round face.
   POST /api/part/reimport          -> body {version?}: reads the source again (the same path) and reconciles the
         settings (pieces keep theirs, matched by name then shape); 200 with the state, its messages saying what
         changed; 400 when it can't be read (the part is then read-only with the reason).
