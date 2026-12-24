@@ -23,7 +23,8 @@
 // Camera modes: follow (behind and above the robot's root mover, yaw-following, smoothed), top (straight down over
 // the floor), driver (a driver's eyes behind their station in the alliance wall, setStation(); drag to turn the head,
 // double-click to look straight out again: driverview.js), free (OrbitControls, turning, panning and
-// zooming about the point under the pointer: orbitpivot.js). Rendering is
+// zooming about the point under the pointer: orbitpivot.js; with the `orbit` option, as the Test tab's replay, the view
+// starts in follow's framing and is then free about the robot). Rendering is
 // on demand. The follow camera tracks view.root_mover (-1: it looks at the floor center instead).
 // Where WebGL is software (SwiftShader, llvmpipe: no GPU acceleration) the view draws at half resolution without
 // antialiasing and at most every SOFTWARE_MS, so drawing doesn't starve the page.
@@ -107,10 +108,14 @@ const yawOf = (q) => Math.atan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] *
 
 export class LiveView {
   // `near`: the follow camera's distance as a share of the Drive tab's (the Test tab's small replay, about a
-  // mechanism, sits nearer the robot)
-  constructor(container, { near = 1 } = {}) {
+  // mechanism, sits nearer the robot). `orbit`: the first robot drawn is framed as the follow camera would, and the
+  // camera is then the free orbit about it (the Test tab's replay: turned, panned and zoomed like the Part tab's
+  // view); later robots keep the view.
+  constructor(container, { near = 1, orbit = false } = {}) {
     this.container = container;
     this.near = near;
+    this.orbitStart = orbit;
+    this.framed = false;
     this.software = isSoftwareGL();
     this.renderer = new THREE.WebGLRenderer({ antialias: !this.software });
     this.renderer.setPixelRatio(this.software ? 0.5 : window.devicePixelRatio || 1);
@@ -286,7 +291,23 @@ export class LiveView {
     this.rootMover = Number.isInteger(view.root_mover) ? view.root_mover : -1;   // -1: follow falls back to the floor
     this.lastSeq = -1;
     this.followYaw = null;
-    this.setCamera(this.mode);
+    if (!this.orbitStart) this.setCamera(this.mode);
+    else if (!this.framed) this.orbitFromFollow();
+  }
+
+  // Frame the robot as the follow camera would, then make that the free orbit about it.
+  orbitFromFollow() {
+    this.setCamera("follow");
+    const r = this.rootPose();
+    if (!r) return;               // nothing to orbit yet: framed when a robot is drawn
+    const target = this.followTarget.clone();
+    target.z += FOLLOW_LOOK_UP;
+    this.mode = "free";
+    this.controls.enabled = true;
+    this.controls.target.copy(target);
+    this.controls.update();
+    this.framed = true;
+    this.requestRender();
   }
 
   applyFrame(frame) {

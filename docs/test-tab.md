@@ -805,7 +805,9 @@ run early. Then:
 - **Seated and grip.** When a piece is on a rod at the end, a line under the sentence says how far: `seated 3.5 in of
   4.0 in on branch_l2`. A test that grips a piece lists what its grip rests on, such as pads with the default
   friction, an UNCALIBRATED estimate.
-- **The replay.** A 3D view of the run. **Play**, the time slider and a speed box. If the browser can't draw 3D (WebGL is the browser's 3D drawing) it says
+- **The replay.** A 3D view of the run. **Play**, the time slider and a speed box. It starts close behind the robot.
+  Drag to turn, right-drag (or Shift-drag) to pan, scroll to zoom, all about the point under the pointer, as in the
+  Part tab. The view stays where you left it for the next run. If the browser can't draw 3D (WebGL is the browser's 3D drawing) it says
   so and the rest still works. When a piece slipped out of a grabber, a cross under the time slider marks the moment:
   point at it to read what happened, or click it to jump there with the piece outlined.
 - **The chart.** Tick the signals to draw (tilt, joint positions, motor speeds, hook load, motor current and more).

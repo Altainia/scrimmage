@@ -207,7 +207,8 @@ async function ensureView() {
   try {
     const { LiveView } = await import("./live3d.js");
     if (rp.view) return;
-    rp.view = new LiveView(box, { near: 0.6 });   // a mechanism in a small box: nearer than the Drive tab's
+    rp.view = new LiveView(box, { near: 0.6, orbit: true });   // a mechanism in a small box: nearer than the Drive tab's,
+    //                                                              then turned, panned and zoomed about the pointer
     rp.view.renderer.domElement.setAttribute("aria-label", t("Replay of the run in 3D"));
   } catch (e) {
     rp.viewFailed = String(e.message || e);
