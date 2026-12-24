@@ -111,7 +111,8 @@ export class LiveView {
   // mechanism, sits nearer the robot). `orbit`: the first robot drawn is framed as the follow camera would, and the
   // camera is then the free orbit about it (the Test tab's replay: turned, panned and zoomed like the Part tab's
   // view); later robots keep the view.
-  constructor(container, { near = 1, orbit = false } = {}) {
+  // `listed`: false keeps it out of window.__scrimmage.live3d (Setup's start preview, beside the replay).
+  constructor(container, { near = 1, orbit = false, listed = true } = {}) {
     this.container = container;
     this.near = near;
     this.orbitStart = orbit;
@@ -178,7 +179,7 @@ export class LiveView {
     this.onLost = (e) => e.preventDefault();
     this.renderer.domElement.addEventListener("webglcontextlost", this.onLost);
 
-    views.push(this);
+    if (listed) views.push(this);
     hook();
     this.setCamera("follow");
     this.resize();

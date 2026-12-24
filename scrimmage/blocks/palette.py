@@ -493,7 +493,7 @@ def _cond_problems(n: _Names, c) -> list[str]:
     if c.kind == "hanging_from":
         return _bar_problems(n, a["bar"])
     if c.kind in ("in_hopper", "made_it_in") and not n.hopper:
-        return [i18n.t("tick where a piece should end up in Setup: the bodies a piece lands in or is held by")]
+        return [i18n.t("tick what holds a piece in Setup: the bodies a piece lands in or is held by")]
     if c.kind == "scored":
         if not n.goals:
             return [i18n.t("this field has no goals to score in")]
@@ -625,6 +625,14 @@ def _setup_level_problems(program, world, n: _Names) -> list[str]:
             for name in setup.get("station", {}) if name not in n.stations]
     if setup.get("floor_spread") and spread_ball(world) is None:
         out.append(no_ball())
+    start = setup.get("start") or {}
+    if "hook" in start:       # the world is the robot config's own: where Setup's start slides from
+        from .placement import touch_forward
+        from .program import TestFileError
+        try:
+            touch_forward(world, start["hook"], start["bar"])
+        except TestFileError as e:
+            out.append(str(e))
     if rng is not None and tr is not None:
         out += setup_problems(program, rng)
     return out

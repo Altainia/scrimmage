@@ -1,4 +1,4 @@
-// The Test tab's Setup (folded away over the blocks): the field and its start, where a piece should end up, the
+// The Test tab's Setup (folded away over the blocks): the field and its start, where the robot starts (test_start.js), what holds a piece, the
 // hooks, the piece, the stations, the shuffle, the partner robot, the robot's weight and center of mass and the
 // mounts (test.js is the tab; test_floor.js holds the floor spread, the station boxes, leftovers and the grip).
 
@@ -11,6 +11,7 @@ import { answered, T, canon, fmt, IN, round6 } from "./test_state.js";
 import { stationBoxes, tipWords, floorAxes, floorKey, floorDraft, floorSpread, floorChanged, renderFloorCount,
   runSpread, stationBox, leftovers, gripBodies, gripRow, grabberStarter, floorKindsLine, floorHint } from "./test_floor.js";
 import { openSweep } from "./test_dialogs.js";
+import { startSection } from "./test_start.js";
 
 // -- setup ------------------------------------------------------------------------------------------------------------
 // Several things load the robot (the tab opening, Setup opening, an edit, the robot changing) and their answers can
@@ -139,6 +140,12 @@ export function setTest(patch) {
   setTimeout(renderSetup, 0);
 }
 export const setupOf = () => JSON.parse(JSON.stringify(headOf(T.ws).setup || {}));
+// Where it starts (test_start.js): null clears it (the field's start)
+function setStart(start) {
+  const s = setupOf();
+  if (start) s.start = start; else delete s.start;
+  setTest({ setup: s });
+}
 
 function setHopper(bodies) {
   T.hopperSet = true;
@@ -366,9 +373,22 @@ export function renderSetup({ keepTyping = false } = {}) {
     }
     parts.push(h("fieldset", { class: "test-setup-field" }, ...field));
   }
-  parts.push(h("fieldset", { class: "test-setup-hopper" },
-    h("legend", { text: t("Where a piece should end up") }),
-    h("p", { class: "hint", text: t("Tick the bodies a piece should end up in or be held by: a hopper, an intake, a claw. A piece whose center is inside one, or that one holds when the run ends, made it in.") }),
+  if (pal.bodies) {
+    const ticked = [...counted, ...mine];
+    parts.push(h("fieldset", { class: "test-setup-start" }, h("legend", { text: t("Where it starts") }),
+      startSection({ hooks: ticked.length ? ticked : base, bars: pal.bars || [], start: setup.start, save: setStart,
+        robotKey: T.robot ? T.robot.version : null, ro: !!s.running })));
+  }
+  // what the test watches: on a field to climb (bars, no pieces), the hooks first and no piece list unless one is ticked
+  const climbing = (pal.bars || []).length > 0 && !pal.own_pieces && !pal.ball_choice && !(pal.rods || []).length;
+  const hooksSet = h("fieldset", { class: "test-setup-hooks" },
+    h("legend", { text: t("Hooks: what grabs a bar") }),
+    h("p", { class: "hint", text: t("Tick the bodies that grab a bar. The test watches them: a hook touching a bar, the robot hanging from a bar. A stock climber's hooks always count.") }),
+    bodyList("hook", mine, counted, setHooks));
+  if (climbing) parts.push(hooksSet);
+  if (!climbing || hopper.size) parts.push(h("fieldset", { class: "test-setup-hopper" },
+    h("legend", { text: t("What holds a piece: a hopper, an intake, a claw") }),
+    h("p", { class: "hint", text: t("Tick the bodies a piece should end up in or be held by. The test counts a piece as in when its center is inside one, or one holds it, when the run ends.") }),
     bodyList("hopper", hopper, new Set(), setHopper)));
   const grips = gripBodies(pal, hopper);
   if (grips.length) {
@@ -388,10 +408,7 @@ export function renderSetup({ keepTyping = false } = {}) {
           setTest(e.target.checked ? { match: true, time_limit: undefined } : { match: undefined }) }),
         t("This test is a match"))));
   }
-  parts.push(h("fieldset", { class: "test-setup-hooks" },
-    h("legend", { text: t("Hooks") }),
-    h("p", { class: "hint", text: t("Tick the bodies that grab a bar. A stock climber's hooks always count.") }),
-    bodyList("hook", mine, counted, setHooks)));
+  if (!climbing) parts.push(hooksSet);
   const own = pal.piece || pal.ball;
   if (pal.ball_choice && own) {
     // the field's own first, then every ball and every other piece; a pick is [setup] piece (an old test's ball goes)
@@ -478,7 +495,7 @@ export function renderSetup({ keepTyping = false } = {}) {
       h("legend", { text: t("Station blocks") }),
       h("p", { class: "hint", text: grabberStarter(s.station_starter)
         ? t("Start feeding, wait until the grabber holds a piece, stop feeding: added at the end of the test.")
-        : t("Start feeding, wait until 5 pieces are where a piece should end up, stop feeding: added at the end of the test.") }),
+        : t("Start feeding, wait until 5 pieces are in what holds a piece, stop feeding: added at the end of the test.") }),
       h("button", { type: "button", id: "test-add-station-blocks", class: "btn btn-small", onclick: addStationBlocks }, t("Add the station blocks"))));
   }
   if (c) {

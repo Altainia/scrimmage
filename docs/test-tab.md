@@ -133,8 +133,8 @@ A test with a hopper counts the floor piece ahead of the robot's start (the near
 **feed one from** block, the floor piece counts only once the robot touches it: a piece lying ahead untouched leaves
 the count to what the stations fed, and one the robot picks up (or tries to) counts beside them.
 
-**Where a piece should end up.** The test needs to know where a piece counts as "in". In Setup, **Where a piece should
-end up**, tick the bodies a piece lands in or is held by: a hopper, an intake, a claw. A piece is in when its center is
+**What holds a piece.** The test needs to know where a piece counts as "in". In Setup, under **What holds a piece**,
+tick the bodies a piece lands in or is held by: a hopper, an intake, a claw. A piece is in when its center is
 inside one of those bodies' boxes (the box around the body's shapes, so the space inside a bin counts) and it is off
 the carpet (the robot carries it, as for *piece* **in** *body*), or when one of them holds it as the run ends (a grabber's jaws count too; "held" is
 under [Holding a piece](#holding-a-piece)). A new test ticks the bodies named hopper, intake, indexer, claw, grabber,
@@ -336,7 +336,7 @@ A solid piece on a shelf, a tote on a tote, has no depth: use **rests on**.
 
 A grabber's pads are what holds a piece, so how well they grip matters as much as how hard they squeeze. A body of a
 part can be given a **grip material**; the picker is in the Part tab (the Inspector, on a body that touches things) and
-in Setup (a **Grip** group, for the bodies you ticked under **Where a piece should end up**, or named like a grabber). The
+in Setup (a **Grip** group, for the bodies you ticked under **What holds a piece**, or named like a grabber). The
 choices, with the friction the simulation uses for each:
 
 | Material | Friction |
@@ -756,8 +756,6 @@ begins.
 
 Open **Setup** over the blocks. Its summary shows the hooks, the weight and the field at a glance.
 
-- **Hooks.** Tick the bodies that grab a bar. A stock climber's hooks always count. A new test ticks the bodies with
-  "hook" in their name for you. The hooks are saved in the test file.
 - **The field.** Where the robot starts: **The plain field** or any of the built-in fields, such as a ladder (round or
   square rungs), a ball on the carpet to try an intake, a human player station, or a game's field (2026, 2013 and so
   on). Picking a field moves the robot to that field's start, in front of its rungs, its ball or its station, even
@@ -765,7 +763,22 @@ Open **Setup** over the blocks. Its summary shows the hooks, the weight and the 
   puts the old field and start back.
 - **Start.** When the field has more than one start, a picker lists them in words ("At station", "Facing ball"). The
   first one is chosen when you pick the field.
-- **Where a piece should end up.** Tick the bodies a piece lands in or is held by: a hopper, an intake, a claw. See
+- **Where it starts.** Where the robot starts for this test, so the blocks can begin with the part you are testing
+  instead of driving there first. **Place it** is **The field's start**, or **A hook at a bar**: pick a hook and one of
+  the field's bars, and the robot slides straight ahead from the field's start until that hook touches that bar.
+  **Then forward**, **Left** and **Turn** move it on from there, in the robot's own frame (left and turn are to its
+  left). They are spin boxes: the arrows (or the arrow keys) step them, and the 3D view under them moves the robot as
+  you change them. It starts looking from the robot's side, and turns, pans and zooms like the replay. Moving forward
+  from the touch pushes the hook into the bar, and the run starts by pushing it back out; to start just clear of
+  the bar, back off a little. A hook that never meets the bar going straight ahead, or touches nothing ("Only
+  shows" in the Part tab), says so under the boxes, and **Run** stays off. The test file keeps it as
+  `start = { hook = "climber.hook_A", bar = "rung1", forward_in = -0.5 }` under `[setup]` (inches and degrees,
+  whatever the Units setting), and the robot file isn't changed.
+- **Hooks: what grabs a bar.** Tick the bodies that grab a bar. The test watches them: a hook touching a bar, the robot
+  hanging from a bar. A stock climber's hooks always count. A new test ticks the bodies with "hook" in their name for
+  you. The hooks are saved in the test file. On a field to climb (bars and no pieces) this comes before the pieces,
+  and **What holds a piece** isn't shown unless a body is ticked there.
+- **What holds a piece: a hopper, an intake, a claw.** Tick the bodies a piece lands in or is held by. See
   [Feeding from a station](#feeding-from-a-station) and [Holding a piece](#holding-a-piece).
 - **Grip.** For a grabber's pads, a picker of grip materials, and **Try materials…** beside a part's first pad. See
   [Grip material](#grip-material).
@@ -989,8 +1002,8 @@ Open one with `scrimmage edit examples/blocks/intake/intake.test.toml`.
   mecanum drive, say). Use **spin** blocks on the drive motors.
 - **A station run ends "timed out ... its release point stayed blocked".** A ball is sitting at the station's
   release point (the chute's low end is jammed). Look at the replay for what stopped it.
-- **"tick where a piece should end up in Setup".** A block counts pieces in the hopper but no body is ticked under
-  **Where a piece should end up**.
+- **"tick what holds a piece in Setup".** A block counts pieces in the hopper but no body is ticked under
+  **What holds a piece**.
 - **Run stays off and nothing is wrong on the blocks.** A save the server refused keeps Run off. Look at the status bar
   and **Fix these first**: it says why ("Not saved: ...").
 - **"Busy".** A drive session (the Drive tab), a scenario run or a bench run holds the simulation. Wait for it to finish

@@ -504,6 +504,34 @@ class TestSession:
             self._recompute()
             return True
 
+    def start_view(self, hook: str | None, bar: str | None) -> dict:
+        """Setup's start preview: {view (model_view of the robot config's world, the field included: the robot at its
+        own start), frame (that start's [x, y, heading deg] in the world frame), forward (m the robot slides ahead
+        until `hook` touches `bar`; 0 without them or when it can't), problem (why it can't, or null)}. The page moves
+        the robot by Setup's offsets itself."""
+        from ..assembler.view import model_view
+        from ..blocks.placement import start_frame, touch_forward
+        with self._cond:
+            world = self._world
+        if world is None:
+            raise SessionError(409, self._robot_problem or i18n.t("the robot isn't loaded"))
+        forward, problem = 0.0, None
+        if hook and bar:
+            try:
+                forward = touch_forward(world, hook, bar)
+            except TestFileError as e:
+                problem = str(e)
+        if getattr(self, "_start_view_of", None) is not world:     # the scene, built once per robot
+            import mujoco
+            from ..movers import mover_poses, movers
+            view = model_view(world, include_world=True)
+            d = mujoco.MjData(world.model)      # its poses at the start: the palette's world was never stepped
+            mujoco.mj_forward(world.model, d)
+            here = SimpleNamespace(data=d, test_range=world.test_range)
+            view["poses"] = [float(v) for v in mover_poses(here, movers(world)).ravel()]
+            self._start_view, self._start_view_of = view, world
+        return {"view": self._start_view, "frame": list(start_frame(world)), "forward": forward, "problem": problem}
+
     def save(self, body: dict) -> tuple[int, dict]:
         """Replace the test with body["test"] (the state's `test` shape) and write the file."""
         v = body.get("version")

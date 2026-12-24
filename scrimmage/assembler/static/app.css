@@ -1207,6 +1207,8 @@ dialog.start-dialog { width: auto; max-width: 96vw; }
 .test-check-ok .test-check-icon { color: var(--ok); }
 .test-check-bad .test-check-icon { color: var(--error); }
 .test-replay { position: relative; height: 260px; border-radius: var(--radius); overflow: hidden; background: var(--watch-bg); }
+.test-start-view { position: relative; height: 240px; margin-top: 8px; border-radius: var(--radius); overflow: hidden; background: var(--watch-bg); }
+.test-setup-start .test-spin { flex: none; width: 7em; }
 .test-player { gap: 8px; }
 .test-play { min-width: 5.5em; }
 .test-scrub-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; }
