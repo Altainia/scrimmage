@@ -114,7 +114,7 @@ ALLOWED = {
     ('scrimmage/blocks/program.py', "can't write {} to TOML"): ASSERT + ' (the TOML writer)',
     ('scrimmage/bridge.py',
      "config expects {}, but the robot program created {} before scrimmage's REV helper loaded (for example at "
-     'import time of robot.py): create SPARKs in robotInit or a subsystem constructor'):
+     "import time of robot.py): create SPARKs in the robot's __init__ or a subsystem constructor"):
         THREAD,
     ('scrimmage/bridge.py',
      "config expects {}, but the robot program hasn't created {} {} s after connecting; check the CAN ids in "

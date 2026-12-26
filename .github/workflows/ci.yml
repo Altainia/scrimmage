@@ -46,14 +46,15 @@ jobs:
       # RobotPy 2027's beta from PyPI, pinned (tools/robotpy2027.toml), then the lockstep extension built against it
       - name: Install
         run: |
-          pip install -e ".[dev,nt,mcp,cad,bench]"
+          pip install -e ".[dev,robotpy,nt,mcp,cad,bench]"
           python tools/robotpy_wheels.py install
       # the e2e and extension tests skip themselves without these; fail here instead so CI never passes on skipped tests
-      # (the vendor libraries wait for their WPILib 2027 releases: tests/test_vendor_skips.py)
-      - name: Check RobotPy, the DS socket, commands2 and the lockstep extension are importable
+      # (robotpy-rev comes with the robotpy extra; the other vendor libraries wait for their WPILib 2027 releases:
+      # tests/test_vendor_skips.py)
+      - name: Check RobotPy, the DS socket, commands2, robotpy-rev and the lockstep extension are importable
         run: >
           python -c "import wpilib, wpilib_drivers, telemetry, halsim_ws, halsim_ds_socket, scrimmage_lockstep, mcp,
-          ntcore, commands2"
+          ntcore, commands2, rev"
       # the assembler's browser tests drive headless Chromium (WebGL through SwiftShader); the playwright version is
       # pinned in the dev extra, so this downloads the Chromium build that version expects (--with-deps uses apt too).
       # A slow apt mirror once took 15 min for 22 MB (2026-12-22) and the shard ran out of time: each try (here and
@@ -136,14 +137,15 @@ jobs:
       # RobotPy 2027's beta from PyPI, pinned (tools/robotpy2027.toml), then the lockstep extension built against it
       - name: Install
         run: |
-          pip install -e ".[dev,nt,mcp,cad,bench]"
+          pip install -e ".[dev,robotpy,nt,mcp,cad,bench]"
           python tools/robotpy_wheels.py install
       # the e2e and extension tests skip themselves without these; fail here instead so CI never passes on skipped tests
-      # (the vendor libraries wait for their WPILib 2027 releases: tests/test_vendor_skips.py)
-      - name: Check RobotPy, the DS socket, commands2 and the lockstep extension are importable
+      # (robotpy-rev comes with the robotpy extra; the other vendor libraries wait for their WPILib 2027 releases:
+      # tests/test_vendor_skips.py)
+      - name: Check RobotPy, the DS socket, commands2, robotpy-rev and the lockstep extension are importable
         run: >
           python -c "import wpilib, wpilib_drivers, telemetry, halsim_ws, halsim_ds_socket, scrimmage_lockstep, mcp,
-          ntcore, commands2"
+          ntcore, commands2, rev"
       # Pictures need OpenGL 1.5, and a runner has no GPU: Windows' own opengl32.dll is 1.1. Mesa's software one
       # (llvmpipe; pal1000/mesa-dist-win's build, the Windows counterpart of the test job's OSMesa) goes beside
       # python.exe, which loads it before System32's, so only Python uses it.
@@ -194,7 +196,7 @@ jobs:
           cache: pip
       - name: Install
         run: |
-          pip install -e ".[dev,nt,mcp]"
+          pip install -e ".[dev,robotpy,nt,mcp]"
           python tools/robotpy_wheels.py install
       - name: Build the lockstep extension from source
         shell: bash
@@ -259,7 +261,7 @@ jobs:
           restore-keys: asm-
       - name: Install
         run: |
-          pip install -e ".[dev,nt,mcp]"
+          pip install -e ".[dev,robotpy,nt,mcp]"
           python tools/robotpy_wheels.py install
       # the kitbot scenario's screenshots, as in the windows shards
       - name: Install Mesa's software OpenGL for Python
@@ -345,7 +347,7 @@ jobs:
       # the lockstep extension comes with RobotPy 2027's beta (tools/robotpy2027.toml), as in the test job
       - name: Install
         run: |
-          pip install -e ".[dev,nt,mcp]"
+          pip install -e ".[dev,robotpy,nt,mcp]"
           python tools/robotpy_wheels.py install
           scrimmage java build   # the sim-write guard agent and the fast-mode library
       # the fast-mode library's own tests (Talon-style control, devices); they download WPILib's linux-x86-64 HAL

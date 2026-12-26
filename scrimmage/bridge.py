@@ -239,7 +239,7 @@ def missing_rev_warnings(hal: HalState, expected: list[DeviceKey], motors=None, 
         names = ", ".join(k[1] for k in unhelped)
         if python and (agent == "loaded" or any(t == REV_TYPE for t, _ in hal.devices)):
             out.append(f"config expects {names}, but the robot program created {sparks} before scrimmage's REV "
-                       "helper loaded (for example at import time of robot.py): create SPARKs in robotInit or a "
+                       "helper loaded (for example at import time of robot.py): create SPARKs in the robot's __init__ or a "
                        "subsystem constructor")
         elif python:
             out.append(f"config expects {names}, but the scrimmage REV helper isn't driving the robot's REV "

@@ -1,20 +1,25 @@
-"""scrimmage's REV SPARK helper for RobotPy robots (a port of the Java agent's ScrimmageRev).
+"""scrimmage's REV SPARK helper for RobotPy robots (a port of the Java agent's ScrimmageRev), for REVLib 2027.
 
 Every SPARK the robot program creates is registered here (`install()` wraps `rev.SparkMax.__init__` and
-`rev.SparkFlex.__init__` in place, so `import rev` and `from rev import SparkMax` both see it); once per robot loop,
-before simulationPeriodic, the helper drives REV's own SparkSim for each SPARK with scrimmage's physics values,
-exchanged through a HAL SimDevice "ScrimmageREV:SparkMax[id]" / "ScrimmageREV:SparkFlex[id]" per SPARK:
+`rev.SparkFlex.__init__` in place, so `import rev` and `from rev import SparkMax` both see it). REVLib 2027 runs each
+SPARK's own firmware on WPILib's simulated clock, 1 ms at a time, so its control modes, closed loops, limits, current
+limiting and following are REV's. Once per robot loop, before simulationPeriodic, the helper hands each SPARK's
+SparkSim the motor's real state from scrimmage's physics (`iterate(velocity, position)`: REV then never runs its own
+built-in plant on it) and reads back the voltage it applied, exchanged through a HAL SimDevice
+"ScrimmageREV:SparkMax[id]" / "ScrimmageREV:SparkFlex[id]" per SPARK:
 
 - inputs (written by scrimmage): position (motor shaft rotations since the start, physical frame; NaN until
-  scrimmage writes it), velocity (motor shaft rpm, physical frame), vbus (V), current (A), absRotations
-  (absolute-encoder magnet rotations, unwrapped), fwdLimit, revLimit, motor (model code: 1 NEO, 2 NEO 550,
-  3 NEO Vortex, else the SPARK's usual motor);
+  scrimmage writes it), velocity (motor shaft rpm, physical frame), vbus (V), current (A; REV's firmware works out
+  its own current from the motor model, so this one is unused), absRotations (absolute-encoder magnet rotations,
+  unwrapped), fwdLimit, revLimit, motor (model code: 1 NEO, 2 NEO 550, 3 NEO Vortex, else the SPARK's usual motor);
 - output (read by scrimmage): motorVoltage, the voltage across the physical motor (after the SPARK's inversion and
   follower mirroring).
 
-`SparkMaxSim.iterate` / `SparkFlexSim.iterate` called by the robot program are ignored and counted (scrimmage's
-physics owns the simulation), unless REV is unavailable. Nothing here raises into the robot program: a problem is
-said once on the console and the helper stops (or drops the one SPARK).
+REV's simulated battery follows the robot controller's input voltage, which scrimmage writes (the helper turns off
+REVLib's own writing of it), and REV's sensor noise is seeded so runs repeat. `SparkMaxSim.iterate` /
+`SparkFlexSim.iterate` called by the robot program are ignored and counted (scrimmage's physics owns the
+simulation), unless REV is unavailable. Nothing here raises into the robot program: a problem is said once on the
+console and the helper stops (or drops the one SPARK).
 """
 
 from __future__ import annotations
@@ -29,6 +34,7 @@ HELPER_PREFIX = "scrimmage rev helper: "
 REPORT_FIRST_DELAY = 0.1  # robot s after the first ignored write, so even short runs have a summary
 REPORT_PERIOD = 5.0       # robot s between summaries, while the count changes
 _GUARD_KEY = "SparkSim.iterate"  # the same key as the Java agent's
+NOISE_SEED = 5098                 # REV's sensor noise draws from this, so a run repeats
 
 _lock = threading.Lock()
 _inside = threading.local()      # .on: the helper itself is driving REV's simulation (this thread)
@@ -122,7 +128,7 @@ def _sim_created(sim, *args, **kwargs) -> None:
     """A SparkSim was built: note its SPARK, and register a SPARK made before install() (robot.py imported before
     load_extension) so the helper drives it."""
     try:
-        spark = args[0] if args else next((kwargs[k] for k in ("spark", "sparkMax", "sparkFlex") if k in kwargs), None)
+        spark = args[0] if args else next((kwargs[k] for k in ("spark", "spark_max", "spark_flex") if k in kwargs), None)
         if spark is None:
             return
         _sim_spark[sim] = spark
@@ -187,6 +193,8 @@ def _start() -> None:
     global _api, _callback
     try:
         _api = _Api()
+        _api.REVSim.auto_write_robot_controller_voltage(False)   # scrimmage's battery writes it
+        _api.REVSim.noise().set_seed(NOISE_SEED)
         _callback = _api.register_callback(_on_loop)
     except _Missing as m:
         _mark_unavailable(str(m))
@@ -215,7 +223,7 @@ def _on_loop() -> None:
 
 
 def loop_once(now: float) -> None:
-    """One robot loop: drive every registered SPARK's SparkSim for the time since the previous loop."""
+    """One robot loop: hand every registered SPARK's SparkSim the motor's state (REV's clock runs its firmware)."""
     global _last_time
     _inside.on = True
     try:
@@ -229,19 +237,14 @@ def loop_once(now: float) -> None:
                 by_id.setdefault(s.id, s)
             except Exception as e:
                 _drop(s, e)
-        for s in list(_sparks):
+        for s in list(_sparks):   # every SPARK's frame first: a follower's depends on its leader's
             try:
-                if s.leader_id == 0:
-                    s.drive(dt)
+                s.resolve(by_id)
             except Exception as e:
                 _drop(s, e)
-                if by_id.get(s.id) is s:
-                    del by_id[s.id]
         for s in list(_sparks):
             try:
-                if s.leader_id != 0:
-                    s.follow(by_id)
-                s.publish()
+                s.drive()
             except Exception as e:
                 _drop(s, e)
         _maybe_report(now)
@@ -303,10 +306,6 @@ def _round(x: float) -> int:
     return math.floor(x + 0.5) if math.isfinite(x) else 0
 
 
-def _factor(f: float) -> float:
-    return 1.0 if f == 0.0 else f  # REV treats a zero conversion factor as 1
-
-
 # -------------------------------------------------------------------------------------------- one SPARK
 
 
@@ -315,116 +314,62 @@ class _Spark:
         api = _api
         self.base = base
         self.flex = isinstance(base, api.SparkFlex)
-        self.id = int(base.getDeviceId())
+        self.id = int(base.get_device_id())
         self.label = ("SPARK Flex " if self.flex else "SPARK MAX ") + str(self.id)
-        self.config = base.configAccessor
+        self.config = base.config_accessor
         name = "ScrimmageREV:" + ("SparkFlex[" if self.flex else "SparkMax[") + f"{self.id}]"
         device = api.SimDevice(name)
         self.device = device if device else None
         if not self.device:
             _say(f"{self.label} is not simulated: can't create its scrimmage device {name} (two SPARKs with that id?)")
             return
-        k_in, k_out = api.SimDevice.Direction.kInput, api.SimDevice.Direction.kOutput
-        self.position = device.createDouble("position", k_in, math.nan)
-        self.velocity = device.createDouble("velocity", k_in, 0.0)
-        self.vbus = device.createDouble("vbus", k_in, 12.0)
-        self.current = device.createDouble("current", k_in, 0.0)
-        self.abs_rotations = device.createDouble("absRotations", k_in, 0.0)
-        self.motor = device.createDouble("motor", k_in, 0.0)
-        self.fwd_limit = device.createBoolean("fwdLimit", k_in, False)
-        self.rev_limit = device.createBoolean("revLimit", k_in, False)
-        self.motor_voltage = device.createDouble("motorVoltage", k_out, 0.0)
-        self.sim = self.abs_sim = self.fwd_sim = self.rev_sim = self.rel_sim = None
+        k_in, k_out = api.SimDevice.Direction.INPUT, api.SimDevice.Direction.OUTPUT
+        self.position = device.create_double("position", k_in, math.nan)
+        self.velocity = device.create_double("velocity", k_in, 0.0)
+        self.vbus = device.create_double("vbus", k_in, 12.0)
+        self.current = device.create_double("current", k_in, 0.0)
+        self.abs_rotations = device.create_double("absRotations", k_in, 0.0)
+        self.motor = device.create_double("motor", k_in, 0.0)
+        self.fwd_limit = device.create_boolean("fwdLimit", k_in, False)
+        self.rev_limit = device.create_boolean("revLimit", k_in, False)
+        self.motor_voltage = device.create_double("motorVoltage", k_out, 0.0)
+        self.sim = self.abs_sim = self.fwd_sim = self.rev_sim = None
         self.motor_model: str | None = None  # the DCMotor factory the SparkSim was built with
         self.leader_id = 0                   # 0: not a follower
         self.inverted = self.follow_inverted = self.warned_leader = False
-        self.abs_pos = self.abs_vel = 0.0
         self.prev_abs = math.nan
-        self.applied, self.phys_sign = 0.0, 1.0
-        # the built-in encoder, in the robot's units: set from the motor's real rotation (not integrated), plus the
-        # offset the robot program's own setPosition calls make
-        self.rel_pos = self.rel_offset = self.last_rel = math.nan
-        self.rel_vel = 0.0
-        self.enc_pos_f = self.enc_vel_f = 1.0
-        self.rel_from_iterate = False
+        self.frame = 1.0                        # the SPARK's frame against the physical motor's (resolve)
 
     def prepare(self, dt: float) -> None:
         """Read the config and inputs; (re)build the SparkSim; set the limit switches and absolute encoder."""
         api, config = _api, self.config
-        self.leader_id = int(config.getFollowerModeLeaderId())
-        self.follow_inverted = bool(config.getFollowerModeInverted())
-        self.inverted = bool(config.getInverted())
+        self.leader_id = int(config.get_follower_mode_leader_id())
+        self.follow_inverted = bool(config.get_follower_mode_inverted())
+        self.inverted = bool(config.get_inverted())
         code = _round(self.motor.get())
-        model = {1: "NEO", 2: "NEO550", 3: "neoVortex"}.get(code, "neoVortex" if self.flex else "NEO")
+        model = {1: "neo", 2: "neo550", 3: "neo_vortex"}.get(code, "neo_vortex" if self.flex else "neo")
         if model != self.motor_model:  # only a different motor: a new SparkSim starts REV's filters over
             sim_cls = api.SparkFlexSim if self.flex else api.SparkMaxSim
             self.sim = sim_cls(self.base, getattr(api.DCMotor, model)(1))
             self.motor_model = model
-            self.abs_sim = self.sim.getAbsoluteEncoderSim()
-            self.fwd_sim = self.sim.getForwardLimitSwitchSim()
-            self.rev_sim = self.sim.getReverseLimitSwitchSim()
-            self.rel_sim = self.sim.getRelativeEncoderSim()
-        self.fwd_sim.setPressed(bool(self.fwd_limit.get()))
-        self.rev_sim.setPressed(bool(self.rev_limit.get()))
+            self.abs_sim = self.sim.get_absolute_encoder_sim()
+            self.fwd_sim = self.sim.get_forward_limit_switch_sim()
+            self.rev_sim = self.sim.get_reverse_limit_switch_sim()
+        self.fwd_sim.set_pressed(bool(self.fwd_limit.get()))
+        self.rev_sim.set_pressed(bool(self.rev_limit.get()))
 
-        abs_cfg = config.absoluteEncoder
-        abs_inverted = bool(abs_cfg.getInverted())
+        # the absolute encoder's raw magnet position, in rotations [0, 1), and rpm: REV's firmware applies the zero
+        # offset and inversion the robot configured (REVLib 2027 has no conversion factors)
         r = self.abs_rotations.get()
-        # REVLib: the zero offset is the reading at the zero position as if not inverted (and factor 1)
-        from_zero = r - abs_cfg.getZeroOffset()
-        self.abs_pos = _mod1(-from_zero if abs_inverted else from_zero) * _factor(abs_cfg.getPositionConversionFactor())
+        self.abs_sim.set_position(_mod1(r))
         if dt > 0:
-            rpm = 0.0 if math.isnan(self.prev_abs) else (r - self.prev_abs) / dt * 60.0 * (-1.0 if abs_inverted else 1.0)
-            self.abs_vel = rpm * _factor(abs_cfg.getVelocityConversionFactor())
+            self.abs_sim.set_velocity(0.0 if math.isnan(self.prev_abs) else (r - self.prev_abs) / dt * 60.0)
             self.prev_abs = r
-        self.abs_sim.setPosition(self.abs_pos)
-        self.abs_sim.setVelocity(self.abs_vel)
 
-        # the built-in encoder counts the motor's rotation in the SPARK's frame (a follower: its own inverted setting)
-        enc = config.encoder
-        self.enc_pos_f = _factor(enc.getPositionConversionFactor())
-        self.enc_vel_f = _factor(enc.getVelocityConversionFactor())
-        sign = -1.0 if self.inverted else 1.0
-        rot = self.position.get()
-        self.rel_vel = self.velocity.get() * sign * self.enc_vel_f
-        self.rel_from_iterate = False
-        cur = self.rel_sim.getPosition()
-        if math.isnan(self.rel_offset):
-            self.rel_offset = cur                      # counts from the start (power-on), keeping a value the robot set
-        elif not math.isnan(self.last_rel) and cur != self.last_rel:
-            self.rel_offset += cur - self.last_rel     # the robot program set the encoder's position
-        if math.isnan(rot):  # scrimmage hasn't sent it (yet, or the SPARK is unbound): leave the encoder to REV
-            self.rel_pos = math.nan
-            return
-        self.rel_pos = rot * sign * self.enc_pos_f + self.rel_offset
-
-    def drive(self, dt: float) -> None:
-        """A leader (or a SPARK on its own): run REV's simulated controller for dt."""
-        self.phys_sign = -1.0 if self.inverted else 1.0
-        if dt > 0:
-            sensor = getattr(self.config.closedLoop.getFeedbackSensor(), "name", None)
-            on_abs, on_primary = sensor == "kAbsoluteEncoder", sensor == "kPrimaryEncoder"
-            # iterate integrates its position from the velocity: start it so that it lands on the real position,
-            # which its closed loop then uses (an integral of sampled velocities drifts, e.g. against a hard stop)
-            if on_abs:
-                abs_cfg = self.config.absoluteEncoder
-                abs_pos_f = _factor(abs_cfg.getPositionConversionFactor())
-                abs_vel_f = _factor(abs_cfg.getVelocityConversionFactor())
-                v = self.abs_vel
-                self.sim.setPosition(self.abs_pos - v / abs_vel_f / 60.0 * dt * abs_pos_f)
-            else:
-                v = self.velocity.get() * self.phys_sign * self.enc_vel_f
-                if on_primary and not math.isnan(self.rel_pos):
-                    self.sim.setPosition(self.rel_pos - v / self.enc_vel_f / 60.0 * dt * self.enc_pos_f)
-                    self.rel_from_iterate = True  # iterate sets the encoder's (filtered, noisy) velocity
-            self.sim.iterate(v, max(self.vbus.get(), 0.1), dt)
-            if on_abs:  # iterate mirrors its integrated position into the absolute encoder: put the real one back
-                self.abs_sim.setPosition(self.abs_pos)
-                self.abs_sim.setVelocity(self.abs_vel)
-        self.applied = self.sim.getAppliedOutput()
-
-    def follow(self, by_id: dict[int, _Spark]) -> None:
-        """A follower: mirror its leader's output (negated if it follows inverted)."""
+    def resolve(self, by_id: dict[int, _Spark]) -> None:
+        """The SPARK's frame: +1 or -1 from the physical motor's. REV's firmware works before inversion, so a SPARK
+        configured inverted, or a follower that follows inverted, turns its motor the other way from what it reports.
+        A follower takes its leader's frame (its own inverted setting doesn't count while it follows)."""
         top: _Spark | None = self
         sign = 1.0
         depth = 0
@@ -440,23 +385,21 @@ class _Spark:
                 break
             top = nxt
             depth += 1
-        if top is None or top.leader_id != 0:  # missing leader, or a follower loop
-            self.applied, self.phys_sign = 0.0, 1.0
+        if top is None or top.leader_id != 0:  # missing leader, or a follower loop: REV drives it at 0
+            self.frame = -1.0 if self.inverted else 1.0
         else:
-            self.applied = top.applied * sign
-            self.phys_sign = top.phys_sign  # a follower mirrors its leader's physical output
-        self.sim.setAppliedOutput(self.applied)
-        self.sim.setBusVoltage(max(self.vbus.get(), 0.1))
+            self.frame = sign * (-1.0 if top.inverted else 1.0)
 
-    def publish(self) -> None:
-        """The physics current into REV, and the motor voltage out to scrimmage."""
-        if not math.isnan(self.rel_pos):
-            self.rel_sim.setPosition(self.rel_pos)
-            if not self.rel_from_iterate:
-                self.rel_sim.setVelocity(self.rel_vel)
-        self.last_rel = self.rel_sim.getPosition()
-        self.sim.setMotorCurrent(self.current.get())
-        self.motor_voltage.set(self.applied * self.vbus.get() * self.phys_sign)
+    def drive(self) -> None:
+        """Hand REV the motor's real state in the SPARK's frame (its built-in encoder then follows it exactly, keeping
+        any position the robot program set), and send scrimmage the voltage REV applied, on the physical motor."""
+        v = self.velocity.get() * self.frame
+        rot = self.position.get()
+        if math.isnan(rot):  # scrimmage hasn't sent it (yet, or the SPARK is unbound): the velocity alone
+            volts = float(self.sim.iterate(v))
+        else:
+            volts = float(self.sim.iterate(v, rot * self.frame))
+        self.motor_voltage.set(volts * self.frame)
 
 
 # -------------------------------------------------------------------------------------------- the iterate guard
@@ -530,37 +473,32 @@ class _Api:
             import hal.simulation
             import rev
             import wpilib
-            from wpimath.system.plant import DCMotor
+            from wpimath import DCMotor
         except ImportError as e:
             raise _Missing(f"can't import {e.name or e}") from e
-        self.SparkMax = _need(rev, "rev", "SparkMax", ["getDeviceId", "configAccessor"])
-        self.SparkFlex = _need(rev, "rev", "SparkFlex", ["getDeviceId", "configAccessor"])
-        sim_methods = ["iterate", "setPosition", "setAppliedOutput", "getAppliedOutput", "setMotorCurrent",
-                       "setBusVoltage", "getAbsoluteEncoderSim", "getForwardLimitSwitchSim",
-                       "getReverseLimitSwitchSim", "getRelativeEncoderSim"]
+        self.SparkMax = _need(rev, "rev", "SparkMax", ["get_device_id", "config_accessor"])
+        self.SparkFlex = _need(rev, "rev", "SparkFlex", ["get_device_id", "config_accessor"])
+        sim_methods = ["iterate", "get_absolute_encoder_sim", "get_forward_limit_switch_sim",
+                       "get_reverse_limit_switch_sim"]
         self.SparkMaxSim = _need(rev, "rev", "SparkMaxSim", sim_methods)
         self.SparkFlexSim = _need(rev, "rev", "SparkFlexSim", sim_methods)
-        _need(rev, "rev", "SparkBaseConfigAccessor", ["getInverted", "getFollowerModeLeaderId",
-                                                      "getFollowerModeInverted", "encoder", "absoluteEncoder",
-                                                      "closedLoop"])
-        _need(rev, "rev", "EncoderConfigAccessor", ["getPositionConversionFactor", "getVelocityConversionFactor"])
-        _need(rev, "rev", "AbsoluteEncoderConfigAccessor", ["getInverted", "getZeroOffset",
-                                                            "getPositionConversionFactor",
-                                                            "getVelocityConversionFactor"])
-        _need(rev, "rev", "ClosedLoopConfigAccessor", ["getFeedbackSensor"])
-        _need(rev, "rev", "SparkAbsoluteEncoderSim", ["setPosition", "setVelocity"])
-        _need(rev, "rev", "SparkLimitSwitchSim", ["setPressed"])
-        _need(rev, "rev", "SparkRelativeEncoderSim", ["getPosition", "setPosition", "setVelocity"])
+        self.REVSim = _need(rev, "rev", "REVSim", ["auto_write_robot_controller_voltage", "noise"])
+        _need(rev, "rev", "REVSimNoise", ["set_seed"])
+        _need(rev, "rev", "SparkBaseConfigAccessor", ["get_inverted", "get_follower_mode_leader_id",
+                                                      "get_follower_mode_inverted"])
+        _need(rev, "rev", "SparkAbsoluteEncoderSim", ["set_position", "set_velocity"])
+        _need(rev, "rev", "SparkLimitSwitchSim", ["set_pressed"])
         self.DCMotor = DCMotor
-        for name in ("NEO", "NEO550", "neoVortex"):
+        for name in ("neo", "neo550", "neo_vortex"):
             if not hasattr(DCMotor, name):
-                raise _Missing(f"no wpimath.system.plant.DCMotor.{name}")
-        self.SimDevice = _need(hal, "hal", "SimDevice", ["createDouble", "createBoolean", "Direction"])
-        for name in ("kInput", "kOutput"):
+                raise _Missing(f"no wpimath.DCMotor.{name}")
+        self.SimDevice = _need(hal, "hal", "SimDevice", ["create_double", "create_boolean", "Direction"])
+        for name in ("INPUT", "OUTPUT"):
             if not hasattr(self.SimDevice.Direction, name):
                 raise _Missing(f"no hal.SimDevice.Direction.{name}")
-        self.register_callback = _need(hal.simulation, "hal.simulation", "registerSimPeriodicBeforeCallback", [])
-        self.fpga_time = getattr(_need(wpilib, "wpilib", "Timer", ["getFPGATimestamp"]), "getFPGATimestamp")
+        self.register_callback = _need(hal.simulation, "hal.simulation", "register_sim_periodic_before_callback", [])
+        get_time = getattr(_need(wpilib, "wpilib", "RobotController", ["get_time"]), "get_time")
+        self.fpga_time = lambda: get_time() / 1e9   # the robot's clock (scrimmage's, under lockstep), in ns
 
 
 def _need(module, module_name: str, name: str, attrs: list[str]):

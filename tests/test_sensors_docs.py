@@ -71,8 +71,8 @@ def test_the_robot_code_matches_the_e2e_probe():
     """The Python snippet uses the calls tests/sensors_probe_py makes (checked live by test_sensors_robot_e2e)."""
     doc = text()
     probe = (ROOT / "tests" / "sensors_probe_py" / "robot.py").read_text(encoding="utf-8")
-    for call in ("wpilib.DigitalInput(", "wpilib.AnalogInput(", "rev.ColorSensorV3(wpilib.I2C.Port.kMXP)",
-                 ".getColor()", ".getProximity()", ".getVoltage()"):
+    for call in ("wpilib.DigitalInput(", "wpilib.AnalogInput(", "rev.ColorSensorV3(wpilib.I2C.Port.PORT_1)",
+                 ".get_color()", ".get_proximity()", ".get_voltage()"):
         assert call in probe and call in doc, call
 
 

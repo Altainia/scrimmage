@@ -453,31 +453,33 @@ else.
 robot program hasn't made a `ColorSensorV3` on the sensor's port 2 s after it connects, the run's notes say so, and
 name the other port if the program used that one.
 
-Python (RobotPy, with `robotpy-rev`):
+Python (RobotPy 2027, with `robotpy-rev` 2027):
 
 ```python
 import rev
 import wpilib
+import wpiutil
 
-# getColor()'s readings of the field's red and blue pieces (red's (0.9, 0.1, 0.1) over its sum, and blue's)
-RED = wpilib.Color(0.82, 0.09, 0.09)
-BLUE = wpilib.Color(0.08, 0.2, 0.72)
+# get_color()'s readings of the field's red and blue pieces (red's (0.9, 0.1, 0.1) over its sum, and blue's)
+RED = wpiutil.Color(0.82, 0.09, 0.09)
+BLUE = wpiutil.Color(0.08, 0.2, 0.72)
 
 
 class MyRobot(wpilib.TimedRobot):
-    def robotInit(self):
+    def __init__(self):
+        super().__init__()
         self.bin_beam = wpilib.DigitalInput(4)                  # kind = "beam", dio = 4
         self.range = wpilib.AnalogInput(0)                      # kind = "distance", analog = 0
-        self.eye = rev.ColorSensorV3(wpilib.I2C.Port.kMXP)      # kind = "color", i2c = "mxp"
+        self.eye = rev.ColorSensorV3(wpilib.I2C.Port.PORT_1)    # kind = "color", i2c = "mxp"
         self.matcher = rev.ColorMatch()
-        self.matcher.addColorMatch(RED)
-        self.matcher.addColorMatch(BLUE)
+        self.matcher.add_color_match(RED)
+        self.matcher.add_color_match(BLUE)
 
-    def robotPeriodic(self):
+    def robot_periodic(self):
         ball_in = not self.bin_beam.get()                       # false while broken
-        meters = self.range.getVoltage() / 0.977                # volts_per_m
-        color, confidence = self.matcher.matchClosestColor(self.eye.getColor())
-        red_piece = self.eye.getProximity() > 400 and color == RED     # 400: within about 8 cm
+        meters = self.range.get_voltage() / 0.977               # volts_per_m
+        color, confidence = self.matcher.match_closest_color(self.eye.get_color())
+        red_piece = self.eye.get_proximity() > 400 and color == RED     # 400: within about 8 cm
 ```
 
 Java (with REVLib):

@@ -243,7 +243,6 @@ def test_range_practice_teleop_drives_and_shoots():
     asyncio.run(main())
 
 
-@pytest.mark.vendor("REV")
 def test_robotpy_maxswerve_auto_scenario(tmp_path):
     """robotpy-rev's MAXSwerve example (SPARK MAX velocity and absolute-encoder position loops, an ADIS16448) runs its
     own trajectory auto under lockstep, driven by REV's simulated SPARKs through the scrimmage REV helper."""

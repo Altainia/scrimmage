@@ -13,9 +13,9 @@ import pytest
 
 pytest.importorskip("wpilib")
 pytest.importorskip("halsim_ws")
-pytestmark = pytest.mark.vendor("REV")   # its REV Color Sensor V3
 pytest.importorskip("scrimmage_lockstep")
 
+from scrimmage import fieldframe  # noqa: E402
 from scrimmage.scenario import load_scenario_text  # noqa: E402
 from scrimmage.scenario_runner import run_scenario  # noqa: E402
 
@@ -39,7 +39,8 @@ at = [[3.6, 4.0]]
 kind = "red_cargo"
 """
 
-# The kitbot at (3, 4) facing +x. In its chassis frame (origin on the floor at its center), at the cargo's center
+# The kitbot at the range file's (3, 4), facing its +x: the cargo 0.6 m ahead. A range file is in WPILib 2026's corner
+# frame and a config's start_pose in 2027's field frame, so the pose is converted. In its chassis frame (origin on the floor at its center), at the cargo's center
 # height: a beam across the cargo's center, a distance sensor at the robot's center looking ahead, and a color sensor
 # 2.9 cm from the cargo.
 CONFIG = f"""
@@ -50,7 +51,7 @@ timestep = 0.001
 step = 0.005
 
 [robot]
-start_pose = [3.0, 4.0, 0.0]
+start_pose = {list(fieldframe.to_field(3.0, 4.0, 0.0, fieldframe.DEFAULT_SIZE))}
 
 [robot_program]
 command = ["{{python}}", "-m", "robotpy", "sim", "--nogui", "--ws-client", "--scrimmage-lockstep"]
