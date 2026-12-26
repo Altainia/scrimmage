@@ -57,6 +57,23 @@ def _part_test(imp_path: Path) -> dict | None:
     return {"path": str(test), "exists": test.is_file()}
 
 
+# What each of the tab bar's choosers lists (/api/app/files): its group's kinds of file, as classify names them
+CHOOSER_KINDS = {"bench": ("session",), "part": ("import",), "test": ("test",), "robot": ("robot", "scenario"),
+                 "measure": ("measure",)}
+CHOOSER_MAX = 40        # files in one chooser
+SCAN_MAX = 200          # .toml files read while looking (a big folder isn't read to the end)
+ROBOT_KEYS = ("part", "robot", "model", "range", "drivetrain")      # a robot config has one of these at the top
+
+
+def _looks_like_robot(path: Path) -> bool:
+    """A robot file, not just any .toml classify calls "robot" (its last guess): one of ROBOT_KEYS at the top."""
+    try:
+        raw = tomltext.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return False
+    return any(k in raw for k in ROBOT_KEYS)
+
+
 class FilesMixin:
     """The start page and its dialogs: what is open, the settings and team folders, Browse, Open and New."""
 
@@ -164,6 +181,68 @@ class FilesMixin:
                 self._revalidate()
                 self._revalidate_scenario(bump=True)
         return {"ok": True}
+
+    def chooser_files(self, group) -> dict:
+        """GET /api/app/files?group=G: the files the tab bar's chooser for group G offers to open (CHOOSER_KINDS):
+        recent ones of its kinds first (newest first), then those in the working directory (and its parts/ folder,
+        for parts; its folders of bench files, for bench), by name; the open file left out. Each {path, name, folder,
+        kind, recent}."""
+        kinds = CHOOSER_KINDS.get(group)
+        if kinds is None:
+            raise ApiError(400, i18n.t("group must be one of {choices}, not {value}",
+                                       choices=", ".join(CHOOSER_KINDS), value=repr(group)))
+        with self._lock:
+            mode = self.mode
+            here = self.bench.folder if mode == "bench" else self.part.path if mode == "part" \
+                else self.measure.path if mode == "measure" \
+                else (self.test or self.scenario or self.robot).path if mode == "robot" else None
+        here = Path(here).resolve() if here is not None else None
+        seen: set[Path] = {here} if here is not None else set()
+        out: list[dict] = []
+
+        def add(p: Path, kind: str, is_recent: bool) -> None:
+            r = p.resolve()
+            if r in seen or len(out) >= CHOOSER_MAX:
+                return
+            seen.add(r)
+            out.append({"path": str(r), "name": r.name, "folder": self._display(r.parent), "kind": kind,
+                        "recent": is_recent})
+
+        for e in recent.recent():
+            if e["kind"] in kinds and (e["kind"] != "robot" or _looks_like_robot(Path(e["path"]))):
+                add(Path(e["path"]), e["kind"], True)
+        found = []
+        budget = [SCAN_MAX]
+
+        def tomls(d: Path) -> list[Path]:
+            try:
+                items = sorted((p for p in d.iterdir() if p.suffix.lower() == ".toml" and p.is_file()
+                                and not p.name.startswith(".")), key=lambda p: p.name.lower())
+            except OSError:
+                return []
+            items = items[:max(budget[0], 0)]
+            budget[0] -= len(items)
+            return items
+
+        if group == "bench":
+            try:
+                dirs = sorted((p for p in self.cwd.iterdir() if p.is_dir() and not p.name.startswith(".")),
+                              key=lambda p: p.name.lower())
+            except OSError:
+                dirs = []
+            for d in [self.cwd, *dirs]:
+                if any(classify(p) == "bench" for p in tomls(d)):
+                    found.append((d, "session"))
+        else:
+            folders = [self.cwd] + ([self.cwd / "parts"] if group == "part" and (self.cwd / "parts").is_dir() else [])
+            for d in folders:
+                for p in tomls(d):
+                    k = classify(p)
+                    if k in kinds and (k != "robot" or _looks_like_robot(p)):
+                        found.append((p, k))
+        for p, k in found:
+            add(p, k, False)
+        return {"group": group, "files": out, "here": str(self.cwd)}
 
     def browse(self, folder) -> dict:
         d = self._user_path(folder, "a folder path") if folder else self.cwd

@@ -1360,3 +1360,27 @@ def test_the_start_view_is_the_robot_at_the_fields_start_and_how_far_the_hook_sl
     assert s == 200 and b["forward"] == 0 and b["problem"] is None
     s, b = c.get("/api/test/start_view?hook=climber.hook_A&bar=rung4")
     assert s == 200 and b["forward"] == 0 and "never touches rung4" in b["problem"]
+
+
+def test_the_tab_bars_choosers_list_each_groups_files_recent_first(tmp_path, test_app):
+    t = write_test(tmp_path)
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "x"\n', encoding="utf-8")   # not a robot
+    (tmp_path / "fuel.measure.toml").write_text('[measure]\nkind = "ball"\n', encoding="utf-8")
+    (tmp_path / "ideas").mkdir()
+    (tmp_path / "ideas" / "roller.toml").write_text('[bench]\nmechanism = "roller"\n', encoding="utf-8")
+    (tmp_path / "parts").mkdir()
+    (tmp_path / "parts" / "claw.import.toml").write_text('[import]\nname = "claw"\n', encoding="utf-8")
+    other = tmp_path / "b.test.toml"
+    other.write_text('[test]\nrobot = "robot.toml"\n', encoding="utf-8")
+    c = test_app(t)
+    names = lambda g: [(f["name"], f["kind"], f["recent"]) for f in c.get(f"/api/app/files?group={g}")[1]["files"]]
+    assert names("robot") == [("robot.toml", "robot", False)]          # pyproject.toml isn't one
+    assert names("test") == [("b.test.toml", "test", False)]           # the open test left out
+    assert names("measure") == [("fuel.measure.toml", "measure", False)]
+    assert names("part") == [("claw.import.toml", "import", False)]
+    assert names("bench") == [("ideas", "session", False)]
+    # a file opened lately comes first, marked recent
+    assert c.post("/api/app/open", {"path": str(other)})[0] == 200
+    assert c.post("/api/app/open", {"path": str(t)})[0] == 200
+    assert names("test") == [("b.test.toml", "test", True)]
+    assert c.get("/api/app/files?group=nope")[0] == 400

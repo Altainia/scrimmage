@@ -935,8 +935,27 @@ async function boot() {
     // the robot (or scenario) names a team folder this computer hasn't set: the start page asks where it is
     if (data.needs_folder) showStartPage(true);
   }
-  if (mode !== "start") recentMenu(data.path);
+  if (mode !== "start") {
+    recentMenu(data.path);
+    chooserTabs(mode === "robot" && !data.test ? data.path : null);
+  }
   markGroups();
+}
+
+// Every group shows on every page: a group with no tab showing yet gets its first tab(s) as choosers (chooser.js),
+// which list that kind of file and open the one picked. `robot`: the open robot file (a new test offers it first).
+function chooserTabs(robot) {
+  const shown = (name) => !$(`#tab-btn-${name}`).hidden;
+  const offer = (name, group) => {
+    if (shown(name)) return;
+    linkTab(name, async () => (await import("./chooser.js")).openChooser(group, { tab: name, robot }));
+    $(`#tab-btn-${name}`).setAttribute("aria-haspopup", "dialog");
+  };
+  offer("bench", "bench");
+  offer("part", "part");          // a part's page has its own; a test of the team's robot has none
+  offer("test", "test");          // a robot's page (no test open), a bench's, a measurement's
+  if (!shown("robot") && !shown("drive")) offer("robot", "robot");
+  offer("measure", "measure");
 }
 
 boot();
