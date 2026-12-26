@@ -813,10 +813,10 @@ encoder with `"SparkMaxAbs:3"`; the `swerve/MAXSwerve` part and `scrimmage edit 
 robot, and `scrimmage run scenarios/maxswerve_auto.toml` runs REV's MAXSwerve Java template. You need REVLib
 2026.0.5 or later and an agent built by `scrimmage java build` (re-run it if you built it before REV support).
 
-RobotPy robots using robotpy-rev (2026.0.4 or later) work the same way through the lockstep extension: keep
-`--scrimmage-lockstep` in `[robot_program] command` and reinstall the extension (`python tools/robotpy_wheels.py lockstep`) after
-updating scrimmage. Their runs repeat too: Scrimmage pins REV's sensor noise by preloading a small library
-from the extension. `scrimmage run scenarios/maxswerve_py_auto.toml` runs robotpy-rev's MAXSwerve example.
+RobotPy robots using robotpy-rev 2027 (2027.0.0b1 or later) work the same way through the lockstep extension:
+keep `--scrimmage-lockstep` in `[robot_program] command` and reinstall the extension
+(`python tools/robotpy_wheels.py lockstep`) after updating scrimmage. Their runs repeat too: Scrimmage seeds REVLib's
+sensor noise. `scrimmage run scenarios/maxswerve_py_auto.toml` runs robotpy-rev's MAXSwerve example.
 Everything is in [docs/rev.md](docs/rev.md).
 
 ## Assembling a robot in the browser

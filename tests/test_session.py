@@ -782,8 +782,9 @@ ROBOTPY_COMMAND = '["{python}", "-m", "robotpy", "sim", "--nogui", "--ws-client"
 
 
 @pytest.mark.parametrize("installed", [None, "0.1.0", "0.5.0"])
-@pytest.mark.parametrize("extra,why", [(REV_MOTOR, "binds REV SPARKs"), ("", "runs a RobotPy robot with --scrimmage-lockstep")])
-def test_robotpy_lockstep_config_refuses_old_or_missing_lockstep(tmp_path, monkeypatch, installed, extra, why):
+@pytest.mark.parametrize("extra,why,need", [(REV_MOTOR, "binds REV SPARKs", "0.10.0"),
+                                            ("", "runs a RobotPy robot with --scrimmage-lockstep", "0.9.0")])
+def test_robotpy_lockstep_config_refuses_old_or_missing_lockstep(tmp_path, monkeypatch, installed, extra, why, need):
     from importlib import metadata
 
     def fake_version(name):
@@ -794,7 +795,7 @@ def test_robotpy_lockstep_config_refuses_old_or_missing_lockstep(tmp_path, monke
     monkeypatch.setattr(metadata, "version", fake_version)
     cfg = fake_config(tmp_path, ROBOTPY_COMMAND, extra)
     install = re.escape(f" {ROOT / 'tools' / 'robotpy_wheels.py'} lockstep")
-    with pytest.raises(SessionError, match=why + r".*0\.9\.0 or later.*" + install):
+    with pytest.raises(SessionError, match=why + ".*" + re.escape(need) + " or later.*" + install):
         asyncio.run(Session(cfg, nt=False).start())
 
 
@@ -809,14 +810,24 @@ def test_lockstep_version_is_not_checked_without_robotpy_lockstep_or_rev(tmp_pat
         Session(fake_config(tmp_path, command, extra), nt=False).config) is None
 
 
-@pytest.mark.parametrize("extra", [REV_MOTOR, ""])
-def test_lockstep_version_ok_at_0_9_0(tmp_path, monkeypatch, extra):
+@pytest.mark.parametrize("extra,oldest", [(REV_MOTOR, "0.10.0"), ("", "0.9.0")])
+def test_lockstep_version_ok_from_its_minimum(tmp_path, monkeypatch, extra, oldest):
+    """A RobotPy robot needs 0.9.0 (WPILib 2027); one binding REV SPARKs needs 0.10.0 (REVLib 2027's helper)."""
     from importlib import metadata
-    monkeypatch.setattr(metadata, "version", lambda name: "0.9.0")
+    monkeypatch.setattr(metadata, "version", lambda name: oldest)
     cfg = Session(fake_config(tmp_path, ROBOTPY_COMMAND, extra), nt=False).config
     assert session_mod.lockstep_version_problem(cfg) is None
     monkeypatch.setattr(metadata, "version", lambda name: "0.10.1")
     assert session_mod.lockstep_version_problem(cfg) is None
+
+
+def test_rev_sparks_refuse_the_first_2027_lockstep(tmp_path, monkeypatch):
+    """0.9.x drove REVLib 2026's SPARKs: a RobotPy robot binding REV SPARKs needs 0.10.0."""
+    from importlib import metadata
+    monkeypatch.setattr(metadata, "version", lambda name: "0.9.0")
+    problem = session_mod.lockstep_version_problem(
+        Session(fake_config(tmp_path, ROBOTPY_COMMAND, REV_MOTOR), nt=False).config)
+    assert problem and "binds REV SPARKs" in problem and "0.10.0 or later (installed: 0.9.0)" in problem
 
 
 @pytest.fixture

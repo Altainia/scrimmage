@@ -37,10 +37,10 @@ ROBOT_EXTRAS = "robotpy,nt"
 # robotcode._PIP_VENDORS names -> their PyPI distribution, where they differ
 PYPI_NAMES = {"pathplannerlib": "robotpy-pathplannerlib"}
 # the vendor libraries installed with Robot code (Commands v2 is RobotPy's own, in the lock file)
-ROBOT_PACKAGES: tuple[str, ...] = ()
+ROBOT_PACKAGES: tuple[str, ...] = ("robotpy-rev",)
 # vendors robotcode recognizes whose WPILib 2027 release isn't out (their tests skip by name): each moves to
 # ROBOT_PACKAGES, and constraints.txt gains its pins, when it is
-WAITING_VENDORS = ("phoenix6", "robotpy-rev", "robotpy-navx", "photonlibpy", "robotpy-pathplannerlib",
+WAITING_VENDORS = ("phoenix6", "robotpy-navx", "photonlibpy", "robotpy-pathplannerlib",
                    "libgrapplefrc-py")
 ROBOTPY_LOCK = ("tools", "robotpy2027.toml")   # in root\app: the RobotPy packages and their version
 LOCKSTEP_WHEELS = "scrimmage_lockstep-*.whl"

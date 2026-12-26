@@ -58,6 +58,8 @@ NOT_LISTENING = N_("the robot program isn't listening for the Driver Station (UD
 # 0.7.0 REV Pneumatic Hub, 0.8.0 prebuilt Windows x64 extension, 0.9.0 WPILib 2027 HAL and the ScrimmageIMU device.
 # Every version before 0.9.0 was built for WPILib 2026, so every robot that loads the extension needs 0.9.0.
 LOCKSTEP_VERSION = (0, 9, 0)
+# 0.10.0: the REV helper for REVLib 2027 (robotpy-rev 2027.0.0b1), which a RobotPy robot binding REV SPARKs needs
+REV_HELPER_VERSION = (0, 10, 0)
 WINDOWS_X64 = ("AMD64", "x86_64")   # platform.machine() on Windows x64 (as scrimmage_lockstep.WINDOWS_X64)
 
 
@@ -123,7 +125,7 @@ def lockstep_version_problem(config: Config) -> str | None:
     elif language != "python":
         return None
     elif binds_rev(config.raw):
-        why = "rev"
+        why, need_version = "rev", REV_HELPER_VERSION
     elif "--scrimmage-lockstep" in rp.command:
         why = "lockstep"
     else:

@@ -4,136 +4,94 @@
 # the WPILib BSD license file in the root directory of this project.
 #
 
-from rev import SparkMax, SparkMaxConfig, ClosedLoopConfig, ResetMode, PersistMode, FeedbackSensor
-from wpimath.geometry import Rotation2d
-from wpimath.kinematics import SwerveModuleState, SwerveModulePosition
+import rev
+import wpilib
+from wpimath import Rotation2d, SwerveModulePosition, SwerveModuleVelocity
 
+import configs
 from constants import ModuleConstants
 
 
 class MAXSwerveModule:
     def __init__(
-        self, drivingCANId: int, turningCANId: int, chassisAngularOffset: float
+        self, driving_can_id: int, turning_can_id: int, chassis_angular_offset: float
     ) -> None:
         """Constructs a MAXSwerveModule and configures the driving and turning motor,
         encoder, and PID controller. This configuration is specific to the REV
         MAXSwerve Module built with NEOs, SPARKS MAX, and a Through Bore
         Encoder.
         """
-
-        self.chassisAngularOffset = 0
-        self.desiredState = SwerveModuleState(0.0, Rotation2d())
-
-        self.drivingSparkMax = SparkMax(drivingCANId, SparkMax.MotorType.kBrushless)
-        self.turningSparkMax = SparkMax(turningCANId, SparkMax.MotorType.kBrushless)
-
-        self.drivingConfig = SparkMaxConfig()
-        self.turningConfig = SparkMaxConfig()
-
-        # Setup encoders and PID controllers for the driving and turning SPARKS MAX.
-        self.drivingEncoder = self.drivingSparkMax.getEncoder()
-        self.turningEncoder = self.turningSparkMax.getAbsoluteEncoder()
-        self.drivingPidController = self.drivingSparkMax.getClosedLoopController()
-        self.turningPidController = self.turningSparkMax.getClosedLoopController()
-        self.drivingConfig.closedLoop.setFeedbackSensor(
-            FeedbackSensor.kPrimaryEncoder
+        self.driving_spark = rev.SparkMax(
+            wpilib.CANPort.CAN_S0, driving_can_id, rev.SparkLowLevel.MotorType.BRUSHLESS
         )
-        self.turningConfig.closedLoop.setFeedbackSensor(
-            FeedbackSensor.kAbsoluteEncoder
+        self.turning_spark = rev.SparkMax(
+            wpilib.CANPort.CAN_S0, turning_can_id, rev.SparkLowLevel.MotorType.BRUSHLESS
         )
 
-        # Apply position and velocity conversion factors for the driving encoder. The
-        # native units for position and velocity are rotations and RPM, respectively,
-        # but we want meters and meters per second to use with WPILib's swerve APIs.
-        self.drivingConfig.encoder.positionConversionFactor(
-            ModuleConstants.kDrivingEncoderPositionFactor
+        self.driving_encoder = self.driving_spark.get_encoder()
+        self.turning_encoder = self.turning_spark.get_absolute_encoder()
+
+        self.driving_closed_loop_controller = (
+            self.driving_spark.get_closed_loop_controller()
         )
-        self.drivingConfig.encoder.velocityConversionFactor(
-            ModuleConstants.kDrivingEncoderVelocityFactor
+        self.turning_closed_loop_controller = (
+            self.turning_spark.get_closed_loop_controller()
         )
 
-        # Apply position and velocity conversion factors for the turning encoder. We
-        # want these in radians and radians per second to use with WPILib's swerve
-        # APIs.
-        self.turningConfig.absoluteEncoder.positionConversionFactor(
-            ModuleConstants.kTurningEncoderPositionFactor
+        # Apply the respective configurations to the SPARKS. Reset parameters before
+        # applying the configuration to bring the SPARK to a known good state. Persist
+        # the settings to the SPARK to avoid losing them on a power cycle.
+        self.driving_spark.configure(
+            configs.MAXSwerveModule.driving_config,
+            rev.ResetMode.RESET_SAFE_PARAMETERS,
+            rev.PersistMode.PERSIST_PARAMETERS,
         )
-        self.turningConfig.absoluteEncoder.velocityConversionFactor(
-            ModuleConstants.kTurningEncoderVelocityFactor
-        )
-
-        # Invert the turning encoder, since the output shaft rotates in the opposite direction of
-        # the steering motor in the MAXSwerve Module.
-        self.turningConfig.absoluteEncoder.inverted(
-            ModuleConstants.kTurningEncoderInverted
+        self.turning_spark.configure(
+            configs.MAXSwerveModule.turning_config,
+            rev.ResetMode.RESET_SAFE_PARAMETERS,
+            rev.PersistMode.PERSIST_PARAMETERS,
         )
 
-        # Enable PID wrap around for the turning motor. This will allow the PID
-        # controller to go through 0 to get to the setpoint i.e. going from 350 degrees
-        # to 10 degrees will go through 0 rather than the other direction which is a
-        # longer route.
-        self.turningConfig.closedLoop.positionWrappingEnabled(True)
-        self.turningConfig.closedLoop.positionWrappingMinInput(
-            ModuleConstants.kTurningEncoderPositionPIDMinInput
+        self.chassis_angular_offset = chassis_angular_offset
+        self.desired_state = SwerveModuleVelocity(
+            0.0, Rotation2d(self._get_turning_position())
         )
-        self.turningConfig.closedLoop.positionWrappingMaxInput(
-            ModuleConstants.kTurningEncoderPositionPIDMaxInput
-        )
+        self.driving_encoder.set_position(0)
 
-        # Set the PID gains for the driving motor. Note these are example gains, and you
-        # may need to tune them for your own robot!
-        self.drivingConfig.closedLoop.P(ModuleConstants.kDrivingP)
-        self.drivingConfig.closedLoop.I(ModuleConstants.kDrivingI)
-        self.drivingConfig.closedLoop.D(ModuleConstants.kDrivingD)
-        self.drivingConfig.closedLoop.velocityFF(ModuleConstants.kDrivingFF)
-        self.drivingConfig.closedLoop.outputRange(
-            ModuleConstants.kDrivingMinOutput, ModuleConstants.kDrivingMaxOutput
+    def _get_driving_position(self) -> float:
+        """Returns the distance driven by the wheel, in meters."""
+        return (
+            self.driving_encoder.get_position().get()
+            * ModuleConstants.DRIVING_ENCODER_POSITION_FACTOR
         )
 
-        # Set the PID gains for the turning motor. Note these are example gains, and you
-        # may need to tune them for your own robot!
-        self.turningConfig.closedLoop.P(ModuleConstants.kTurningP)
-        self.turningConfig.closedLoop.I(ModuleConstants.kTurningI)
-        self.turningConfig.closedLoop.D(ModuleConstants.kTurningD)
-        self.turningConfig.closedLoop.velocityFF(ModuleConstants.kTurningFF)
-        self.turningConfig.closedLoop.outputRange(
-            ModuleConstants.kTurningMinOutput, ModuleConstants.kTurningMaxOutput
+    def _get_driving_velocity(self) -> float:
+        """Returns the speed of the wheel, in meters per second."""
+        return (
+            self.driving_encoder.get_velocity().get()
+            * ModuleConstants.DRIVING_ENCODER_VELOCITY_FACTOR
         )
 
-        self.drivingConfig.setIdleMode(ModuleConstants.kDrivingMotorIdleMode)
-        self.turningConfig.setIdleMode(ModuleConstants.kTurningMotorIdleMode)
-        # XXX -- can we set current limits?
-
-        # Save the SPARK MAX configurations. If a SPARK MAX browns out during
-        # operation, it will maintain the above configurations.
-        self.drivingSparkMax.configure(
-            self.drivingConfig,
-            ResetMode.kResetSafeParameters,
-            PersistMode.kPersistParameters,
-        )
-        self.turningSparkMax.configure(
-            self.turningConfig,
-            ResetMode.kResetSafeParameters,
-            PersistMode.kPersistParameters,
+    def _get_turning_position(self) -> float:
+        """Returns the angle of the module's absolute encoder, in radians."""
+        return (
+            self.turning_encoder.get_position().get()
+            * ModuleConstants.TURNING_ENCODER_POSITION_FACTOR
         )
 
-        self.chassisAngularOffset = chassisAngularOffset
-        self.desiredState.angle = Rotation2d(self.turningEncoder.getPosition())
-        self.drivingEncoder.setPosition(0)
-
-    def getState(self) -> SwerveModuleState:
+    def get_state(self) -> SwerveModuleVelocity:
         """Returns the current state of the module.
 
         :returns: The current state of the module.
         """
         # Apply chassis angular offset to the encoder position to get the position
         # relative to the chassis.
-        return SwerveModuleState(
-            self.drivingEncoder.getVelocity(),
-            Rotation2d(self.turningEncoder.getPosition() - self.chassisAngularOffset),
+        return SwerveModuleVelocity(
+            self._get_driving_velocity(),
+            Rotation2d(self._get_turning_position() - self.chassis_angular_offset),
         )
 
-    def getPosition(self) -> SwerveModulePosition:
+    def get_position(self) -> SwerveModulePosition:
         """Returns the current position of the module.
 
         :returns: The current position of the module.
@@ -141,40 +99,41 @@ class MAXSwerveModule:
         # Apply chassis angular offset to the encoder position to get the position
         # relative to the chassis.
         return SwerveModulePosition(
-            self.drivingEncoder.getPosition(),
-            Rotation2d(self.turningEncoder.getPosition() - self.chassisAngularOffset),
+            self._get_driving_position(),
+            Rotation2d(self._get_turning_position() - self.chassis_angular_offset),
         )
 
-    def setDesiredState(self, desiredState: SwerveModuleState) -> None:
+    def set_desired_state(self, desired_state: SwerveModuleVelocity) -> None:
         """Sets the desired state for the module.
 
-        :param desiredState: Desired state with speed and angle.
-
+        :param desired_state: Desired state with speed and angle.
         """
         # Apply chassis angular offset to the desired state.
-        correctedDesiredState = SwerveModuleState()
-        correctedDesiredState.speed = desiredState.speed
-        correctedDesiredState.angle = desiredState.angle + Rotation2d(
-            self.chassisAngularOffset
+        corrected_desired_state = SwerveModuleVelocity(
+            desired_state.velocity,
+            desired_state.angle + Rotation2d(self.chassis_angular_offset),
         )
 
         # Optimize the reference state to avoid spinning further than 90 degrees.
-        SwerveModuleState.optimize(
-            correctedDesiredState, Rotation2d(self.turningEncoder.getPosition())
+        corrected_desired_state = corrected_desired_state.optimize(
+            Rotation2d(self._get_turning_position())
         )
 
-        # Command driving and turning SPARKS MAX towards their respective setpoints.
-        self.drivingPidController.setReference(
-            correctedDesiredState.speed, SparkMax.ControlType.kVelocity
+        # Command driving and turning SPARKS towards their respective setpoints,
+        # converted to the SPARKs' native units (RPM and rotations).
+        self.driving_closed_loop_controller.set_setpoint(
+            corrected_desired_state.velocity
+            / ModuleConstants.DRIVING_ENCODER_VELOCITY_FACTOR,
+            rev.SparkBase.ControlType.VELOCITY,
         )
-        self.turningPidController.setReference(
-            correctedDesiredState.angle.radians(), SparkMax.ControlType.kPosition
+        self.turning_closed_loop_controller.set_setpoint(
+            corrected_desired_state.angle.radians()
+            / ModuleConstants.TURNING_ENCODER_POSITION_FACTOR,
+            rev.SparkBase.ControlType.POSITION,
         )
 
-        self.desiredState = desiredState
+        self.desired_state = desired_state
 
-    def resetEncoders(self) -> None:
-        """
-        Zeroes all the SwerveModule encoders.
-        """
-        self.drivingEncoder.setPosition(0)
+    def reset_encoders(self) -> None:
+        """Zeroes all the SwerveModule encoders."""
+        self.driving_encoder.set_position(0)

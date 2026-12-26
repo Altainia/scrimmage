@@ -1,9 +1,9 @@
 """The RobotPy REV helper (lockstep/scrimmage_lockstep/rev.py) against fake `rev`, `hal`, `wpilib` and `wpimath` modules.
 
-The helper is a port of the Java agent's ScrimmageRev: these tests check the same rules (units, signs, zero offset,
-followers, the position preset, dt, the vbus floor, rebuilding only on a motor change, the iterate guard). The fakes
-model just enough of REV's SparkSim: `iterate` integrates its position from the velocity it's given and mirrors it
-into the selected feedback sensor, the way REVLib does; the sensor sims belong to the SPARK, as REV's sim state does.
+The helper drives REVLib 2027's simulation: these tests check its rules (each SPARK's frame, followers, the raw
+absolute position, dt, rebuilding only on a motor change, the iterate guard). The fakes model just enough of REVLib
+2027's SparkSim: `iterate` takes the plant's velocity (and position) and returns the voltage REV's firmware applied,
+in the SPARK's frame, a follower applying its leader's; the sensor sims belong to the SPARK, as REV's sim state does.
 """
 
 import importlib.util
@@ -35,114 +35,74 @@ class Value:
 
 
 class Sensor:
-    """A SparkAbsoluteEncoderSim / SparkRelativeEncoderSim / SparkLimitSwitchSim stand-in."""
+    """A SparkAbsoluteEncoderSim / SparkLimitSwitchSim stand-in."""
 
     def __init__(self):
         self.position = 0.0
         self.velocity = 0.0
         self.pressed = False
 
-    def setPosition(self, p):
+    def set_position(self, p):
         self.position = p
 
-    def getPosition(self):
+    def get_position(self):
         return self.position
 
-    def setVelocity(self, v):
+    def set_velocity(self, v):
         self.velocity = v
 
-    def getVelocity(self):
+    def get_velocity(self):
         return self.velocity
 
-    def setPressed(self, p):
+    def set_pressed(self, p):
         self.pressed = p
 
-    def getPressed(self):
+    def get_pressed(self):
         return self.pressed
 
 
-class Enum:
-    def __init__(self, name):
-        self.name = name
+BUS = 12.0   # V: the fake firmware's bus (REV's simulated battery)
 
 
 def make_rev(missing=()):
     rev = types.ModuleType("rev")
-
-    class FeedbackSensor:
-        kPrimaryEncoder = Enum("kPrimaryEncoder")
-        kAbsoluteEncoder = Enum("kAbsoluteEncoder")
-        kAlternateOrExternalEncoder = Enum("kAlternateOrExternalEncoder")
-
-    class EncoderConfigAccessor:
-        def __init__(self):
-            self.pos_f, self.vel_f = 1.0, 1.0
-
-        def getPositionConversionFactor(self):
-            return self.pos_f
-
-        def getVelocityConversionFactor(self):
-            return self.vel_f
-
-    class AbsoluteEncoderConfigAccessor(EncoderConfigAccessor):
-        def __init__(self):
-            super().__init__()
-            self.inverted, self.zero = False, 0.0
-
-        def getInverted(self):
-            return self.inverted
-
-        def getZeroOffset(self):
-            return self.zero
-
-    class ClosedLoopConfigAccessor:
-        def __init__(self):
-            self.sensor = FeedbackSensor.kPrimaryEncoder
-
-        def getFeedbackSensor(self):
-            return self.sensor
+    sparks = {}   # device id -> SPARK, as the fake firmware's CAN bus sees them
 
     class SparkBaseConfigAccessor:
-        # properties, as in robotpy-rev (the helper checks the API on the classes)
-        encoder = property(lambda self: self._encoder)
-        absoluteEncoder = property(lambda self: self._abs)
-        closedLoop = property(lambda self: self._closed_loop)
-
         def __init__(self):
             self.inverted, self.leader, self.follow_inverted = False, 0, False
-            self._encoder = EncoderConfigAccessor()
-            self._abs = AbsoluteEncoderConfigAccessor()
-            self._closed_loop = ClosedLoopConfigAccessor()
 
-        def getInverted(self):
+        def get_inverted(self):
             if isinstance(self.inverted, Exception):
                 raise self.inverted
             return self.inverted
 
-        def getFollowerModeLeaderId(self):
+        def get_follower_mode_leader_id(self):
             return self.leader
 
-        def getFollowerModeInverted(self):
+        def get_follower_mode_inverted(self):
             return self.follow_inverted
 
-    class SparkBase:
+    class SparkLowLevel:
         class MotorType:
-            kBrushless = "kBrushless"
-            kBrushed = "kBrushed"
+            BRUSHLESS = "BRUSHLESS"
+            BRUSHED = "BRUSHED"
 
-        configAccessor = property(lambda self: self._config)
+    class SparkBase(SparkLowLevel):
+        config_accessor = property(lambda self: self._config)
 
-        def __init__(self, deviceID, type):
-            self.device_id, self.motor_type = deviceID, type
+        def __init__(self, can_port, device_id, type):
+            self.can_port, self.device_id, self.motor_type = can_port, device_id, type
             self._config = SparkBaseConfigAccessor()
             self.duty = 0.0
             # REV's sim state belongs to the device: every SparkSim of this SPARK sees the same sensors
-            self.abs, self.fwd, self.rev, self.rel = Sensor(), Sensor(), Sensor(), Sensor()
+            self.abs, self.fwd, self.rev = Sensor(), Sensor(), Sensor()
+            sparks.setdefault(device_id, self)
 
-        def getDeviceId(self):
+        def get_device_id(self):
             return self.device_id
 
-        def set(self, duty):
+        def set_throttle(self, duty):
             self.duty = duty
 
     class SparkMax(SparkBase):
@@ -152,74 +112,63 @@ def make_rev(missing=()):
         pass
 
     class SparkSim:
+        """REVLib 2027's: iterate hands over the plant's state and returns the voltage the firmware applied, in the
+        SPARK's frame (before any inversion); a follower applies its leader's, unsigned by the follow inversion."""
         created = []
 
         def __init__(self, spark, motor):
             self.spark, self.motor = spark, motor
-            self.position = 0.0
-            self.applied = 0.0
-            self.bus = None
-            self.current = None
-            self.iterations = []    # (velocity, vbus, dt)
-            self.applied_sets = []
+            self.iterations = []    # (velocity, position or None)
             self.fail = None
             SparkSim.created.append(self)
 
-        def iterate(self, velocity, vbus, dt):
+        def iterate(self, velocity, position=None):
             if self.fail:
                 raise self.fail
-            self.iterations.append((velocity, vbus, dt))
-            cfg = self.spark.configAccessor
-            if cfg.closedLoop.sensor.name == "kAbsoluteEncoder":
-                f = cfg.absoluteEncoder
-                self.position += velocity / (f.vel_f or 1.0) / 60.0 * dt * (f.pos_f or 1.0)
-                self.spark.abs.position, self.spark.abs.velocity = self.position, velocity
-            elif cfg.closedLoop.sensor.name == "kPrimaryEncoder":
-                f = cfg.encoder
-                self.position += velocity / (f.vel_f or 1.0) / 60.0 * dt * (f.pos_f or 1.0)
-                # REV low-pass filters the velocity it reports
-                self.spark.rel.position, self.spark.rel.velocity = self.position, 0.9 * velocity
-            self.applied = self.spark.duty  # "the controller": the duty cycle the robot asked for
+            self.iterations.append((velocity, position))
+            leader = self.spark.config_accessor.leader
+            src = self.spark if leader == 0 else sparks.get(leader)
+            return 0.0 if src is None else src.duty * BUS
 
-        def setPosition(self, p):
-            self.position = p
-
-        def getAppliedOutput(self):
-            return self.applied
-
-        def setAppliedOutput(self, a):
-            self.applied = a
-            self.applied_sets.append(a)
-
-        def setBusVoltage(self, v):
-            self.bus = v
-
-        def setMotorCurrent(self, a):
-            self.current = a
-
-        def getAbsoluteEncoderSim(self):
+        def get_absolute_encoder_sim(self):
             return self.spark.abs
 
-        def getForwardLimitSwitchSim(self):
+        def get_forward_limit_switch_sim(self):
             return self.spark.fwd
 
-        def getReverseLimitSwitchSim(self):
+        def get_reverse_limit_switch_sim(self):
             return self.spark.rev
 
-        def getRelativeEncoderSim(self):
-            return self.spark.rel
-
     class SparkMaxSim(SparkSim):
-        def iterate(self, velocity, vbus, dt):  # robotpy-rev: each sim class may define its own iterate
-            super().iterate(velocity, vbus, dt)
+        def iterate(self, velocity, position=None):  # robotpy-rev: each sim class may define its own iterate
+            return super().iterate(velocity, position)
 
     class SparkFlexSim(SparkSim):
         pass
 
-    for cls in (FeedbackSensor, EncoderConfigAccessor, AbsoluteEncoderConfigAccessor, ClosedLoopConfigAccessor,
-                SparkBaseConfigAccessor, SparkBase, SparkMax, SparkFlex, SparkSim, SparkMaxSim, SparkFlexSim):
+    class REVSimNoise:
+        def __init__(self):
+            self.seed = None
+
+        def set_seed(self, seed):
+            self.seed = seed
+
+    class REVSim:
+        auto_write = True
+        _noise = REVSimNoise()
+
+        @staticmethod
+        def auto_write_robot_controller_voltage(on):
+            REVSim.auto_write = on
+
+        @staticmethod
+        def noise():
+            return REVSim._noise
+
+    for cls in (SparkBaseConfigAccessor, SparkLowLevel, SparkBase, SparkMax, SparkFlex, SparkSim, SparkMaxSim,
+                SparkFlexSim, REVSimNoise, REVSim):
         setattr(rev, cls.__name__, cls)
-    rev.SparkAbsoluteEncoderSim = rev.SparkRelativeEncoderSim = rev.SparkLimitSwitchSim = Sensor
+    rev.SparkAbsoluteEncoderSim = rev.SparkLimitSwitchSim = Sensor
     for name in missing:
         delattr(rev, name)
     return rev
@@ -235,7 +184,7 @@ class Fakes:
 
         class SimDevice:
             class Direction:
-                kInput, kOutput, kBidir = 0, 1, 2
+                INPUT, OUTPUT, BIDIR = 0, 1, 2
 
             def __init__(self, name):
                 self.name = name
@@ -247,49 +196,48 @@ class Fakes:
             def __bool__(self):
                 return self.ok
 
-            def createDouble(self, name, direction, initial):
+            def create_double(self, name, direction, initial):
                 v = self.values[name] = Value(initial)
                 return v
 
-            createBoolean = createDouble
+            create_boolean = create_double
 
         self.hal = types.ModuleType("hal")
         self.hal.SimDevice = SimDevice
         self.hal_sim = types.ModuleType("hal.simulation")
-        self.hal_sim.registerSimPeriodicBeforeCallback = lambda cb: self.callbacks.append(cb) or ("SimCB", cb)
+        self.hal_sim.register_sim_periodic_before_callback = lambda cb: self.callbacks.append(cb) or ("SimCB", cb)
         self.hal.simulation = self.hal_sim
         self.wpilib = types.ModuleType("wpilib")
-        self.wpilib.Timer = types.SimpleNamespace(getFPGATimestamp=lambda: fakes.now)
+        # the robot's clock, in nanoseconds
+        self.wpilib.RobotController = types.SimpleNamespace(get_time=lambda: round(fakes.now * 1e9))
+        self.wpilib.CANPort = types.SimpleNamespace(CAN_S0="CAN_S0")
 
         class DCMotor:
             def __init__(self, name, n):
                 self.name, self.n = name, n
 
             @staticmethod
-            def NEO(n=1):
-                return DCMotor("NEO", n)
+            def neo(n=1):
+                return DCMotor("neo", n)
 
             @staticmethod
-            def NEO550(n=1):
-                return DCMotor("NEO550", n)
+            def neo550(n=1):
+                return DCMotor("neo550", n)
 
             @staticmethod
-            def neoVortex(n=1):
-                return DCMotor("neoVortex", n)
+            def neo_vortex(n=1):
+                return DCMotor("neo_vortex", n)
 
-        self.plant = types.ModuleType("wpimath.system.plant")
-        self.plant.DCMotor = DCMotor
         self.wpimath = types.ModuleType("wpimath")
-        self.wpimath.system = types.ModuleType("wpimath.system")
-        self.wpimath.system.plant = self.plant
+        self.wpimath.DCMotor = DCMotor
 
     def modules(self):
         return {"rev": self.rev, "hal": self.hal, "hal.simulation": self.hal_sim, "wpilib": self.wpilib,
-                "wpimath": self.wpimath, "wpimath.system": self.wpimath.system, "wpimath.system.plant": self.plant}
+                "wpimath": self.wpimath}
 
     def device(self, spark):
         kind = "SparkFlex" if isinstance(spark, self.rev.SparkFlex) else "SparkMax"
-        return self.devices[f"ScrimmageREV:{kind}[{spark.getDeviceId()}]"].values
+        return self.devices[f"ScrimmageREV:{kind}[{spark.get_device_id()}]"].values
 
     def sim(self, spark):
         """The helper's (latest) SparkSim for this SPARK."""
@@ -324,7 +272,7 @@ def env(monkeypatch, capsys):
 
 def spark(env, id_, flex=False):
     cls = env.rev.SparkFlex if flex else env.rev.SparkMax
-    return cls(id_, cls.MotorType.kBrushless)
+    return cls("CAN_S0", id_, cls.MotorType.BRUSHLESS)
 
 
 def step(env, dt=0.02):
@@ -409,31 +357,32 @@ def test_every_import_style_and_construction_registers(env):
 
     class MySpark(env.rev.SparkMax):
         def __init__(self, id_):
-            super().__init__(id_, env.rev.SparkMax.MotorType.kBrushless)
+            super().__init__("CAN_S0", id_, env.rev.SparkMax.MotorType.BRUSHLESS)
             self.extra = True
 
-    a = SparkMax(1, SparkMax.MotorType.kBrushless)
-    b = env.rev.SparkMax(deviceID=2, type=SparkMax.MotorType.kBrushed)
+    a = SparkMax("CAN_S0", 1, SparkMax.MotorType.BRUSHLESS)
+    b = env.rev.SparkMax(can_port="CAN_S0", device_id=2, type=SparkMax.MotorType.BRUSHED)
     c = MySpark(3)
-    d = env.rev.SparkFlex(4, env.rev.SparkFlex.MotorType.kBrushless)
-    assert (a.device_id, a.motor_type) == (1, "kBrushless")
-    assert (b.device_id, b.motor_type) == (2, "kBrushed")  # keyword arguments pass through unchanged
+    d = env.rev.SparkFlex("CAN_S0", 4, env.rev.SparkFlex.MotorType.BRUSHLESS)
+    assert (a.device_id, a.motor_type) == (1, "BRUSHLESS")
+    assert (b.device_id, b.motor_type) == (2, "BRUSHED")  # keyword arguments pass through unchanged
     assert c.extra and c.device_id == 3
     assert len(env.callbacks) == 1  # the first SPARK hooks the robot loop, once
     step(env)
     assert sorted(env.devices) == ["ScrimmageREV:SparkFlex[4]", "ScrimmageREV:SparkMax[1]", "ScrimmageREV:SparkMax[2]",
                                    "ScrimmageREV:SparkMax[3]"]
-    assert env.sim(d).motor.name == "neoVortex" and env.sim(a).motor.name == "NEO"
+    assert env.sim(d).motor.name == "neo_vortex" and env.sim(a).motor.name == "neo"
     assert isinstance(env.sim(d), env.rev.SparkFlexSim) and isinstance(env.sim(a), env.rev.SparkMaxSim)
 
 
-def test_the_callback_steps_with_the_fpga_clock(env):
+def test_the_callback_steps_with_the_robot_clock(env):
     s = spark(env, 1)
     env.now = 1.0
     env.callbacks[0]()
+    env.device(s)["absRotations"].set(0.05)
     env.now = 1.05
     env.callbacks[0]()
-    assert [it[2] for it in env.sim(s).iterations] == pytest.approx([0.02, 0.05])
+    assert s.abs.velocity == pytest.approx(0.05 / 0.05 * 60.0)   # dt from the robot's clock (ns)
 
 
 def test_a_duplicate_device_name_is_not_simulated(env, capsys):
@@ -456,60 +405,43 @@ def test_missing_rev_api_is_unavailable_once_and_robot_iterate_passes_through(mo
     spark(fakes, 2)
     assert capsys.readouterr().out == P + "REV sim unavailable: no rev.SparkFlexSim\n"
     assert fakes.callbacks == []
-    robot_sim = fakes.rev.SparkMaxSim(a, fakes.plant.DCMotor.NEO(1))
-    robot_sim.iterate(1.0, 12.0, 0.02)  # the robot's own sim physics keeps working
-    assert robot_sim.iterations == [(1.0, 12.0, 0.02)]
+    robot_sim = fakes.rev.SparkMaxSim(a, fakes.wpimath.DCMotor.neo(1))
+    robot_sim.iterate(1.0)  # the robot's own sim physics keeps working
+    assert robot_sim.iterations == [(1.0, None)]
 
 
 # ---------------------------------------------------------------------------------------------------- the loop
 
 
-def test_velocity_dt_and_vbus_floor(env):
+def test_rev_is_seeded_and_leaves_the_battery_voltage_to_scrimmage(env):
+    spark(env, 1)
+    assert env.rev.REVSim.auto_write is False          # scrimmage writes the robot controller's input voltage
+    assert env.rev.REVSim.noise().seed == env.helper.NOISE_SEED
+
+
+def test_velocity_and_position_in_the_sparks_frame(env):
     s = spark(env, 1)
-    s.configAccessor.encoder.vel_f = 0.5
     step(env)
     dev = env.device(s)
     dev["velocity"].set(600.0)
-    dev["vbus"].set(0.0)
-    step(env, 0.03)
-    assert env.sim(s).iterations[-1] == pytest.approx((300.0, 0.1, 0.03))
-    s.configAccessor.inverted = True  # the SPARK's frame is the physical one negated
-    dev["vbus"].set(11.0)
     step(env)
-    assert env.sim(s).iterations[-1] == pytest.approx((-300.0, 11.0, 0.02))
-
-
-def test_first_loop_dt_is_0_02_and_dt_le_0_skips_iterate(env):
-    s = spark(env, 1)
-    s.duty = 0.5
-    env.helper.loop_once(10.0)
-    assert env.sim(s).iterations[-1][2] == pytest.approx(0.02)
-    env.helper.loop_once(10.0)  # dt = 0
-    env.helper.loop_once(9.0)   # dt < 0
-    assert len(env.sim(s).iterations) == 1
-    assert env.device(s)["motorVoltage"].get() == pytest.approx(6.0)  # still published
-
-
-def test_zero_conversion_factor_counts_as_one(env):
-    s = spark(env, 1)
-    s.configAccessor.encoder.vel_f = 0.0
+    assert env.sim(s).iterations[-1] == (600.0, None)  # no position from scrimmage yet: the velocity alone
+    dev["position"].set(2.5)
     step(env)
-    env.device(s)["velocity"].set(100.0)
+    assert env.sim(s).iterations[-1] == (600.0, 2.5)
+    s.config_accessor.inverted = True  # the SPARK's frame is the physical one negated
     step(env)
-    assert env.sim(s).iterations[-1][0] == pytest.approx(100.0)
+    assert env.sim(s).iterations[-1] == (-600.0, -2.5)
 
 
-def test_motor_voltage_and_current(env):
+def test_motor_voltage_is_the_applied_voltage_on_the_physical_motor(env):
     s = spark(env, 1)
     s.duty = 0.25
-    s.configAccessor.inverted = True
     step(env)
-    dev = env.device(s)
-    dev["vbus"].set(12.0)
-    dev["current"].set(7.5)
+    assert env.device(s)["motorVoltage"].get() == pytest.approx(3.0)
+    s.config_accessor.inverted = True
     step(env)
-    assert dev["motorVoltage"].get() == pytest.approx(-3.0)
-    assert env.sim(s).current == pytest.approx(7.5)
+    assert env.device(s)["motorVoltage"].get() == pytest.approx(-3.0)
 
 
 def test_limit_switches(env):
@@ -524,115 +456,58 @@ def test_limit_switches(env):
     assert s.fwd.pressed is False and s.rev.pressed is True
 
 
-def test_absolute_position_offset_inversion_and_velocity(env):
+def test_the_absolute_encoder_gets_the_raw_magnet_position_and_rpm(env):
+    """REV's firmware applies the robot's zero offset and inversion itself."""
     s = spark(env, 1)
-    abs_cfg = s.configAccessor.absoluteEncoder
-    abs_cfg.zero, abs_cfg.inverted, abs_cfg.pos_f, abs_cfg.vel_f = 0.1, True, 2.0, 3.0
     step(env)
     dev = env.device(s)
     dev["absRotations"].set(5.30)
     step(env)
-    # REVLib: the offset is the reading at zero as if not inverted; inverted reads backwards from there
-    assert s.abs.position == pytest.approx((1.0 - 0.2) * 2.0)
+    assert s.abs.position == pytest.approx(0.30)
+    assert s.abs.velocity == pytest.approx(5.30 / 0.02 * 60.0)   # from the start's 0
     dev["absRotations"].set(5.32)
     step(env, 0.04)
-    assert s.abs.position == pytest.approx((1.0 - 0.22) * 2.0)
-    assert s.abs.velocity == pytest.approx(-0.02 / 0.04 * 60.0 * 3.0)
+    assert s.abs.position == pytest.approx(0.32)
+    assert s.abs.velocity == pytest.approx(0.02 / 0.04 * 60.0)
 
 
-def test_absolute_feedback_drives_iterate_and_keeps_the_real_position(env):
+def test_the_first_loop_dt_is_0_02_and_dt_le_0_keeps_the_velocity(env):
     s = spark(env, 1)
-    cfg = s.configAccessor
-    cfg.closedLoop.sensor = env.rev.FeedbackSensor.kAbsoluteEncoder
-    cfg.absoluteEncoder.pos_f, cfg.absoluteEncoder.vel_f = 360.0, 6.0
-    step(env)
-    dev = env.device(s)
-    dev["absRotations"].set(0.25)
-    step(env)
-    dev["absRotations"].set(0.26)
-    dev["velocity"].set(999.0)  # the motor's speed: not what an absolute-encoder closed loop sees
-    step(env)
-    v_expected = 0.01 / 0.02 * 60.0 * 6.0
-    assert env.sim(s).iterations[-1][0] == pytest.approx(v_expected)
-    # the preset made iterate's integrated position land on the real one, and the real one is put back after
-    assert env.sim(s).position == pytest.approx(0.26 * 360.0)
-    assert s.abs.position == pytest.approx(0.26 * 360.0)
-    assert s.abs.velocity == pytest.approx(v_expected)
+    env.helper.loop_once(10.0)
+    env.device(s)["absRotations"].set(0.01)
+    env.helper.loop_once(10.02)
+    assert s.abs.velocity == pytest.approx(0.01 / 0.02 * 60.0)
+    env.helper.loop_once(10.02)  # dt = 0
+    env.helper.loop_once(9.0)    # dt < 0
+    assert s.abs.velocity == pytest.approx(0.01 / 0.02 * 60.0)
+    assert len(env.sim(s).iterations) == 4   # iterated every loop all the same: REV never runs its own plant on it
 
 
-def test_primary_feedback_position_preset_lands_on_the_real_position(env):
-    s = spark(env, 1)
-    enc = s.configAccessor.encoder
-    enc.pos_f, enc.vel_f = 2.0, 0.5
-    step(env)
-    dev = env.device(s)
-    dev["position"].set(10.0)
-    dev["velocity"].set(120.0)
-    step(env)
-    assert env.sim(s).iterations[-1][0] == pytest.approx(60.0)
-    assert env.sim(s).position == pytest.approx(20.0)  # iterate's integral ended on rotations * factor
-    assert s.rel.position == pytest.approx(20.0)
-    assert s.rel.velocity == pytest.approx(54.0)       # iterate's own (filtered) velocity, not overwritten
-
-
-def test_robot_set_position_is_preserved(env):
-    s = spark(env, 1)
-    s.rel.position = 5.0  # the robot set the encoder before the first loop
-    env.helper.loop_once(0.0)
-    dev = env.device(s)
-    dev["position"].set(1.0)
-    step(env)
-    assert s.rel.position == pytest.approx(6.0)
-    s.rel.position = 0.0  # robot: encoder.setPosition(0)
-    dev["position"].set(1.5)
-    step(env)
-    assert s.rel.position == pytest.approx(0.5)
-
-
-def test_unbound_position_leaves_the_encoder_to_rev(env):
-    s = spark(env, 1)
-    s.configAccessor.closedLoop.sensor = env.rev.FeedbackSensor.kAlternateOrExternalEncoder
-    step(env)
-    env.device(s)["velocity"].set(60.0)
-    s.rel.position = 3.0
-    step(env)
-    assert s.rel.position == pytest.approx(3.0)  # NaN position: the helper doesn't touch it
-
-
-def test_not_primary_feedback_sets_velocity_itself(env):
-    s = spark(env, 1)
-    s.configAccessor.closedLoop.sensor = env.rev.FeedbackSensor.kAlternateOrExternalEncoder
-    s.configAccessor.encoder.pos_f = 4.0
-    step(env)
-    dev = env.device(s)
-    dev["position"].set(2.0)
-    dev["velocity"].set(30.0)
-    step(env)
-    assert s.rel.position == pytest.approx(8.0)
-    assert s.rel.velocity == pytest.approx(30.0)
-
-
-def test_followers_mirror_the_physical_output(env):
+def test_followers_drive_their_motors_as_their_leader_does(env):
     leader = spark(env, 1)
-    leader.configAccessor.inverted = True
+    leader.config_accessor.inverted = True
     leader.duty = 0.5
     follower = spark(env, 2)
-    follower.configAccessor.leader = 1
-    follower.configAccessor.follow_inverted = True
+    follower.config_accessor.leader = 1
+    follower.config_accessor.follow_inverted = True
     plain = spark(env, 3)
-    plain.configAccessor.leader = 1
+    plain.config_accessor.leader = 1
+    plain.config_accessor.inverted = True   # a follower's own inverted setting doesn't count while it follows
     step(env)
     assert env.device(leader)["motorVoltage"].get() == pytest.approx(-6.0)
     assert env.device(follower)["motorVoltage"].get() == pytest.approx(6.0)
     assert env.device(plain)["motorVoltage"].get() == pytest.approx(-6.0)
-    assert env.sim(follower).applied_sets == [-0.5]
-    assert env.sim(follower).iterations == []  # followers aren't iterated
-    assert env.sim(follower).bus == pytest.approx(12.0)
+    # every follower is iterated too, in its own frame (its leader's, turned round by the follow inversion)
+    env.device(follower)["velocity"].set(100.0)
+    env.device(plain)["velocity"].set(100.0)
+    step(env)
+    assert env.sim(follower).iterations[-1] == (100.0, None)
+    assert env.sim(plain).iterations[-1] == (-100.0, None)
 
 
 def test_a_follower_of_a_missing_leader_outputs_0_and_says_so_once(env, capsys):
     f = spark(env, 4)
-    f.configAccessor.leader = 9
+    f.config_accessor.leader = 9
     step(env)
     step(env)
     assert capsys.readouterr().out == (P + "SPARK MAX 4 follows CAN id 9, but the robot program has no SPARK with "
@@ -652,7 +527,7 @@ def test_rebuild_only_when_the_motor_changes(env):
     env.device(s)["motor"].set(2.0)
     step(env)
     step(env)
-    assert [x.motor.name for x in sims()] == ["NEO", "NEO550"]
+    assert [x.motor.name for x in sims()] == ["neo", "neo550"]
     f = spark(env, 2, flex=True)
     step(env)
     env.device(f)["motor"].set(3.0)
@@ -679,7 +554,7 @@ def test_a_throwing_spark_is_dropped_and_the_others_continue(env, capsys):
 def test_a_spark_failing_in_prepare_is_dropped(env, capsys):
     bad = spark(env, 7)
     good = spark(env, 8)
-    bad.configAccessor.inverted = ValueError("bad config")
+    bad.config_accessor.inverted = ValueError("bad config")
     step(env)
     assert capsys.readouterr().out == P + "SPARK MAX 7 is no longer simulated: ValueError: bad config\n"
     assert len(env.sim(good).iterations) == 1
@@ -701,16 +576,16 @@ def test_a_failing_loop_never_raises_and_says_once(env, capsys, monkeypatch):
 
 
 def robot_simulation_periodic(sim):
-    sim.iterate(100.0, 12.0, 0.02)
+    sim.iterate(100.0)
 
 
 def test_robot_iterate_is_ignored_and_counted(env, capsys):
     s = spark(env, 1)
-    robot_sim = env.rev.SparkMaxSim(s, env.plant.DCMotor.NEO(1))
+    robot_sim = env.rev.SparkMaxSim(s, env.wpimath.DCMotor.neo(1))
     robot_simulation_periodic(robot_sim)
     robot_simulation_periodic(robot_sim)
-    flex_sim = env.rev.SparkFlexSim(spark(env, 2, flex=True), env.plant.DCMotor.neoVortex(1))
-    flex_sim.iterate(1.0, 12.0, 0.02)
+    flex_sim = env.rev.SparkFlexSim(spark(env, 2, flex=True), env.wpimath.DCMotor.neo_vortex(1))
+    flex_sim.iterate(1.0)
     assert robot_sim.iterations == [] and flex_sim.iterations == []
     env.helper.report()
     assert capsys.readouterr().out == (P + "ignored 3 robot-side sim writes (SparkSim.iterate from "
@@ -723,10 +598,10 @@ def test_robot_iterate_is_ignored_and_counted(env, capsys):
 
 def test_lambda_callers_are_named_like_the_java_agent(env, capsys):
     s = spark(env, 1)
-    robot_sim = env.rev.SparkMaxSim(s, env.plant.DCMotor.NEO(1))
+    robot_sim = env.rev.SparkMaxSim(s, env.wpimath.DCMotor.neo(1))
 
     def start_sim_thread():
-        f = lambda: robot_sim.iterate(1.0, 12.0, 0.02)  # noqa: E731
+        f = lambda: robot_sim.iterate(1.0)  # noqa: E731
         f()
 
     start_sim_thread()
@@ -755,17 +630,17 @@ def test_the_summary_is_printed_by_the_robot_loop_not_a_thread(env, capsys):
     "0.0000scrimmage rev helper: ..."). First 0.1 s of robot time after the first ignored write, then at most every
     5 s while the count changes."""
     s = spark(env, 1)
-    robot_sim = env.rev.SparkSim(s, env.plant.DCMotor.NEO(1))
+    robot_sim = env.rev.SparkSim(s, env.wpimath.DCMotor.neo(1))
     step(env)
     capsys.readouterr()
-    robot_sim.iterate(100.0, 12.0, 0.02)
+    robot_sim.iterate(100.0)
     assert not any(t.name == "scrimmage-rev-report" for t in threading.enumerate())
     step(env)
     assert capsys.readouterr().out == ""                        # not yet 0.1 s
     for _ in range(5):
         step(env)
     assert capsys.readouterr().out.startswith(P + "ignored 1 robot-side sim writes (SparkSim.iterate from ")
-    robot_sim.iterate(100.0, 12.0, 0.02)
+    robot_sim.iterate(100.0)
     for _ in range(200):                                         # 4 s
         step(env)
     assert capsys.readouterr().out == ""
@@ -783,7 +658,6 @@ def test_math_helpers():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     assert mod._mod1(-0.25) == pytest.approx(0.75) and mod._mod1(2.5) == pytest.approx(0.5)
-    assert mod._factor(0.0) == 1.0 and mod._factor(2.0) == 2.0
 
 
 # ---------------------------------------------------------------------------------------------------- fix round 1
@@ -791,8 +665,8 @@ def test_math_helpers():
 
 def test_robot_iterate_on_the_base_sparksim_is_ignored(env, capsys):
     s = spark(env, 1)
-    robot_sim = env.rev.SparkSim(s, env.plant.DCMotor.NEO(1))  # robotpy-rev's base class can be built directly
-    robot_sim.iterate(100.0, 12.0, 0.02)
+    robot_sim = env.rev.SparkSim(s, env.wpimath.DCMotor.neo(1))  # robotpy-rev's base class can be built directly
+    robot_sim.iterate(100.0)
     assert robot_sim.iterations == []
     env.helper.report()
     assert capsys.readouterr().out.startswith(P + "ignored 1 robot-side sim writes (SparkSim.iterate from ")
@@ -815,13 +689,13 @@ def install_after(monkeypatch, capsys, build):
 def test_a_spark_built_before_install_registers_when_a_sim_is_built_for_it(monkeypatch, capsys):
     env, s = install_after(monkeypatch, capsys, lambda f: spark(f, 3))
     assert env.callbacks == []  # not known yet
-    robot_sim = env.rev.SparkMaxSim(s, env.plant.DCMotor.NEO(1))
+    robot_sim = env.rev.SparkMaxSim(s, env.wpimath.DCMotor.neo(1))
     assert len(env.callbacks) == 1
     s.duty = 0.5
     step(env)
     assert env.device(s)["motorVoltage"].get() == pytest.approx(6.0)  # driven by the helper
     assert env.sim(s) is not robot_sim and len(env.sim(s).iterations) == 1
-    robot_sim.iterate(1.0, 12.0, 0.02)  # now the helper drives it: the robot's own physics is ignored
+    robot_sim.iterate(1.0)  # now the helper drives it: the robot's own physics is ignored
     assert robot_sim.iterations == []
     env.helper.report()
     assert capsys.readouterr().out.startswith(P + "ignored 1 robot-side sim writes")
@@ -830,11 +704,11 @@ def test_a_spark_built_before_install_registers_when_a_sim_is_built_for_it(monke
 def test_a_sim_built_before_install_passes_through(monkeypatch, capsys):
     def build(f):
         s = spark(f, 3)
-        return f.rev.SparkSim(s, f.plant.DCMotor.NEO(1))
+        return f.rev.SparkSim(s, f.wpimath.DCMotor.neo(1))
 
     env, robot_sim = install_after(monkeypatch, capsys, build)
-    robot_sim.iterate(1.0, 12.0, 0.02)  # the helper doesn't drive this SPARK: the robot's own physics keeps working
-    assert robot_sim.iterations == [(1.0, 12.0, 0.02)]
+    robot_sim.iterate(1.0)  # the helper doesn't drive this SPARK: the robot's own physics keeps working
+    assert robot_sim.iterations == [(1.0, None)]
     env.helper.report()
     assert capsys.readouterr().out == ""
 
@@ -848,16 +722,16 @@ def test_a_spark_the_helper_does_not_drive_passes_through(env, capsys):
     step(env)
     capsys.readouterr()
     for s in (dup, bad):
-        robot_sim = env.rev.SparkMaxSim(s, env.plant.DCMotor.NEO(1))
+        robot_sim = env.rev.SparkMaxSim(s, env.wpimath.DCMotor.neo(1))
         robot_sim.fail = None
-        robot_sim.iterate(1.0, 12.0, 0.02)
-        assert robot_sim.iterations == [(1.0, 12.0, 0.02)]
+        robot_sim.iterate(1.0)
+        assert robot_sim.iterations == [(1.0, None)]
     assert env.callbacks and len(env.callbacks) == 1
     env.helper.report()
     assert capsys.readouterr().out == ""
 
 
-@pytest.mark.parametrize("code, model", [(math.nan, "NEO"), (2.5, "neoVortex"), (1.5, "NEO550"), (math.inf, "NEO")])
+@pytest.mark.parametrize("code, model", [(math.nan, "neo"), (2.5, "neo_vortex"), (1.5, "neo550"), (math.inf, "neo")])
 def test_the_motor_code_rounds_like_java(env, capsys, code, model):
     s = spark(env, 1)
     step(env)
