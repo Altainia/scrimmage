@@ -1,8 +1,8 @@
-// The Test tab's Setup (folded away over the blocks): the field and its start, where the robot starts (test_start.js), what holds a piece, the
+// Setup, a tab of its own beside the Test tab: the field and its start, where the robot starts (test_start.js), what holds a piece, the
 // hooks, the piece, the stations, the shuffle, the partner robot, the robot's weight and center of mass and the
 // mounts (test.js is the tab; test_floor.js holds the floor spread, the station boxes, leftovers and the grip).
 
-import { $, h, api, showMeasure, readMeasure, measureError, lengthWords } from "./app.js";
+import { $, h, api, currentTab, showMeasure, readMeasure, measureError, lengthWords } from "./app.js";
 import { headOf, setHead, appendBlocks } from "./blocks_defs.js";
 import { units } from "./units.js";
 import { i18n, t } from "./i18n.js";
@@ -14,7 +14,7 @@ import { openSweep } from "./test_dialogs.js";
 import { startSection } from "./test_start.js";
 
 // -- setup ------------------------------------------------------------------------------------------------------------
-// Several things load the robot (the tab opening, Setup opening, an edit, the robot changing) and their answers can
+// Several things load the robot (the tab opening, the Setup tab opening, an edit, the robot changing) and their answers can
 // come back in any order: only the latest load's answer is kept, so an older one can't put a stale robot (and version)
 // back. Each call resolves once the latest load has.
 let robotLoad = null;
@@ -284,7 +284,7 @@ export function renderSetup({ keepTyping = false } = {}) {
   const s = T.state;
   if (!s || !T.ws) return;
   const body = $("#test-setup-body");
-  const open = $("#test-setup").open;
+  const open = currentTab() === "setup";
   const pal = s.palette || {};
   const head = headOf(T.ws);
   const setup = head.setup || {};
@@ -296,7 +296,7 @@ export function renderSetup({ keepTyping = false } = {}) {
   if (hopper.size) sum.push(t("hopper: {bodies}", { bodies: [...hopper].join(", ") }));
   if (c) sum.push(t("robot {weight}", { weight: units.fmt(mass(c), "mass") }));
   if (T.robot) sum.push(T.robot.range ? t("field: {field}", { field: T.robot.range }) : t("plain field"));
-  $("#test-setup-sum").textContent = `· ${sum.join(" · ")}`;
+  $("#test-setup-sum").textContent = sum.join(" · ");
   if (!open) { T.setupKey = null; return; }      // filled in when it is opened
   const ro = !T.robot || !!T.robot.read_only;
   const feeding = hasFeed();

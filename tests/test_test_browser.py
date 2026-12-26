@@ -628,6 +628,7 @@ def _sentence(s):
 
 
 def _run(page, run_id):
+    page.click("#tab-btn-test")      # Run is on the Test tab (Setup is a tab of its own)
     page.wait_for_function("!document.querySelector('#test-run').disabled")
     page.click("#test-run")
     page.wait_for_function(f"__scrimmageTest.replay.runId === {run_id!r} && __scrimmageTest.state.running === null")
@@ -1007,11 +1008,11 @@ def _wait_file(pred, path, timeout=15.0):
 
 def test_setup_changes_the_stand_ins_weight_and_mounts_in_the_robot_file_and_the_hooks_in_the_test(test_page):
     page, path = test_page()
-    assert page.evaluate("document.querySelector('#test-setup').open") is False      # folded away at first
-    page.wait_for_function("document.querySelector('#test-setup summary').textContent.includes('robot 99.21 lb')")
+    assert page.evaluate("document.querySelector('#tab-setup').hidden") is True      # the Test tab shows first
+    page.wait_for_function("document.querySelector('#test-setup-sum').textContent.includes('robot 99.21 lb')")
     page_units(page, "metric")      # the rest in the robot file's own units, kg and m (mm here)
-    page.wait_for_function("document.querySelector('#test-setup summary').textContent.includes('robot 45 kg')")
-    page.click("#test-setup summary")
+    page.wait_for_function("document.querySelector('#test-setup-sum').textContent.includes('robot 45 kg')")
+    page.click("#tab-btn-setup")
     page.wait_for_selector("#test-mass")
     assert page.input_value("#test-mass") == "45"
     page.fill("#test-mass", "30")
@@ -1033,7 +1034,7 @@ def test_setup_changes_the_stand_ins_weight_and_mounts_in_the_robot_file_and_the
     page.evaluate("__scrimmageTest.saved")
     _wait_file(lambda: tomllib.loads(path.read_text(encoding="utf-8"))["test"].get("hooks") == ["arm.arm"], path)
     page.wait_for_function("__scrimmageTest.state?.palette?.hooks.includes('arm.arm')")
-    assert "hooks: arm.arm" in page.inner_text("#test-setup summary")
+    assert "hooks: arm.arm" in page.inner_text("#test-setup-sum")
     # the hooks offered are the mechanism's: not the drivetrain's or the chassis's
     assert page.locator("#test-setup .test-setup-hooks input[data-body='dt.left_1']").count() == 0
     assert page.locator("#test-setup .test-setup-hooks input[data-body='drive.chassis']").count() == 0
@@ -1047,7 +1048,7 @@ def test_setup_changes_the_stand_ins_weight_and_mounts_in_the_robot_file_and_the
 
 def test_setup_field_box_says_what_it_changes_and_how_to_undo_it(test_page):
     page, _ = test_page()
-    page.click("#test-setup summary")
+    page.click("#tab-btn-setup")
     hint = page.inner_text("#test-setup .test-setup-field .hint")
     assert "Picking a field moves the robot to that field's start (this changes robot.toml)." in hint
     assert "The Robot tab's Undo puts the old field and start back." in hint
@@ -1060,7 +1061,7 @@ def test_setup_mounts_try_values_is_whole_inside_setup(test_page, viewport):
     """The mounts table (a part name, four boxes and a button) is whole inside Setup: no sideways scrolling to
     reach "Try values…"."""
     page, _ = test_page(viewport=viewport)
-    page.click("#test-setup summary")
+    page.click("#tab-btn-setup")
     page.wait_for_selector("#test-setup [data-try='mount-arm']")
     rects = page.evaluate("""() => {
       const r = (el) => { const b = el.getBoundingClientRect(); return [b.left, b.right]; };
@@ -1079,7 +1080,7 @@ def test_setup_mounts_try_values_is_whole_inside_setup(test_page, viewport):
 
 def test_setup_try_values_sweeps_the_robots_weight(test_page):
     page, path = test_page()
-    page.click("#test-setup summary")
+    page.click("#tab-btn-setup")
     page.click("#test-setup [data-try='mass']")
     page.wait_for_selector("#test-sweep-dialog[open]")
     assert page.is_hidden("#test-sweep-which-field")
@@ -1099,8 +1100,10 @@ def test_setup_try_values_sweeps_the_robots_weight(test_page):
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_setup_and_a_sweep_meet_wcag_aa(test_page, scheme):
     page, _ = test_page(CHECKED, scheme)
-    page.click("#test-setup summary")
+    page.click("#tab-btn-setup")
     page.wait_for_selector("#test-mass")
+    assert page.evaluate(f"({CONTRAST_JS}).check(document.querySelector('#tab-setup'))") == []
+    page.click("#tab-btn-test")
     _sweep_block(page)
     page.wait_for_timeout(200)
     assert page.evaluate(f"({CONTRAST_JS}).check(document.querySelector('#tab-test'))") == []
@@ -1124,7 +1127,7 @@ def _toml(path):
 
 
 def _open_setup(page):
-    page.click("#test-setup summary")
+    page.click("#tab-btn-setup")
     page.wait_for_selector("#test-field")
 
 
@@ -2874,7 +2877,7 @@ def _root(page):
 
 def test_setup_lists_the_hooks_first_on_a_ladder_and_no_piece_list(test_page, tmp_path):
     page, _ = test_page(path=_ladder_test(tmp_path))
-    page.click("#test-setup summary")
+    page.click("#tab-btn-setup")
     page.wait_for_selector("#test-setup legend:text-is('Hooks: what grabs a bar')")
     legends = page.eval_on_selector_all("#test-setup legend", "xs => xs.map(x => x.textContent)")
     assert not [x for x in legends if "holds a piece" in x], legends
@@ -2883,7 +2886,7 @@ def test_setup_lists_the_hooks_first_on_a_ladder_and_no_piece_list(test_page, tm
 
 def test_a_hook_at_a_bar_places_the_robot_and_the_spin_boxes_move_it_at_once(test_page, tmp_path):
     page, path = test_page(path=_ladder_test(tmp_path))
-    page.click("#test-setup summary")
+    page.click("#tab-btn-setup")
     page.select_option("#test-start-at", "bar")
     page.wait_for_function("__scrimmageTest.start().forward > 0.4 && __scrimmageTest.start().root")
     assert page.input_value("#test-start-hook") == "climber.hook_A" and page.input_value("#test-start-bar") == "rung1"
@@ -2913,8 +2916,23 @@ def test_a_hook_at_a_bar_places_the_robot_and_the_spin_boxes_move_it_at_once(tes
 
 def test_a_bar_the_hook_cant_reach_says_so_in_setup(test_page, tmp_path):
     page, _ = test_page(path=_ladder_test(tmp_path))
-    page.click("#test-setup summary")
+    page.click("#tab-btn-setup")
     page.select_option("#test-start-at", "bar")
     page.wait_for_function("__scrimmageTest.start().forward > 0.4")
     page.select_option("#test-start-bar", "rung4")
     expect(page.locator("#test-start-problem")).to_contain_text("never touches rung4")
+
+
+def test_setup_is_a_tab_of_its_own_with_undo_off(test_page, tmp_path):
+    page, _ = test_page(path=_ladder_test(tmp_path))
+    page.wait_for_function("document.querySelector('#test-setup-sum').textContent.includes('field: ladder')")
+    assert not page.is_visible("#test-setup-body")
+    page.click("#test-setup-open")      # the button on the Test tab's Setup line
+    page.wait_for_selector("#tab-setup:not([hidden]) #test-start-view")
+    assert page.get_attribute("#tab-btn-setup", "aria-selected") == "true"
+    assert page.is_disabled("#undo") and page.is_disabled("#redo")
+    # the preview fits in the tab, under its section's top
+    box = page.eval_on_selector("#test-start-view", "e => { const r = e.getBoundingClientRect(); return [r.top, r.bottom] }")
+    assert box[1] - box[0] >= 300 and box[1] <= page.viewport_size["height"], box
+    page.click("#tab-btn-test")
+    page.wait_for_selector("#test-blockly", state="visible")

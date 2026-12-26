@@ -295,7 +295,7 @@ function apply(s, reload = false) {
       T.toolboxKey = key;
       T.ws.updateToolbox(toolbox(s.palette));
       fitHeads();
-      if ($("#test-setup").open) loadRobot();     // the robot changed: its parts may have too
+      if (currentTab() === "setup") loadRobot();     // the robot changed: its parts may have too
     }
     const changed = canon(s.test) !== T.synced;
     // a change this page didn't make (an outside edit, another tab), while nothing of ours is waiting to be saved
@@ -476,7 +476,20 @@ export async function initTest() {
     onShow() { if (T.ws) { showView(); fitHeads(); } render(); loadRobot(); },
   });
   $("#test-run").addEventListener("click", run);
-  $("#test-setup").addEventListener("toggle", () => { if ($("#test-setup").open) loadRobot(); renderSetup(); });
+  // Setup is a tab of its own (the test's starting state), drawn when it is shown. Its changes aren't in the blocks'
+  // undo history (Blockly's), so Undo and Redo are off there rather than taking back blocks out of sight.
+  registerTab("setup", {
+    renderTop() {
+      if (!T.state) return;
+      showPath(store.appPath || T.state.path, T.state.path);
+      $("#undo").disabled = true;
+      $("#redo").disabled = true;
+    },
+    undo() {},
+    redo() {},
+    onShow() { loadRobot(); renderSetup(); },
+  });
+  $("#test-setup-open").addEventListener("click", () => setTab("setup"));
   const dlg = $("#test-sweep-dialog");
   dlg.querySelector("form").addEventListener("submit", submitSweep);
   for (const b of dlg.querySelectorAll("[data-close]")) b.addEventListener("click", () => dlg.close());

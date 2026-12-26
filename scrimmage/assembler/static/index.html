@@ -18,6 +18,7 @@
     <button type="button" role="tab" id="tab-btn-drive" class="tab" aria-controls="tab-drive" aria-selected="false" tabindex="-1" data-i18n="Drive">Drive</button>
     <button type="button" role="tab" id="tab-btn-bench" class="tab" aria-controls="tab-bench" aria-selected="false" tabindex="-1" hidden data-i18n="Bench">Bench</button>
     <button type="button" role="tab" id="tab-btn-part" class="tab" aria-controls="tab-part" aria-selected="false" tabindex="-1" hidden data-i18n="Part">Part</button>
+    <button type="button" role="tab" id="tab-btn-setup" class="tab" aria-controls="tab-setup" aria-selected="false" tabindex="-1" hidden data-i18n="Setup">Setup</button>
     <button type="button" role="tab" id="tab-btn-test" class="tab" aria-controls="tab-test" aria-selected="false" tabindex="-1" hidden data-i18n="Test">Test</button>
     <button type="button" role="tab" id="tab-btn-measure" class="tab" aria-controls="tab-measure" aria-selected="false" tabindex="-1" hidden data-i18n="Measure">Measure</button>
   </nav>
@@ -502,14 +503,20 @@
 <div id="part-drop" class="part-drop" hidden><p data-i18n="Drop the CAD file (or its STL files) to use in place of this one">Drop the CAD file (or its STL files) to use in place of this one</p></div>
 </div>
 
+<div id="tab-setup" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-setup" hidden>
+<main class="layout layout-setup">
+  <section id="test-setup" class="col test-setup" aria-labelledby="test-setup-title">
+    <h2 id="test-setup-title" class="col-title"><span data-i18n="Setup">Setup</span> <span class="test-heads-hint" data-i18n="what the test starts with: where the robot is, what it grabs or holds, the field">what the test starts with: where the robot is, what it grabs or holds, the field</span></h2>
+    <div id="test-setup-body" class="test-setup-body"></div>
+  </section>
+</main>
+</div>
+
 <div id="tab-test" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-test" hidden>
 <div id="test-banner" class="banner banner-readonly" role="status" hidden></div>
 <main class="layout layout-test">
   <section class="col col-test-edit" aria-label="The blocks and your test" data-i18n-aria-label="The blocks and your test">
-    <details id="test-setup" class="test-setup">
-      <summary><span class="test-setup-title" data-i18n="Setup">Setup</span> <span id="test-setup-sum" class="test-setup-sum"></span></summary>
-      <div id="test-setup-body" class="test-setup-body"></div>
-    </details>
+    <p class="test-setup-line"><button type="button" id="test-setup-open" class="btn btn-small" data-i18n="Setup">Setup</button> <span id="test-setup-sum" class="test-setup-sum"></span></p>
     <div class="test-heads">
       <h2 id="test-palette-title" class="col-title" data-i18n="Blocks">Blocks</h2>
       <h2 id="test-edit-title" class="col-title"><span data-i18n="Your test">Your test</span> <span class="test-heads-hint" data-i18n="drag blocks in from the left">drag blocks in from the left</span></h2>

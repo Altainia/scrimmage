@@ -41,8 +41,8 @@ first when the robot can drive and the field has bars, then spins the first mech
 
 - **Left: the blocks.** Drag a block out into the middle. Blocks are in four groups: **Move**, **Wait**, **Repeat**
   and **Check**. A block only shows up when the robot has something for it (no motors, no **spin** block).
-- **Middle: your test.** Above the blocks is **Setup**, folded away until you open it (its summary shows the hooks, the
-  robot's weight and the field).
+- **Middle: your test.** Above the blocks, a line sums up **Setup** (the hooks, the robot's weight and the field); its
+  **Setup** button opens the Setup tab.
 - **Right: the run.** **Fix these first** (when there are problems), **Good to know** (hints that don't stop a
   run), **Run** and **Stop**, then the result: what happened in one sentence, each check, the replay, the chart, and
   the list of kept runs.
@@ -754,7 +754,9 @@ begins.
 
 ## Setup
 
-Open **Setup** over the blocks. Its summary shows the hooks, the weight and the field at a glance.
+**Setup** is a tab of its own, beside **Test**: what the test starts with. Open it with the tab, or with the **Setup**
+button above the blocks, whose line shows the hooks, the weight and the field at a glance. It saves into the same test
+file; Undo and Redo take back changes to the blocks only, so they are off in this tab.
 
 - **The field.** Where the robot starts: **The plain field** or any of the built-in fields, such as a ladder (round or
   square rungs), a ball on the carpet to try an intake, a human player station, or a game's field (2026, 2013 and so
