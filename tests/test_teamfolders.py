@@ -29,7 +29,7 @@ def test_expand_and_env_override(tmp_path, monkeypatch):
 def test_unset_folder_error_is_plain():
     with pytest.raises(TeamFolderError, match="code folder.*SCRIMMAGE_CODE"):
         expand("{code}/robot")
-    with pytest.raises(TeamFolderError, match="CAD folder.*start page.*SCRIMMAGE_CAD"):
+    with pytest.raises(TeamFolderError, match="CAD folder.*Settings, Team folders.*SCRIMMAGE_CAD"):
         expand("{cad}/arm")
 
 

@@ -835,10 +835,13 @@ dialog.run-viewer { width: auto; max-width: 94vw; max-height: 92vh; }
 }
 
 /* -- start page ------------------------------------------------------------------------------ */
-body.on-start .tab-panel, body.on-start .tabs, body.on-start #undo, body.on-start #redo { display: none !important; }
+body.on-start .tab-panel, body.on-start #undo, body.on-start #redo { display: none !important; }
 .start-page { flex: 1; overflow: auto; padding: 24px; }
 .start-inner { max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
-.start-inner h1 { font-size: 22px; }
+.start-inner h1 { font-size: 22px; margin: 0; }
+.start-inner > h1 + .start-hint { margin: -12px 0 0; }
+.start-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.recent-browse { border-top: 1px solid var(--line); margin-top: 4px; }
 .start-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .start-card h2 { font-size: 15px; }
 .start-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }

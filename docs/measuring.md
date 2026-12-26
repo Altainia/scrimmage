@@ -70,9 +70,9 @@ opens the same form. Fill it in by hand, bring it back, and type it in.
 ## The Measure tab
 
 `scrimmage edit fuel.measure.toml` opens a measurement file in the browser, in the **Measure tab**. To start a new
-one, run `scrimmage edit` and press **Measure something** on the start page: pick what you are measuring (a ball, a
-friction, a launcher or a cylinder file) and give it a name (`fuel` becomes `fuel.measure.toml`, made in the start
-page's folder).
+one, press the **Measure** tab on any page (or **A measurement…** with nothing open) and then **New measurement…**: pick
+what you are measuring (a ball, a friction, a launcher or a cylinder file) and give it a name (`fuel` becomes
+`fuel.measure.toml`, made in the folder `scrimmage edit` started in).
 
 The tab shows one test at a time (a ball file has size, squeeze and drop across the top). On the left are the
 test's picture, what you need and the steps, the same as the printed form's. On the right:

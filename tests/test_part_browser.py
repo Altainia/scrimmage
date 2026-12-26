@@ -262,7 +262,8 @@ def test_new_part_from_cad_on_the_start_page(browser, tmp_path, monkeypatch, how
         page = ctx.new_page()
         page.set_default_timeout(30000)
         page.goto(srv.url)
-        page.click('[data-key="new-part"]')
+        page.click('#start-page [data-key="part"]')      # the Part card's chooser, then New part from CAD…
+        page.click("#chooser-new")
         page.wait_for_selector("#start-drop")
         if how == "browse":
             page.click("#start-cad-browse-btn")
@@ -797,7 +798,8 @@ def _start_page(browser, tmp_path, monkeypatch):
         srv.stop()
         assert not logs, f"browser errors: {logs}"
     page.goto(srv.url)
-    page.click('[data-key="new-part"]')
+    page.click('#start-page [data-key="part"]')      # the Part card's chooser, then New part from CAD…
+    page.click("#chooser-new")
     page.wait_for_selector("#start-drop")
     return page, close
 

@@ -1,7 +1,7 @@
 """The team's shared folders, set per computer: `{cad}` (CAD and parts) and `{code}` (robot code).
 
 A robot file can say `{cad}/arm` or `{code}/5098-2026` instead of one laptop's path. Each computer says where those
-folders are, in folders.json in settings.cache_dir() (beside the start page's recent list); `$SCRIMMAGE_FOLDERS`, a file path, overrides it (the tests use that). The environment variables
+folders are, in folders.json in settings.cache_dir() (beside the Open menu's recent list); `$SCRIMMAGE_FOLDERS`, a file path, overrides it (the tests use that). The environment variables
 `SCRIMMAGE_CAD` and `SCRIMMAGE_CODE` win over the file.
 """
 
@@ -88,10 +88,11 @@ def expand(text: str) -> str:
         if path is None:
             if name == "cad":
                 raise TeamFolderError(t("this robot file uses the team's CAD folder, but this computer doesn't know "
-                                        "where it is: set it on the start page (scrimmage edit), or set "
+                                        "where it is: set it in scrimmage edit (Settings, Team folders), or set "
                                         "SCRIMMAGE_CAD"))
             raise TeamFolderError(t("this robot file uses the team's code folder, but this computer doesn't know where "
-                                    "it is: set it on the start page (scrimmage edit), or set SCRIMMAGE_CODE"))
+                                    "it is: set it in scrimmage edit (Settings, Team folders), or set "
+                                    "SCRIMMAGE_CODE"))
         return str(path)
 
     return _PLACEHOLDER.sub(one, text)

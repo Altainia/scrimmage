@@ -141,7 +141,8 @@ def test_the_start_page_follows_the_language_and_keeps_a_typed_name(browser, tmp
         page = ctx.new_page()
         page.goto(srv.url)
         page.wait_for_selector("#start-page h1")
-        page.click("[data-key='new-robot']")
+        page.click("#start-page [data-key='robot']")      # the Robot card's chooser, then its New robot…
+        page.click("#chooser-new")
         page.fill("#start-name", "mybot")
         catalog(page, {"Recent": "Lately", "Make something new": "Make a new thing", "Create": "Make it",
                        "A file name such as mybot (.toml is added). It is made in {folder}.": "A name such as mybot (.toml goes on the end), made in {folder}."})
@@ -172,7 +173,8 @@ def test_every_recent_kind_has_a_word_and_both_cad_pickers_say_what_they_do(brow
         page.wait_for_selector("#start-recent .start-kind")
         assert page.eval_on_selector_all("#start-recent .start-kind", "xs => xs.map(x => x.textContent)") == \
             ["Idea session", "Test"]
-        page.click("[data-key='new-part']")
+        page.click("#start-page [data-key='part']")
+        page.click("#chooser-new")
         assert page.text_content("#start-cad-browse-btn").strip() == "Use a file where it is…"
         assert page.text_content("#start-drop button").strip() == "Choose a file to copy in…"
     finally:

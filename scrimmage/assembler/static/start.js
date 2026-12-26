@@ -1,12 +1,9 @@
-// The start page: shown when `scrimmage edit` was run with no file, from the "Start page" link in the top bar, or
-// when the open robot names a team folder this computer hasn't set (it then asks where that folder is first). It
-// lists what was opened recently, browses folders, makes a new robot, scenario, idea session or part from CAD (Browse
-// for a .step/.stl/.obj file or a folder of them, or drop one on the page), and sets this computer's team folders
-// ({cad} and {code}), and starts a block test of a mechanism ("Test a mechanism": a robot file gets a test at once; a
-// CAD file goes through the Part tab, whose Test it makes the stand-in robot and the test), and makes a measurement file
-// ("Measure something": which kind, and a name; the Measure tab opens on it). After an
-// open or new the server has already swapped what it holds, so the page reloads itself (see /api/app/* in
-// scrimmage/assembler/server.py).
+// The page with nothing open (`scrimmage edit` with no file): a card per group of the tab bar, each opening that
+// group's chooser, and what was opened lately. It also holds what the choosers and dialogs share (chooser.js): the
+// "Make something new" forms (newForms: a new robot, scenario, idea session, part from CAD, test or measurement file),
+// Browse's folder list (browseList), CAD upload, and this computer's team folders (teamFolders; Settings' Team
+// folders…). After an open or new the server has already swapped what it holds, so the page reloads itself (see
+// /api/app/* in scrimmage/assembler/server.py).
 // Its words are written in place on a language change (live()), so a form being filled in keeps what is typed.
 import { api, h, notice, sessionToken } from "./app.js";
 import { baseName, dirName } from "./paths.js";
@@ -101,16 +98,25 @@ export async function browseList(box, dir, opts = {}) {
 
 // cadFor: a robot config's path (the Robot tab's "Import CAD…"): "New part from CAD" opens at once, and the part goes in
 // parts/ next to that robot config.
-export async function showStart(root, { canGoBack, onBack, cadFor = null }) {
-  root.replaceChildren(h("p", { class: "start-hint", text: t("Loading…") }));   // not the last visit's answers
+// The page with nothing open (`scrimmage edit` with no file): one card per group of the tab bar, each opening that
+// group's chooser (chooser.js: its files, and New…), and what was opened lately.
+const CARDS = [
+  { group: "bench", title: () => t("Bench"), text: () => t("Try a mechanism idea with game pieces, before there is any CAD."),
+    buttons: [{ key: "bench", label: () => t("An idea session…") }] },
+  { group: "part", title: () => t("Part, Setup and Test"), text: () => t("Make a mechanism from your CAD, then test it with blocks on a stand-in robot."),
+    buttons: [{ key: "part", label: () => t("A part…") }, { key: "test", label: () => t("A test…") }] },
+  { group: "robot", title: () => t("Robot and Drive"), text: () => t("Put a robot together from parts and its code, and drive it on a field."),
+    buttons: [{ key: "robot", label: () => t("A robot…") }] },
+  { group: "measure", title: () => t("Measure"), text: () => t("Measure real numbers so your results stop saying UNCALIBRATED."),
+    buttons: [{ key: "measure", label: () => t("A measurement…") }] },
+];
+
+export async function showStart(root) {
+  root.replaceChildren(h("p", { class: "start-hint", text: t("Loading…") }));
   const { status, data: app } = await api("GET", "/api/app/state");
   if (status !== 200) { notice(t("Couldn't load the start page."), "error"); return; }
-
-  const newBox = h("div", { id: "start-new" });
-  const browseBox = h("div", { id: "start-browse" });
   const recent = h("ul", { class: "start-list", id: "start-recent" });
-
-  if (!app.recent.length) recent.append(h("li", { class: "start-hint" }, L(() => t("Nothing yet. Make something new or browse for a file."))));
+  if (!app.recent.length) recent.append(h("li", { class: "start-hint" }, L(() => t("Nothing yet. Pick a card above to open or make something."))));
   for (const r of app.recent) {
     recent.append(h("li", {},
       h("button", { type: "button", class: "start-item", dataset: { recent: r.path }, title: r.path, onclick: () => open(r.path) },
@@ -118,38 +124,16 @@ export async function showStart(root, { canGoBack, onBack, cadFor = null }) {
         h("strong", { text: base(r.path) }),
         h("span", { class: "start-dir" }, L(() => t("in {folder}", { folder: dirOf(r.path) }))))));
   }
-
-  const browse = (dir) => browseList(browseBox, dir, { onFile: (e) => open(e.path),
-    folderButton: { key: "open", label: t("Open as idea session"), title: t("Open this folder as an idea session"), onclick: (e) => open(e.path) } });
-
-  const forms = newForms(newBox, app, { onCancel: () => newBox.replaceChildren() });
-  const { cadForm, testForm, measureForm, newForm } = forms;
-
-  const folders = await teamFolders(app, { canGoBack, onBack, again: () => showStart(root, { canGoBack, onBack }) });
-
+  const choose = (group) => import("./chooser.js").then((m) => m.openChooser(group, { tab: group }));
   root.replaceChildren(h("div", { class: "start-inner" },
-    h("div", { class: "start-buttons" },
-      h("h1", {}, L(() => t("Start", { context: "page" }))),
-      canGoBack ? h("button", { type: "button", class: "btn", id: "start-back", onclick: onBack }, L(() => t("Back to what I was doing"))) : null),
-    folders.ask,
-    h("section", { class: "start-card" }, h("h2", {}, L(() => t("Recent"))), recent),
-    h("section", { class: "start-card" }, h("h2", {}, L(() => t("Make something new"))),
-      h("div", { class: "start-buttons" },
-        h("button", { type: "button", class: "btn", dataset: { key: "new-robot" }, onclick: () => newForm("robot") }, L(() => t("New robot"))),
-        h("button", { type: "button", class: "btn", dataset: { key: "new-scenario" }, onclick: () => newForm("scenario") }, L(() => t("New scenario"))),
-        h("button", { type: "button", class: "btn", dataset: { key: "new-session" }, onclick: () => newForm("session") }, L(() => t("New idea session"))),
-        h("button", { type: "button", class: "btn", dataset: { key: "new-part" }, onclick: () => cadForm(cadFor) }, L(() => t("New part from CAD"))),
-        h("button", { type: "button", class: "btn", dataset: { key: "test-mechanism" }, onclick: () => testForm() }, L(() => t("Test a mechanism"))),
-        h("button", { type: "button", class: "btn", dataset: { key: "measure" }, onclick: () => measureForm() }, L(() => t("Measure something")))),
-      newBox),
-    h("section", { class: "start-card" }, h("h2", {}, L(() => t("Open a file or folder"))),
-      h("div", { class: "start-buttons" }, h("button", { type: "button", class: "btn", dataset: { key: "browse" }, onclick: () => browse(null) }, L(() => t("Browse…")))),
-      browseBox),
-    folders.card));
-  if (cadFor) {
-    cadForm(cadFor);
-    newBox.scrollIntoView({ block: "nearest" });
-  }
+    h("h1", {}, L(() => t("Pick where to start"))),
+    h("p", { class: "start-hint" }, L(() => t("Each group of tabs above is a step of the work. Open a file to work on, or make a new one."))),
+    h("div", { class: "start-groups" }, ...CARDS.map((c) => h("section", { class: "start-card", dataset: { group: c.group } },
+      h("h2", {}, L(c.title)),
+      h("p", { class: "start-hint" }, L(c.text)),
+      h("div", { class: "start-buttons" }, ...c.buttons.map((b) =>
+        h("button", { type: "button", class: "btn", dataset: { key: b.key }, onclick: () => choose(b.key) }, L(b.label))))))),
+    h("section", { class: "start-card" }, h("h2", {}, L(() => t("Recent"))), recent)));
 }
 
 // The "Make something new" forms, drawn into `newBox`: the start page's, and the tab bar's choosers' New… (chooser.js).
@@ -314,7 +298,7 @@ async function folderBrowser(box, dir, label, key, pick) {
   if (data) box.append(h("div", { class: "start-buttons" }, h("button", { type: "button", class: "btn btn-small", dataset: { [`${key}Here`]: "1" }, onclick: () => pick(data.dir) }, L(() => t("Use the folder shown")))));
 }
 
-async function teamFolders(app, { canGoBack, onBack, again }) {
+export async function teamFolders(app, { canGoBack, onBack, again }) {
   const { status, data } = await api("GET", "/api/app/folders");
   const known = status === 200 ? data : { cad: null, code: null, from_env: { cad: false, code: false } };
   let ask = null;

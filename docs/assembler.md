@@ -15,7 +15,7 @@ Contents: [Starting it](#starting-it), [The three columns](#the-three-columns), 
 ## Starting it
 
 ```bash
-scrimmage edit                                    # no file: a start page (recent files, Browse, New ...)
+scrimmage edit                                    # no file: "Pick where to start" (a card per tab group)
 scrimmage edit configs/swerve.toml                # edit an existing config
 scrimmage edit examples/bench                     # a folder of bench files, or one bench file: the Bench tab
 scrimmage edit my_robot.toml --new swerve         # write a starting swerve robot first, then edit it
@@ -29,11 +29,11 @@ It prints a link like `http://127.0.0.1:41873/#token=...` and opens it in your d
 on 127.0.0.1 only, and every request needs the token in that link, so other programs and web pages on the machine
 can't edit your file.
 
-With no file, the page shows a **start page**: your recent files and folders, **Browse…** to click through folders for a
-robot config, scenario, bench file or folder of bench files, and **New robot**, **New scenario** and **New idea session**.
-The **Start page** button in the top bar goes back there, and opening something else replaces what is open (it is
-refused while a drive session or a run is going). A file opened any way is remembered under Recent. **Recent**, beside
-it, lists the same recent files and folders from any tab: a click opens one, without going through the start page.
+With no file, the page shows **Pick where to start**: a card per group of tabs, each opening that group's chooser (see
+[The tab bar](#the-tab-bar)), and your recent files and folders. **Open ▾** in the top bar lists the recent files and
+folders from any page, and its **Browse…** clicks through folders for a robot config, scenario, bench file, folder of
+bench files, part, test or measurement. Opening something else replaces what is open (it is refused while a drive
+session or a run is going). A file opened any way is remembered as opened lately.
 
 `--new` refuses to overwrite an existing file. Stop the server with Ctrl+C.
 
@@ -166,8 +166,8 @@ robot stops, and the Drive tab shows a line while any don't match. The same note
 
 **More settings** at the foot of the panel holds the battery's voltage and resistance (`[battery]`).
 
-**Team folders.** A path in a robot file can say `{cad}` or `{code}`; the start page's **This computer's team
-folders** card sets where those are on this computer (or `SCRIMMAGE_CAD` and `SCRIMMAGE_CODE`, which win). If the open
+**Team folders.** A path in a robot file can say `{cad}` or `{code}`; **Settings → Team folders** sets where those are
+on this computer (or `SCRIMMAGE_CAD` and `SCRIMMAGE_CODE`, which win). If the open
 file needs one that isn't set, the page asks for it and the file stays read-only until you do.
 
 ## Errors and warnings
