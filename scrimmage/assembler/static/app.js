@@ -934,7 +934,7 @@ async function boot() {
     if (data.back && data.back.kind === "part") linkTab("part", () => openOther(data.back.path));
     else if (data.back) backButton(data.back);
     if (data.standin) $("#tab-standin").hidden = false;     // the test's robot is the stand-in, not the team's
-    // the robot (or scenario) names a team folder this computer hasn't set: the start page asks where it is
+    // the robot (or scenario) names a team folder this computer hasn't set: a dialog asks where it is
     if (data.needs_folder) import("./chooser.js").then((m) => m.openTeamFolders());
   }
   newRobot = mode === "robot" && !data.test ? data.path : null;

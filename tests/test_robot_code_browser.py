@@ -423,8 +423,10 @@ def test_an_unset_team_folder_is_asked_for_in_a_dialog(code_page, tmp_path):
     assert page.is_visible("#start-folders")
     assert "Not set" in page.text_content("#start-folders [data-team='cad']")
     page.click("#start-folder-ask-browse")
-    page.click("#start-folder-ask [data-folder='team-code']")
-    # remembered for this computer; the page reloads on the robot, which can be edited again
+    # remembered for this computer; the page reloads on the robot, which can be edited again (wait for the reload
+    # itself: the page before it can already answer read_only false)
+    with page.expect_navigation():
+        page.click("#start-folder-ask [data-folder='team-code']")
     page.wait_for_function("window.__scrimmage && __scrimmage.state && __scrimmage.state.read_only === false")
     assert not page.evaluate("!!document.querySelector('#chooser-dialog[open]')")
     saved = json.loads((tmp_path / "folders.json").read_text())
