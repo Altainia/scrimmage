@@ -46,10 +46,10 @@ jobs:
       # RobotPy 2027's beta from PyPI, pinned (tools/robotpy2027.toml), then the lockstep extension built against it
       - name: Install
         run: |
-          pip install -e ".[dev,nt,mcp,cad,bench]"
+          pip install -e ".[dev,robotpy,nt,mcp,cad,bench]"
           python tools/robotpy_wheels.py install
       # the e2e and extension tests skip themselves without these; fail here instead so CI never passes on skipped tests
-      # (robotpy-rev comes with the dev extra; the other vendor libraries wait for their WPILib 2027 releases:
+      # (robotpy-rev comes with the robotpy extra; the other vendor libraries wait for their WPILib 2027 releases:
       # tests/test_vendor_skips.py)
       - name: Check RobotPy, the DS socket, commands2, robotpy-rev and the lockstep extension are importable
         run: >
@@ -137,10 +137,10 @@ jobs:
       # RobotPy 2027's beta from PyPI, pinned (tools/robotpy2027.toml), then the lockstep extension built against it
       - name: Install
         run: |
-          pip install -e ".[dev,nt,mcp,cad,bench]"
+          pip install -e ".[dev,robotpy,nt,mcp,cad,bench]"
           python tools/robotpy_wheels.py install
       # the e2e and extension tests skip themselves without these; fail here instead so CI never passes on skipped tests
-      # (robotpy-rev comes with the dev extra; the other vendor libraries wait for their WPILib 2027 releases:
+      # (robotpy-rev comes with the robotpy extra; the other vendor libraries wait for their WPILib 2027 releases:
       # tests/test_vendor_skips.py)
       - name: Check RobotPy, the DS socket, commands2, robotpy-rev and the lockstep extension are importable
         run: >
@@ -196,7 +196,7 @@ jobs:
           cache: pip
       - name: Install
         run: |
-          pip install -e ".[dev,nt,mcp]"
+          pip install -e ".[dev,robotpy,nt,mcp]"
           python tools/robotpy_wheels.py install
       - name: Build the lockstep extension from source
         shell: bash
@@ -261,7 +261,7 @@ jobs:
           restore-keys: asm-
       - name: Install
         run: |
-          pip install -e ".[dev,nt,mcp]"
+          pip install -e ".[dev,robotpy,nt,mcp]"
           python tools/robotpy_wheels.py install
       # the kitbot scenario's screenshots, as in the windows shards
       - name: Install Mesa's software OpenGL for Python
@@ -347,7 +347,7 @@ jobs:
       # the lockstep extension comes with RobotPy 2027's beta (tools/robotpy2027.toml), as in the test job
       - name: Install
         run: |
-          pip install -e ".[dev,nt,mcp]"
+          pip install -e ".[dev,robotpy,nt,mcp]"
           python tools/robotpy_wheels.py install
           scrimmage java build   # the sim-write guard agent and the fast-mode library
       # the fast-mode library's own tests (Talon-style control, devices); they download WPILib's linux-x86-64 HAL
