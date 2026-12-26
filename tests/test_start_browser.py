@@ -51,6 +51,7 @@ def test_nothing_open_shows_a_card_per_group_and_a_new_session_opens_the_bench_t
     # the tab bar shows every group, each a chooser
     shown = page.evaluate("[...document.querySelectorAll('.tabs .tab')].filter(b => !b.hidden).map(b => b.id)")
     assert shown == ["tab-btn-bench", "tab-btn-part", "tab-btn-test", "tab-btn-robot", "tab-btn-measure"]
+    page.wait_for_selector("#start-page .start-card[data-group]")   # drawn once the page has the app's state
     assert page.eval_on_selector_all("#start-page .start-card[data-group]", "cs => cs.map(c => c.dataset.group)") == \
         ["bench", "part", "robot", "measure"]
     _new(page, "bench")
