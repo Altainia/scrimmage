@@ -8,27 +8,31 @@ Each session is started once and its checks share the recording (a session start
 
 import asyncio
 import csv
+import json
 import logging
 import math
 import os
 import re
 import subprocess
+import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
 
-from fs_helpers import gradlew
+from fs_helpers import gradle_build, gradlew
 
 from scrimmage import java_tools
 from scrimmage.session import Session
 
 TESTS = Path(__file__).resolve().parent
+ROOT = TESTS.parent
 PROBE = TESTS / "rev_probe"
-pytestmark = [pytest.mark.java, pytest.mark.vendor("REV")]
+pytestmark = pytest.mark.java
 
 ZERO_OFFSET = 0.1        # the probe's absoluteEncoder.zeroOffset (rotations)
+REV_STARTUP = 0.15       # s: a simulated SPARK's first status frames arrive by then (REVLib 2027 reads 0 before)
 UPPER_DEG = 110.0        # the arm's range in rev_probe.toml: the forward limit switch is pressed here
 REV_LINE = re.compile(r"^rev loop=(\d+) (.*)$")
 
@@ -213,13 +217,18 @@ def test_duty_cycle_raises_the_arm_and_the_inverted_follower_helps(main_run):
     rows = main_run.phase("up", "held")
     last = rows[-1]
     assert last["v1"] == pytest.approx(0.3 * last["vbus"], rel=0.02)
-    assert last["v2"] == pytest.approx(-last["v1"], rel=1e-6)    # follow(arm, true): the opposite voltage...
+    # follow(arm, true): the opposite voltage (REV's follower takes its leader's output over the simulated CAN bus, a
+    # hair behind it)...
+    assert last["v2"] == pytest.approx(-last["v1"], rel=1e-3)
     assert last["arm_v"] > 100.0                                 # ...on a motor facing the other way: both lift
     assert last["arm"] - rows[0]["arm"] > 20.0
-    moving = [p for p in main_run.prints_between(rows[5]["t"], last["t"])]
-    assert moving and all(p["app2"] == pytest.approx(-p["app1"]) and p["app1"] == pytest.approx(0.3) for p in moving)
+    # from 0.15 s in: REVLib 2027's current reading trails the output by a status frame or two
+    moving = [p for p in main_run.prints_between(rows[0]["t"] + 0.15, last["t"])]
+    # REVLib 2027 reports a follower's applied output as its leader's, before the follow inversion
+    assert moving and all(p["app2"] == pytest.approx(p["app1"]) and p["app1"] == pytest.approx(0.3) for p in moving)
     # the follower's getOutputCurrent() is its own motor's current, which matches the leader's on a shared gearbox
-    assert all(p["cur1"] > 0.1 and p["cur2"] == pytest.approx(p["cur1"], rel=0.05) for p in moving), moving
+    assert all(p["cur1"] > 0.1 and p["cur2"] == pytest.approx(p["cur1"], rel=0.05) for p in moving), \
+        [(p["t"], p["cur1"], p["cur2"]) for p in moving]
 
 
 def test_hold_and_resume_continue_without_a_jump(main_run):
@@ -243,7 +252,8 @@ def test_forward_limit_switch_stops_forward_motion(main_run):
 
 
 def test_absolute_encoder_reads_the_arm_angle_with_its_zero_offset(main_run):
-    prints = main_run.prints_between(0.05, main_run.rows[-1]["t"])
+    # from REV_STARTUP: a simulated SPARK sends its first status frames then, reading 0 until it does
+    prints = main_run.prints_between(REV_STARTUP, main_run.rows[-1]["t"])
     assert len(prints) > 30
     bad = mismatches(main_run, prints, "abs", lambda r: abs_reading(r["arm"]), tol=0.3, period=360.0)
     assert not bad, bad[:10]
@@ -266,8 +276,9 @@ def test_zeroed_encoders_count_from_zero(main_run):
     assert prints and min(p["rel"] for p in prints) < -20.0       # it really moved down after zeroing
     bad = mismatches(main_run, prints, "rel", lambda r: r["arm"] - arm0, tol=0.3)
     assert not bad, bad[:10]
-    # the follower's own encoder: its motor turns the other way, in motor rotations (no conversion factor)
-    bad = mismatches(main_run, prints, "rel2", lambda r: -(r["arm"] - arm0) * 60.0 / 360.0, tol=0.05)
+    # the follower's own encoder, in motor rotations (no conversion factor): its motor turns the other way, and REV
+    # counts it in the follower's frame, which follow(arm, true) turns round, so it counts with the arm
+    bad = mismatches(main_run, prints, "rel2", lambda r: (r["arm"] - arm0) * 60.0 / 360.0, tol=0.05)
     assert not bad, bad[:10]
 
 
@@ -332,12 +343,13 @@ def offset_run(tmp_path_factory) -> Run:
     return run
 
 
-def test_absolute_encoder_reads_the_arm_from_the_helpers_first_loop(offset_run):
+def test_absolute_encoder_reads_the_arm_once_the_spark_has_started(offset_run):
     """The agent creates a SPARK's scrimmage helper in the robot's first loop, so values sent before it existed are
-    lost: scrimmage resends them when it appears, and the robot reads the arm from its third loop on (the second
-    still has the helper's start-up values), not only after the next full refresh."""
-    prints = [p for p in offset_run.prints if p["loop"] >= 3]
-    assert [p["loop"] for p in prints[:3]] == [3, 4, 5], offset_run.prints[:6]
+    lost: scrimmage resends them when it appears, and the robot reads the arm as soon as the simulated SPARK sends its
+    first status frames (REV_STARTUP; REVLib 2027's signals read 0 until then), not only after the next full
+    refresh."""
+    prints = offset_run.prints_between(REV_STARTUP, offset_run.rows[-1]["t"])
+    assert prints and prints[0]["t"] < REV_STARTUP + 0.11, offset_run.prints[:12]
     bad = mismatches(offset_run, prints, "abs", lambda r: abs_reading(r["arm"] + MAGNET * 360.0), tol=0.3,
                      period=360.0)
     assert not bad, bad[:10]
@@ -348,8 +360,10 @@ def test_a_launched_run_with_a_spark_still_to_come_blames_neither_the_agent_nor_
     may not have come through Gradle yet: the helpers that are there show the agent drives REV, so the warning is
     about the CAN id, never that the agent isn't driving the SPARKs."""
     assert not [w for w in offset_run.warnings if "agent isn't driving" in w], offset_run.warnings
-    # what the agent check relies on when no helper shows up: REVLib's own SimDevice per SPARK, beside its helper
-    assert {("SimDevice", "SPARK MAX [1]"), ("ScrimmageREV", "SparkMax[1]")} <= set(offset_run.devices), offset_run.devices
+    # what the agent check relies on when no helper shows up: REVLib's own SimDevice per SPARK (REVLib 2027's names
+    # the CAN bus, then the id), beside its helper
+    assert {("SimDevice", "SPARK MAX [0,1]"), ("ScrimmageREV", "SparkMax[1]")} <= set(offset_run.devices), \
+        offset_run.devices
     assert [w for w in offset_run.warnings if w.startswith("config expects SparkMax[3], but the robot program hasn't "
                                                              "created it")], offset_run.warnings
 
@@ -455,8 +469,11 @@ def inverted_run(tmp_path_factory) -> Run:
 def test_inverted_spark_drives_its_motor_backwards_and_counts_forwards(inverted_run):
     rows = inverted_run.phase("down")
     last = rows[-1]
-    assert last["v1"] == pytest.approx(-0.3 * last["vbus"], rel=0.02)   # the motor turns the other way...
-    assert last["v2"] == pytest.approx(-last["v1"], rel=1e-6)           # ...and its follower with it
+    # the motor turns the other way, on a row where the arm still swings freely (at its stop scrimmage's battery
+    # voltage drops within the step, before REV's battery has followed it)...
+    free = [r for r in rows if r["arm_v"] < -100.0]
+    assert free and free[-1]["v1"] == pytest.approx(-0.3 * free[-1]["vbus"], rel=0.02)
+    assert last["v2"] == pytest.approx(-last["v1"], rel=1e-3)           # ...and its follower with it
     assert last["arm"] - rows[0]["arm"] < -10.0 and min(r["arm_v"] for r in rows) < -100.0
     prints = inverted_run.prints_between(rows[0]["t"] + 0.05, last["t"])
     assert prints and prints[-1]["rel"] > 10.0                          # positive duty cycle, positive count
@@ -516,9 +533,10 @@ def test_position_pid_reaches_its_target(closed_runs):
     assert abs(rows[-1]["arm_v"]) < 1.0
 
 
-@pytest.mark.xfail(strict=True, reason="REVLib 2026.0.5's simulated MAXMotion doesn't follow its profile (here it "
-                   "crawls at a few degrees per second); it does the same in REV's own sim, SparkMaxSim.iterate with "
-                   "a WPILib arm model and no scrimmage. See .superpowers/sdd/2026-10-14-rev-support/task-3-report.md")
+@pytest.mark.xfail(strict=True, reason="REVLib 2027.0.0-beta-1's simulated MAXMotion doesn't follow its profile, as "
+                   "2026.0.5's didn't: here the arm crawls (about 8 degrees per second, against 90 configured). In "
+                   "REV's own sim, with no scrimmage (a SPARK MAX on its built-in plant, cruise 900 rpm), MAXMotion "
+                   "crept at 1 rpm with 0 applied output, where a position PID reached its target in 0.6 s")
 def test_maxmotion_reaches_its_target(maxmotion_run):
     rows = maxmotion_run.phase("maxmotion")
     assert rows[-1]["arm"] == pytest.approx(-18.0, abs=2.0)
@@ -573,5 +591,23 @@ def test_built_in_encoder_still_counts_with_the_loop_on_the_absolute_encoder(abs
     assert prints and max(p["rel"] for p in prints) > 30.0
     bad = mismatches(abs_run, prints, "rel", "arm", tol=0.3)
     assert not bad, bad[:10]
-    bad = mismatches(abs_run, prints, "rel2", lambda r: -r["arm"] * 60.0 / 360.0, tol=0.05)
+    bad = mismatches(abs_run, prints, "rel2", lambda r: r["arm"] * 60.0 / 360.0, tol=0.05)  # see the zeroed test
     assert not bad, bad[:10]
+
+
+@pytest.mark.realtime
+def test_java_maxswerve_drive_scenario(tmp_path):
+    """REV's MAXSwerve template (SPARK MAX velocity and absolute-encoder position loops, the onboard IMU) driven
+    field-relative from its Xbox controller under lockstep: the scenario's pose check is where the robot stops."""
+    project = ROOT / "examples" / "java_maxswerve"
+    r = gradle_build(project)   # a download failure is tried again
+    assert r.returncode == 0, "gradlew build failed:\n" + (r.stdout + r.stderr)[-3000:]
+    out = tmp_path / "out"
+    r = subprocess.run([sys.executable, "-m", "scrimmage", "run", str(ROOT / "scenarios" / "maxswerve_drive.toml"),
+                        "--out", str(out)], capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, r.stdout + r.stderr[-3000:]
+    data = json.loads((out / "report.json").read_text(encoding="utf-8"))
+    assert data["passed"], data
+    checks = {c["check"]: c["passed"] for c in data["implicit"]}
+    assert checks.get("REV simulation available") and checks.get("lockstep stayed engaged"), data["implicit"]
+    assert not any("runs in real time (not lockstep)" in n for n in data.get("notes", []))  # REV follows sim time

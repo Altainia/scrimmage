@@ -482,16 +482,16 @@ class MyRobot(wpilib.TimedRobot):
         red_piece = self.eye.get_proximity() > 400 and color == RED     # 400: within about 8 cm
 ```
 
-Java (with REVLib):
+Java (WPILib 2027, with REVLib 2027):
 
 ```java
 import com.revrobotics.ColorMatch;
 import com.revrobotics.ColorMatchResult;
 import com.revrobotics.ColorSensorV3;
-import edu.wpi.first.wpilibj.AnalogInput;
-import edu.wpi.first.wpilibj.DigitalInput;
-import edu.wpi.first.wpilibj.I2C;
-import edu.wpi.first.wpilibj.util.Color;
+import org.wpilib.hardware.bus.I2C;
+import org.wpilib.hardware.discrete.AnalogInput;
+import org.wpilib.hardware.discrete.DigitalInput;
+import org.wpilib.util.Color;
 
 // getColor()'s readings of the field's red and blue pieces
 private static final Color RED = new Color(0.82, 0.09, 0.09);
@@ -499,11 +499,10 @@ private static final Color BLUE = new Color(0.08, 0.2, 0.72);
 
 private final DigitalInput binBeam = new DigitalInput(4);              // kind = "beam", dio = 4
 private final AnalogInput range = new AnalogInput(0);                  // kind = "distance", analog = 0
-private final ColorSensorV3 eye = new ColorSensorV3(I2C.Port.kMXP);    // kind = "color", i2c = "mxp"
+private final ColorSensorV3 eye = new ColorSensorV3(I2C.Port.PORT_1);  // kind = "color", i2c = "mxp"
 private final ColorMatch matcher = new ColorMatch();
 
-@Override
-public void robotInit() {
+public Robot() {
   matcher.addColorMatch(RED);
   matcher.addColorMatch(BLUE);
 }
@@ -711,8 +710,8 @@ Two things here rest on our own numbers, not on a real sensor:
   of a piece's), the proximity's straight line from 2047 at contact to 0 at 10 cm, and the dark carpet's counts
   (red 12, green 14, blue 12, IR 8). They are our choices from REV's datasheet, not measured from a Color Sensor V3.
   `getColor()` and `ColorMatch` don't depend on the scale; code that compares raw counts or IR with a real sensor's
-  numbers does. Both RobotPy's and Java's `ColorSensorV3` have been run reading it (Java's with REVLib 2026.0.5 on
-  WPILib 2026).
+  numbers does. Both RobotPy's and Java's `ColorSensorV3` have been run reading it, with REVLib 2027.0.0-beta-1 on
+  WPILib 2027.1-1.
 - **Estimated: a camera's defaults.** The 70 x 50 degree fields of view (an OV9281 with its stock lens) and the 5.0 m
   range for 6.5 in tags at 1280x800 are estimates; the 60 degree most edge-on angle and 30 frames a second are our
   choices. [A camera](#a-camera) says how to set each from your own camera.

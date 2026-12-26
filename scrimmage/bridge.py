@@ -58,7 +58,8 @@ SCRIMMAGE_TYPES = ("ScrimmageMotor", "ScrimmageEncoder", "ScrimmageGyro",   # fa
 REV_TYPE = "ScrimmageREV"   # the agent's helper SimDevice per SPARK: "ScrimmageREV:SparkMax[<id>]"
 REV_NAME = re.compile("(?P<kind>" + "|".join(map(re.escape, REV_DEVICES.values())) + r")\[(?P<id>\d+)\]")
 REV_LABEL = {"SparkMax": "SPARK MAX", "SparkFlex": "SPARK Flex"}
-REV_OWN_NAME = re.compile(r"(?P<label>SPARK MAX|SPARK Flex) \[(?P<id>\d+)\]")  # REVLib's own SimDevice per SPARK
+# REVLib's own SimDevice per SPARK: "SPARK MAX [3]" (2026), "SPARK MAX [0,3]" (2027: the CAN bus, then the id)
+REV_OWN_NAME = re.compile(r"(?P<label>SPARK MAX|SPARK Flex) \[(?:\d+,)?(?P<id>\d+)\]")
 REV_AGENT_FIX = ("run the robot program through scrimmage or its Gradle init script (see `scrimmage java path`), "
                  "after `scrimmage java build`")
 REVLIB_NEEDED = "2026.0.5"
@@ -192,7 +193,7 @@ def rev_devices(world: World) -> list[DeviceKey]:
 
 def rev_unhelped(hal: HalState, missing: list[DeviceKey], with_helpers: bool = False) -> list[DeviceKey]:
     """The `missing` helper keys whose SPARK the robot program did create: REVLib's own SimDevice for it is there
-    ("SPARK MAX [3]" for "SparkMax[3]"). None when any ScrimmageREV helper is present, since the agent is driving REV
+    ("SPARK MAX [0,3]" for "SparkMax[3]"). None when any ScrimmageREV helper is present, since the agent is driving REV
     then (a SPARK still missing is a CAN id or a SPARK still to come), unless `with_helpers`."""
     if not with_helpers and any(t == REV_TYPE for t, _ in hal.devices):
         return []

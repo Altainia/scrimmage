@@ -585,7 +585,8 @@ def test_robot_iterate_is_ignored_and_counted(env, capsys):
     robot_simulation_periodic(robot_sim)
     robot_simulation_periodic(robot_sim)
     flex_sim = env.rev.SparkFlexSim(spark(env, 2, flex=True), env.wpimath.DCMotor.neo_vortex(1))
-    flex_sim.iterate(1.0)
+    # REVLib 2027's iterate returns the volts it applied, which robot code may use: an ignored call gives 0 V
+    assert flex_sim.iterate(1.0) == 0.0
     assert robot_sim.iterations == [] and flex_sim.iterations == []
     env.helper.report()
     assert capsys.readouterr().out == (P + "ignored 3 robot-side sim writes (SparkSim.iterate from "

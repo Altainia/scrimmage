@@ -5,7 +5,7 @@ NEO Vortex) with no changes to your robot code. Closed-loop control (position an
 encoder, the absolute encoder on the data port, limit switches and followers all work. You tell Scrimmage which
 SPARK moves which joint, and it does the rest.
 
-Contents: [Setup](#setup), [RobotPy](#robotpy), [How it works](#how-it-works), [Binding SPARKs](#binding-sparks),
+Contents: [Setup](#setup), [RobotPy](#robotpy), [REVLib 2027](#revlib-2027), [How it works](#how-it-works), [Binding SPARKs](#binding-sparks),
 [Table keys](#table-keys), [Followers](#followers), [The MAXSwerve part](#the-maxswerve-part),
 [REV compared with CTRE](#rev-compared-with-ctre), [Errors and warnings](#errors-and-warnings),
 [Limitations](#limitations).
@@ -14,15 +14,17 @@ Contents: [Setup](#setup), [RobotPy](#robotpy), [How it works](#how-it-works), [
 
 These steps are for Java robots; RobotPy robots are set up as in [RobotPy](#robotpy).
 
-1. Your robot project needs REVLib **2026.0.5 or later** (`vendordeps/REVLib.json`). In WPILib VS Code:
-   Manage Vendor Libraries, Check for Updates.
+1. Your robot project needs REVLib **2027.0.0-beta-1 or later** (`vendordeps/REVLib.json`, REVLib 2027's first
+   beta, for WPILib 2027.1-1): in WPILib VS Code, Manage Vendor Libraries, Check for Updates, or REV's
+   `https://software-metadata.revrobotics.com/REVLib-2027.json`. Robot code written for REVLib 2026 needs porting to
+   REVLib 2027 first, as on a real robot (see [REVLib 2027](#revlib-2027)).
 2. Build the Scrimmage Java agent once: `scrimmage java build`. The agent is versioned, so if you built it
    before REV support existed, run `scrimmage java build` again. This applies to CTRE teams too, because the
    robot program loads the same agent jar.
 3. Use the usual Java robot setup (see [Java robots](../README.md#java-robots-phoenix-6): the `[robot_program]`
    section with the Gradle init script).
 
-Try it first on the bundled example: `scrimmage run scenarios/maxswerve_auto.toml` (see
+Try it first on the bundled example: `scrimmage run scenarios/maxswerve_drive.toml` (see
 [the example](#the-maxswerve-part)).
 
 ## RobotPy
@@ -60,11 +62,7 @@ example in `simulation_periodic`), those calls are ignored while Scrimmage drive
 console line, `scrimmage rev helper: ignored N robot-side sim writes (...)`, naming the first caller. Your code needs
 no changes; it just has no effect under scrimmage.
 
-**Runs repeat.** REV's firmware simulation steps with the simulated clock, so runs repeat exactly, as for Java.
-REVLib 2027's sensor noise is off unless the robot turns it on (REVLib turns it on only with its simulation GUI, which
-Scrimmage doesn't run); Scrimmage seeds it (`REVSim.noise().set_seed`) for a robot that does. One exception: a
-SPARK the robot creates mid-run (in `teleop_start`, say) can differ in the last digits from run to run on a busy
-computer (see [Limitations](#limitations)). On Linux, Scrimmage also preloads a small library from the extension (`LD_PRELOAD`) that pins
+**Runs repeat**, as for Java (see [How it works](#how-it-works)). On Linux, Scrimmage also preloads a small library from the extension (`LD_PRELOAD`) that pins
 the C++ library's own random numbers, as it did for REVLib 2026.
 
 **Example.** `examples/robotpy_maxswerve` is robotpy-rev's MAXSwerve example (a RobotPy port of REV's template, for
@@ -79,35 +77,44 @@ The robot follows the whole S-curve and stops about 3.26 m ahead: it lags the tr
 the trajectory ends at 3 m. That is what the code does; its own odometry agrees with the simulated position to
 within 4 cm. Its gyro is Systemcore's onboard IMU: `ids = { gyro = { onboard = true } }`.
 
-### REVLib 2027
+## REVLib 2027
 
-REVLib 2027 changes more than names, and Scrimmage simulates REVLib 2027 as REV does:
+REVLib 2027 changes more than names, in Java and RobotPy alike, and Scrimmage simulates REVLib 2027 as REV does:
 
-- A SPARK takes its CAN port too: `rev.SparkMax(wpilib.CANPort.CAN_S0, 1, rev.SparkLowLevel.MotorType.BRUSHLESS)`.
-  The API is snake_case (`set_throttle`, `get_encoder`, `RESET_SAFE_PARAMETERS`).
-- Readings are signals: `spark.get_encoder().get_position().get()`.
+- A SPARK takes its CAN port too: `new SparkMax(CANPort.CAN_S0, 1, MotorType.kBrushless)` in Java,
+  `rev.SparkMax(wpilib.CANPort.CAN_S0, 1, rev.SparkLowLevel.MotorType.BRUSHLESS)` in RobotPy, whose API is snake_case
+  (`set_throttle`, `get_encoder`, `RESET_SAFE_PARAMETERS`).
+- Readings are signals: `spark.getEncoder().getPosition().get()` (RobotPy:
+  `spark.get_encoder().get_position().get()`).
 - There are no conversion factors: the built-in encoder reads motor rotations and rpm, and the absolute encoder
   rotations (0 to 1) and rpm. Convert in your code, and scale PID gains to those units.
 - REV's firmware runs in the simulation: control modes, closed loops, limits, current limiting and followers are
   REV's, on the simulated clock, 1 ms at a time. Scrimmage gives each SPARK its motor's real speed and position from
   the physics, and the SPARK's current is REV's, from its own motor model.
 - A simulated SPARK reads 0 for about the first 0.1 s, until its first status frames arrive, as a real one does.
-- A follower's `get_applied_output()` reports its leader's output, before the follow inversion, and its built-in
-  encoder counts in its own frame, which `follow(leader, True)` turns round.
+- A follower's applied output (`getAppliedOutput()`) reports its leader's output, before the follow inversion, and
+  its built-in encoder counts in its own frame, which `follow(leader, true)` turns round.
 
 ## How it works
 
-(This section describes the Java agent; the RobotPy helper runs REVLib 2027's simulation instead, see
-[REVLib 2027](#revlib-2027).) The Scrimmage Java agent notices each SPARK your robot program creates and,
-every robot loop, runs REV's own simulated controller (`SparkSim.iterate`) with the speed, battery voltage and
-current that Scrimmage's physics gives it. REV's simulated controller does the PID, filtering and encoder work,
-exactly as it does in REV's own simulation. The joint's physics (MuJoCo) takes the SPARK's output as motor voltage.
-Your robot code isn't changed.
-Because REV's simulation is driven by the agent with the simulated clock, REV robots run in lockstep: faster than
-real time at any `--speed`, and repeatable (REV's sensor noise is given a fixed seed; robot code that reads the wall clock can still vary, see
-[Lockstep](../README.md#lockstep-repeatable-and-faster-than-real-time-runs)). If your own code calls
-`SparkSim.iterate`, those calls are ignored and counted in the agent's summary line, the same as CTRE's sim
-setters (unless REV simulation is unavailable, when they run as usual).
+Scrimmage's REV helper (in the Java agent, or in the RobotPy lockstep extension) notices each SPARK your robot
+program creates and, every robot loop, gives REV's own simulated SPARK (`SparkSim.iterate`) the motor's speed and
+position from Scrimmage's physics, with its battery voltage. REV's firmware simulation, running on the simulated
+clock, does the control modes, closed loops, filtering, limits and current: exactly what it does in REV's own
+simulation. The joint's physics (MuJoCo) takes the SPARK's output as motor voltage. Your robot code isn't changed.
+
+Because REV's simulation steps with the simulated clock, REV robots run in lockstep: faster than real time at any
+`--speed`, and repeatable: the same config gives the same log, to the last digit (robot code that reads the wall
+clock can still vary, see [Lockstep](../README.md#lockstep-repeatable-and-faster-than-real-time-runs)). REVLib 2027's
+sensor noise is off unless the robot turns it on (REVLib turns it on only with its simulation GUI, which Scrimmage
+doesn't run); Scrimmage seeds it (`REVSim.noise().setSeed`) for a robot that does. One exception: a SPARK the robot
+creates mid-run (in `teleopStart`, say) can differ in the last digits from run to run on a busy computer (see
+[Limitations](#limitations)).
+
+If your own code calls `SparkSim.iterate` (for example in `simulationPeriodic`), those calls are ignored while
+Scrimmage drives the SPARKs, and counted in a console line naming the first caller (Java: the agent's summary line,
+the same as CTRE's sim setters); the ignored call returns 0 V. Your code needs no changes; it just has no effect under
+scrimmage.
 
 ## Binding SPARKs
 
@@ -165,8 +172,8 @@ ids = { lift = ["SparkMax:3", "SparkMax:4"] }    # a slot with two motors takes 
 ```
 
 (One binding with `count = 2` also still works: the SPARK is sent one motor's current, the total divided by the
-count, which is what its smart current limit sees; logs show the total.) Java: a follower's encoder sign follows its
-own inverted setting; that detail is not tested. RobotPy (REVLib 2027): see [REVLib 2027](#revlib-2027).
+count, which is what its smart current limit sees; logs show the total.) What a follower reads: see
+[REVLib 2027](#revlib-2027).
 
 ## The MAXSwerve part
 
@@ -180,24 +187,27 @@ scrimmage edit my_robot.toml --new swerve-rev     # a chassis and four MAXSwerve
 ```
 
 The new file has the CAN IDs of REV's MAXSwerve Java template (drive 11/13/15/17, steer 10/12/14/16), the
-ADIS16470 gyro, and the encoder offsets for modules calibrated as in REV's template.
+onboard IMU, and the encoder offsets for modules calibrated as in REV's template.
 
-**Example.** `examples/java_maxswerve` is REV's own MAXSwerve Java template
-([MAXSwerve-Java-Template](https://github.com/REVrobotics/MAXSwerve-Java-Template), BSD-3-Clause, its
-`LICENSE.txt` is included) run unmodified, apart from the REVLib vendordep bumped to 2026.0.5 and `gradlew` made executable.
-`configs/maxswerve.toml` maps it onto stock parts, and `scenarios/maxswerve_auto.toml` runs its autonomous routine:
+**Example.** `examples/java_maxswerve` is REV's own MAXSwerve Java template, from the 2027 branch of
+[MAXSwerve-Java-Template](https://github.com/REVrobotics/MAXSwerve-Java-Template/tree/2027) (BSD-3-Clause, its
+`LICENSE.txt` is included). REV wrote it for the 2027 alphas; it is here with only the changes the betas need:
+WPILib 2027.1-1's `build.gradle`, the beta REVLib and commands vendordeps, and the code moved off what the beta
+removed (`org.wpilib.math.util.Units`, `NiDsXboxController`, the `xxxInit` hooks, now `xxxStart`).
+`configs/maxswerve.toml` lists the changes and maps it onto stock parts. Its gyro is Systemcore's onboard IMU:
+`ids = { gyro = { onboard = true } }`.
+
+The 2027 template has no autonomous routine (auto stops the robot), so `scenarios/maxswerve_drive.toml` drives it
+from its Xbox controller: the left stick halfway forward for 2 s, then let go.
 
 ```bash
-scrimmage run scenarios/maxswerve_auto.toml
+scrimmage run scenarios/maxswerve_drive.toml
 ```
 
-The scenario checks that the robot ends within 0.30 m of 5.0 m: it overshoots by about 0.24 m. The overshoot comes
-from the template's weak drive P gain: the robot's own odometry also ends about 0.20 m past, within about 5 cm of
-the simulated position.
-
-**Gyros.** The template uses WPILib's `ADIS16470_IMU`. Bind it with a `[[gyro]]` that names the values:
-`device = "ADIS16470[0]", angle = "gyro_angle_z", rate = "gyro_rate_z", cw_positive = false`
-(see [Gyro bindings](parts.md#gyro-bindings)).
+The robot drives about 3.7 m and stops. It averages about 1.9 m/s rather than the 2.4 m/s asked for, and its drive
+wheels chatter: the template keeps its drive P of 0.04, which REVLib 2027 applies per motor rpm rather than per m/s,
+about 1180 times stiffer (REV's changelog says drive P may need retuning). That is the template's own behavior: with
+P scaled back to 0.04 / 1181 it drives smoothly, at 1.97 m/s.
 
 ## REV compared with CTRE
 
@@ -205,7 +215,7 @@ the simulated position.
 |---|---|---|
 | Speed | Lockstep at any `--speed`, faster than real time | Real time only, not lockstep: Phoenix's simulation runs on the wall clock (CTRE confirmed in October 2026 that Phoenix simulation supports only real time) |
 | Controller logic | REV's own simulated controller (`SparkSim`), driven by the agent | Phoenix's own simulation, driven through its sim state |
-| Repeatable | Java: yes (except MAXMotion; see [Limitations](#limitations)): REV's simulation follows the simulated clock and its sensor noise is seeded, so the same config gives the same log. RobotPy: yes (a SPARK created mid-run can differ in the last digits; see [Limitations](#limitations)) | No: Phoenix 6 follows the wall clock, so results are close from run to run but not identical |
+| Repeatable | Yes: REV's simulation follows the simulated clock and its sensor noise is seeded, so the same config gives the same log (a SPARK created mid-run can differ in the last digits; see [Limitations](#limitations)) | No: Phoenix 6 follows the wall clock, so results are close from run to run but not identical |
 | Robot code changes | None | None |
 
 A robot with both kinds of device runs in real time, not lockstep (the notice names the Phoenix devices only).
@@ -213,7 +223,7 @@ A robot with both kinds of device runs in real time, not lockstep (the notice na
 ## Errors and warnings
 
 - **REVLib missing or too old.** The run report's "REV simulation available" check fails, and an error notice
-  names REVLib 2026.0.5 or later (`vendordeps/REVLib.json`). Update the vendordep and rebuild.
+  names REVLib 2027.0.0-beta-1 or later (`vendordeps/REVLib.json`). Update the vendordep and rebuild.
 - **Bound but never created.** The config binds `SparkMax:5`, but the robot program never creates it. A warning
   lists the SPARKs the robot does have, and gives a hint if the ID exists as the other kind. That joint gets no
   torque.
@@ -236,14 +246,13 @@ A robot with both kinds of device runs in real time, not lockstep (the notice na
 - Only SPARK MAX and SPARK Flex, with the built-in encoder, the absolute encoder on the data port, limit switches,
   closed loop and followers. Not simulated: alternate/external encoder ports, the analog port, faults, the Servo
   Hub and other REV devices.
-- **MAXMotion** in REVLib 2026.0.5's own simulation doesn't follow its profile and isn't repeatable. That is
-  REV's code and does the same without scrimmage.
-- Java: a robot-code `setPosition` on an encoder from another thread (for example a `Notifier`) can occasionally be
-  lost. (RobotPy's REVLib 2027 keeps the position itself.)
-- RobotPy: a SPARK the robot creates mid-run, rather than in `__init__` or a subsystem constructor, starts on
-  the same step every run, but on a busy computer its values can differ in the last digits from run to run (seen:
-  2e-5 V on its first output, about one run in two, on two loaded cores). That happens inside REVLib 2027's own
-  simulation. SPARKs created at the start repeat exactly.
+- **MAXMotion** in REVLib 2027.0.0-beta-1's own simulation barely moves: a MAXMotion position request crawls at
+  about 1 rpm with 0 output, where plain position control on the same SPARK gets there in 0.6 s. That is REV's code
+  and does the same without scrimmage.
+- A SPARK the robot creates mid-run, rather than at the start (Java: the robot's or a subsystem's constructor;
+  RobotPy: `__init__` or a subsystem constructor), starts on the same step every run, but on a busy computer its values can
+  differ in the last digits from run to run (seen in RobotPy: 2e-5 V on its first output, about one run in two, on two
+  loaded cores). That happens inside REVLib 2027's own simulation. SPARKs created at the start repeat exactly.
 - Phoenix 6 devices on the same robot still force real time (not lockstep).
 - Lockstep (faster than real time, repeatable) runs on Linux and Windows x64. On macOS and Windows on ARM the REV
   helper still drives the SPARKs, in real time.

@@ -272,25 +272,6 @@ def test_java_swerve_auto_scenario(tmp_path):
     assert "scrimmage agent: ignored" in robot_log            # our example's sim thread was blocked
 
 
-@pytest.mark.realtime
-@pytest.mark.vendor("REV")
-def test_java_maxswerve_auto_scenario(tmp_path):
-    """REV's MAXSwerve template (SPARK MAX velocity and absolute-encoder position loops, an ADIS16470) runs its own
-    trajectory auto under lockstep: the scenario's pose check is where the robot ends up on the field."""
-    project = ROOT / "examples" / "java_maxswerve"
-    r = gradle_build(project)   # a download failure is tried again
-    assert r.returncode == 0, "gradlew build failed:\n" + (r.stdout + r.stderr)[-3000:]
-    out = tmp_path / "out"
-    r = subprocess.run([sys.executable, "-m", "scrimmage", "run", str(ROOT / "scenarios" / "maxswerve_auto.toml"),
-                        "--out", str(out)], capture_output=True, text=True, timeout=600)
-    assert r.returncode == 0, r.stdout + r.stderr[-3000:]
-    data = json.loads((out / "report.json").read_text(encoding="utf-8"))
-    assert data["passed"], data
-    checks = {c["check"]: c["passed"] for c in data["implicit"]}
-    assert checks.get("REV simulation available") and checks.get("lockstep stayed engaged"), data["implicit"]
-    assert not any("runs in real time (not lockstep)" in n for n in data.get("notes", []))  # REV follows sim time
-
-
 # CTRE's Phoenix6-Examples has no license, so its Tuner X swerve project is downloaded at run time, never committed.
 CTRE_COMMIT = "da029fc9676412dc9a24e3e2e3a3e4d6d71d5107"
 CTRE_TARBALL = f"https://codeload.github.com/CrossTheRoadElec/Phoenix6-Examples/tar.gz/{CTRE_COMMIT}"

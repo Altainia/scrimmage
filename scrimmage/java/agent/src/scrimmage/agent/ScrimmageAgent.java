@@ -24,7 +24,7 @@ import org.objectweb.asm.Type;
  *
  * <p>REV: every SPARK the robot creates is handed to {@link ScrimmageRev} (a hook at the end of SparkBase's
  * constructor), which drives REV's SparkSim with scrimmage's physics; SparkSim.iterate called from anywhere else
- * is a counted no-op, and REV's simulated sensor noise is seeded with 0 so runs repeat.
+ * is a counted no-op that returns 0 V (the helper also seeds REV's simulated sensor noise, so runs repeat).
  *
  * <p>Grapple: every LaserCan the robot creates is handed to {@link ScrimmageGrapple} (a hook at the end of its
  * constructor, with its CAN id); its getMeasurement() returns the helper's Measurement once scrimmage has written one,
@@ -45,7 +45,8 @@ public final class ScrimmageAgent implements ClassFileTransformer {
   private static final Map<Class<?>, Boolean> IS_SWERVE = new ConcurrentHashMap<>();
   private static final String SPARK_BASE = "com/revrobotics/spark/SparkBase";
   private static final String SPARK_SIM = "com/revrobotics/spark/SparkSim";
-  private static final String NOISE = "com/revrobotics/sim/NoiseGenerator";
+  // REVLib 2027's SparkSim.iterate overloads all return the applied voltage
+  private static final String VOLTAGE = "org/wpilib/units/measure/Voltage";
   private static final String LASER_CAN = "au/grapplerobotics/LaserCan";
   private static final String LCI = "au/grapplerobotics/interfaces/LaserCanInterface$";
   private static final String GRAPPLE = "scrimmage/agent/ScrimmageGrapple";
@@ -158,9 +159,9 @@ public final class ScrimmageAgent implements ClassFileTransformer {
     if (name == null) return null;
     if (name.equals(SPARK_BASE)) return patchRev(bytes, (n, desc) -> n.equals("<init>") ? Hook.REGISTER : null);
     if (name.equals(SPARK_SIM)) {
-      return patchRev(bytes, (n, desc) -> n.equals("iterate") && desc.equals("(DDD)V") ? Hook.GUARD_ITERATE : null);
+      return patchRev(bytes, (n, desc) -> n.equals("iterate") && desc.endsWith(")L" + VOLTAGE + ";")
+          ? Hook.GUARD_ITERATE : null);
     }
-    if (name.equals(NOISE)) return patchRev(bytes, (n, desc) -> n.equals("<clinit>") ? Hook.SEED_NOISE : null);
     if (name.equals(LASER_CAN)) return patchGrapple(bytes);
     for (String prefix : UNTOUCHED) {
       if (name.startsWith(prefix)) return null;
@@ -236,7 +237,7 @@ public final class ScrimmageAgent implements ClassFileTransformer {
     }
   }
 
-  private enum Hook { REGISTER, GUARD_ITERATE, SEED_NOISE }
+  private enum Hook { REGISTER, GUARD_ITERATE }
 
   private interface HookFor {
     Hook of(String name, String desc);
@@ -248,39 +249,27 @@ public final class ScrimmageAgent implements ClassFileTransformer {
       ClassReader cr = new ClassReader(bytes);
       ClassWriter cw = new ClassWriter(cr, ClassWriter.COMPUTE_MAXS);
       cr.accept(new ClassVisitor(Opcodes.ASM9, cw) {
-        boolean seedable;  // NoiseGenerator declares `static java.util.Random m_rand` (fields come before methods)
-
-        @Override
-        public org.objectweb.asm.FieldVisitor visitField(int acc, String n, String desc, String sig, Object v) {
-          if (n.equals("m_rand") && desc.equals("Ljava/util/Random;") && (acc & Opcodes.ACC_STATIC) != 0) {
-            seedable = true;
-          }
-          return super.visitField(acc, n, desc, sig, v);
-        }
-
         @Override
         public MethodVisitor visitMethod(int acc, String n, String desc, String sig, String[] ex) {
           MethodVisitor mv = super.visitMethod(acc, n, desc, sig, ex);
           Hook hook = which.of(n, desc);
           if (hook == null || (acc & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) return mv;
-          if (hook == Hook.SEED_NOISE && !seedable) {  // a PUTSTATIC to a missing field would break the class
-            System.out.println("scrimmage agent: REV sim noise isn't seeded (NoiseGenerator has no static "
-                + "java.util.Random m_rand); runs may not repeat exactly");
-            return mv;
-          }
           return new MethodVisitor(Opcodes.ASM9, mv) {
             @Override
             public void visitCode() {
               super.visitCode();
               if (hook != Hook.GUARD_ITERATE) return;
-              // if (!ScrimmageRev.inside()) { ScrimmageAgent.blocked("SparkSim.iterate"); return; }
+              // if (!ScrimmageRev.inside()) { ScrimmageAgent.blocked("SparkSim.iterate"); return 0 V; }
               org.objectweb.asm.Label run = new org.objectweb.asm.Label();
               super.visitMethodInsn(Opcodes.INVOKESTATIC, "scrimmage/agent/ScrimmageRev", "inside", "()Z", false);
               super.visitJumpInsn(Opcodes.IFNE, run);
               super.visitLdcInsn("SparkSim.iterate");
               super.visitMethodInsn(Opcodes.INVOKESTATIC, "scrimmage/agent/ScrimmageAgent", "blocked",
                   "(Ljava/lang/String;)V", false);
-              super.visitInsn(Opcodes.RETURN);
+              super.visitMethodInsn(Opcodes.INVOKESTATIC, "scrimmage/agent/ScrimmageRev", "zeroVolts",
+                  "()Ljava/lang/Object;", false);
+              super.visitTypeInsn(Opcodes.CHECKCAST, VOLTAGE);
+              super.visitInsn(Opcodes.ARETURN);
               super.visitLabel(run);
               // the method's entry frame (no frame is computed: COMPUTE_MAXS), so the original frames still apply
               super.visitFrame(Opcodes.F_SAME, 0, null, 0, null);
@@ -292,12 +281,6 @@ public final class ScrimmageAgent implements ClassFileTransformer {
                 super.visitVarInsn(Opcodes.ALOAD, 0);
                 super.visitMethodInsn(Opcodes.INVOKESTATIC, "scrimmage/agent/ScrimmageRev", "register",
                     "(Ljava/lang/Object;)V", false);
-              } else if (op == Opcodes.RETURN && hook == Hook.SEED_NOISE) {
-                super.visitTypeInsn(Opcodes.NEW, "java/util/Random");
-                super.visitInsn(Opcodes.DUP);
-                super.visitInsn(Opcodes.LCONST_0);
-                super.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/util/Random", "<init>", "(J)V", false);
-                super.visitFieldInsn(Opcodes.PUTSTATIC, NOISE, "m_rand", "Ljava/util/Random;");
               }
               super.visitInsn(op);
             }

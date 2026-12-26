@@ -1,7 +1,6 @@
 """The sim-write guard agent: against stand-in vendor classes, and against the real Phoenix 6 jar (via
 tests/java_probe, which waits for Phoenix 6's 2027 release)."""
 
-import math
 import os
 import re
 import signal
@@ -171,7 +170,31 @@ def test_init_script_without_the_exec_action_puts_lockstep_before_it_and_never_t
         assert actions[-3:] == ["Execute unnamed action", "Execute stand-in exec", "Execute after exec"], actions
 
 
+# Stand-in WPILib units, shaped as 2027's: a unit's of(magnitude) gives a Measure, whose in(unit) reads it back.
+FAKE_UNITS = {
+    "org/wpilib/units/Unit.java": "package org.wpilib.units;\npublic class Unit {}",
+    "org/wpilib/units/Measure.java": """package org.wpilib.units;
+public interface Measure { double magnitude(); default double in(Unit u) { return magnitude(); } }""",
+    **{f"org/wpilib/units/measure/{m}.java": f"""package org.wpilib.units.measure;
+public class {m} implements org.wpilib.units.Measure {{
+  final double v;
+  public {m}(double v) {{ this.v = v; }}
+  public double magnitude() {{ return v; }}
+}}""" for m in ("Voltage", "AngularVelocity", "Angle")},
+    **{f"org/wpilib/units/{u}Unit.java": f"""package org.wpilib.units;
+public class {u}Unit extends Unit {{
+  public org.wpilib.units.measure.{m} of(double v) {{ return new org.wpilib.units.measure.{m}(v); }}
+}}""" for u, m in (("Voltage", "Voltage"), ("AngularVelocity", "AngularVelocity"), ("Angle", "Angle"))},
+    "org/wpilib/units/Units.java": """package org.wpilib.units;
+public class Units {
+  public static final AngularVelocityUnit RPM = new AngularVelocityUnit();
+  public static final AngleUnit Rotations = new AngleUnit();
+  public static final VoltageUnit Volts = new VoltageUnit();
+}""",
+}
+
 FAKE_REV = {
+    **FAKE_UNITS,
     "com/revrobotics/spark/SparkBase.java": """package com.revrobotics.spark;
 public abstract class SparkBase {
   public SparkBase(int id) {
@@ -182,27 +205,24 @@ public abstract class SparkBase {
     "com/revrobotics/spark/SparkMax.java": """package com.revrobotics.spark;
 public class SparkMax extends SparkBase { public SparkMax(int id) { super(id); } }""",
     "com/revrobotics/spark/SparkSim.java": """package com.revrobotics.spark;
+import org.wpilib.units.measure.Voltage;
 public class SparkSim {
   public static int iterations;
-  public void iterate(double velocity, double vbus, double dt) {
-    if (vbus == 0) return;
+  public Voltage iterate(double velocity, double vbus, double dt) {
+    if (vbus == 0) return null;
     iterations++;
+    return new Voltage(12.0);
   }
-}""",
-    "com/revrobotics/sim/NoiseGenerator.java": """package com.revrobotics.sim;
-public class NoiseGenerator {
-  static java.util.Random m_rand = new java.util.Random();
-  public static double next() { return m_rand.nextGaussian(); }
 }""",
     "Main.java": """public class Main {
   public static void main(String[] a) throws Exception {
-    new com.revrobotics.spark.SparkSim().iterate(100, 12, 0.02);  // before the helper: scrimmage's to drive
+    // before the helper: scrimmage's to drive, so ignored, giving 0 V
+    System.out.println("ignored gives " + new com.revrobotics.spark.SparkSim().iterate(100, 12, 0.02).magnitude());
     new com.revrobotics.spark.SparkMax(-1);
     new com.revrobotics.spark.SparkMax(4);
-    new com.revrobotics.spark.SparkSim().iterate(100, 12, 0.02);  // REV unavailable: the robot's own sim runs
+    // REV unavailable: the robot's own sim runs
+    System.out.println("own gives " + new com.revrobotics.spark.SparkSim().iterate(100, 12, 0.02).magnitude());
     System.out.println("iterations=" + com.revrobotics.spark.SparkSim.iterations);
-    System.out.println("noise=" + com.revrobotics.sim.NoiseGenerator.next()
-        + " expected=" + new java.util.Random(0).nextGaussian());
     Thread.sleep(500);
   }
 }""",
@@ -295,33 +315,16 @@ def test_agent_rewrites_robot_calls_and_leaves_phoenix_classes_alone(tmp_path):
 
 def test_agent_hooks_rev_classes(tmp_path):
     """Against stand-in REV classes: the SparkBase constructor hook runs (and, with no REVLib sim classes, the
-    helper says REV is unavailable, once), a robot-side SparkSim.iterate is a counted no-op until then and runs
-    once the helper can't (the robot's own physics keeps working), and REV's noise source is seeded with 0."""
+    helper says REV is unavailable, once), a robot-side SparkSim.iterate is a counted no-op giving 0 V until then, and
+    runs once the helper can't (the robot's own physics keeps working)."""
     out = run_fake_rev(tmp_path, FAKE_REV)
     unavailable = re.findall(r"scrimmage agent: REV sim unavailable: (.+)", out)
     assert len(unavailable) == 1 and ("com.revrobotics" in unavailable[0] or "org.wpilib" in unavailable[0]), out
     assert out.index("REV sim unavailable") < out.index("fake SparkBase 4"), out   # hooked at the early return
+    assert "ignored gives 0.0" in out and "own gives 12.0" in out, out
     assert "iterations=1" in out, out
-    noise, expected = re.search(r"noise=(\S+) expected=(\S+)", out).groups()
-    assert noise == expected, out
     assert re.search(r"scrimmage agent: ignored 1 robot-side sim writes \(SparkSim\.iterate from Main\.main\)",
                      out), out
-
-
-def test_noise_generator_without_the_expected_field_is_left_alone(tmp_path):
-    """A REVLib whose NoiseGenerator has no static Random m_rand: the agent doesn't patch it (a PUTSTATIC to a missing
-    field would break the class for good), and says the noise isn't seeded."""
-    files = dict(FAKE_REV)
-    files["com/revrobotics/sim/NoiseGenerator.java"] = """package com.revrobotics.sim;
-public class NoiseGenerator {
-  static java.util.Random rand = new java.util.Random(7);
-  public static double next() { return rand.nextGaussian(); }
-}"""
-    out = run_fake_rev(tmp_path, files)
-    assert "NoSuchFieldError" not in out and "ExceptionInInitializerError" not in out, out
-    noise = float(re.search(r"noise=(\S+)", out).group(1))
-    assert re.search(r"scrimmage agent: REV sim noise isn't seeded \(.*m_rand.*\)", out), out
-    assert math.isfinite(noise)
 
 
 FULL_REV = {
@@ -338,77 +341,86 @@ public class SparkMax extends SparkBase { public Object configAccessor; public S
 public class SparkFlex extends SparkBase { public Object configAccessor; public SparkFlex(int id) { super(id); } }""",
     "com/revrobotics/spark/config/SparkBaseConfigAccessor.java": """package com.revrobotics.spark.config;
 public class SparkBaseConfigAccessor {
-  public Object encoder, absoluteEncoder, closedLoop;
-  public boolean getInverted() { return false; }
+  public boolean inverted;
+  public boolean getInverted() { return inverted; }
   public int getFollowerModeLeaderId() { return 0; }
   public boolean getFollowerModeInverted() { return false; }
 }""",
-    "com/revrobotics/spark/config/EncoderConfigAccessor.java": """package com.revrobotics.spark.config;
-public class EncoderConfigAccessor {
-  public double getPositionConversionFactor() { return 1; }
-  public double getVelocityConversionFactor() { return 1; }
-}""",
-    "com/revrobotics/spark/config/AbsoluteEncoderConfigAccessor.java": """package com.revrobotics.spark.config;
-public class AbsoluteEncoderConfigAccessor {
-  public boolean getInverted() { return false; }
-  public double getZeroOffset() { return 0; }
-  public double getPositionConversionFactor() { return 1; }
-  public double getVelocityConversionFactor() { return 1; }
-}""",
-    "com/revrobotics/spark/config/ClosedLoopConfigAccessor.java": """package com.revrobotics.spark.config;
-public class ClosedLoopConfigAccessor { public Object getFeedbackSensor() { return null; } }""",
     "org/wpilib/math/system/DCMotor.java": """package org.wpilib.math.system;
 public class DCMotor {
-  public static DCMotor getNeo(int n) { return new DCMotor(); }
-  public static DCMotor getNeo550(int n) { return new DCMotor(); }
-  public static DCMotor getNeoVortex(int n) { return new DCMotor(); }
+  public final String name;
+  DCMotor(String name) { this.name = name; }
+  public static DCMotor getNeo(int n) { return new DCMotor("NEO"); }
+  public static DCMotor getNeo550(int n) { return new DCMotor("NEO550"); }
+  public static DCMotor getNeoVortex(int n) { return new DCMotor("NeoVortex"); }
 }""",
+    # iterate records what it was handed and gives 6 V, in the SPARK's frame
     "com/revrobotics/spark/SparkSim.java": """package com.revrobotics.spark;
+import org.wpilib.units.measure.*;
 public class SparkSim {
   public static int iterations;
-  public void iterate(double velocity, double vbus, double dt) { iterations++; }
-  public void setAppliedOutput(double v) {}
-  public double getAppliedOutput() { return 0; }
-  public void setMotorCurrent(double v) {}
-  public void setBusVoltage(double v) {}
-  public void setPosition(double v) {}
-  public Object getAbsoluteEncoderSim() { return null; }
-  public Object getRelativeEncoderSim() { return null; }
-  public Object getForwardLimitSwitchSim() { return null; }
-  public Object getReverseLimitSwitchSim() { return null; }
+  public static java.util.List<String> calls = new java.util.ArrayList<>();
+  public Voltage iterate(double velocity, double vbus, double dt) { iterations++; return new Voltage(0); }
+  public Voltage iterate(AngularVelocity v) { iterations++; calls.add("v=" + v.magnitude()); return new Voltage(6); }
+  public Voltage iterate(AngularVelocity v, Angle p) {
+    iterations++;
+    calls.add("v=" + v.magnitude() + " p=" + p.magnitude());
+    return new Voltage(6);
+  }
+  public Object getAbsoluteEncoderSim() { return new com.revrobotics.sim.SparkAbsoluteEncoderSim(); }
+  public Object getForwardLimitSwitchSim() { return new com.revrobotics.sim.SparkLimitSwitchSim(); }
+  public Object getReverseLimitSwitchSim() { return new com.revrobotics.sim.SparkLimitSwitchSim(); }
 }""",
     "com/revrobotics/sim/SparkMaxSim.java": """package com.revrobotics.sim;
 public class SparkMaxSim extends com.revrobotics.spark.SparkSim {
-  public SparkMaxSim(com.revrobotics.spark.SparkMax s, org.wpilib.math.system.DCMotor m) {}
+  public static int built;
+  public SparkMaxSim(com.revrobotics.spark.SparkMax s, org.wpilib.math.system.DCMotor m) {
+    built++;
+    System.out.println("built SparkMaxSim " + built + " " + m.name);
+  }
 }""",
     "com/revrobotics/sim/SparkFlexSim.java": """package com.revrobotics.sim;
 public class SparkFlexSim extends com.revrobotics.spark.SparkSim {
   public SparkFlexSim(com.revrobotics.spark.SparkFlex s, org.wpilib.math.system.DCMotor m) {}
 }""",
     "com/revrobotics/sim/SparkAbsoluteEncoderSim.java": """package com.revrobotics.sim;
-public class SparkAbsoluteEncoderSim { public void setPosition(double v) {} public void setVelocity(double v) {} }""",
-    "com/revrobotics/sim/SparkRelativeEncoderSim.java": """package com.revrobotics.sim;
-public class SparkRelativeEncoderSim {
-  public double getPosition() { return 0; }
-  public void setPosition(double v) {}
+public class SparkAbsoluteEncoderSim {
+  public static double position = -1;
+  public void setPosition(double v) { position = v; }
   public void setVelocity(double v) {}
 }""",
     "com/revrobotics/sim/SparkLimitSwitchSim.java": """package com.revrobotics.sim;
 public class SparkLimitSwitchSim { public void setPressed(boolean b) {} }""",
+    "com/revrobotics/sim/REVSim.java": """package com.revrobotics.sim;
+public final class REVSim {
+  public static Boolean autoWrite;
+  public static final class Noise { public static Long seed; public void setSeed(long s) { seed = s; } }
+  public static void autoWriteRobotControllerVoltage(boolean on) { autoWrite = on; }
+  public static Noise noise() { return new Noise(); }
+}""",
     "org/wpilib/hardware/hal/SimDevice.java": """package org.wpilib.hardware.hal;
 public class SimDevice {
   public enum Direction { INPUT, OUTPUT }
   public static SimDevice create(String name) { return new SimDevice(); }
-  public SimDouble createDouble(String n, Direction d, double v) { return new SimDouble(); }
+  public SimDouble createDouble(String n, Direction d, double v) { return new SimDouble(n, v); }
   public SimBoolean createBoolean(String n, Direction d, boolean v) { return new SimBoolean(); }
   public void close() {}
 }""",
+    # a SimDouble input reads SimDouble.VALUES (by name, else its initial value); set() records into SET
     "org/wpilib/hardware/hal/SimDouble.java": """package org.wpilib.hardware.hal;
-public class SimDouble { public double get() { return 0; } public void set(double v) {} }""",
+public class SimDouble {
+  public static final java.util.Map<String, Double> VALUES = new java.util.HashMap<>();
+  public static final java.util.Map<String, Double> SET = new java.util.HashMap<>();
+  final String name;
+  final double initial;
+  SimDouble(String name, double initial) { this.name = name; this.initial = initial; }
+  public double get() { return VALUES.getOrDefault(name, initial); }
+  public void set(double v) { SET.put(name, v); }
+}""",
     "org/wpilib/hardware/hal/SimBoolean.java": """package org.wpilib.hardware.hal;
 public class SimBoolean { public boolean get() { return false; } }""",
-    "org/wpilib/system/Timer.java": """package org.wpilib.system;
-public class Timer { public static double getMonotonicTimestamp() { return 0; } }""",
+    "org/wpilib/system/RobotController.java": """package org.wpilib.system;
+public class RobotController { public static long time; public static long getTime() { return time; } }""",
     "org/wpilib/hardware/hal/HAL.java": """package org.wpilib.hardware.hal;
 public class HAL {
   public static Object registerSimPeriodicBeforeCallback(Runnable r) { throw new IllegalStateException("boom"); }
@@ -436,69 +448,14 @@ def test_a_failure_while_starting_the_rev_helper_is_reported_as_unavailable(tmp_
     assert "iterations=1" in out and "ignored" not in out, out    # the robot's own SparkSim physics still runs
 
 
-# FULL_REV with a working robot loop: HAL keeps the callback for Main to run, SimDouble inputs read SimDouble.VALUES
-# (by name, else their initial value), and SparkMaxSim counts how often the helper builds it, with which motor.
+# FULL_REV with a working robot loop: HAL keeps the callback for Main to run.
 LOOP_REV = {
     **FULL_REV,
     "com/revrobotics/spark/SparkMax.java": """package com.revrobotics.spark;
 public class SparkMax extends SparkBase {
-  public Object configAccessor = new com.revrobotics.spark.config.SparkBaseConfigAccessor();
+  public com.revrobotics.spark.config.SparkBaseConfigAccessor configAccessor =
+      new com.revrobotics.spark.config.SparkBaseConfigAccessor();
   public SparkMax(int id) { super(id); }
-}""",
-    "com/revrobotics/spark/config/SparkBaseConfigAccessor.java": """package com.revrobotics.spark.config;
-public class SparkBaseConfigAccessor {
-  public Object encoder = new EncoderConfigAccessor(), absoluteEncoder = new AbsoluteEncoderConfigAccessor(),
-      closedLoop = new ClosedLoopConfigAccessor();
-  public boolean getInverted() { return false; }
-  public int getFollowerModeLeaderId() { return 0; }
-  public boolean getFollowerModeInverted() { return false; }
-}""",
-    "org/wpilib/math/system/DCMotor.java": """package org.wpilib.math.system;
-public class DCMotor {
-  public final String name;
-  DCMotor(String name) { this.name = name; }
-  public static DCMotor getNeo(int n) { return new DCMotor("NEO"); }
-  public static DCMotor getNeo550(int n) { return new DCMotor("NEO550"); }
-  public static DCMotor getNeoVortex(int n) { return new DCMotor("NeoVortex"); }
-}""",
-    "com/revrobotics/spark/SparkSim.java": """package com.revrobotics.spark;
-public class SparkSim {
-  public static int iterations;
-  public void iterate(double velocity, double vbus, double dt) { iterations++; }
-  public void setAppliedOutput(double v) {}
-  public double getAppliedOutput() { return 0; }
-  public void setMotorCurrent(double v) {}
-  public void setBusVoltage(double v) {}
-  public void setPosition(double v) {}
-  public Object getAbsoluteEncoderSim() { return new com.revrobotics.sim.SparkAbsoluteEncoderSim(); }
-  public Object getRelativeEncoderSim() { return new com.revrobotics.sim.SparkRelativeEncoderSim(); }
-  public Object getForwardLimitSwitchSim() { return new com.revrobotics.sim.SparkLimitSwitchSim(); }
-  public Object getReverseLimitSwitchSim() { return new com.revrobotics.sim.SparkLimitSwitchSim(); }
-}""",
-    "com/revrobotics/sim/SparkMaxSim.java": """package com.revrobotics.sim;
-public class SparkMaxSim extends com.revrobotics.spark.SparkSim {
-  public static int built;
-  public SparkMaxSim(com.revrobotics.spark.SparkMax s, org.wpilib.math.system.DCMotor m) {
-    built++;
-    System.out.println("built SparkMaxSim " + built + " " + m.name);
-  }
-}""",
-    "org/wpilib/hardware/hal/SimDevice.java": """package org.wpilib.hardware.hal;
-public class SimDevice {
-  public enum Direction { INPUT, OUTPUT }
-  public static SimDevice create(String name) { return new SimDevice(); }
-  public SimDouble createDouble(String n, Direction d, double v) { return new SimDouble(n, v); }
-  public SimBoolean createBoolean(String n, Direction d, boolean v) { return new SimBoolean(); }
-  public void close() {}
-}""",
-    "org/wpilib/hardware/hal/SimDouble.java": """package org.wpilib.hardware.hal;
-public class SimDouble {
-  public static final java.util.Map<String, Double> VALUES = new java.util.HashMap<>();
-  final String name;
-  final double initial;
-  SimDouble(String name, double initial) { this.name = name; this.initial = initial; }
-  public double get() { return VALUES.getOrDefault(name, initial); }
-  public void set(double v) {}
 }""",
     "org/wpilib/hardware/hal/HAL.java": """package org.wpilib.hardware.hal;
 public class HAL {
@@ -506,6 +463,35 @@ public class HAL {
   public static Object registerSimPeriodicBeforeCallback(Runnable r) { loop = r; return new Object(); }
 }""",
 }
+
+
+def test_rev_helper_seeds_rev_and_drives_a_spark_in_its_own_frame(tmp_path):
+    """The helper seeds REV's noise and leaves the robot controller's voltage to scrimmage; an inverted SPARK gets
+    the motor's velocity and position negated (REV's firmware works before inversion), and scrimmage gets the
+    voltage it applied negated back, on the physical motor; the raw absolute-encoder position goes to REV as is."""
+    files = dict(LOOP_REV)
+    files["Main.java"] = """import org.wpilib.hardware.hal.HAL;
+import org.wpilib.hardware.hal.SimDouble;
+public class Main {
+  public static void main(String[] a) throws Exception {
+    com.revrobotics.spark.SparkMax m = new com.revrobotics.spark.SparkMax(1);
+    m.configAccessor.inverted = true;
+    HAL.loop.run();   // no position from scrimmage yet: the velocity alone
+    SimDouble.VALUES.put("velocity", 100.0);
+    SimDouble.VALUES.put("position", 2.5);
+    SimDouble.VALUES.put("absRotations", 3.25);
+    HAL.loop.run();
+    System.out.println("calls=" + com.revrobotics.spark.SparkSim.calls);
+    System.out.println("motorVoltage=" + SimDouble.SET.get("motorVoltage"));
+    System.out.println("abs=" + com.revrobotics.sim.SparkAbsoluteEncoderSim.position);
+    System.out.println("seed=" + com.revrobotics.sim.REVSim.Noise.seed + " autoWrite=" + com.revrobotics.sim.REVSim.autoWrite);
+  }
+}"""
+    out = run_fake_rev(tmp_path, files)
+    assert "REV helper failed" not in out and "unavailable" not in out, out
+    assert "calls=[v=-0.0, v=-100.0 p=-2.5]" in out, out
+    assert "motorVoltage=-6.0" in out and "abs=0.25" in out, out
+    assert "seed=5098 autoWrite=false" in out, out
 
 
 def test_rev_helper_rebuilds_the_spark_sim_only_when_its_motor_changes(tmp_path):

@@ -54,7 +54,8 @@ ASM_SHA256 = "ed825d10ab1399c8c0cb669e688cf0c8c82629b4c8399b58352b68e92ca10fcb"
 # 3: Phoenix classes are never modified (CTRE license); robot code's calls to their sim setters are rewritten instead.
 # 4: the Grapple LaserCAN helper (ScrimmageGrapple).
 # 5: WPILib 2027: the REV and Grapple helpers look up org.wpilib.* classes.
-AGENT_VERSION = 5
+# 6: REVLib 2027: the REV helper drives REV's firmware simulation (iterate with velocity and position, the noise seed).
+AGENT_VERSION = 6
 # The fast-mode library (scrimmage/java/fastmode), published to a file Maven repository a vendordep points at.
 # 0.5.0: WPILib 2027 (org.wpilib.*, Java 25).
 FASTMODE_VERSION = "0.5.0"
