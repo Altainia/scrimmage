@@ -19,6 +19,18 @@ from .server_common import POLL_SECONDS, ApiError, _chassis_root_body, classify
 from .. import tomltext
 
 
+
+def part_test_home(imp_path: Path) -> Path:
+    """Where Test it puts a part's stand-in and test: next to the parts folder the import file is in (or beside an
+    import file kept elsewhere)."""
+    return imp_path.parent.parent if imp_path.parent.name == "parts" else imp_path.parent
+
+
+def part_test_files(imp_path: Path, name: str) -> tuple[Path, Path]:
+    """(stand-in robot, test) Test it makes for the import at `imp_path` named `name`."""
+    home, stem = part_test_home(imp_path), sanitize(name) or "part"
+    return home / f"{stem}-standin.toml", home / f"{stem}.test.toml"
+
 class TestMeasureMixin:
     """The Test and Measure tabs: waiting for their state, saving, starting runs and making tests."""
 
@@ -132,8 +144,7 @@ class TestMeasureMixin:
             raise ApiError(409, i18n.t("the parts didn't build: {why}",
                                        why=st["build"]["message"] or i18n.t("see the Part tab")))
         imp_path = Path(st["path"])
-        # next to the parts folder the import file is in (or beside an import file kept elsewhere)
-        home = imp_path.parent.parent if imp_path.parent.name == "parts" else imp_path.parent
+        home = part_test_home(imp_path)
         parts, slots, roots = [], {}, {}
         for p in st["parts"]:
             try:
@@ -155,8 +166,7 @@ class TestMeasureMixin:
             raise ApiError(409, i18n.t("this import makes no parts yet: put its pieces in a body first"))
         with self._lock:
             self._check_can_open()
-        name = sanitize(st["name"]) or "part"
-        standin, test = home / f"{name}-standin.toml", home / f"{name}.test.toml"
+        standin, test = part_test_files(imp_path, st["name"])
         added: list[str] = []
         plain = False     # a new stand-in on the plain field: no body is like a hook or a hopper (the page says so)
         try:

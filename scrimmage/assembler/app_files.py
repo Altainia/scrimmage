@@ -15,6 +15,7 @@ from ..cad import CadError
 from ..cad.names import sanitize
 from ..measure.use import SUFFIX
 from . import bench_session, measure_session, part_session, recent, templates
+from .app_tests import part_test_files
 from .bench_session import SessionError
 from .server_common import ApiError, unset_folder, classify, remember_opened
 
@@ -42,6 +43,20 @@ def _test_part(test: Path, robot: Path) -> Path | None:
     return None
 
 
+def _part_test(imp_path: Path) -> dict | None:
+    """The test the Part tab's Test it makes (or made) for the import at `imp_path`: {path, exists}, for the page's
+    Setup and Test tabs on the part's page (and its Robot and Drive, the stand-in's, once the test exists)."""
+    try:
+        head = tomltext.loads(imp_path.read_text(encoding="utf-8")).get("import")
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None
+    name = head.get("name") if isinstance(head, dict) else None
+    if not isinstance(name, str):
+        return None
+    _, test = part_test_files(imp_path, name)
+    return {"path": str(test), "exists": test.is_file()}
+
+
 class FilesMixin:
     """The start page and its dialogs: what is open, the settings and team folders, Browse, Open and New."""
 
@@ -60,12 +75,16 @@ class FilesMixin:
             via = mode == "part" and back is not None and back.name.endswith(".test.toml") \
                 and _test_part(back, back.parent / f"{back.name[:-len('.test.toml')]}-standin.toml") \
                 == Path(self.part.path).resolve()
+            part_test = _part_test(Path(self.part.path)) if mode == "part" else None
+            standin = mode == "robot" and self.test is not None and \
+                Path(self.test.robot_path).name.endswith("-standin.toml")
         kind = None if back is None else "test" if back.name.endswith(".test.toml") \
             else "part" if back.name.endswith(".import.toml") else "robot"
         return {"mode": mode, "test": test, "path": str(p) if p is not None else None,
                 "display_path": self._display(p) if p is not None else "", "recent": recent.recent(),
                 "back": {"path": str(back), "display_path": self._display(back), "kind": kind,
                          "via_test_it": via} if back is not None else None,
+                "part_test": part_test, "standin": standin,
                 "examples": bench_session.examples(), "needs_folder": unset[0] if unset else None,
                 "measure_kinds": measure_session.kinds(), "here": str(self.cwd)}
 

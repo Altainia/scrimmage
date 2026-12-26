@@ -444,6 +444,11 @@ body.read-only .lib-item .btn { display: none; }
 }
 .tab:hover { color: var(--text); }
 .tab[aria-selected="true"] { background: var(--panel); color: var(--accent-strong); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+/* groups (app.js markGroups): a divider before each group after the first; the stand-in's label over its tabs */
+.tab-group { display: flex; gap: 2px; align-items: center; }
+.tab-group[hidden] { display: none; }
+.tab-group-sep { margin-left: 5px; padding-left: 7px; border-left: 1px solid var(--line-strong); }
+.tab-group-label { font-size: 11px; font-weight: 600; color: var(--muted); padding: 0 4px 0 2px; white-space: nowrap; }
 .tab-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
 /* -- scenario: header --------------------------------------------------------------------- */

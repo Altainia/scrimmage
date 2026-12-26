@@ -282,9 +282,10 @@ can't move a game piece, and the Test tab says that too: give the body that shou
 motor. Pressing **Test it** again after you add parts adds them to the same stand-in and tells you which, and gives a
 motor you added since a free ID.
 
-The test and the part lead back to each other: the Test tab shows **Back to the part**, and the part then shows **Back
-to the test** (which is **Test it** again, so a motor you just added can spin). Tweak, test, tweak again without going
-through the start page. It stays off until the parts are built
+The part and its test share the tab bar: **Part · Setup · Test**, then **Robot · Drive** under "Stand-in robot" (the
+stand-in your part rides on, once the test is made). On the part's page, **Setup** and **Test** are **Test it** (so a
+motor you just added can spin), opening the test on that tab; on the test's page, **Part** opens the part again.
+Tweak, test, tweak again without going through the start page. It stays off until the parts are built
 and while the part is read-only (hold the pointer over it to see why), and it is hidden for parts made by a CAD
 plugin.
 
