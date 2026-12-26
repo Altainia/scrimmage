@@ -13,14 +13,23 @@
 <header class="topbar">
   <div class="brand">scrimmage <span data-i18n="editor">editor</span></div>
   <nav class="tabs" role="tablist" aria-label="What to edit" data-i18n-aria-label="What to edit">
-    <button type="button" role="tab" id="tab-btn-robot" class="tab" aria-controls="tab-robot" aria-selected="true" data-i18n="Robot">Robot</button>
-    <button type="button" role="tab" id="tab-btn-scenario" class="tab" aria-controls="tab-scenario" aria-selected="false" tabindex="-1" hidden data-i18n="Scenario">Scenario</button>
-    <button type="button" role="tab" id="tab-btn-drive" class="tab" aria-controls="tab-drive" aria-selected="false" tabindex="-1" data-i18n="Drive">Drive</button>
-    <button type="button" role="tab" id="tab-btn-bench" class="tab" aria-controls="tab-bench" aria-selected="false" tabindex="-1" hidden data-i18n="Bench">Bench</button>
-    <button type="button" role="tab" id="tab-btn-part" class="tab" aria-controls="tab-part" aria-selected="false" tabindex="-1" hidden data-i18n="Part">Part</button>
-    <button type="button" role="tab" id="tab-btn-setup" class="tab" aria-controls="tab-setup" aria-selected="false" tabindex="-1" hidden data-i18n="Setup">Setup</button>
-    <button type="button" role="tab" id="tab-btn-test" class="tab" aria-controls="tab-test" aria-selected="false" tabindex="-1" hidden data-i18n="Test">Test</button>
-    <button type="button" role="tab" id="tab-btn-measure" class="tab" aria-controls="tab-measure" aria-selected="false" tabindex="-1" hidden data-i18n="Measure">Measure</button>
+    <span class="tab-group" role="none" data-group="bench">
+      <button type="button" role="tab" id="tab-btn-bench" class="tab" aria-controls="tab-bench" aria-selected="false" tabindex="-1" hidden data-i18n="Bench">Bench</button>
+    </span>
+    <span class="tab-group" role="none" data-group="part">
+      <button type="button" role="tab" id="tab-btn-part" class="tab" aria-controls="tab-part" aria-selected="false" tabindex="-1" hidden data-i18n="Part">Part</button>
+      <button type="button" role="tab" id="tab-btn-setup" class="tab" aria-controls="tab-setup" aria-selected="false" tabindex="-1" hidden data-i18n="Setup">Setup</button>
+      <button type="button" role="tab" id="tab-btn-test" class="tab" aria-controls="tab-test" aria-selected="false" tabindex="-1" hidden data-i18n="Test">Test</button>
+    </span>
+    <span class="tab-group" role="none" data-group="robot">
+      <span id="tab-standin" class="tab-group-label" aria-hidden="true" hidden data-i18n="Stand-in robot">Stand-in robot</span>
+      <button type="button" role="tab" id="tab-btn-robot" class="tab" aria-controls="tab-robot" aria-selected="true" data-i18n="Robot">Robot</button>
+      <button type="button" role="tab" id="tab-btn-scenario" class="tab" aria-controls="tab-scenario" aria-selected="false" tabindex="-1" hidden data-i18n="Scenario">Scenario</button>
+      <button type="button" role="tab" id="tab-btn-drive" class="tab" aria-controls="tab-drive" aria-selected="false" tabindex="-1" data-i18n="Drive">Drive</button>
+    </span>
+    <span class="tab-group" role="none" data-group="measure">
+      <button type="button" role="tab" id="tab-btn-measure" class="tab" aria-controls="tab-measure" aria-selected="false" tabindex="-1" hidden data-i18n="Measure">Measure</button>
+    </span>
   </nav>
   <div class="file" id="file-path" title="The file this tab edits" data-i18n-title="The file this tab edits" data-i18n="Loading…">Loading…</div>
   <div class="topbar-actions">

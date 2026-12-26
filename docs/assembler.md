@@ -37,6 +37,14 @@ it, lists the same recent files and folders from any tab: a click opens one, wit
 
 `--new` refuses to overwrite an existing file. Stop the server with Ctrl+C.
 
+## The tab bar
+
+The tabs are in groups, in the order the work goes: **Bench** (an idea tried with game pieces), **Part · Setup ·
+Test** (a mechanism from CAD, where its test starts, and its test), **Robot · Scenario · Drive** (the robot, labeled
+"Stand-in robot" when it is the stand-in a part's test rides on), and **Measure**. A page shows the groups for what is
+open. A tab of another file, such as the part's **Setup** and **Test** on the part's page, or **Part** on its test's
+page, opens that file in the same page.
+
 ## The three columns
 
 - **Left: Parts library.** The stock parts (chassis, drivetrains, swerve modules, mechanisms), each with a one-line

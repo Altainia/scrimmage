@@ -891,9 +891,9 @@ team keeps its robot in git, add this line to `.gitignore`:
   attached where the CAD has it;
 - a **starter test**, `<import name>.test.toml`, next to it.
 
-Then it opens the Test tab, with **Back to the part** at the top. If you press **Test it** again after adding parts,
+Then it opens the Test tab, with the part's **Part** tab beside **Setup** and **Test** at the top. If you press **Test it** again after adding parts,
 new parts are added to the same stand-in and the tab says which; a motor you gave a part that is on it already gets
-a free ID. **Back to the test** in the Part tab does the same. **Test it also gives the part's motors free device IDs**: the first PWM channels the drive
+a free ID. The part's **Setup** and **Test** tabs do the same. **Test it also gives the part's motors free device IDs**: the first PWM channels the drive
 leaves free (`PWM:2` and up), so a motor you built in the Part tab can spin at once without anyone choosing IDs.
 Change them in the Robot tab if you like. A cylinder's valve needs no ID under the Test tab. A part with a hook is
 put in front of the ladder field. A part with no body named like a hook or a hopper starts on the plain field (there

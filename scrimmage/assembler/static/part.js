@@ -697,7 +697,7 @@ function initDrop() {
 
 // Test it: the server makes the stand-in robot and the test (once) and opens the test; the page then reloads on it.
 // "Back to the test" to the test Test it made is this too (app.js), so a motor given since gets its ID.
-export async function testIt() {
+export async function testIt({ tab = null } = {}) {
   testing = true;
   renderStatus();
   const { status, data } = await api("POST", "/api/test/new", { from_part: true });
@@ -714,7 +714,8 @@ export async function testIt() {
     if (text) {
       try { sessionStorage.setItem("scrimmage-test-notice", text); } catch { /* the notice is lost, nothing else */ }
     }
-    location.hash = `token=${encodeURIComponent(sessionToken())}`;
+    // on the tab asked for (the Setup tab, the stand-in's Drive tab, ...), else the test's own first tab
+    location.hash = `${tab ? `${tab}&` : ""}token=${encodeURIComponent(sessionToken())}`;
     location.reload();
     return;
   }

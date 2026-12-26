@@ -514,9 +514,12 @@ def test_test_it_from_the_part_tab_puts_the_part_on_a_stand_in_where_the_cad_has
     s, b = c.call("POST", "/api/test/new", {})       # an empty body never means Test it
     assert s == 400, b
     assert not (tmp_path / "climber-standin.toml").exists()
+    standin, test = tmp_path / "climber-standin.toml", tmp_path / "climber.test.toml"
+    # the part's page knows the test Test it makes, before it is made (its Setup and Test tabs make it)
+    assert c.get("/api/app/state")[1]["part_test"] == {"path": str(test), "exists": False}
     s, b = c.call("POST", "/api/test/new", {"from_part": True})
     assert s == 200 and b["added"] == [], b
-    standin, test = tmp_path / "climber-standin.toml", tmp_path / "climber.test.toml"
+    assert c.get("/api/app/state")[1]["standin"] is True       # the test's robot is the stand-in
     # B3: no body is named like a hook or a hopper, so the stand-in is on the plain field, and the answer says so
     assert b["plain_field"] is True and "range" not in tomllib.loads(standin.read_text(encoding="utf-8"))
     app = c.get("/api/app/state")[1]
@@ -539,6 +542,7 @@ def test_test_it_from_the_part_tab_puts_the_part_on_a_stand_in_where_the_cad_has
     # Test it again (back in the Part tab) opens the same test: nothing made twice, the student's edits kept
     standin.write_text(standin.read_text(encoding="utf-8").replace("mass = 45.0", "mass = 30.0"), encoding="utf-8")
     assert c.call("POST", "/api/app/open", {"path": str(step)})[0] == 200
+    assert c.get("/api/app/state")[1]["part_test"] == {"path": str(test), "exists": True}
     _built_part(c)
     s, b = c.call("POST", "/api/test/new", {"from_part": True})
     assert s == 200 and b["added"] == [] and b["plain_field"] is False, b     # nothing new was made

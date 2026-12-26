@@ -104,15 +104,39 @@ export async function apiFile(path) {
 // The Robot tab is this file's; the Scenario tab (scenario.js) registers itself with registerTab when a
 // scenario is open, the Test tab (test.js) when a test is open, the Drive tab (drive.js) always:
 // {renderTop(), undo(), redo(), onShow(), onHide()?}.
-const TABS = ["robot", "scenario", "drive", "bench", "part", "setup", "test", "measure"];
+// The bar is in groups, the same on every page: Bench | Part · Setup · Test | Robot · Scenario · Drive | Measure.
+// A tab of another file (the part's Setup and Test on the part's page, the Part tab on its test's page) is linked
+// (linkTab): pressing it opens that file, the way Test it and the old back button did, rather than showing a panel.
+const TABS = ["bench", "part", "setup", "test", "robot", "scenario", "drive", "measure"];
 const tabHooks = {};
+const linked = {};      // tab -> what pressing it does (it opens another file)
 let tab = "robot";
 
 export function currentTab() { return tab; }
 
+// A divider before each group that has a tab showing, after the first; a group with none showing is hidden.
+export function markGroups() {
+  let first = true;
+  for (const g of document.querySelectorAll(".tabs .tab-group")) {
+    const shown = [...g.querySelectorAll(".tab")].some((b) => !b.hidden);
+    g.hidden = !shown;
+    g.classList.toggle("tab-group-sep", shown && !first);
+    if (shown) first = false;
+  }
+}
+
+export function linkTab(name, go) {
+  linked[name] = go;
+  const btn = $(`#tab-btn-${name}`);
+  btn.hidden = false;
+  btn.classList.add("tab-linked");
+  markGroups();
+}
+
 export function registerTab(name, hooks) {
   tabHooks[name] = hooks;
   $(`#tab-btn-${name}`).hidden = false;
+  markGroups();
   const want = hashParams();
   // a tab the link asks for opens; a scenario or a test opens on its own tab unless the link asks for another one
   if (want.has(name) || ((name === "scenario" || name === "test") && !TABS.some((x) => want.has(x)))) setTab(name);
@@ -140,7 +164,7 @@ export function setTab(name, { focus = false } = {}) {
 }
 
 function initTabs() {
-  for (const x of TABS) $(`#tab-btn-${x}`).addEventListener("click", () => setTab(x));
+  for (const x of TABS) $(`#tab-btn-${x}`).addEventListener("click", () => (linked[x] ? linked[x]() : setTab(x)));
   $(".tabs").addEventListener("keydown", (e) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
     const shown = TABS.filter((x) => !$(`#tab-btn-${x}`).hidden);
@@ -149,7 +173,8 @@ function initTabs() {
     else if (e.key === "ArrowRight") k = (k + 1) % shown.length;
     else k = e.key === "Home" ? 0 : shown.length - 1;
     e.preventDefault();
-    setTab(shown[k], { focus: true });
+    if (linked[shown[k]]) $(`#tab-btn-${shown[k]}`).focus();     // another file's: Enter or Space opens it
+    else setTab(shown[k], { focus: true });
   });
   window.addEventListener("hashchange", () => {
     const want = hashParams();
@@ -816,16 +841,36 @@ function backButton(back) {
       btn.disabled = false;   // still here: Test it said why not
       return;
     }
-    const { status, data } = await api("POST", "/api/app/open", { path: back.path });
-    if (status === 200 && data.ok) {
-      location.hash = `token=${encodeURIComponent(token)}`;   // the robot opens on its own first tab
-      location.reload();
-      return;
-    }
-    btn.disabled = false;
-    const why = (data.errors && data.errors[0] && data.errors[0].message) || t("the server answered {status}", { status });
-    notice(status === 409 ? t("Can't switch right now: {why}", { why }) : why, "error");
+    await openOther(back.path);
+    btn.disabled = false;     // still here: it said why not
   });
+}
+
+// Open another file in this page (the server swaps what it holds) and reload on it, on its own first tab; a notice
+// says why not when it can't.
+async function openOther(path) {
+  const { status, data } = await api("POST", "/api/app/open", { path });
+  if (status === 200 && data.ok) {
+    location.hash = `token=${encodeURIComponent(token)}`;
+    location.reload();
+    return;
+  }
+  const why = (data.errors && data.errors[0] && data.errors[0].message) || t("the server answered {status}", { status });
+  notice(status === 409 ? t("Can't switch right now: {why}", { why }) : why, "error");
+}
+
+// On a part's page: its Setup and Test tabs are Test it (it makes the stand-in and the test the first time), and once
+// the test is made, the stand-in robot's Robot and Drive tabs too; each opens the test on that tab.
+function partTestTabs(partTest) {
+  const go = (name) => async () => {
+    const part = await import("./part.js");
+    await part.testIt({ tab: name });
+  };
+  for (const name of ["setup", "test"]) linkTab(name, go(name));
+  if (partTest.exists) {
+    for (const name of ["robot", "drive"]) linkTab(name, go(name));
+    $("#tab-standin").hidden = false;
+  }
 }
 
 async function boot() {
@@ -870,8 +915,10 @@ async function boot() {
     $("#tab-btn-robot").hidden = true;
     $("#tab-btn-drive").hidden = true;
     $("#start-link").hidden = false;
-    if (data.back) backButton(data.back);
+    // back to the test Test it made is its Test tab; back to a robot stays a button
+    if (data.back && !data.back.via_test_it) backButton(data.back);
     bootPart();
+    if (data.part_test) partTestTabs(data.part_test);
   } else if (mode === "measure") {
     $("#tab-btn-robot").hidden = true;
     $("#tab-btn-drive").hidden = true;
@@ -881,11 +928,15 @@ async function boot() {
     $("#start-link").hidden = false;
     bootRobot();
     if (data.test) bootTest();   // a test file is open: its robot is the robot document
-    if (data.back) backButton(data.back);   // a test Test it made: back to its part
+    // a test Test it made: its part is the Part tab
+    if (data.back && data.back.kind === "part") linkTab("part", () => openOther(data.back.path));
+    else if (data.back) backButton(data.back);
+    if (data.standin) $("#tab-standin").hidden = false;     // the test's robot is the stand-in, not the team's
     // the robot (or scenario) names a team folder this computer hasn't set: the start page asks where it is
     if (data.needs_folder) showStartPage(true);
   }
   if (mode !== "start") recentMenu(data.path);
+  markGroups();
 }
 
 boot();
