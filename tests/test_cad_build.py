@@ -307,6 +307,37 @@ def test_shaped_collision_uses_convex_pieces(tmp_path, src):
     part_spec(load_part(paths[0])).compile()
 
 
+def _l_of_two_boxes(tmp_path):
+    """Two closed boxes standing on each other as an L, in one body: each is a closed solid, but glued into one mesh
+    they share an edge four faces use (an imported hook's pin, finger and back touch the same way)."""
+    def box(lo, hi):
+        v = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])], float)
+        f = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6],
+                      [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
+        return v, f
+    pieces = [Piece(k, k, ("hook",), v, f)
+              for k, (v, f) in (("hook/a", box([0, 0, 0], [0.3, 0.05, 0.02])),
+                                ("hook/b", box([0, 0, 0.02], [0.04, 0.05, 0.2])))]
+    src = Source("mesh", tmp_path / "x", "m", pieces, ["hook"])
+    return src, new_import(src, "t", tmp_path / "x.stl", tmp_path)
+
+
+def test_shaped_body_of_touching_closed_pieces_is_split_piece_by_piece(tmp_path):
+    pytest.importorskip("coacd")
+    src, imp = _l_of_two_boxes(tmp_path)
+    root = next(n for n, b in imp.bodies.items() if b.parent is None)
+    for other in [n for n in imp.bodies if n != root]:
+        imp = edit(imp, "merge_bodies", into=root, other=other)
+    imp = edit(imp, "set_collision", body=root, mode="shaped")
+    result = build_parts(imp, src)
+    assert not [m for m in result.messages if "shaped" in m], result.messages
+    (b,) = result.parts["t"].part.bodies
+    collide = [g for g in b.geoms if g.collide]
+    assert len(collide) == 2 and all(g.shape == "mesh" for g in collide)      # each box is convex: one mesh each
+    (folder,) = write_parts(result, imp, tmp_path / "t.import.toml")
+    part_spec(load_part(folder)).compile()
+
+
 def test_shaped_without_coacd_falls_back_with_message(monkeypatch, tmp_path, src):
     def no_coacd(path, units):
         raise BenchError(f"mesh {path} is concave, so it has to be split into convex pieces, which needs coacd: "

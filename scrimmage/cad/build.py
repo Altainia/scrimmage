@@ -444,8 +444,10 @@ def _collision(imp, n, h, vs, meshes, R, msgs) -> list[Geom]:
         msgs.append(Note(t("{body} is set to touch things as a wheel, but a wheel needs a hinge (it turns): give "
                            "{body} a hinge. It touches things as a simple box until then.", body=n), ("body", n)))
     elif mode == "shaped":
+        # piece by piece: each CAD piece is a closed solid of its own, but pieces that touch (a hook's pin in its
+        # finger) glued into one mesh share edges more than two faces use, which isn't a closed solid
         try:
-            pieces = convex_split(v, f)
+            pieces = [cp for pv, pf in vs for cp in convex_split(pv, pf)]
         except BenchError as e:
             if e.code == "no_coacd":
                 text = coacd_note(n)
