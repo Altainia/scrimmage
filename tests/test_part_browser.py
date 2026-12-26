@@ -1146,18 +1146,22 @@ def test_test_it_and_the_part_lead_back_to_each_other_in_the_page(part_page):
     tabs = lambda: page.evaluate("[...document.querySelectorAll('.tabs .tab')].filter(b => !b.hidden).map(b => b.id)")
     # before the test is made: the part's Setup and Test, not yet the stand-in's Robot and Drive
     page.wait_for_function("__scrimmage.mode === 'part'")
-    assert tabs() == ["tab-btn-part", "tab-btn-setup", "tab-btn-test"]
+    # (the robot group is a chooser of robot files until the stand-in exists)
+    assert tabs() == ["tab-btn-bench", "tab-btn-part", "tab-btn-setup", "tab-btn-test", "tab-btn-robot", "tab-btn-measure"]
+    assert page.get_attribute("#tab-btn-robot", "aria-haspopup") == "dialog"
     page.wait_for_function("__scrimmagePart.store.state.build.state === 'idle'"
                            " && !document.querySelector('#part-test-it').disabled")
     page.click("#part-test-it")
     page.wait_for_function("window.__scrimmageTest && __scrimmageTest.state && __scrimmage.tab === 'test'")
     page.wait_for_selector("#notices .notice:has-text('Nothing on your part moves yet: it has no motor.')")
-    assert tabs() == ["tab-btn-part", "tab-btn-setup", "tab-btn-test", "tab-btn-robot", "tab-btn-drive"]
+    assert tabs() == ["tab-btn-bench", "tab-btn-part", "tab-btn-setup", "tab-btn-test", "tab-btn-robot", "tab-btn-drive",
+                      "tab-btn-measure"]
     assert page.is_visible("#tab-standin") and page.is_hidden("#back-robot")
     page.click("#tab-btn-part")
     page.wait_for_function("window.__scrimmagePart && __scrimmagePart.store.state && __scrimmage.mode === 'part'")
     assert page.is_hidden("#back-robot")
-    assert tabs() == ["tab-btn-part", "tab-btn-setup", "tab-btn-test", "tab-btn-robot", "tab-btn-drive"]
+    assert tabs() == ["tab-btn-bench", "tab-btn-part", "tab-btn-setup", "tab-btn-test", "tab-btn-robot", "tab-btn-drive",
+                      "tab-btn-measure"]
     # the part's Setup tab opens the test on its Setup tab
     page.click("#tab-btn-setup")
     page.wait_for_function("window.__scrimmageTest && __scrimmageTest.state && __scrimmage.tab === 'setup'")

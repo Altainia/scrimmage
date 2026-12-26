@@ -42,6 +42,11 @@ App (`/api/app/*`; in every mode):
   POST /api/app/folders            -> body {name: cad|code, path|null}: remembers (null: forgets) where that folder
         is on this computer (path relative to the working directory, ~ expanded); {ok: true}; 400 for another name
         or a path that isn't an existing folder. The open robot (and scenario) are read again with it.
+  GET  /api/app/files?group=G      -> {group, here, files: [{path, name, folder, kind, recent}]}: what the tab bar's
+        chooser for group G (bench|part|test|robot|measure) offers to open: recent files of its kinds first, then the
+        working directory's (parts/ too for part; its folders of bench files for bench); the open file left out; at
+        most 40. A robot is a .toml with [[part]], [robot], [model], [range] or [drivetrain] at the top. 400 for
+        another group.
   GET  /api/app/browse[?dir=D]     -> {dir, parent, entries: [{name, path, kind: folder|robot|scenario|bench|
         import|cad}]}: D's folders, then its .toml files (classified) and .step/.stp/.stl/.obj files (cad), each sorted
         by name; hidden entries and other files left out.

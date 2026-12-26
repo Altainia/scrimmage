@@ -125,3 +125,32 @@ def test_new_says_which_folder_it_is_made_in(make_start_page, tmp_path):
     page.click("[data-key='new-session']")
     page.wait_for_selector("#start-name")
     assert str(tmp_path) in page.text_content("#start-new")
+
+
+def test_every_group_shows_and_a_chooser_opens_a_file_on_the_tab_pressed(make_start_page, tmp_path):
+    shutil.copy(REPO / "configs" / "kitbot.toml", tmp_path / "kitbot.toml")
+    (tmp_path / "fuel.measure.toml").write_text('[measure]\nkind = "ball"\n', encoding="utf-8")
+    page = make_start_page(str(tmp_path / "kitbot.toml"))
+    page.wait_for_function("__scrimmage.mode === 'robot'")
+    shown = page.evaluate("[...document.querySelectorAll('.tabs .tab')].filter(b => !b.hidden).map(b => b.id)")
+    assert shown == ["tab-btn-bench", "tab-btn-part", "tab-btn-test", "tab-btn-robot", "tab-btn-drive", "tab-btn-measure"]
+    # Measure on a robot's page lists the measurement files; picking one opens it on the Measure tab
+    page.click("#tab-btn-measure")
+    page.wait_for_selector("#chooser-dialog[open] [data-path$='fuel.measure.toml']")
+    assert "in this folder" in page.inner_text("#chooser-dialog [data-path$='fuel.measure.toml']")
+    page.click("#chooser-dialog [data-path$='fuel.measure.toml']")
+    page.wait_for_function("window.__scrimmage && __scrimmage.mode === 'measure' && __scrimmage.tab === 'measure'")
+    # from there, Drive lists the robots (opened lately first) and opens one on its Drive tab
+    page.click("#tab-btn-robot")
+    page.wait_for_selector("#chooser-dialog[open] [data-path$='kitbot.toml']")
+    assert "opened lately" in page.inner_text("#chooser-dialog [data-path$='kitbot.toml']")
+    page.click("#chooser-close")
+    # New… draws that group's form in the dialog; its Cancel goes back to the list
+    page.click("#tab-btn-bench")
+    page.click("#chooser-new")
+    page.wait_for_selector("#chooser-dialog #start-name")
+    assert page.inner_text("#chooser-title") == "New idea session"
+    page.fill("#start-name", "kickoff")
+    page.click("#start-create")
+    page.wait_for_function("window.__scrimmage && __scrimmage.mode === 'bench'")
+    assert (tmp_path / "kickoff").is_dir()

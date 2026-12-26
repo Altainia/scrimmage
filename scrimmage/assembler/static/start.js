@@ -122,8 +122,42 @@ export async function showStart(root, { canGoBack, onBack, cadFor = null }) {
   const browse = (dir) => browseList(browseBox, dir, { onFile: (e) => open(e.path),
     folderButton: { key: "open", label: t("Open as idea session"), title: t("Open this folder as an idea session"), onclick: (e) => open(e.path) } });
 
+  const forms = newForms(newBox, app, { onCancel: () => newBox.replaceChildren() });
+  const { cadForm, testForm, measureForm, newForm } = forms;
+
+  const folders = await teamFolders(app, { canGoBack, onBack, again: () => showStart(root, { canGoBack, onBack }) });
+
+  root.replaceChildren(h("div", { class: "start-inner" },
+    h("div", { class: "start-buttons" },
+      h("h1", {}, L(() => t("Start", { context: "page" }))),
+      canGoBack ? h("button", { type: "button", class: "btn", id: "start-back", onclick: onBack }, L(() => t("Back to what I was doing"))) : null),
+    folders.ask,
+    h("section", { class: "start-card" }, h("h2", {}, L(() => t("Recent"))), recent),
+    h("section", { class: "start-card" }, h("h2", {}, L(() => t("Make something new"))),
+      h("div", { class: "start-buttons" },
+        h("button", { type: "button", class: "btn", dataset: { key: "new-robot" }, onclick: () => newForm("robot") }, L(() => t("New robot"))),
+        h("button", { type: "button", class: "btn", dataset: { key: "new-scenario" }, onclick: () => newForm("scenario") }, L(() => t("New scenario"))),
+        h("button", { type: "button", class: "btn", dataset: { key: "new-session" }, onclick: () => newForm("session") }, L(() => t("New idea session"))),
+        h("button", { type: "button", class: "btn", dataset: { key: "new-part" }, onclick: () => cadForm(cadFor) }, L(() => t("New part from CAD"))),
+        h("button", { type: "button", class: "btn", dataset: { key: "test-mechanism" }, onclick: () => testForm() }, L(() => t("Test a mechanism"))),
+        h("button", { type: "button", class: "btn", dataset: { key: "measure" }, onclick: () => measureForm() }, L(() => t("Measure something")))),
+      newBox),
+    h("section", { class: "start-card" }, h("h2", {}, L(() => t("Open a file or folder"))),
+      h("div", { class: "start-buttons" }, h("button", { type: "button", class: "btn", dataset: { key: "browse" }, onclick: () => browse(null) }, L(() => t("Browse…")))),
+      browseBox),
+    folders.card));
+  if (cadFor) {
+    cadForm(cadFor);
+    newBox.scrollIntoView({ block: "nearest" });
+  }
+}
+
+// The "Make something new" forms, drawn into `newBox`: the start page's, and the tab bar's choosers' New… (chooser.js).
+// `onCancel`: what their Cancel does. `robot`: a robot file to offer first for a test or a scenario (the open one).
+export function newForms(newBox, app, { onCancel, robot: openRobot = null } = {}) {
   async function robotChoices() {
     const out = new Map();
+    if (openRobot) out.set(openRobot, base(openRobot));
     const { status: st, data } = await api("GET", "/api/app/browse");
     if (st === 200) for (const e of data.entries) if (e.kind === "robot") out.set(e.path, e.name);
     for (const r of app.recent) if (r.kind === "robot" && !out.has(r.path)) out.set(r.path, t("{name}  (in {folder})", { name: base(r.path), folder: dirOf(r.path) }));
@@ -166,7 +200,7 @@ export async function showStart(root, { canGoBack, onBack, cadFor = null }) {
         h("button", { type: "button", class: "btn", id: "start-cad-browse-btn", onclick: () => browseList(list, null, { onFile: (e) => (e.kind === "import" ? open(e.path) : pick(e.path)), kinds: ["cad", "import"],
           folderButton: { key: "stl", label: t("Use its STL files"), title: t("Make one part from the STL or OBJ files in this folder"), onclick: (e) => pick(e.path) } }), title: t("Pick a CAD file in its folder and use it there (Import again reads it there), or open a part made already") },
         L(() => t("Use a file where it is…"))),
-        h("button", { type: "button", class: "btn", onclick: () => newBox.replaceChildren() }, L(() => t("Cancel")))),
+        h("button", { type: "button", class: "btn", onclick: onCancel }, L(() => t("Cancel")))),
       list));
   }
 
@@ -183,7 +217,7 @@ export async function showStart(root, { canGoBack, onBack, cadFor = null }) {
           h("button", { type: "button", class: "btn", id: "start-test-go", onclick: () => post("/api/test/new", { robot: robot.value }) }, L(() => t("Make the test")))))
         : h("p", { class: "start-hint" }, L(() => t("There is no robot file here yet: start from a CAD file."))),
       h("div", { class: "dialog-actions" },
-        h("button", { type: "button", class: "btn", onclick: () => newBox.replaceChildren() }, L(() => t("Cancel"))))));
+        h("button", { type: "button", class: "btn", onclick: onCancel }, L(() => t("Cancel"))))));
     document.getElementById("start-test-cad").focus();
   }
 
@@ -205,7 +239,7 @@ export async function showStart(root, { canGoBack, onBack, cadFor = null }) {
       h("div", {}, h("label", { for: "start-measure-name" }, L(() => t("File name"))), name,
         h("p", { class: "start-hint" }, L(() => t("A name such as fuel (.measure.toml is added). It is made in {folder}.", { folder: app.here })))),
       h("div", { class: "dialog-actions" },
-        h("button", { type: "button", class: "btn", onclick: () => newBox.replaceChildren() }, L(() => t("Cancel"))),
+        h("button", { type: "button", class: "btn", onclick: onCancel }, L(() => t("Cancel"))),
         h("button", { type: "button", class: "btn btn-primary", id: "start-measure-create", onclick: create }, L(() => t("Create"))))));
     what.focus();
   }
@@ -244,36 +278,12 @@ export async function showStart(root, { canGoBack, onBack, cadFor = null }) {
     name.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); create(); } });
     newBox.replaceChildren(h("form", { class: "start-form", novalidate: true, onsubmit: (e) => e.preventDefault() }, ...rows,
       h("div", { class: "dialog-actions" },
-        h("button", { type: "button", class: "btn", onclick: () => newBox.replaceChildren() }, L(() => t("Cancel"))),
+        h("button", { type: "button", class: "btn", onclick: onCancel }, L(() => t("Cancel"))),
         h("button", { type: "button", class: "btn btn-primary", id: "start-create", onclick: create }, L(() => t("Create"))))));
     name.focus();
   }
 
-  const folders = await teamFolders(app, { canGoBack, onBack, again: () => showStart(root, { canGoBack, onBack }) });
-
-  root.replaceChildren(h("div", { class: "start-inner" },
-    h("div", { class: "start-buttons" },
-      h("h1", {}, L(() => t("Start", { context: "page" }))),
-      canGoBack ? h("button", { type: "button", class: "btn", id: "start-back", onclick: onBack }, L(() => t("Back to what I was doing"))) : null),
-    folders.ask,
-    h("section", { class: "start-card" }, h("h2", {}, L(() => t("Recent"))), recent),
-    h("section", { class: "start-card" }, h("h2", {}, L(() => t("Make something new"))),
-      h("div", { class: "start-buttons" },
-        h("button", { type: "button", class: "btn", dataset: { key: "new-robot" }, onclick: () => newForm("robot") }, L(() => t("New robot"))),
-        h("button", { type: "button", class: "btn", dataset: { key: "new-scenario" }, onclick: () => newForm("scenario") }, L(() => t("New scenario"))),
-        h("button", { type: "button", class: "btn", dataset: { key: "new-session" }, onclick: () => newForm("session") }, L(() => t("New idea session"))),
-        h("button", { type: "button", class: "btn", dataset: { key: "new-part" }, onclick: () => cadForm(cadFor) }, L(() => t("New part from CAD"))),
-        h("button", { type: "button", class: "btn", dataset: { key: "test-mechanism" }, onclick: () => testForm() }, L(() => t("Test a mechanism"))),
-        h("button", { type: "button", class: "btn", dataset: { key: "measure" }, onclick: () => measureForm() }, L(() => t("Measure something")))),
-      newBox),
-    h("section", { class: "start-card" }, h("h2", {}, L(() => t("Open a file or folder"))),
-      h("div", { class: "start-buttons" }, h("button", { type: "button", class: "btn", dataset: { key: "browse" }, onclick: () => browse(null) }, L(() => t("Browse…")))),
-      browseBox),
-    folders.card));
-  if (cadFor) {
-    cadForm(cadFor);
-    newBox.scrollIntoView({ block: "nearest" });
-  }
+  return { cadForm, testForm, measureForm, newForm, robotChoices };
 }
 
 // -- team folders ---------------------------------------------------------------------------------------------------

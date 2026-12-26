@@ -429,6 +429,12 @@ dialog form { padding: 18px 20px 16px; display: flex; flex-direction: column; ga
 dialog h2 { font-size: 16px; }
 dialog .field { margin: 0; }
 dialog label { display: block; font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+/* the tab bar's chooser (chooser.js): a list of files to open, and New… */
+dialog.chooser-dialog { width: min(560px, 92vw); padding: 18px 20px 16px; }
+dialog.chooser-dialog h2 { margin: 0 0 10px; }
+.chooser-list { max-height: 50vh; overflow: auto; margin-bottom: 12px; }
+dialog.chooser-dialog .start-form { max-width: none; }
+dialog.chooser-dialog form { padding: 0; }
 #add-name { width: 100%; font-family: var(--mono); }
 #add-source { margin: -6px 0 0; font-size: 12.5px; }
 .error-list { margin: 0; padding: 8px 10px 8px 26px; background: var(--error-soft); color: var(--error); border-radius: var(--radius); font-size: 12.5px; }

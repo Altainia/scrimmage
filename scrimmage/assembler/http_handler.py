@@ -257,6 +257,8 @@ class _Handler(BaseHTTPRequestHandler):
         app, path = self.app, url.path
         if method == "GET" and path == "/api/app/state":
             return 200, app.app_state()
+        if method == "GET" and path == "/api/app/files":
+            return 200, app.chooser_files(parse_qs(url.query).get("group", [None])[0])
         if method == "GET" and path == "/api/app/browse":
             return 200, app.browse(parse_qs(url.query).get("dir", [None])[0])
         if method == "POST" and path == "/api/app/open":

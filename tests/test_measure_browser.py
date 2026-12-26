@@ -85,7 +85,8 @@ def _settled(page):
 def test_the_tab_opens_on_the_file_and_shows_its_tests(measure_page):
     page, _ = measure_page()
     assert page.evaluate("__scrimmage.tab") == "measure" and page.locator("#tab-btn-measure").is_visible()
-    assert not page.locator("#tab-btn-robot").is_visible()
+    # the robot group is a chooser here (no robot is open)
+    assert page.get_attribute("#tab-btn-robot", "aria-haspopup") == "dialog"
     assert page.locator("#measure-tests [data-test]").evaluate_all("els => els.map(e => e.dataset.test)") == \
         ["size", "squeeze", "drop"]
     assert page.inner_text("#file-path").startswith("fuel.measure.toml")
