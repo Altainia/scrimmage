@@ -5,7 +5,8 @@ never creates).
 
 Environment: PROBE_INVERT=1 configures SPARK 1 inverted, and its absolute encoder inverted; PROBE_FEEDBACK=abs closes
 the arm's loop on the absolute encoder instead of the built-in encoder; PROBE_SHOOTER=velocity runs the flywheel on a
-velocity PID (3000 rpm), which acts on REV's noisy simulated velocity, instead of duty cycle 0.5.
+velocity PID (3000 rpm), which acts on REV's simulated velocity, instead of duty cycle 0.5; PROBE_SHOOTER_AT=start
+creates the flywheel's SPARK in __init__ instead of teleop_start.
 
 REVLib 2027 has no conversion factors, so the probe converts its readings itself: the built-in encoder's motor
 rotations to arm degrees (60:1 gearbox) and the absolute encoder's rotations to degrees; its position PIDs work in
@@ -41,7 +42,9 @@ class MyRobot(wpilib.TimedRobot):
         self.arm = rev.SparkMax(CAN, 1, BRUSHLESS)
         self.follower = rev.SparkMax(CAN, 2, BRUSHLESS)
         self.orphan = rev.SparkMax(CAN, 4, BRUSHLESS)
-        self.shooter = None  # created lazily, in teleop_start
+        self.shooter = None  # created lazily, in teleop_start, unless PROBE_SHOOTER_AT=start
+        if os.environ.get("PROBE_SHOOTER_AT") == "start":
+            self._make_shooter()
         # A student-style physics sim, as in REV's examples. Under scrimmage the helper turns its iterate into a no-op.
         self.student_sim = rev.SparkMaxSim(self.arm, DCMotor.neo(2))
         self.stick = wpilib.Joystick(0)

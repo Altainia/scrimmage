@@ -13,6 +13,7 @@ Each scenario is run once and its checks share the recording."""
 
 import asyncio
 import math
+import os
 import re
 import time
 from dataclasses import dataclass, field
@@ -277,12 +278,16 @@ def test_student_iterate_is_neutralized(main_run):
         notes[0]), main_run.report.notes
 
 
-def test_rev_runs_in_lockstep_faster_than_real_time(main_run):
+def test_rev_runs_in_lockstep(main_run):
+    """In lockstep, not paced by the clock: on a desktop it runs faster than real time. Not on CI's runners, where
+    REVLib 2027's firmware simulation (every SPARK, 1 ms at a time) takes longer than the simulated time (4.5 s
+    for 3.8 s seen, Linux and Windows), so the wall-clock check is local only."""
     rep = main_run.report
     assert rep.lockstep is True and rep.effective_speed is None
     assert any(c.check == "no foreign sim writes" and c.passed for c in rep.implicit), rep.to_dict()
     assert main_run.simulated > 3.5
-    assert main_run.wall < main_run.simulated, (main_run.wall, main_run.simulated)
+    if not os.environ.get("CI"):
+        assert main_run.wall < main_run.simulated, (main_run.wall, main_run.simulated)
 
 
 # ------------------------------------------------------------------ an inverted SPARK
@@ -332,19 +337,17 @@ def test_position_pid_reaches_its_target(pid_run):
 
 @pytest.fixture(scope="module")
 def velocity_runs(tmp_path_factory) -> tuple[Run, Run]:
-    """Two identical runs with the flywheel on a velocity PID (PROBE_SHOOTER=velocity): REV's controller acts on its
-    noisy simulated velocity, so the noise reaches the physics. Its SPARK is created mid-run (teleopInit), which
-    also checks that a device created mid-step reaches scrimmage in the same step every run (the extension's
-    sim_values count)."""
+    """Two identical runs with the flywheel on a velocity PID (PROBE_SHOOTER=velocity), its SPARK created with the
+    others in __init__ (PROBE_SHOOTER_AT=start)."""
     steps = [step("disabled", "disabled", 0.3), step("spin", "teleop", 1.5)]
-    return tuple(run_probe(tmp_path_factory.mktemp(f"rev_py_velocity{i}"), steps, PROBE_SHOOTER="velocity")
-                 for i in range(2))
+    return tuple(run_probe(tmp_path_factory.mktemp(f"rev_py_velocity{i}"), steps, PROBE_SHOOTER="velocity",
+                           PROBE_SHOOTER_AT="start") for i in range(2))
 
 
 def test_two_runs_give_identical_physics(velocity_runs):
-    """REV's sensor noise repeats (the helper seeds REVLib 2027's noise, on every platform) and every run steps the
-    same grid from the robot's start, so velocity control gives bit-identical physics, and the robot reads
-    bit-identical values."""
+    """Every run steps the same grid from the robot's start (and the helper seeds REVLib 2027's sensor noise, for a
+    robot that turns it on), so velocity control gives bit-identical physics, and the robot reads bit-identical
+    values."""
     a, b = velocity_runs
     spin = a.phase("spin")
     assert spin[-1]["shooter_v"] > 100.0, spin[-1]          # the flywheel is spinning under velocity control
@@ -353,6 +356,29 @@ def test_two_runs_give_identical_physics(velocity_runs):
     # what the robot printed, and its own clock, must match (another test checks logged against t)
     printed = lambda run: [{k: v for k, v in p.items() if k != "logged"} for p in run.prints]  # noqa: E731
     assert len(a.prints) > 10 and printed(a) == printed(b)
+
+
+@pytest.fixture(scope="module")
+def late_velocity_runs(tmp_path_factory) -> tuple[Run, Run]:
+    """As velocity_runs, with the flywheel's SPARK created mid-run (teleop_start)."""
+    steps = [step("disabled", "disabled", 0.3), step("spin", "teleop", 1.5)]
+    return tuple(run_probe(tmp_path_factory.mktemp(f"rev_py_late_velocity{i}"), steps, PROBE_SHOOTER="velocity")
+                 for i in range(2))
+
+
+def test_a_spark_created_mid_run_starts_on_the_same_step_every_run(late_velocity_runs):
+    """A SPARK the robot creates mid-run reaches scrimmage, and starts driving its motor, on the same step every run
+    (the extension's sim_values count). Its values may differ in the last digits: on a busy computer REVLib 2027's
+    own simulation of a SPARK created mid-run isn't bit-identical from run to run (seen on 2 loaded cores: about
+    one run in two differs by 2e-5 V on its first output), which REVLib does inside, out of scrimmage's reach."""
+    a, b = late_velocity_runs
+    first = [next(i for i, r in enumerate(run.rows) if r["v3"] != 0.0) for run in (a, b)]
+    assert first[0] == first[1] and a.rows[first[0]]["t"] > 0.3, first
+    assert len(a.rows) == len(b.rows) > 100
+    assert [r["t"] for r in a.rows] == [r["t"] for r in b.rows]
+    for ra, rb in zip(a.rows, b.rows):
+        for k in ("arm", "shooter_v", "v3"):
+            assert ra[k] == pytest.approx(rb[k], rel=1e-3, abs=1e-3), (ra, rb)
 
 
 @pytest.fixture(scope="module")

@@ -60,8 +60,11 @@ example in `simulation_periodic`), those calls are ignored while Scrimmage drive
 console line, `scrimmage rev helper: ignored N robot-side sim writes (...)`, naming the first caller. Your code needs
 no changes; it just has no effect under scrimmage.
 
-**Runs repeat.** REV's simulated sensor noise is seeded (REVLib 2027's `REVSim.noise().set_seed`), so runs repeat
-exactly, as for Java. On Linux, Scrimmage also preloads a small library from the extension (`LD_PRELOAD`) that pins
+**Runs repeat.** REV's firmware simulation steps with the simulated clock, so runs repeat exactly, as for Java.
+REVLib 2027's sensor noise is off unless the robot turns it on (REVLib turns it on only with its simulation GUI, which
+Scrimmage doesn't run); Scrimmage seeds it (`REVSim.noise().set_seed`) for a robot that does. One exception: a
+SPARK the robot creates mid-run (in `teleop_start`, say) can differ in the last digits from run to run on a busy
+computer (see [Limitations](#limitations)). On Linux, Scrimmage also preloads a small library from the extension (`LD_PRELOAD`) that pins
 the C++ library's own random numbers, as it did for REVLib 2026.
 
 **Example.** `examples/robotpy_maxswerve` is robotpy-rev's MAXSwerve example (a RobotPy port of REV's template, for
@@ -202,7 +205,7 @@ the simulated position.
 |---|---|---|
 | Speed | Lockstep at any `--speed`, faster than real time | Real time only, not lockstep: Phoenix's simulation runs on the wall clock (CTRE confirmed in October 2026 that Phoenix simulation supports only real time) |
 | Controller logic | REV's own simulated controller (`SparkSim`), driven by the agent | Phoenix's own simulation, driven through its sim state |
-| Repeatable | Java: yes (except MAXMotion; see [Limitations](#limitations)): REV's simulation follows the simulated clock and its sensor noise is seeded, so the same config gives the same log. RobotPy: yes: REVLib 2027 seeds its sensor noise (see [RobotPy](#robotpy)) | No: Phoenix 6 follows the wall clock, so results are close from run to run but not identical |
+| Repeatable | Java: yes (except MAXMotion; see [Limitations](#limitations)): REV's simulation follows the simulated clock and its sensor noise is seeded, so the same config gives the same log. RobotPy: yes (a SPARK created mid-run can differ in the last digits; see [Limitations](#limitations)) | No: Phoenix 6 follows the wall clock, so results are close from run to run but not identical |
 | Robot code changes | None | None |
 
 A robot with both kinds of device runs in real time, not lockstep (the notice names the Phoenix devices only).
@@ -237,6 +240,10 @@ A robot with both kinds of device runs in real time, not lockstep (the notice na
   REV's code and does the same without scrimmage.
 - Java: a robot-code `setPosition` on an encoder from another thread (for example a `Notifier`) can occasionally be
   lost. (RobotPy's REVLib 2027 keeps the position itself.)
+- RobotPy: a SPARK the robot creates mid-run, rather than in `__init__` or a subsystem constructor, starts on
+  the same step every run, but on a busy computer its values can differ in the last digits from run to run (seen:
+  2e-5 V on its first output, about one run in two, on two loaded cores). That happens inside REVLib 2027's own
+  simulation. SPARKs created at the start repeat exactly.
 - Phoenix 6 devices on the same robot still force real time (not lockstep).
 - Lockstep (faster than real time, repeatable) runs on Linux and Windows x64. On macOS and Windows on ARM the REV
   helper still drives the SPARKs, in real time.
