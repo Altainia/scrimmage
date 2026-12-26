@@ -1207,7 +1207,7 @@ dialog.start-dialog { width: auto; max-width: 96vw; }
 .test-check-ok .test-check-icon { color: var(--ok); }
 .test-check-bad .test-check-icon { color: var(--error); }
 .test-replay { position: relative; height: 260px; border-radius: var(--radius); overflow: hidden; background: var(--watch-bg); }
-.test-start-view { position: relative; height: 240px; margin-top: 8px; border-radius: var(--radius); overflow: hidden; background: var(--watch-bg); }
+.test-start-view { position: relative; height: 360px; margin-top: 8px; border-radius: var(--radius); overflow: hidden; background: var(--watch-bg); }
 .test-setup-start .test-spin { flex: none; width: 7em; }
 .test-player { gap: 8px; }
 .test-play { min-width: 5.5em; }
@@ -1271,13 +1271,15 @@ dialog.start-dialog { width: auto; max-width: 96vw; }
 .test-run-name { font-weight: 700; }
 .test-run-status { font-weight: 400; color: var(--muted); }
 .test-run-outcome { color: var(--muted); overflow-wrap: anywhere; }
-/* Setup: folded over the blocks */
-.test-setup { border-bottom: 1px solid var(--line); background: var(--subtle); }
-.test-setup > summary { cursor: pointer; padding: 7px 12px; font-size: 13px; display: flex; gap: 6px; align-items: baseline; }
-.test-setup-title { font-weight: 700; }
+/* Setup: a tab of its own (the whole page); the Test tab keeps a line with its summary and a button to it */
+.layout-setup { grid-template-columns: minmax(0, 1fr); }
+.test-setup { background: var(--subtle); }
+.test-setup-line { margin: 0; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--subtle); font-size: 13px;
+  display: flex; gap: 8px; align-items: baseline; }
 .test-setup-sum { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.test-setup-body { max-height: 30vh; overflow: auto; padding: 4px 12px 12px; display: flex; flex-wrap: wrap; gap: 10px;
-  align-items: flex-start; }
+.test-setup-body { flex: 1; min-height: 0; overflow: auto; padding: 10px 14px 14px; display: flex; flex-wrap: wrap; gap: 12px;
+  align-items: flex-start; align-content: flex-start; }
+.test-setup .test-setup-start { flex: 1 1 520px; }
 .test-setup fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 10px 10px; margin: 0; background: var(--panel);
   flex: 1 1 300px; min-width: 0; }
 .test-setup .test-setup-field { flex: 0 1 260px; }

@@ -1,7 +1,7 @@
 // The Test tab's Setup, continued: the floor spread, a station's boxes, settings for another field, the grip rows
 // and the hints (test_setup.js draws Setup).
 
-import { $, h, api, notice, defaultGrip, carryText } from "./app.js";
+import { $, h, api, notice, defaultGrip, carryText, currentTab, setTab } from "./app.js";
 import { headOf } from "./blocks_defs.js";
 import { units } from "./units.js";
 import { t, tn } from "./i18n.js";
@@ -210,7 +210,7 @@ export async function runSpread() {
   if (status !== 200) {
     const why = (data.errors && data.errors[0] && data.errors[0].message) || data.error || answered(status);
     notice(t("Can't run the spread: {why}", { why }), "warn");
-  }
+  } else if (currentTab() === "setup") setTab("test");     // its sentence and rows show under Run, on the Test tab
   await refresh();
 }
 

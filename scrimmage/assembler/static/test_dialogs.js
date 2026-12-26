@@ -1,6 +1,6 @@
 // The Test tab's dialogs: Block settings… and the sweep form (Try values…, Try materials…) (test.js is the tab).
 
-import { $, h, api } from "./app.js";
+import { $, h, api, currentTab, setTab } from "./app.js";
 import { placeOf, sweepNumber, blockSettings, setBlockSettings } from "./blocks_defs.js";
 import { t } from "./i18n.js";
 import { schedule, flush, refresh, check, fits, renderTop } from "./test.js";
@@ -207,5 +207,6 @@ export async function submitSweep(e) {
     return;
   }
   $("#test-sweep-dialog").close();
+  if (currentTab() === "setup") setTab("test");     // its rows show under Run, on the Test tab
   await refresh();
 }

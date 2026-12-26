@@ -104,7 +104,7 @@ export async function apiFile(path) {
 // The Robot tab is this file's; the Scenario tab (scenario.js) registers itself with registerTab when a
 // scenario is open, the Test tab (test.js) when a test is open, the Drive tab (drive.js) always:
 // {renderTop(), undo(), redo(), onShow(), onHide()?}.
-const TABS = ["robot", "scenario", "drive", "bench", "part", "test", "measure"];
+const TABS = ["robot", "scenario", "drive", "bench", "part", "setup", "test", "measure"];
 const tabHooks = {};
 let tab = "robot";
 
@@ -736,6 +736,7 @@ function bootPart() {
 function bootTest() {
   // like the Bench tab: shown at once, test.js registers its real hooks when it has loaded
   registerTab("test", { renderTop() {}, undo() {}, redo() {}, onShow() {} });
+  registerTab("setup", { renderTop() {}, undo() {}, redo() {}, onShow() {} });
   import("./test.js").then((m) => m.initTest()).catch((e) => {
     console.error(e);
     notice(t("The Test tab failed to load: {why}", { why: e.message || e }), "error");
