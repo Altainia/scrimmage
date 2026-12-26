@@ -7,7 +7,7 @@ reads and writes the same plain-text bench files ([the bench guide](bench.md) ha
 
 ![The Bench tab after a run: the idea, its picture and headline, the Change it panel and the other ideas](img/bench-tab.png)
 
-Contents: [Starting it](#starting-it), [The start page](#the-start-page), [The stage](#the-stage),
+Contents: [Starting it](#starting-it), [With nothing open](#with-nothing-open), [The stage](#the-stage),
 [Change it](#change-it), [Edit shape](#edit-shape), [Other ideas and session tools](#other-ideas-and-session-tools),
 [With an agent](#with-an-agent), [Where things are saved](#where-things-are-saved), [Troubleshooting](#troubleshooting).
 
@@ -22,7 +22,7 @@ In the `scrimmage` folder, with the venv active:
 scrimmage edit
 ```
 
-A browser tab opens on the start page. To go straight to an idea, give it a folder of ideas or one bench file (the
+A browser tab opens with nothing open yet (see below). To go straight to an idea, give it a folder of ideas or one bench file (the
 folder holding that file becomes the session):
 
 ```bash
@@ -37,18 +37,17 @@ the link. It needs `pip install -e .`, no extras. (`scrimmage edit` also edits r
 Keep your own ideas in their own folder rather than `examples/bench`, because every run writes its results
 folder beside the bench file.
 
-## The start page
+## With nothing open
 
-`scrimmage edit` with no file shows:
+`scrimmage edit` with no file shows **Pick where to start**: a card for each group of tabs (Bench; Part, Setup and
+Test; Robot and Drive; Measure) and the files you opened lately. A card's button opens that group's chooser, the same
+one its tab opens: that kind's files (opened lately first, then those in the folder), and **New…**. **New idea
+session…** asks for a folder name and makes the folder.
 
-- **Recent**: the files and folders you opened lately. Click one to open it.
-- **Browse…**: click through folders to open a robot config, a scenario, a bench file or a folder of bench files.
-- **New robot**, **New scenario** and **New idea session**: type a name and the page makes it and opens it. A new idea
-  session is a new folder. (A new scenario asks which robot it is for, and a new robot which template to start from.)
-
-The **Start page** button in the top bar comes back here from any tab. Opening something else replaces what is
-open; it is refused while a run or a driving session is going, and says so. **Recent**, beside it, opens a recent
-session, part or test in one click: back to last week's shooter ideas while you work on intakes.
+From any page, the **Bench** tab opens the chooser of idea sessions, and **Open ▾** in the top bar lists what you
+opened lately, with **Browse…** to click through folders: back to last week's shooter ideas while you work on intakes
+in one click. Opening something else replaces what is open; it is refused while a run or a driving session is going,
+and says so.
 
 ## The stage
 
@@ -147,7 +146,7 @@ The buttons above the strip:
   the path from your robot config. The button is off, saying why, for an idea that doesn't shoot a ball out of an
   outlet.
 - **Put on a robot…**: put the idea on a robot. Pick the robot config (the ones in the session folder and the
-  folder above it are listed; with none, **Start page**'s New robot makes one). Then say what the plates the robot
+  folder above it are listed; with none, **Open or make a robot…** opens the Robot tab's chooser). Then say what the plates the robot
   can't guess are on the robot: the one the balls drop onto, and one whose surface moves. **The floor** (left off:
   the carpet replaces it), **A belt** (pick the shaft that runs it and type its pulley diameter, in the Units
   setting) or **Part of the idea**. Each answer is written into the idea's file at once (its plate's `role`, see

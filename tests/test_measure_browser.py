@@ -202,26 +202,26 @@ def test_leaving_a_box_saves_it_at_once(measure_page):
     page, path = measure_page()
     _pick(page, "size")
     _type_trials(page, [0.31], reading="mass")   # a new column in the Units setting's unit: lb
-    page.click("#start-link")   # the box loses focus: saved now, before the start page could open another file
+    page.click("#tab-btn-bench")   # the box loses focus: saved now, before the chooser could open another file
     # well inside the 600 ms the save would wait after typing stops
     page.wait_for_function("document.querySelector('#measure-saved').textContent === '✓ All changes saved'",
                            timeout=450)
     assert load(path).trials["size"] == [{"mass_lb": 0.31}]
-    page.click("#start-back")
+    page.keyboard.press("Escape")
     assert page.input_value("#measure-trials input[data-reading=mass]") == "0.31"
 
 
 def test_measure_something_makes_a_file_and_opens_it(measure_page, tmp_path):
     page, _ = measure_page()
-    page.click("#start-link")
-    page.click("[data-key=measure]")
+    page.click("#recent-btn")       # Open ▾: New measurement… (the Measure tab is this file's here)
+    page.click("#recent-menu [data-new=measure]")
     page.select_option("#start-measure-kind", "friction")
     page.fill("#start-measure-name", "tread")
     page.click("#start-measure-create")
     page.wait_for_function("window.__scrimmageMeasure && __scrimmageMeasure.store.state && "
                            "__scrimmageMeasure.store.state.kind === 'friction'")
     assert load(tmp_path / "tread.measure.toml").kind == "friction"
-    # the Start page reloads into the new file; expect retries across that reload, where a one-shot read can land in it
+    # the page reloads into the new file; expect retries across that reload, where a one-shot read can land in it
     tests = page.locator("#measure-tests [data-test]")
     expect(tests).to_have_count(1)
     expect(tests).to_have_attribute("data-test", "sled")

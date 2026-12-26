@@ -118,7 +118,7 @@ export function initPut() {
     showErrors([]);
     dlg.showModal();
   });
-  $("#bench-put-start").addEventListener("click", () => { dlg.close(); $("#start-link").click(); });
+  $("#bench-put-start").addEventListener("click", () => { dlg.close(); import("./chooser.js").then((m) => m.openChooser("robot")); });
   units.onChange(() => {   // the pulley diameter's label in the new units (what is typed stays, as parse reads it)
     for (const el of document.querySelectorAll("#bench-put-plates .bench-put-belt label[for^='bench-put-pulley-']")) {
       el.textContent = t("Pulley diameter ({unit})", { unit: units.name("length") });

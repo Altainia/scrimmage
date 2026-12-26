@@ -94,7 +94,7 @@ or a teammate's, with `scrimmage edit <the folder>`.
 Both are greyed out unless the active document is an assembly.
 
 **Scrimmage settings** sets this computer's team **CAD folder** (the shared or synced folder your team's CAD is in),
-the same folder Scrimmage's start page calls **This computer's team folders**: **Browse...** picks it, **Clear**
+the same folder Scrimmage's **Settings → Team folders** sets: **Browse...** picks it, **Clear**
 forgets it, **OK** saves it (Cancel saves nothing). With an assembly open, the window says where its export will go.
 If the `SCRIMMAGE_CAD` environment variable is set, it wins: the window shows it and can't change it.
 
@@ -147,8 +147,8 @@ This first version sends:
   folder. A mapped drive and its network path (`T:\` and `\\server\share`) count as different folders: set the CAD
   folder the way you open your assemblies.
 - Your choices (the import file, `<assembly name>.import.toml`) and the part folders Scrimmage builds go in the
-  `parts` folder of your team's **CAD folder** when this computer has one set (the start page's **This computer's
-  team folders**; see [the install](getting-started/install.md)), else in a `parts` folder beside the assembly.
+  `parts` folder of your team's **CAD folder** when this computer has one set (Scrimmage's **Settings → Team
+  folders**; see [the install](getting-started/install.md)), else in a `parts` folder beside the assembly.
 
 ## Sharing through the CAD folder
 
@@ -309,7 +309,7 @@ CAD-folder checks.
 - [ ] **Scrimmage settings** (by hand): press it with the assembly open. Expected: the CAD folder (or "not set"),
   **Browse...**, **Clear**, and a line saying where the assembly's export goes; Browse to a test CAD folder outside
   the assembly's folder and the line changes to `<CAD folder>\Inventor\...`. Cancel: nothing saved (open it again
-  to check). OK: saved, and Scrimmage's start page shows the same CAD folder. With `SCRIMMAGE_CAD` set before
+  to check). OK: saved, and Scrimmage's Settings → Team folders shows the same CAD folder. With `SCRIMMAGE_CAD` set before
   starting Inventor, the folder is shown greyed with the environment-variable line.
 - [ ] **Export into the CAD folder** (by hand): with the test CAD folder set, press **Export for Scrimmage** on an
   assembly outside it. Expected: the export in `<CAD folder>\Inventor\<name>.scrimmage-inventor`. Press it again:

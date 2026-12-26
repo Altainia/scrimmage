@@ -301,14 +301,15 @@ def test_change_it_edit_writes_file_and_moves_to_top(make_bench_page, tmp_path, 
     assert "N/m" in page.text_content("#bench-focus [data-field='bar.kicker.spring']")
     # a choice field is a list
     assert page.evaluate("document.querySelector(\"#bench-all select[data-key='wheel.top.tread']\").value") == "40A"
-    # Ctrl+Z in bench mode undoes the idea on stage; never while the start page is shown
+    # Ctrl+Z in bench mode undoes the idea on stage; never while a chooser is open over it
     page.click("#bench-name")
-    page.click("#start-link")
-    page.wait_for_selector("#start-page:not([hidden])")
+    page.click("#tab-btn-measure")
+    page.wait_for_selector("#chooser-dialog[open]")
     page.keyboard.press("Control+z")
     time.sleep(0.6)
     assert "spring = 4500" in f.read_text()
-    page.click("#start-back")
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#chooser-dialog", state="hidden")
     page.click("#bench-name")
     page.keyboard.press("Control+z")
     deadline = time.time() + 5
@@ -1310,16 +1311,11 @@ def test_a_running_idea_does_not_also_say_not_run_yet(make_bench_page):
     assert page.is_disabled("#bench-run") and page.is_disabled("#bench-change-run")
 
 
-def test_the_start_pages_way_back_is_a_button_and_the_header_names_the_editor(make_bench_page):
-    """The way back is a button like the others (not a box as tall as the heading), and the header says what the
-    page is: the scrimmage editor (the window's title, and `scrimmage edit`), not an old internal name."""
+def test_the_header_names_the_editor(make_bench_page):
+    """The header says what the page is: the scrimmage editor (the window's title, and `scrimmage edit`), not an old
+    internal name."""
     page = make_bench_page()
     assert page.text_content("header .brand").split() == ["scrimmage", "editor"]
-    page.click("#start-link")
-    page.wait_for_selector("#start-back")
-    back = page.eval_on_selector("#start-back", "b => b.getBoundingClientRect().height")
-    other = page.eval_on_selector("[data-key='new-session']", "b => b.getBoundingClientRect().height")
-    assert back <= other + 2, (back, other)
 
 
 # -- Put on a robot… ------------------------------------------------------------------------------------------
@@ -1384,7 +1380,7 @@ def test_put_on_a_robot_in_the_session_folder(make_bench_page, tmp_path):
     assert part["bench"] == "tray.toml"
 
 
-def test_put_on_a_robot_with_no_robot_offers_the_start_page(make_bench_page):
+def test_put_on_a_robot_with_no_robot_offers_the_robot_chooser(make_bench_page):
     page = make_bench_page(before=_tray_session(None), name="ideas")
     _on_stage(page, "tray")
     page.click("#bench-put")
@@ -1392,7 +1388,8 @@ def test_put_on_a_robot_with_no_robot_offers_the_start_page(make_bench_page):
     assert "No robot config" in page.text_content("#bench-put-none")
     assert page.is_hidden("#bench-put-go")
     page.click("#bench-put-start")
-    page.wait_for_selector("#start-page:not([hidden])")
+    page.wait_for_selector("#chooser-dialog[open] #chooser-new")
+    assert page.inner_text("#chooser-title") == "Open a robot"
     assert not page.evaluate("document.querySelector('#bench-put-dialog').open")
 
 

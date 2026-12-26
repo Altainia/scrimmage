@@ -621,6 +621,14 @@ const SETTINGS = {
 
 // Recent, beside Start page: what was opened lately (but what is open), each with its kind; a click opens it, so going
 // back to an earlier session, part or test never needs the start page.
+// The Open menu's New items: [key, chooser group, what, words]
+const NEW_ITEMS = [
+  ["session", "bench", null, () => t("New idea session…")], ["part", "part", null, () => t("New part from CAD…")],
+  ["test", "test", null, () => t("New test…")], ["robot", "robot", null, () => t("New robot…")],
+  ["scenario", "robot", "scenario", () => t("New scenario…")], ["measure", "measure", null, () => t("New measurement…")],
+];
+let newRobot = null;      // the open robot file, offered first for a new test or scenario
+
 function recentMenu(openPath) {
   const btn = $("#recent-btn"), menu = $("#recent-menu");
   const same = (a, b) => a && b && a.replace(/[\\/]+$/, "") === b.replace(/[\\/]+$/, "");
@@ -634,7 +642,13 @@ function recentMenu(openPath) {
       dataset: { recent: r.path }, title: r.path, onclick: () => go(r.path) },
     h("span", { class: "start-kind" }, start.kindText(r.kind)), h("strong", { text: baseName(r.path) }),
     h("span", { class: "start-dir", text: t("in {folder}", { folder: start.dirOf(r.path) }) })))
-      : [h("p", { class: "start-hint", text: t("Nothing else opened lately.") })]));
+      : [h("p", { class: "start-hint", text: t("Nothing else opened lately.") })]),
+    h("button", { type: "button", class: "recent-item recent-browse", id: "open-browse", role: "menuitem",
+      onclick: () => { show(false); import("./chooser.js").then((m) => m.openBrowse()); } }, h("strong", { text: t("Browse…") })),
+    // New…: any kind of file from any page (the open group's tab isn't a chooser)
+    ...NEW_ITEMS.map(([key, group, what, words], i) => h("button", { type: "button", class: `recent-item${i ? "" : " recent-browse"}`,
+      role: "menuitem", dataset: { new: key }, onclick: () => { show(false); import("./chooser.js").then((m) => m.openNew(group, what, { robot: newRobot })); } },
+    h("span", { text: words() }))));
     show(true);
   });
   document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest(".recent-wrap")) show(false); });
@@ -707,34 +721,27 @@ function onKey(e) {
 
 // -- start page and modes ------------------------------------------------------------------------
 // The server holds one thing at a time: "robot" (today's tabs), "bench" (an idea session), "part" (a CAD import or a
-// plugin part folder: the Part tab), "measure" (a measurement file: the Measure tab) or "start" (nothing; only the
-// start page). The "Start page" link shows the start page client-side; the server's mode only changes when
-// something is opened or made there (the page then reloads).
+// plugin part folder: the Part tab), "measure" (a measurement file: the Measure tab) or "start" (nothing: the tab bar's
+// groups are all choosers, over a page of cards that open them, start.js). The mode only changes when something is
+// opened or made (the page then reloads).
 let startShown = false;
-// The start page from the Robot tab's "Import CAD…": straight to "New part from CAD", the part going in parts/ next to
-// the robot config `cadFor`.
-export function importCad(cadFor) { return showStartPage(true, { cadFor }); }
-async function showStartPage(canGoBack, { cadFor = null } = {}) {
+// The Robot tab's "Import CAD…": the New part from CAD form in a dialog, the part going in parts/ next to the robot
+// config `cadFor`.
+export function importCad(cadFor) { return import("./chooser.js").then((m) => m.openCadImport(cadFor)); }
+async function showStartPage() {
   startShown = true;
   document.body.classList.add("on-start");
-  $("#start-page").replaceChildren();   // not the last visit's answers (the team folders may have changed since)
+  for (const name of ["robot", "drive"]) $(`#tab-btn-${name}`).hidden = true;   // choosers like the rest (chooserTabs)
+  for (const b of document.querySelectorAll(".tabs .tab")) b.setAttribute("aria-selected", "false");
   $("#start-page").hidden = false;
-  $("#start-link").hidden = true;
-  $("#file-path").replaceChildren(h("strong", { text: t("Start", { context: "page" }) }));
+  $("#file-path").replaceChildren(h("strong", { text: t("Nothing open yet") }));
   try {
     const m = await import("./start.js");
-    await m.showStart($("#start-page"), { canGoBack, onBack: hideStartPage, cadFor });
+    await m.showStart($("#start-page"));
   } catch (e) {
     console.error(e);
     notice(t("The start page failed to load: {why}", { why: e.message || e }), "error");
   }
-}
-function hideStartPage() {
-  startShown = false;
-  document.body.classList.remove("on-start");
-  $("#start-page").hidden = true;
-  $("#start-link").hidden = false;
-  renderTop();
 }
 
 function bootBench() {
@@ -890,7 +897,6 @@ async function boot() {
     notice(t("This page needs the link scrimmage edit printed (it carries a #token=…). Open that link."), "error");
   }
   initTabs();
-  $("#start-link").addEventListener("click", () => showStartPage(true));
   $("#undo").addEventListener("click", () => tabUndo());
   $("#redo").addEventListener("click", () => tabRedo());
   document.addEventListener("keydown", onKey);
@@ -905,16 +911,14 @@ async function boot() {
   window.__scrimmage.mode = mode;
   store.appPath = data.display_path || data.path || "";
   if (mode === "start") {
-    showStartPage(false);
+    showStartPage();
   } else if (mode === "bench") {
     $("#tab-btn-robot").hidden = true;
     $("#tab-btn-drive").hidden = true;
-    $("#start-link").hidden = false;
     bootBench();
   } else if (mode === "part") {
     $("#tab-btn-robot").hidden = true;
     $("#tab-btn-drive").hidden = true;
-    $("#start-link").hidden = false;
     // back to the test Test it made is its Test tab; back to a robot stays a button
     if (data.back && !data.back.via_test_it) backButton(data.back);
     bootPart();
@@ -922,10 +926,8 @@ async function boot() {
   } else if (mode === "measure") {
     $("#tab-btn-robot").hidden = true;
     $("#tab-btn-drive").hidden = true;
-    $("#start-link").hidden = false;
     bootMeasure();
   } else {
-    $("#start-link").hidden = false;
     bootRobot();
     if (data.test) bootTest();   // a test file is open: its robot is the robot document
     // a test Test it made: its part is the Part tab
@@ -933,12 +935,12 @@ async function boot() {
     else if (data.back) backButton(data.back);
     if (data.standin) $("#tab-standin").hidden = false;     // the test's robot is the stand-in, not the team's
     // the robot (or scenario) names a team folder this computer hasn't set: the start page asks where it is
-    if (data.needs_folder) showStartPage(true);
+    if (data.needs_folder) import("./chooser.js").then((m) => m.openTeamFolders());
   }
-  if (mode !== "start") {
-    recentMenu(data.path);
-    chooserTabs(mode === "robot" && !data.test ? data.path : null);
-  }
+  newRobot = mode === "robot" && !data.test ? data.path : null;
+  recentMenu(data.path);
+  chooserTabs(newRobot);
+  $("#settings-team-folders").addEventListener("click", () => import("./chooser.js").then((m) => m.openTeamFolders()));
   markGroups();
 }
 

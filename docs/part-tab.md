@@ -41,7 +41,8 @@ scrimmage edit parts/my_robot.import.toml         # an import you made before
 scrimmage edit parts/arm                          # a part folder made by a CAD plugin (see below)
 ```
 
-You can also start from the start page (`scrimmage edit` with no file): **New part from CAD** lets you pick the file
+You can also start from the **Part** tab's chooser (on any page, or **A part…** with `scrimmage edit` and no file):
+**New part from CAD…** lets you pick the file
 with **Use a file where it is…**, drop one on the page, or press **Choose a file to copy in…**. For a folder of STL
 files, pick the folder with **Use a file where it is…** and
 press **Use its STL files** (one piece per file), or drop (or choose) all the STL files at once: they make one part
@@ -285,7 +286,7 @@ motor you added since a free ID.
 The part and its test share the tab bar: **Part · Setup · Test**, then **Robot · Drive** under "Stand-in robot" (the
 stand-in your part rides on, once the test is made). On the part's page, **Setup** and **Test** are **Test it** (so a
 motor you just added can spin), opening the test on that tab; on the test's page, **Part** opens the part again.
-Tweak, test, tweak again without going through the start page. It stays off until the parts are built
+Tweak, test, tweak again without leaving the page. It stays off until the parts are built
 and while the part is read-only (hold the pointer over it to see why), and it is hidden for parts made by a CAD
 plugin.
 

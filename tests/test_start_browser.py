@@ -38,41 +38,52 @@ def make_start_page(browser, tmp_path):
     assert not logs, f"browser errors: {logs}"
 
 
-def test_start_page_new_session_opens_bench_tab(make_start_page, tmp_path):
+def _new(page, key, button="#chooser-new"):
+    """With nothing open: a card's button opens its group's chooser, whose New… draws that group's form."""
+    page.click(f"#start-page [data-key='{key}']")
+    page.click(f"#chooser-dialog {button}")
+
+
+def test_nothing_open_shows_a_card_per_group_and_a_new_session_opens_the_bench_tab(make_start_page, tmp_path):
     page = make_start_page()
     assert page.evaluate("__scrimmage.mode") == "start"
     assert page.is_visible("#start-page")
-    assert not page.is_visible("#tab-btn-robot")
-    page.click("[data-key='new-session']")
+    # the tab bar shows every group, each a chooser
+    shown = page.evaluate("[...document.querySelectorAll('.tabs .tab')].filter(b => !b.hidden).map(b => b.id)")
+    assert shown == ["tab-btn-bench", "tab-btn-part", "tab-btn-test", "tab-btn-robot", "tab-btn-measure"]
+    assert page.eval_on_selector_all("#start-page .start-card[data-group]", "cs => cs.map(c => c.dataset.group)") == \
+        ["bench", "part", "robot", "measure"]
+    _new(page, "bench")
     page.fill("#start-name", "kickoff")
     page.click("#start-create")
     page.wait_for_function("window.__scrimmage && __scrimmage.mode === 'bench'")
     assert (tmp_path / "kickoff").is_dir()
     assert page.is_visible("#tab-bench")
     assert not page.is_visible("#start-page")
-    assert page.is_visible("#start-link")
 
 
-def test_start_page_recent_and_browse_open_robot(make_start_page, tmp_path):
+def test_open_menu_browses_and_lists_recent_files(make_start_page, tmp_path):
     shutil.copy(REPO / "configs" / "kitbot.toml", tmp_path / "kitbot.toml")
     page = make_start_page()
-    page.click("[data-key='browse']")
-    page.click("[data-entry='kitbot.toml']")
+    page.click("#recent-btn")
+    page.click("#open-browse")
+    page.click("#chooser-dialog [data-entry='kitbot.toml']")
     page.wait_for_function("window.__scrimmage && __scrimmage.mode === 'robot' && __scrimmage.state && __scrimmage.scene && __scrimmage.scene.meshes > 0")
     assert page.is_visible("#tab-robot")
-    # the Start page link shows the start page again, with the file in the recent list; the server stays in robot mode
-    page.click("#start-link")
-    assert page.is_visible("#start-page")
-    assert not page.is_visible("#tab-robot")
-    page.wait_for_selector("[data-recent$='kitbot.toml']")
-    page.click("[data-recent$='kitbot.toml']")
-    page.wait_for_function("document.getElementById('start-page').hidden")
+    # the Bench chooser makes an idea session; Open lists the robot to go back to it
+    page.click("#tab-btn-bench")
+    page.click("#chooser-new")
+    page.fill("#start-name", "ideas")
+    page.click("#start-create")
+    page.wait_for_function("window.__scrimmage && __scrimmage.mode === 'bench'")
+    page.click("#recent-btn")
+    page.click("#recent-menu [data-recent$='kitbot.toml']")
     page.wait_for_function("window.__scrimmage && __scrimmage.mode === 'robot' && __scrimmage.state && __scrimmage.scene && __scrimmage.scene.meshes > 0")
 
 
-def test_new_robot_from_start_page(make_start_page, tmp_path):
+def test_new_robot_from_the_robot_chooser(make_start_page, tmp_path):
     page = make_start_page()
-    page.click("[data-key='new-robot']")
+    _new(page, "robot")
     page.select_option("#start-template", "swerve")
     page.fill("#start-name", "mybot")
     page.click("#start-create")
@@ -85,12 +96,14 @@ def test_new_scenario_and_errors_as_notices(make_start_page, tmp_path):
     (tmp_path / "taken").mkdir()
     page = make_start_page()
     # an existing folder name is refused in plain words and nothing reloads
-    page.click("[data-key='new-session']")
+    _new(page, "bench")
     page.fill("#start-name", "taken")
     page.click("#start-create")
     page.wait_for_selector("#notices .notice-error")
     assert page.evaluate("__scrimmage.mode") == "start"
-    page.click("[data-key='new-scenario']")
+    page.keyboard.press("Escape")       # the form's Close is its Cancel; Escape closes the dialog
+    page.wait_for_selector("#chooser-dialog", state="hidden")
+    _new(page, "robot", "#chooser-new-scenario")
     page.select_option("#start-robot", label="kitbot.toml")
     page.fill("#start-name", "first")
     page.click("#start-create")
@@ -99,16 +112,17 @@ def test_new_scenario_and_errors_as_notices(make_start_page, tmp_path):
     page.wait_for_function("window.__scrimmage && __scrimmage.tab === 'scenario'")
 
 
-def test_test_a_mechanism_makes_a_test_of_a_robot_file_or_goes_through_the_part_tab(make_start_page, tmp_path):
+def test_a_new_test_is_of_a_robot_file_or_goes_through_the_part_tab(make_start_page, tmp_path):
     from scrimmage.assembler.templates import new_config
     (tmp_path / "box.toml").write_text(new_config("standin"), encoding="utf-8")
     page = make_start_page()
-    page.click("[data-key='test-mechanism']")
+    _new(page, "test")
     # a CAD file goes through the Part tab, which says where Test it is
     page.click("#start-test-cad")
     assert "Test it" in page.inner_text("#start-cad-test")
     assert page.is_visible("#start-drop")
-    page.click("[data-key='test-mechanism']")
+    page.click("#chooser-dialog .btn:has-text('Cancel')")      # back to the list of tests
+    page.click("#chooser-new")
     page.select_option("#start-test-robot", label="box.toml")
     page.click("#start-test-go")
     page.wait_for_function("window.__scrimmageTest && __scrimmageTest.state && __scrimmageTest.workspace"
@@ -122,7 +136,7 @@ def test_test_a_mechanism_makes_a_test_of_a_robot_file_or_goes_through_the_part_
 def test_new_says_which_folder_it_is_made_in(make_start_page, tmp_path):
     """"It is made here" left a student guessing where: the hint names the folder."""
     page = make_start_page()
-    page.click("[data-key='new-session']")
+    _new(page, "bench")
     page.wait_for_selector("#start-name")
     assert str(tmp_path) in page.text_content("#start-new")
 

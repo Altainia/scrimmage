@@ -131,7 +131,7 @@ The contexts in use:
 - `theme`: the Theme choices (System, Light, Dark) in the Settings menu.
 - `verb` and `noun`: a word that can be either ("Frame" and "Step" as things to do, "Run" as a thing).
 - `blocks`, `field`, `match`, `page`, `partner`, `pose`, `range`, `release box`, `zone`: a word that means
-  something special in that part of the app (the Test tab's "Move" and "Wait" blocks, the start page's "Start").
+  something special in that part of the app (the Test tab's "Move" and "Wait" blocks).
 - `sensor`: a sensor's reading in a Test-tab sentence ("on" and "off", as a beam break or a limit switch reads).
 
 `scrimmage i18n template` shows each one's key, with its context, and where it is used.

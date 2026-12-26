@@ -413,27 +413,28 @@ def test_scenario_run_asks_for_start_first(code_page, tmp_path):
     assert page.text_content("#run-errors").strip() == ""
 
 
-def test_start_page_asks_for_unset_folder(code_page, tmp_path):
+def test_an_unset_team_folder_is_asked_for_in_a_dialog(code_page, tmp_path):
     (tmp_path / "team-code").mkdir()
     cfg = _robot(tmp_path, '\n[robot_program]\ncommand = ["./gradlew"]\ncwd = "{code}/5098-2026"\n')
     page = code_page(cfg, panel=False)
-    # the robot names the code folder, which this computer hasn't set: the start page asks, in plain words
-    page.wait_for_selector("#start-folder-ask")
+    # the robot names the code folder, which this computer hasn't set: a dialog asks, in plain words
+    page.wait_for_selector("#chooser-dialog[open] #start-folder-ask")
     assert "Where is your team's code on this computer?" in page.text_content("#start-folder-ask")
     assert page.is_visible("#start-folders")
     assert "Not set" in page.text_content("#start-folders [data-team='cad']")
     page.click("#start-folder-ask-browse")
     page.click("#start-folder-ask [data-folder='team-code']")
-    # remembered for this computer; back on the robot, which can be edited again
-    page.wait_for_selector("#start-page", state="hidden")
+    # remembered for this computer; the page reloads on the robot, which can be edited again
     page.wait_for_function("window.__scrimmage && __scrimmage.state && __scrimmage.state.read_only === false")
+    assert not page.evaluate("!!document.querySelector('#chooser-dialog[open]')")
     saved = json.loads((tmp_path / "folders.json").read_text())
     assert Path(saved["code"]) == tmp_path / "team-code"
-    # the start page's team folders section shows it, and Undo/Redo keys do nothing while it is shown
-    page.click("#start-link")
+    # Settings' Team folders shows it, with no question
+    page.click("#settings-btn")
+    page.click("#settings-team-folders")
     page.wait_for_selector("#start-folders [data-team='code']")
     assert "team-code" in page.text_content("#start-folders [data-team='code']")
-    assert page.is_hidden("#start-folder-ask")
+    assert page.query_selector("#start-folder-ask") is None
 
 
 # -- the device check, motor settings, battery, contrast (Task 7) ---------------------------------------------------

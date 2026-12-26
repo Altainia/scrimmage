@@ -571,7 +571,7 @@ always builds.
 your Gradle command instead.
 
 `{cad}` and `{code}` in a path (a `cwd`, a part `path`, a `[range] file`, a scenario's `config`) mean the team's CAD
-folder and robot-code folder, which each computer sets once (the start page's "This computer's team folders", or
+folder and robot-code folder, which each computer sets once (Settings → Team folders in `scrimmage edit`, or
 `SCRIMMAGE_CAD` and `SCRIMMAGE_CODE`, which win). The same file then works on every computer. See
 [docs/assembler.md](docs/assembler.md#the-robot-code-panel).
 
@@ -824,12 +824,12 @@ Everything is in [docs/rev.md](docs/rev.md).
 ```bash
 scrimmage edit configs/swerve.toml              # opens the page in your browser
 scrimmage edit my_robot.toml --new swerve       # or start from a template (swerve, swerve-rev or differential)
-scrimmage edit                                  # no file: a start page (recent files, Browse, New robot / scenario / idea session)
+scrimmage edit                                  # no file: "Pick where to start" (a card per tab group, and recent files)
 ```
 
 ![The assembler: parts library, 3D view, robot tree and inspector](docs/img/assembler.png)
 
-`scrimmage edit` with no file shows a start page; with a bench file or a folder of them it shows the [Bench tab](docs/bench-tab.md). With a robot config it serves a local page (127.0.0.1 only, behind a token in the printed URL) with a parts library,
+`scrimmage edit` with no file shows "Pick where to start"; with a bench file or a folder of them it shows the [Bench tab](docs/bench-tab.md). With a robot config it serves a local page (127.0.0.1 only, behind a token in the printed URL) with a parts library,
 a 3D view you can click to pick mounts, a robot tree and an inspector for placement, parameters and device IDs,
 with live validation. It edits the `[[part]]` entries of the TOML file; comments, ordering and every other
 section stay exactly as you wrote them, edits are atomic, and Undo/Redo step through the session. Configs with
@@ -985,7 +985,7 @@ scrimmage bench compare examples/bench/hood_shapes/*.toml      # one ball and fe
 scrimmage bench gallery examples/bench/hood_shapes             # one HTML page of every idea in a folder
 ```
 
-To try ideas in the browser, run `scrimmage edit` (a start page) or `scrimmage edit my-ideas` (a folder of bench
+To try ideas in the browser, run `scrimmage edit` (then the Bench card) or `scrimmage edit my-ideas` (a folder of bench
 files): the **Bench tab** shows the newest idea's picture and headlines large, a *Change it* panel for the numbers
 being talked about, a 3D shape editor, and live updates from an agent's `bench_*` runs and edits, so the room
 watches them. See [docs/bench-tab.md](docs/bench-tab.md).

@@ -24,8 +24,9 @@ A test is a file that ends in `.test.toml`. Three ways to get one:
 
 - **From the Part tab.** When your parts are built (the bottom bar says **Parts up to date**), press **Test it**. See
   [The stand-in robot](#the-stand-in-robot).
-- **From the start page.** Run `scrimmage edit` with no file and press **Test a mechanism**. Press **From a CAD file…**
-  to go through the Part tab first, or pick a robot file you already have and press **Make the test**.
+- **From the Test tab's chooser.** On a page with no test open (or **A test…** with `scrimmage edit` and no file),
+  press **Test**, then **New test…**. Press **From a CAD file…** to go through the Part tab first, or pick a robot file
+  you already have (the open one comes first) and press **Make the test**.
 - **An existing test.** `scrimmage edit examples/blocks/ladder_climber/climb.test.toml`.
 
 **A part with a grabber** (a body named claw, grabber, gripper or jaw, and no hook) is put on the **reef** field. Its
@@ -899,7 +900,7 @@ Change them in the Robot tab if you like. A cylinder's valve needs no ID under t
 put in front of the ladder field. A part with no body named like a hook or a hopper starts on the plain field (there
 is nothing on another field for it to reach), and the tab says so when it opens; Setup's field picks another.
 
-You can use any robot file instead: **Test a mechanism** on the start page, then **Make the test**.
+You can use any robot file instead: the **Test** tab's **New test…**, then **Make the test**.
 
 ## The command line and MCP tools
 
