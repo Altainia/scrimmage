@@ -1,0 +1,28 @@
+# REV's MAXSwerve Java template (examples/java_maxswerve) driven from its Xbox controller: its 2027 version has no
+# autonomous routine (auto stops the robot), so this drives it in teleop. The left stick pushed halfway forward
+# drives field-relative at half of the template's 4.8 m/s; the robot started facing the field's center, so it drives
+# toward it, then stops when the stick is let go.
+#   scrimmage run scenarios/maxswerve_drive.toml
+config = "../configs/maxswerve.toml"
+description = "MAXSwerve (REV SPARK MAX) teleop: left stick half forward for 2 s, then let go"
+[[step]]
+mode = "disabled"
+duration = 1.0
+[[step]]
+name = "drive"
+mode = "teleop"
+duration = 2.0
+axes = { 0 = [0.0, -0.5] }     # Xbox left stick: X, Y (pushed forward is negative)
+[[step]]
+name = "stop"
+mode = "teleop"
+duration = 1.5
+  # The robot stops about 3.71 m on, at x = 2.56 (the same to the last digit run after run). It averages about
+  # 1.9 m/s, not 2.4, and its drive wheels chatter: the template keeps its drive P of 0.04, which REVLib 2027 applies
+  # per motor rpm rather than per m/s (about 1180 times stiffer; REV's changelog says drive P may need retuning).
+  # That is the template's own behavior: with P scaled back to 0.04 / 1181 it drives smoothly at 1.97 m/s.
+  [[step.check]]
+  pose = { x = 2.56, y = 0.0, heading = 180.0, tol_xy = 0.30, tol_heading = 6 }
+  [[step.screenshot]]
+  view = "top"
+  at = "end"

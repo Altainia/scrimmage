@@ -25,12 +25,21 @@ import java.util.Map;
  *       inversion and follower mirroring).
  * </ul>
  *
- * REVLib and WPILib are reached by reflection only, so the agent builds without them and robots without REV pay
+ * REVLib 2027 runs each SPARK's firmware on WPILib's simulated clock, a millisecond at a time, so it steps with
+ * lockstep: the helper hands each SparkSim the motor's real velocity and position (SparkSim.iterate) in the SPARK's
+ * frame, before its inversion (a follower's: its leader's, times its own follow inversion), and reads back the
+ * voltage the firmware applied. REV's battery follows the robot controller's input voltage, which scrimmage writes
+ * (the helper turns off REVLib's own writing of it), and REV's sensor noise is seeded so runs repeat.
+ *
+ * <p>REVLib and WPILib are reached by reflection only, so the agent builds without them and robots without REV pay
  * nothing: the helper starts on the first SPARK. If REVLib lacks something it uses, it prints one
  * "scrimmage agent: REV sim unavailable: <reason>" line and does nothing more.
  */
 public final class ScrimmageRev {
   private ScrimmageRev() {}
+
+  /** REV's sensor noise draws from this seed, so a run repeats (the RobotPy helper's NOISE_SEED). */
+  static final long NOISE_SEED = 5098L;
 
   private static final ThreadLocal<Boolean> INSIDE = ThreadLocal.withInitial(() -> Boolean.FALSE);
   private static final List<Object> PENDING = new ArrayList<>();  // guarded by itself
@@ -49,6 +58,25 @@ public final class ScrimmageRev {
    */
   public static boolean inside() {
     return unavailable || INSIDE.get();
+  }
+
+  private static Object zeroVolts;
+
+  /**
+   * What a robot-side SparkSim.iterate the helper ignores returns: 0 V, as a WPILib Voltage (iterate's return
+   * type), so robot code that uses the result keeps working. Null only if WPILib's units can't be reached.
+   */
+  public static Object zeroVolts() {
+    try {
+      if (zeroVolts == null) {
+        ClassLoader loader = Thread.currentThread().getContextClassLoader();
+        Object volts = Class.forName("org.wpilib.units.Units", true, loader).getField("Volts").get(null);
+        zeroVolts = volts.getClass().getMethod("of", double.class).invoke(volts, 0.0);
+      }
+      return zeroVolts;
+    } catch (Throwable t) {
+      return null;
+    }
   }
 
   /** Called at the end of every SparkBase constructor (before each RETURN), with the new SPARK. */
@@ -70,6 +98,8 @@ public final class ScrimmageRev {
   private static void start(ClassLoader loader) {
     try {
       api = new Api(loader);
+      api.autoWriteVoltage.invoke(null, false);            // scrimmage's battery writes it
+      api.setSeed.invoke(api.noise.invoke(null), NOISE_SEED);
       callback = api.registerCallback.invoke(null, (Runnable) ScrimmageRev::loop);
     } catch (Missing m) {
       markUnavailable(m.getMessage());
@@ -91,7 +121,7 @@ public final class ScrimmageRev {
   private static void loop() {
     INSIDE.set(Boolean.TRUE);
     try {
-      double now = (double) api.monotonicTime.invoke(null);
+      double now = ((long) api.robotTime.invoke(null)) / 1e9;  // the robot clock lockstep steps, in seconds
       double dt = Double.isNaN(lastTime) ? 0.02 : now - lastTime;
       lastTime = now;
       addPending();
@@ -106,21 +136,19 @@ public final class ScrimmageRev {
           it.remove();
         }
       }
-      for (Iterator<Spark> it = SPARKS.iterator(); it.hasNext(); ) {
+      for (Iterator<Spark> it = SPARKS.iterator(); it.hasNext(); ) {  // every frame first: a follower's is its leader's
         Spark s = it.next();
         try {
-          if (s.leaderId == 0) s.drive(dt);
+          s.resolve(byId);
         } catch (Throwable t) {
           drop(s, t);
           it.remove();
-          byId.remove(s.id, s);
         }
       }
       for (Iterator<Spark> it = SPARKS.iterator(); it.hasNext(); ) {
         Spark s = it.next();
         try {
-          if (s.leaderId != 0) s.follow(byId);
-          s.publish();
+          s.drive();
         } catch (Throwable t) {
           drop(s, t);
           it.remove();
@@ -176,10 +204,6 @@ public final class ScrimmageRev {
     return x - Math.floor(x);
   }
 
-  private static double factor(double f) {
-    return f == 0.0 ? 1.0 : f;  // REV treats a zero conversion factor as 1
-  }
-
   // ------------------------------------------------------------------ one SPARK
 
   private static final class Spark {
@@ -190,16 +214,12 @@ public final class ScrimmageRev {
     final Object config;  // its configAccessor
     final Object device;  // the ScrimmageREV helper SimDevice (null if it couldn't be made)
     Object position, velocity, vbus, current, absRotations, fwdLimit, revLimit, motor, motorVoltage;
-    Object sim, absSim, fwdSim, revSim, relSim;
+    Object sim, absSim, fwdSim, revSim;
     Method motorModel;         // the DCMotor factory the SparkSim was built with
     int leaderId;              // 0: not a follower
     boolean inverted, followInverted, warnedLeader;
-    double absPos, absVel, prevAbs = Double.NaN;
-    double applied, physSign = 1.0;
-    // the built-in encoder, in the robot's units: set from the motor's real rotation (not integrated), plus the
-    // offset the robot program's own setPosition calls make
-    double relPos = Double.NaN, relVel, relOffset = Double.NaN, lastRel = Double.NaN, encPosF = 1.0, encVelF = 1.0;
-    boolean relFromIterate;
+    double prevAbs = Double.NaN;
+    double frame = 1.0;        // the SPARK's frame against the physical motor's (resolve)
 
     Spark(Object base) throws Exception {
       this.base = base;
@@ -247,80 +267,26 @@ public final class ScrimmageRev {
         absSim = api.getAbsSim.invoke(sim);
         fwdSim = api.getFwdSim.invoke(sim);
         revSim = api.getRevSim.invoke(sim);
-        relSim = api.getRelSim.invoke(sim);
       }
       api.setPressed.invoke(fwdSim, (boolean) api.booleanGet.invoke(fwdLimit));
       api.setPressed.invoke(revSim, (boolean) api.booleanGet.invoke(revLimit));
 
-      Object abs = api.absAccessor.get(config);
-      boolean absInverted = (boolean) api.absInverted.invoke(abs);
+      // the absolute encoder's raw magnet position, in rotations [0, 1), and rpm: REV's firmware applies the zero
+      // offset and inversion the robot configured (REVLib 2027 has no conversion factors)
       double r = get(absRotations);
-      // REVLib: the zero offset is the reading at the zero position as if not inverted (and factor 1)
-      double fromZero = r - (double) api.absZeroOffset.invoke(abs);
-      absPos = mod1(absInverted ? -fromZero : fromZero) * factor((double) api.absPositionFactor.invoke(abs));
+      api.absSetPosition.invoke(absSim, mod1(r));
       if (dt > 0) {
-        double rpm = Double.isNaN(prevAbs) ? 0.0 : (r - prevAbs) / dt * 60.0 * (absInverted ? -1.0 : 1.0);
-        absVel = rpm * factor((double) api.absVelocityFactor.invoke(abs));
+        api.absSetVelocity.invoke(absSim, Double.isNaN(prevAbs) ? 0.0 : (r - prevAbs) / dt * 60.0);
         prevAbs = r;
       }
-      api.absSetPosition.invoke(absSim, absPos);
-      api.absSetVelocity.invoke(absSim, absVel);
-
-      // the built-in encoder counts the motor's rotation in the SPARK's frame (a follower: its own inverted setting)
-      Object enc = api.encoderAccessor.get(config);
-      encPosF = factor((double) api.encPositionFactor.invoke(enc));
-      encVelF = factor((double) api.encVelocityFactor.invoke(enc));
-      double sign = inverted ? -1.0 : 1.0;
-      double rot = get(position);
-      relVel = get(velocity) * sign * encVelF;
-      relFromIterate = false;
-      double cur = (double) api.relGetPosition.invoke(relSim);
-      if (Double.isNaN(relOffset)) {
-        relOffset = cur;                     // counts from the start (power-on), keeping a value the robot set
-      } else if (!Double.isNaN(lastRel) && cur != lastRel) {
-        relOffset += cur - lastRel;          // the robot program set the encoder's position
-      }
-      if (Double.isNaN(rot)) {  // scrimmage hasn't sent it (yet, or the SPARK is unbound): leave the encoder to REV
-        relPos = Double.NaN;
-        return;
-      }
-      relPos = rot * sign * encPosF + relOffset;
     }
 
-    /** A leader (or a SPARK on its own): run REV's simulated controller for dt. */
-    void drive(double dt) throws Exception {
-      physSign = inverted ? -1.0 : 1.0;
-      if (dt > 0) {
-        Object sensor = api.feedbackSensor.invoke(api.closedLoopAccessor.get(config));
-        boolean onAbs = sensor instanceof Enum && "kAbsoluteEncoder".equals(((Enum<?>) sensor).name());
-        boolean onPrimary = sensor instanceof Enum && "kPrimaryEncoder".equals(((Enum<?>) sensor).name());
-        // iterate integrates its position from the velocity: start it so that it lands on the real position, which
-        // its closed loop then uses (an integral of sampled velocities drifts, e.g. against a hard stop)
-        double v;
-        if (onAbs) {
-          Object abs = api.absAccessor.get(config);
-          double absPosF = factor((double) api.absPositionFactor.invoke(abs));
-          double absVelF = factor((double) api.absVelocityFactor.invoke(abs));
-          v = absVel;
-          api.setPosition.invoke(sim, absPos - v / absVelF / 60.0 * dt * absPosF);
-        } else {
-          v = get(velocity) * physSign * encVelF;
-          if (onPrimary && !Double.isNaN(relPos)) {
-            api.setPosition.invoke(sim, relPos - v / encVelF / 60.0 * dt * encPosF);
-            relFromIterate = true;  // iterate sets the encoder's (filtered, noisy) velocity
-          }
-        }
-        api.iterate.invoke(sim, v, Math.max(get(vbus), 0.1), dt);
-        if (onAbs) {  // iterate mirrors its integrated position into the absolute encoder: put the real one back
-          api.absSetPosition.invoke(absSim, absPos);
-          api.absSetVelocity.invoke(absSim, absVel);
-        }
-      }
-      applied = (double) api.getApplied.invoke(sim);
-    }
-
-    /** A follower: mirror its leader's output (negated if it follows inverted). */
-    void follow(Map<Integer, Spark> byId) throws Exception {
+    /**
+     * The SPARK's frame: +1 or -1 from the physical motor's. REV's firmware works before inversion, so a SPARK
+     * configured inverted, or a follower that follows inverted, turns its motor the other way from what it reports.
+     * A follower takes its leader's frame (its own inverted setting doesn't count while it follows).
+     */
+    void resolve(Map<Integer, Spark> byId) {
       Spark top = this;
       double sign = 1.0;
       for (int depth = 0; top != null && top.leaderId != 0 && depth < 8; depth++) {
@@ -337,26 +303,24 @@ public final class ScrimmageRev {
         }
         top = next;
       }
-      if (top == null || top.leaderId != 0) {  // missing leader, or a follower loop
-        applied = 0.0;
-        physSign = 1.0;
+      if (top == null || top.leaderId != 0) {  // missing leader, or a follower loop: REV drives it at 0
+        frame = inverted ? -1.0 : 1.0;
       } else {
-        applied = top.applied * sign;
-        physSign = top.physSign;  // a follower mirrors its leader's physical output
+        frame = sign * (top.inverted ? -1.0 : 1.0);
       }
-      api.setApplied.invoke(sim, applied);
-      api.setBusVoltage.invoke(sim, Math.max(get(vbus), 0.1));
     }
 
-    /** The physics current into REV, and the motor voltage out to scrimmage. */
-    void publish() throws Exception {
-      if (!Double.isNaN(relPos)) {
-        api.relSetPosition.invoke(relSim, relPos);
-        if (!relFromIterate) api.relSetVelocity.invoke(relSim, relVel);
-      }
-      lastRel = (double) api.relGetPosition.invoke(relSim);
-      api.setCurrent.invoke(sim, get(current));
-      api.doubleSet.invoke(motorVoltage, applied * get(vbus) * physSign);
+    /**
+     * Hand REV the motor's real state in the SPARK's frame (its built-in encoder then follows it exactly, keeping
+     * any position the robot program set), and send scrimmage the voltage REV applied, on the physical motor.
+     */
+    void drive() throws Exception {
+      Object v = api.of(api.rpm, get(velocity) * frame);
+      double rot = get(position);
+      Object volts = Double.isNaN(rot)  // scrimmage hasn't sent it (yet, or the SPARK is unbound): the velocity alone
+          ? api.iterate.invoke(sim, v)
+          : api.iterateWithPosition.invoke(sim, v, api.of(api.rotations, rot * frame));
+      api.doubleSet.invoke(motorVoltage, (double) api.in.invoke(volts, api.volts) * frame);
     }
   }
 
@@ -373,17 +337,16 @@ public final class ScrimmageRev {
     final Field maxConfig, flexConfig;
     final Method getDeviceId;
     final Method inverted, leaderId, followerInverted;
-    final Field encoderAccessor, absAccessor, closedLoopAccessor;
-    final Method encPositionFactor, encVelocityFactor, absInverted, absZeroOffset, absPositionFactor, absVelocityFactor;
-    final Method feedbackSensor;
     final Constructor<?> maxSim, flexSim;
-    final Method iterate, setApplied, getApplied, setCurrent, setBusVoltage, setPosition;
+    final Method iterate, iterateWithPosition;
     final Method getAbsSim, getFwdSim, getRevSim, absSetPosition, absSetVelocity, setPressed;
-    final Method getRelSim, relGetPosition, relSetPosition, relSetVelocity;
+    final Method autoWriteVoltage, noise, setSeed;
     final Method neo, neo550, vortex;
+    final Object rpm, rotations, volts;         // WPILib units
+    final Method rpmOf, rotationsOf, in;
     final Method simCreate, createDouble, createBoolean, simDeviceClose, doubleGet, doubleSet, booleanGet;
     final Object kInput, kOutput;
-    final Method monotonicTime, registerCallback;   // WPILib 2027: Timer.getFPGATimestamp is gone
+    final Method robotTime, registerCallback;
     private final ClassLoader loader;
 
     Api(ClassLoader loader) throws Missing {
@@ -398,28 +361,14 @@ public final class ScrimmageRev {
       inverted = method(acc, "getInverted");
       leaderId = method(acc, "getFollowerModeLeaderId");
       followerInverted = method(acc, "getFollowerModeInverted");
-      encoderAccessor = field(acc, "encoder");
-      absAccessor = field(acc, "absoluteEncoder");
-      closedLoopAccessor = field(acc, "closedLoop");
-      Class<?> encAcc = cls("com.revrobotics.spark.config.EncoderConfigAccessor");
-      encPositionFactor = method(encAcc, "getPositionConversionFactor");
-      encVelocityFactor = method(encAcc, "getVelocityConversionFactor");
-      Class<?> abs = cls("com.revrobotics.spark.config.AbsoluteEncoderConfigAccessor");
-      absInverted = method(abs, "getInverted");
-      absZeroOffset = method(abs, "getZeroOffset");
-      absPositionFactor = method(abs, "getPositionConversionFactor");
-      absVelocityFactor = method(abs, "getVelocityConversionFactor");
-      feedbackSensor = method(cls("com.revrobotics.spark.config.ClosedLoopConfigAccessor"), "getFeedbackSensor");
       Class<?> dcMotor = cls("org.wpilib.math.system.DCMotor");
       maxSim = constructor(cls("com.revrobotics.sim.SparkMaxSim"), max, dcMotor);
       flexSim = constructor(cls("com.revrobotics.sim.SparkFlexSim"), sparkFlex, dcMotor);
       Class<?> sim = cls("com.revrobotics.spark.SparkSim");
-      iterate = method(sim, "iterate", double.class, double.class, double.class);
-      setApplied = method(sim, "setAppliedOutput", double.class);
-      getApplied = method(sim, "getAppliedOutput");
-      setCurrent = method(sim, "setMotorCurrent", double.class);
-      setBusVoltage = method(sim, "setBusVoltage", double.class);
-      setPosition = method(sim, "setPosition", double.class);
+      Class<?> angularVelocity = cls("org.wpilib.units.measure.AngularVelocity");
+      Class<?> angle = cls("org.wpilib.units.measure.Angle");
+      iterate = method(sim, "iterate", angularVelocity);
+      iterateWithPosition = method(sim, "iterate", angularVelocity, angle);
       getAbsSim = method(sim, "getAbsoluteEncoderSim");
       getFwdSim = method(sim, "getForwardLimitSwitchSim");
       getRevSim = method(sim, "getReverseLimitSwitchSim");
@@ -427,14 +376,20 @@ public final class ScrimmageRev {
       absSetPosition = method(absSim, "setPosition", double.class);
       absSetVelocity = method(absSim, "setVelocity", double.class);
       setPressed = method(cls("com.revrobotics.sim.SparkLimitSwitchSim"), "setPressed", boolean.class);
-      getRelSim = method(sim, "getRelativeEncoderSim");
-      Class<?> relSim = cls("com.revrobotics.sim.SparkRelativeEncoderSim");
-      relGetPosition = method(relSim, "getPosition");
-      relSetPosition = method(relSim, "setPosition", double.class);
-      relSetVelocity = method(relSim, "setVelocity", double.class);
+      Class<?> revSim = cls("com.revrobotics.sim.REVSim");
+      autoWriteVoltage = method(revSim, "autoWriteRobotControllerVoltage", boolean.class);
+      noise = method(revSim, "noise");
+      setSeed = method(cls("com.revrobotics.sim.REVSim$Noise"), "setSeed", long.class);
       neo = method(dcMotor, "getNeo", int.class);
       neo550 = method(dcMotor, "getNeo550", int.class);
       vortex = method(dcMotor, "getNeoVortex", int.class);
+      Class<?> units = cls("org.wpilib.units.Units");
+      rpm = constant(units, "RPM");
+      rotations = constant(units, "Rotations");
+      volts = constant(units, "Volts");
+      rpmOf = method(rpm.getClass(), "of", double.class);
+      rotationsOf = method(rotations.getClass(), "of", double.class);
+      in = method(cls("org.wpilib.units.Measure"), "in", cls("org.wpilib.units.Unit"));
       Class<?> simDevice = cls("org.wpilib.hardware.hal.SimDevice");
       Class<?> direction = cls("org.wpilib.hardware.hal.SimDevice$Direction");
       simCreate = method(simDevice, "create", String.class);
@@ -447,8 +402,13 @@ public final class ScrimmageRev {
       doubleGet = method(simDouble, "get");
       doubleSet = method(simDouble, "set", double.class);
       booleanGet = method(cls("org.wpilib.hardware.hal.SimBoolean"), "get");
-      monotonicTime = method(cls("org.wpilib.system.Timer"), "getMonotonicTimestamp");
+      robotTime = method(cls("org.wpilib.system.RobotController"), "getTime");
       registerCallback = method(cls("org.wpilib.hardware.hal.HAL"), "registerSimPeriodicBeforeCallback", Runnable.class);
+    }
+
+    /** unit.of(magnitude): a WPILib Measure. */
+    Object of(Object unit, double magnitude) throws Exception {
+      return (unit == rpm ? rpmOf : rotationsOf).invoke(unit, magnitude);
     }
 
     private Class<?> cls(String name) throws Missing {

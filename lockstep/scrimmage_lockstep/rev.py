@@ -164,7 +164,7 @@ def _guard_iterate(cls) -> None:
             _blocked(_GUARD_KEY)
         except Exception as e:
             _fail("counting a robot-side SparkSim.iterate", e)
-        return None
+        return 0.0  # the volts REVLib 2027's iterate returns, for robot code that uses them
 
     iterate._scrimmage_wrapped = True
     cls.iterate = iterate

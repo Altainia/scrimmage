@@ -1316,6 +1316,16 @@ def test_revs_own_sparks_without_helpers_blame_the_agent(caplog, tmp_path, agent
         and "check the CAN ids" in other, other
 
 
+def test_revlib_2027s_own_spark_names_carry_the_can_bus():
+    """REVLib 2027 names its SimDevice per SPARK with the CAN bus first ("SPARK MAX [0,3]", "SPARK Flex [1,5]"); its
+    encoders' and limit switches' devices are no SPARK."""
+    from scrimmage.bridge import rev_unhelped
+    hal = _hal_with(("SimDevice", "SPARK MAX [0,3]"), ("SimDevice", "SPARK Flex [1,5]"),
+                    ("SimDevice", "SPARK MAX [0,7] ABSOLUTE ENCODER"))
+    missing = [("ScrimmageREV", "SparkMax[3]"), ("ScrimmageREV", "SparkFlex[5]"), ("ScrimmageREV", "SparkMax[7]")]
+    assert rev_unhelped(hal, missing) == missing[:2]
+
+
 @pytest.mark.parametrize("agent", ["missing", "disabled"])
 def test_no_spark_at_all_is_a_can_id_message_whatever_the_console_says(caplog, tmp_path, agent):
     caplog.set_level(logging.WARNING, logger="scrimmage")

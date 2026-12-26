@@ -601,9 +601,10 @@ Java 25, Gradle 9.4.1, and the robot started with GradleRIO's `run` task (2027 r
 project (plugin `edu.wpi.first.GradleRIO`) is refused before Gradle starts, with a message that says so; the Robot
 code panel shows it too. `examples/java_kitbot` is the kitbot's program in Java with no vendor library (PWM drive,
 quadrature encoders, the onboard IMU, odometry logged as a `Field2d`), and `scenarios/java_kitbot_auto.toml` runs it in
-lockstep. The vendor libraries below (Phoenix 6, REVLib, Grapple) have no WPILib 2027 release yet:
-`examples/java_swerve`, `examples/java_maxswerve` and `examples/java_fastmode` are still 2026 projects, and their
-tests skip, naming the vendor they wait for. What follows describes them as they ran on WPILib 2026.
+lockstep. REVLib has its 2027 beta: `examples/java_maxswerve` is REV's 2027 MAXSwerve template and runs (see
+[REV robots](#rev-robots-spark-max-and-spark-flex)). The other vendor libraries below (Phoenix 6, Grapple) have no
+WPILib 2027 release yet: `examples/java_swerve` and `examples/java_fastmode` are still 2026 projects, and their tests
+skip, naming the vendor they wait for. What follows describes them as they ran on WPILib 2026.
 
 Java robot projects built with GradleRIO run under Scrimmage without changing a line of your repo,
 including ones that use CTRE Phoenix 6 (TalonFX/Kraken X60, CANcoder, Pigeon 2). Phoenix 6 simulates its
@@ -810,8 +811,8 @@ Java agent runs REV's own simulated controller (PID, encoders, limit switches, f
 physics of your robot, so REV robots run in lockstep: faster than real time and repeatable. (Phoenix 6 devices
 force real time; REV's don't.) Bind a SPARK in a part's `ids` with `"SparkMax:3"` or `"SparkFlex:3"`, and its absolute
 encoder with `"SparkMaxAbs:3"`; the `swerve/MAXSwerve` part and `scrimmage edit --new swerve-rev` make a REV swerve
-robot, and `scrimmage run scenarios/maxswerve_auto.toml` runs REV's MAXSwerve Java template. You need REVLib
-2026.0.5 or later and an agent built by `scrimmage java build` (re-run it if you built it before REV support).
+robot, and `scrimmage run scenarios/maxswerve_drive.toml` drives REV's MAXSwerve Java template. You need REVLib
+2027.0.0-beta-1 or later and an agent built by `scrimmage java build` (re-run it after updating scrimmage).
 
 RobotPy robots using robotpy-rev 2027 (2027.0.0b1 or later) work the same way through the lockstep extension:
 keep `--scrimmage-lockstep` in `[robot_program] command` and reinstall the extension

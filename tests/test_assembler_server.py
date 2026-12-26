@@ -441,9 +441,8 @@ def test_swerve_rev_template_binds_the_maxswerve_template_ids(tmp_path):
         assert (ids["drive"], ids["steer"]) == (f"SparkMax:{drive}", f"SparkMax:{steer}")
         enc = ids["encoder"] if isinstance(ids["encoder"], dict) else {"rev": ids["encoder"]}
         assert enc["rev"] == f"SparkMaxAbs:{steer}" and enc.get("offset", 0.0) == offset
-    # WPILib's ADIS16470_IMU: SimDevice "Gyro:ADIS16470[0]", yaw on Z, counter-clockwise positive
-    assert parts["drive"]["ids"]["gyro"] == {"device": "ADIS16470[0]", "angle": "gyro_angle_z", "rate": "gyro_rate_z",
-                                             "cw_positive": False}
+    # REV's 2027 template reads Systemcore's onboard IMU (WPILib 2027's OnboardIMU)
+    assert parts["drive"]["ids"]["gyro"] == {"onboard": True}
     # configs/maxswerve.toml (examples/java_maxswerve's config) is this template plus the robot program
     example = tomllib.loads((ROOT / "configs" / "maxswerve.toml").read_text())
     assert example["part"] == tomllib.loads(text)["part"]

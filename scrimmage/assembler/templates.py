@@ -77,8 +77,8 @@ ids = { drive = "TalonFX:7", steer = "TalonFX:8", encoder = "CANcoder:12" }
 
 # REV's MAXSwerve Java template: kTrackWidth = kWheelBase = 26.5 in between module centers (a 28 in frame with
 # the modules 0.75 in in from each edge), CAN IDs as in its Constants.java, an absolute encoder on each steer SPARK
-# with the magnet where the template's chassis angular offsets expect it, and a WPILib ADIS16470_IMU (SimDevice
-# "Gyro:ADIS16470[0]", counter-clockwise-positive yaw on its Z axis: gyro_angle_z / gyro_rate_z).
+# with the magnet where the template's chassis angular offsets expect it, and Systemcore's onboard IMU (the 2027
+# template's OnboardIMU).
 _SWERVE_REV = """\
 [[part]]
 name = "drive"
@@ -86,7 +86,7 @@ stock = "chassis"
 length = 0.7112           # 28 in frame
 width = 0.7112
 module_inset = 0.01905    # 0.75 in: modules 26.5 in (0.6731 m) apart
-ids = { gyro = { device = "ADIS16470[0]", angle = "gyro_angle_z", rate = "gyro_rate_z", cw_positive = false } }
+ids = { gyro = { onboard = true } }
 
 [[part]]
 name = "fl"
