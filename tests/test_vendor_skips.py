@@ -56,10 +56,13 @@ def test_scrimmage_skip_java_skips_the_java_tests_by_name():
     2027's JDK; a Java test that waits for a vendor still names the vendor."""
     env = {**os.environ, "SCRIMMAGE_SKIP_JAVA": "1"}
     r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", "-p", "no:randomly",
-                        "-m", "java", str(TESTS / "test_java_tools.py"), str(TESTS / "test_rev_e2e.py")],
+                        "-m", "java", str(TESTS / "test_java_tools.py"), str(TESTS / "test_rev_e2e.py"),
+                        str(TESTS / "test_java_e2e.py")],
                        capture_output=True, text=True, cwd=ROOT, env=env, timeout=300)
     skips = re.findall(r"^SKIPPED \[\d+\] (\S+): (.*)$", r.stdout, re.M)
-    assert {reason for _, reason in skips} == {"SCRIMMAGE_SKIP_JAVA=1", "waiting for REV's WPILib 2027 release"}, r.stdout
-    assert all(reason.startswith("waiting") for where, reason in skips if "test_rev_e2e" in where), r.stdout
+    assert {reason for _, reason in skips} == {"SCRIMMAGE_SKIP_JAVA=1",
+                                               "waiting for CTRE Phoenix 6's WPILib 2027 release"}, r.stdout
+    assert all(reason.startswith("waiting") for where, reason in skips if "test_java_e2e" in where), r.stdout
+    assert any("test_rev_e2e" in where for where, _ in skips), r.stdout   # REVLib 2027 is out: only SKIP_JAVA
     summary = r.stdout.strip().splitlines()[-1]
     assert " passed" not in summary and " failed" not in summary and " error" not in summary, r.stdout[-3000:]
