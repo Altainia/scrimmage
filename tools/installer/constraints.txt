@@ -84,6 +84,7 @@ robotpy-native-wpimath==2027.1.0b1
 robotpy-native-wpinet==2027.1.0b1
 robotpy-native-wpiutil==2027.1.0b1
 robotpy-native-xrp==2027.1.0b1
+robotpy-rev==2027.0.0b1
 robotpy-romi==2027.1.0b1
 robotpy-telemetry==2027.1.0b1
 robotpy-tunables==2027.1.0b1

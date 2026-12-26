@@ -14,14 +14,12 @@ Each scenario is run once and its checks share the recording."""
 import asyncio
 import math
 import re
-import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.vendor("REV")
 pytest.importorskip("scrimmage_lockstep")
 
 from scrimmage.scenario import load_scenario_text  # noqa: E402
@@ -32,6 +30,7 @@ PROBE = TESTS / "rev_probe_py"
 
 ZERO_OFFSET = 0.1        # the probe's absoluteEncoder.zeroOffset (rotations)
 UPPER_DEG = 110.0        # the arm's range in rev_probe_py.toml: the forward limit switch is pressed here
+REV_STARTUP = 0.15       # s: a simulated SPARK's first status frames arrive by then (REVLib 2027 reads 0 before)
 REV_LINE = re.compile(r"^\[\s*([\d.]+)\] rev loop=(\d+) (.*)$")  # a robot.log line: [scrimmage t] text
 
 
@@ -170,7 +169,7 @@ def test_the_scenario_passes_with_rev_available(main_run):
     assert rep.error is None and rep.passed, rep.to_dict()
     assert any(c.check == "REV simulation available" and c.passed for c in rep.implicit), rep.to_dict()
     assert "scrimmage rev helper: loaded (python " in main_run.console
-    assert "cfg arm REVLibError.kOk" in main_run.console
+    assert "cfg arm REVLibError.OK" in main_run.console
     assert "REV helper failed" not in main_run.console and "no longer simulated" not in main_run.console
 
 
@@ -202,11 +201,14 @@ def test_duty_cycle_raises_the_arm_and_the_inverted_follower_helps(main_run):
     rows = [r for r in main_run.phase("up") if r["t"] <= t_up + 0.4]   # before the arm reaches the top
     last = rows[-1]
     assert last["v1"] == pytest.approx(0.3 * last["vbus"], rel=0.02)
-    assert last["v2"] == pytest.approx(-last["v1"], rel=1e-6)    # follow(arm, True): the opposite voltage...
+    # follow(arm, True): the opposite voltage (REV's follower takes its leader's output over the simulated CAN bus, a
+    # hair behind it)...
+    assert last["v2"] == pytest.approx(-last["v1"], rel=1e-3)
     assert last["arm_v"] > 100.0                                 # ...on a motor facing the other way: both lift
     assert last["arm"] - rows[0]["arm"] > 20.0
     moving = main_run.prints_between(rows[5]["t"], last["t"])
-    assert moving and all(p["app2"] == pytest.approx(-p["app1"]) and p["app1"] == pytest.approx(0.3) for p in moving)
+    # REVLib 2027 reports a follower's applied output as its leader's, before the follow inversion
+    assert moving and all(p["app2"] == pytest.approx(p["app1"]) and p["app1"] == pytest.approx(0.3) for p in moving)
     # the follower's getOutputCurrent() is its own motor's current, which matches the leader's on a shared gearbox
     assert all(p["cur1"] > 0.1 and p["cur2"] == pytest.approx(p["cur1"], rel=0.05) for p in moving), moving
 
@@ -222,7 +224,8 @@ def test_forward_limit_switch_stops_forward_motion(main_run):
 
 
 def test_absolute_encoder_reads_the_arm_angle_with_its_zero_offset(main_run):
-    prints = main_run.prints_between(0.05, main_run.rows[-1]["t"])
+    # from REV_STARTUP: a simulated SPARK sends its first status frames then, reading 0 until it does
+    prints = main_run.prints_between(REV_STARTUP, main_run.rows[-1]["t"])
     assert len(prints) > 30
     bad = mismatches(main_run, prints, "abs", lambda r: abs_reading(r["arm"]), tol=0.3, period=360.0)
     assert not bad, bad[:10]
@@ -245,8 +248,9 @@ def test_zeroed_encoders_count_from_zero(main_run):
     assert prints and min(p["rel"] for p in prints) < -20.0       # it really moved down after zeroing
     bad = mismatches(main_run, prints, "rel", lambda r: r["arm"] - arm0, tol=0.3)
     assert not bad, bad[:10]
-    # the follower's own encoder: its motor turns the other way, in motor rotations (no conversion factor)
-    bad = mismatches(main_run, prints, "rel2", lambda r: -(r["arm"] - arm0) * 60.0 / 360.0, tol=0.05)
+    # the follower's own encoder, in motor rotations (no conversion factor): its motor turns the other way, and REV
+    # counts it in the follower's frame, which follow(arm, True) turns round, so it counts with the arm
+    bad = mismatches(main_run, prints, "rel2", lambda r: (r["arm"] - arm0) * 60.0 / 360.0, tol=0.05)
     assert not bad, bad[:10]
 
 
@@ -265,11 +269,11 @@ def test_follower_of_a_missing_leader_outputs_nothing_and_is_named(main_run):
 
 def test_student_iterate_is_neutralized(main_run):
     assert re.search(r"scrimmage rev helper: ignored \d+ robot-side sim writes \(SparkSim\.iterate from "
-                     r"\S*MyRobot\._simulationPeriodic\)", main_run.console), main_run.console[-3000:]
+                     r"\S*MyRobot\.simulation_periodic\)", main_run.console), main_run.console[-3000:]
     notes = [n for n in main_run.report.notes if "own simulation" in n]
     assert len(notes) == 1 and re.fullmatch(
         r"as expected, the scrimmage rev helper ignored the robot code's own simulation \(\d+ sim writes: "
-        r"SparkSim\.iterate from \S*MyRobot\._simulationPeriodic\): scrimmage's physics drives the sensors",
+        r"SparkSim\.iterate from \S*MyRobot\.simulation_periodic\): scrimmage's physics drives the sensors",
         notes[0]), main_run.report.notes
 
 
@@ -297,7 +301,7 @@ def test_inverted_spark_drives_its_motor_backwards_and_counts_forwards(inverted_
     rows = inverted_run.phase("down")
     last = rows[-1]
     assert last["v1"] == pytest.approx(-0.3 * last["vbus"], rel=0.02)   # the motor turns the other way...
-    assert last["v2"] == pytest.approx(-last["v1"], rel=1e-6)           # ...and its follower with it
+    assert last["v2"] == pytest.approx(-last["v1"], rel=1e-3)           # ...and its follower with it
     assert last["arm"] - rows[0]["arm"] < -10.0 and min(r["arm_v"] for r in rows) < -100.0
     prints = inverted_run.prints_between(rows[0]["t"] + 0.05, last["t"])
     assert prints and prints[-1]["rel"] > 10.0                          # positive duty cycle, positive count
@@ -338,12 +342,9 @@ def velocity_runs(tmp_path_factory) -> tuple[Run, Run]:
 
 
 def test_two_runs_give_identical_physics(velocity_runs):
-    """REV's sensor noise repeats (scrimmage preloads the seed library) and the robot's clock starts at exactly 0,
-    so velocity control gives bit-identical physics, and the robot reads bit-identical values."""
-    # in the body, not a skipif: pytest reports a skipif before the vendor wait (tests/test_vendor_skips.py)
-    if sys.platform == "win32":
-        pytest.skip("RobotPy REV's sensor noise isn't pinned on Windows (no seed library there: docs/rev.md), so "
-                    "runs part once velocity control acts on it")
+    """REV's sensor noise repeats (the helper seeds REVLib 2027's noise, on every platform) and every run steps the
+    same grid from the robot's start, so velocity control gives bit-identical physics, and the robot reads
+    bit-identical values."""
     a, b = velocity_runs
     spin = a.phase("spin")
     assert spin[-1]["shooter_v"] > 100.0, spin[-1]          # the flywheel is spinning under velocity control

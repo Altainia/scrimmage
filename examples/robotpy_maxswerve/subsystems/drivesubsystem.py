@@ -5,269 +5,195 @@
 #
 
 import math
-import typing
 
+import commands2
+import hal
 import wpilib
-
-from commands2 import Subsystem
-from wpimath.filter import SlewRateLimiter
-from wpimath.geometry import Pose2d, Rotation2d
-from wpimath.kinematics import (
-    ChassisSpeeds,
-    SwerveModuleState,
+from wpimath import (
+    ChassisVelocities,
+    Pose2d,
+    Rotation2d,
     SwerveDrive4Kinematics,
     SwerveDrive4Odometry,
+    SwerveModuleVelocity,
 )
 
 from constants import DriveConstants
-import swerveutils
 from .maxswervemodule import MAXSwerveModule
 
 
-class DriveSubsystem(Subsystem):
+class DriveSubsystem(commands2.Subsystem):
     def __init__(self) -> None:
+        """Creates a new DriveSubsystem."""
         super().__init__()
 
         # Create MAXSwerveModules
-        self.frontLeft = MAXSwerveModule(
-            DriveConstants.kFrontLeftDrivingCanId,
-            DriveConstants.kFrontLeftTurningCanId,
-            DriveConstants.kFrontLeftChassisAngularOffset,
+        self.front_left = MAXSwerveModule(
+            DriveConstants.FRONT_LEFT_DRIVING_CAN_ID,
+            DriveConstants.FRONT_LEFT_TURNING_CAN_ID,
+            DriveConstants.FRONT_LEFT_CHASSIS_ANGULAR_OFFSET,
         )
 
-        self.frontRight = MAXSwerveModule(
-            DriveConstants.kFrontRightDrivingCanId,
-            DriveConstants.kFrontRightTurningCanId,
-            DriveConstants.kFrontRightChassisAngularOffset,
+        self.front_right = MAXSwerveModule(
+            DriveConstants.FRONT_RIGHT_DRIVING_CAN_ID,
+            DriveConstants.FRONT_RIGHT_TURNING_CAN_ID,
+            DriveConstants.FRONT_RIGHT_CHASSIS_ANGULAR_OFFSET,
         )
 
-        self.rearLeft = MAXSwerveModule(
-            DriveConstants.kRearLeftDrivingCanId,
-            DriveConstants.kRearLeftTurningCanId,
-            DriveConstants.kBackLeftChassisAngularOffset,
+        self.rear_left = MAXSwerveModule(
+            DriveConstants.REAR_LEFT_DRIVING_CAN_ID,
+            DriveConstants.REAR_LEFT_TURNING_CAN_ID,
+            DriveConstants.BACK_LEFT_CHASSIS_ANGULAR_OFFSET,
         )
 
-        self.rearRight = MAXSwerveModule(
-            DriveConstants.kRearRightDrivingCanId,
-            DriveConstants.kRearRightTurningCanId,
-            DriveConstants.kBackRightChassisAngularOffset,
+        self.rear_right = MAXSwerveModule(
+            DriveConstants.REAR_RIGHT_DRIVING_CAN_ID,
+            DriveConstants.REAR_RIGHT_TURNING_CAN_ID,
+            DriveConstants.BACK_RIGHT_CHASSIS_ANGULAR_OFFSET,
         )
 
         # The gyro sensor
-        self.gyro = wpilib.ADIS16448_IMU()
-
-        # Slew rate filter variables for controlling lateral acceleration
-        self.currentRotation = 0.0
-        self.currentTranslationDir = 0.0
-        self.currentTranslationMag = 0.0
-
-        self.magLimiter = SlewRateLimiter(DriveConstants.kMagnitudeSlewRate)
-        self.rotLimiter = SlewRateLimiter(DriveConstants.kRotationalSlewRate)
-        self.prevTime = wpilib.Timer.getFPGATimestamp()
+        self.gyro = wpilib.OnboardIMU(wpilib.OnboardIMU.MountOrientation.FLAT)
 
         # Odometry class for tracking robot pose
         self.odometry = SwerveDrive4Odometry(
-            DriveConstants.kDriveKinematics,
-            Rotation2d.fromDegrees(self.gyro.getAngle()),
-            (
-                self.frontLeft.getPosition(),
-                self.frontRight.getPosition(),
-                self.rearLeft.getPosition(),
-                self.rearRight.getPosition(),
-            ),
+            DriveConstants.DRIVE_KINEMATICS,
+            Rotation2d(self.gyro.get_yaw()),
+            self._get_module_positions(),
+        )
+
+        # Usage reporting for MAXSwerve template
+        hal.report_usage("RobotDrive", "MAXSwerve")
+
+    def _get_module_positions(self):
+        return (
+            self.front_left.get_position(),
+            self.front_right.get_position(),
+            self.rear_left.get_position(),
+            self.rear_right.get_position(),
         )
 
     def periodic(self) -> None:
         # Update the odometry in the periodic block
         self.odometry.update(
-            Rotation2d.fromDegrees(self.gyro.getAngle()),
-            (
-                self.frontLeft.getPosition(),
-                self.frontRight.getPosition(),
-                self.rearLeft.getPosition(),
-                self.rearRight.getPosition(),
-            ),
+            Rotation2d(self.gyro.get_yaw()),
+            self._get_module_positions(),
         )
 
-    def getPose(self) -> Pose2d:
+    def get_pose(self) -> Pose2d:
         """Returns the currently-estimated pose of the robot.
 
         :returns: The pose.
         """
-        return self.odometry.getPose()
+        return self.odometry.get_pose()
 
-    def resetOdometry(self, pose: Pose2d) -> None:
+    def reset_odometry(self, pose: Pose2d) -> None:
         """Resets the odometry to the specified pose.
 
         :param pose: The pose to which to set the odometry.
-
         """
-        self.odometry.resetPosition(
-            Rotation2d.fromDegrees(self.gyro.getAngle()),
-            (
-                self.frontLeft.getPosition(),
-                self.frontRight.getPosition(),
-                self.rearLeft.getPosition(),
-                self.rearRight.getPosition(),
-            ),
+        self.odometry.reset_position(
+            Rotation2d(self.gyro.get_yaw()),
+            self._get_module_positions(),
             pose,
         )
 
     def drive(
-        self,
-        xSpeed: float,
-        ySpeed: float,
-        rot: float,
-        fieldRelative: bool,
-        rateLimit: bool,
+        self, x_speed: float, y_speed: float, rot: float, field_relative: bool
     ) -> None:
         """Method to drive the robot using joystick info.
 
-        :param xSpeed:        Speed of the robot in the x direction (forward).
-        :param ySpeed:        Speed of the robot in the y direction (sideways).
-        :param rot:           Angular rate of the robot.
-        :param fieldRelative: Whether the provided x and y speeds are relative to the
-                              field.
-        :param rateLimit:     Whether to enable rate limiting for smoother control.
+        :param x_speed:        Speed of the robot in the x direction (forward).
+        :param y_speed:        Speed of the robot in the y direction (sideways).
+        :param rot:            Angular rate of the robot.
+        :param field_relative: Whether the provided x and y speeds are relative to the
+                               field.
         """
-
-        xSpeedCommanded = xSpeed
-        ySpeedCommanded = ySpeed
-
-        if rateLimit:
-            # Convert XY to polar for rate limiting
-            inputTranslationDir = math.atan2(ySpeed, xSpeed)
-            inputTranslationMag = math.hypot(xSpeed, ySpeed)
-
-            # Calculate the direction slew rate based on an estimate of the lateral acceleration
-            if self.currentTranslationMag != 0.0:
-                directionSlewRate = abs(
-                    DriveConstants.kDirectionSlewRate / self.currentTranslationMag
-                )
-            else:
-                directionSlewRate = 500.0
-                # some high number that means the slew rate is effectively instantaneous
-
-            currentTime = wpilib.Timer.getFPGATimestamp()
-            elapsedTime = currentTime - self.prevTime
-            angleDif = swerveutils.angleDifference(
-                inputTranslationDir, self.currentTranslationDir
-            )
-            if angleDif < 0.45 * math.pi:
-                self.currentTranslationDir = swerveutils.stepTowardsCircular(
-                    self.currentTranslationDir,
-                    inputTranslationDir,
-                    directionSlewRate * elapsedTime,
-                )
-                self.currentTranslationMag = self.magLimiter.calculate(
-                    inputTranslationMag
-                )
-
-            elif angleDif > 0.85 * math.pi:
-                # some small number to avoid floating-point errors with equality checking
-                # keep currentTranslationDir unchanged
-                if self.currentTranslationMag > 1e-4:
-                    self.currentTranslationMag = self.magLimiter.calculate(0.0)
-                else:
-                    self.currentTranslationDir = swerveutils.wrapAngle(
-                        self.currentTranslationDir + math.pi
-                    )
-                    self.currentTranslationMag = self.magLimiter.calculate(
-                        inputTranslationMag
-                    )
-
-            else:
-                self.currentTranslationDir = swerveutils.stepTowardsCircular(
-                    self.currentTranslationDir,
-                    inputTranslationDir,
-                    directionSlewRate * elapsedTime,
-                )
-                self.currentTranslationMag = self.magLimiter.calculate(0.0)
-
-            self.prevTime = currentTime
-
-            xSpeedCommanded = self.currentTranslationMag * math.cos(
-                self.currentTranslationDir
-            )
-            ySpeedCommanded = self.currentTranslationMag * math.sin(
-                self.currentTranslationDir
-            )
-            self.currentRotation = self.rotLimiter.calculate(rot)
-
-        else:
-            self.currentRotation = rot
-
         # Convert the commanded speeds into the correct units for the drivetrain
-        xSpeedDelivered = xSpeedCommanded * DriveConstants.kMaxSpeedMetersPerSecond
-        ySpeedDelivered = ySpeedCommanded * DriveConstants.kMaxSpeedMetersPerSecond
-        rotDelivered = self.currentRotation * DriveConstants.kMaxAngularSpeed
+        x_speed_delivered = x_speed * DriveConstants.MAX_SPEED_METERS_PER_SECOND
+        y_speed_delivered = y_speed * DriveConstants.MAX_SPEED_METERS_PER_SECOND
+        rot_delivered = rot * DriveConstants.MAX_ANGULAR_SPEED
 
-        swerveModuleStates = DriveConstants.kDriveKinematics.toSwerveModuleStates(
-            ChassisSpeeds.fromFieldRelativeSpeeds(
-                xSpeedDelivered,
-                ySpeedDelivered,
-                rotDelivered,
-                Rotation2d.fromDegrees(self.gyro.getAngle()),
+        chassis_velocities = ChassisVelocities(
+            x_speed_delivered, y_speed_delivered, rot_delivered
+        )
+        if field_relative:
+            chassis_velocities = chassis_velocities.to_robot_relative(
+                Rotation2d(self.gyro.get_yaw())
             )
-            if fieldRelative
-            else ChassisSpeeds(xSpeedDelivered, ySpeedDelivered, rotDelivered)
-        )
-        fl, fr, rl, rr = SwerveDrive4Kinematics.desaturateWheelSpeeds(
-            swerveModuleStates, DriveConstants.kMaxSpeedMetersPerSecond
-        )
-        self.frontLeft.setDesiredState(fl)
-        self.frontRight.setDesiredState(fr)
-        self.rearLeft.setDesiredState(rl)
-        self.rearRight.setDesiredState(rr)
 
-    def setX(self) -> None:
+        swerve_module_states = (
+            DriveConstants.DRIVE_KINEMATICS.to_swerve_module_velocities(
+                chassis_velocities
+            )
+        )
+        fl, fr, rl, rr = SwerveDrive4Kinematics.desaturate_wheel_velocities(
+            swerve_module_states, DriveConstants.MAX_SPEED_METERS_PER_SECOND
+        )
+        self.front_left.set_desired_state(fl)
+        self.front_right.set_desired_state(fr)
+        self.rear_left.set_desired_state(rl)
+        self.rear_right.set_desired_state(rr)
+
+    def set_x(self) -> None:
         """Sets the wheels into an X formation to prevent movement."""
-        self.frontLeft.setDesiredState(SwerveModuleState(0, Rotation2d.fromDegrees(45)))
-        self.frontRight.setDesiredState(
-            SwerveModuleState(0, Rotation2d.fromDegrees(-45))
+        self.front_left.set_desired_state(
+            SwerveModuleVelocity(0, Rotation2d.from_degrees(45))
         )
-        self.rearLeft.setDesiredState(SwerveModuleState(0, Rotation2d.fromDegrees(-45)))
-        self.rearRight.setDesiredState(SwerveModuleState(0, Rotation2d.fromDegrees(45)))
+        self.front_right.set_desired_state(
+            SwerveModuleVelocity(0, Rotation2d.from_degrees(-45))
+        )
+        self.rear_left.set_desired_state(
+            SwerveModuleVelocity(0, Rotation2d.from_degrees(-45))
+        )
+        self.rear_right.set_desired_state(
+            SwerveModuleVelocity(0, Rotation2d.from_degrees(45))
+        )
 
-    def setModuleStates(
+    def set_module_states(
         self,
-        desiredStates: typing.Tuple[
-            SwerveModuleState, SwerveModuleState, SwerveModuleState, SwerveModuleState
+        desired_states: tuple[
+            SwerveModuleVelocity,
+            SwerveModuleVelocity,
+            SwerveModuleVelocity,
+            SwerveModuleVelocity,
         ],
     ) -> None:
         """Sets the swerve ModuleStates.
 
-        :param desiredStates: The desired SwerveModule states.
+        :param desired_states: The desired SwerveModule states.
         """
-        fl, fr, rl, rr = SwerveDrive4Kinematics.desaturateWheelSpeeds(
-            desiredStates, DriveConstants.kMaxSpeedMetersPerSecond
+        fl, fr, rl, rr = SwerveDrive4Kinematics.desaturate_wheel_velocities(
+            desired_states, DriveConstants.MAX_SPEED_METERS_PER_SECOND
         )
-        self.frontLeft.setDesiredState(fl)
-        self.frontRight.setDesiredState(fr)
-        self.rearLeft.setDesiredState(rl)
-        self.rearRight.setDesiredState(rr)
+        self.front_left.set_desired_state(fl)
+        self.front_right.set_desired_state(fr)
+        self.rear_left.set_desired_state(rl)
+        self.rear_right.set_desired_state(rr)
 
-    def resetEncoders(self) -> None:
+    def reset_encoders(self) -> None:
         """Resets the drive encoders to currently read a position of 0."""
-        self.frontLeft.resetEncoders()
-        self.rearLeft.resetEncoders()
-        self.frontRight.resetEncoders()
-        self.rearRight.resetEncoders()
+        self.front_left.reset_encoders()
+        self.rear_left.reset_encoders()
+        self.front_right.reset_encoders()
+        self.rear_right.reset_encoders()
 
-    def zeroHeading(self) -> None:
+    def zero_heading(self) -> None:
         """Zeroes the heading of the robot."""
-        self.gyro.reset()
+        self.gyro.reset_yaw()
 
-    def getHeading(self) -> float:
+    def get_heading(self) -> float:
         """Returns the heading of the robot.
 
         :returns: the robot's heading in degrees, from -180 to 180
         """
-        return Rotation2d.fromDegrees(self.gyro.getAngle()).degrees()
+        return Rotation2d(self.gyro.get_yaw()).degrees()
 
-    def getTurnRate(self) -> float:
+    def get_turn_rate(self) -> float:
         """Returns the turn rate of the robot.
 
         :returns: The turn rate of the robot, in degrees per second
         """
-        return self.gyro.getRate() * (-1.0 if DriveConstants.kGyroReversed else 1.0)
+        return math.degrees(self.gyro.get_gyro_rate_z()) * (
+            -1.0 if DriveConstants.GYRO_REVERSED else 1.0
+        )

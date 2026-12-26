@@ -7,25 +7,22 @@
 import math
 
 import commands2
-import wpimath
+import commands2.button
 import wpilib
-
-from commands2 import cmd
-from wpimath.controller import PIDController, ProfiledPIDControllerRadians
-from wpimath.geometry import Pose2d, Rotation2d, Translation2d
-from wpimath.trajectory import (
-    TrajectoryConfig,
-    TrajectoryGenerator,
-    TrapezoidProfileRadians,
-)
-from wpimath.controller import (
-    HolonomicDriveController,
+import wpimath
+from wpimath import (
+    DrivetrainSplineTrajectoryGenerator,
     PIDController,
+    Pose2d,
     ProfiledPIDControllerRadians,
+    Rotation2d,
+    TrajectoryConfig,
+    Translation2d,
 )
 
 from constants import AutoConstants, DriveConstants, OIConstants
 from subsystems.drivesubsystem import DriveSubsystem
+from swervecontrollercommand import SwerveControllerCommand
 
 
 class RobotContainer:
@@ -37,63 +34,73 @@ class RobotContainer:
     """
 
     def __init__(self) -> None:
+        """The container for the robot. Contains subsystems, OI devices, and commands."""
         # The robot's subsystems
-        self.robotDrive = DriveSubsystem()
+        self.robot_drive = DriveSubsystem()
 
         # The driver's controller
-        self.driverController = wpilib.XboxController(OIConstants.kDriverControllerPort)
+        self.driver_controller = wpilib.XboxController(
+            OIConstants.DRIVER_CONTROLLER_PORT
+        )
 
         # Configure the button bindings
-        self.configureButtonBindings()
+        self.configure_button_bindings()
 
         # Configure default commands
-        self.robotDrive.setDefaultCommand(
+        self.robot_drive.set_default_command(
             # The left stick controls translation of the robot.
             # Turning is controlled by the X axis of the right stick.
             commands2.RunCommand(
-                lambda: self.robotDrive.drive(
-                    -wpimath.applyDeadband(
-                        self.driverController.getLeftY(), OIConstants.kDriveDeadband
+                lambda: self.robot_drive.drive(
+                    -wpimath.apply_deadband(
+                        self.driver_controller.get_left_y(), OIConstants.DRIVE_DEADBAND
                     ),
-                    -wpimath.applyDeadband(
-                        self.driverController.getLeftX(), OIConstants.kDriveDeadband
+                    -wpimath.apply_deadband(
+                        self.driver_controller.get_left_x(), OIConstants.DRIVE_DEADBAND
                     ),
-                    -wpimath.applyDeadband(
-                        self.driverController.getRightX(), OIConstants.kDriveDeadband
+                    -wpimath.apply_deadband(
+                        self.driver_controller.get_right_x(), OIConstants.DRIVE_DEADBAND
                     ),
-                    True,
                     True,
                 ),
-                self.robotDrive,
+                self.robot_drive,
             )
         )
 
-    def configureButtonBindings(self) -> None:
+    def configure_button_bindings(self) -> None:
         """
-        Use this method to define your button->command mappings. Buttons can be created by
-        instantiating a :GenericHID or one of its subclasses (Joystick or XboxController),
-        and then passing it to a JoystickButton.
+        Use this method to define your button->command mappings. Buttons can be
+        created by instantiating a :class:`wpilib.GenericHID` or one of its
+        subclasses (:class:`wpilib.Joystick` or :class:`wpilib.XboxController`),
+        and then passing it to a :class:`commands2.button.JoystickButton`.
         """
+        driver_hid = self.driver_controller.get_hid()
 
-    def disablePIDSubsystems(self) -> None:
-        """Disables all ProfiledPIDSubsystem and PIDSubsystem instances.
-        This should be called on robot disable to prevent integral windup."""
+        commands2.button.JoystickButton(
+            driver_hid, wpilib.XboxController.Button.RIGHT_BUMPER.value
+        ).while_true(commands2.RunCommand(self.robot_drive.set_x, self.robot_drive))
 
-    def getAutonomousCommand(self) -> commands2.Command:
-        """Use this to pass the autonomous command to the main {@link Robot} class.
+        commands2.button.JoystickButton(
+            driver_hid, wpilib.XboxController.Button.MENU.value
+        ).on_true(
+            commands2.InstantCommand(self.robot_drive.zero_heading, self.robot_drive)
+        )
+
+    def get_autonomous_command(self) -> commands2.Command:
+        """Use this to pass the autonomous command to the main :class:`.Robot` class.
 
         :returns: the command to run in autonomous
         """
         # Create config for trajectory
         config = TrajectoryConfig(
-            AutoConstants.kMaxSpeedMetersPerSecond,
-            AutoConstants.kMaxAccelerationMetersPerSecondSquared,
+            AutoConstants.MAX_SPEED_METERS_PER_SECOND,
+            AutoConstants.MAX_ACCELERATION_METERS_PER_SECOND_SQUARED,
         )
         # Add kinematics to ensure max speed is actually obeyed
-        config.setKinematics(DriveConstants.kDriveKinematics)
+        config.set_kinematics(DriveConstants.DRIVE_KINEMATICS)
 
         # An example trajectory to follow. All units in meters.
-        exampleTrajectory = TrajectoryGenerator.generateTrajectory(
+        example_trajectory = DrivetrainSplineTrajectoryGenerator.generate(
             # Start at the origin facing the +X direction
             Pose2d(0, 0, Rotation2d(0)),
             # Pass through these two interior waypoints, making an 's' curve path
@@ -103,40 +110,30 @@ class RobotContainer:
             config,
         )
 
-        # Constraint for the motion profiled robot angle controller
-        kThetaControllerConstraints = TrapezoidProfileRadians.Constraints(
-            AutoConstants.kMaxAngularSpeedRadiansPerSecond,
-            AutoConstants.kMaxAngularSpeedRadiansPerSecondSquared,
+        theta_controller = ProfiledPIDControllerRadians(
+            AutoConstants.P_THETA_CONTROLLER,
+            0,
+            0,
+            AutoConstants.THETA_CONTROLLER_CONSTRAINTS,
         )
+        theta_controller.enable_continuous_input(-math.pi, math.pi)
 
-        kPXController = PIDController(1.0, 0.0, 0.0)
-        kPYController = PIDController(1.0, 0.0, 0.0)
-        kPThetaController = ProfiledPIDControllerRadians(
-            1.0, 0.0, 0.0, kThetaControllerConstraints
-        )
-        kPThetaController.enableContinuousInput(-math.pi, math.pi)
-
-        kPIDController = HolonomicDriveController(
-            kPXController, kPYController, kPThetaController
-        )
-
-        swerveControllerCommand = commands2.SwerveControllerCommand(
-            exampleTrajectory,
-            self.robotDrive.getPose,  # Functional interface to feed supplier
-            DriveConstants.kDriveKinematics,
+        swerve_controller_command = SwerveControllerCommand(
+            example_trajectory,
+            self.robot_drive.get_pose,  # Functional interface to feed supplier
+            DriveConstants.DRIVE_KINEMATICS,
             # Position controllers
-            kPIDController,
-            self.robotDrive.setModuleStates,
-            (self.robotDrive,),
+            PIDController(AutoConstants.P_X_CONTROLLER, 0, 0),
+            PIDController(AutoConstants.P_Y_CONTROLLER, 0, 0),
+            theta_controller,
+            self.robot_drive.set_module_states,
+            self.robot_drive,
         )
 
         # Reset odometry to the starting pose of the trajectory.
-        self.robotDrive.resetOdometry(exampleTrajectory.initialPose())
+        self.robot_drive.reset_odometry(example_trajectory.start().pose)
 
         # Run path following command, then stop at the end.
-        return swerveControllerCommand.andThen(
-            cmd.run(
-                lambda: self.robotDrive.drive(0, 0, 0, False, False),
-                self.robotDrive,
-            )
+        return swerve_controller_command.and_then(
+            commands2.InstantCommand(lambda: self.robot_drive.drive(0, 0, 0, False))
         )

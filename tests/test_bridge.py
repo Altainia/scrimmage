@@ -1371,7 +1371,7 @@ def test_robotpy_sparks_all_made_at_import_time_get_the_import_time_message():
     hal = _hal_with(("SimDevice", "SPARK MAX [3]"))
     (msg,) = missing_rev_warnings(hal, [("ScrimmageREV", "SparkMax[3]")], agent="loaded", language="python")
     assert "created SPARK MAX 3 before scrimmage's REV helper loaded" in msg
-    assert "create SPARKs in robotInit or a subsystem constructor" in msg
+    assert "create SPARKs in the robot's __init__ or a subsystem constructor" in msg
 
 
 def test_robotpy_spark_made_before_the_helper_loaded_gets_its_own_message():
@@ -1381,7 +1381,7 @@ def test_robotpy_spark_made_before_the_helper_loaded_gets_its_own_message():
     expected = [("ScrimmageREV", "SparkMax[3]"), ("ScrimmageREV", "SparkMax[5]")]
     (msg,) = missing_rev_warnings(hal, expected, agent="loaded", language="python")
     assert msg == ("config expects SparkMax[3], but the robot program created SPARK MAX 3 before scrimmage's REV "
-                   "helper loaded (for example at import time of robot.py): create SPARKs in robotInit or a "
+                   "helper loaded (for example at import time of robot.py): create SPARKs in the robot's __init__ or a "
                    "subsystem constructor")
     # Java behavior unchanged: a CAN-id message listing what the robot has
     (jmsg,) = missing_rev_warnings(hal, expected, agent="loaded", language="java")
