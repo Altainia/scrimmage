@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import time
 from collections import deque
 from typing import Any, Callable, Iterable
@@ -42,11 +43,18 @@ LATE_ECHO = 10.0
 SENT_CAP = 4096
 
 
+# Phoenix 6 2027 puts the CAN bus in each SimDevice name: "Talon FX (v6)[can_s0][1]", "CANcoder (v6)[can_s1][2]",
+# "Talon FX (v6)[can_s0][1]/Rotor Sensor". scrimmage keys them without it ("Talon FX (v6)[1]", what 2026 named them and
+# `ctre = "TalonFX:1"` binds); devices of one kind and id on two buses would share a key.
+PHOENIX_BUS = re.compile(r"(?<=\(v6\))\[[^\[\]]*\](?=\[\d+\])")
+
+
 class HalState:
     """Merged view of everything the robot program has told us."""
 
     def __init__(self) -> None:
         self.devices: dict[DeviceKey, dict[str, Any]] = {}
+        self._wire: dict[DeviceKey, str] = {}   # a key -> the device name the robot program gave, where they differ
 
     def apply(self, raw: str | bytes) -> tuple[DeviceKey, dict[str, Any]] | None:
         """Merge one frame; returns ((type, device), delta) or None if the frame was invalid."""
@@ -59,8 +67,15 @@ class HalState:
         typ, dev, data = msg.get("type"), msg.get("device"), msg.get("data")
         if not isinstance(typ, str) or not isinstance(dev, str) or not isinstance(data, dict):
             return None
-        self.devices.setdefault((typ, dev), {}).update(data)
-        return (typ, dev), data
+        key = (typ, PHOENIX_BUS.sub("", dev, count=1))
+        if key[1] != dev:
+            self._wire[key] = dev
+        self.devices.setdefault(key, {}).update(data)
+        return key, data
+
+    def wire_name(self, typ: str, device: str) -> str:
+        """The name the robot program gave the device keyed (`typ`, `device`): its Phoenix bus put back."""
+        return self._wire.get((typ, device), device)
 
     def get(self, typ: str, device: str, key: str, default: Any = None) -> Any:
         return self.devices.get((typ, device), {}).get(key, default)
@@ -176,12 +191,14 @@ class OutboundCache:
                     self._prune(hist, now)
         return changed
 
-    def frames(self, updates: Iterable[tuple[str, str, dict[str, Any]]]) -> list[str]:
+    def frames(self, updates: Iterable[tuple[str, str, dict[str, Any]]],
+               wire: Callable[[str, str], str] = lambda typ, dev: dev) -> list[str]:
+        """The frames for what changed, each under `wire(type, device)`: the robot program's own name for it."""
         out = []
         for typ, dev, data in updates:
             d = self.diff(typ, dev, data)
             if d:
-                out.append(frame(typ, dev, d))
+                out.append(frame(typ, wire(typ, dev), d))
         return out
 
 

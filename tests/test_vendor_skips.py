@@ -60,9 +60,11 @@ def test_scrimmage_skip_java_skips_the_java_tests_by_name():
                         str(TESTS / "test_java_e2e.py")],
                        capture_output=True, text=True, cwd=ROOT, env=env, timeout=300)
     skips = re.findall(r"^SKIPPED \[\d+\] (\S+): (.*)$", r.stdout, re.M)
-    assert {reason for _, reason in skips} == {"SCRIMMAGE_SKIP_JAVA=1",
-                                               "waiting for CTRE Phoenix 6's WPILib 2027 release"}, r.stdout
-    assert all(reason.startswith("waiting") for where, reason in skips if "test_java_e2e" in where), r.stdout
-    assert any("test_rev_e2e" in where for where, _ in skips), r.stdout   # REVLib 2027 is out: only SKIP_JAVA
+    reasons = {reason for _, reason in skips}
+    assert "SCRIMMAGE_SKIP_JAVA=1" in reasons and "waiting for PathPlanner's WPILib 2027 release" in reasons, r.stdout
+    assert all(REASON.fullmatch(reason) or reason == "SCRIMMAGE_SKIP_JAVA=1" for reason in reasons), r.stdout
+    # REVLib's and Phoenix 6's 2027 releases are out: their tests skip on SKIP_JAVA alone
+    assert any("test_rev_e2e" in where for where, _ in skips), r.stdout
+    assert any("test_java_e2e" in where and reason == "SCRIMMAGE_SKIP_JAVA=1" for where, reason in skips), r.stdout
     summary = r.stdout.strip().splitlines()[-1]
     assert " passed" not in summary and " failed" not in summary and " error" not in summary, r.stdout[-3000:]

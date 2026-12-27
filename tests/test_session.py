@@ -662,11 +662,12 @@ def test_serve_launch_requires_the_built_agent_too(tmp_path, monkeypatch, capsys
 
 
 def test_serve_launch_refuses_a_wpilib_2026_java_project(tmp_path, monkeypatch, capsys):
-    """tests/java_probe is still a GradleRIO 2026 project: said before Gradle starts, agent or not."""
+    """examples/java_fastmode is still a GradleRIO 2026 project (it waits for PathPlanner's 2027 release): said before
+    Gradle starts, agent or not."""
     from scrimmage.__main__ import main
     monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path / "empty-cache"))
     with pytest.raises(SystemExit) as e:
-        main(["serve", str(TESTS / "java_probe" / "scrimmage.toml"), "--launch"])
+        main(["serve", str(ROOT / "configs" / "fastmode.toml"), "--launch"])
     err = capsys.readouterr().err
     assert e.value.code == 2 and "WPILib 2026" in err and "org.wpilib.GradleRIO" in err, err
 
@@ -744,7 +745,7 @@ def test_rev_unavailable_reaches_status_and_fails_a_scenario_check(tmp_path):
             (bad,) = rev_checks()
             assert not bad.passed
             assert "no class com.revrobotics.sim.SparkMaxSim" in bad.message
-            assert "update REVLib to 2026.0.5 or later (vendordeps/REVLib.json)" in bad.message
+            assert "update REVLib to 2027.0.0-beta-1 or later (vendordeps/REVLib.json)" in bad.message
             assert s.rev_problem() == bad.message
         finally:
             await s.stop()

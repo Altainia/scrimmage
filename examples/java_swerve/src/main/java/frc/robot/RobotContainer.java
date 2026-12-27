@@ -6,11 +6,10 @@ import com.ctre.phoenix6.swerve.SwerveModule.DriveRequestType;
 import com.ctre.phoenix6.swerve.SwerveModule.SteerRequestType;
 import com.ctre.phoenix6.swerve.SwerveRequest;
 import com.ctre.phoenix6.swerve.SwerveRequest.ForwardPerspectiveValue;
-import edu.wpi.first.math.MathUtil;
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.wpilibj.Joystick;
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.Commands;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.command2.Command;
+import org.wpilib.command2.Commands;
+import org.wpilib.driverstation.Joystick;
 
 /** Teleop: field-centric driving from joystick 0. Autonomous: 1 m forward, then face 90 degrees. */
 public class RobotContainer {
@@ -22,15 +21,16 @@ public class RobotContainer {
       .withRotationalDeadband(Constants.MAX_ANGULAR_RATE * 0.1)
       .withDriveRequestType(DriveRequestType.OpenLoopVoltage);
 
-  // Autonomous requests are relative to the blue alliance wall, whatever the operator perspective.
+  // Autonomous requests are in the field's frame, whatever the operator perspective: Phoenix 2027's RedAlliance
+  // perspective is WPILib 2027's field frame (+x toward the blue wall).
   private final SwerveRequest.FieldCentric autoDrive = new SwerveRequest.FieldCentric()
       .withDriveRequestType(DriveRequestType.Velocity)
       .withSteerRequestType(SteerRequestType.Position)
-      .withForwardPerspective(ForwardPerspectiveValue.BlueAlliance);
+      .withForwardPerspective(ForwardPerspectiveValue.RedAlliance);
   private final SwerveRequest.FieldCentricFacingAngle autoFace = new SwerveRequest.FieldCentricFacingAngle()
       .withDriveRequestType(DriveRequestType.Velocity)
       .withSteerRequestType(SteerRequestType.Position)
-      .withForwardPerspective(ForwardPerspectiveValue.BlueAlliance)
+      .withForwardPerspective(ForwardPerspectiveValue.RedAlliance)
       .withHeadingPID(Constants.HEADING_KP, 0, 0)
       .withMaxAbsRotationalRate(Math.PI);
   private final SwerveRequest.Idle idle = new SwerveRequest.Idle();
@@ -50,7 +50,7 @@ public class RobotContainer {
         Commands.runOnce(() -> start[0] = drivetrain.getState().Pose),
         // Slow down over the last part, so the robot stops on the mark instead of coasting past it.
         drivetrain.applyRequest(() -> autoDrive
-                .withVelocityX(MathUtil.clamp(Constants.AUTO_SLOWDOWN_GAIN * remaining(start[0]),
+                .withVelocityX(-Math.clamp(Constants.AUTO_SLOWDOWN_GAIN * remaining(start[0]),
                                               Constants.AUTO_MIN_SPEED, Constants.AUTO_SPEED))
                 .withVelocityY(0).withRotationalRate(0))
             .until(() -> remaining(start[0]) <= Constants.AUTO_DISTANCE_TOLERANCE),
@@ -72,6 +72,6 @@ public class RobotContainer {
   private boolean facingTarget() {
     var state = drivetrain.getState();
     double error = state.Pose.getRotation().minus(Constants.AUTO_HEADING).getRadians();
-    return Math.abs(error) < Constants.HEADING_TOLERANCE && Math.abs(state.Speeds.omegaRadiansPerSecond) < 0.1;
+    return Math.abs(error) < Constants.HEADING_TOLERANCE && Math.abs(state.Velocity.omega) < 0.1;
   }
 }

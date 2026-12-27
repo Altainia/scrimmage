@@ -226,6 +226,9 @@ named by the robot code: `scrimmage = "<name>"` (any name without spaces). The d
 `grapple` and `scrimmage`, and two sensors can't name the same device. As with motors, the fast-mode config and the
 Phoenix config differ ([Write two Scrimmage configs](fast-mode.md)).
 
+On WPILib 2027 the CANrange works (Phoenix 6 27.0.0-beta-1, Java and RobotPy). The LaserCAN waits for Grapple's
+WPILib 2027 release: libgrapplefrc has none yet, so what this page says about it is as it ran on WPILib 2026.
+
 ```toml
 [[part]]
 name = "drive"

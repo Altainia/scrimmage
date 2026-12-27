@@ -4,17 +4,18 @@ package frc.robot;
 
 import com.ctre.phoenix6.Utils;
 import com.ctre.phoenix6.hardware.CANcoder;
+import com.ctre.phoenix6.hardware.Pigeon2;
 import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.swerve.SwerveDrivetrain;
 import com.ctre.phoenix6.swerve.SwerveRequest;
-import edu.wpi.first.wpilibj.Notifier;
-import edu.wpi.first.wpilibj.RobotController;
-import edu.wpi.first.wpilibj.smartdashboard.Field2d;
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.CommandScheduler;
-import edu.wpi.first.wpilibj2.command.Subsystem;
+import org.wpilib.command2.Command;
+import org.wpilib.command2.CommandScheduler;
+import org.wpilib.command2.Subsystem;
 import java.util.function.Supplier;
+import org.wpilib.smartdashboard.Field2d;
+import org.wpilib.system.Notifier;
+import org.wpilib.system.RobotController;
+import org.wpilib.telemetry.Telemetry;
 
 /**
  * Phoenix 6's swerve drivetrain as a command-based subsystem.
@@ -24,7 +25,7 @@ import java.util.function.Supplier;
  * (it prints how many it ignored) and scrimmage's physics supplies the sensor values instead, so the
  * same code runs unchanged with or without scrimmage.
  */
-public class Drivetrain extends SwerveDrivetrain<TalonFX, TalonFX, CANcoder> implements Subsystem {
+public class Drivetrain extends SwerveDrivetrain<TalonFX, TalonFX, CANcoder, Pigeon2> implements Subsystem {
   private static final double SIM_PERIOD = 0.004;  // seconds
 
   private final Field2d field = new Field2d();
@@ -32,11 +33,10 @@ public class Drivetrain extends SwerveDrivetrain<TalonFX, TalonFX, CANcoder> imp
   private double lastSimTime;
 
   public Drivetrain() {
-    super(TalonFX::new, TalonFX::new, CANcoder::new, Constants.DRIVETRAIN,
+    super(TalonFX::new, TalonFX::new, CANcoder::new, Pigeon2::new, Constants.DRIVETRAIN,
         Constants.FRONT_LEFT, Constants.FRONT_RIGHT, Constants.BACK_LEFT, Constants.BACK_RIGHT);
     CommandScheduler.getInstance().registerSubsystem(this);
     resetPose(Constants.START_POSE);
-    SmartDashboard.putData("Field", field);
     if (Utils.isSimulation()) {
       startSimThread();
     }
@@ -50,6 +50,7 @@ public class Drivetrain extends SwerveDrivetrain<TalonFX, TalonFX, CANcoder> imp
   @Override
   public void periodic() {
     field.setRobotPose(getState().Pose);
+    Telemetry.log("Field", field);
   }
 
   private void startSimThread() {

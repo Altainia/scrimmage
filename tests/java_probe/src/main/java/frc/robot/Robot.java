@@ -1,10 +1,6 @@
 package frc.robot;
 
-// libgrapplefrc (vendordeps/libgrapplefrc2026.json) is Grapple Robotics' software under the Grapple Modified MIT
-// License; its copyright and permission notice is vendordeps/libgrapplefrc-LICENSE.txt.
-import au.grapplerobotics.ConfigurationFailedException;
-import au.grapplerobotics.LaserCan;
-import au.grapplerobotics.interfaces.LaserCanInterface;
+import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.StatusCode;
 import com.ctre.phoenix6.configs.CANcoderConfiguration;
 import com.ctre.phoenix6.configs.TalonFXConfiguration;
@@ -16,8 +12,10 @@ import com.ctre.phoenix6.hardware.Pigeon2;
 import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.signals.InvertedValue;
 import com.ctre.phoenix6.signals.NeutralModeValue;
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.TimedRobot;
+import org.wpilib.driverstation.MatchState;
+import org.wpilib.driverstation.RobotState;
+import org.wpilib.framework.TimedRobot;
+import org.wpilib.hardware.bus.CANPort;
 import java.util.function.Supplier;
 
 /** Test robot for scrimmage's Java tests. PROBE_MODE selects behavior:
@@ -25,17 +23,16 @@ import java.util.function.Supplier;
  *  "write" - also write sim state every loop, like a robot-side sim model
  *  "mm"    - TalonFX 1 runs Motion Magic to 20 rotations when enabled; prints every 100 ms of robot time
  *  "match" - in teleop, prints the game data and alliance once, and again when the game data changes
- *  "range" - prints the CANranges' and LaserCANs' readings every 100 ms of robot time; LaserCAN 9 starts in long
- *            ranging and switches to short when the robot is enabled */
+ *  "range" - prints the CANranges' readings every 100 ms of robot time
+ *  A WPILib 2027 project on Phoenix 6 27.0.0-beta-1. Its Grapple LaserCANs wait for libgrapplefrc's 2027 release. */
 public class Robot extends TimedRobot {
-  private final TalonFX motor = new TalonFX(1);
-  private final TalonFX inverted = new TalonFX(4);
-  private final CANcoder cancoder = new CANcoder(2);
-  private final Pigeon2 pigeon = new Pigeon2(3);
-  private final CANrange range5 = new CANrange(5);
-  private final CANrange range8 = new CANrange(8);
-  private final LaserCan laser7 = new LaserCan(7);
-  private static final LaserCan LASER9 = new LaserCan(9);   // made in a static initializer, before the robot
+  private static final CANBus BUS = new CANBus(CANPort.CAN_S0);   // Phoenix 2027: every device names its bus
+  private final TalonFX motor = new TalonFX(1, BUS);
+  private final TalonFX inverted = new TalonFX(4, BUS);
+  private final CANcoder cancoder = new CANcoder(2, BUS);
+  private final Pigeon2 pigeon = new Pigeon2(3, BUS);
+  private final CANrange range5 = new CANrange(5, BUS);
+  private final CANrange range8 = new CANrange(8, BUS);
   private final String mode = System.getenv().getOrDefault("PROBE_MODE", "read");
   private int loops = 0;
   private String gameData = null;   // "match": the game data last printed
@@ -60,39 +57,13 @@ public class Robot extends TimedRobot {
       mm.Slot0.kI = 0.5;
       apply("mm", () -> motor.getConfigurator().apply(mm));
     }
-    if (mode.equals("range")) {
-      rangingMode(LASER9, LaserCanInterface.RangingMode.LONG);
-    }
-  }
-
-  /** Grapple's idiom: set the ranging mode, catching the failure. Prints "cfg lasercan <mode> ok" or the failure. */
-  private static void rangingMode(LaserCan laser, LaserCanInterface.RangingMode m) {
-    try {
-      laser.setRangingMode(m);
-      System.out.printf("cfg lasercan %s ok%n", m);
-    } catch (ConfigurationFailedException e) {
-      System.out.printf("cfg lasercan %s failed: %s%n", m, e.getMessage());
-    }
-  }
-
-  private static String reading(LaserCan laser) {
-    LaserCan.Measurement m = laser.getMeasurement();
-    return m == null ? "null" : m.status + "," + m.distance_mm + "," + (m.is_long ? "long" : "short");
   }
 
   private void rangePeriodic() {
     if (++loops % 5 == 0) {   // every 100 ms of robot time
-      System.out.printf("range cr5=%.4f,%s cr8=%.4f,%s lc7=%s lc9=%s loop=%d%n",
+      System.out.printf("range cr5=%.4f,%s cr8=%.4f,%s loop=%d%n",
           range5.getDistance().getValueAsDouble(), range5.getIsDetected().getValue(),
-          range8.getDistance().getValueAsDouble(), range8.getIsDetected().getValue(),
-          reading(laser7), reading(LASER9), loops);
-    }
-  }
-
-  @Override
-  public void teleopInit() {
-    if (mode.equals("range")) {
-      rangingMode(LASER9, LaserCanInterface.RangingMode.SHORT);
+          range8.getDistance().getValueAsDouble(), range8.getIsDetected().getValue(), loops);
     }
   }
 
@@ -121,14 +92,14 @@ public class Robot extends TimedRobot {
   }
 
   private void matchPeriodic() {
-    if (!DriverStation.isTeleopEnabled()) {
+    if (!RobotState.isTeleopEnabled()) {
       return;
     }
-    String data = DriverStation.getGameSpecificMessage();
+    String data = MatchState.getGameData().orElse("");
     if (!data.equals(gameData)) {
       gameData = data;
       System.out.printf("match data='%s' alliance=%s%n", data,
-          DriverStation.getAlliance().map(Enum::name).orElse("none"));
+          MatchState.getAlliance().map(Enum::name).orElse("none"));
     }
   }
 

@@ -2,6 +2,7 @@
 // Written for scrimmage against Phoenix 6's public swerve API; not derived from CTRE's examples.
 package frc.robot;
 
+import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.configs.CANcoderConfiguration;
 import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
 import com.ctre.phoenix6.configs.Slot0Configs;
@@ -14,8 +15,9 @@ import com.ctre.phoenix6.swerve.SwerveModuleConstants.DriveMotorArrangement;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants.SteerFeedbackType;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants.SteerMotorArrangement;
 import com.ctre.phoenix6.swerve.SwerveModuleConstantsFactory;
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Rotation2d;
+import org.wpilib.hardware.bus.CANPort;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
 
 /**
  * Everything about the drivetrain hardware, in SI units (meters, rotations, volts).
@@ -30,7 +32,8 @@ public final class Constants {
    */
   public static final Pose2d START_POSE = new Pose2d(6.27, 0.0, new Rotation2d(Math.PI));
 
-  public static final String CAN_BUS = "rio";
+  /** Systemcore's first CAN port (WPILib 2027: no roboRIO bus "rio"). */
+  public static final CANBus CAN_BUS = new CANBus(CANPort.CAN_S0);
   public static final int PIGEON_ID = 13;
 
   /** MK4i L2: rotor revolutions per wheel revolution. */
@@ -54,8 +57,9 @@ public final class Constants {
       .withKP(0.1).withKI(0).withKD(0).withKS(0).withKV(0.12);
 
   public static final SwerveDrivetrainConstants DRIVETRAIN = new SwerveDrivetrainConstants()
-      .withCANBusName(CAN_BUS)
-      .withPigeon2Id(PIGEON_ID);
+      .withNetwork(CAN_BUS)
+      .withPigeonType(SwerveDrivetrainConstants.PigeonArrangement.Pigeon2)
+      .withPigeonId(PIGEON_ID);
 
   private static TalonFXConfiguration brakeConfig(double statorLimitAmps) {
     var cfg = new TalonFXConfiguration()
@@ -77,8 +81,8 @@ public final class Constants {
           .withDriveMotorClosedLoopOutput(ClosedLoopOutputType.Voltage)
           .withSlipCurrent(120)
           .withSpeedAt12Volts(SPEED_AT_12V)
-          .withDriveMotorType(DriveMotorArrangement.TalonFX_Integrated)
-          .withSteerMotorType(SteerMotorArrangement.TalonFX_Integrated)
+          .withDriveMotorType(DriveMotorArrangement.TalonFX_Integrated_KrakenX60)
+          .withSteerMotorType(SteerMotorArrangement.TalonFX_Integrated_KrakenX60)
           .withFeedbackSource(SteerFeedbackType.RemoteCANcoder)   // no Phoenix Pro license needed
           .withDriveMotorInitialConfigs(brakeConfig(120))
           .withSteerMotorInitialConfigs(brakeConfig(60))
@@ -111,13 +115,13 @@ public final class Constants {
   public static final double MAX_SPEED = SPEED_AT_12V;        // m/s
   public static final double MAX_ANGULAR_RATE = 1.5 * Math.PI; // rad/s
 
-  /** Autonomous: drive this far at this speed, then turn to face this way. */
+  /** Autonomous: drive this far at this speed, toward the red wall (-x), then turn to face this way. */
   public static final double AUTO_DISTANCE = 1.0;   // m
   public static final double AUTO_SPEED = 1.0;      // m/s
   public static final double AUTO_SLOWDOWN_GAIN = 3.0;      // m/s per m still to go
   public static final double AUTO_MIN_SPEED = 0.1;          // m/s, so it always arrives
   public static final double AUTO_DISTANCE_TOLERANCE = 0.01; // m
-  public static final Rotation2d AUTO_HEADING = Rotation2d.fromDegrees(90);
+  public static final Rotation2d AUTO_HEADING = Rotation2d.fromDegrees(-90);   // 2027 field frame
   public static final double HEADING_KP = 6.0;      // rad/s per rad of heading error
   // Wider than where the P-only heading loop stalls: near 2 degrees its command falls inside the Talons' neutral
   // deadband and the robot stops turning (on hardware too), so a 2-degree tolerance was sometimes never met.
