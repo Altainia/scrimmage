@@ -260,6 +260,25 @@ def test_a_busless_binding_of_a_device_on_two_buses_says_how_to_choose(world):
     assert device_notes(rows) == [r.note]     # the two extra rows are the ones it names
 
 
+def test_a_busless_binding_that_kept_the_first_bus_notes_it_on_both_rows(world):
+    hal = _bussed(hal_with(world), lambda n: "can_s1")
+    assert hal.resolve("CANMotor", "Talon FX (v6)[1]") == "Talon FX (v6)[can_s1][1]"    # bound first
+    hal.devices[("CANMotor", "Talon FX (v6)[can_s2][1]")] = {}
+    rows = check_devices(world, hal, robot_time=5)
+    r = row(rows, "fl.drive")
+    assert r.status == "ok" and r.made == "TalonFX 1 on CAN_S1"
+    assert r.note == ("fl.drive: TalonFX 1 on CAN_S1 is there, but the robot code made one on CAN_S2 too: Scrimmage "
+                      "kept the one it found first; add @CAN_S1 to fl.drive's ID so Scrimmage knows which")
+    (extra,) = [x for x in rows if x.status == "extra"]
+    assert extra.made == "TalonFX 1 on CAN_S2"
+    assert extra.note == ("the robot code made TalonFX 1 on CAN_S2, but nothing in the config uses it: fl.drive's ID "
+                          "names no bus, and Scrimmage kept the one on CAN_S1 for it (add @CAN_S2 to fl.drive's ID to "
+                          "use this one)")
+    assert device_notes(rows) == [extra.note]
+    # the other slots, on one bus each, keep the plain note
+    assert row(rows, "fr.drive").note == "fr.drive: TalonFX 3 on CAN_S1 is there"
+
+
 def test_not_modeled_with_a_bus_leaves_out_only_that_bus(world):
     w = _swerve(robot_program={"not_modeled": ["TalonFX:40@CAN_S1"]})
     hal = _bussed(hal_with(world), lambda n: "can_s1")
