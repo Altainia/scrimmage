@@ -140,9 +140,9 @@ and then pick Units in its Settings menu, your pick wins for the rest of that ru
 
 ## Language
 
-**Language: English (US) | English (UK).** English (US) is the default: it is the words the code is written in.
-English (UK) is British English: "colour", "centre", "metre", "aluminium", "grey", "towards" and the other British
-spellings. Each language comes from a file in `scrimmage/locales/`, so the menu's drop-down lists every one Scrimmage
+**Language:** a drop-down of English (US) and English (UK). English (US) is the default: it is the words the code is
+written in. English (UK) is British English: "colour", "centre", "metre", "aluminium", "grey", "towards" and the
+other British spellings. Each language comes from a file in `scrimmage/locales/`, so the menu's drop-down lists every one Scrimmage
 has, by its own name (type the first letters of a name to jump to it). To add one, see [translating.md](translating.md).
 
 Language is separate from Units: picking English (UK) doesn't switch to metric, and picking Metric doesn't change

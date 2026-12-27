@@ -338,8 +338,8 @@ _BLANK = '''# {title}
 #
 #   scrimmage bench run <this file>
 #
-# Nothing in it yet but the game piece: add the shapes the pieces meet (a wheel, a plate, a bar), an inlet where
-# they come in and an outlet where they should go.
+# It starts with only the game piece. Add the shapes the pieces meet (a wheel, a plate, a bar), an inlet where they
+# come in and an outlet where they should go.
 
 [bench]
 name = ""
@@ -355,7 +355,7 @@ def new_bench_text(name: str, author: str, idea: str, example: Path | None) -> s
     """The text of a new bench file: a copy of `example` (its comments and shapes) or a blank one (a game piece and
     nothing else, so it opens in the shape editor but can't run until something is added), with [bench] name, author
     and idea set."""
-    text = _BLANK.format(title="A new idea: edit anything, then run it.") if example is None else \
+    text = _BLANK.format(title="A new idea: add its shapes, then run it.") if example is None else \
         Path(example).read_text(encoding="utf-8")
     doc = tomlkit.parse(text)
     if "bench" not in doc:

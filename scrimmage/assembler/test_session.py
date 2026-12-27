@@ -77,8 +77,9 @@ GRABBER_WAIT_S = 2.0            # ... then holds it this long, expected held thr
 
 def field_choices() -> list[dict]:
     """Every field the Test tab's Setup can put the robot on: the plain field (no [range]) first, then each built-in
-    range, newest season first (years.newest_first), with its name, its starts (file order: Setup picks the first), whether its piece is
-    a disc, whether Setup can change its ball, and its stations. A fresh copy each call (the ranges are read once)."""
+    range, newest season first (years.newest_first), with its name, its starts (file order: Setup picks the first),
+    whether its piece is a disc, whether Setup can change its ball, and its stations. A fresh copy each call (the
+    ranges are read once)."""
     out = copy.deepcopy(_field_choices())
     out[0]["name"] = i18n.t("The plain field")
     return out
