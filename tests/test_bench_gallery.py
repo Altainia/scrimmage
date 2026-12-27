@@ -49,7 +49,7 @@ def test_sweep_combinations(tmp_path):
     assert set(metrics(rows[0][1])) == set(BENCH_METRICS)
 
     bad = _write(tmp_path, "bad.toml", _one_car() + '\n[sweep]\n"wheel.top.diameter" = [0.06, -1.0]\n')
-    with pytest.raises(BenchError, match=r"wheel\.top\.diameter=-1.*positive"):
+    with pytest.raises(BenchError, match=r"wheel\.top\.diameter=-1.*more than 0"):
         sweep_bench(bad)  # every combination is checked before the first runs
 
 
@@ -174,7 +174,7 @@ def test_check_validates_every_sweep_combination(tmp_path):
     ok = _write(tmp_path, "ok.toml", _one_car() + '\n[sweep]\n"wheel.top.diameter" = [0.08, 0.1]\n')
     assert "a [sweep] of 2 combinations" in check_file(ok)[1]
     bad = _write(tmp_path, "bad.toml", _one_car() + '\n[sweep]\n"wheel.top.diameter" = [0.06, -1.0]\n')
-    with pytest.raises(BenchError, match=r"wheel\.top\.diameter=-1.*positive"):
+    with pytest.raises(BenchError, match=r"wheel\.top\.diameter=-1.*more than 0"):
         check_file(bad)  # without running anything
 
 
