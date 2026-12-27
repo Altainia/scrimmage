@@ -275,10 +275,25 @@ def _check_realtime(info: ProjectInfo) -> Check:
     return Check("realtime", None, i18n.t("This robot can be paused and run faster than real time."))
 
 
+_CMD_PUNCTUATION = set("&|<>^();,")     # read by cmd.exe and PowerShell outside double quotes, plain inside them
+
+
+def _cmd_arg(a: str) -> str:
+    """One argument quoted for cmd.exe and PowerShell: list2cmdline quotes only blanks, so an argument with
+    punctuation those shells read (a folder named R&D or bot(2)) is put in double quotes too, its trailing
+    backslashes doubled so they don't escape the closing quote. % (cmd) and $ (PowerShell) still expand inside
+    quotes; nothing typed fixes those."""
+    q = subprocess.list2cmdline([a])
+    if q.startswith('"') or not _CMD_PUNCTUATION & set(a):
+        return q
+    return '"' + q + "\\" * (len(q) - len(q.rstrip("\\"))) + '"'
+
+
 def _typed(args: list[str]) -> str:
-    """A command to type: quoted for cmd.exe on Windows (no single quotes there), else for a POSIX shell."""
+    """A command to type: quoted for cmd.exe or PowerShell on Windows (no single quotes there), else for a POSIX
+    shell."""
     if sys.platform == "win32":
-        return subprocess.list2cmdline(args)
+        return " ".join(_cmd_arg(a) for a in args)
     import shlex
     return shlex.join(args)
 

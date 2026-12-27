@@ -359,3 +359,17 @@ def test_a_python_path_with_a_space_is_quoted_in_the_lockstep_fix(tmp_path, monk
     r = run_fix("install_lockstep", ProjectInfo(tmp_path, "robotpy", [], False, Path(python), ""), lambda s: None)
     want = [str(Path(python)), str(robotcode.WHEELS_TOOL), "lockstep"]
     assert (sp.list2cmdline(want) if plat == "win32" else shlex.join(want)) in r.message
+
+
+@pytest.mark.parametrize("folder, want", [
+    (r"C:\Teams\R&D", r'"C:\Teams\R&D"'),
+    (r"C:\Teams\bot(2)", r'"C:\Teams\bot(2)"'),
+    (r"C:\Teams\A|B;C,D^E<F>G", r'"C:\Teams\A|B;C,D^E<F>G"'),
+    ("C:\\Teams\\R&D\\", '"C:\\Teams\\R&D\\\\"'),      # a trailing backslash doubled, so it doesn't escape the quote
+    (r"C:\Teams\my robot", r'"C:\Teams\my robot"'),    # spaces: as list2cmdline already did
+    (r"C:\Teams\robot", r"C:\Teams\robot"),            # nothing to quote
+])
+def test_a_folder_with_cmd_punctuation_is_quoted_in_a_command_to_type_on_windows(monkeypatch, folder, want):
+    # cmd.exe and PowerShell read & | < > ^ ( ) ; , outside quotes; inside double quotes they are plain characters
+    monkeypatch.setattr(robotcode.sys, "platform", "win32")
+    assert robotcode._typed(["scrimmage", "edit", folder]) == f"scrimmage edit {want}"
