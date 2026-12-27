@@ -112,7 +112,9 @@ goes back to the stage and runs the idea, so you see at once what the change did
   click it to select it. **Frame** fits everything; **Zoom to selected** fits the selected shape.
 - **Right: the inspector** for the selected entry. Every number has its help text and unit, and a **-** and **+**
   box to nudge it (10 mm, 5° or half an inch at a time). Moving a bar given by its two ends moves both ends. A
-  number you type is saved on Enter.
+  number you type is saved on Enter. A change the bench can't take (a size of 0, a plate tipped into an inlet's
+  room) is refused under the number you changed, and the box keeps it: **-** and **+** step from what the box shows,
+  so a step back undoes a refused step. **-** is off where a step down would make a size 0 or less.
 - **Add** buttons: Wheel, Plate, Bar, Hood (curve), Inlet, Outlet, CAD part and Shaft. The new entry is selected, ready
   to change. **CAD part** asks for a part folder exported from FreeCAD, or the path of an STL or OBJ mesh and its
   units.

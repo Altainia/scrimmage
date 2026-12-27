@@ -141,6 +141,25 @@ function vectorOf(key) {
   return { value, base: value ?? dv ?? null, n, inches, kind, write: (v) => [[key, v]] };
 }
 
+// What - and + step from: the value a refused edit left in the box (bench.typed, when it is numbers of the right
+// shape), else the file's (or the default's); a bar's middle, its ends' middle. One number for an angle or length.
+function shownBase(key, vt) {
+  const typed = bench.typed.get(key);
+  const n = vt.n === 1 ? 1 : 3;
+  const ok = n === 1 ? isNum(Array.isArray(typed) ? typed[0] : typed) : Array.isArray(typed) && typed.length === 3 && typed.every(isNum);
+  const v = ok ? typed : vt.base;
+  if (v == null) return null;
+  return n === 1 ? (Array.isArray(v) ? v[0] : v) : v;
+}
+
+// Whether one number (as the file writes it) is inside the key's limit (fields.toml `limit`, as the parser checks):
+// "positive" is more than 0, "nonneg" 0 or more; the rest are open (an angle, a point).
+function within(def, vt, x) {
+  const lim = def && def.limit;
+  if (!isNum(x)) return false;
+  return lim === "positive" ? x > 0 : lim === "nonneg" ? x >= 0 : true;
+}
+
 function vectorBoxes(key, id, disabled) {
   const { k, def } = parseKey(key);
   const vt = vectorOf(key);
@@ -186,13 +205,17 @@ function vectorBoxes(key, id, disabled) {
     for (const b of boxes) b.dataset.orig = b.value;   // sent: the redraw shows the saved value, as fieldRow's
     setKeys(pairs, version, boxes[0].dataset.file, key);
   };
-  // - and +: the step is added to what the file holds when the edit's turn comes, so quick clicks all count
+  // - and +: the step is added to what the box shows when the edit's turn comes, so quick clicks all count: the
+  // file's value, or a refused value still in the box (the size 0 typed, a +5 refused), so - after a refused + goes
+  // back to the file's value and + after a refused 0 makes it 10 mm, saving it and clearing the refusal. A step
+  // that would leave the key's limit isn't sent (its button is off).
   const nudge = (j, sign) => setKeys(() => {
     const now2 = vectorOf(key);
-    if (now2.base == null) return [];
+    const from = shownBase(key, now2);
+    if (from == null) return [];
     const add = (x) => (now2.kind ? fileOf(now2, siOf(now2, x) + sign * step) : round6(x + sign * step));
-    const v = now2.n === 1 ? add(Array.isArray(now2.base) ? now2.base[0] : now2.base)
-      : now2.base.map((x, m) => (m === j ? add(x) : x));
+    const v = now2.n === 1 ? add(from) : from.map((x, m) => (m === j ? add(x) : x));
+    if (!within(def, now2, now2.n === 1 ? v : v[j])) return [];
     return now2.write(v);
   }, null, bench.shown, key);
   const unit = unitOf(vt, def);
@@ -214,8 +237,12 @@ function vectorBoxes(key, id, disabled) {
     box.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } });
     boxes.push(box);
     const can = !!step && !disabled && vt.base != null;
+    // - is off where a step down would leave the key's limit (a size can't reach 0)
+    const shown = shownBase(key, vt);
+    const sx = shown == null ? null : vt.n === 1 ? shown : shown[j];
+    const down = sx != null && within(def, vt, vt.kind ? fileOf(vt, siOf(vt, sx) - step) : round6(sx - step));
     const btn = (sign) => h("button", { type: "button", class: "nudge", dataset: { step: sign > 0 ? "+" : "-", axis: String(j) },
-      disabled: !can, title: `${sign > 0 ? "+" : "−"}${stepText}`,
+      disabled: !can || (sign < 0 && !down), title: `${sign > 0 ? "+" : "−"}${stepText}`,
       "aria-label": sign > 0 ? t("{what} plus {step}", { what: vt.n === 1 ? k : `${k} ${AXES[j]}`, step: stepText })
         : t("{what} minus {step}", { what: vt.n === 1 ? k : `${k} ${AXES[j]}`, step: stepText }),
       onclick: () => nudge(j, sign) }, sign > 0 ? "+" : "−");

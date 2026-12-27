@@ -220,7 +220,9 @@ async function post(path, body, field, file = bench.shown) {
       await refresh();
       return false;
     }
-    const list = errors.map((e) => ({ ...e, field: e.field === "status" && field ? field : meters(e.field) }));
+    // a refused set is shown on the field being changed, whatever key the reason names: a plate tipped into an
+    // inlet's room is refused for the inlet's sake, and the inlet may not be on screen (its words name it)
+    const list = errors.map((e) => ({ ...e, field: field && (body.op === "set" || e.field === "status") ? field : meters(e.field) }));
     if (body.op === "set") refuse(file, list);
     else bench.errors = { file, list };
     if (field) bench.typedAt.set(field, sent.version);   // the refused value stays tied to the version it was typed at
