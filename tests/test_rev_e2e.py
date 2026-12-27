@@ -375,8 +375,8 @@ def test_a_launched_run_with_a_spark_still_to_come_blames_neither_the_agent_nor_
 @pytest.fixture(scope="module")
 def bus_run(tmp_path_factory) -> Run:
     """PROBE_BUS=CAN_S2, every ID in the config written with @CAN_S2. Disabled for 1 s, then teleop duty cycle 0.3 for
-    1.2 s (the arm reaches its forward limit after the first 0.4 s; past the 2 s missing-device check, with SPARK MAX 3 made in teleop). Keeps the bridge's warnings and the
-    HAL devices."""
+    1.2 s (the arm reaches its forward limit after the first 0.4 s; past the 2 s missing-device check, with SPARK MAX 3
+    made in teleop). Keeps the bridge's warnings and the HAL devices."""
     cfg = probe_config(tmp_path_factory.mktemp("rev_bus"), PROBE_BUS="CAN_S2")
     text = re.sub(r'"(SparkMax(?:Abs)?:\d+)"', r'"\1@CAN_S2"', cfg.read_text())
     assert text.count("@CAN_S2") == 5, text
