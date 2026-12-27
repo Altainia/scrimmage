@@ -12,6 +12,7 @@ from typing import Literal
 
 from . import i18n
 from .bindings import CTRE_DEVICES, resolve_device_key
+from .canbus import split_bus
 from .bridge import (MISSING_AFTER, PHOENIX_NAME, REV_LABEL, REV_NAME, REV_OWN_NAME, REV_TYPE, SCRIMMAGE_TYPES,
                      rev_unhelped, scrimmage_sensor_devices)
 from .protocol import HalState
@@ -47,7 +48,8 @@ def _binding_name(b, kind: str, index: int) -> str:
 def _made_devices(hal: HalState) -> dict[tuple[str, int], set[str]]:
     """The CAN devices the robot code made, (label, id) -> where they were seen ("phoenix", "helper", "own")."""
     made: dict[tuple[str, int], set[str]] = {}
-    for typ, name in hal.devices:
+    for typ, canonical in hal.devices:
+        name = split_bus(canonical)[0]
         if m := PHOENIX_NAME.search(name):
             made.setdefault((_PHOENIX_LABEL[m["kind"]], int(m["id"])), set()).add("phoenix")
         elif m := CANRANGE_NAME.search(name):

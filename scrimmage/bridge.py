@@ -17,6 +17,7 @@ from websockets.protocol import State as WsState
 from . import fieldframe
 from . import i18n, installed
 from .bindings import CTRE_DEVICES, REV_DEVICES, resolve_device_key
+from .canbus import split_bus
 from .config import DEFAULT_ODOMETRY
 from . import foreign_writes as fwn
 from .driverstation import DriverStationState, real_ds_report
@@ -121,16 +122,17 @@ def missing_device_warnings(hal: HalState, expected: list[DeviceKey]) -> list[st
     kind and id under another name (on another bus, say) gets a hint naming it; the rest share one message
     listing the Phoenix devices the robot did create."""
     def kind_id(name: str):
-        m = PHOENIX_NAME.search(name)
+        m = PHOENIX_NAME.search(name)   # a bus-less name
         return (m["kind"], int(m["id"])) if m else None
 
-    present = sorted(d for _, d in hal.devices if kind_id(d) is not None)
+    names = {(t, split_bus(d)[0]) for t, d in hal.devices}
+    present = sorted({d for _, d in names if kind_id(d) is not None})
     out, missing = [], []
     for typ, name in expected:
         if resolve_device_key(hal, (typ, name)) is not None:
             continue
         want = kind_id(name)
-        similar = sorted(d for t, d in hal.devices if t == typ and d != name and want and kind_id(d) == want)
+        similar = sorted(d for t, d in names if t == typ and d != name and want and kind_id(d) == want)
         if similar:
             out.append(f'config expects {name}, robot has {similar[0]}: set device = "{similar[0]}" in that binding')
         else:
@@ -439,9 +441,12 @@ class Bridge:
                     self.sim_values_seen.update((*got[0], k) for k in got[1])
                     if len(self.sim_values_seen) != before:
                         self.lockstep_changed.set()  # a driver may be waiting for these (LockstepDriver.step_once)
+                local = self._local_key(got[0])
                 # Initializing a device in robot code resets its sim values, so resend ours.
                 if got[1].get("<init") is True:
                     self.cache.forget(*got[0])
+                    if local != got[0]:
+                        self.cache.forget(*local)
                 if not self.phoenix and PHOENIX_MARK in got[0][1]:
                     self._phoenix_seen()
                 if got[0][0] in SCRIMMAGE_TYPES:
@@ -460,7 +465,7 @@ class Bridge:
                     # REVLib creates it with the ColorSensorV3, with no <init: resend the color sensor's values
                     self._color_present.add(got[0])
                     self.cache.forget(*got[0])
-                self._check_inputs(*got)
+                self._check_inputs(local, got[1])
                 if got[0] == LOCKSTEP_DEVICE:
                     if got[1].get("<engaged") is False:
                         self._lockstep_released()
@@ -494,7 +499,7 @@ class Bridge:
 
     def phoenix_names(self) -> list[str]:
         """The Phoenix 6 devices the robot program has created ("Talon FX (v6)[1]", ...), sorted."""
-        return sorted({m.group(0) for _, d in self.hal.devices if (m := PHOENIX_NAME.search(d))})
+        return sorted({m.group(0) for _, d in self.hal.devices if (m := PHOENIX_NAME.search(split_bus(d)[0]))})
 
     @property
     def fast_phoenix_message(self) -> str | None:
@@ -559,6 +564,14 @@ class Bridge:
                 self._rev_checked = True
                 log.error("%s", rev_unavailable_message(state, self.robot_language, self.robot_python))
         return not self._rev_checked
+
+    def _local_key(self, key: DeviceKey) -> DeviceKey:
+        """The key the config's bindings know the device keyed `key` (canonical, with its bus) by: its bus-less name
+        when a binding without a bus would resolve to it, else `key`. Values go out, and are remembered, under it."""
+        if key in self._watched:
+            return key
+        alias = self.hal.busless_alias(*key)
+        return (key[0], alias) if alias is not None else key
 
     def _check_inputs(self, dev: DeviceKey, delta: dict[str, Any]) -> None:
         """Note `>` values relayed back for a simulated Phoenix device that scrimmage didn't send. They're
