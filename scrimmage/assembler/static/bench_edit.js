@@ -22,7 +22,7 @@ import { $, h, api, notice } from "./app.js";
 import { meshGeometry, primitive, setPose, geomMaterial } from "./scene3d.js";
 import { theme } from "./theme.js";
 import {
-  bench, stageHooks, onBench, render, fieldRow, entries, keysOf, dotted, included, entryOf, shownIdea,
+  bench, stageHooks, onBench, render, fieldRow, entries, missingNote, cantRun, keysOf, dotted, included, entryOf, shownIdea,
   editOp, redraw, keepTyping, restoreTyping, drawnVersion,
 } from "./bench.js";
 import { browseList } from "./start.js";
@@ -34,7 +34,6 @@ const ADD = [   // [section, button label] (a function: the words of the moment)
   ["wheel", () => t("Wheel")], ["plate", () => t("Plate")], ["bar", () => t("Bar")], ["curve", () => t("Hood (curve)")],
   ["inlet", () => t("Inlet")], ["outlet", () => t("Outlet")], ["cad", () => t("CAD part")], ["shaft", () => t("Shaft")],
 ];
-const DRAWN = ["wheel", "plate", "bar", "curve", "cad", "inlet", "outlet"];   // what the view draws (a shaft is not)
 const HOVER = new THREE.Color(0x5b8fd6);
 const SELECTED = new THREE.Color(0x1d6fd6);
 const OUTLINE = new THREE.LineBasicMaterial({ color: 0x1d6fd6, depthTest: false, transparent: true, opacity: 0.95 });
@@ -117,6 +116,13 @@ function renderEditor() {
   if (ed.selected && !exists(ed.selected) && !ed.busy) ed.selected = ed.fallback && exists(ed.fallback) ? ed.fallback : null;
   const readOnly = !!(i && i.read_only_reason);
   for (const b of document.querySelectorAll("#bench-add button")) b.disabled = readOnly;
+  // Run it waits until something can run; what is still missing shows under Add (a hint, not an error)
+  const blocked = cantRun(i);
+  $("#bench-edit-run").disabled = !!blocked;
+  $("#bench-edit-run").title = blocked;
+  const missing = i && !i.empty ? missingNote(i) : "";
+  $("#bench-editor-missing").textContent = missing;
+  $("#bench-editor-missing").hidden = !missing;
   renderEntries(i);
   redraw(() => {
     const keep = keepTyping("#bench-inspector");
@@ -415,8 +421,8 @@ function build(view) {
   updateHighlight();
   if (empty) {
     const i = shownIdea();
-    // an idea with nothing in it (a Blank new idea) is told what to add, not that it has errors
-    const nothing = (i && i.empty) || !entries().some(({ section }) => DRAWN.includes(section));
+    // an idea with nothing in it (a Blank new idea: the server's `empty`) is told what to add, not that it has errors
+    const nothing = !!(i && i.empty);
     const msg = nothing ? t("Nothing here yet. Use Add to put in a wheel, a plate or another shape, an inlet where the pieces come in and an outlet where they should go.")
       : !view.geoms && i && i.problems.some((p) => p.level === "error")
         ? t("No 3D view while the idea has errors: fix them in the fields (the list shows which part).")
@@ -578,7 +584,8 @@ function buildDom() {
   const add = h("div", { id: "bench-add", class: "bench-add", role: "group", "aria-labelledby": "bench-add-title" },
     h("h2", { id: "bench-add-title", class: "bench-sub" }, live(() => t("Add"))),
     h("div", { class: "bench-add-buttons" }, ...ADD.map(([section, label]) => h("button", { type: "button", class: "btn",
-      dataset: { add: section }, onclick: () => (section === "cad" ? openCad() : add_(section)) }, live(label)))));
+      dataset: { add: section }, onclick: () => (section === "cad" ? openCad() : add_(section)) }, live(label)))),
+    h("p", { id: "bench-editor-missing", class: "hint bench-editor-missing", role: "status", hidden: true }));
   const editor = h("section", { id: "bench-editor", class: "bench-editor", hidden: true, "aria-labelledby": "bench-editor-name" },
     h("header", { class: "bench-editor-head" },
       h("button", { type: "button", class: "btn btn-big", id: "bench-edit-back", onclick: () => closeEditor() }, live(() => t("← Back to the stage"))),

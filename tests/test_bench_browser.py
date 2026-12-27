@@ -419,26 +419,69 @@ def test_a_blank_new_idea_opens_in_edit_shape(make_bench_page, tmp_path):
     assert page.evaluate("__scrimmageBench.editor.instances") == []
     f = tmp_path / "kickoff" / "from_nothing.toml"
     assert "[[wheel]]" not in f.read_text() and "[shaft" not in f.read_text()
-    # empty, not broken: no red dot or error anywhere, a muted note on the stage
+    # empty, not broken: no red dot or error anywhere; Run it is off, saying what to add
     assert page.query_selector("#bench-entries .dot-error") is None
+    assert not page.is_enabled("#bench-edit-run")
+    assert page.get_attribute("#bench-edit-run", "title").startswith("Nothing here yet")
     page.click("#bench-edit-back")
     page.wait_for_selector("#bench-stage:not([hidden])")
     _on_stage(page, "From nothing")
     assert page.query_selector("#bench-strip [data-file='from_nothing.toml'] .dot-error") is None
     assert page.text_content("#bench-nopicture").startswith("Nothing here yet: open Edit shape")
+    assert not page.is_visible("#bench-noresult")          # no "Press Run" beside it
+    for b in ("#bench-run", "#bench-change-run", "#bench-sweep"):   # nothing to run: off, saying what to add
+        assert not page.is_enabled(b), b
+        assert page.get_attribute(b, "title").startswith("Nothing here yet"), b
+    assert "btn-primary" in page.get_attribute("#bench-edit", "class")   # the way on is Edit shape
+    page.click("#bench-run", force=True)                    # a click on the off button sends nothing
+    page.wait_for_timeout(300)
+    assert page.query_selector("#notices .notice") is None
     assert page.query_selector("#bench-problems .message-error") is None
-    page.click("#bench-run")   # Run says what to add
-    page.wait_for_function("document.querySelector('#notices').innerText.includes('nothing in it yet')")
-    page.evaluate("document.querySelector('#notices').replaceChildren()")   # it sits over Edit shape
-    page.click("#bench-edit")
+    page.click("#bench-edit")                               # clickable: nothing sits over it
     page.wait_for_selector("#bench-editor:not([hidden])")
     page.click("#bench-add button[data-add='wheel']")
     page.wait_for_function("__scrimmageBench.editor.instances.length > 0")
     page.wait_for_selector("#bench-editor-empty", state="hidden")
+    # the guidance goes on: what is still missing, as a hint (not an error); Run waits for an inlet
+    page.wait_for_function("(document.querySelector('#bench-editor-missing')?.textContent || '').includes('an inlet where the pieces come in')")
+    assert "an outlet where they should go" in page.text_content("#bench-editor-missing")
+    assert not page.is_enabled("#bench-edit-run")
     page.click("#bench-edit-back")
     page.wait_for_selector("#bench-stage:not([hidden])")
     _on_stage(page, "From nothing")
-    assert page.is_enabled("#bench-edit")   # Edit shape is there for it
+    assert page.is_enabled("#bench-edit")
+    assert page.text_content("#bench-nopicture").startswith("Still to add: an inlet where the pieces come in")
+    assert not page.is_enabled("#bench-run") and "an inlet" in page.get_attribute("#bench-run", "title")
+    assert page.query_selector("#bench-strip [data-file='from_nothing.toml'] .dot-error") is None
+    assert page.query_selector("#bench-problems .message-error") is None
+    page.click("#bench-edit")
+    page.wait_for_selector("#bench-editor:not([hidden])")
+    page.click("#bench-add button[data-add='inlet']")
+    page.wait_for_function("!(document.querySelector('#bench-editor-missing')?.textContent || '').includes('an inlet')")
+    assert "an outlet where they should go" in page.text_content("#bench-editor-missing")
+    page.wait_for_function("!document.querySelector('#bench-edit-run').disabled")   # something comes in: it can run
+    page.click("#bench-add button[data-add='outlet']")
+    page.wait_for_selector("#bench-editor-missing", state="hidden")
+    page.click("#bench-edit-back")
+    page.wait_for_selector("#bench-stage:not([hidden])")
+    assert page.is_enabled("#bench-run") and "btn-primary" not in page.get_attribute("#bench-edit", "class")
+
+
+def test_a_broken_idea_in_edit_shape_is_told_it_has_errors_not_that_it_is_empty(make_bench_page, tmp_path):
+    """Only the server's empty idea is "Nothing here yet": a file whose entries don't read has errors to fix."""
+    def before(folder):
+        (folder / "broken.toml").write_text('[bench]\nname = "broken"\n[piece]\npreset = "2026-fuel"\n'
+                                            '[[plate]]\ncenter = [0.0, 0.0, 0.0]\nsize = [0.1, 0.1, 0.01]\n',
+                                            encoding="utf-8")
+        os.utime(folder / "broken.toml")
+    page = make_bench_page(before)
+    page.click("#bench-strip [data-file='broken.toml']")
+    _on_stage(page, "broken")
+    page.click("#bench-edit")
+    page.wait_for_selector("#bench-editor:not([hidden])")
+    page.wait_for_selector("#bench-editor-empty:not([hidden])")
+    page.wait_for_function("document.querySelector('#bench-editor-empty').textContent.startsWith('No 3D view while the idea has errors')")
+    assert not page.is_visible("#bench-editor-missing")
 
 
 def test_new_idea_starts_as_a_copy_of_the_idea_on_stage(make_bench_page, tmp_path):

@@ -5,7 +5,7 @@ import { $, h, apiFile } from "./app.js";
 import { units } from "./units.js";
 import { t } from "./i18n.js";
 import { bench, stageHooks, who, DID, JOB, changes, jobFailures, ideaOf, shownIdea, base, ideaName, ago, parseKey,
-  applyState, emptyNote } from "./bench.js";
+  applyState, emptyNote, missingNote, cantRun } from "./bench.js";
 import { kindOf } from "./bench_fields.js";
 
 // `goal` in a headline: the backticked parts as bold text nodes (never parsed as HTML), without the backticks.
@@ -147,7 +147,12 @@ export function renderStage() {
   const ro = $("#bench-readonly");
   ro.hidden = !(i && i.read_only_reason);
   ro.textContent = i && i.read_only_reason ? t("This idea can't be changed here until its file is fixed: {why}", { why: i.read_only_reason }) : "";
-  for (const b of ["#bench-run", "#bench-change-run", "#bench-sweep"]) $(b).disabled = !i || !!i.read_only_reason;
+  const blocked = cantRun(i);   // nothing in it, or nothing comes in: Edit shape is the way on, not Run
+  for (const b of ["#bench-run", "#bench-change-run", "#bench-sweep"]) {
+    $(b).disabled = !i || !!i.read_only_reason || !!blocked;
+    $(b).title = blocked;
+  }
+  $("#bench-edit").classList.toggle("btn-primary", !!blocked);
   const fit = i && i.fit;   // Fit for a robot: an idea with a ball and an outlet
   $("#bench-fit").disabled = !fit || !fit.ok || !!i.read_only_reason;
   $("#bench-fit").title = fit && !fit.ok ? t("Can't fit this idea for a robot: {why}", { why: fit.why })
@@ -190,7 +195,7 @@ export function renderStage() {
   $("#bench-author").textContent = words ? words.author : i.author || t("someone");
   $("#bench-idea").textContent = words ? words.idea : i.idea || "";
   $("#bench-changed").textContent = words ? words.changed : changedLine(i);
-  $("#bench-run").title = r ? t("Run {name} on its own", { name: i.name }) : "";
+  $("#bench-run").title = blocked || (r ? t("Run {name} on its own", { name: i.name }) : "");
   if (r && stageHooks.edit) $("#bench-edit").title = t("Edit the shape of {name} in 3D", { name: i.name });
 
   // running: this page's jobs for the idea, queued or running (the server always settles them)
@@ -231,7 +236,7 @@ export function renderStage() {
   since.hidden = !sinceText;
   since.textContent = sinceText;
   renderTable(r);
-  $("#bench-noresult").hidden = !!shownResult || !!mine;
+  $("#bench-noresult").hidden = !!shownResult || !!mine || !!blocked;   // no "Press Run" when it can't
   const unc = $("#bench-uncalibrated");
   unc.hidden = !shownResult;   // never a result without it
   unc.textContent = shownResult ? shownResult.uncalibrated : "";
@@ -260,7 +265,7 @@ export function renderStage() {
     img.removeAttribute("src");
     $("#bench-nopicture").hidden = false;
     $("#bench-nopicture").textContent = path && url === "" ? t("The picture couldn't be loaded.") : shownResult ? t("This result has no picture.")
-      : i.empty ? emptyNote() : t("No picture yet. Press Run to see it work.");
+      : i.empty ? emptyNote() : missingNote(i) || t("No picture yet. Press Run to see it work.");
   }
 }
 

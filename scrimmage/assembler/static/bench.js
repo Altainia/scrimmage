@@ -57,6 +57,22 @@ export const bench = {
 };
 // An idea with nothing in it (a Blank new idea): not broken, just empty (the server's `empty`, never a problem)
 export const emptyNote = () => t("Nothing here yet: open Edit shape and use Add to put in its shapes, an inlet where the pieces come in and an outlet where they should go.");
+// After the first Add: what the idea still needs to run meaningfully (the server's warnings, by code), "" when
+// nothing. A hint, not an error: no red dot.
+const MISSING = { no_inlet: () => t("an inlet where the pieces come in"), no_outlet: () => t("an outlet where they should go") };
+export function missingNote(i) {
+  const what = (i ? i.problems : []).filter((p) => MISSING[p.code]).map((p) => MISSING[p.code]());
+  if (!what.length) return "";
+  const list = what.length < 2 ? what[0] : t("{list} and {last}", { list: what.slice(0, -1).join(", "), last: what[what.length - 1] });
+  return t("Still to add: {what}. Open Edit shape and use Add.", { what: list });
+}
+// Why the page doesn't send Run or Sweep for the idea ("" when it can): nothing in it, or nothing comes in. The
+// server refuses both too (for the agent, the CLI and the MCP).
+export function cantRun(i) {
+  if (!i) return "";
+  if (i.empty) return emptyNote();
+  return i.problems.some((p) => p.code === "no_inlet") ? missingNote(i) : "";
+}
 
 export const stageHooks = { edit: null };
 const listeners = [];
