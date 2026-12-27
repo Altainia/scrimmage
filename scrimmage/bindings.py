@@ -89,6 +89,16 @@ def binds_rev(raw) -> bool:
     return isinstance(raw, str) and _REV_SHORT.match(raw) is not None
 
 
+def binds_rev_bus(raw) -> bool:
+    """Does a raw config name a REV SPARK's CAN bus (`rev = "SparkMax:3@CAN_S1"`, or a short form with `@` in part
+    ids)?"""
+    if isinstance(raw, dict):
+        return (isinstance(raw.get("rev"), str) and "@" in raw["rev"]) or any(binds_rev_bus(v) for v in raw.values())
+    if isinstance(raw, list):
+        return any(binds_rev_bus(v) for v in raw)
+    return isinstance(raw, str) and _REV_SHORT.match(raw) is not None and "@" in raw
+
+
 def binds_ph(raw) -> bool:
     """Does a raw config put a part's valve on a REV Pneumatic Hub (ids valve = "PH:..." or { ph = ... })?"""
     parts = raw.get("part", []) if isinstance(raw, dict) else []

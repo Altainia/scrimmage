@@ -851,6 +851,27 @@ def test_rev_sparks_refuse_the_first_2027_lockstep(tmp_path, monkeypatch):
     assert problem and "binds REV SPARKs" in problem and "0.10.0 or later (installed: 0.9.0)" in problem
 
 
+@pytest.mark.parametrize("extra", [REV_MOTOR.replace("SparkMax:3", "SparkMax:3@CAN_S1"),
+                                   '[[part]]\nname = "intake"\nids = { roller = "SparkFlex:4@CAN_S2" }\n'])
+def test_rev_sparks_on_a_named_bus_need_the_helper_that_names_buses(tmp_path, monkeypatch, extra):
+    """0.10.x names a helper "SparkMax[3]", without its bus: a config naming a SPARK's bus needs 0.11.0."""
+    from importlib import metadata
+    monkeypatch.setattr(metadata, "version", lambda name: "0.10.0")
+    problem = session_mod.lockstep_version_problem(
+        Session(fake_config(tmp_path, ROBOTPY_COMMAND, extra), nt=False).config)
+    assert problem and "binds REV SPARKs" in problem and "0.11.0 or later (installed: 0.10.0)" in problem
+    monkeypatch.setattr(metadata, "version", lambda name: "0.11.0")
+    assert session_mod.lockstep_version_problem(
+        Session(fake_config(tmp_path, ROBOTPY_COMMAND, extra), nt=False).config) is None
+
+
+def test_rev_sparks_without_a_bus_keep_working_with_0_10(tmp_path, monkeypatch):
+    from importlib import metadata
+    monkeypatch.setattr(metadata, "version", lambda name: "0.10.0")
+    assert session_mod.lockstep_version_problem(
+        Session(fake_config(tmp_path, ROBOTPY_COMMAND, REV_MOTOR), nt=False).config) is None
+
+
 @pytest.fixture
 def windows_x64(monkeypatch):
     import platform

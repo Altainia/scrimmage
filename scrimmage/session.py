@@ -24,7 +24,7 @@ from typing import Callable
 import mujoco
 
 from . import fieldframe
-from .bindings import binds_ph, binds_rev
+from .bindings import binds_ph, binds_rev, binds_rev_bus
 from .bridge import Bridge, robot_language
 from .config import Config, ConfigError, RobotProgram, build_world, load_config, set_sim_mode, sim_mode_unused
 from .devicecheck import check_devices, device_notes
@@ -62,6 +62,9 @@ NOT_LISTENING = N_("the robot program isn't listening for the Driver Station (UD
 LOCKSTEP_VERSION = (0, 9, 0)
 # 0.10.0: the REV helper for REVLib 2027 (robotpy-rev 2027.0.0b1), which a RobotPy robot binding REV SPARKs needs
 REV_HELPER_VERSION = (0, 10, 0)
+# 0.11.0: the REV helper names each SPARK's CAN bus ("SparkMax[1,3]") and follows a leader on the follower's own bus,
+# which a RobotPy robot whose config names a SPARK's bus (`@CAN_S1`) needs; 0.10.x names two SPARK 3s alike
+REV_BUS_HELPER_VERSION = (0, 11, 0)
 WINDOWS_X64 = ("AMD64", "x86_64")   # platform.machine() on Windows x64 (as scrimmage_lockstep.WINDOWS_X64)
 
 
@@ -127,7 +130,7 @@ def lockstep_version_problem(config: Config) -> str | None:
     elif language != "python":
         return None
     elif binds_rev(config.raw):
-        why, need_version = "rev", REV_HELPER_VERSION
+        why, need_version = "rev", REV_BUS_HELPER_VERSION if binds_rev_bus(config.raw) else REV_HELPER_VERSION
     elif "--scrimmage-lockstep" in rp.command:
         why = "lockstep"
     else:
