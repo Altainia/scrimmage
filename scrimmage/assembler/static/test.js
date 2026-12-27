@@ -138,6 +138,7 @@ function fitHeads() {
 
 // -- the view ---------------------------------------------------------------------------------------------------------
 const VIEW_INSET = 16;       // px between the view's edge and blocks that don't fit
+const MIN_FIT_SCALE = 0.75;  // the smallest the blocks are shown to fit the view's width (smaller is hard to read)
 const viewKey = () => `scrimmage-test-view:${T.state ? T.state.path : ""}`;
 const viewShown = () => currentTab() === "test" && T.ws && T.ws.getMetricsManager().getViewMetrics().width > 0;
 
@@ -153,8 +154,25 @@ function keptView() {
   } catch { return null; }
 }
 
+// Blocks a little too wide for the view are shown smaller, down to MIN_FIT_SCALE, so that none is cut off at the
+// right edge (as on a 1366 px laptop screen, where the palette and the run take most of the width). The palette
+// shrinks with them, which widens the view: hence a few rounds. A tall test keeps its size and scrolls.
+function fitWidth() {
+  const m = T.ws.getMetricsManager();
+  for (let i = 0; i < 4; i++) {
+    const v = m.getViewMetrics(), c = m.getContentMetrics();
+    const room = v.width - 2 * VIEW_INSET;
+    if (!c.width || c.width <= room) return;
+    const scale = Math.max(MIN_FIT_SCALE, Math.floor(100 * T.ws.scale * room / c.width) / 100);
+    if (scale >= T.ws.scale) return;
+    T.ws.setScale(scale);
+    fitHeads();
+  }
+}
+
 // Blocks that fit are centered; along a direction they don't, their top-left corner is VIEW_INSET px in.
 function placeView() {
+  fitWidth();
   const m = T.ws.getMetricsManager();
   const v = m.getViewMetrics(), c = m.getContentMetrics();
   if (!c.width || !c.height) { T.ws.scroll(0, 0); return; }

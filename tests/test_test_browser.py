@@ -78,6 +78,26 @@ def test_the_blocks_start_centered_or_top_left_and_keep_their_place_across_tabs_
     assert (round(v["vl"]), round(v["vt"])) == (120, 200)
 
 
+def test_a_test_a_little_too_wide_for_a_laptop_screen_is_shown_smaller_so_no_block_is_cut_off(test_page, tmp_path):
+    # the speaker example's expect block was cut off at its right edge at 1366 x 768: the blocks are shown smaller to
+    # fit the width (the palette shrinks with them), and its top-left corner is VIEW_INSET px in
+    ex = tmp_path / "speaker"
+    shutil.copytree(Path(__file__).resolve().parents[1] / "examples" / "blocks" / "speaker", ex)
+    page, _ = test_page(path=ex / "subwoofer.test.toml", viewport=(1366, 768))
+    v = page.evaluate(VIEW)
+    scale = page.evaluate("__scrimmageTest.workspace.scale")
+    assert 0.75 <= scale < 1
+    assert v["cl"] - v["vl"] >= 15 and v["vl"] + v["vw"] - (v["cl"] + v["cw"]) >= 15
+    # a tall test is not shrunk for its height: it scrolls
+    page, _ = test_page(blocks=SPIN * 12, viewport=(1366, 768))
+    assert page.evaluate("__scrimmageTest.workspace.scale") == 1
+    # it is not shrunk below 0.75: a far too wide test scrolls sideways from its left edge
+    page, _ = test_page(blocks=EVERYTHING, viewport=(1366, 768))
+    v = page.evaluate(VIEW)
+    assert page.evaluate("__scrimmageTest.workspace.scale") == 0.75
+    assert v["cw"] > v["vw"] and abs(v["vl"] - (v["cl"] - 16)) < 2
+
+
 EVERYTHING = """
 [[block]]
 do = "move"
