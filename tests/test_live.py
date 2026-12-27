@@ -173,10 +173,18 @@ def test_a_speed_change_resets_the_speed_watch(running):
     mgr, _, _ = running
 
     class Watch:
+        """SpeedWatch's whole interface: the loop also samples it on every tick while the session runs (a stand-in
+        with only reset() ended the session when a tick came first, as on a slow Windows runner)."""
         resets = 0
 
         def reset(self):
             self.resets += 1
+
+        def sample(self, wall, t, skipped):
+            pass
+
+        def slow(self, speed, realtime=False):
+            return None
 
     watch = Watch()
     mgr._watch = watch

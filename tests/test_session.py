@@ -630,7 +630,9 @@ def test_status_lists_foreign_writes_and_the_agent_summary(tmp_path):
             fw = s.status()["foreign_writes"]
             assert [(f["device"], f["key"], f["value"]) for f in fw] == [
                 ("Talon FX (v6)[1]/Rotor Sensor", ">rawPositionInput", 5.0)]
-            assert fw[0]["count"] == 1 and 0 < fw[0]["first_t"] <= s.t
+            # first_t is the simulated time when the frame arrived: 0 if it came before physics' first step (seen once
+            # on Windows CI, first_t 0.0; not reproduced locally)
+            assert fw[0]["count"] == 1 and 0 <= fw[0]["first_t"] <= s.t
             assert s.agent_state() == "missing"
             line = "scrimmage agent: ignored 3 robot-side sim writes (TalonFXSimState.setRawRotorPosition from x.y)"
             s.robot._add(b"scrimmage agent: loaded")
