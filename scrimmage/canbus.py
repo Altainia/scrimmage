@@ -21,25 +21,35 @@ _REV = r"^(?:SparkMax|SparkFlex|SPARK MAX |SPARK Flex )\["
 _REV_BUS = re.compile(_REV + r"(?P<port>\d+,)(?=\d+\])")
 _REV_NO_BUS = re.compile(_REV + r"(?=\d+\])")
 _BUS_NAME = re.compile(r"[A-Za-z0-9_-]+")
+# Looks like a CANPort but isn't one (can_s5, can_d20, can_s01): refused for Phoenix kinds too, as a likely typo that
+# would otherwise be taken as a CANivore's name and leave the device unbound.
+_PORT_LIKE = re.compile(r"can_[sd]\d+")
 
 
 def parse_bus(text: str, *, phoenix: bool) -> str:
     """The bus a person wrote after `@`. REV kinds (`phoenix=False`) take only CANPort names, as REVLib does; Phoenix
-    kinds also take "default" and any other bus name (a CANivore's). ValueError for anything else."""
+    kinds also take "default" and any other bus name (a CANivore's), but not one shaped like a port that isn't one
+    ("can_s5"). ValueError for anything else."""
     name = text.strip().lower()
     if name in PORTS:
         return name
     # A bare number is refused: it could be an S port or a D port.
-    if phoenix and _BUS_NAME.fullmatch(name) and not name.isdigit():
+    if phoenix and _BUS_NAME.fullmatch(name) and not name.isdigit() and not _PORT_LIKE.fullmatch(name):
         return "" if name == "default" else name
     ports = i18n.t("{s_first} to {s_last}, or {d_first} to {d_last}", s_first="CAN_S0", s_last="CAN_S4",
                    d_first="CAN_D0", d_last="CAN_D19")
     written = f'"@{text.strip()}"'
-    if not phoenix:
+    if not phoenix or _PORT_LIKE.fullmatch(name):
         raise ValueError(i18n.t("{bus_setting} isn't a CAN port: use {ports}", bus_setting=written, ports=ports))
     raise ValueError(i18n.t("{bus_setting} isn't a CAN bus: use {ports}, {default_setting} for Phoenix's default bus, "
                             "or a CANivore's name (letters, digits, _ and -)", bus_setting=written, ports=ports,
                             default_setting="@default"))
+
+
+def lasercan_bus_error(device: str, bus_text: str) -> ValueError:
+    """A LaserCAN given a bus (`device` as written): Grapple has no 2027 release, so no LaserCAN knows its bus yet."""
+    return ValueError(i18n.t("{device}: LaserCAN takes no bus yet (Grapple has no 2027 release); leave out {suffix}",
+                             device=device, suffix="@" + bus_text))
 
 
 def split_spec(spec: str) -> tuple[str, str, str | None]:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ..canbus import parse_bus, split_spec
 from ..i18n import N_, t, translated
 from .model import VALVE_SLOT, Noted, PartError
 
@@ -68,6 +69,17 @@ def _device(kind: str, slot: str, value, where: str) -> dict:
                                             "{table_form}", where=where, slot=slot, value=repr(value),
                                             pcm_channel="PCM:<channel>", ph_channel="PH:<channel>", ph_double="PH:3,4",
                                             table_form="{ pcm = 1, channel = 3 }"))
+        k, n, bus_text = split_spec(value)
+        if bus_text is not None and k in SHORT:     # an unknown Kind is said below
+            if SHORT[k][1] not in ("ctre", "rev"):
+                raise _ids_error(where, slot, t("{where}: ids: {slot} = {value}: {kind} takes no CAN bus; leave out "
+                                                "{suffix}", where=where, slot=slot, value=repr(value), kind=k,
+                                                suffix="@" + bus_text))
+            try:    # checked here too, so the message names the slot
+                parse_bus(bus_text, phoenix=SHORT[k][1] == "ctre")
+            except ValueError as e:
+                raise _ids_error(where, slot, t("{where}: ids: {slot} = {value}: {problem}", where=where, slot=slot,
+                                                value=repr(value), problem=str(e))) from None
         if not sep or not n.isdigit():
             raise _ids_error(where, slot, t("{where}: ids: {slot} = {value}: expected \"{kind_number}\", e.g. "
                                             "\"{example}\"", where=where, slot=slot, value=repr(value),

@@ -160,7 +160,7 @@ def test_not_modeled_devices_and_slots_are_left_out(world):
     del next(p for p in raw["part"] if p["name"] == "fl")["ids"]["encoder"]
     del next(p for p in raw["part"] if p["name"] == "fr")["ids"]["encoder"]
     w = World(raw, SWERVE.parent)
-    assert w.not_modeled == {("TalonFX", 40), ("ScrimmageMotor", "shooter"), ("SPARK MAX", 41)}
+    assert w.not_modeled == {("TalonFX", 40, None), ("ScrimmageMotor", "shooter", None), ("SPARK MAX", 41, None)}
     assert w.warnings == ["fr.encoder has no device ID, so it won't report"]
     made = [("SimDevice", "Talon FX (v6)[40]"), ("SimDevice", "Talon FX (v6)[42]"), ("ScrimmageMotor", "shooter"),
             ("ScrimmageMotor", "intake"), ("ScrimmageREV", "SparkMax[41]")]

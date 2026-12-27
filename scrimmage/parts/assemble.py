@@ -727,14 +727,22 @@ def assemble(cfg: dict, cfg_dir: Path) -> Built:
 
 def not_modeled_mistakes(cfg: dict, insts, bindings: dict) -> list[str]:
     """A warning for each [robot_program] not_modeled entry that leaves nothing out: a slot whose part or slot the
-    robot hasn't, or that has a device ID after all; a device this config binds (so it is modeled)."""
+    robot hasn't, or that has a device ID after all; a device this config binds (so it is modeled): on the entry's bus,
+    or by a binding that names no bus."""
     from ..bindings import device_key_of, parse_not_modeled
     rp = cfg.get("robot_program")
     entries = rp.get("not_modeled") if isinstance(rp, dict) else None
     if not isinstance(entries, list):
         return []
     by_name = {x.name: x for x in insts}
-    bound = {device_key_of(kind, c) for kind in ("motor", "encoder", "gyro") for c in bindings.get(kind, [])}
+
+    def key_of(kind, c):
+        try:
+            return device_key_of(kind, c)
+        except ValueError:      # a bad bus: the binding itself says so when the world is built
+            return None
+
+    bound = {key_of(kind, c) for kind in ("motor", "encoder", "gyro") for c in bindings.get(kind, [])}
     table = "[robot_program]"
     out = []
     for entry in entries:
@@ -756,7 +764,8 @@ def not_modeled_mistakes(cfg: dict, insts, bindings: dict) -> list[str]:
             elif inst.ids.get(slot) is not None:
                 out.append(Noted(t("{robot_program_table} not_modeled: {entry} has a device ID, so there is nothing to leave out",
                                    robot_program_table=table, entry=repr(entry)), ((part, f"ids:{slot}"),)))
-        elif devices & bound:
+        elif any(d[:2] == b[:2] and (d[2] == b[2] or b[2] is None) for d in devices for b in bound if b):
+            # the same device: an entry without a bus beside a binding with one still leaves out the other buses' ones
             out.append(Noted(t("{robot_program_table} not_modeled: {entry} is bound in this config, so there is nothing to leave "
                                "out", robot_program_table=table, entry=repr(entry))))
     return out

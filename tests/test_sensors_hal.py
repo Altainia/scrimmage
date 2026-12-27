@@ -355,7 +355,7 @@ def test_unbound_canrange_is_listed_not_modeled():
     hal.devices[("CAN", "CANrange (v6)[8]")] = {}
     extra = [r for r in check_devices(w, hal, robot_time=5) if r.status == "extra"]
     assert [(r.kind, r.made) for r in extra] == [("CANrange", "CANrange 8")]
-    w.not_modeled = {("CANrange", 8)}
+    w.not_modeled = {("CANrange", 8, None)}
     assert not [r for r in check_devices(w, hal, robot_time=5) if r.status == "extra"]
 
 

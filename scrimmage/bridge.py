@@ -16,7 +16,7 @@ from websockets.protocol import State as WsState
 
 from . import fieldframe
 from . import i18n, installed
-from .bindings import CTRE_DEVICES, REV_DEVICES, resolve_device_key
+from .bindings import CTRE_DEVICES, REV_DEVICES, is_left_out, resolve_device_key
 from .canbus import split_bus
 from .config import DEFAULT_ODOMETRY
 from . import foreign_writes as fwn
@@ -535,7 +535,7 @@ class Bridge:
             self._scrimmage_present.add(dev)
             self.cache.forget(*dev)
         if (dev not in self._scrimmage_expected and dev not in self._scrimmage_sensor_keys
-                and dev not in self._scrimmage_unbound and dev not in self._left_out):
+                and dev not in self._scrimmage_unbound and (*dev, None) not in self._left_out):
             self._scrimmage_unbound.add(dev)
             log.warning("fast mode: the robot program created %s:%s, but nothing in the config binds it: it gets no "
                         "physics (bind it with scrimmage = \"%s\")", dev[0], dev[1], dev[1])
@@ -548,8 +548,9 @@ class Bridge:
         if dev not in self._rev_present:
             self._rev_present.add(dev)
             self.cache.forget(*dev)
-        m = REV_NAME.fullmatch(dev[1])
-        left_out = m is not None and (REV_LABEL[m["kind"]], int(m["id"])) in self._left_out
+        name, bus = split_bus(dev[1])
+        m = REV_NAME.fullmatch(name)
+        left_out = m is not None and is_left_out(self._left_out, REV_LABEL[m["kind"]], int(m["id"]), bus)
         if dev not in self._rev_expected and dev not in self._rev_unbound and not left_out:
             self._rev_unbound.add(dev)
             log.warning("%s", unbound_rev_message(dev[1]))

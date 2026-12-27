@@ -61,3 +61,14 @@ def test_split_spec():
 def test_messages_name_a_bus_and_the_suffix_to_write():
     assert [bus_label(b) for b in ("can_s1", "canivore", "")] == ["CAN_S1", "canivore", "the default bus (CANBus())"]
     assert [bus_suffix(b) for b in ("can_s1", "canivore", "")] == ["@CAN_S1", "@canivore", "@default"]
+
+
+@pytest.mark.parametrize("text", ["CAN_S5", "can_d20", "can_s01", "Can_D007"])
+@pytest.mark.parametrize("phoenix", [True, False])
+def test_a_port_that_isnt_one_is_refused_even_for_phoenix(text, phoenix):
+    # Phoenix would otherwise take it as a CANivore's name, and the device would just never bind
+    with pytest.raises(ValueError) as e:
+        parse_bus(text, phoenix=phoenix)
+    message = str(e.value)
+    assert f'"@{text}"' in message and "isn't a CAN port" in message
+    assert "CAN_S0 to CAN_S4" in message and "CAN_D0 to CAN_D19" in message
