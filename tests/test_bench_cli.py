@@ -161,3 +161,20 @@ def test_every_example_still_runs_its_checks(capsys):
             continue
         bench, probs = collect_problems(f)
         assert bench is not None and not [p for p in probs if p.code in ("no_inlet", "no_outlet")], f
+
+
+def test_a_swept_idea_with_no_inlet_checks_with_a_warning(tmp_path, capsys):
+    """A [sweep] doesn't turn check's no-inlet warning into a refusal: counts, the warning, exit 0; sweep refuses."""
+    import tomlkit
+    from scrimmage.assembler.bench_edits import add_entry, new_bench_text
+    doc = tomlkit.parse(new_bench_text("swept wheel", "", "", None))
+    add_entry(doc, "wheel")
+    f = tmp_path / "w.toml"
+    f.write_text(tomlkit.dumps(doc) + '\n[sweep]\n"wheel.wheel1.diameter" = [0.08, 0.1]\n', encoding="utf-8")
+    main(["bench", "check", str(f)])
+    got = capsys.readouterr()
+    assert got.out.startswith("ok: swept wheel: 1 wheel, 0 inlets (0 pieces), 0 outlets, a [sweep] of 2 combinations")
+    assert "warning: nothing comes in yet: add an inlet where the pieces come in" in got.err
+    with pytest.raises(SystemExit) as e:
+        main(["bench", "sweep", str(f)])
+    assert e.value.code == 2 and "add an inlet where the pieces come in" in capsys.readouterr().err

@@ -58,7 +58,8 @@ def check_problems(path: Path) -> tuple[Bench, str, list[Problem]]:
         raise BenchError("\n".join(text))
     check_bench_charts(bench)
     if bench.sweep:
-        sweep_benches(path)  # every combination parsed and built, as `bench sweep` does before running
+        # every combination parsed and built, as `bench sweep` does before running; no inlet stays a warning here
+        sweep_benches(path, feeds=False)
     counts = [_plural(len(xs), w) for xs, w in ((bench.wheels, "wheel"), (bench.plates, "plate"),
                                                  (bench.bars, "bar"), (bench.curves, "curve"),
                                                  (bench.cads, "CAD part")) if xs]
@@ -88,10 +89,12 @@ def default_charts(keys: list[str]) -> list[dict]:
     return [line]
 
 
-def sweep_benches(path: Path, sweep: dict[str, list] | None = None) -> tuple[Bench, list[tuple[dict, Bench]]]:
+def sweep_benches(path: Path, sweep: dict[str, list] | None = None,
+                  feeds: bool = True) -> tuple[Bench, list[tuple[dict, Bench]]]:
     """The file's bench and every combination of its [sweep], parsed and checked (inlets clear) before anything runs.
     A bad combination raises BenchError prefixed with it (`wheel.top.diameter=-1: ...`). `sweep` ({dotted key:
-    values}) replaces the file's own [sweep], and drops its [[chart]] (which names the file's swept keys)."""
+    values}) replaces the file's own [sweep], and drops its [[chart]] (which names the file's swept keys). With `feeds`
+    (a sweep about to run), an idea no piece comes into is refused first; `bench check` passes False and warns."""
     bench = load_bench(path)
     if sweep is not None:
         raw = {k: v for k, v in bench.raw.items() if k != "chart"}
@@ -101,7 +104,8 @@ def sweep_benches(path: Path, sweep: dict[str, list] | None = None) -> tuple[Ben
             raise BenchError(i18n.t("{path}: {error}", path=path, error=e), e.key) from None
     check_bench_charts(bench)
     try:
-        check_feeds(bench)   # before anything runs
+        if feeds:   # a sweep about to run: nothing coming in is refused before anything runs (check only warns)
+            check_feeds(bench)
     except BenchError as e:
         raise BenchError(i18n.t("{path}: {error}", path=path, error=e), e.key, e.code) from None
     out = []
