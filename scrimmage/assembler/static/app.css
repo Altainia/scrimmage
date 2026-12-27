@@ -279,6 +279,7 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .settings-label { font-size: 13px; font-weight: 600; }
 .settings-row .seg-btn { font-size: 12.5px; padding: 3px 10px; }
+.settings-row .settings-select { font-size: 12.5px; padding: 3px 6px; }
 .settings-note { margin: 0; color: var(--muted); font-size: 12px; }
 
 .banner { padding: 8px 16px; font-size: 13.5px; }

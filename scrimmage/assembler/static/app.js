@@ -609,9 +609,10 @@ export const defaultGrip = () => t("Default — 1.0 (MuJoCo's default; the large
 export const UNIT = { "kg*m^2": "kg·m²", deg: "°", "N*m/rad": "N·m/rad" };
 
 // -- settings menu ------------------------------------------------------------------------------
-// The header's Settings menu: one row per setting, each a group of [data-setting][data-value] buttons. A change
-// applies at once here and, through settings.js's poll, in every other open editor. Language's choices are the
-// catalogs the server has (i18n.languages), each named in its own language. Theme's are System (the computer's
+// The header's Settings menu: one row per setting, Units and Theme each a group of [data-setting][data-value]
+// buttons, Language a drop-down. A change applies at once here and, through settings.js's poll, in every other open
+// editor. Language's choices are the catalogs the server has (i18n.languages), each named in its own language (a
+// drop-down, so a long list fits; a native one already jumps by typed letters). Theme's are System (the computer's
 // light or dark mode), Light and Dark (theme.js).
 const SETTINGS = {
   units: { now: () => units.system, set: (v) => units.set(v), onChange: units.onChange },
@@ -674,29 +675,31 @@ function initSettings() {
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !menu.hidden) { show(false); btn.focus(); }
   });
-  menu.addEventListener("click", async (e) => {
-    const b = e.target.closest("[data-setting]");
-    if (!b) return;
-    const why = await SETTINGS[b.dataset.setting].set(b.dataset.value);
+  const change = async (setting, value) => {
+    const why = await SETTINGS[setting].set(value);
     if (why) notice(t("Couldn't change the setting: {why}", { why }), "error");
     renderSettings();
+  };
+  menu.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-setting]");
+    if (b) change(b.dataset.setting, b.dataset.value);
   });
+  $("#settings-language").addEventListener("change", (e) => change("language", e.target.value));
   for (const s of Object.values(SETTINGS)) s.onChange(renderSettings);
   renderSettings();
 }
 
 function renderSettings() {
-  const group = $("#settings-language");
+  const select = $("#settings-language");
   const tags = Object.keys(i18n.languages);
-  if ([...group.children].map((b) => b.dataset.value).join() !== tags.join()) {
-    group.replaceChildren(...tags.map((tag) => {
-      const b = document.createElement("button");
-      Object.assign(b, { type: "button", className: "seg-btn", textContent: i18n.languages[tag] });
-      Object.assign(b.dataset, { setting: "language", value: tag });
-      b.lang = tag;
-      return b;
+  if ([...select.options].map((o) => o.value).join() !== tags.join()) {
+    select.replaceChildren(...tags.map((tag) => {
+      const o = document.createElement("option");
+      Object.assign(o, { value: tag, textContent: i18n.languages[tag], lang: tag });
+      return o;
     }));
   }
+  select.value = SETTINGS.language.now();
   $("#settings-theme-label").textContent = t("Theme");      // (a Language change calls this too)
   const themes = { system: t("System", { context: "theme" }), light: t("Light", { context: "theme" }),
     dark: t("Dark", { context: "theme" }) };

@@ -115,14 +115,16 @@ def test_the_language_row_switches_and_the_page_rerenders(page):
     assert page.text_content("#demo") == us
     assert page.get_attribute("html", "lang") == "en-US"
     page.click("#settings-btn")
-    assert page.is_visible("[data-setting='language'][data-value='en-GB']")
-    assert page.text_content("[data-setting='language'][data-value='en-GB']") == "English (UK)"
-    assert page.get_attribute("[data-setting='language'][data-value='en-US']", "aria-pressed") == "true"
-    page.click("[data-setting='language'][data-value='en-GB']")
+    # a drop-down: one option per language the server has, each named in its own language (and marked as it)
+    assert page.evaluate("document.getElementById('settings-language').tagName") == "SELECT"
+    assert page.is_visible("#settings-language")
+    opts = page.eval_on_selector_all("#settings-language option", "xs => xs.map(x => [x.value, x.lang, x.textContent])")
+    assert opts == [["en-US", "en-US", "English (US)"], ["en-GB", "en-GB", "English (UK)"]]
+    assert page.input_value("#settings-language") == "en-US"
+    page.select_option("#settings-language", "en-GB")
     page.wait_for_function(f"document.getElementById('demo').textContent === '{gb}'")
     assert page.get_attribute("html", "lang") == "en-GB"
-    assert page.get_attribute("[data-setting='language'][data-value='en-GB']", "aria-pressed") == "true"
-    assert page.get_attribute("[data-setting='language'][data-value='en-US']", "aria-pressed") == "false"
+    assert page.input_value("#settings-language") == "en-GB"
     assert page.get_attribute("[data-setting='units'][data-value='imperial']", "aria-pressed") == "true"
     assert settings.load().language == "en-GB" and settings.load().units == "imperial"
     page.keyboard.press("Escape")
@@ -130,6 +132,7 @@ def test_the_language_row_switches_and_the_page_rerenders(page):
     (settings.settings_dir() / "settings.toml").write_text('language = "en-US"\n')
     page.wait_for_function(f"document.getElementById('demo').textContent === '{us}'", timeout=10000)
     assert page.get_attribute("html", "lang") == "en-US"
+    assert page.input_value("#settings-language") == "en-US"   # the drop-down follows
     assert page.evaluate("window.notReloaded") is True
     # Units still switches on its own, and doesn't change the language
     page.click("#settings-btn")

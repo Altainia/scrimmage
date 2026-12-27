@@ -33,6 +33,7 @@ def test_the_menus_languages_and_themes_are_the_codes():
     assert settings.THEMES == ("system", "light", "dark") and settings.Settings().theme == "system"
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert 'id="settings-language-label" data-i18n="Language">Language<' in html
+    assert '<select id="settings-language"' in html   # a drop-down, so more languages fit
     assert re.findall(r'data-setting="theme" data-value="(\w+)"', html) == list(settings.THEMES)
     app = (STATIC / "app.js").read_text(encoding="utf-8")
     for word in ("System", "Light", "Dark"):
