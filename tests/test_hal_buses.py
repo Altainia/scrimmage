@@ -183,3 +183,15 @@ def test_writing_to_a_busless_name_pins_it_like_any_lookup():
     hal.apply(msg("CAN", "CANrange (v6)[can_s2][4]"))
     assert hal.wire_name("CAN", "CANrange (v6)[4]") == "CANrange (v6)[can_s1][4]"
     assert hal.ambiguous() == [("CANrange (v6)[4]", ["can_s1", "can_s2"], "can_s1")]
+
+
+def test_a_one_bus_listing_keeps_a_busless_name_and_its_bussed_twin_apart():
+    from scrimmage.checks import _devices_seen
+    hal = HalState()
+    hal.apply(msg("CANMotor", "Talon FX (v6)[can_s0][1]"))
+    hal.apply(msg("CANMotor", "Talon FX (v6)[2]"))         # a 2026-style name, stored as given
+    hal.apply(msg("CANMotor", "Talon FX (v6)[can_s0][2]"))
+    shown = sorted(hal.shown(d, t) for t, d in hal.devices)
+    assert shown == ["Talon FX (v6)[1]", "Talon FX (v6)[2]", "Talon FX (v6)[can_s0][2]"]
+    assert _devices_seen(hal) == "CANMotor/Talon FX (v6)[1], CANMotor/Talon FX (v6)[2], CANMotor/Talon FX (v6)[can_s0][2]"
+    assert hal.shown("Talon FX (v6)[can_s0][2]", "CANEncoder") == "Talon FX (v6)[2]"    # another type: no clash

@@ -242,9 +242,16 @@ class HalState:
         """Whether what Scrimmage says names devices' buses: only on a robot that uses more than one."""
         return len(self.buses()) > 1
 
-    def shown(self, device: str) -> str:
-        """A device's name as listings show it: without its bus unless the robot uses several (shows_buses)."""
-        return device if self.shows_buses() else split_bus(device)[0]
+    def shown(self, device: str, typ: str | None = None) -> str:
+        """A device's name as listings show it: without its bus unless the robot uses several (shows_buses), or unless
+        a device of type `typ` is stored under that bus-less name too (a 2026-style name beside a bussed one): then the
+        two stay apart."""
+        if self.shows_buses():
+            return device
+        name = split_bus(device)[0]
+        if name != device and typ is not None and dict.__contains__(self.devices, (typ, name)):
+            return device
+        return name
 
     def wire_name(self, typ: str, device: str) -> str:
         """The name the robot program gave the device (`typ`, `device`) (canonical or bus-less): its bus as written.
