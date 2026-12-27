@@ -5,9 +5,8 @@ The arm: SPARK MAX 1 (NEO, 60:1, absolute encoder on its data port, forward limi
 SPARK MAX 2 following it inverted, on a motor that faces the other way across the gearbox. The flywheel: SPARK MAX 3
 (the robot creates it in teleopInit) and SPARK MAX 4 (follows CAN id 9, which the robot never creates).
 
-REVLib's simulated sensor noise comes from its C++ library, seeded from std::random_device, which robotpy-rev gives no
-way to seed; scrimmage preloads scrimmage-lockstep's seed library to pin it, so two runs are identical (checked
-below, as test_rev_e2e.py does for Java). On Linux only: on Windows the noise isn't pinned (docs/rev.md).
+REVLib 2027 draws its simulated sensor noise from a seed (REVSim.noise(): a fixed default, which scrimmage's REV helper
+sets to its own), so two runs are identical (checked below, as test_rev_e2e.py does for Java), on Linux and Windows.
 
 Each scenario is run once and its checks share the recording."""
 

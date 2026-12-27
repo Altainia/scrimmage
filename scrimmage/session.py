@@ -57,6 +57,8 @@ NOT_LISTENING = N_("the robot program isn't listening for the Driver Station (UD
 # scrimmage-lockstep: 0.2.0 REV helper, 0.3.0 clock at 0, 0.4.0 seed, 0.5.0 sim_values, 0.6.0 clock at 1 us (AdvantageKit),
 # 0.7.0 REV Pneumatic Hub, 0.8.0 prebuilt Windows x64 extension, 0.9.0 WPILib 2027 HAL and the ScrimmageIMU device.
 # Every version before 0.9.0 was built for WPILib 2026, so every robot that loads the extension needs 0.9.0.
+# (0.4.0's seed library pinned std::random_device for REVLib 2026's sensor noise; REVLib 2027 seeds its own, so
+# scrimmage no longer preloads it, and the extension no longer builds it.)
 LOCKSTEP_VERSION = (0, 9, 0)
 # 0.10.0: the REV helper for REVLib 2027 (robotpy-rev 2027.0.0b1), which a RobotPy robot binding REV SPARKs needs
 REV_HELPER_VERSION = (0, 10, 0)

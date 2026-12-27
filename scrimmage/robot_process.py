@@ -356,22 +356,6 @@ class ConsoleLine:
     text: str
 
 
-def seed_preload(command: list[str]) -> str | None:
-    """The scrimmage-lockstep library that pins std::random_device (so REV's C++ sensor noise repeats), to preload
-    into a RobotPy robot program run with --scrimmage-lockstep on Linux; None otherwise or when it isn't installed."""
-    if not sys.platform.startswith("linux") or "--scrimmage-lockstep" not in command:
-        return None
-    from .bridge import robot_language
-    if robot_language(command) != "python":
-        return None
-    try:
-        import scrimmage_lockstep
-        path = scrimmage_lockstep.seed_library_path()
-    except (ImportError, AttributeError):  # not installed, or older than 0.4.0 (the version check reports that)
-        return None
-    return str(path) if path.exists() else None
-
-
 class _Lines:
     """Splits a byte stream into console lines for `add`; a runaway line keeps its start up to MAX_LINE and the rest,
     up to its newline, is dropped."""
@@ -452,8 +436,6 @@ class RobotProcess:
                 env[key] = value  # replaces an inherited JAVA_HOME that isn't a JDK; a valid one is returned as is
             else:
                 env.setdefault(key, value)
-        if (seed := seed_preload(self.command)) is not None:
-            env["LD_PRELOAD"] = ":".join(p for p in (seed, env.get("LD_PRELOAD")) if p)
         self._remove_console_file()
         from .bridge import robot_language
         if robot_language(self.command) == "java":

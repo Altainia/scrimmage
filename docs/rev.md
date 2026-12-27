@@ -62,8 +62,8 @@ example in `simulation_periodic`), those calls are ignored while Scrimmage drive
 console line, `scrimmage rev helper: ignored N robot-side sim writes (...)`, naming the first caller. Your code needs
 no changes; it just has no effect under scrimmage.
 
-**Runs repeat**, as for Java (see [How it works](#how-it-works)). On Linux, Scrimmage also preloads a small library from the extension (`LD_PRELOAD`) that pins
-the C++ library's own random numbers, as it did for REVLib 2026.
+**Runs repeat**, as for Java (see [How it works](#how-it-works)), on Linux and Windows x64 alike: REVLib 2027 draws
+its sensor noise from a seed (a fixed default, which Scrimmage sets to its own), not from the computer's random numbers.
 
 **Example.** `examples/robotpy_maxswerve` is robotpy-rev's MAXSwerve example (a RobotPy port of REV's template, for
 REVLib 2027.0.0-beta-1), copied unmodified, with its license files. `configs/maxswerve_py.toml` maps it onto the
