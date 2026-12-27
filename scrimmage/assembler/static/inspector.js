@@ -206,7 +206,8 @@ export function renderInspector(st) {
     if (el) {
       if (keep.dirty !== null) {
         el.value = keep.dirty; el.dataset.dirty = "1";
-        // the hint about the half-typed text comes back with it, unless the server's refusal of that text stands there
+        // the hint about the half-typed text comes back with it, unless a refusal of that text made on this page
+        // (localError) stands there
         const f = el.closest("[data-field]");
         if (refusals.get(f?.dataset.field)?.texts[keep.key] !== el.value) liveHints.get(el)?.();
       }

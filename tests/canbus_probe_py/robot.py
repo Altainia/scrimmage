@@ -3,7 +3,7 @@ flywheels whose SPARK MAXes share CAN ID 1, one on SystemCore's CAN bus 1 and on
 swerve module on its own bus would number them.
 
 In teleop, SPARK MAX 1 on CAN_S1 runs at duty cycle 0.3 and SPARK MAX 1 on CAN_S2 at 0.6. Prints one "canbus ..." line
-every 25 loops with each SPARK's applied output.
+every 25 loops with each SPARK's applied output, named by its bus ("CAN_S1=0.3000 CAN_S2=0.6000").
 """
 
 import rev
@@ -26,5 +26,5 @@ class MyRobot(wpilib.TimedRobot):
     def robot_periodic(self) -> None:
         self.loops += 1
         if self.loops % 25 == 0:
-            print(f"canbus loop={self.loops} app1={self.bus1.get_applied_output().get():.4f}"
-                  f" app2={self.bus2.get_applied_output().get():.4f}", flush=True)
+            print(f"canbus loop={self.loops} CAN_S1={self.bus1.get_applied_output().get():.4f}"
+                  f" CAN_S2={self.bus2.get_applied_output().get():.4f}", flush=True)

@@ -159,15 +159,15 @@ ask for a start first, and so does a scenario's **Run**. Java code that hasn't b
 last **Build now** failed) doesn't start: the panel says so, with **Build now** beside it, and the Drive tab's banner
 and the Scenario tab's **Run** link to it. While the robot runs, **Stop the robot** stops it.
 
-**The device table** (under the buttons, once a check or a drive has run) puts the model beside your code, one row
-per motor, encoder or gyro: **Model part**, **Model expects**, **Your code made** and a status (matches, waiting,
-nothing with this ID, not in the model, another type, or "not checked yet" for devices Scrimmage can't see, such as
-PWM and DIO). A row with nothing under its ID offers **Use …** for each device of the same type that your code made
-(with its CAN bus, when your code uses more than one or when the row's bus is wrong);
-**Apply the matches and restart** (**Apply the matches** while nothing is running) writes all your choices in one edit and restarts the robot (it says "restarting", then
-whether the robot started again; one **Undo** takes the edit back). A device the model doesn't have has **Add as…**, which selects the part to put it on. The rows stay after the
-robot stops, and the Drive tab shows a line while any don't match. The same notes go into a scenario's `report.md`,
-`report.json` and printed summary.
+**The device table** (under the buttons, once a check or a drive has run) puts the model beside your code, one row per
+motor, encoder or gyro: **Model part**, **Model expects**, **Your code made** and a status (matches, waiting, nothing
+with this ID, not in the model, another type, or "not checked yet" for devices Scrimmage can't see, such as PWM and
+DIO). A row with nothing under its ID offers **Use …** for each device of the same type that your code made (with its
+CAN bus, when your code uses more than one or when the row's bus is wrong); **Apply the matches and restart** (**Apply
+the matches** while nothing is running) writes all your choices in one edit and restarts the robot (it says
+"restarting", then whether the robot started again; one **Undo** takes the edit back). A device the model doesn't have
+has **Add as…**, which selects the part to put it on. The rows stay after the robot stops, and the Drive tab shows a
+line while any don't match. The same notes go into a scenario's `report.md`, `report.json` and printed summary.
 
 **Brake or coast, and invert.** Scrimmage can't read these from your code, so each motor slot in the inspector has
 **When stopped** (Default, Brake or Coast) and **Invert (turn the other way)**. Each change is one edit.

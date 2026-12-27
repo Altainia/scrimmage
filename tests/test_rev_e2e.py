@@ -86,14 +86,15 @@ class Run:
 
 
 class Recorder:
-    def __init__(self, s: Session, run: Run):
+    def __init__(self, s: Session, run: Run, bus: int | None = None):
         self.s, self.run = s, run
+        self.prefix = "" if bus is None else f"{bus},"     # the SPARKs' CAN bus (its CANPort value), when said
 
     def __call__(self, t: float) -> None:
         joints = self.s.world.joint_states()
         hal = self.s.bridge.hal.devices
-        volts = {i: float(hal.get(("ScrimmageREV", f"SparkMax[{i}]"), {}).get("<motorVoltage", 0.0) or 0.0)
-                 for i in (1, 2, 3, 4)}
+        volts = {i: float(hal.get(("ScrimmageREV", f"SparkMax[{self.prefix}{i}]"), {}).get("<motorVoltage", 0.0)
+                          or 0.0) for i in (1, 2, 3, 4)}
         self.run.rows.append({"t": t, "arm": math.degrees(joints["arm.pivot"][0]),
                               "arm_v": math.degrees(joints["arm.pivot"][1]), "shooter_v": joints["shooter.spin"][1],
                               "vbus": self.s.world.vbatt, **{f"v{i}": v for i, v in volts.items()}})
@@ -366,6 +367,68 @@ def test_a_launched_run_with_a_spark_still_to_come_blames_neither_the_agent_nor_
         offset_run.devices
     assert [w for w in offset_run.warnings if w.startswith("config expects SparkMax[3], but the robot program hasn't "
                                                              "created it")], offset_run.warnings
+
+
+# ------------------------------------------------------------------ every SPARK on CAN bus 2 (the probe's PROBE_BUS)
+
+
+@pytest.fixture(scope="module")
+def bus_run(tmp_path_factory) -> Run:
+    """PROBE_BUS=CAN_S2, every ID in the config written with @CAN_S2. Disabled for 1 s, then teleop duty cycle 0.3 for
+    1.2 s (the arm reaches its forward limit after the first 0.4 s; past the 2 s missing-device check, with SPARK MAX 3
+    made in teleop). Keeps the bridge's warnings and the HAL devices."""
+    cfg = probe_config(tmp_path_factory.mktemp("rev_bus"), PROBE_BUS="CAN_S2")
+    text = re.sub(r'"(SparkMax(?:Abs)?:\d+)"', r'"\1@CAN_S2"', cfg.read_text())
+    assert text.count("@CAN_S2") == 5, text
+    cfg.write_text(text)
+    run = Run()
+    warnings: list[str] = []
+    handler = logging.Handler(logging.WARNING)
+    handler.emit = lambda record: warnings.append(record.getMessage())
+    logger = logging.getLogger("scrimmage")
+
+    async def main():
+        s = Session(cfg, nt=False)
+        logger.addHandler(handler)
+        try:
+            await s.start()
+            rec = Recorder(s, run, bus=2)
+            s.set_joystick(0, axes=[0.3, 0.0])
+            await rec.advance(1.0)
+            s.set_mode("teleop")
+            rec.mark("up")
+            await rec.advance(0.4)
+            rec.mark("later")      # the arm reaches its forward limit after this
+            await rec.advance(0.8)
+            await finish(s, run)
+            run.devices = sorted(s.bridge.hal.devices)
+        finally:
+            logger.removeHandler(handler)
+            await s.stop()
+    asyncio.run(main())
+    run.warnings = warnings
+    return run
+
+
+def test_sparks_on_a_non_zero_bus_are_driven_and_read(bus_run):
+    """REVLib 2027 names each SPARK with its bus ("SPARK MAX [2,1]"), as the agent names its helper: the config's
+    @CAN_S2 IDs bind them, the arm and flywheel move at their duty cycles, and the robot reads the arm's angle."""
+    devices = set(bus_run.devices)
+    assert {("SimDevice", "SPARK MAX [2,1]"), ("ScrimmageREV", "SparkMax[2,1]"), ("ScrimmageREV", "SparkMax[2,3]")} \
+        <= devices, bus_run.devices
+    assert not [d for d in devices if d[1].startswith(("SPARK MAX [0,", "SparkMax[0,"))], bus_run.devices
+    up = bus_run.phase("up", "later")
+    last = up[-1]
+    assert last["v1"] == pytest.approx(0.3 * last["vbus"], rel=0.02)
+    assert last["v2"] == pytest.approx(-last["v1"], rel=1e-3)
+    assert last["v3"] == pytest.approx(0.5 * last["vbus"], rel=0.02)
+    assert last["arm"] - up[0]["arm"] > 20.0 and bus_run.rows[-1]["shooter_v"] > 50.0
+    prints = bus_run.prints_between(REV_STARTUP, bus_run.rows[-1]["t"])
+    assert len(prints) > 15                                         # every 5 loops: 0.1 s apart
+    bad = mismatches(bus_run, prints, "abs", lambda r: abs_reading(r["arm"]), tol=0.3, period=360.0)
+    assert not bad, bad[:10]
+    assert not [w for w in bus_run.warnings if "config expects" in w or "Scrimmage knows which" in w
+                or "nothing in the config binds" in w], bus_run.warnings
 
 
 # ------------------------------------------------------------------ a REV Color Sensor V3 (the probe's PROBE_COLOR=1)

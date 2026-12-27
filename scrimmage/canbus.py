@@ -73,13 +73,14 @@ def split_bus(device: str) -> tuple[str, str | None]:
 
 
 def with_bus(device: str, bus: str | None) -> str:
-    """split_bus() backwards: the name of the bus-less `device` on `bus`."""
+    """split_bus() backwards: the name of the bus-less `device` on `bus`. A SPARK takes only a CANPort (as REVLib
+    does): another bus raises parse_bus()'s ValueError."""
     if bus is None:
         return device
     if m := _PHOENIX_NO_BUS.search(device):
         return f"{device[:m.start()]}[{bus}]{device[m.start():]}"
     if m := _REV_NO_BUS.match(device):
-        return f"{device[:m.end()]}{PORTS[bus]},{device[m.end():]}"
+        return f"{device[:m.end()]}{PORTS[parse_bus(bus, phoenix=False)]},{device[m.end():]}"
     return device
 
 

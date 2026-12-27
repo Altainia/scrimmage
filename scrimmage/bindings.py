@@ -91,12 +91,13 @@ def binds_rev(raw) -> bool:
 
 def binds_rev_bus(raw) -> bool:
     """Does a raw config name a REV SPARK's CAN bus (`rev = "SparkMax:3@CAN_S1"`, or a short form with `@` in part
-    ids)?"""
+    ids)? A `rev` value is read as _rev_device reads it (str(), then split_spec)."""
     if isinstance(raw, dict):
-        return (isinstance(raw.get("rev"), str) and "@" in raw["rev"]) or any(binds_rev_bus(v) for v in raw.values())
+        return ("rev" in raw and split_spec(str(raw["rev"]))[2] is not None) \
+            or any(binds_rev_bus(v) for v in raw.values())
     if isinstance(raw, list):
         return any(binds_rev_bus(v) for v in raw)
-    return isinstance(raw, str) and _REV_SHORT.match(raw) is not None and "@" in raw
+    return isinstance(raw, str) and _REV_SHORT.match(raw) is not None and split_spec(raw)[2] is not None
 
 
 def binds_ph(raw) -> bool:

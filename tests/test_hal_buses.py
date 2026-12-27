@@ -3,6 +3,8 @@ name (what a binding without `@<bus>` asks for) to the one bus it is pinned to a
 
 import json
 
+import pytest
+
 from scrimmage.protocol import HalState
 
 
@@ -120,3 +122,94 @@ def test_busless_alias_names_the_unpinned_only_bus_without_pinning():
     hal.apply(msg("CANMotor", "Talon FX (v6)[can_s2][1]"))
     assert hal.busless_alias("CANMotor", "Talon FX (v6)[can_s1][1]") is None
     assert hal.resolve("CANMotor", "Talon FX (v6)[1]") is None   # the alias didn't pin can_s1
+
+
+def test_every_way_of_adding_devices_keeps_canonical_keys():
+    from scrimmage.protocol import BusDevices
+    upper = ("CANMotor", "Talon FX (v6)[CAN_S2][3]")
+    canonical = ("CANMotor", "Talon FX (v6)[can_s2][3]")
+    made = BusDevices({upper: {"a": 1}})
+    assert list(made) == [canonical] and made.buses() == {"can_s2"}
+    assert made[("CANMotor", "Talon FX (v6)[3]")] == {"a": 1}
+    added = BusDevices()
+    added |= {upper: {"a": 2}}
+    assert isinstance(added, BusDevices) and list(added) == [canonical] and added.buses() == {"can_s2"}
+
+
+def test_removing_a_device_by_any_of_its_names_removes_its_canonical_key():
+    from scrimmage.protocol import BusDevices
+    devices = BusDevices()
+    for name in ("Talon FX (v6)[can_s2][3]", "Talon FX (v6)[can_s2][4]"):
+        devices[("CANMotor", name)] = {"a": 1}
+    assert devices.pop(("CANMotor", "Talon FX (v6)[3]")) == {"a": 1}
+    assert devices.pop(("CANMotor", "Talon FX (v6)[3]"), None) is None
+    del devices[("CANMotor", "Talon FX (v6)[CAN_S2][4]")]
+    assert list(devices) == [] and devices.buses() == set()
+    with pytest.raises(KeyError):
+        devices.pop(("CANMotor", "Talon FX (v6)[3]"))
+
+
+def test_removing_one_of_two_devices_on_a_bus_keeps_the_bus():
+    from scrimmage.protocol import BusDevices
+    devices = BusDevices()
+    devices[("CANMotor", "Talon FX (v6)[can_s2][3]")] = {}
+    devices[("CANEncoder", "Talon FX (v6)[can_s2][3]/Rotor Sensor")] = {}
+    del devices[("CANMotor", "Talon FX (v6)[3]")]
+    assert devices.buses() == {"can_s2"} and ("CANEncoder", "Talon FX (v6)[3]/Rotor Sensor") in devices
+
+
+def test_ambiguous_lists_each_base_looked_up_on_several_buses_in_order():
+    hal = HalState()
+    for bus in ("can_s1", "can_s2"):
+        hal.apply(msg("CANMotor", f"Talon FX (v6)[{bus}][2]"))
+        hal.apply(msg("CANEncoder", f"CANcoder (v6)[{bus}][5]"))
+        hal.apply(msg("SimDevice", f"SPARK MAX [{bus[-1]},9]"))
+    hal.apply(msg("CANMotor", "Talon FX (v6)[can_s1][1]"))      # on one bus only: never ambiguous
+    assert hal.resolve("CANMotor", "Talon FX (v6)[1]") == "Talon FX (v6)[can_s1][1]"
+    assert hal.resolve("CANMotor", "Talon FX (v6)[2]") is None
+    assert hal.resolve("CANEncoder", "CANcoder (v6)[5]") is None
+    assert hal.ambiguous() == [("CANcoder (v6)[5]", ["can_s1", "can_s2"], None),
+                               ("Talon FX (v6)[2]", ["can_s1", "can_s2"], None)]   # SPARK [9]: never looked up
+    hal.apply(msg("CANMotor", "Talon FX (v6)[can_s3][1]"))
+    assert [base for base, _, _ in hal.ambiguous()] == ["CANcoder (v6)[5]", "Talon FX (v6)[1]", "Talon FX (v6)[2]"]
+    assert hal.ambiguous()[1] == ("Talon FX (v6)[1]", ["can_s1", "can_s3"], "can_s1")
+
+
+def test_writing_to_a_busless_name_pins_it_like_any_lookup():
+    # A write-only device (a [[sensor]] CANrange) is looked up first by wire_name: it keeps the bus it was sent on
+    hal = HalState()
+    hal.apply(msg("CAN", "CANrange (v6)[can_s1][4]"))
+    assert hal.wire_name("CAN", "CANrange (v6)[4]") == "CANrange (v6)[can_s1][4]"
+    hal.apply(msg("CAN", "CANrange (v6)[can_s2][4]"))
+    assert hal.wire_name("CAN", "CANrange (v6)[4]") == "CANrange (v6)[can_s1][4]"
+    assert hal.ambiguous() == [("CANrange (v6)[4]", ["can_s1", "can_s2"], "can_s1")]
+
+
+def test_a_one_bus_listing_keeps_a_busless_name_and_its_bussed_twin_apart():
+    from scrimmage.checks import _devices_seen
+    hal = HalState()
+    hal.apply(msg("CANMotor", "Talon FX (v6)[can_s0][1]"))
+    hal.apply(msg("CANMotor", "Talon FX (v6)[2]"))         # a 2026-style name, stored as given
+    hal.apply(msg("CANMotor", "Talon FX (v6)[can_s0][2]"))
+    shown = sorted(hal.shown(d, t) for t, d in hal.devices)
+    assert shown == ["Talon FX (v6)[1]", "Talon FX (v6)[2]", "Talon FX (v6)[can_s0][2]"]
+    assert _devices_seen(hal) == ("CANMotor/Talon FX (v6)[1], CANMotor/Talon FX (v6)[2], "
+                                  "CANMotor/Talon FX (v6)[can_s0][2]")
+    assert hal.shown("Talon FX (v6)[can_s0][2]", "CANEncoder") == "Talon FX (v6)[2]"    # another type: no clash
+
+
+def test_removing_by_a_busless_name_never_pins_and_a_gone_base_forgets_its_pin():
+    from scrimmage.protocol import BusDevices
+    devices = BusDevices()
+    devices[("CANMotor", "Talon FX (v6)[can_s1][1]")] = {}
+    devices[("CANMotor", "Talon FX (v6)[can_s2][1]")] = {}
+    assert devices.pop(("CANMotor", "Talon FX (v6)[1]"), None) is None    # ambiguous: nothing removed...
+    with pytest.raises(KeyError):
+        del devices[("CANMotor", "Talon FX (v6)[1]")]
+    assert devices.ambiguous() == []                                       # ...and nothing pinned
+    del devices[("CANMotor", "Talon FX (v6)[can_s2][1]")]
+    assert devices.resolve("CANMotor", "Talon FX (v6)[1]") == "Talon FX (v6)[can_s1][1]"
+    # the base's last device goes: its pin goes too, so the device can come back on another bus
+    devices.pop(("CANMotor", "Talon FX (v6)[1]"))
+    devices[("CANMotor", "Talon FX (v6)[can_s3][1]")] = {}
+    assert devices.resolve("CANMotor", "Talon FX (v6)[1]") == "Talon FX (v6)[can_s3][1]"

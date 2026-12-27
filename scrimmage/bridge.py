@@ -101,10 +101,18 @@ def robot_language(command: list[str]) -> str | None:
     return None
 
 
+def _english_on_bus(text: str, bus: str | None, shown: bool) -> str:
+    """on_bus() in the source's English: for the warnings here written as English f-strings (not yet in the catalog),
+    so a translated "on <bus>" doesn't land inside an English sentence. The ones written with i18n.t are translated
+    whole, bus and all."""
+    with i18n.fixed():
+        return on_bus(text, bus, shown)
+
+
 def _said(hal: HalState, device: str) -> str:
-    """A device name in a warning: without its bus, then "on <bus>" if the robot uses several buses."""
+    """A device name in an English warning: without its bus, then "on <bus>" if the robot uses several buses."""
     name, bus = split_bus(device)
-    return on_bus(name, bus, hal.shows_buses())
+    return _english_on_bus(name, bus, hal.shows_buses())
 
 
 def ambiguous_message(base: str, buses: list[str], kept: str | None, binding: tuple[str, str] | None = None) -> str:
@@ -121,8 +129,9 @@ def ambiguous_message(base: str, buses: list[str], kept: str | None, binding: tu
 
 
 def busless_bindings(world: World) -> dict[str, tuple[str, str]]:
-    """The config's CAN bindings that name no bus: the bus-less base HalState resolves for each ("Talon FX (v6)[1]")
-    -> (the binding's label, its short form: "motor fl_drive", "TalonFX:1"). The first binding of a base wins."""
+    """The config's CAN bindings that name no bus, [[sensor]] CANranges too: the bus-less base HalState resolves for
+    each ("Talon FX (v6)[1]") -> (the binding's label, its short form: "motor fl_drive", "TalonFX:1"). The first binding
+    of a base wins."""
     out: dict[str, tuple[str, str]] = {}
     for group, abs_suffix in ((world.motors, False), (world.encoders, True), (world.gyros, False)):
         for i, b in enumerate(group, 1):
@@ -132,6 +141,10 @@ def busless_bindings(world: World) -> dict[str, tuple[str, str]]:
             if abs_suffix and getattr(b, "kind", None) == "REV":    # a SPARK's absolute encoder: SparkMaxAbs:3
                 short = short.replace(":", "Abs:")
             out.setdefault(dev.split("/", 1)[0], (_label(b, i), short))
+    sensors = getattr(world, "sensors", None)
+    for spec in sensors.specs if sensors is not None else ():     # a [[sensor]]'s CANrange without @<bus>
+        if spec.device == "CANrange" and spec.device_bus is None and (key := device_key(spec)) is not None:
+            out.setdefault(key[1], (f'[[sensor]] "{spec.name}"', short_name(key[1]) or key[1]))
     return out
 
 
@@ -348,7 +361,7 @@ def _spark(device: str, several: bool) -> str | None:
     """A SPARK helper's name as people say it ("SPARK MAX 3", "on <bus>" after it when `several`); None if it isn't."""
     name, bus = split_bus(device)
     m = REV_NAME.fullmatch(name)
-    return on_bus(f"{REV_LABEL[m['kind']]} {m['id']}", bus, several) if m else None
+    return _english_on_bus(f"{REV_LABEL[m['kind']]} {m['id']}", bus, several) if m else None
 
 
 def unbound_rev_message(device: str, several: bool = False) -> str:

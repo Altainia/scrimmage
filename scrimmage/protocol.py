@@ -69,12 +69,13 @@ class BusDevices(dict):
     take a name without its bus ("Talon FX (v6)[1]", what a binding without `@<bus>` asks for) and resolve it; iterating
     sees canonical keys only."""
 
-    def __init__(self) -> None:
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__()
         self._bases: dict[str, set[str]] = {}       # a bus-less base ("Talon FX (v6)[1]") -> every bus it was seen on
         # A base -> the bus its bus-less names resolve to, None if it had several at its first lookup (left unbound).
         # Pinned once: a device that turns up on another bus later doesn't take a bound binding away from its device.
         self._pins: dict[str, str | None] = {}
+        self.update(*args, **kwargs)
 
     def _canonical_key(self, key: tuple[str, str]) -> tuple[str, str]:
         typ, device = key
@@ -93,14 +94,53 @@ class BusDevices(dict):
         for key, value in dict(*args, **kwargs).items():
             self[key] = value
 
+    def __ior__(self, other: Any) -> BusDevices:
+        self.update(other)
+        return self
+
+    def _stored_key(self, key: object) -> object:
+        """The key `key` (canonical, with its bus in any case, or bus-less) is stored under; `key` if none is."""
+        if super().__contains__(key) or not (isinstance(key, tuple) and len(key) == 2):
+            return key
+        name = self.resolve(*key, pin=False)    # removing isn't a lookup: it pins nothing
+        return key if name is None else (key[0], name)
+
+    def _forget_bus(self, key: object) -> None:
+        """After `key` was removed: its bus is no longer seen for its base if no other device of the base is on it."""
+        if not (isinstance(key, tuple) and len(key) == 2 and isinstance(key[1], str)):
+            return
+        _, bus, _, base = _canonical(key[1])
+        if bus is None or any(_canonical(d)[1] == bus and _canonical(d)[3] == base for _, d in self):
+            return
+        buses = self._bases.get(base)
+        if buses is not None:
+            buses.discard(bus)
+            if not buses:       # the base's last device: its pin goes too, so it may come back on another bus
+                del self._bases[base]
+                self._pins.pop(base, None)
+
+    def __delitem__(self, key: tuple[str, str]) -> None:
+        key = self._stored_key(key)
+        super().__delitem__(key)
+        self._forget_bus(key)
+
+    def pop(self, key: tuple[str, str], *default: Any) -> Any:
+        key = self._stored_key(key)
+        if not super().__contains__(key) and default:
+            return default[0]
+        value = super().pop(key)
+        self._forget_bus(key)
+        return value
+
     def clear(self) -> None:
         super().clear()
         self._bases.clear()
         self._pins.clear()
 
-    def resolve(self, typ: str, device: str) -> str | None:
+    def resolve(self, typ: str, device: str, *, pin: bool = True) -> str | None:
         """The canonical name `device` (canonical, with its bus in any case, or bus-less) refers to; None if absent or
-        if its bus-less base was on several buses at its first lookup."""
+        if its bus-less base was on several buses at its first lookup. `pin=False`: the same answer the lookup would
+        give now, without pinning the base."""
         if super().__contains__((typ, device)):
             return device
         canonical, bus, _, base = _canonical(device)
@@ -109,12 +149,14 @@ class BusDevices(dict):
         if not _busable(device) or not (buses := self._bases.get(base)):
             return None
         if base in self._pins:
-            pin = self._pins[base]
+            on = self._pins[base]
         else:
-            pin = self._pins[base] = next(iter(buses)) if len(buses) == 1 else None
-        if pin is None:
+            on = next(iter(buses)) if len(buses) == 1 else None
+            if pin:
+                self._pins[base] = on
+        if on is None:
             return None
-        name = _on_bus(device, pin)
+        name = _on_bus(device, on)
         return name if super().__contains__((typ, name)) else None
 
     def busless_alias(self, typ: str, device: str) -> str | None:
@@ -204,12 +246,24 @@ class HalState:
         """Whether what Scrimmage says names devices' buses: only on a robot that uses more than one."""
         return len(self.buses()) > 1
 
-    def shown(self, device: str) -> str:
-        """A device's name as listings show it: without its bus unless the robot uses several (shows_buses)."""
-        return device if self.shows_buses() else split_bus(device)[0]
+    def shown(self, device: str, typ: str | None = None) -> str:
+        """A device's name as listings show it: without its bus unless the robot uses several (shows_buses), or unless
+        a device of type `typ` is stored under that bus-less name too (a 2026-style name beside a bussed one): then the
+        two stay apart."""
+        if self.shows_buses():
+            return device
+        name = split_bus(device)[0]
+        if name != device and typ is not None and dict.__contains__(self.devices, (typ, name)):
+            return device
+        return name
 
     def wire_name(self, typ: str, device: str) -> str:
-        """The name the robot program gave the device (`typ`, `device`) (canonical or bus-less): its bus as written."""
+        """The name the robot program gave the device (`typ`, `device`) (canonical or bus-less): its bus as written.
+
+        A bus-less `device` is resolved as any lookup is, so this pins its base (see BusDevices.resolve) on purpose:
+        a device Scrimmage only writes to (a [[sensor]] CANrange: sensor_updates never reads it back) is first looked up
+        here, and it must keep the bus it was sent on when the same id turns up on a second bus, and show in
+        ambiguous() (only pinned bases do) so the bridge warns about it."""
         canonical = self.devices.resolve(typ, device)
         if canonical is None:
             return device

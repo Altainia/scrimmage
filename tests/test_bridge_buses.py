@@ -125,6 +125,27 @@ def test_missing_device_lists_name_buses_only_on_a_robot_with_several():
     assert msg.endswith("(the robot has SparkMax[5])"), msg
 
 
+def test_the_english_warnings_keep_their_bus_phrase_in_english(monkeypatch):
+    # These warnings are English sentences (not yet in the catalog): a translated "on <bus>" inside one would mix
+    # languages, so the phrase is written in the source's English whatever the Language setting.
+    from scrimmage import i18n
+    from scrimmage.bridge import unbound_rev_message
+    real = i18n.t
+    monkeypatch.setattr(i18n, "t", lambda source, /, **kw: real(source, **kw)
+                        if i18n.current_language() == i18n.SOURCE else "TRANSLATED")
+    hal = HalState()
+    made(hal, "CANMotor", "Talon FX (v6)[can_s0][2]", "Talon FX (v6)[][4]")
+    made(hal, "ScrimmageREV", "SparkMax[1,5]")
+    with i18n.fixed("en-GB"):
+        (phoenix,) = missing_device_warnings(hal, [("CANMotor", "Talon FX (v6)[1]")])
+        (rev,) = missing_rev_warnings(hal, [("ScrimmageREV", "SparkMax[3]")], agent="loaded")
+        unbound = unbound_rev_message("SparkMax[1,5]", several=True)
+    assert phoenix.endswith("(the robot has Talon FX (v6)[2] on CAN_S0, Talon FX (v6)[4] on the default bus "
+                            "(CANBus()))"), phoenix
+    assert rev.endswith("(the robot has SparkMax[5] on CAN_S1)"), rev
+    assert unbound.startswith("the robot program created SPARK MAX 5 on CAN_S1,"), unbound
+
+
 def test_listings_show_buses_only_on_a_robot_with_several():
     hal = HalState()
     made(hal, "CANMotor", "Talon FX (v6)[can_s0][1]")

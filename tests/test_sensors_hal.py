@@ -476,6 +476,19 @@ def test_a_busless_canrange_on_two_buses_gets_only_the_ambiguity_warning():
     assert hal.ambiguous() == [("CANrange (v6)[5]", ["can_s1", "can_s2"], None)]
 
 
+def test_the_ambiguity_warning_for_a_busless_canrange_names_its_sensor(caplog):
+    from scrimmage.bridge import Bridge
+    caplog.set_level(logging.WARNING, logger="scrimmage")
+    bridge = Bridge(world(CANRANGE), "127.0.0.1", 0, nt=False, speed=None, held=True)
+    bridge.hal.devices[("CAN", "CANrange (v6)[can_s1][5]")] = {}
+    bridge.hal.devices[("CAN", "CANrange (v6)[can_s2][5]")] = {}
+    bridge.cache.frames(bridge.world.sensor_updates(bridge.hal), wire=bridge.hal.wire_name)   # as _push_sensors does
+    asyncio.run(bridge._on_tick(0.1))
+    assert [r.getMessage() for r in caplog.records if "Scrimmage knows which" in r.getMessage()] == [
+        '[[sensor]] "cr": CANrange:5 is on CAN_S1 and CAN_S2: add @CAN_S1 or @CAN_S2 to it in the config so '
+        "Scrimmage knows which; it is left unbound"]
+
+
 def test_a_bussed_canrange_on_another_bus_says_which_bus():
     w = world({**CANRANGE, "ctre": "CANrange:5@CAN_S1"})
     hal = HalState()

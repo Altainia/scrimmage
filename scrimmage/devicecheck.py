@@ -128,6 +128,7 @@ def check_devices(world, hal: HalState, robot_time: float) -> list[DeviceRow]:
     bound_keys = {b.device_key for b, _ in bindings} | set(scrimmage_sensor_devices(world))   # a sensor's CANrange
     counters = {"motor": 0, "encoder": 0, "gyro": 0}
     rows: list[DeviceRow] = []
+    kept: dict[tuple[str, int], tuple[str, str]] = {}    # (label, id) a bus-less binding bound -> (its slot, the bus)
     for b, what in bindings:
         counters[what] += 1
         slot = _binding_name(b, what, counters[what])
@@ -136,6 +137,9 @@ def check_devices(world, hal: HalState, robot_time: float) -> list[DeviceRow]:
         can = _expected_can(key)
         if can is not None:
             rows.append(_can_row(slot, can, key, hal, made, bound_can, robot_time, several))
+            if can[2] is None and (resolved := hal.resolve(*key)) is not None \
+                    and (on := split_bus(resolved)[1]) is not None:
+                kept.setdefault(can[:2], (slot, on))
         elif typ in SCRIMMAGE_TYPES:
             rows.append(_scrimmage_row(slot, key, hal, bound_keys, robot_time))
         else:
@@ -146,9 +150,15 @@ def check_devices(world, hal: HalState, robot_time: float) -> list[DeviceRow]:
     for label, ident, bus in sorted(made, key=lambda c: (c[0], c[1], _bus_order(c[2]))):
         if (label, ident, bus) not in bound_can and not is_left_out(left_out, label, ident, bus):
             device = _ident(label, ident, bus, several)
-            rows.append(DeviceRow(None, label, None, device, "extra", [],
-                                  i18n.t("the robot code made {device}, but nothing in the config uses it",
-                                         device=device), made_id=_config_id(label, ident, bus, several)))
+            if (label, ident) in kept and bus is not None:    # a bus-less binding kept the one on another bus
+                slot, on = kept[label, ident]
+                note = i18n.t("the robot code made {device}, but nothing in the config uses it: {slot}'s ID names no "
+                              "bus, and Scrimmage kept the one on {kept} for it (add {suffix} to {slot}'s ID to use "
+                              "this one)", device=device, slot=slot, kept=bus_label(on), suffix=bus_suffix(bus))
+            else:
+                note = i18n.t("the robot code made {device}, but nothing in the config uses it", device=device)
+            rows.append(DeviceRow(None, label, None, device, "extra", [], note,
+                                  made_id=_config_id(label, ident, bus, several)))
     for typ, name in sorted(d for d in hal.devices if d[0] in SCRIMMAGE_TYPES):
         if (typ, name) not in bound_keys and (typ, name, None) not in left_out:
             rows.append(DeviceRow(None, _scrimmage_kind(typ), None, f"{typ}:{name}", "extra", [],
@@ -172,8 +182,15 @@ def _can_row(slot, can, key, hal, made, bound_can, robot_time, several) -> Devic
     if resolved is not None:
         on = bus if bus is not None else split_bus(resolved)[1]
         want = _ident(label, ident, on, several)
-        return DeviceRow(slot, label, want, want, "ok", [],
-                         i18n.t("{slot}: {device} is there", slot=slot, device=want),
+        # a binding without a bus, of a device also made on other buses: kept the one it found first (the bridge warns)
+        others = sorted({b for lb, i, b in made if (lb, i) == (label, ident) and b not in (None, on)}, key=_bus_order)
+        if bus is None and on is not None and others:
+            note = i18n.t("{slot}: {device} is there, but the robot code made one on {others} too: Scrimmage kept the "
+                          "one it found first; add {suffix} to {slot}'s ID so Scrimmage knows which", slot=slot,
+                          device=want, others=buses_said(others), suffix=bus_suffix(on))
+        else:
+            note = i18n.t("{slot}: {device} is there", slot=slot, device=want)
+        return DeviceRow(slot, label, want, want, "ok", [], note,
                          made_id=_config_id(label, ident, on, several or bus is not None))
     want = _ident(label, ident, bus, several)
     # the same kind and id: on the binding's bus (any, for a binding without one), and on another bus

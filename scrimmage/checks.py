@@ -446,7 +446,7 @@ def shown(text):
 
 def _devices_seen(hal) -> str:
     """The devices a "no HAL value" message lists: names without their buses on a robot that uses one bus."""
-    return ", ".join(sorted(f"{typ}/{hal.shown(d)}" for typ, d in hal.devices))
+    return ", ".join(sorted(f"{typ}/{hal.shown(d, typ)}" for typ, d in hal.devices))
 
 
 def _far(v: float) -> str:

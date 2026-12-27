@@ -739,7 +739,7 @@ def not_modeled_mistakes(cfg: dict, insts, bindings: dict) -> list[str]:
     def key_of(kind, c):
         try:
             return device_key_of(kind, c)
-        except ValueError:      # a bad bus: the binding itself says so when the world is built
+        except ValueError:      # a bad bus: slot_bindings refused it already, naming the slot (ids.py)
             return None
 
     bound = {key_of(kind, c) for kind in ("motor", "encoder", "gyro") for c in bindings.get(kind, [])}

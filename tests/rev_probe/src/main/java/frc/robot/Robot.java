@@ -29,7 +29,8 @@ import static org.wpilib.units.Units.RPM;
  *
  * <p>Environment: PROBE_INVERT=1 configures SPARK 1 inverted, and its absolute encoder inverted; PROBE_FEEDBACK=abs
  * closes the arm's loop on the absolute encoder instead of the built-in encoder; PROBE_COLOR=1 adds a REV Color Sensor
- * V3 on I2C port 1 (the sensor's i2c = "mxp") and prints its readings on a "color ..." line every 5 loops.
+ * V3 on I2C port 1 (the sensor's i2c = "mxp") and prints its readings on a "color ..." line every 5 loops;
+ * PROBE_BUS=CAN_S2 (any CANPort name) puts every SPARK on that CAN bus instead of CAN_S0.
  *
  * <p>REVLib 2027 has no conversion factors, so the probe converts its readings itself: the built-in encoder's motor
  * rotations to arm degrees (60:1 gearbox) and the absolute encoder's rotations to degrees; its position PIDs and
@@ -43,10 +44,11 @@ import static org.wpilib.units.Units.RPM;
 public class Robot extends TimedRobot {
   static final double ARM_DEG_PER_ROT = 360.0 / 60.0;  // the built-in encoder: arm degrees per motor rotation
 
+  static final CANPort BUS = CANPort.valueOf(System.getenv().getOrDefault("PROBE_BUS", "CAN_S0"));
   // created before the robot's first loop, in a static field
-  static final SparkMax arm = new SparkMax(CANPort.CAN_S0, 1, MotorType.kBrushless);
-  private final SparkMax follower = new SparkMax(CANPort.CAN_S0, 2, MotorType.kBrushless);
-  private final SparkMax orphan = new SparkMax(CANPort.CAN_S0, 4, MotorType.kBrushless);
+  static final SparkMax arm = new SparkMax(BUS, 1, MotorType.kBrushless);
+  private final SparkMax follower = new SparkMax(BUS, 2, MotorType.kBrushless);
+  private final SparkMax orphan = new SparkMax(BUS, 4, MotorType.kBrushless);
   private SparkMax shooter;  // created lazily, in teleopStart
 
   // A student-style physics sim, as in REV's examples. Under scrimmage the agent turns its iterate into a no-op.
@@ -96,7 +98,7 @@ public class Robot extends TimedRobot {
   @Override
   public void teleopStart() {
     if (shooter == null) {
-      shooter = new SparkMax(CANPort.CAN_S0, 3, MotorType.kBrushless);
+      shooter = new SparkMax(BUS, 3, MotorType.kBrushless);
       System.out.println("created SPARK MAX 3");
     }
   }
