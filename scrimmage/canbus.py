@@ -20,6 +20,10 @@ _PHOENIX_NO_BUS = re.compile(r"(?<=\(v6\))(?=\[\d+\])")
 _REV = r"^(?:SparkMax|SparkFlex|SPARK MAX |SPARK Flex )\["
 _REV_BUS = re.compile(_REV + r"(?P<port>\d+,)(?=\d+\])")
 _REV_NO_BUS = re.compile(_REV + r"(?=\d+\])")
+# A CAN device's name without its bus, as a config writes it: "Talon FX (v6)[1]" -> TalonFX:1, "SPARK MAX [3]" -> SparkMax:3
+_PHOENIX_SHORT = re.compile(r"(?P<kind>[^\[\]/]+?) \(v6\)\[(?P<id>\d+)\]")
+_REV_SHORT = re.compile(r"(?P<kind>SparkMax|SparkFlex|SPARK MAX |SPARK Flex )\[(?P<id>\d+)\]")
+_REV_KIND = {"SparkMax": "SparkMax", "SparkFlex": "SparkFlex", "SPARK MAX ": "SparkMax", "SPARK Flex ": "SparkFlex"}
 _BUS_NAME = re.compile(r"[A-Za-z0-9_-]+")
 # Looks like a CANPort but isn't one (can_s5, can_d20, can_s01): refused for Phoenix kinds too, as a likely typo that
 # would otherwise be taken as a CANivore's name and leave the device unbound.
@@ -91,3 +95,31 @@ def bus_suffix(bus: str) -> str:
     if not bus:
         return "@default"
     return "@" + (bus.upper() if bus in PORTS else bus)
+
+
+def buses_said(buses: list[str]) -> str:
+    """Buses in a sentence: "CAN_S1 and CAN_S2"."""
+    words = [bus_label(b) for b in buses]
+    return words[0] if len(words) == 1 else i18n.t("{names} and {last}", names=", ".join(words[:-1]), last=words[-1])
+
+
+def suffixes_said(buses: list[str]) -> str:
+    """The suffixes that would name each of `buses`, to choose from: "@CAN_S1 or @CAN_S2"."""
+    words = [bus_suffix(b) for b in buses]
+    return words[0] if len(words) == 1 else i18n.t("{names} or {last}", names=", ".join(words[:-1]), last=words[-1])
+
+
+def on_bus(text: str, bus: str | None, shown: bool = True) -> str:
+    """`text` naming a device, with "on <bus>" after it when `shown` (HalState.shows_buses) and it has a bus."""
+    return i18n.t("{device} on {bus}", device=text, bus=bus_label(bus)) if shown and bus is not None else text
+
+
+def short_name(device: str) -> str | None:
+    """A CAN device's name (bus or not, sub-device or not) as a config writes it: "TalonFX:1" for "Talon FX (v6)[1]",
+    "SparkMax:3" for "SparkMax[2,3]" or "SPARK MAX [3]"; None for any other device."""
+    name = split_bus(device)[0].split("/", 1)[0]
+    if m := _PHOENIX_SHORT.fullmatch(name):
+        return f"{m['kind'].replace(' ', '')}:{m['id']}"
+    if m := _REV_SHORT.fullmatch(name):
+        return f"{_REV_KIND[m['kind']]}:{m['id']}"
+    return None

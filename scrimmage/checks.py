@@ -444,6 +444,11 @@ def shown(text):
     return text.words() if isinstance(text, Said) else text
 
 
+def _devices_seen(hal) -> str:
+    """The devices a "no HAL value" message lists: names without their buses on a robot that uses one bus."""
+    return ", ".join(sorted(f"{typ}/{hal.shown(d)}" for typ, d in hal.devices))
+
+
 def _far(v: float) -> str:
     """A shown pose or odometry distance: a place finer than the table's, so a fail never reads as its bound."""
     return units.fmt(v, "field", fewer=-1)
@@ -680,7 +685,7 @@ class SignalCheck(Check):
         """Why the signal has no value: machine text and words from one builder (worded())."""
         name = self.signal.name
         if name.startswith("hal:"):
-            seen = ", ".join(f"{typ}/{d}" for typ, d in sorted(session.bridge.hal.devices))
+            seen = _devices_seen(session.bridge.hal)
             return worded(lambda: t("no HAL value {name}; devices seen: {seen}", name=name, seen=seen or t("none")))
         if at_end:
             return worded(lambda: t("{name} has no value at the end of the step", name=name))
@@ -711,8 +716,7 @@ class SignalCheck(Check):
             if self.worst_excess is None:
                 msg = f"{self._missing(session, False)} (first at t={self.first_missing}); expected {self._expected()}"
                 first = self.first_missing
-                seen = (", ".join(f"{typ}/{d}" for typ, d in sorted(session.bridge.hal.devices))
-                        if name.startswith("hal:") else None)
+                seen = _devices_seen(session.bridge.hal) if name.startswith("hal:") else None
 
                 def words() -> str:   # a whole sentence for each: a HAL value or not, sampled or not
                     if seen is not None:

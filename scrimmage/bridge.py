@@ -17,7 +17,7 @@ from websockets.protocol import State as WsState
 from . import fieldframe
 from . import i18n, installed
 from .bindings import CTRE_DEVICES, REV_DEVICES, is_left_out, resolve_device_key
-from .canbus import split_bus
+from .canbus import bus_label, bus_suffix, buses_said, on_bus, short_name, split_bus, suffixes_said
 from .config import DEFAULT_ODOMETRY
 from . import foreign_writes as fwn
 from .driverstation import DriverStationState, real_ds_report
@@ -27,7 +27,7 @@ from .pneumatics.runtime import PH_TYPE
 from .protocol import DeviceKey, HalState, OutboundCache, frame
 from .recorder import Recorder
 from .sensors.spec import FAST_DEVICE, LASERCAN_TYPE, device_key
-from .world import World, idle_sleep
+from .world import World, _label, idle_sleep
 
 log = logging.getLogger("scrimmage")
 
@@ -98,6 +98,48 @@ def robot_language(command: list[str]) -> str | None:
     return None
 
 
+def _said(hal: HalState, device: str) -> str:
+    """A device name in a warning: without its bus, then "on <bus>" if the robot uses several buses."""
+    name, bus = split_bus(device)
+    return on_bus(name, bus, hal.shows_buses())
+
+
+def wrong_bus_message(device: str, other: str) -> str:
+    """A binding with a bus (`device`, its key's name) whose device the robot program made on bus `other` instead."""
+    name, bus = split_bus(device)
+    return i18n.t("config expects {device} on {bus}, but the robot program made it on {other}: use {suffix} in that "
+                  "binding", device=short_name(name) or name, bus=bus_label(bus), other=bus_label(other),
+                  suffix=bus_suffix(other))
+
+
+def ambiguous_message(base: str, buses: list[str], kept: str | None, binding: tuple[str, str] | None = None) -> str:
+    """HalState.ambiguous()'s (base, buses, kept) in words; `binding`: (its label, its short form) when known."""
+    said = dict(short=binding[1] if binding else short_name(base) or base, buses=buses_said(buses),
+                suffixes=suffixes_said(buses))
+    if kept is None:
+        msg = i18n.t("{short} is on {buses}: add {suffixes} to it in the config so Scrimmage knows which; it is left "
+                     "unbound", **said)
+    else:
+        msg = i18n.t("{short} is on {buses}: add {suffixes} to it in the config so Scrimmage knows which; Scrimmage "
+                     "kept the one on {kept}", kept=bus_label(kept), **said)
+    return i18n.t("{where}: {problem}", where=binding[0], problem=msg) if binding else msg
+
+
+def busless_bindings(world: World) -> dict[str, tuple[str, str]]:
+    """The config's CAN bindings that name no bus: the bus-less base HalState resolves for each ("Talon FX (v6)[1]")
+    -> (the binding's label, its short form: "motor fl_drive", "TalonFX:1"). The first binding of a base wins."""
+    out: dict[str, tuple[str, str]] = {}
+    for group, abs_suffix in ((world.motors, False), (world.encoders, True), (world.gyros, False)):
+        for i, b in enumerate(group, 1):
+            dev = b.device_key[1]
+            if not isinstance(dev, str) or split_bus(dev)[1] is not None or (short := short_name(dev)) is None:
+                continue
+            if abs_suffix and getattr(b, "kind", None) == "REV":    # a SPARK's absolute encoder: SparkMaxAbs:3
+                short = short.replace(":", "Abs:")
+            out.setdefault(dev.split("/", 1)[0], (_label(b, i), short))
+    return out
+
+
 def phoenix_inputs(world: World) -> set[DeviceKey]:
     """The Phoenix 6 devices scrimmage simulates, whose `>` inputs robot code must leave alone."""
     keys: set[DeviceKey] = set()
@@ -125,18 +167,25 @@ def missing_device_warnings(hal: HalState, expected: list[DeviceKey]) -> list[st
         m = PHOENIX_NAME.search(name)   # a bus-less name
         return (m["kind"], int(m["id"])) if m else None
 
-    names = {(t, split_bus(d)[0]) for t, d in hal.devices}
-    present = sorted({d for _, d in names if kind_id(d) is not None})
+    names = {(t, *split_bus(d)) for t, d in hal.devices}     # (type, name without its bus, bus)
+    present = sorted({_said(hal, d) for _, d in hal.devices if kind_id(split_bus(d)[0]) is not None})
     out, missing = [], []
-    for typ, name in expected:
-        if resolve_device_key(hal, (typ, name)) is not None:
+    for typ, device in expected:
+        if resolve_device_key(hal, (typ, device)) is not None:
             continue
+        name, bus = split_bus(device)
+        here = sorted(b for t, d, b in names if t == typ and d == name and b is not None)
+        if bus is not None and here:
+            out.append(wrong_bus_message(device, here[0]))
+            continue
+        if bus is None and here:
+            continue    # made on several buses: ambiguous_message says how to choose
         want = kind_id(name)
-        similar = sorted(d for t, d in names if t == typ and d != name and want and kind_id(d) == want)
+        similar = sorted(d for t, d, _ in names if t == typ and d != name and want and kind_id(d) == want)
         if similar:
             out.append(f'config expects {name}, robot has {similar[0]}: set device = "{similar[0]}" in that binding')
         else:
-            missing.append(name)
+            missing.append(_said(hal, device))
     if missing:
         have = f"the robot has {', '.join(present)}" if present else "the robot has no Phoenix 6 devices"
         out.append(f"config expects {', '.join(missing)}, but the robot program hasn't created "
@@ -199,11 +248,19 @@ def rev_unhelped(hal: HalState, missing: list[DeviceKey], with_helpers: bool = F
     then (a SPARK still missing is a CAN id or a SPARK still to come), unless `with_helpers`."""
     if not with_helpers and any(t == REV_TYPE for t, _ in hal.devices):
         return []
-    own = {(m["label"], m["id"]) for _, d in hal.devices if (m := REV_OWN_NAME.fullmatch(d))}
+    own = set()
+    for _, d in hal.devices:
+        name, bus = split_bus(d)
+        if m := REV_OWN_NAME.fullmatch(name):
+            own.add((m["label"], m["id"], bus))
     out = []
     for key in missing:
-        m = REV_NAME.fullmatch(key[1])
-        if m and (REV_LABEL[m["kind"]], m["id"]) in own:
+        name, bus = split_bus(key[1])
+        if (m := REV_NAME.fullmatch(name)) is None:
+            continue
+        spark = (REV_LABEL[m["kind"]], m["id"])
+        # on its bus; a binding without a bus, or REVLib 2026's names (no bus), match any
+        if any(o[:2] == spark and (bus is None or o[2] in (None, bus)) for o in own):
             out.append(key)
     return out
 
@@ -238,8 +295,8 @@ def missing_rev_warnings(hal: HalState, expected: list[DeviceKey], motors=None, 
     python = language == "python"
     unhelped = rev_unhelped(hal, [key for key in expected if key not in hal.devices], with_helpers=python)
     if unhelped:
-        sparks = ", ".join(f"{REV_LABEL[m['kind']]} {m['id']}" for k in unhelped if (m := REV_NAME.fullmatch(k[1])))
-        names = ", ".join(k[1] for k in unhelped)
+        sparks = ", ".join(spark for k in unhelped if (spark := _spark(k[1], hal.shows_buses())) is not None)
+        names = ", ".join(_said(hal, k[1]) for k in unhelped)
         if python and (agent == "loaded" or any(t == REV_TYPE for t, _ in hal.devices)):
             out.append(f"config expects {names}, but the robot program created {sparks} before scrimmage's REV "
                        "helper loaded (for example at import time of robot.py): create SPARKs in the robot's __init__ or a "
@@ -253,40 +310,62 @@ def missing_rev_warnings(hal: HalState, expected: list[DeviceKey], motors=None, 
                        f"robot's REV SPARKs: the robot program created {sparks} with no scrimmage helper "
                        f"({rev_agent_reason(agent)}); {REV_AGENT_FIX}")
         expected = [key for key in expected if key not in unhelped]
-    present = sorted((d for t, d in hal.devices if t == REV_TYPE), key=_rev_order)
+    present = sorted(((*split_bus(d), d) for t, d in hal.devices if t == REV_TYPE), key=_rev_order)  # (name, bus, d)
     missing = []
     for key in expected:
         if key in hal.devices:
             continue
-        want = REV_NAME.fullmatch(key[1])
-        other = [d for d in present if want and (m := REV_NAME.fullmatch(d)) and m["id"] == want["id"]]
+        name, bus = split_bus(key[1])
+        here = sorted(b for n, b, _ in present if n == name and b is not None)
+        if bus is not None and here:
+            out.append(wrong_bus_message(key[1], here[0]))
+            continue
+        if bus is None and here:
+            continue    # made on several buses: ambiguous_message says how to choose
+        want = REV_NAME.fullmatch(name)
+        other = [(n, d) for n, b, d in present if want and (m := REV_NAME.fullmatch(n)) and m["id"] == want["id"]
+                 and (bus is None or b == bus)]
         if other:
-            kind = REV_NAME.fullmatch(other[0])["kind"]
+            kind = REV_NAME.fullmatch(other[0][0])["kind"]
             forms = [f'"{kind}{suffix}:{want["id"]}"' for suffix, keys in (("", motors), ("Abs", encoders))
                      if key in keys]
-            out.append(f"config expects {key[1]}, robot has {other[0]}: use {kind} in that binding's rev "
-                       f"({' / '.join(forms)})")
+            out.append(f"config expects {_said(hal, key[1])}, robot has {_said(hal, other[0][1])}: use {kind} in that "
+                       f"binding's rev ({' / '.join(forms)})")
         else:
-            missing.append(key[1])
+            missing.append(_said(hal, key[1]))
     if missing:
-        have = f"the robot has {', '.join(present)}" if present else "the robot has no REV SPARKs"
+        have = (f"the robot has {', '.join(_said(hal, d) for _, _, d in present)}" if present
+                else "the robot has no REV SPARKs")
         out.append(f"config expects {', '.join(missing)}, but the robot program hasn't created "
                    f"{'it' if len(missing) == 1 else 'them'} {MISSING_AFTER:g} s after connecting; "
                    f"check the CAN ids in the config ({have})")
     return out
 
 
-def _rev_order(name: str):
+def _rev_order(helper: tuple[str, str | None, str]):
+    """present's order in missing_rev_warnings: by id, kind, then bus."""
+    name, bus, _ = helper
     m = REV_NAME.fullmatch(name)
-    return (int(m["id"]), m["kind"]) if m else (1 << 30, name)
+    return (int(m["id"]), m["kind"], bus or "") if m else (1 << 30, name, bus or "")
 
 
-def unbound_rev_message(name: str) -> str:
+def _spark(device: str, several: bool) -> str | None:
+    """A SPARK helper's name as people say it ("SPARK MAX 3", "on <bus>" after it when `several`); None if it isn't."""
+    name, bus = split_bus(device)
+    m = REV_NAME.fullmatch(name)
+    return on_bus(f"{REV_LABEL[m['kind']]} {m['id']}", bus, several) if m else None
+
+
+def unbound_rev_message(device: str, several: bool = False) -> str:
+    """A SPARK helper (`device`) nothing binds; `several` (HalState.shows_buses): name its bus, and in the fix."""
+    name, bus = split_bus(device)
     m = REV_NAME.fullmatch(name)
     if m is None:
-        return f"the robot program created {name}, but nothing in the config binds it"
-    return (f"the robot program created {REV_LABEL[m['kind']]} {m['id']}, but nothing in the config binds it: it runs "
-            f'in REV\'s simulation with no physics (bind it with rev = "{m["kind"]}:{m["id"]}")')
+        return f"the robot program created {device}, but nothing in the config binds it"
+    spark = _spark(device, several)
+    spec = f"{m['kind']}:{m['id']}" + (bus_suffix(bus) if several and bus is not None else "")
+    return (f"the robot program created {spark}, but nothing in the config binds it: it runs in REV's simulation "
+            f'with no physics (bind it with rev = "{spec}")')
 
 
 def rev_unavailable_message(state: str, language: str | None = None, python: str | None = None) -> str:
@@ -373,6 +452,8 @@ class Bridge:
         self._rev_motor_keys = {m.device_key for m in world.motors if m.kind == "REV"}
         self._rev_encoder_keys = {e.device_key for e in world.encoders if e.kind == "REV"}
         self._rev_unbound: set[DeviceKey] = set()   # SPARKs nothing binds, reported this connection
+        self._busless = busless_bindings(world)     # for ambiguous_message: who asks for a bus-less name
+        self._ambiguous_warned: set[str] = set()    # bus-less names on several buses, reported this run
         self._rev_present: set[DeviceKey] = set()   # ScrimmageREV helpers seen this connection
         self._ph_present: set[DeviceKey] = set()    # ScrimmagePH devices (REV Pneumatic Hubs) seen this connection
         # The [[sensor]] color sensors' SimDevices (REV Color Sensor V3), and those seen this connection
@@ -551,9 +632,19 @@ class Bridge:
         name, bus = split_bus(dev[1])
         m = REV_NAME.fullmatch(name)
         left_out = m is not None and is_left_out(self._left_out, REV_LABEL[m["kind"]], int(m["id"]), bus)
-        if dev not in self._rev_expected and dev not in self._rev_unbound and not left_out:
+        # A binding without a bus binds it, or, on several buses, has ambiguous_message say which it kept
+        bound = dev in self._rev_expected or (dev[0], name) in self._rev_expected
+        if not bound and dev not in self._rev_unbound and not left_out:
             self._rev_unbound.add(dev)
-            log.warning("%s", unbound_rev_message(dev[1]))
+            log.warning("%s", unbound_rev_message(dev[1], self.hal.shows_buses()))
+
+    def _warn_ambiguous(self) -> None:
+        """Say once per run, for each bus-less name a binding looked up, that the robot program made its device on
+        several buses (HalState.ambiguous()), and the fix."""
+        for base, buses, kept in self.hal.ambiguous():
+            if base not in self._ambiguous_warned:
+                self._ambiguous_warned.add(base)
+                log.warning("%s", ambiguous_message(base, buses, kept, self._busless.get(base)))
 
     def _check_rev_available(self) -> bool:
         """Report (once per connection) the agent saying REV can't be simulated, when the config binds SPARKs.
@@ -746,6 +837,7 @@ class Bridge:
         self._warned = set()
         self._devices_checked = False
         self._rev_unbound = set()
+        self._ambiguous_warned = set()
         self._rev_present = set()
         self._ph_present = set()
         self._color_present = set()
@@ -834,6 +926,7 @@ class Bridge:
         """Periodic extras, on simulated time since the robot program connected."""
         t = self._ticks
         rev_ok = self._check_rev_available()
+        self._warn_ambiguous()
         if not self._devices_checked and now >= MISSING_AFTER - 1e-6:   # summed timesteps fall just short
             self._devices_checked = True
             msgs = missing_device_warnings(self.hal, self._expected)

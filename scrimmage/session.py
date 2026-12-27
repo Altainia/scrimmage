@@ -842,8 +842,11 @@ class Session:
     def hal(self, device_filter: str = "") -> dict:
         self._require_started()
         f = device_filter.lower()
-        return {f"{typ}/{dev}": dict(vals) for (typ, dev), vals in sorted(self.bridge.hal.devices.items())
-                if f in f"{typ}/{dev}".lower()}
+        hal = self.bridge.hal
+        # without their buses on a robot that uses one bus (bus-less names resolve, so they can be asked for)
+        listed = sorted(((f"{typ}/{hal.shown(dev)}", vals) for (typ, dev), vals in hal.devices.items()),
+                        key=lambda kv: kv[0])
+        return {name: dict(vals) for name, vals in listed if f in name.lower()}
 
     def console(self, since: int = 0) -> dict:
         self._require_started()
@@ -865,7 +868,7 @@ class Session:
                 "real_ds": self.real_ds,
                 "connected": b is not None and b.ws is not None,
                 "port": b.bound_port if b is not None else None, "robot": robot,
-                "devices": sorted(f"{t}/{d}" for t, d in b.hal.devices) if b is not None else [],
+                "devices": sorted(f"{t}/{b.hal.shown(d)}" for t, d in b.hal.devices) if b is not None else [],
                 "warnings": [*self.world.warnings, *self.phoenix_warnings(), *self._ds_notes],
                 "rev_state": self.rev_state(),
                 **self._device_status(), **self._phoenix_status()}

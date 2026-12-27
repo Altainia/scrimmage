@@ -165,3 +165,10 @@ def test_one_id_on_two_buses_is_two_devices(tmp_path):
 def test_one_device_bound_twice_is_refused(tmp_path, a, b):
     with pytest.raises(ConfigError, match="is bound by motor m1 and motor m2"):
         two_motors(tmp_path, a, b)
+
+
+def test_a_device_bound_twice_is_named_as_written(tmp_path):
+    with pytest.raises(ConfigError, match=r"TalonFX:1@CAN_S1 is bound by motor m1 and motor m2"):
+        two_motors(tmp_path, "TalonFX:1@CAN_S1", "TalonFX:1@can_s1")
+    with pytest.raises(ConfigError, match=r"TalonFX:1@CAN_S1 is bound by motor m1 and motor m2"):
+        two_motors(tmp_path, "TalonFX:1", "TalonFX:1@CAN_S1")

@@ -83,6 +83,24 @@ def test_hal_lists_devices():
     run(main())
 
 
+def test_device_lists_name_buses_only_on_a_robot_with_several():
+    import json
+
+    async def main():
+        s = Session(FAKE, nt=False)
+        try:
+            await s.start()
+            hal = s.bridge.hal
+            hal.apply(json.dumps({"type": "CANMotor", "device": "Talon FX (v6)[can_s0][1]", "data": {"<x": 1}}))
+            assert "CANMotor/Talon FX (v6)[1]" in s.hal("talon") and "CANMotor/Talon FX (v6)[1]" in s.status()["devices"]
+            hal.apply(json.dumps({"type": "CANMotor", "device": "Talon FX (v6)[can_s1][1]", "data": {"<x": 2}}))
+            assert set(s.hal("talon")) == {"CANMotor/Talon FX (v6)[can_s0][1]", "CANMotor/Talon FX (v6)[can_s1][1]"}
+            assert "CANMotor/Talon FX (v6)[can_s1][1]" in s.status()["devices"]
+        finally:
+            await s.stop()
+    run(main())
+
+
 def test_robot_stall_is_reported(tmp_path):
     cfg = fake_config(tmp_path, '["{python}", "fake_robot_main.py", "--lockstep", "--stall-after", "10"]',
                       "[session]\nstep_timeout = 0.5\n")

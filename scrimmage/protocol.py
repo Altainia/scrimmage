@@ -200,6 +200,14 @@ class HalState:
         """Every CAN bus a device was seen on ("" is Phoenix's default bus)."""
         return self.devices.buses()
 
+    def shows_buses(self) -> bool:
+        """Whether what Scrimmage says names devices' buses: only on a robot that uses more than one."""
+        return len(self.buses()) > 1
+
+    def shown(self, device: str) -> str:
+        """A device's name as listings show it: without its bus unless the robot uses several (shows_buses)."""
+        return device if self.shows_buses() else split_bus(device)[0]
+
     def wire_name(self, typ: str, device: str) -> str:
         """The name the robot program gave the device (`typ`, `device`) (canonical or bus-less): its bus as written."""
         canonical = self.devices.resolve(typ, device)
