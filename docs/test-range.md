@@ -1766,7 +1766,8 @@ When the world has a range, the run's `report.json` and `report.md` add:
 - `## Score`: per goal, balls scored, fired, held and on the field;
 - `## Balls`: **a table of the balls that took part**: one row each for the balls fired, collected, scored, stuck,
   out, taken by a sink, or moved more than a ball radius from where they started. A ball a source made counts from
-  where it was made; one made again has a row for each time it took part. The Test tab's runs list the same balls. For
+  where it was made, so one that nothing has moved yet isn't listed; one made again has a row for each time it
+  took part. The Test tab's runs list the same balls. For
   each: when it was fired, the robot's pose and speed, the hood angle, wheel speed, exit speed, spin and the wheel's
   slip at the exit, its outcome, and where it ended up (the goal and time it scored in, the point it came to rest or
   left the field, or the launcher's status), and what it touched first. The balls that never took part are **counted**
