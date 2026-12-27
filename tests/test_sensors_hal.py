@@ -464,3 +464,22 @@ def test_the_bridge_gives_the_missing_lasercan_warning_its_language_and_helper_s
     asyncio.run(bridge._on_tick(2.0))
     (msg,) = [r.getMessage() for r in caplog.records if "LaserCAN 7" in r.getMessage()]
     assert "(boom)" in msg, msg
+
+
+def test_a_busless_canrange_on_two_buses_gets_only_the_ambiguity_warning():
+    # The bridge's ambiguous_message says how to choose; "hasn't created it ... check the id" would contradict it.
+    w = world(CANRANGE)
+    hal = HalState()
+    hal.devices[("CAN", "CANrange (v6)[can_s1][5]")] = {}
+    hal.devices[("CAN", "CANrange (v6)[can_s2][5]")] = {}
+    assert w.sensors.missing_devices(hal, 2.0) == []
+    assert hal.ambiguous() == [("CANrange (v6)[5]", ["can_s1", "can_s2"], None)]
+
+
+def test_a_bussed_canrange_on_another_bus_says_which_bus():
+    w = world({**CANRANGE, "ctre": "CANrange:5@CAN_S1"})
+    hal = HalState()
+    hal.devices[("CAN", "CANrange (v6)[can_s2][5]")] = {}
+    assert w.sensors.missing_devices(hal, 2.0) == [
+        '[[sensor]] "cr": config expects CANrange:5 on CAN_S1, but the robot program made it on CAN_S2: use @CAN_S2 in '
+        "that binding"]

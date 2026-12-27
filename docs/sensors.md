@@ -336,7 +336,9 @@ public void robotPeriodic() {
 
 **Mistakes the run tells you about.** A device in the config that the robot never creates is one warning naming it.
 For a LaserCAN it says what to do: the LaserCANs the robot did create (a wrong id), the helper's reason when it says
-it's unavailable, or how to load the helper. A CANrange or LaserCAN the robot creates that no sensor names is listed as
+it's unavailable, or how to load the helper. For a CANrange whose `ctre` names a bus, made by the robot on another
+bus, the warning names the bus the robot used. A CANrange whose `ctre` names no bus, made by the robot on two buses,
+gets the warning a motor's ID gets then: add the bus to `ctre` (`"CANrange:2@CAN_S1"`). A CANrange or LaserCAN the robot creates that no sensor names is listed as
 not modeled; put `not_modeled = ["CANrange:<id>"]` (or `"LaserCAN:<id>"`) in
 `[robot_program]` to hide it.
 

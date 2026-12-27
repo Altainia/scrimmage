@@ -86,7 +86,7 @@ def with_bus(device: str, bus: str | None) -> str:
 def bus_label(bus: str) -> str:
     """A bus as messages name it."""
     if not bus:
-        return i18n.t("the default bus (CANBus())")
+        return i18n.t("the default bus ({code})", code="CANBus()")
     return bus.upper() if bus in PORTS else bus
 
 
@@ -129,3 +129,11 @@ def short_name(device: str) -> str | None:
     if m := _REV_SHORT.fullmatch(name):
         return f"{_REV_KIND[m['kind']]}:{m['id']}"
     return None
+
+
+def wrong_bus_message(device: str, other: str) -> str:
+    """A binding with a bus (`device`, its key's name) whose device the robot program made on bus `other` instead."""
+    name, bus = split_bus(device)
+    return i18n.t("config expects {device} on {bus}, but the robot program made it on {other}: use {suffix} in that "
+                  "binding", device=short_name(name) or name, bus=bus_label(bus), other=bus_label(other),
+                  suffix=bus_suffix(other))
