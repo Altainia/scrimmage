@@ -22,7 +22,10 @@ from ..years import newest_first
 from .spec import _SECTIONS, MATERIALS, PLATE_ROLES, UNITS
 
 CONTROLS = ("speed", "voltage", "free")
-_FIXED = ("pieces", "materials", "treads", "motors", "controls", "units", "plate_roles")  # choices that do not depend on the idea
+PIECE_KINDS = ("squishy", "rigid")  # as spec_piece._parse_piece_shape reads them
+PIECE_SHAPES = ("sphere", "box", "cylinder", "disc", "ring", "mesh")
+_FIXED = ("pieces", "materials", "treads", "motors", "controls", "units", "plate_roles", "piece_kinds", "piece_shapes",
+          "piece_presets")  # choices that do not depend on the idea
 
 
 @dataclass(frozen=True)
@@ -44,11 +47,13 @@ class Field:
     seed: object | None = None  # what a mode switch writes when this key becomes required
     when: dict | None = None  # choice value (or "set") -> {"requires": [keys], "forbids": [keys]}
     vector: str | None = None  # "velocity": shown as a speed and direction, or x, y, z
-    derived: tuple | None = None  # rules filling it when left out: ({"if_set": key, "value": v} | {"value": v}, ...)
+    derived: tuple | None = None  # rules filling it when left out: {"if_set": key, "value": v} | {"lookup": key,
+    #                               "table": a LOOKUPS name} | {"value": v}, the first that gives a value
+    form: dict | None = None  # {"switch": name, "value": form}: one of two ways to give the same thing (FORMS)
 
 
 def _load() -> dict[str, Field]:
-    raw = tomllib.loads(Path(__file__).with_name("fields.toml").read_text(encoding="utf-8"))
+    raw = _RAW
     out = {}
     for section, (keys, lengths) in _SECTIONS.items():
         for key in keys:
@@ -59,11 +64,21 @@ def _load() -> dict[str, Field]:
                                             axes=bool(v.get("axes", False)), measures=v.get("measures"),
                                             shown_when=v.get("shown_when"), unset=v.get("unset"), seed=v.get("seed"),
                                             when=v.get("when"), vector=v.get("vector"),
-                                            derived=tuple(v["derived"]) if "derived" in v else None)
+                                            derived=tuple(v["derived"]) if "derived" in v else None,
+                                            form=v.get("form"))
     return out
 
 
+_RAW = tomllib.loads(Path(__file__).with_name("fields.toml").read_text(encoding="utf-8"))
 FIELDS = _load()
+GROUPS: dict[str, list[str]] = _RAW["groups"]  # each section's groups, in the inspector's order
+FORMS: dict[str, dict] = _RAW["forms"]  # section -> switch -> {default, order, forms: {name: {label, from}}}
+# derived rules' { lookup = key, table }: a piece's kind and shape when left out are its preset's
+LOOKUPS = {
+    "preset_kinds": {**{b: "squishy" for b in PRESETS["ball"]}, **{p: "rigid" for p in PRESETS.get("piece", {})}},
+    "preset_shapes": {**{b: "sphere" for b in PRESETS["ball"]},
+                      **{p: v["shape"] for p, v in PRESETS.get("piece", {}).items()}},
+}
 
 # A key's units kind (units.py) by the unit it gives, as the Bench tab's kindOf (static/bench_fields.js): a length is
 # "length" (in or mm), a flight's target "field" (ft or m); angles, times, rps and the rest read as the file has them.
@@ -109,6 +124,12 @@ def choices(kind: str, raw: dict) -> list[str]:
         return list(UNITS)
     if kind == "plate_roles":
         return list(PLATE_ROLES)
+    if kind == "piece_kinds":
+        return list(PIECE_KINDS)
+    if kind == "piece_shapes":
+        return list(PIECE_SHAPES)
+    if kind == "piece_presets":
+        return newest_first(PRESETS.get("piece", {}))
     raise ValueError(f"unknown choices kind {kind!r}")
 
 
@@ -125,14 +146,55 @@ def effective(section: str, values: dict) -> dict:
         if f.section != section or f.derived is None or values.get(f.key) is not None:
             continue
         for rule in f.derived:
-            if "if_set" not in rule or _is_set(values, rule["if_set"]):
+            if "lookup" in rule:
+                table = LOOKUPS[rule["table"]]
+                if values.get(rule["lookup"]) in table:
+                    out[f.key] = table[values[rule["lookup"]]]
+                    break
+            elif "if_set" not in rule or _is_set(values, rule["if_set"]):
                 out[f.key] = rule["value"]
                 break
     return out
 
 
+def _holds(eff: dict, key: str, want) -> bool:
+    if want == "set":
+        return _is_set(eff, key)
+    if want == "unset":
+        return not _is_set(eff, key)
+    if isinstance(want, dict):
+        return eff.get(key) not in choices(want["not_in"], {})
+    return eff.get(key) in want
+
+
+def _form_keys(section: str, switch: str, form: str) -> list[str]:
+    return [f.key for f in FIELDS.values() if f.section == section and f.form == {"switch": switch, "value": form}]
+
+
+def applies(section: str, key: str, values: dict) -> bool:
+    """Whether key `key` of an entry holding `values` (as the file has them) applies, so the inspector shows it: its
+    shown_when holds on the effective values, and for a key of an either/or form, the other form isn't the only one
+    given (with neither given, the switch's default form shows; with both, every key does and the entry's error
+    says so). bench_fields.js's appliesOf follows the same rules from the payload."""
+    f = FIELDS[f"{section}.{key}"]
+    eff = effective(section, values)
+    sw = f.shown_when
+    if sw is not None and not any(all(_holds(eff, k, w) for k, w in alt.items())
+                                  for alt in (sw if isinstance(sw, list) else [sw])):
+        return False
+    if f.form is not None:
+        switch = FORMS[section][f.form["switch"]]
+        given = [n for n in switch["order"] if any(_is_set(values, k) for k in _form_keys(section, f.form["switch"], n))]
+        if len(given) == 1:
+            return f.form["value"] == given[0]
+        if not given and switch.get("default") is not None:
+            return f.form["value"] == switch["default"]
+    return True
+
+
 def group_label(group: str) -> str:
-    """A group's heading in the current language."""
+    """A group's heading in the current language. The words are listed here, not read from fields.toml, because
+    i18n's scan (i18n_tool.py) finds only literal t() calls; test_every_group_has_a_label keeps the two lists in step."""
     return {
         "Motor": i18n.t("Motor"), "Control": i18n.t("Control"), "Inertia": i18n.t("Inertia"),
         "Coupling": i18n.t("Coupling"), "Shaft": i18n.t("Shaft"), "Placement": i18n.t("Placement"),
@@ -144,6 +206,25 @@ def group_label(group: str) -> str:
     }[group]
 
 
+def form_label(label: str) -> str:
+    """An either/or switch's or form's words in the current language (literal t() calls, as group_label's)."""
+    return {
+        "Given by": i18n.t("Given by"), "its two ends": i18n.t("its two ends"),
+        "center, axis and length": i18n.t("center, axis and length"), "one radius": i18n.t("one radius"),
+        "a radius at each end": i18n.t("a radius at each end"), "a part folder": i18n.t("a part folder"),
+        "a mesh file": i18n.t("a mesh file"),
+    }[label]
+
+
+def _forms_payload() -> dict:
+    return {section: {name: {"label": form_label("Given by"), "default": sw.get("default"), "order": sw["order"],
+                             "forms": {n: {"label": form_label(sw["forms"][n]["label"]),
+                                           "keys": _form_keys(section, name, n), "from": sw["forms"][n].get("from", {})}
+                                       for n in sw["order"]}}
+                      for name, sw in switches.items()}
+            for section, switches in FORMS.items()}
+
+
 def fields_payload() -> dict:
     """What the page needs: every field's help and metadata, and the choice lists that do not depend on the idea."""
     return {"fields": {d: {"unit": f.unit, "help": f.help, "choices": f.choices, "length": f.length,
@@ -151,6 +232,8 @@ def fields_payload() -> dict:
                            "group_label": group_label(f.group) if f.group else None, "axis": f.axis, "axes": f.axes,
                            "measures": f.measures, "shown_when": f.shown_when, "unset": f.unset, "seed": f.seed,
                            "when": f.when, "vector": f.vector,
-                           "derived": list(f.derived) if f.derived is not None else None}
+                           "derived": list(f.derived) if f.derived is not None else None, "form": f.form}
                        for d, f in FIELDS.items()},
+            "groups": {s: [{"id": g, "label": group_label(g)} for g in gs] for s, gs in GROUPS.items()},
+            "forms": _forms_payload(), "lookups": LOOKUPS,
             "choices": {k: choices(k, {}) for k in _FIXED}}

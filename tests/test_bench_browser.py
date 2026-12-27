@@ -1696,15 +1696,26 @@ def test_put_on_a_robot_opens_after_a_refused_answer(make_bench_page, tmp_path):
 
 
 def test_effective_of_matches_python(make_bench_page):
-    """bench_fields.js's effectiveOf fills left-out keys as fields.py's effective does, from the payload's rules."""
-    from scrimmage.bench.fields import effective
+    """bench_fields.js's effectiveOf and appliesOf give what fields.py's effective and applies do, from the payload's
+    rules (derived, lookups, shown_when, forms)."""
+    from scrimmage.bench.fields import FIELDS, applies, effective
     page = make_bench_page()
     cases = [("shaft", {}), ("shaft", {"target_rps": 40}), ("shaft", {"voltage": 6}),
              ("shaft", {"target_rps": 40, "voltage": 6}), ("shaft", {"control": "free", "target_rps": 40}),
-             ("shaft", {"control": None, "voltage": 3}), ("plate", {}), ("plate", {"role": "belt"}),
-             ("plate", {"pulley_diameter_in": 2}), ("wheel", {"diameter": 0.1})]
-    got = page.evaluate("""async (cases) => {
+             ("shaft", {"control": None, "voltage": 3}), ("shaft", {"coupled_to": "a", "motor": "KrakenX60"}),
+             ("plate", {}), ("plate", {"role": "belt"}), ("plate", {"pulley_diameter_in": 2}),
+             ("wheel", {"diameter": 0.1}),
+             ("piece", {}), ("piece", {"preset": "2026-fuel"}), ("piece", {"preset": "2024-note"}),
+             ("piece", {"preset": "2024-note", "flex": True}), ("piece", {"preset": "2026-fuel", "kind": "rigid"}),
+             ("piece", {"kind": "rigid", "shape": "ring", "flex": True}), ("piece", {"shape": "mesh"}),
+             ("piece", {"preset": "no-such-preset"}),
+             ("bar", {}), ("bar", {"a": [0, 0, 0]}), ("bar", {"center": [0, 0, 0]}), ("bar", {"a": [0, 0, 0], "length": 1}),
+             ("bar", {"spring": 100}), ("curve", {}), ("curve", {"radius": 0.3}), ("curve", {"radius_start_in": 3}),
+             ("cad", {}), ("cad", {"mesh": "x.stl"}), ("cad", {"part": "p", "mesh": "x.stl"}),
+             ("flight", {}), ("flight", {"goal": {"range": "r", "name": "g"}})]
+    keys = {s: [f.key for f in FIELDS.values() if f.section == s] for s, _ in cases}
+    got = page.evaluate("""async ([cases, keys]) => {
         const m = await import(new URL("bench_fields.js", document.baseURI).href);
-        return cases.map(([s, v]) => m.effectiveOf(s, v));
-    }""", cases)
-    assert got == [effective(s, v) for s, v in cases]
+        return cases.map(([s, v]) => [m.effectiveOf(s, v), keys[s].filter((k) => m.appliesOf(s, k, v))]);
+    }""", [cases, keys])
+    assert got == [[effective(s, v), [k for k in keys[s] if applies(s, k, v)]] for s, v in cases]

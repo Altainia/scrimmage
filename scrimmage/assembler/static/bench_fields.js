@@ -57,19 +57,51 @@ export const meters = (field) => {
 };
 
 // An entry's values (as the file has them) with each left-out key that has a `derived` rule filled as the loader reads
-// it (shaft control from target_rps or voltage, else free; plate role part): fields.py's effective, from the same rule
-// table in the fields payload. `fields` defaults to the payload's.
-export function effectiveOf(section, values, fields = bench.fields && bench.fields.fields) {
+// it (shaft control from target_rps or voltage, else free; plate role part; a piece's kind and shape its preset's):
+// fields.py's effective, from the same rules and lookups in the fields payload (`payload`, by default the page's).
+const isSet = (values, k) => values[k] != null || values[`${k}_in`] != null;
+export function effectiveOf(section, values, payload = bench.fields) {
   const given = values || {};
-  const isSet = (k) => given[k] != null || given[`${k}_in`] != null;
   const out = { ...given };
-  for (const [d, def] of Object.entries(fields || {})) {
+  for (const [d, def] of Object.entries((payload && payload.fields) || {})) {
+    if (!d.startsWith(`${section}.`) || !def.derived) continue;
     const k = d.slice(section.length + 1);
-    if (!d.startsWith(`${section}.`) || !def.derived || given[k] != null) continue;
-    const rule = def.derived.find((r) => !("if_set" in r) || isSet(r.if_set));
-    if (rule) out[k] = rule.value;
+    if (given[k] != null) continue;
+    for (const r of def.derived) {
+      if ("lookup" in r) {
+        const table = payload.lookups[r.table] || {};
+        const v = given[r.lookup];
+        if (v != null && Object.prototype.hasOwnProperty.call(table, v)) { out[k] = table[v]; break; }
+      } else if (!("if_set" in r) || isSet(given, r.if_set)) { out[k] = r.value; break; }
+    }
   }
   return out;
+}
+
+// Whether key `k` of an entry holding `values` applies, so the inspector shows it: fields.py's applies. Its
+// shown_when (a table ANDs its keys, a list is any one of them) holds on the effective values, and for a key of an
+// either/or form, the other form isn't the only one given (neither: the switch's default form; both: every key).
+export function appliesOf(section, k, values, payload = bench.fields) {
+  const def = payload.fields[`${section}.${k}`];
+  if (!def) return true;
+  const given = values || {};
+  const eff = effectiveOf(section, given, payload);
+  const holds = (key, want) => {
+    if (want === "set") return isSet(eff, key);
+    if (want === "unset") return !isSet(eff, key);
+    const v = eff[key] === undefined ? null : eff[key];
+    if (want && !Array.isArray(want)) return !(payload.choices[want.not_in] || []).includes(v);
+    return want.includes(v);
+  };
+  const sw = def.shown_when;
+  if (sw && !(Array.isArray(sw) ? sw : [sw]).some((alt) => Object.entries(alt).every(([key, want]) => holds(key, want)))) return false;
+  if (def.form) {
+    const sw2 = payload.forms[section][def.form.switch];
+    const named = sw2.order.filter((n) => sw2.forms[n].keys.some((key) => isSet(given, key)));
+    if (named.length === 1) return def.form.value === named[0];
+    if (!named.length && sw2.default != null) return def.form.value === sw2.default;
+  }
+  return true;
 }
 
 function choiceList(kind) {

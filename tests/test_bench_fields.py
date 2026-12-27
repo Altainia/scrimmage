@@ -47,7 +47,8 @@ def test_choices():
 def test_payload_leaves_out_raw_dependent_choices():
     p = fields_payload()
     assert p["fields"]["wheel.diameter"]["unit"] == "m" and p["fields"]["wheel.diameter"]["length"] is True
-    assert set(p["choices"]) == {"pieces", "materials", "treads", "motors", "controls", "units", "plate_roles"}
+    assert set(p["choices"]) == {"pieces", "materials", "treads", "motors", "controls", "units", "plate_roles",
+                                 "piece_kinds", "piece_shapes", "piece_presets"}
 
 
 # Extra tables so every limited key the loader reads is read at least once (a belt plate, a sprung bar, a curve by
@@ -177,16 +178,30 @@ def _choice_values(f) -> list[str] | None:
     return choices(f.choices, {})
 
 
+def _alternatives(f) -> list[dict]:
+    """A key's shown_when as a list of AND tables (a list in fields.toml is any one of them)."""
+    sw = f.shown_when
+    return [] if sw is None else sw if isinstance(sw, list) else [sw]
+
+
 def test_shown_when_names_real_keys_and_values():
     for dotted, f in FIELDS.items():
-        for key, want in (f.shown_when or {}).items():
-            other = FIELDS.get(f"{f.section}.{key}")
-            assert other is not None, (dotted, key)
-            if want in ("set", "unset"):
-                continue
-            assert isinstance(want, list) and want, (dotted, key)
-            assert other.choices, (dotted, key)
-            assert set(want) <= set(_choice_values(other)), (dotted, key, want)
+        for alt in _alternatives(f):
+            assert alt, dotted
+            for key, want in alt.items():
+                other = FIELDS.get(f"{f.section}.{key}")
+                assert other is not None, (dotted, key)
+                if want in ("set", "unset"):
+                    continue
+                if isinstance(want, dict):   # { not_in = "<choices kind>" }
+                    assert set(want) == {"not_in"} and choices(want["not_in"], {}), (dotted, key)
+                    continue
+                assert isinstance(want, list) and want, (dotted, key)
+                if isinstance(other.default, bool):   # a flag: true or false
+                    assert all(isinstance(w, bool) for w in want), (dotted, key)
+                    continue
+                assert other.choices, (dotted, key)
+                assert set(want) <= set(_choice_values(other)), (dotted, key, want)
 
 
 def test_when_tables_name_real_keys_and_values():
@@ -290,10 +305,11 @@ def test_seeds_are_valid():
         assert not problems, (start, "coupled", problems)
     plate = dict(base["plate"][0])
     for start in (plate, {**plate, "surface_speed": 1.0}):
+        cur = start   # each switch starts from the last one's result, so leftovers would show
         for value in ("belt", "part", "floor", "belt"):
-            start = _switched(start, FIELDS["plate.role"], value)
+            cur = _switched(cur, FIELDS["plate.role"], value)
             problems = []
-            spec.parse_bench({**base, "plate": [start]}, ex, problems)
+            spec.parse_bench({**base, "plate": [cur]}, ex, problems)
             assert not problems, (value, problems)
 
 
@@ -323,7 +339,7 @@ def test_axes_marked():
 def test_payload_carries_metadata():
     p = fields_payload()["fields"]
     assert p["shaft.target_rps"]["group"] == "Control" and p["shaft.target_rps"]["group_label"] == "Control"
-    assert p["shaft.target_rps"]["shown_when"] == {"control": ["speed"]}
+    assert p["shaft.target_rps"]["shown_when"] == {"control": ["speed"], "coupled_to": "unset"}   # M1
     assert p["shaft.target_rps"]["seed"] == 40.0
     assert p["shaft.coupled_to"]["unset"] == "not coupled"
     assert p["shaft.control"]["when"]["voltage"]["forbids"][0] == "target_rps"
@@ -332,3 +348,148 @@ def test_payload_carries_metadata():
     assert p["wheel.diameter"]["measures"] == "diameter"
     assert p["inlet.velocity"]["vector"] == "velocity"
     assert p["bench.name"]["group"] is None
+
+
+# -- fix round 1: group order, either/or forms, piece rules by kind and shape ----------------------------------------
+
+def test_groups_follow_the_brief():
+    from scrimmage.bench.fields import GROUPS
+    p = fields_payload()
+    assert [g["id"] for g in p["groups"]["shaft"]] == ["Motor", "Control", "Inertia", "Coupling"]
+    assert [g["id"] for g in p["groups"]["plate"]] == ["Placement", "Size", "Surface", "Role"]
+    assert [g["id"] for g in p["groups"]["piece"]] == ["Kind", "Size and mass", "Squish and bounce", "Air"]
+    assert [g["id"] for g in p["groups"]["curve"]] == ["Placement", "Arc", "Size", "Surface"]
+    assert p["groups"]["shaft"][0]["label"] == "Motor"
+    for section in {f.section for f in FIELDS.values()} - {"bench"}:
+        used = {f.group for f in FIELDS.values() if f.section == section}
+        assert sorted(used) == sorted(GROUPS[section]), section   # every group listed once, none unused
+
+
+def test_forms_hide_the_other_form_only_when_one_is_set():
+    from scrimmage.bench.fields import FORMS, applies
+    ends, center = ["a", "b"], ["center", "axis", "length"]
+    shown = lambda section, v: {k for k in FIELDS if k.startswith(section + ".") and applies(section, k.split(".")[1], v)}
+    s = shown("bar", {"a": [0, 0, 0], "b": [0, 1, 0]})
+    assert {f"bar.{k}" for k in ends} <= s and not {f"bar.{k}" for k in center} & s
+    s = shown("bar", {"center": [0, 0, 0], "axis": [0, 1, 0], "length": 0.2})
+    assert {f"bar.{k}" for k in center} <= s and not {f"bar.{k}" for k in ends} & s
+    s = shown("bar", {"a": [0, 0, 0], "center": [0, 0, 0]})           # both: every key shows; the error is the entry's
+    assert {f"bar.{k}" for k in ends + center} <= s
+    s = shown("bar", {})                                              # neither: the loader's default form (center)
+    assert {f"bar.{k}" for k in center} <= s and not {f"bar.{k}" for k in ends} & s
+    s = shown("curve", {})                                            # a curve with no radius reads start and end
+    assert {"curve.radius_start", "curve.radius_end"} <= s and "curve.radius" not in s
+    s = shown("curve", {"radius": 0.3})
+    assert "curve.radius" in s and not {"curve.radius_start", "curve.radius_end"} & s
+    s = shown("curve", {"radius": 0.3, "radius_end": 0.4})
+    assert {"curve.radius", "curve.radius_start", "curve.radius_end"} <= s
+    assert {"cad.part", "cad.mesh"} <= shown("cad", {})               # no default: both
+    assert "cad.part" not in shown("cad", {"mesh": "x.stl"}) and "cad.mesh" not in shown("cad", {"part": "p"})
+    assert {"cad.part", "cad.mesh"} <= shown("cad", {"part": "p", "mesh": "x.stl"})
+    # every form key says its form, and no form key also has a cross shown_when
+    for f in FIELDS.values():
+        if f.form:
+            sw = FORMS[f.section][f.form["switch"]]
+            assert f.form["value"] in sw["forms"], f.key
+    p = fields_payload()["forms"]
+    assert p["bar"]["placement"]["forms"]["ends"]["keys"] == ends
+    assert p["bar"]["placement"]["forms"]["center"]["keys"] == center
+    assert p["bar"]["placement"]["default"] == "center" and p["bar"]["placement"]["label"] == "Given by"
+    assert p["bar"]["placement"]["forms"]["center"]["from"] == {"ends": "exact"}
+    assert p["bar"]["placement"]["forms"]["ends"]["from"] == {"center": "exact"}
+    radius = p["curve"]["radius"]["forms"]
+    assert radius["one"]["keys"] == ["radius"] and radius["ends"]["keys"] == ["radius_start", "radius_end"]
+    assert radius["ends"]["from"] == {"one": "exact"} and radius["one"]["from"] == {"ends": "when_equal"}
+    assert p["curve"]["radius"]["default"] == "ends"
+    assert p["cad"]["source"]["default"] is None and p["cad"]["source"]["forms"]["part"]["from"] == {}
+
+
+def test_piece_kind_and_shape():
+    from scrimmage.bench.fields import effective
+    assert effective("piece", {"preset": "2026-fuel"})["kind"] == "squishy"
+    assert effective("piece", {"preset": "2026-fuel"})["shape"] == "sphere"
+    assert effective("piece", {"preset": "2024-note"})["kind"] == "rigid"
+    assert effective("piece", {"preset": "2024-note"})["shape"] == "ring"
+    assert effective("piece", {"preset": "2026-fuel", "kind": "rigid"})["kind"] == "rigid"
+    assert effective("piece", {})["kind"] == "rigid" and "shape" not in effective("piece", {})
+    assert choices("piece_kinds", {}) == ["squishy", "rigid"]
+    assert choices("piece_shapes", {}) == ["sphere", "box", "cylinder", "disc", "ring", "mesh"]
+    assert "2024-note" in choices("piece_presets", {}) and "2026-fuel" not in choices("piece_presets", {})
+
+
+def _shown(section, values):
+    from scrimmage.bench.fields import applies
+    return {k.split(".")[1] for k in FIELDS if k.startswith(section + ".") and applies(section, k.split(".")[1], values)}
+
+
+def test_piece_keys_apply_by_kind_and_shape():
+    ball = {"stiffness_n", "stiffness_exponent", "inertia_factor", "restitution"}
+    rigid = {"stiffness", "drag_coefficient", "spin_damping"}
+    s = _shown("piece", {"preset": "2026-fuel"})
+    assert ball <= s and not rigid & s and not {"flex", "mesh", "units"} & s and {"size", "mass", "inertia"} <= s
+    s = _shown("piece", {"kind": "rigid", "shape": "box"})
+    assert rigid <= s and not ball & s and not {"flex", "mesh", "units"} & s
+    s = _shown("piece", {"kind": "rigid", "shape": "ring"})
+    assert "flex" in s and "restitution" not in s and "inertia" not in s
+    assert "restitution" in _shown("piece", {"kind": "rigid", "shape": "ring", "flex": True})
+    s = _shown("piece", {"preset": "2024-note"})       # a piece preset: only its own few keys
+    assert {"flex", "stiffness"} <= s and not {"size", "mass", "inertia", "mesh", "units"} & s
+    assert "restitution" in _shown("piece", {"preset": "2024-note", "flex": True})
+    s = _shown("piece", {"kind": "rigid", "shape": "mesh"})
+    assert {"mesh", "units", "inertia"} <= s and "size" not in s
+
+
+_PIECES = [
+    {"preset": "2026-fuel"}, {"preset": "2026-fuel", "mass": 0.2, "stiffness_n": 20.0, "restitution": 0.5},
+    {"kind": "squishy", "shape": "sphere", "size": [0.15], "mass": 0.2, "stiffness_n": 20.0, "stiffness_exponent": 1.5,
+     "restitution": 0.5, "inertia_factor": 0.4, "inertia": [1e-4] * 3},
+    {"kind": "rigid", "shape": "box", "size": [0.1, 0.06, 0.04], "mass": 0.2, "stiffness": 3000.0,
+     "drag_coefficient": 1.0, "spin_damping": 0.001, "inertia": [1e-4] * 3},
+    {"shape": "cylinder", "size": [0.1, 0.05], "mass": 0.2}, {"shape": "disc", "size": [0.2, 0.02], "mass": 0.1},
+    {"shape": "ring", "size": [0.3, 0.2, 0.05], "mass": 0.2},
+    {"preset": "2024-note", "stiffness": 2000.0, "drag_coefficient": 1.0, "spin_damping": 0.0},
+    {"preset": "2024-note", "flex": True, "restitution": 0.3},
+]
+
+
+def test_a_valid_files_keys_all_apply():
+    """Every key a file the loader accepts gives is shown: the examples (every entry) and a range of pieces."""
+    import tomllib
+    from scrimmage.bench import spec
+    ex = DOCS.parent / "examples" / "bench"
+    for path in sorted(ex.glob("*.toml")):
+        if path.name.endswith(".fit.toml"):
+            continue
+        raw = tomllib.loads(path.read_text(encoding="utf-8"))
+        for section, value in raw.items():
+            if section not in spec._SECTIONS or section == "bench":
+                continue
+            entries = value.values() if section == "shaft" else value if isinstance(value, list) else [value]
+            for e in entries:
+                given = {k.removesuffix("_in") for k in e}
+                assert given <= _shown(section, e), (path.name, section, given - _shown(section, e))
+    base = tomllib.loads((ex / "pinch_car.toml").read_text(encoding="utf-8"))
+    for piece in _PIECES:
+        problems = []
+        spec.parse_bench({**base, "piece": piece}, ex, problems)
+        assert not [p for p in problems if p.level == "error"], (piece, problems)
+        assert set(piece) <= _shown("piece", piece), (piece, set(piece) - _shown("piece", piece))
+
+
+def test_a_hidden_piece_key_is_refused():
+    """A piece key that doesn't apply is refused by the loader when given (each case: a key hidden for that piece)."""
+    import tomllib
+    from scrimmage.bench import spec
+    ex = DOCS.parent / "examples" / "bench"
+    base = tomllib.loads((ex / "pinch_car.toml").read_text(encoding="utf-8"))
+    extra = {"stiffness_n": 20.0, "stiffness_exponent": 1.5, "inertia_factor": 0.4, "restitution": 0.5,
+             "stiffness": 3000.0, "drag_coefficient": 1.0, "spin_damping": 0.001, "flex": True, "mesh": "x.stl",
+             "units": "mm", "size": [0.1, 0.1, 0.1], "mass": 0.2, "inertia": [1e-4] * 3}
+    for piece in _PIECES:
+        for key in set(extra) - _shown("piece", piece) - set(piece):
+            problems = []
+            try:
+                spec.parse_bench({**base, "piece": {**piece, key: extra[key]}}, ex, problems)
+            except Exception:
+                continue
+            assert [p for p in problems if p.level == "error"], (piece, key)
