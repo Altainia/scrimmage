@@ -1,0 +1,46 @@
+# tests/canbus_probe_phoenix_py (RobotPy, phoenix6) under scrimmage: two flywheels whose Talon FXes share CAN ID 1, one
+# on SystemCore's CAN bus 1 and one on bus 2, and a third bound to Talon FX 2 without a bus, which the robot makes on
+# both buses: scrimmage can't know which one is meant, and says how to choose.
+[model]
+timestep = 0.001
+
+[robot]
+start_pose = [6.27, 0.035, 180.0]
+
+[lockstep]
+step = 0.005
+
+[robot_program]
+command = ["{python}", "-m", "robotpy", "sim", "--nogui", "--ws-client", "--scrimmage-lockstep"]
+cwd = "canbus_probe_phoenix_py"
+
+[[part]]
+name = "drive"
+stock = "chassis"
+length = 0.66
+width = 0.6
+mass = 47.0
+
+[[part]]
+name = "bus1"
+stock = "flywheel"
+attach = "drive.center"
+pos = [-0.2, 0.0, 0.2]
+motor = "KrakenX60"
+ids = { spin = "TalonFX:1@CAN_S1" }
+
+[[part]]
+name = "bus2"
+stock = "flywheel"
+attach = "drive.center"
+pos = [0.0, 0.0, 0.2]
+motor = "KrakenX60"
+ids = { spin = "TalonFX:1@CAN_S2" }
+
+[[part]]
+name = "busless"
+stock = "flywheel"
+attach = "drive.center"
+pos = [0.2, 0.0, 0.2]
+motor = "KrakenX60"
+ids = { spin = "TalonFX:2" }
