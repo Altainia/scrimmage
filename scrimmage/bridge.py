@@ -56,8 +56,10 @@ MISSING_AFTER = 2.0      # simulated seconds after connecting before a configure
 PHOENIX_NAME = re.compile("(?P<kind>" + "|".join(map(re.escape, CTRE_DEVICES.values())) + r")\[(?P<id>\d+)\](?!/)")
 SCRIMMAGE_TYPES = ("ScrimmageMotor", "ScrimmageEncoder", "ScrimmageGyro",   # fast-mode devices: "ScrimmageMotor:<name>" ...
                    "ScrimmageCANrange")
-REV_TYPE = "ScrimmageREV"   # the agent's helper SimDevice per SPARK: "ScrimmageREV:SparkMax[<id>]"
-REV_NAME = re.compile("(?P<kind>" + "|".join(map(re.escape, REV_DEVICES.values())) + r")\[(?P<id>\d+)\]")
+# the agent's helper SimDevice per SPARK: "ScrimmageREV:SparkMax[<bus>,<id>]" (bus: WPILib's CANPort value), or
+# "ScrimmageREV:SparkMax[<id>]" from an agent before version 7 (bus not said); split_bus() takes the bus off
+REV_TYPE = "ScrimmageREV"
+REV_NAME = re.compile("(?P<kind>" + "|".join(map(re.escape, REV_DEVICES.values())) + r")\[(?:\d+,)?(?P<id>\d+)\]")
 REV_LABEL = {"SparkMax": "SPARK MAX", "SparkFlex": "SPARK Flex"}
 # REVLib's own SimDevice per SPARK: "SPARK MAX [3]" (2026), "SPARK MAX [0,3]" (2027: the CAN bus, then the id)
 REV_OWN_NAME = re.compile(r"(?P<label>SPARK MAX|SPARK Flex) \[(?:\d+,)?(?P<id>\d+)\]")

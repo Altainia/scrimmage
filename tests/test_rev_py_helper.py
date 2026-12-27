@@ -6,6 +6,7 @@ absolute position, dt, rebuilding only on a motor change, the iterate guard). Th
 in the SPARK's frame, a follower applying its leader's; the sensor sims belong to the SPARK, as REV's sim state does.
 """
 
+import enum
 import importlib.util
 import math
 import sys
@@ -62,11 +63,14 @@ class Sensor:
 
 
 BUS = 12.0   # V: the fake firmware's bus (REV's simulated battery)
+# WPILib's CANPort, as robotpy's wpilib.CANPort: an enum whose value is the port's number
+CANPort = enum.IntEnum("CANPort", [("CAN_S0", 0), ("CAN_S1", 1), ("CAN_S2", 2), ("CAN_S3", 3), ("CAN_S4", 4),
+                                   ("CAN_D0", 5)])
 
 
 def make_rev(missing=()):
     rev = types.ModuleType("rev")
-    sparks = {}   # device id -> SPARK, as the fake firmware's CAN bus sees them
+    sparks = {}   # (CAN port, device id) -> SPARK, as the fake firmware's CAN buses see them
 
     class SparkBaseConfigAccessor:
         def __init__(self):
@@ -92,15 +96,19 @@ def make_rev(missing=()):
         config_accessor = property(lambda self: self._config)
 
         def __init__(self, can_port, device_id, type):
-            self.can_port, self.device_id, self.motor_type = can_port, device_id, type
+            self.can_port = CANPort[can_port] if isinstance(can_port, str) else can_port
+            self.device_id, self.motor_type = device_id, type
             self._config = SparkBaseConfigAccessor()
             self.duty = 0.0
             # REV's sim state belongs to the device: every SparkSim of this SPARK sees the same sensors
             self.abs, self.fwd, self.rev = Sensor(), Sensor(), Sensor()
-            sparks.setdefault(device_id, self)
+            sparks.setdefault((self.can_port, device_id), self)
 
         def get_device_id(self):
             return self.device_id
+
+        def get_can_port(self):
+            return self.can_port
 
         def set_throttle(self, duty):
             self.duty = duty
@@ -127,7 +135,7 @@ def make_rev(missing=()):
                 raise self.fail
             self.iterations.append((velocity, position))
             leader = self.spark.config_accessor.leader
-            src = self.spark if leader == 0 else sparks.get(leader)
+            src = self.spark if leader == 0 else sparks.get((self.spark.can_port, leader))   # on its own bus
             return 0.0 if src is None else src.duty * BUS
 
         def get_absolute_encoder_sim(self):
@@ -210,7 +218,7 @@ class Fakes:
         self.wpilib = types.ModuleType("wpilib")
         # the robot's clock, in nanoseconds
         self.wpilib.RobotController = types.SimpleNamespace(get_time=lambda: round(fakes.now * 1e9))
-        self.wpilib.CANPort = types.SimpleNamespace(CAN_S0="CAN_S0")
+        self.wpilib.CANPort = CANPort
 
         class DCMotor:
             def __init__(self, name, n):
@@ -237,7 +245,7 @@ class Fakes:
 
     def device(self, spark):
         kind = "SparkFlex" if isinstance(spark, self.rev.SparkFlex) else "SparkMax"
-        return self.devices[f"ScrimmageREV:{kind}[{spark.get_device_id()}]"].values
+        return self.devices[f"ScrimmageREV:{kind}[{spark.get_can_port().value},{spark.get_device_id()}]"].values
 
     def sim(self, spark):
         """The helper's (latest) SparkSim for this SPARK."""
@@ -270,9 +278,9 @@ def env(monkeypatch, capsys):
     return fakes
 
 
-def spark(env, id_, flex=False):
+def spark(env, id_, flex=False, port="CAN_S0"):
     cls = env.rev.SparkFlex if flex else env.rev.SparkMax
-    return cls("CAN_S0", id_, cls.MotorType.BRUSHLESS)
+    return cls(port, id_, cls.MotorType.BRUSHLESS)
 
 
 def step(env, dt=0.02):
@@ -369,8 +377,8 @@ def test_every_import_style_and_construction_registers(env):
     assert c.extra and c.device_id == 3
     assert len(env.callbacks) == 1  # the first SPARK hooks the robot loop, once
     step(env)
-    assert sorted(env.devices) == ["ScrimmageREV:SparkFlex[4]", "ScrimmageREV:SparkMax[1]", "ScrimmageREV:SparkMax[2]",
-                                   "ScrimmageREV:SparkMax[3]"]
+    assert sorted(env.devices) == ["ScrimmageREV:SparkFlex[0,4]", "ScrimmageREV:SparkMax[0,1]",
+                                   "ScrimmageREV:SparkMax[0,2]", "ScrimmageREV:SparkMax[0,3]"]
     assert env.sim(d).motor.name == "neo_vortex" and env.sim(a).motor.name == "neo"
     assert isinstance(env.sim(d), env.rev.SparkFlexSim) and isinstance(env.sim(a), env.rev.SparkMaxSim)
 
@@ -390,7 +398,30 @@ def test_a_duplicate_device_name_is_not_simulated(env, capsys):
     spark(env, 5)
     step(env)
     assert capsys.readouterr().out == (P + "SPARK MAX 5 is not simulated: can't create its scrimmage device "
-                                       "ScrimmageREV:SparkMax[5] (two SPARKs with that id?)\n")
+                                       "ScrimmageREV:SparkMax[0,5] (two SPARKs with that id?)\n")
+
+
+def test_the_helper_name_carries_the_sparks_can_bus(env, capsys):
+    """Two SPARK MAX 3s on two buses are two SPARKs: each helper is named for its bus (WPILib's CANPort value), as
+    REVLib names its own SimDevice ("SPARK MAX [1,3]")."""
+    spark(env, 3, port="CAN_S1")
+    spark(env, 3, port="CAN_S2")
+    spark(env, 7, port="CAN_D0")
+    step(env)
+    assert sorted(env.devices) == ["ScrimmageREV:SparkMax[1,3]", "ScrimmageREV:SparkMax[2,3]",
+                                   "ScrimmageREV:SparkMax[5,7]"]
+    assert capsys.readouterr().out == ""
+
+
+def test_a_spark_whose_bus_cant_be_read_keeps_the_old_name(env, capsys):
+    class NoPort(env.rev.SparkMax):
+        def get_can_port(self):
+            raise AttributeError("get_can_port")
+
+    NoPort("CAN_S1", 3, env.rev.SparkMax.MotorType.BRUSHLESS)
+    step(env)
+    assert sorted(env.devices) == ["ScrimmageREV:SparkMax[3]"]
+    assert capsys.readouterr().out == ""
 
 
 def test_missing_rev_api_is_unavailable_once_and_robot_iterate_passes_through(monkeypatch, capsys):
@@ -503,6 +534,35 @@ def test_followers_drive_their_motors_as_their_leader_does(env):
     step(env)
     assert env.sim(follower).iterations[-1] == (100.0, None)
     assert env.sim(plain).iterations[-1] == (-100.0, None)
+
+
+def test_a_follower_follows_the_leader_on_its_own_bus(env):
+    """CAN following happens on the wire: a follower of 3 on CAN_S2 follows SPARK 3 on CAN_S2, not CAN_S1's."""
+    one = spark(env, 3, port="CAN_S1")
+    one.duty = 0.25
+    two = spark(env, 3, port="CAN_S2")
+    two.duty = 0.5
+    two.config_accessor.inverted = True
+    follower = spark(env, 4, port="CAN_S2")
+    follower.config_accessor.leader = 3
+    step(env)
+    assert env.device(one)["motorVoltage"].get() == pytest.approx(3.0)
+    assert env.device(two)["motorVoltage"].get() == pytest.approx(-6.0)
+    assert env.device(follower)["motorVoltage"].get() == pytest.approx(-6.0)   # CAN_S2's leader, inverted
+    env.device(follower)["velocity"].set(100.0)
+    step(env)
+    assert env.sim(follower).iterations[-1] == (-100.0, None)   # in its leader's frame
+
+
+def test_a_leader_on_another_bus_is_not_followed(env, capsys):
+    leader = spark(env, 9, port="CAN_S1")
+    leader.duty = 0.5
+    f = spark(env, 4, port="CAN_S2")
+    f.config_accessor.leader = 9
+    step(env)
+    assert capsys.readouterr().out == (P + "SPARK MAX 4 follows CAN id 9, but the robot program has no SPARK with "
+                                       "that id; its output stays 0\n")
+    assert env.device(f)["motorVoltage"].get() == 0.0
 
 
 def test_a_follower_of_a_missing_leader_outputs_0_and_says_so_once(env, capsys):

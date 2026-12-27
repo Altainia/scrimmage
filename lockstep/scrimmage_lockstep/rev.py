@@ -6,7 +6,8 @@ SPARK's own firmware on WPILib's simulated clock, 1 ms at a time, so its control
 limiting and following are REV's. Once per robot loop, before simulationPeriodic, the helper hands each SPARK's
 SparkSim the motor's real state from scrimmage's physics (`iterate(velocity, position)`: REV then never runs its own
 built-in plant on it) and reads back the voltage it applied, exchanged through a HAL SimDevice
-"ScrimmageREV:SparkMax[id]" / "ScrimmageREV:SparkFlex[id]" per SPARK:
+"ScrimmageREV:SparkMax[bus,id]" / "ScrimmageREV:SparkFlex[bus,id]" per SPARK (bus: WPILib's CANPort value, as in
+REVLib's own "SPARK MAX [0,3]"; "SparkMax[id]" if robotpy-rev can't say the SPARK's bus):
 
 - inputs (written by scrimmage): position (motor shaft rotations since the start, physical frame; NaN until
   scrimmage writes it), velocity (motor shaft rpm, physical frame), vbus (V), current (A; REV's firmware works out
@@ -230,16 +231,16 @@ def loop_once(now: float) -> None:
         dt = 0.02 if _last_time is None else now - _last_time
         _last_time = now
         _add_pending()
-        by_id: dict[int, _Spark] = {}
+        by_bus_id: dict[tuple[int | None, int], _Spark] = {}
         for s in list(_sparks):
             try:
                 s.prepare(dt)
-                by_id.setdefault(s.id, s)
+                by_bus_id.setdefault((s.bus, s.id), s)
             except Exception as e:
                 _drop(s, e)
         for s in list(_sparks):   # every SPARK's frame first: a follower's depends on its leader's
             try:
-                s.resolve(by_id)
+                s.resolve(by_bus_id)
             except Exception as e:
                 _drop(s, e)
         for s in list(_sparks):
@@ -297,6 +298,14 @@ def _describe(e: BaseException) -> str:
     return type(e).__name__ + (f": {e}" if str(e) else "")
 
 
+def _can_port(spark) -> int | None:
+    """The SPARK's CAN bus as WPILib's CANPort value; None if robotpy-rev can't say (an older one)."""
+    try:
+        return int(spark.get_can_port().value)
+    except Exception:
+        return None
+
+
 def _mod1(x: float) -> float:
     return x - math.floor(x)
 
@@ -315,9 +324,11 @@ class _Spark:
         self.base = base
         self.flex = isinstance(base, api.SparkFlex)
         self.id = int(base.get_device_id())
+        self.bus = _can_port(base)
         self.label = ("SPARK Flex " if self.flex else "SPARK MAX ") + str(self.id)
         self.config = base.config_accessor
-        name = "ScrimmageREV:" + ("SparkFlex[" if self.flex else "SparkMax[") + f"{self.id}]"
+        where = str(self.id) if self.bus is None else f"{self.bus},{self.id}"
+        name = "ScrimmageREV:" + ("SparkFlex[" if self.flex else "SparkMax[") + where + "]"
         device = api.SimDevice(name)
         self.device = device if device else None
         if not self.device:
@@ -366,16 +377,17 @@ class _Spark:
             self.abs_sim.set_velocity(0.0 if math.isnan(self.prev_abs) else (r - self.prev_abs) / dt * 60.0)
             self.prev_abs = r
 
-    def resolve(self, by_id: dict[int, _Spark]) -> None:
+    def resolve(self, by_bus_id: dict[tuple[int | None, int], _Spark]) -> None:
         """The SPARK's frame: +1 or -1 from the physical motor's. REV's firmware works before inversion, so a SPARK
         configured inverted, or a follower that follows inverted, turns its motor the other way from what it reports.
-        A follower takes its leader's frame (its own inverted setting doesn't count while it follows)."""
+        A follower takes its leader's frame (its own inverted setting doesn't count while it follows). A follower's
+        leader is the SPARK with the leader id on the follower's own bus: CAN following happens on the wire."""
         top: _Spark | None = self
         sign = 1.0
         depth = 0
         while top is not None and top.leader_id != 0 and depth < 8:
             sign *= -1.0 if top.follow_inverted else 1.0
-            nxt = by_id.get(top.leader_id)
+            nxt = by_bus_id.get((top.bus, top.leader_id))
             if nxt is None or nxt is top:
                 if not self.warned_leader:
                     self.warned_leader = True
