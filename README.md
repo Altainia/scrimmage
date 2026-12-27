@@ -741,6 +741,8 @@ both when it launches the robot for you. Without `SCRIMMAGE_AGENT_JAR` the scrip
   use fast mode; with `--sim-mode fast`, Phoenix 6 devices the robot program still creates are reported, since
   they force real time.
 - **Phoenix devices' robot-side sim models would fight the physics.** That's what the agent is for.
+- **Phoenix 6 2027 logs every simulated run.** It writes a signal log (`logs/<date>/<time>.hoot`) in the robot
+  project's folder each time the robot starts; add `logs/` to the project's `.gitignore` (scrimmage's examples do).
 
 ### The sim-write guard agent
 
