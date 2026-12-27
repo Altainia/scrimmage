@@ -17,7 +17,8 @@ from websockets.protocol import State as WsState
 from . import fieldframe
 from . import i18n, installed
 from .bindings import CTRE_DEVICES, REV_DEVICES, is_left_out, resolve_device_key
-from .canbus import bus_label, bus_suffix, buses_said, on_bus, short_name, split_bus, suffixes_said
+from .canbus import (bus_label, bus_suffix, buses_said, on_bus, short_name, split_bus, suffixes_said,
+                     wrong_bus_message)
 from .config import DEFAULT_ODOMETRY
 from . import foreign_writes as fwn
 from .driverstation import DriverStationState, real_ds_report
@@ -104,14 +105,6 @@ def _said(hal: HalState, device: str) -> str:
     """A device name in a warning: without its bus, then "on <bus>" if the robot uses several buses."""
     name, bus = split_bus(device)
     return on_bus(name, bus, hal.shows_buses())
-
-
-def wrong_bus_message(device: str, other: str) -> str:
-    """A binding with a bus (`device`, its key's name) whose device the robot program made on bus `other` instead."""
-    name, bus = split_bus(device)
-    return i18n.t("config expects {device} on {bus}, but the robot program made it on {other}: use {suffix} in that "
-                  "binding", device=short_name(name) or name, bus=bus_label(bus), other=bus_label(other),
-                  suffix=bus_suffix(other))
 
 
 def ambiguous_message(base: str, buses: list[str], kept: str | None, binding: tuple[str, str] | None = None) -> str:
@@ -528,9 +521,7 @@ class Bridge:
                 # Initializing a device in robot code resets its sim values, so resend ours (sent under its bus-less
                 # name if a binding without a bus resolves to it).
                 if got[1].get("<init") is True:
-                    self.cache.forget(*got[0])
-                    if (alias := self.hal.busless_alias(*got[0])) is not None:
-                        self.cache.forget(got[0][0], alias)
+                    self._forget(got[0])
                 if not self.phoenix and PHOENIX_MARK in got[0][1]:
                     self._phoenix_seen()
                 if got[0][0] in SCRIMMAGE_TYPES:
@@ -611,6 +602,13 @@ class Bridge:
             log.info("%s", self.realtime_reason)
         self._set_mode("realtime")
 
+    def _forget(self, dev: DeviceKey) -> None:
+        """Resend everything for the device keyed `dev` (canonical), under its own name and under the bus-less name a
+        binding without a bus knows it by (what the cache remembers values under then)."""
+        self.cache.forget(*dev)
+        if (alias := self.hal.busless_alias(*dev)) is not None:
+            self.cache.forget(dev[0], alias)
+
     def _scrimmage_seen(self, dev: DeviceKey) -> None:
         """A fast-mode device the robot program created. SimDevices send no <init and halsim_ws_client drops values
         for one that doesn't exist yet, so on first sight resend all its inputs. Say once if nothing binds it."""
@@ -630,7 +628,7 @@ class Bridge:
         for the next full refresh. Say once if nothing in the config binds it."""
         if dev not in self._rev_present:
             self._rev_present.add(dev)
-            self.cache.forget(*dev)
+            self._forget(dev)
         name, bus = split_bus(dev[1])
         m = REV_NAME.fullmatch(name)
         left_out = m is not None and is_left_out(self._left_out, REV_LABEL[m["kind"]], int(m["id"]), bus)

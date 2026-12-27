@@ -133,3 +133,15 @@ def test_listings_show_buses_only_on_a_robot_with_several():
     assert hal.shown("ScrimmageIMU") == "ScrimmageIMU"
     made(hal, "CANMotor", "Talon FX (v6)[can_s1][1]")
     assert hal.shown("Talon FX (v6)[can_s0][1]") == "Talon FX (v6)[can_s0][1]"
+
+
+def test_a_busless_rev_bindings_values_are_resent_when_its_helper_appears(tmp_path):
+    # The binding is bus-less (SparkMax[3]); the v7 helper names the bus (SparkMax[0,3]). Values sent before the helper
+    # existed were dropped, so its first sight must resend them though the cache knows them by the bus-less name.
+    b = bridge(tmp_path, SPARK)
+    updates = [("ScrimmageREV", "SparkMax[3]", {"<x": 1.0})]
+    assert b.cache.frames(updates) != []
+    assert b.cache.frames(updates) == []
+    made(b.hal, "ScrimmageREV", "SparkMax[0,3]")
+    b._rev_seen(("ScrimmageREV", "SparkMax[0,3]"))
+    assert b.cache.frames(updates) != []
