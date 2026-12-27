@@ -189,8 +189,8 @@ class _Idea:
         self.bench = bench if self.doc.doc is not None else None
         # an idea with nothing in it can't run, but isn't broken: it is `empty`, not a problem the page lists
         self.empty = any(p.code == "empty" for p in problems)
-        self.problems = [{"level": p.level, "key": _meters(p.key), "message": p.message} for p in problems
-                         if p.code != "empty"]
+        self.problems = [{"level": p.level, "key": _meters(p.key), "message": p.message, "code": p.code}
+                         for p in problems if p.code != "empty"]
         self.lang = i18n.current_language()   # the language the problems (and a TOML error's reason) are in
         self.view = None
 

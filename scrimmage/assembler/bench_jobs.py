@@ -63,7 +63,7 @@ class BenchJobs:
         if idea.lang != i18n.current_language():
             idea.reword()
         errs = [{"field": p["key"] or "status", "message": p["message"]} for p in idea.problems
-                if p["level"] == "error"]
+                if p["level"] == "error" or p.get("code") == "no_inlet"]   # no inlet: a warning, but nothing to run
         if idea.empty:   # not a listed problem, but nothing to run: say what to add
             errs.append({"field": "status", "message": empty_words()})
         if not errs and idea.doc.read_only_reason is not None:

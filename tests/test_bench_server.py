@@ -145,6 +145,15 @@ def test_a_blank_idea_goes_everywhere_without_crashing(bench):
     st = _wait_for(c, lambda st: not _idea(st, f)["empty"])
     assert not [p for p in _idea(st, f)["problems"] if p["level"] == "error"]
     assert c.get(f"/api/bench/view?file={f}")[1]["geoms"]
+    # the guidance goes on: no inlet and no outlet are warnings (by code); Run refuses until something comes in
+    probs = _idea(st, f)["problems"]
+    assert {(p["level"], p["code"]) for p in probs} >= {("warning", "no_inlet"), ("warning", "no_outlet")}
+    for kind, body in (("run", {"file": f}), ("sweep", {"file": f, "key": "run.duration", "values": [1.0]})):
+        s, got = c.call("POST", f"/api/bench/{kind}", body)
+        assert got["ok"] is False and any("add an inlet" in e["message"] for e in got["errors"]), (kind, got)
+    _edit(c, {"file": f, "op": "add", "section": "inlet"})
+    st = _wait_for(c, lambda st: not [p for p in _idea(st, f)["problems"] if p["code"] == "no_inlet"])
+    assert [p["code"] for p in _idea(st, f)["problems"]] == ["no_outlet"]
 
 
 def test_a_new_idea_can_start_as_a_copy_of_one_in_the_session(bench):

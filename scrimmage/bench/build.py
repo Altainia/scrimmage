@@ -355,6 +355,25 @@ def empty_words() -> str:
                   "inlet where they come in and an outlet where they should go")
 
 
+def no_inlet_words() -> str:
+    """What an idea with shapes but no inlet is told (a warning to check; a run refuses with it)."""
+    return i18n.t("nothing comes in yet: add an inlet where the pieces come in")
+
+
+def no_outlet_words() -> str:
+    """What an idea with no outlet is told (a warning: it runs, but nothing is counted as out)."""
+    return i18n.t("no outlet yet: add an outlet where they should go")
+
+
+def check_feeds(bench: Bench) -> None:
+    """BenchError for an idea a run would have nothing to show of: code "empty" when nothing is in it, "no_inlet" when
+    no piece comes into it."""
+    if is_empty(bench):
+        raise BenchError(empty_words(), code="empty")
+    if not bench.inlets:
+        raise BenchError(no_inlet_words(), code="no_inlet")
+
+
 def build_bench(bench: Bench) -> Built:
     _check_names(bench)
     piece = bench.piece

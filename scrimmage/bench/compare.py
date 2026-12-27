@@ -22,7 +22,7 @@ from ..launcher import report as launcher_report
 from ..launcher.inputs import LauncherConfigError
 from ..launcher.report import check_charts, label
 from ..launcher.sweep import combinations
-from .build import build_bench, check_clear, empty_words, is_empty
+from .build import build_bench, check_clear, check_feeds, empty_words, is_empty
 from .problems import Problem, collect_problems
 from .report import bench_uncalibrated, flex_line
 from .run import BenchResult, run_bench
@@ -100,6 +100,10 @@ def sweep_benches(path: Path, sweep: dict[str, list] | None = None) -> tuple[Ben
         except BenchError as e:
             raise BenchError(i18n.t("{path}: {error}", path=path, error=e), e.key) from None
     check_bench_charts(bench)
+    try:
+        check_feeds(bench)   # before anything runs
+    except BenchError as e:
+        raise BenchError(i18n.t("{path}: {error}", path=path, error=e), e.key, e.code) from None
     out = []
     for combo in combinations(bench.sweep):
         try:
@@ -148,6 +152,10 @@ def compare_set(paths: list[Path], feed_from: Path | None = None) -> list[Bench]
                     else i18n.t("{idea} can't take the piece of {source}: {error}", idea=p.name,
                                 source=source_path.name, error=e))
             raise BenchError(what) from None
+        try:
+            check_feeds(b)   # its own inlets (or the feed's): nothing coming in can't be compared
+        except BenchError as e:
+            raise BenchError(i18n.t("{path}: {error}", path=p.name, error=e), e.key, e.code) from None
         out.append(b)
     return out
 

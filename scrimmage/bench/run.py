@@ -55,7 +55,7 @@ from ..launcher.inputs import Shaft as LauncherShaft
 from ..launcher.shaft import ShaftModel, VelocityController
 from ..flexcontact import contact_ids, n_ids
 from ..motors import Battery
-from .build import Built, build_bench, check_clear, set_belt_speeds
+from .build import Built, build_bench, check_clear, check_feeds, set_belt_speeds
 from .spec import Bench
 from .squishy import SquishyContacts
 
@@ -924,4 +924,5 @@ def run_bench(bench: Bench, trace_hz: float = 60.0) -> BenchResult:
     """Run `bench` to its duration (or until every piece is settled and the shafts have recovered)."""
     if trace_hz <= 0.0:
         raise ValueError(f"trace_hz must be positive, not {trace_hz!r}")
+    check_feeds(bench)   # no inlet: say what to add, not a run with no pieces
     return _Run(bench, trace_hz).run()

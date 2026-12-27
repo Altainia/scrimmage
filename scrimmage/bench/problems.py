@@ -23,7 +23,8 @@ class Problem:
 def collect_problems(path: Path, text: str | None = None):
     """(the bench or None, every problem). The bench is None when there is any error. With `text`, that text is
     checked as if it were the file at `path` (includes and mesh paths read from its folder)."""
-    from .build import build_bench, check_clear, flex_outlet_warnings, overlap_warnings
+    from .build import (build_bench, check_clear, flex_outlet_warnings, no_inlet_words, no_outlet_words,
+                        overlap_warnings)
     from .spec import BenchError, _read_toml, _resolve_includes, parse_bench, surface_warning
 
     path = Path(path)
@@ -51,6 +52,11 @@ def collect_problems(path: Path, text: str | None = None):
     # a moving plate's warning points at its key; the rest are the piece's
     keys = {surface_warning(p): f"plate.{p.name}.surface_speed" for p in bench.plates if p.surface_speed}
     problems += [Problem("warning", keys.get(w, "piece"), w) for w in bench.warnings]
+    # after the first Add the guidance goes on: what the idea still needs to run meaningfully
+    if not bench.inlets:
+        problems.append(Problem("warning", None, no_inlet_words(), "no_inlet"))
+    if not bench.outlets:
+        problems.append(Problem("warning", None, no_outlet_words(), "no_outlet"))
     problems += overlap_warnings(built, bench)
     problems += flex_outlet_warnings(built, bench)
     return bench, problems

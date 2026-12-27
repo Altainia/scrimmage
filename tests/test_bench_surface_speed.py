@@ -114,7 +114,7 @@ def test_a_moving_plate_is_named_in_the_warnings(tmp_path):
                     'center = [0.0, 0.0, -0.05]\nsize = [5.0, 1.0, 0.1]\nsurface_speed = 1.5\n', encoding="utf-8")
     with units.fixed("metric"):
         _, problems = collect_problems(path)
-    assert [(q.level, q.key, q.message) for q in problems if q.level == "warning"] == [
+    assert [(q.level, q.key, q.message) for q in problems if q.level == "warning" and q.code is None] == [
         ("warning", "plate.carpet.surface_speed", "plate 'carpet' moves its surface at 1.5 m/s along its x")]
 
 
