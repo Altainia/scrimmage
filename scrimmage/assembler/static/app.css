@@ -76,6 +76,7 @@
   --field-grid: #e6e9ed;
   --field-axis-x: #c62828;
   --field-axis-y: #1a7f37;
+  --field-axis-z: #1864ab;   /* the Bench editor's triad */
   --field-blue: #2b6cb0;       /* the alliance halves (a tint of each) */
   --field-red: #c62828;
   --field-red-text: #a12020;   /* the BLUE label is --accent-strong */
@@ -177,6 +178,7 @@
     --field-grid: light-dark(#e6e9ed, #262c34);
     --field-axis-x: light-dark(#c62828, #ff7b72);
     --field-axis-y: light-dark(#1a7f37, #56d364);
+    --field-axis-z: light-dark(#1864ab, #74c0fc);
     --field-blue: light-dark(#2b6cb0, #4493f8);
     --field-red: light-dark(#c62828, #f85149);
     --field-red-text: light-dark(#a12020, #ff9492);
@@ -969,6 +971,13 @@ body.on-start .tab-panel, body.on-start #undo, body.on-start #redo { display: no
 .bench-entry .dot { margin-left: auto; }
 .bench-editor-view { position: relative; min-height: 0; min-width: 0; }
 .bench-editor-view .view-tools .btn { font-size: 15px; padding: 6px 16px; }
+/* the axis triad's labels (bench_axes.js), over its corner of the canvas */
+.bench-triad { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.bench-triad-label { position: absolute; font-size: 12px; font-weight: 600; white-space: nowrap;
+  padding: 0 3px; border-radius: var(--radius-sm); background: var(--overlay); }
+.bench-triad-label.axis-x { color: var(--field-axis-x); }
+.bench-triad-label.axis-y { color: var(--field-axis-y); }
+.bench-triad-label.axis-z { color: var(--field-axis-z); }
 #bench-editor-empty { pointer-events: none; font-size: 17px; }
 .bench-inspector { min-height: 0; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); }
 .bench-inspector-title { font-size: 22px; padding: 12px 16px 6px; margin: 0; outline: none; }

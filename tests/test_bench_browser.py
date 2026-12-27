@@ -971,6 +971,56 @@ def test_an_inlet_shows_its_spawn_box_inside_its_room(make_bench_page, tmp_path)
     assert all(0.001 <= x < 0.01 for x in spawns[0]["size"])   # 1 mm, drawn at least a few mm so it shows
 
 
+def test_shape_editor_orbits_about_the_pointer(make_bench_page):
+    """A drag that starts over a shape turns the view about the point under the pointer, as the Part tab does."""
+    page = make_bench_page()
+    page.click("#bench-strip [data-file='pinch_car.toml']")
+    _on_stage(page, "pinch car")
+    _open_editor(page)
+    page.wait_for_timeout(300)
+    p = page.evaluate("__scrimmageBench.editor.screenPos('wheel.top')")
+    assert p, "the top wheel is on screen"
+    page.mouse.move(p["x"], p["y"])
+    page.mouse.down()
+    page.mouse.move(p["x"] + 40, p["y"] + 10, steps=4)
+    page.mouse.up()
+    x, y, z = page.evaluate("__scrimmageBench.editor.pivot()")
+    # the top wheel: center (0, 0, 0.045), axis along y, 0.06 m across and 0.08 m wide
+    assert (x ** 2 + (z - 0.045) ** 2) ** 0.5 <= 0.03 + 0.02 and abs(y) <= 0.04 + 0.02, (x, y, z)
+    assert page.evaluate("__scrimmageBench.editor.selected") is None   # a drag isn't a click
+
+
+def test_shape_editor_shows_an_axis_triad(make_bench_page):
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    page.wait_for_function("__scrimmageBench.editor.triad === true")
+    assert page.evaluate("__scrimmageBench.editor.triadLabels") == ["x forward", "y across", "z up"]
+
+
+def test_focusing_an_axis_box_marks_that_axis_on_the_shape(make_bench_page, tmp_path):
+    page, _ = _feeder(make_bench_page, tmp_path)
+    marker = "__scrimmageBench.editor.marker"
+    page.focus("#bench-inspector input[data-key='plate.feeder.size#2']")
+    assert page.evaluate(marker) == {"instance": "plate.feeder", "kind": "size", "axis": "z"}
+    assert page.evaluate("__scrimmageBench.editor.hovered") == "plate.feeder"   # the shape is highlighted too
+    page.hover("#bench-inspector input[data-key='plate.feeder.rot_deg#1']")
+    assert page.evaluate(marker) == {"instance": "plate.feeder", "kind": "turn", "axis": "y"}
+    page.hover("#bench-inspector input[data-key='plate.feeder.center#0']")
+    assert page.evaluate(marker) == {"instance": "plate.feeder", "kind": "move", "axis": "x"}
+    page.evaluate("document.activeElement.blur()")
+    page.mouse.move(2, 2)
+    assert page.evaluate(marker) is None
+    assert page.evaluate("__scrimmageBench.editor.hovered") is None
+    page.evaluate("__scrimmageBench.select('wheel.top')")
+    page.wait_for_selector("#bench-inspector input[data-key='wheel.top.diameter#0']")
+    page.focus("#bench-inspector input[data-key='wheel.top.diameter#0']")
+    assert page.evaluate(marker) == {"instance": "wheel.top", "kind": "measure", "axis": None}
+    # a field tied to no axis marks nothing
+    page.focus("#bench-inspector select[data-key='wheel.top.tread']")
+    assert page.evaluate(marker) is None
+
+
 # The add / delete tests make many round trips one after another (each a write, a long poll and a redraw); under a
 # full parallel run each can take seconds, so they wait longer than the page's default and are split three ways.
 SLOW_MS, SLOW_S = 60000, 30.0

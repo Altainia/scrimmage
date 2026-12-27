@@ -2,8 +2,10 @@
 // buttons. Loaded on its own by bench.js (a failure here leaves the stage working). See /api/bench/* in the docstring
 // of scrimmage/assembler/server.py for the API contract.
 //
-//   View        /api/bench/view of the idea in three.js (as the Robot tab's view3d.js draws a robot): orbit, pan and
-//               zoom; inlets (each as the room a piece takes there, its own spawn box solid inside) and outlets as
+//   View        /api/bench/view of the idea in three.js (as the Robot tab's view3d.js draws a robot): turn, pan and
+//               zoom about the shape under the pointer (orbitpivot.js), an axis triad in the corner and, while the
+//               pointer is over or focus is in a field tied to an axis, its marker on the shape (bench_axes.js);
+//               inlets (each as the room a piece takes there, its own spawn box solid inside) and outlets as
 //               translucent boxes; Frame fits the bench's bounds. Hover highlights a shape, a click selects its
 //               entry.
 //   Entries     every entry of the idea (the shapes, and the shafts, piece and run settings that have no shape), so
@@ -15,16 +17,19 @@
 //
 // While the editor is open bench.editing pins the idea (the stage's own following of the server's stage waits), so
 // the top bar's Undo and Redo (and Ctrl+Z) act on it. Test hooks: window.__scrimmageBench.select(instance) and
-// window.__scrimmageBench.editor {open, selected, hovered, instances, boxes, screenPos(instance), posOf(instance)}.
+// window.__scrimmageBench.editor {open, selected, hovered, instances, boxes, screenPos(instance), posOf(instance),
+// marker ({instance, kind, axis} or null), triad (drawn), triadLabels, pivot() (the last turn's or zoom's point)}.
 
 import * as THREE from "three";
 import { OrbitControls } from "./vendor/OrbitControls.js";
+import { cursorOrbit } from "./orbitpivot.js";
+import { makeTriad, showMarker, clearMarker } from "./bench_axes.js";
 import { $, h, api, notice } from "./app.js";
 import { meshGeometry, primitive, setPose, geomMaterial } from "./scene3d.js";
 import { theme } from "./theme.js";
 import {
   bench, stageHooks, onBench, render, fieldRow, entries, missingNote, cantRun, keysOf, dotted, included, entryOf, shownIdea,
-  editOp, redraw, keepTyping, restoreTyping, drawnVersion,
+  editOp, redraw, keepTyping, restoreTyping, drawnVersion, parseKey, valueOf,
 } from "./bench.js";
 import { browseList } from "./start.js";
 import { splitPath, isWindowsPath } from "./paths.js";
@@ -51,8 +56,9 @@ const ed = {
   viewKey: null,       // what the view was fetched for
   viewSeq: 0,
   framedFor: null,     // the file the camera was last fitted to
+  marker: null,        // the axis marker drawn: {instance, kind, axis} (markAxis)
 };
-let renderer = null, scene, camera, controls, group, tip, empty;
+let renderer = null, scene, camera, controls, group, shapes, rooms, orbit = null, triad = null, tip, empty;
 let built = { geoms: [], boxes: [], spawns: [] };
 const SPAWN_MIN = 0.004;   // m: the smallest an inlet's spawn box is drawn
 let disposables = [];
@@ -79,6 +85,8 @@ function openEditor(file) {
 function closeEditor() {
   ed.open = false;
   bench.editing = null;
+  marks.hover = marks.focus = null;
+  unmarkAxis();
   setHover(null);
   $("#bench-editor").hidden = true;
   $(".bench-layout").hidden = false;
@@ -130,6 +138,7 @@ function renderEditor() {
     const keep = keepTyping("#bench-inspector");
     drawInspector(i, readOnly);
     restoreTyping(keep, "#bench-inspector");
+    remark();
   });
   loadView();
 }
@@ -193,8 +202,125 @@ function drawInspector(i, readOnly) {
         onclick: () => remove(section, name) }, t("Delete"))));
   }
   const keys = keysOf(section).filter((k) => k !== "name" || section === "bench");
-  body.replaceChildren(...head, ...msgs,
-    h("div", { class: "bench-fields" }, ...keys.map((k) => fieldRow(dotted(section, name, k), { prefix: "e", vectors: true }))));
+  const rows = keys.map((k) => markRow(fieldRow(dotted(section, name, k), { prefix: "e", vectors: true })));
+  body.replaceChildren(...head, ...msgs, h("div", { class: "bench-fields" }, ...rows));
+}
+
+// -- axis markers: a field tied to an axis (fields.toml's axes, axis or measures) marks it on its entry's shape while
+// the pointer is over it or focus is in it (the pointer's row first) ----------------------------------------------
+const AXES = ["x", "y", "z"];
+const TURN_UNITS = ["degrees", "rad/s"];   // a component of these turns about its axis
+const marks = { hover: null, focus: null };   // [field key, component or null]
+
+// What a field's component marks: {kind, axis, measures} or null.
+function markerOf(key, component) {
+  const { def } = parseKey(key);
+  if (!def) return null;
+  if (def.measures) return { kind: "measure", axis: null, measures: def.measures };
+  if (def.axis) return { kind: "move", axis: def.axis };
+  if (!def.axes || component == null) return null;
+  const kind = TURN_UNITS.includes(def.unit) ? "turn" : def.limit === "positive" ? "size" : "move";
+  return { kind, axis: AXES[component] };
+}
+const instanceOf = (key) => { const { section, name } = parseKey(key); return entryKey(section, name); };
+
+// The component an element of a field row stands for: its vector cell's box ("plate.feeder.size#2" is 2), or null.
+function componentOf(el) {
+  const cell = el && el.closest && el.closest(".vec-cell");
+  const box = cell && cell.querySelector("[data-key]");
+  const m = box && /#(\d+)$/.exec(box.dataset.key);
+  return m ? Number(m[1]) : null;
+}
+
+function markRow(row) {
+  const key = row.dataset.field;
+  row.addEventListener("mouseover", (e) => { marks.hover = [key, componentOf(e.target)]; applyMarks(); });
+  row.addEventListener("mouseleave", () => { marks.hover = null; applyMarks(); });
+  row.addEventListener("focusin", (e) => { marks.focus = [key, componentOf(e.target)]; applyMarks(); });
+  row.addEventListener("focusout", (e) => { if (!row.contains(e.relatedTarget)) { marks.focus = null; applyMarks(); } });
+  return row;
+}
+
+function applyMarks() {
+  const on = [marks.hover, marks.focus].find((m) => m && markerOf(...m));
+  if (on) markAxis(...on); else unmarkAxis();
+}
+
+// After the inspector is drawn again: focus may be in a new box (restoreTyping); the pointer's row is gone.
+function remark() {
+  marks.hover = null;
+  const act = document.activeElement;
+  const row = act && act.closest && act.closest("#bench-inspector-body .bench-field[data-field]");
+  marks.focus = row ? [row.dataset.field, componentOf(act)] : null;
+  applyMarks();
+}
+
+// Marks field `key`'s component (0, 1, 2 or null) on its entry's shape, which is highlighted as on hover.
+function markAxis(key, component) {
+  const m = markerOf(key, component);
+  const instance = instanceOf(key);
+  if (!m || !instances().concat(built.boxes.map((b) => b.userData.instance)).includes(instance)) { unmarkAxis(); return; }
+  if (ed.marker && ed.marker.key === key && ed.marker.component === component) return;   // already drawn
+  ed.marker = { instance, kind: m.kind, axis: m.axis, measures: m.measures, key, component };
+  drawMarker();
+  setHover(instance);
+}
+
+function unmarkAxis() {
+  if (!ed.marker) return;
+  ed.marker = null;
+  if (renderer) { clearMarker(); requestRender(); }
+  setHover(null);
+}
+
+function drawMarker() {
+  if (!renderer || !ed.marker) return;
+  const { instance, kind, axis, measures, key } = ed.marker;
+  const frame = frameOf(instance, key);
+  if (!frame) { unmarkAxis(); return; }   // its shape is gone (removed, renamed, or the idea has errors)
+  showMarker(scene, { instance, kind, axis, measures, frame });
+  requestRender();
+}
+
+const vec3 = (v) => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x));
+// An entry key's vector value in meters (or as written, for a direction), else its default, else null.
+function vectorValue(instance, k) {
+  const { def } = parseKey(`${instance}.${k}`);
+  const { value, inches } = valueOf(`${instance}.${k}`);
+  const v = value !== undefined ? value : def ? def.default : undefined;
+  return vec3(v) ? v.map((x) => (inches ? x * 0.0254 : x)) : null;
+}
+
+// An entry's shape frame for its marker (bench_axes.js showMarker): its drawn shapes' extent, its center, its own frame
+// (its one shape's turn) and axis, and for a turn field its rot_deg.
+function frameOf(instance, key) {
+  const objs = [...built.geoms, ...built.boxes].filter((m) => m.userData.instance === instance);
+  if (!objs.length) return null;
+  const points = [];
+  for (const m of objs) {
+    m.updateMatrixWorld();
+    if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+    const { min, max } = m.geometry.boundingBox;
+    for (let c = 0; c < 8; c++) {
+      points.push(new THREE.Vector3(c & 1 ? max.x : min.x, c & 2 ? max.y : min.y, c & 4 ? max.z : min.z).applyMatrix4(m.matrixWorld));
+    }
+  }
+  const one = objs.length === 1 ? objs[0] : null;
+  const c = vectorValue(instance, "center");
+  const center = c ? new THREE.Vector3(...c) : new THREE.Box3().setFromPoints(points).getCenter(new THREE.Vector3());
+  // its own axis: a lone round shape's (cylinder or capsule: local z), else the entry's axis, or a bar's a to b
+  let along = null;
+  if (one && one.geometry.type !== "BoxGeometry" && !one.userData.box) along = new THREE.Vector3(0, 0, 1).applyQuaternion(one.quaternion);
+  else {
+    const ax = vectorValue(instance, "axis"), a = vectorValue(instance, "a"), b = vectorValue(instance, "b");
+    if (ax) along = new THREE.Vector3(...ax);
+    else if (a && b) along = new THREE.Vector3(...b).sub(new THREE.Vector3(...a));
+    if (along && along.lengthSq() < 1e-12) along = null;
+    if (along) along.normalize();
+  }
+  const { def } = parseKey(key);
+  const rot = def && def.unit === "degrees" && def.axes ? vectorValue(instance, key.split(".").pop()) : null;
+  return { center, quaternion: one ? one.quaternion.clone() : new THREE.Quaternion(), points, along, rot };
 }
 
 // -- edits -----------------------------------------------------------------------------------------------------------
@@ -304,7 +430,7 @@ function initView() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.domElement.className = "view-canvas";
   renderer.domElement.setAttribute("role", "img");
-  liveAttr(renderer.domElement, "aria-label", () => t("3D view of the idea. Drag to orbit, right-drag to pan, scroll to zoom; click a shape to change it."));
+  liveAttr(renderer.domElement, "aria-label", () => t("3D view of the idea. Drag to turn, right-drag to pan, scroll to zoom, about the point under the pointer; click a shape to change it."));
   scene = new THREE.Scene();
   scene.background = new THREE.Color(theme.color("--watch-bg"));   // the page's theme (app.css)
   theme.onChange(() => { scene.background.set(theme.color("--watch-bg")); requestRender(); });
@@ -318,8 +444,14 @@ function initView() {
   camera.position.set(0.5, -2, 0.6);
   controls = new OrbitControls(camera, renderer.domElement);
   controls.addEventListener("change", requestRender);
+  // the shapes, and the inlets' and outlets' boxes apart: a turn or zoom is about the shape under the pointer, not a
+  // see-through outlet box in front of it (the floor plane where there is none)
   group = new THREE.Group();
+  shapes = new THREE.Group();
+  rooms = new THREE.Group();
+  group.add(shapes, rooms);
   scene.add(group);
+  orbit = cursorOrbit(controls, shapes);
   scene.add(new THREE.AxesHelper(0.1));   // the bench origin; +x is the way pieces go
 
   tip = h("div", { class: "view-tip", hidden: true });
@@ -330,6 +462,7 @@ function initView() {
     liveAttr(h("button", { type: "button", class: "btn", id: "bench-edit-frame", onclick: () => frame() }, live(() => t("Frame", { context: "verb" }))),
       "title", () => t("Fit the whole bench in the view")));
   host.replaceChildren(renderer.domElement, tools, tip, empty);
+  triad = makeTriad(renderer);
   new ResizeObserver(resize).observe(host);
   resize();
   const cv = renderer.domElement;
@@ -360,7 +493,7 @@ async function loadView() {
 function clear() {
   for (const d of disposables) d.dispose();
   disposables = [];
-  if (group) group.clear();
+  if (group) { shapes.clear(); rooms.clear(); }
   built = { geoms: [], boxes: [], spawns: [] };
 }
 
@@ -395,7 +528,7 @@ function build(view) {
       outline.visible = false;
       mesh.add(outline);
       mesh.userData.outline = outline;
-      group.add(mesh);
+      shapes.add(mesh);
       built.geoms.push(mesh);
     }
     for (const b of view.boxes || []) {
@@ -424,7 +557,7 @@ function build(view) {
         mesh.add(sm);
         built.spawns.push(sm);
       }
-      group.add(mesh);
+      rooms.add(mesh);
       built.boxes.push(mesh);
     }
   } else {
@@ -435,7 +568,8 @@ function build(view) {
       if (b.spawn) built.spawns.push({ userData: { spawn: b.instance, size: b.spawn.hi.map((x, k) => Math.max(x - b.spawn.lo[k], SPAWN_MIN)) } });
     }
   }
-  if (ed.hovered && !instances().includes(ed.hovered)) ed.hovered = null;
+  if (ed.hovered && !instances().includes(ed.hovered) && !built.boxes.some((b) => b.userData.instance === ed.hovered)) ed.hovered = null;
+  if (ed.marker) drawMarker();
   updateHighlight();
   if (empty) {
     const i = shownIdea();
@@ -501,7 +635,7 @@ function resize() {
 function requestRender() {
   if (pending || !renderer) return;
   pending = true;
-  requestAnimationFrame(() => { pending = false; renderer.render(scene, camera); });
+  requestAnimationFrame(() => { pending = false; renderer.render(scene, camera); triad.render(camera); });
 }
 
 function updateHighlight() {
@@ -657,6 +791,10 @@ export function initEdit() {
     get outlined() { return [...new Set(built.geoms.filter((g) => g.userData.outline && g.userData.outline.visible).map((g) => g.userData.instance))]; },
     screenPos,
     get background() { return scene ? `#${scene.background.getHexString()}` : null; },
+    get marker() { return ed.marker && { instance: ed.marker.instance, kind: ed.marker.kind, axis: ed.marker.axis }; },
+    get triad() { return !!(triad && triad.drawn); },
+    get triadLabels() { return triad ? triad.labels : null; },
+    pivot: () => { const p = orbit && orbit.pivot(); return p ? p.toArray() : null; },
     posOf: (instance) => { const g = built.geoms.find((x) => x.userData.instance === instance); return g ? g.position.toArray() : null; },
   };
   window.addEventListener("keydown", (e) => {
