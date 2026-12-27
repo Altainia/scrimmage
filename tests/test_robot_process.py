@@ -303,32 +303,24 @@ def test_robotpy_rev_helper_lines_fill_the_same_fields_as_the_java_agent():
     assert r.agent_state() == "loaded"
 
 
-ROBOTPY_LOCKSTEP = ["python", "-m", "robotpy", "sim", "--ws-client", "--scrimmage-lockstep"]
+def test_a_robotpy_lockstep_robot_gets_the_environment_s_ld_preload_unchanged():
+    """Scrimmage preloads nothing into a RobotPy robot run in lockstep (it once preloaded a library pinning
+    std::random_device for REVLib 2026's sensor noise; REVLib 2027 seeds its noise itself, from a fixed default
+    seed): a team's own LD_PRELOAD reaches the robot as it was, and none appears without one."""
+    code = "import os; print('LD=' + os.environ.get('LD_PRELOAD', '<none>'))"
 
-
-@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the seed library is Linux-only")
-def test_seed_library_is_preloaded_only_for_robotpy_lockstep_robots():
-    scrimmage_lockstep = pytest.importorskip("scrimmage_lockstep")
-    from scrimmage.robot_process import seed_preload
-    seed = seed_preload(ROBOTPY_LOCKSTEP)
-    assert seed == str(scrimmage_lockstep.seed_library_path()) and os.path.exists(seed)
-    assert seed_preload(ROBOTPY_LOCKSTEP[:-1]) is None                          # RobotPy in real time
-    assert seed_preload(["./gradlew", "run", "--scrimmage-lockstep"]) is None  # not RobotPy
-
-
-def test_seed_library_goes_before_a_configured_ld_preload(monkeypatch):
-    import scrimmage.robot_process as rp_mod
-    monkeypatch.setattr(rp_mod, "seed_preload", lambda command: "/scrimmage/seed.so")
-
-    async def main():
-        p = proc("import os; print('LD=' + os.environ['LD_PRELOAD'])", env={"LD_PRELOAD": "/team/own.so"})
+    async def main(env):
+        # a RobotPy lockstep command to scrimmage (`robotpy` and the flag), which `python -c` ignores
+        p = RobotProcess([sys.executable, "-c", code, "robotpy", "--scrimmage-lockstep"], ".", env=env)
         await p.start(4321)
         t0 = time.monotonic()
         while p.returncode is None and time.monotonic() - t0 < 5:
             await asyncio.sleep(0.02)
         await p.stop()
         return [l.text for l in p.since(0) if l.text.startswith("LD=")]
-    assert asyncio.run(main()) == ["LD=/scrimmage/seed.so:/team/own.so"]
+    assert asyncio.run(main({"LD_PRELOAD": "/team/own.so"})) == ["LD=/team/own.so"]
+    if "LD_PRELOAD" not in os.environ:
+        assert asyncio.run(main({})) == ["LD=<none>"]
 
 
 def test_a_java_robot_console_is_read_from_its_file_as_it_is_written(tmp_path):

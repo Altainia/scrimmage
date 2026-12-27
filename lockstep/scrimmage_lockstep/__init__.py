@@ -33,11 +33,6 @@ def library_path() -> Path:
     return lib / "libhalsim_scrimmage_lockstep.so"
 
 
-def seed_library_path() -> Path:
-    """The library scrimmage preloads (LD_PRELOAD) so std::random_device, and with it REV's sensor noise, repeats."""
-    return Path(__file__).resolve().parent / "lib" / "libscrimmage_seed.so"
-
-
 def _hal_version() -> str:
     try:
         from importlib.metadata import version

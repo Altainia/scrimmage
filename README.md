@@ -143,8 +143,6 @@ then the robot program steps 5 ms (running any loops that fall due), and so on. 
   extension (`python tools/robotpy_wheels.py lockstep`) after updating Scrimmage; it must be 0.6.0 or later for this. A robot
   with valves on a REV Pneumatic Hub needs 0.7.0 or later, which relays the hub (see
   [docs/pneumatics.md](docs/pneumatics.md#robot-code)); robots with valves only on a CTRE PCM keep working with 0.6.0.
-  One exception on Windows: a RobotPy robot with REV SPARKs runs in lockstep, but REV's simulated sensor noise isn't
-  pinned there, so two runs part once it matters (velocity control, say); see [docs/rev.md](docs/rev.md#limitations).
 - **The robot's clock steps the same in every run and language**, but on WPILib 2027 it doesn't start at 0: it is
   the computer's monotonic clock, paused and stepped by Scrimmage, so it starts near the computer's uptime. Time
   differences repeat exactly; use them (time since the robot started, say), not the clock's absolute value. A Java
@@ -1146,8 +1144,7 @@ The end-to-end tests launch the bridge and a RobotPy program and check four thin
 ## Limits of this prototype
 
 - **Lockstep runs on Linux and Windows x64.** On Windows the package carries the extension prebuilt (no C++
-  compiler), and a RobotPy robot with REV SPARKs isn't bit-identical from run to run there: REV's simulated sensor
-  noise isn't pinned ([docs/rev.md](docs/rev.md#limitations)). On macOS and Windows on ARM Scrimmage runs in real time: the
+  compiler). On macOS and Windows on ARM Scrimmage runs in real time: the
   robot program runs on the wall clock and physics keeps pace (about 0.5 ms of CPU per 20 ms robot loop for
   the kitbot). For now that is waiting too: the RobotPy 2027 beta wheels `tools/robotpy_wheels.py` installs are
   pinned for Linux and Windows x64 only, until RobotPy publishes the beta to PyPI.

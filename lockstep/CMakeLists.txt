@@ -44,10 +44,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR WIN32)
     # it binds to the HAL the robot process already loaded.
     target_link_libraries(halsim_scrimmage_lockstep PRIVATE "${WPIHAL_DIR}/lib/libwpiHal.so")
 
-    # Fixed std::random_device numbers, preloaded into RobotPy robots by scrimmage (see src/scrimmage_seed.cpp).
-    add_library(scrimmage_seed SHARED src/scrimmage_seed.cpp)
-
-    install(TARGETS halsim_scrimmage_lockstep scrimmage_seed LIBRARY DESTINATION scrimmage_lockstep/lib)
+    install(TARGETS halsim_scrimmage_lockstep LIBRARY DESTINATION scrimmage_lockstep/lib)
   endif()
 else()
   message(STATUS "lockstep is built on Linux and Windows only: installing scrimmage_lockstep as pure Python")
