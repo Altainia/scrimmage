@@ -105,7 +105,6 @@ def assert_own_duty_cycles(spun: Spun, low: str, high: str) -> None:
 
 
 def test_two_sparks_with_one_id_on_two_buses_turn_their_own_flywheels(tmp_path):
-    pytest.importorskip("rev")
     cfg = config(tmp_path, "canbus_probe_py")
     spun = spin(cfg, ["bus1", "bus2"])
     assert "scrimmage rev helper: loaded (python " in spun.console
@@ -117,7 +116,6 @@ def test_two_sparks_with_one_id_on_two_buses_turn_their_own_flywheels(tmp_path):
 @pytest.fixture(scope="module")
 def phoenix_run(tmp_path_factory) -> Spun:
     """The Phoenix probe: Talon FX 1 on bus 1 and on bus 2, each its own flywheel; Talon FX 2 bound without a bus."""
-    pytest.importorskip("phoenix6")
     tmp = tmp_path_factory.mktemp("canbus_phoenix")
     cfg = config(tmp, "canbus_probe_phoenix_py")
     return spin(cfg, ["bus1", "bus2"])     # "busless" may stand still (left unbound)
