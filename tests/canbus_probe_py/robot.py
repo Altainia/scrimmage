@@ -3,7 +3,7 @@ flywheels whose SPARK MAXes share CAN ID 1, one on SystemCore's CAN bus 1 and on
 swerve module on its own bus would number them.
 
 In teleop, SPARK MAX 1 on CAN_S1 runs at duty cycle 0.3 and SPARK MAX 1 on CAN_S2 at 0.6. Prints one "canbus ..." line
-every 25 loops with each SPARK's applied output and the bus robotpy-rev says it is on.
+every 25 loops with each SPARK's applied output.
 """
 
 import rev

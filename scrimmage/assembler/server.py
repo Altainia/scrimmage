@@ -337,18 +337,17 @@ Robot (`/api/robot/*`):
                 names stay. Field error practice (another mode, or a robot not on the 2026 field)
         battery {nominal_voltage?, resistance?}   [battery] (V, ohm); null removes the key (the default);
                 field errors battery/nominal_voltage (a number above 0), battery/resistance (0 or more)
-        match_devices {matches: {slot: device}}   points each slot's ID (in its part's `ids`) at a device the
-                robot code made: slot as the device check names it ("fl.drive", "fl.drive[1]" for one motor of a
-                list), device as its rows' suggest_ids give it ("TalonFX:3", "TalonFX:3@CAN_S2" when the robot code
-                uses several CAN buses, "ScrimmageMotor:fl_drive"; "TalonFX 3" too), always the slot's own device
-                type (the short form's kind is kept: SparkMaxAbs stays an absolute encoder), its bus written as given
-                (a refused bus is a devices/<slot> error). All the IDs change in one write and one undo step,
-                validated once, so two slots can swap IDs. Field errors devices/<slot> (no such slot, another device type, a slot naming its own
+        match_devices {matches: {slot: device}}   points each slot's ID (in its part's `ids`) at a device the robot code
+                made: slot as the device check names it ("fl.drive", "fl.drive[1]" for one motor of a list), device as
+                its rows' suggest_ids give it ("TalonFX:3", "TalonFX:3@CAN_S2" when the robot code uses several CAN
+                buses, "ScrimmageMotor:fl_drive"; "TalonFX 3" too), always the slot's own device type (the short form's
+                kind is kept: SparkMaxAbs stays an absolute encoder), its bus written as given (a refused bus is a
+                devices/<slot> error). All the IDs change in one write and one undo step, validated once, so two slots
+                can swap IDs. Field errors devices/<slot> (no such slot, another device type, a slot naming its own
                 `device`, a CAN ID outside 0-62) and devices/matches (empty); a clash with another slot's ID is the
-                loader's status error. Success also has restarting: true when a live session on this robot was
-                asked to restart to use the new IDs (false otherwise; the restart runs on its own thread, and
-                /api/robot/devices' restart says how it went), and restart_problem when it couldn't be asked (its
-                recording isn't saved).
+                loader's status error. Success also has restarting: true when a live session on this robot was asked to
+                restart to use the new IDs (false otherwise; the restart runs on its own thread, and /api/robot/devices'
+                restart says how it went), and restart_problem when it couldn't be asked (its recording isn't saved).
         motor   {slot, neutral?: "brake"|"coast"|null, invert?: bool|null}   a motor slot's neutral mode and invert,
                 written into its `ids` entry as hand-written configs do (`drive = { ctre = "TalonFX:1", neutral =
                 "brake" }`): a short ID becomes that table, and a table left with only its device goes back to the

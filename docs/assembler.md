@@ -109,6 +109,12 @@ per slot (a motor, an encoder, a gyro): type `PWM:3`, `DIO:4`, `TalonFX:3`, `CAN
 **Table** for a full table and **Per motor** when a slot drives several motors. Leave a slot empty to leave it
 unbound. A field is saved when you press Enter or leave it.
 
+**CAN bus.** Beside a CAN ID's box is a bus picker: **Any bus** (writes no `@`), `CAN_S0` to `CAN_S4`, the `CAN_D`
+ports under **More ports**, and for Phoenix devices **Default bus** (`@default`) and **Other…** (type a CANivore's
+name). The box shows the result, such as `TalonFX:1@CAN_S2`, and typing `@` there moves the picker. **Per motor** and
+**Table** have no picker: type the `@` yourself. The same ID on two buses is two devices (see the README's [Things your
+robot code should know](../README.md#things-your-robot-code-should-know)).
+
 A Bench idea part's source row says **Bench idea** and its file. In place of parameters it has a **Bench idea**
 section: **Mass** (the frame's weight, in the Units setting; an empty box removes `mass`, and the frame then counts
 as 1 kg with a warning) and **Preload (balls)** (a whole number; 0 removes `preload`). Its **Device IDs** rows are the
@@ -156,8 +162,9 @@ and the Scenario tab's **Run** link to it. While the robot runs, **Stop the robo
 **The device table** (under the buttons, once a check or a drive has run) puts the model beside your code, one row
 per motor, encoder or gyro: **Model part**, **Model expects**, **Your code made** and a status (matches, waiting,
 nothing with this ID, not in the model, another type, or "not checked yet" for devices Scrimmage can't see, such as
-PWM and DIO). A row with nothing under its ID offers **Use …** for each device of the same type that your code made;
-**Apply the matches and restart** (**Apply the matches** while nothing is running) writes all your choices in one edit and restarts the robot (it says "restarting", then
+PWM and DIO). A row with nothing under its ID offers **Use …** for each device of the same type that your code made
+(with its CAN bus, when your code uses more than one); **Apply the matches and restart** (**Apply the matches** while
+nothing is running) writes all your choices in one edit and restarts the robot (it says "restarting", then
 whether the robot started again; one **Undo** takes the edit back). A device the model doesn't have has **Add as…**, which selects the part to put it on. The rows stay after the
 robot stops, and the Drive tab shows a line while any don't match. The same notes go into a scenario's `report.md`,
 `report.json` and printed summary.

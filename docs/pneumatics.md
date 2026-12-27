@@ -227,7 +227,9 @@ the compressor is on and its current.
 
 The short forms use WPILib's default module numbers (0 for a PCM, 1 for a Pneumatic Hub). A table takes
 `invert = true` too. All of a robot's valves must be on one kind of module (all PCM or all Pneumatic Hub). The full
-table of ID forms is in [parts.md](parts.md#valve-ids).
+table of ID forms is in [parts.md](parts.md#valve-ids). Modules are told apart by their number only, not by CAN bus:
+WPILib's simulation doesn't say which bus a PCM or PH is on, so give two modules different numbers even on different
+buses.
 
 **The compressor runs on its own.** A module's closed loop is on as soon as the robot program makes the module (any
 `Solenoid` or `DoubleSolenoid` on it does), so the compressor runs whenever the robot is enabled, and the pressure

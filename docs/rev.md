@@ -128,9 +128,11 @@ Parts take the short forms in an `ids` table (see [Device IDs](parts.md#device-i
 | `"SparkMaxAbs:3"` | encoder | `[[encoder]] rev = "SparkMaxAbs:3"`: the absolute encoder on that SPARK MAX's data port |
 | `"SparkFlexAbs:3"` | encoder | `[[encoder]] rev = "SparkFlexAbs:3"` |
 
-The number is the SPARK's CAN ID (0 to 62). The kind must match your robot code: `SparkMax` for a
-`SparkMax` object, `SparkFlex` for a `SparkFlex`. A hand-written robot (no `[[part]]`) uses the same value in a
-binding:
+The number is the SPARK's CAN ID (0 to 62). When SPARKs on different CAN buses share an ID, add the bus, a WPILib 2027
+`CANPort` name (`CAN_S0` to `CAN_S4`, `CAN_D0` to `CAN_D19`): `"SparkMax:3@CAN_S2"`, `"SparkMaxAbs:3@CAN_S2"` (see
+[Things your robot code should know](../README.md#things-your-robot-code-should-know)). The kind must match your robot
+code: `SparkMax` for a `SparkMax` object, `SparkFlex` for a `SparkFlex`. A hand-written robot (no `[[part]]`) uses the
+same value in a binding:
 
 ```toml
 [[motor]]
@@ -165,8 +167,8 @@ through-bore encoder in its SPARK configuration. `configs/maxswerve.toml` shows 
 ## Followers
 
 Followers are configured in your robot code, as on a real robot (`follow(leader)`). A follower copies its leader's
-motor output (negated if the follower is configured inverted). Bind each follower as its own motor on the same
-joint and gearbox, so it also adds its torque and current:
+motor output (negated if the follower is configured inverted), and finds its leader on its own CAN bus. Bind each
+follower as its own motor on the same joint and gearbox, so it also adds its torque and current:
 
 ```toml
 ids = { lift = ["SparkMax:3", "SparkMax:4"] }    # a slot with two motors takes a list, one ID each
