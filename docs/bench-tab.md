@@ -132,7 +132,11 @@ The buttons above the strip:
 
 - **New idea**: a name, who it is from, what it is, and what to start from, then **Make it**. It starts as **a copy of**
   the idea on stage unless you pick another: a copy of any idea in the folder (its tweaks and comments kept, the
-  original untouched), one of the examples, or **Blank**. It is written into the folder and goes on stage.
+  original untouched), one of the examples, or **Blank**. It is written into the folder and goes on stage. A
+  **Blank** idea has only a game piece in it, so it opens in **Edit shape** instead: add its shapes, an inlet where the
+  pieces come in and an outlet where they should go. Until it has something in it, it shows as empty (no red dot):
+  the stage says what to add, and Run and Sweep are off. After the first shape, a hint on the stage and under
+  **Add** says what is still missing (an inlet, an outlet); Run comes on once something comes in.
 - **Sweep**: try one number at several values and see exit speed against it. Pick the number (the talked-about ones
   are listed first), from, to and how many steps. The bench file is not changed. The chart goes on stage and the
   results in `<idea>-sweep/`.

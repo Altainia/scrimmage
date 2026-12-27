@@ -53,10 +53,11 @@
         </div>
         <div class="settings-row">
           <span class="settings-label" id="settings-language-label" data-i18n="Language">Language</span>
-          <div class="seg" id="settings-language" role="group" aria-labelledby="settings-language-label">
-            <!-- one button per language the server has (app.js renderSettings) -->
-            <button type="button" class="seg-btn" data-setting="language" data-value="en-US" lang="en-US" aria-pressed="true">English (US)</button>
-          </div>
+          <!-- one option per language the server has, each in its own words (app.js renderSettings); a native drop-down
+               jumps to a language by its typed first letters -->
+          <select id="settings-language" class="settings-select" aria-labelledby="settings-language-label">
+            <option value="en-US" lang="en-US">English (US)</option>
+          </select>
         </div>
         <div class="settings-row">
           <span class="settings-label" id="settings-theme-label">Theme</span>

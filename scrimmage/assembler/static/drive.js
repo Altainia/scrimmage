@@ -848,9 +848,13 @@ async function openSaved(path) {
 }
 
 // -- keys -----------------------------------------------------------------------------------------------------
+// The header's Settings menu isn't a Drive control: its Language list keeps Enter and its type-ahead letters
+const inSettings = (el) => !!(el && el.closest && el.closest("#settings-menu"));
+
 function onKey(e) {
   if (currentTab() !== "drive" || e.ctrlKey || e.metaKey || e.altKey) return;
   const el = e.target;
+  if (inSettings(el)) return;
   if (el && el.tagName === "SELECT" && isDrivingKey(e.code)) {
     e.preventDefault();   // W or 1 drives the robot; it doesn't type-ahead in a Drive-tab list (camera, speed, ports)
     return;
@@ -938,7 +942,7 @@ function onRobotState(e) {
 }
 
 export function initDrive() {
-  drive.router = new InputRouter({ accept: () => currentTab() === "drive" });
+  drive.router = new InputRouter({ accept: (e) => currentTab() === "drive" && !inSettings(e.target) });
   drive.router.addEventListener("gamepad-lost", (e) => {
     notice(t("The gamepad on port {n} went away; that port now reads zeros.", { n: e.detail }), "warn");
     padsSig = null;

@@ -325,6 +325,33 @@ def test_drive_tab_selects_dont_take_the_driving_keys(drive_page):
     stop(page)
 
 
+def test_the_settings_language_list_keeps_its_keys_on_the_drive_tab(drive_page):
+    """The Settings menu's Language drop-down isn't a Drive control: Enter doesn't enable the robot there, and a
+    driving letter typed in it doesn't drive (it is the list's own type-ahead)."""
+    page = drive_page()
+    start(page)
+    page.click("[data-key='mode-teleop']")
+    page.click("#settings-btn")
+    page.focus("#settings-language")
+    assert page.evaluate("document.activeElement.id") == "settings-language"
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(400)
+    assert not page.evaluate("__scrimmage.live.state.enabled")
+    page.click("#drive-enable")
+    page.wait_for_function("__scrimmage.live.state.enabled && __scrimmage.live.state.mode === 'teleop'")
+    page.click("#settings-btn")   # Enable's click closed the menu
+    page.focus("#settings-language")
+    assert page.evaluate("document.activeElement.id") == "settings-language"
+    x0 = x_now(page)
+    page.keyboard.down("w")
+    page.wait_for_timeout(1000)
+    page.keyboard.up("w")
+    page.wait_for_timeout(200)
+    assert abs(x_now(page) - x0) < 0.02
+    page.click("#drive-disable")
+    stop(page)
+
+
 # No gamepad at load (browsers expose one only after a button press); __plugPad() connects one.
 LATE_PAD = """
 (() => {

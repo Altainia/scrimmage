@@ -179,13 +179,16 @@ def test_override_included_copies_entry(tmp_path):
     assert not errors(top)
 
 
-def test_new_bench_blank_and_from_example_load(tmp_path):
+def test_new_bench_blank_is_empty_and_from_example_load(tmp_path):
     blank = new_bench_text("my idea", "Sam", "squeeze it", None)
     doc = tomlkit.parse(blank)
     assert doc["bench"]["name"] == "my idea" and doc["bench"]["author"] == "Sam"
-    assert len(doc["wheel"]) == 2 and len(doc["inlet"]) == 1 and len(doc["outlet"]) == 1
-    assert doc["piece"]["preset"] == "2026-fuel" and len(doc["shaft"]) == 2
-    assert not errors(write(tmp_path, blank))
+    assert doc["piece"]["preset"] == "2026-fuel"
+    assert set(doc) == {"bench", "piece"}, "Blank has no mechanism: no shafts, shapes, inlets or outlets"
+    assert blank.startswith("# A new idea")
+    # it reads (no TOML or table errors); its one error says what to add
+    errs = errors(write(tmp_path, blank))
+    assert len(errs) == 1 and "nothing in it yet" in errs[0].message and "inlet" in errs[0].message
     ex = new_bench_text("copy", "Ravi", "like the car", EX / "pinch_car.toml")
     d2 = tomlkit.parse(ex)
     assert d2["bench"]["name"] == "copy" and d2["bench"]["author"] == "Ravi" and d2["bench"]["idea"] == "like the car"
@@ -193,6 +196,25 @@ def test_new_bench_blank_and_from_example_load(tmp_path):
     assert not errors(write(tmp_path, ex, "c.toml"))
     odd = new_bench_text('say "hi"', "A\\B", "line", None)
     assert tomlkit.parse(odd)["bench"]["name"] == 'say "hi"'
+
+
+@pytest.mark.parametrize("section", ["wheel", "plate", "bar", "curve", "inlet", "outlet"])
+def test_blank_takes_each_first_add(tmp_path, section):
+    """The shape editor's Add menu on a Blank idea: the first entry of any kind makes it an idea that loads."""
+    doc = tomlkit.parse(new_bench_text("x", "", "", None))
+    add_entry(doc, section)
+    assert not errors(write(tmp_path, tomlkit.dumps(doc)))
+
+
+def test_blank_with_a_wheel_and_an_inlet_runs(tmp_path):
+    from scrimmage.bench.run import run_bench
+    from scrimmage.bench.spec import load_bench
+    doc = tomlkit.parse(new_bench_text("x", "", "", None))
+    add_entry(doc, "wheel")
+    add_entry(doc, "inlet")
+    add_entry(doc, "outlet")
+    result = run_bench(load_bench(write(tmp_path, tomlkit.dumps(doc))))
+    assert len(result.pieces) == 3
 
 
 def test_defaults_cover_every_section():

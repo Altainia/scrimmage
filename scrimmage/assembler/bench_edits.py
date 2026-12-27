@@ -337,6 +337,9 @@ def override_included(doc, raw_merged: dict, section: str, name: str) -> None:
 _BLANK = '''# {title}
 #
 #   scrimmage bench run <this file>
+#
+# It starts with only the game piece. Add the shapes the pieces meet (a wheel, a plate, a bar), an inlet where they
+# come in and an outlet where they should go.
 
 [bench]
 name = ""
@@ -345,64 +348,14 @@ idea = ""
 
 [piece]
 preset = "2026-fuel"             # 0.15 m foam ball
-
-[shaft.bottom]
-motor = "KrakenX60"
-target_rps = 30
-kP = 0.3
-wheel_inertia = 0.001
-
-[shaft.top]
-motor = "KrakenX60"
-target_rps = 30
-kP = 0.3
-wheel_inertia = 0.001
-
-# two 4 in. wheels 0.12 m apart at the nip: the ball is squeezed 0.03 m, 0.2 of its diameter
-[[wheel]]
-name = "bottom"
-shaft = "bottom"
-center = [0.0, 0.0, -0.1108]
-diameter = 0.1016
-width = 0.1
-tread = "40A"
-
-[[wheel]]
-name = "top"
-shaft = "top"
-center = [0.0, 0.0, 0.1108]
-axis = [0.0, -1.0, 0.0]          # turned the other way, so both treads drive the ball forward
-diameter = 0.1016
-width = 0.1
-tread = "40A"
-
-[[plate]]
-name = "feeder"
-center = [-0.22, 0.0, -0.08]     # the ball rolls on it into the nip
-size = [0.26, 0.2, 0.01]
-
-[[inlet]]
-name = "feed"
-center = [-0.25, 0.0, 0.001]
-size = [0.001, 0.001, 0.001]
-count = 3
-rate = 3
-velocity = [2.0, 0.0, 0.0]
-
-[[outlet]]
-name = "goal"
-center = [0.9, 0.0, 0.5]
-size = [1.0, 1.0, 1.0]
-
-[run]
-duration = 2.5
 '''
 
 
 def new_bench_text(name: str, author: str, idea: str, example: Path | None) -> str:
-    """The text of a new bench file: a copy of `example` (its comments and shapes) or a blank two-wheel pinch, with
-    [bench] name, author and idea set."""
-    text = _BLANK.format(title="A new idea: edit anything, then run it.") if example is None else \
+    """The text of a new bench file: a copy of `example` (its comments and shapes) or a blank one (a game piece and
+    nothing else, so it opens in the shape editor but can't run until something is added), with [bench] name, author
+    and idea set."""
+    text = _BLANK.format(title="A new idea: add its shapes, then run it.") if example is None else \
         Path(example).read_text(encoding="utf-8")
     doc = tomlkit.parse(text)
     if "bench" not in doc:

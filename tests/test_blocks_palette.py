@@ -337,7 +337,7 @@ def test_palette_lists_kinds_presets_rods_and_grips():
     from scrimmage.parts.grip import GRIP_MATERIALS
     pal = palette(build_world(load_config(REEF / "grabber-standin.toml")), [])
     assert pal["piece"] == "2025-coral" and "2015-tote" in pal["piece_presets"]["pieces"] and pal["rods"]
-    assert pal["piece_presets"]["pieces"] == sorted(pal["piece_presets"]["pieces"])
+    assert pal["piece_presets"]["pieces"][0] == "2025-coral"   # newest season first (scrimmage.years)
     assert "2014-ball" in pal["piece_presets"]["balls"] and "2014-ball" not in pal["piece_presets"]["pieces"]
     assert pal["kinds"] == {"2025-coral": {"form": "rigid", "hollow": True, "flat": False, "label": "coral"}}
     assert pal["floor_kinds"] == {"ball.0": "2025-coral"} and pal["station_kinds"] == {"coral_station": "2025-coral"}

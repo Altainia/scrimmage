@@ -47,6 +47,7 @@ from ..cad.settings import replace_file
 from ..climb.run import SETTLE_S
 from ..parts.model import PartError
 from ..testrange.spec import BALL_CHOICE_RANGES, BUILTIN_RANGES, load_range
+from ..years import newest_first
 from .bench_session import SessionError
 from .edits import _ids_table, add_part, cad_offset
 from .simlock import SimBusy, SimLock
@@ -76,8 +77,9 @@ GRABBER_WAIT_S = 2.0            # ... then holds it this long, expected held thr
 
 def field_choices() -> list[dict]:
     """Every field the Test tab's Setup can put the robot on: the plain field (no [range]) first, then each built-in
-    range in BUILTIN_RANGES order with its name, its starts (file order: Setup picks the first), whether its piece is
-    a disc, whether Setup can change its ball, and its stations. A fresh copy each call (the ranges are read once)."""
+    range, newest season first (years.newest_first), with its name, its starts (file order: Setup picks the first),
+    whether its piece is a disc, whether Setup can change its ball, and its stations. A fresh copy each call (the
+    ranges are read once)."""
     out = copy.deepcopy(_field_choices())
     out[0]["name"] = i18n.t("The plain field")
     return out
@@ -86,7 +88,7 @@ def field_choices() -> list[dict]:
 @functools.cache
 def _field_choices() -> list[dict]:
     out: list[dict] = [{"file": None, "name": None, "starts": []}]       # its name: field_choices
-    for name in BUILTIN_RANGES:
+    for name in newest_first(BUILTIN_RANGES):
         rng = load_range(name, Path("."))
         out.append({"file": name, "name": rng.name, "starts": list(rng.starts), "disc": rng.disc is not None,
                     "ball_choice": name in BALL_CHOICE_RANGES,

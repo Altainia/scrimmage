@@ -55,6 +55,7 @@ from ..terrain.climb import robot_hooks
 from ..testrange.elements import moving_units
 from ..testrange.spec import BALL_CHOICE_RANGES, RangeError, load_range
 from ..testrange.station import OVERRIDE_KEYS, with_overrides
+from ..years import newest_first
 from .aim import turrets
 from .clearance import PREFIX, uncounted_note
 from .drive import drivetrain
@@ -210,6 +211,16 @@ def sensors(world) -> list[dict]:
     return sorted(({"name": s.name, "kind": s.kind} for s in world.sensors.specs), key=lambda s: s["name"])
 
 
+def ball_presets() -> list[str]:
+    """Every ball preset, newest season first (Setup's piece picker)."""
+    return newest_first(PRESETS["ball"])
+
+
+def piece_presets() -> dict:
+    """{balls, pieces}: every ball and every other piece preset, each newest season first."""
+    return {"balls": ball_presets(), "pieces": newest_first(PRESETS["piece"])}
+
+
 def palette(world, hooks: list[str], setup: dict | None = None) -> dict:
     """The names and signals a test can use on `world`. `setup` (the test's [setup]) decides the partner robot when
     it names one (a table: there is one; false: there is none), as world_for builds it: the Test tab's world is the
@@ -291,11 +302,11 @@ def palette(world, hooks: list[str], setup: dict | None = None) -> dict:
         # the field has game pieces of its own (on the floor, from a station, or goals to score them in), so it keeps
         # its own ball or piece; a climb field's ball is only the preset a range must name
         "own_pieces": rng is not None and bool(len(rng.floor_balls) or rng.stations or rng.goals),
-        "balls": sorted(PRESETS["ball"]),
+        "balls": ball_presets(),
         "ball_choice": rng is not None and rng.path.stem in BALL_CHOICE_RANGES,
         "floor_piece": ball is not None,
         "piece": rng.kinds[rng.default_kind].preset if rng is not None else None,     # the default kind's
-        "piece_presets": {"balls": sorted(PRESETS["ball"]), "pieces": sorted(PRESETS["piece"])},
+        "piece_presets": piece_presets(),
         "kinds": _kinds(rng),
         "floor_kinds": dict(zip(floor_names, layout.kinds[:layout.n_floor])) if layout is not None else {},
         "piece_labels": _piece_labels(world, floor_names),

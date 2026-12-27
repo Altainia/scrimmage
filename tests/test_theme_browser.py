@@ -149,7 +149,7 @@ def test_an_older_save_answered_last_still_shows_its_setting(open_page):
             break
         page.wait_for_timeout(50)
     assert held
-    page.click("#settings-language [data-value='en-GB']")
+    page.select_option("#settings-language", "en-GB")
     page.wait_for_function("document.documentElement.lang === 'en-GB'")
     assert page.get_attribute("[data-setting='units'][data-value='imperial']", "aria-pressed") == "true"
     held[0].continue_()

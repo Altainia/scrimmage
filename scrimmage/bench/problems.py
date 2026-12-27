@@ -17,12 +17,14 @@ class Problem:
     level: Literal["error", "warning"]
     key: str | None  # the most specific dotted key known ("bar.kicker.spring", else "bar.kicker"), or None
     message: str
+    code: str | None = None  # BenchError.code, for code that mustn't read the words ("empty": nothing in the idea)
 
 
 def collect_problems(path: Path, text: str | None = None):
     """(the bench or None, every problem). The bench is None when there is any error. With `text`, that text is
     checked as if it were the file at `path` (includes and mesh paths read from its folder)."""
-    from .build import build_bench, check_clear, flex_outlet_warnings, overlap_warnings
+    from .build import (build_bench, check_clear, flex_outlet_warnings, no_inlet_words, no_outlet_words,
+                        overlap_warnings)
     from .spec import BenchError, _read_toml, _resolve_includes, parse_bench, surface_warning
 
     path = Path(path)
@@ -46,10 +48,15 @@ def collect_problems(path: Path, text: str | None = None):
         built = build_bench(bench)
         check_clear(built)
     except BenchError as e:
-        return None, [Problem("error", e.key, str(e))]
+        return None, [Problem("error", e.key, str(e), e.code)]
     # a moving plate's warning points at its key; the rest are the piece's
     keys = {surface_warning(p): f"plate.{p.name}.surface_speed" for p in bench.plates if p.surface_speed}
     problems += [Problem("warning", keys.get(w, "piece"), w) for w in bench.warnings]
+    # after the first Add the guidance goes on: what the idea still needs to run meaningfully
+    if not bench.inlets:
+        problems.append(Problem("warning", None, no_inlet_words(), "no_inlet"))
+    if not bench.outlets:
+        problems.append(Problem("warning", None, no_outlet_words(), "no_outlet"))
     problems += overlap_warnings(built, bench)
     problems += flex_outlet_warnings(built, bench)
     return bench, problems

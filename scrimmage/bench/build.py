@@ -343,6 +343,37 @@ def flex_kind(piece: Piece):
     return replace(piece.rigid_kind, stiffness=piece.stiffness, restitution=piece.restitution)
 
 
+def is_empty(bench: Bench) -> bool:
+    """No shapes, inlets or outlets: a Blank new idea, nothing to build or run yet."""
+    return not (bench.wheels or bench.plates or bench.bars or bench.curves or bench.cads or bench.inlets
+                or bench.outlets)
+
+
+def empty_words() -> str:
+    """What an idea with no shapes, inlets or outlets (a Blank new idea) is told: what to add."""
+    return i18n.t("this idea has nothing in it yet: add the shapes the pieces meet (a wheel, a plate, a bar), an "
+                  "inlet where they come in and an outlet where they should go")
+
+
+def no_inlet_words() -> str:
+    """What an idea with shapes but no inlet is told (a warning to check; a run refuses with it)."""
+    return i18n.t("nothing comes in yet: add an inlet where the pieces come in")
+
+
+def no_outlet_words() -> str:
+    """What an idea with no outlet is told (a warning: it runs, but nothing is counted as out)."""
+    return i18n.t("no outlet yet: add an outlet where they should go")
+
+
+def check_feeds(bench: Bench) -> None:
+    """BenchError for an idea a run would have nothing to show of: code "empty" when nothing is in it, "no_inlet" when
+    no piece comes into it."""
+    if is_empty(bench):
+        raise BenchError(empty_words(), code="empty")
+    if not bench.inlets:
+        raise BenchError(no_inlet_words(), code="no_inlet")
+
+
 def build_bench(bench: Bench) -> Built:
     _check_names(bench)
     piece = bench.piece
@@ -416,7 +447,7 @@ def build_bench(bench: Bench) -> Built:
     outlet_boxes = {o.name: _box(o.center, o.size) for o in bench.outlets}
     boxes += list(inlet_boxes.values()) + list(outlet_boxes.values())
     if not boxes:
-        raise BenchError(i18n.t("the bench has no shapes, inlets or outlets; add at least one"))
+        raise BenchError(empty_words(), code="empty")
     # bounds cover the inlets and outlets too, so a piece spawning or leaving there is never counted as escaped
     lo = np.min([b[0] for b in boxes], axis=0) - BOUNDS_MARGIN
     hi = np.max([b[1] for b in boxes], axis=0) + BOUNDS_MARGIN
@@ -543,7 +574,7 @@ def add_idea(spec: mujoco.MjSpec, parent, bench: Bench) -> IdeaParts:
                     outlet_boxes={o.name: _box(o.center, o.size) for o in bench.outlets})
     boxes += list(out.inlet_boxes.values()) + list(out.outlet_boxes.values())
     if not boxes:
-        raise BenchError(i18n.t("the bench has no shapes, inlets or outlets; add at least one"))
+        raise BenchError(empty_words(), code="empty")
     out.box = (np.min([b[0] for b in boxes], axis=0), np.max([b[1] for b in boxes], axis=0))
     out.bounds = (out.box[0] - BOUNDS_MARGIN, out.box[1] + BOUNDS_MARGIN)
     return out

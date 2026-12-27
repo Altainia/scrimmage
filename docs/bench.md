@@ -692,7 +692,9 @@ A CAD part in place of rough shapes; see [CAD](#cad) for how to get one out of I
 
 ### `[[inlet]]`
 
-Where pieces appear. Several inlets are allowed (a two-lane feed), each on its own schedule.
+Where pieces appear. Several inlets are allowed (a two-lane feed), each on its own schedule. An idea needs at least
+one to run: `bench check` warns when it has none (and when it has no outlet), and `bench run` refuses it, saying to
+add one.
 
 | Key | Meaning | Default |
 |---|---|---|

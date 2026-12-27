@@ -5,7 +5,7 @@ import { $, h, api, notice, fmt } from "./app.js";
 import { units } from "./units.js";
 import { t } from "./i18n.js";
 import { color } from "./theme.js";
-import { bench, now, changes, shownIdea, parseKey, valueOf, failed, job, refresh, fitHooks } from "./bench.js";
+import { bench, now, changes, shownIdea, parseKey, valueOf, failed, job, refresh, fitHooks, stageHooks } from "./bench.js";
 import { siOf, fileOf, unitOf, entries, keysOf, dotted } from "./bench_fields.js";
 import { initPut } from "./bench_put.js";
 
@@ -61,6 +61,8 @@ export function initDialogs() {
       bench.pick = null;
       changes.set(data.file, { own: true, t: now() });
       await refresh();
+      // a Blank idea has nothing for the stage to show: it opens in the shape editor, to add its first shapes
+      if (!from && stageHooks.edit && bench.shown === data.file) stageHooks.edit(data.file);
     } else dialogErrors("#bench-new-errors", failed(data, status));
   });
 

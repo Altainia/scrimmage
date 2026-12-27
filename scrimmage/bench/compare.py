@@ -22,7 +22,7 @@ from ..launcher import report as launcher_report
 from ..launcher.inputs import LauncherConfigError
 from ..launcher.report import check_charts, label
 from ..launcher.sweep import combinations
-from .build import build_bench, check_clear
+from .build import build_bench, check_clear, check_feeds, empty_words, is_empty
 from .problems import Problem, collect_problems
 from .report import bench_uncalibrated, flex_line
 from .run import BenchResult, run_bench
@@ -58,7 +58,8 @@ def check_problems(path: Path) -> tuple[Bench, str, list[Problem]]:
         raise BenchError("\n".join(text))
     check_bench_charts(bench)
     if bench.sweep:
-        sweep_benches(path)  # every combination parsed and built, as `bench sweep` does before running
+        # every combination parsed and built, as `bench sweep` does before running; no inlet stays a warning here
+        sweep_benches(path, feeds=False)
     counts = [_plural(len(xs), w) for xs, w in ((bench.wheels, "wheel"), (bench.plates, "plate"),
                                                  (bench.bars, "bar"), (bench.curves, "curve"),
                                                  (bench.cads, "CAD part")) if xs]
@@ -88,10 +89,12 @@ def default_charts(keys: list[str]) -> list[dict]:
     return [line]
 
 
-def sweep_benches(path: Path, sweep: dict[str, list] | None = None) -> tuple[Bench, list[tuple[dict, Bench]]]:
+def sweep_benches(path: Path, sweep: dict[str, list] | None = None,
+                  feeds: bool = True) -> tuple[Bench, list[tuple[dict, Bench]]]:
     """The file's bench and every combination of its [sweep], parsed and checked (inlets clear) before anything runs.
     A bad combination raises BenchError prefixed with it (`wheel.top.diameter=-1: ...`). `sweep` ({dotted key:
-    values}) replaces the file's own [sweep], and drops its [[chart]] (which names the file's swept keys)."""
+    values}) replaces the file's own [sweep], and drops its [[chart]] (which names the file's swept keys). With `feeds`
+    (a sweep about to run), an idea no piece comes into is refused first; `bench check` passes False and warns."""
     bench = load_bench(path)
     if sweep is not None:
         raw = {k: v for k, v in bench.raw.items() if k != "chart"}
@@ -100,6 +103,11 @@ def sweep_benches(path: Path, sweep: dict[str, list] | None = None) -> tuple[Ben
         except BenchError as e:
             raise BenchError(i18n.t("{path}: {error}", path=path, error=e), e.key) from None
     check_bench_charts(bench)
+    try:
+        if feeds:   # a sweep about to run: nothing coming in is refused before anything runs (check only warns)
+            check_feeds(bench)
+    except BenchError as e:
+        raise BenchError(i18n.t("{path}: {error}", path=path, error=e), e.key, e.code) from None
     out = []
     for combo in combinations(bench.sweep):
         try:
@@ -132,6 +140,8 @@ def compare_set(paths: list[Path], feed_from: Path | None = None) -> list[Bench]
     out = []
     for p in paths:
         own = load_bench(p)
+        if is_empty(own):   # nothing to take the piece: say what to add, not that the piece doesn't fit
+            raise BenchError(i18n.t("{path}: {error}", path=p.name, error=empty_words()))
         raw = {**own.raw, "piece": copy.deepcopy(piece)}
         if inlets is not None:
             raw["inlet"] = copy.deepcopy(inlets)
@@ -146,6 +156,10 @@ def compare_set(paths: list[Path], feed_from: Path | None = None) -> list[Bench]
                     else i18n.t("{idea} can't take the piece of {source}: {error}", idea=p.name,
                                 source=source_path.name, error=e))
             raise BenchError(what) from None
+        try:
+            check_feeds(b)   # its own inlets (or the feed's): nothing coming in can't be compared
+        except BenchError as e:
+            raise BenchError(i18n.t("{path}: {error}", path=p.name, error=e), e.key, e.code) from None
         out.append(b)
     return out
 

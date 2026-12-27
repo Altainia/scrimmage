@@ -76,3 +76,36 @@ def test_bench_check_prints_every_error(tmp_path, capsys):
     assert e.value.code == 2
     err = capsys.readouterr().err
     assert "wheel" in err and len([ln for ln in err.splitlines() if ln.strip()]) >= 2
+
+
+def test_an_empty_idea_is_told_apart_by_its_code(tmp_path):
+    """An idea with nothing in it is an error to check and run, marked by code "empty" (not by its words)."""
+    from scrimmage.assembler.bench_edits import new_bench_text
+    from scrimmage.bench.problems import collect_problems
+    f = tmp_path / "blank.toml"
+    f.write_text(new_bench_text("x", "", "", None), encoding="utf-8")
+    bench, probs = collect_problems(f)
+    assert bench is None and [(p.level, p.code) for p in probs] == [("error", "empty")]
+    assert "nothing in it yet" in probs[0].message
+    f.write_text(f.read_text().replace('preset = "2026-fuel"', 'preset = "nope"'), encoding="utf-8")
+    assert all(p.code != "empty" for p in collect_problems(f)[1])
+
+
+def test_an_idea_without_an_inlet_or_outlet_is_warned_what_is_missing(tmp_path):
+    """After the first Add the guidance goes on: no inlet and no outlet are warnings (by code), not errors."""
+    import tomlkit
+    from scrimmage.assembler.bench_edits import add_entry, new_bench_text
+    from scrimmage.bench.problems import collect_problems
+    doc = tomlkit.parse(new_bench_text("x", "", "", None))
+    add_entry(doc, "wheel")
+    f = tmp_path / "w.toml"
+    f.write_text(tomlkit.dumps(doc), encoding="utf-8")
+    bench, probs = collect_problems(f)
+    assert bench is not None
+    assert {(p.level, p.code) for p in probs} >= {("warning", "no_inlet"), ("warning", "no_outlet")}
+    words = " ".join(p.message for p in probs)
+    assert "add an inlet where the pieces come in" in words and "add an outlet where they should go" in words
+    add_entry(doc, "inlet")
+    add_entry(doc, "outlet")
+    f.write_text(tomlkit.dumps(doc), encoding="utf-8")
+    assert not [p for p in collect_problems(f)[1] if p.code in ("no_inlet", "no_outlet")]
