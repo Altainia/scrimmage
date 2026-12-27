@@ -308,6 +308,9 @@ def _number(x) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
 
+MAX_FIT_VALUES = 12   # speeds, and hood angles, in a fit the page asks for (each point is a whole Bench run)
+
+
 def _fit_args(idea, body: dict) -> tuple[dict, list[dict]]:
     """The page's fit request as make_fit's arguments, and its errors as a refusal's ([] when it can run): the idea
     must be one that can be fitted (fit_options), the speeds a list of rps above 0, the hood one of its curves."""
@@ -320,6 +323,9 @@ def _fit_args(idea, body: dict) -> tuple[dict, list[dict]]:
         errs.append({"field": "speeds", "message": i18n.t("speeds must be a list of wheel speeds above 0 rps")})
     elif speeds is not None and len(set(speeds)) < len(speeds):
         errs.append({"field": "speeds", "message": i18n.t("each wheel speed once: a fit is run once at each")})
+    elif speeds is not None and len(speeds) > MAX_FIT_VALUES:
+        errs.append({"field": "speeds", "message": i18n.t("at most {most} wheel speeds: each is a whole Bench run",
+                                                          most=MAX_FIT_VALUES)})
     names = [sh["name"] for sh in opts["shafts"]]
     if shaft is not None and shaft not in names:
         errs.append({"field": "shaft", "message": i18n.t("the shaft must be one of {names}", names=", ".join(names))})
@@ -336,6 +342,9 @@ def _fit_args(idea, body: dict) -> tuple[dict, list[dict]]:
             errs.append({"field": "hood", "message": i18n.t("the hood's angles must be a list of degrees")})
         elif len(set(angles)) < len(angles):
             errs.append({"field": "hood", "message": i18n.t("each hood angle once: a fit is run once at each")})
+        elif len(angles) > MAX_FIT_VALUES:
+            errs.append({"field": "hood", "message": i18n.t("at most {most} hood angles: each is a whole Bench run "
+                                                            "at every speed", most=MAX_FIT_VALUES)})
         else:
             hood = (hood["curve"], [float(a) for a in angles])
     if pieces is not None and not (isinstance(pieces, int) and not isinstance(pieces, bool) and pieces >= 1):
@@ -353,9 +362,11 @@ def _fit_job(path: Path, out: Path, **args) -> None:
 
 def fit_view(s: BenchSession, file) -> dict:
     """GET /api/bench/fit: the idea's fit (its default file, <stem>.fit.toml), for the dialog's chart and the line
-    to copy into a robot config; 404 when there is none. NaN values are null."""
+    to copy into a robot config, and what the idea file says of it (stale: changed or gone since, else None); 404
+    when there is none. NaN values are null."""
     from ..bench.fit import default_out
     from ..bench.fitfile import FitError, load_fit
+    from ..testrange.fitted import idea_warnings
     with s._lock:
         idea = s._need(file)
         path = default_out(idea.doc.path)
@@ -372,6 +383,7 @@ def fit_view(s: BenchSession, file) -> dict:
     return {"points": [{k: clean(v) for k, v in dataclasses.asdict(p).items()} for p in fit.points],
             "rps_range": list(fit.rps_range), "hood_range": list(hood) if hood is not None else None,
             "path": str(path), "file": rel, "line": f'fit = "{rel}"',
+            "stale": next(iter(idea_warnings(fit, path.name)), None),   # the idea changed (or is gone) since
             "note": i18n.t("The path is from the idea session's folder: in a robot config's {shooter_table}, make it "
                            "the path from the robot config to {file}.", file=rel, shooter_table="[shooter]")}
 

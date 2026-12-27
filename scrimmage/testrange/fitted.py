@@ -37,6 +37,15 @@ INERTIA_TOL = 0.20           # the part's shaft inertia against the fit's: a war
 REFUSED = ("setup", "wheels", "hood")   # the launcher model's inputs, which a fit replaces
 
 
+def _past(rps: float, edge: float) -> str:
+    """rps for a note that says it is past the fit's edge: to as many places as keep it from reading as the edge."""
+    for places in range(4):
+        shown = f"{rps:.{places}f}"
+        if float(shown) != edge:
+            return shown
+    return f"{rps:g}"
+
+
 def _off(a: float, b: float) -> float:
     return abs(a - b) / abs(b) if b else math.inf
 
@@ -89,18 +98,22 @@ def parse_fit(sec: dict, params: dict, ball, cfg_dir: Path | None) -> tuple[Fit,
         raise ValueError(i18n.t("fit: can't read {path}: {error}", path=path, error=e.strerror)) from None
     name = path.name
     wheel = params["wheel_diameter"]
-    if _off(wheel, fit.wheel_diameter) > WHEEL_TOL:
+    warnings: list[str] = []
+    if not math.isfinite(fit.wheel_diameter):      # make_fit's, for a lead shaft with no wheel
+        warnings.append(i18n.t("fit {name}'s lead shaft has no wheel, so the launcher part's wheel_diameter "
+                               "({wheel} m) can't be checked against the idea's", name=name, wheel=f"{wheel:g}"))
+    elif _off(wheel, fit.wheel_diameter) > WHEEL_TOL:
         raise ValueError(i18n.t("fit {name} was made with a {fitted} m wheel, but the launcher part's wheel_diameter "
                                 "is {wheel} m: the table's speeds are that wheel's", name=name,
                                 fitted=f"{fit.wheel_diameter:g}", wheel=f"{wheel:g}"))
     check_fit_ball(fit, ball, name)
     if fit.hood != params["hood"]:
-        raise ValueError(i18n.t("fit {name} has a {fitted} hood but the launcher part's hood is {hood}: fit the idea "
-                                "{how}, or set the part's hood to match", name=name, fitted=fit.hood,
+        raise ValueError(i18n.t("fit {name} has {fitted} hood but the launcher part has hood = \"{hood}\": fit the "
+                                "idea {how}, or set the part's hood to match", name=name,
+                                fitted=(i18n.t("an articulated") if fit.hood == "articulated" else i18n.t("a fixed")),
                                 hood=params["hood"],
                                 how=(i18n.t("with --hood") if params["hood"] == "articulated"
                                      else i18n.t("without --hood"))))
-    warnings: list[str] = []
     if fit.hood == "articulated" and fit.hood_range is not None:
         lo, hi = params["hood_range"]
         a, b = fit.hood_range
@@ -174,11 +187,11 @@ class FittedLauncher:
         lo, hi = self.fit.rps_range
         if "rps_high" in shot.clamped:
             self._note("rps_high", i18n.t("the shooter ran at {rps} rps, above the {top} rps the Bench fit was made "
-                                          "to; the shot used the {top} rps numbers", rps=f"{rps:.0f}",
+                                          "to; the shot used the {top} rps numbers", rps=_past(rps, hi),
                                           top=f"{hi:g}"))
         if "rps_low" in shot.clamped:
             self._note("rps_low", i18n.t("the shooter ran at {rps} rps, below the {low} rps the Bench fit was made "
-                                         "to; the shot used the {low} rps numbers", rps=f"{rps:.0f}", low=f"{lo:g}"))
+                                         "to; the shot used the {low} rps numbers", rps=_past(rps, lo), low=f"{lo:g}"))
         if self.fit.hood_range is not None and ("hood_high" in shot.clamped or "hood_low" in shot.clamped):
             a, b = self.fit.hood_range
             self._note("hood", i18n.t("the hood was at {angle}°, outside the {low}° to {high}° the Bench fit was "
@@ -199,14 +212,19 @@ class FittedLauncher:
     def insert(self, fed: FedBall, t: float) -> ExitedBall | None:
         """Feed a ball: it is in contact from now (None), or, for a wheel slower than any the fit tried, turned away
         at once: its ExitedBall, status "too_slow" (the Bench never saw that speed, so the table says nothing about
-        it; a wheel at rest doesn't throw a ball)."""
-        rps = abs(self.shaft.speed) / (2.0 * math.pi)
+        it; a wheel at rest doesn't throw a ball). A wheel turning backward turns it away too: the launcher model
+        pushes it back out."""
+        rps = self.shaft.speed / (2.0 * math.pi)
         low = self.fit.rps_range[0]
-        if rps < (1.0 - SLOW_TOLERANCE) * low:
+        if rps < -0.5:
+            self._note("backward", i18n.t("a ball reached the shooter with its wheel turning backward ({rps} rps), "
+                                          "so it wasn't shot", rps=f"{rps:.0f}"))
+        elif rps < (1.0 - SLOW_TOLERANCE) * low:
             self._note("too_slow", i18n.t("a ball reached the shooter with its wheel at {rps} rps, slower than the "
                                           "{low} rps the Bench fit starts at, so it wasn't shot; spin the wheel up "
-                                          "before feeding, or fit the idea down to slower speeds", rps=f"{rps:.0f}",
-                                          low=f"{low:g}"))
+                                          "before feeding, or fit the idea down to slower speeds",
+                                          rps=f"{abs(rps):.0f}", low=f"{low:g}"))
+        if rps < (1.0 - SLOW_TOLERANCE) * low:
             index = self._count
             self._count += 1
             m = fed.ball.mass

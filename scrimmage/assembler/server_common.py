@@ -159,6 +159,7 @@ def start_sentence(pose) -> str:
 
 _IMPORT_HEADER = re.compile(r"(?m)^[ \t]*\[[ \t]*import[ \t]*\]")
 _TEST_HEADER = re.compile(r"(?m)^[ \t]*\[[ \t]*test[ \t]*\]")
+_FIT_HEADER = re.compile(r"(?m)^[ \t]*\[[ \t]*fit[ \t]*\]")
 _MEASURE_HEADER = re.compile(r"(?m)^[ \t]*\[[ \t]*measure[ \t]*\]")
 
 
@@ -175,10 +176,10 @@ def classify(path) -> str:
     """"import" for a CAD file (.step/.stp/.stl/.obj), a folder holding a part.toml, or a file with a top-level
     [import] table; "session" for another folder (of bench files); for a file, "measure" when its name ends in
     .measure.toml or it has a top-level [measure] table (a measurement file), "test" when it has a top-level [test]
-    table (a block test), else "scenario" when it has a top-level `config` key or a [[step]] array, else "bench"
-    when it has a top-level [bench] table, else "robot". A file that isn't valid TOML is judged by its lines (an
-    [import] header; a [measure] header; a [test] header; a [[step]] header or `config =` before the first table;
-    then a [bench] header)."""
+    table (a block test), "fit" when it has a top-level [fit] table (a Bench fit: scrimmage bench fit's), else
+    "scenario" when it has a top-level `config` key or a [[step]] array, else "bench" when it has a top-level [bench]
+    table, else "robot". A file that isn't valid TOML is judged by its lines (an [import] header; a [measure] header;
+    a [test] header; a [fit] header; a [[step]] header or `config =` before the first table; then a [bench] header)."""
     if part_session.is_part_target(path):
         return "import"
     if Path(path).is_dir():
@@ -197,6 +198,8 @@ def classify(path) -> str:
             return "measure"
         if _TEST_HEADER.search(text):
             return "test"
+        if _FIT_HEADER.search(text):
+            return "fit"
         first_table = _TABLE.search(text)
         head = text[:first_table.start()] if first_table else text
         if _STEP_HEADER.search(text) or _CONFIG_KEY.search(head):
@@ -208,6 +211,8 @@ def classify(path) -> str:
         return "measure"
     if isinstance(raw.get("test"), dict):
         return "test"
+    if isinstance(raw.get("fit"), dict):
+        return "fit"
     if "config" in raw or "step" in raw:
         return "scenario"
     return "bench" if isinstance(raw.get("bench"), dict) else "robot"
@@ -223,9 +228,23 @@ def _info_json(info) -> dict:
 
 def remember_opened(path: Path) -> None:
     """Put an opened file in the start page's recent list: a robot, a scenario, a test, a measurement file, a session
-    (a bench file's folder) or an import (a CAD file's import file, an import-made folder's, or a plugin part
+    (a bench file's or a Bench fit's folder) or an import (a CAD file's import file, an import-made folder's, or a plugin part
     folder)."""
     kind = classify(path)
     if kind == "import":
         return   # App.remember_part does, once the import file is known
-    recent.remember(Path(path).parent if kind == "bench" else path, "session" if kind in ("bench", "session") else kind)
+    recent.remember(Path(path).parent if kind in ("bench", "fit") else path,
+                    "session" if kind in ("bench", "fit", "session") else kind)
+
+
+def fit_idea(path: Path) -> str | None:
+    """A Bench fit file's idea, as a file name in the fit's own folder (where an idea session shows it); None when
+    the fit names none, or one elsewhere."""
+    try:
+        idea = tomltext.loads(_read_held(Path(path)) or "").get("fit", {}).get("idea")
+    except (tomllib.TOMLDecodeError, AttributeError):
+        return None
+    if not isinstance(idea, str):
+        return None
+    target = (Path(path).parent / idea).resolve()
+    return target.name if target.parent == Path(path).parent.resolve() and target.is_file() else None

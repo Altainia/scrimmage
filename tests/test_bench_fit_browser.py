@@ -53,3 +53,19 @@ def test_fit_is_off_for_an_idea_with_no_ball(make_bench_page):
     _on_stage(page, "pinch car")
     assert page.is_disabled("#bench-fit")
     assert "ball" in page.get_attribute("#bench-fit", "title")
+
+
+def test_the_fit_dialog_marks_a_fit_made_before_the_idea_changed(make_bench_page):
+    def before(folder):
+        ex = REPO / "examples" / "bench"
+        shutil.copy(ex / "hooded_fuel.fit.toml", folder / "hooded_fuel.fit.toml")
+        (folder / "hooded_fuel.toml").write_text((ex / "hooded_fuel.toml").read_text() + "\n# a change\n")
+        now = time.time()
+        os.utime(folder / "hooded_fuel.toml", (now, now))     # the newest: on stage
+
+    page = make_bench_page(before=before)
+    _on_stage(page, "hooded_fuel")
+    page.click("#bench-fit")
+    page.wait_for_function("document.querySelector('#bench-fit-line')?.textContent.includes('hooded_fuel.fit.toml')")
+    assert page.is_visible("#bench-fit-stale")
+    assert "fit it again" in page.text_content("#bench-fit-stale")

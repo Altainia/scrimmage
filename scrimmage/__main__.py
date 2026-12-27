@@ -663,7 +663,8 @@ def _span(text: str, what: str) -> list[float]:
         if n < 1:
             raise ValueError
     except ValueError:
-        raise BenchError(f"{what} must be LOW:HIGH:N, such as 20:80:6, not {text!r}") from None
+        raise BenchError(i18n.t("{option} must be LOW:HIGH:N, such as 20:80:6, not {text}", option=what,
+                                text=repr(text))) from None
     return [lo] if n == 1 else [lo + (hi - lo) * k / (n - 1) for k in range(n)]
 
 
@@ -678,7 +679,8 @@ def _bench_fit(args) -> None:
         if args.hood:
             curve, sep, span = args.hood.partition("=")
             if not sep or not curve:
-                raise BenchError(f"--hood must be CURVE=LOW:HIGH:N, such as hood=40:60:5, not {args.hood!r}")
+                raise BenchError(i18n.t("--hood must be CURVE=LOW:HIGH:N, such as hood=40:60:5, not {text}",
+                                        text=repr(args.hood)))
             hood = (curve, _span(span, "--hood"))
         out = args.out or bench_fit.default_out(args.file)
         with _bench_recorded("fit", [args.file], out):

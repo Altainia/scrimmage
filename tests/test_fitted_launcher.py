@@ -82,9 +82,11 @@ def test_a_shot_takes_its_energy_out_of_the_shaft():
 
 
 def test_two_balls_in_contact_both_load_the_shaft():
-    one, setup = _launcher()
+    """Each of two overlapping balls takes the table's energy: the wheel dips about twice as much as for one."""
+    none, setup = _launcher()
+    one, _ = _launcher()
     two, _ = _launcher()
-    for fl in (one, two):
+    for fl in (none, one, two):
         _spin_to(fl, 30.0)
     _feed(one, setup)
     _feed(two, setup, lane=-0.1)
@@ -92,9 +94,12 @@ def test_two_balls_in_contact_both_load_the_shaft():
     _feed(two, setup, lane=0.1)
     shots_two = _run(two, 0.06)
     _run(one, 0.065)
+    _run(none, 0.065)
     assert len(shots_two) == 2
     assert shots_two[1].t_exit - shots_two[0].t_exit == pytest.approx(0.005, abs=1.5e-3)
-    assert two.shaft.speed < one.shaft.speed       # the second ball took its energy too
+    assert [s.energy.from_shaft for s in shots_two] == pytest.approx([3.0, 3.0], rel=0.03)
+    dip_one, dip_two = none.shaft.speed - one.shaft.speed, none.shaft.speed - two.shaft.speed
+    assert dip_one > 0 and dip_two == pytest.approx(2 * dip_one, rel=0.15)
 
 
 def test_outside_the_table_is_noted_once():
@@ -143,6 +148,27 @@ def test_a_wheel_slower_than_the_fit_doesnt_shoot_and_says_so_without_calling_it
     notes = fl.notes()
     assert len(notes) == 1 and "0 rps" in notes[0] and "20 rps" in notes[0] and "wasn't shot" in notes[0]
     assert not any("jam" in n for n in notes)
+
+
+def test_a_wheel_turning_backward_doesnt_shoot_the_ball_forward():
+    """A reversed shooter (an unjam) pushes the ball back out on the launcher model; the table has nothing for it, so
+    the ball is turned away unshot, as for a wheel too slow, and the note says the wheel turned backward."""
+    fl, setup = _launcher()
+    _spin_to(fl, -30.0)
+    shot = _feed(fl, setup)
+    assert shot is not None and shot.status == "too_slow" and fl.in_contact() == 0
+    assert _run(fl, 0.6) == []
+    notes = fl.notes()
+    assert len(notes) == 1 and "backward" in notes[0] and "wasn't shot" in notes[0]
+
+
+def test_a_speed_just_past_the_fits_edge_isnt_rounded_onto_it_in_the_note():
+    # 40.3 rps above a 40 rps top read "ran at 40 rps, above the 40 rps"
+    fl, setup = _launcher()
+    _spin_to(fl, 40.3)
+    _feed(fl, setup)
+    note = next(n for n in fl.notes() if "above" in n)
+    assert "ran at 40.3 rps, above the 40 rps" in note
 
 
 def test_a_wheel_just_under_the_fits_slowest_shoots_at_its_numbers():

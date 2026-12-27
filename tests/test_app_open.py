@@ -132,6 +132,20 @@ def test_classify_bench_and_folder(tmp_path):
     assert classify(odd) == "scenario"
 
 
+def test_a_bench_fit_file_opens_its_ideas_session_not_a_robot(tmp_path, start):
+    # a .fit.toml has no robot table: it was classified "robot" (opened as a config, listed among robots)
+    folder = tmp_path / "kickoff"
+    folder.mkdir()
+    for name in ("hooded_fuel.toml", "hooded_fuel.fit.toml"):
+        shutil.copy(BENCH / name, folder / name)
+    fit = folder / "hooded_fuel.fit.toml"
+    assert classify(fit) == "fit"
+    c = start(fit)
+    assert c.get("/api/app/state")[1]["mode"] == "bench"
+    st = c.get("/api/bench/state")[1]
+    assert st["stage"] == "hooded_fuel.toml" and [i["file"] for i in st["ideas"]] == ["hooded_fuel.toml"]
+
+
 def test_classify_waits_out_a_brief_hold(tmp_path, monkeypatch):
     """An import file a save is replacing (Windows refuses a read for a moment: PermissionError) is still an import
     file, not a robot."""

@@ -12,7 +12,8 @@ The app holds one thing at a time (`mode`):
   "start": nothing (`scrimmage edit` with no FILE): the start page opens or creates something.
 classify(): "import" for a .step/.stp/.stl/.obj file, a folder holding a part.toml, or a .toml with a top-level
 [import] table (an import file); any other folder is a session; a file is a test when it has a top-level [test]
-table, else a scenario when it has a top-level
+table, a Bench fit when it has a top-level [fit] table (it opens its idea's session), else a scenario when it has a
+top-level
 `config` key or a `[[step]]` array, else a bench file when it has a top-level [bench] table, else a robot config. A
 bench file opens its folder as the session, with that file on stage. Opening a CAD file asks for nothing: it makes
 parts/<stem>.import.toml next to it (or opens the one there that names it), builds it and opens it. A part folder
@@ -696,7 +697,7 @@ from .doc import ConfigDoc
 from .http_handler import _Handler, _Server
 from .live import LiveManager
 from .runs import RunManager
-from .server_common import FRAME_PERIOD, STATE_PERIOD, ApiError, classify
+from .server_common import FRAME_PERIOD, STATE_PERIOD, ApiError, classify, fit_idea
 # re-exported: __main__ imports remember_opened from here, examples/blocks/ladder_climber _chassis_root_body
 from .server_common import _chassis_root_body, remember_opened  # noqa: F401
 from .simlock import SimLock
@@ -821,8 +822,10 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
         elif kind == "import" and self.mode == "part" and self.back is not None:
             back, robot_parts = self.back, self._back_parts
         bench = part = None
-        if kind in ("bench", "session"):
-            folder, stage = (path, None) if kind == "session" else (path.parent, path.name)
+        if kind in ("bench", "session", "fit"):
+            # a Bench fit opens its idea's session, the idea on stage
+            folder, stage = ((path, None) if kind == "session" else (path.parent, fit_idea(path)) if kind == "fit"
+                             else (path.parent, path.name))
             bench = BenchSession(folder, lambda: None, stage=stage, version=floor, cwd=self.cwd)
         elif kind == "import":
             part = part_session.open_part(path, floor, parts_dir, source)

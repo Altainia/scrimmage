@@ -1001,14 +1001,17 @@ scrimmage bench fit pinch.toml --shaft top --speeds 30:90:7 --pieces 5 --out ../
 - **What it drops:** sidespin (the robot's ball takes backspin only). Between points the robot interpolates; above
   the table's fastest point it uses that point's numbers and says so once per run, and never extrapolates. Below its
   slowest point (by more than 5%) the robot doesn't shoot the ball at all (`too_slow`): the Bench never saw that
-  speed, and a wheel at rest doesn't throw. A point where no ball got out doesn't shoot the robot's ball either
+  speed, and a wheel at rest doesn't throw. A wheel turning backward (an unjam) turns the ball away the same way.
+  A point where no ball got out doesn't shoot the robot's ball either
   (`none_out`). Neither is called a jam: the table doesn't say why the Bench's balls stayed in.
 - **Several motors:** the robot part has one shaft, which carries the whole shot: a pinch idea's two driven shafts
   are the robot part's `count = 2`, and the table's energy is both shafts'.
 - **Always UNCALIBRATED:** the Bench takes no measurement files yet, so a fitted shooter's numbers are estimates
   (the ball's stiffness and the tread's friction) wherever its results are reported.
 - **The idea changes:** the fit keeps the idea's fingerprint. A robot config with a fit whose idea has changed since
-  (or is gone) still loads, with a warning to fit it again.
+  (or is gone) still loads, with a warning to fit it again, and the Bench tab's fit dialog says so above the chart.
+- **The page's limit:** the Bench tab's dialog fits at most 12 wheel speeds and 12 hood angles (each point is a whole
+  Bench run); the command has no limit.
 - **An idea on the robot:** with the idea itself as the launcher (`[shooter] launcher_part`, the next section),
   `scrimmage launcher aim` reads this file, `<idea>.fit.toml` beside the idea, to make its aiming table
   ([test-range.md](test-range.md#bench-ideas-at-the-ends-of-the-path)).
