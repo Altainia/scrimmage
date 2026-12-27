@@ -72,3 +72,12 @@ def test_a_port_that_isnt_one_is_refused_even_for_phoenix(text, phoenix):
     message = str(e.value)
     assert f'"@{text}"' in message and "isn't a CAN port" in message
     assert "CAN_S0 to CAN_S4" in message and "CAN_D0 to CAN_D19" in message
+
+
+def test_the_default_buses_words_keep_robot_code_out_of_the_text_translated(monkeypatch):
+    from scrimmage import i18n
+    asked = []
+    real = i18n.t
+    monkeypatch.setattr(i18n, "t", lambda msgid, **kw: asked.append(msgid) or real(msgid, **kw))
+    assert bus_label("") == "the default bus (CANBus())"
+    assert asked and all("CANBus()" not in m for m in asked), asked

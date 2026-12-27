@@ -100,6 +100,12 @@ def _device(kind: str, slot: str, value, where: str) -> dict:
             if k in PART_KEYS:
                 raise _ids_error(where, slot, t("{where}: ids: {slot}: {key} comes from the part; leave it out",
                                                 where=where, slot=slot, key=repr(k)))
+        if "bus" in value:      # a binding's bus goes in its ctre/rev string, so it is never silently ignored
+            vendor = next((k for k in ("ctre", "rev") if isinstance(value.get(k), str)), None)
+            kind, n, _ = split_spec(value[vendor]) if vendor else ("TalonFX", "3", None)
+            example = f'{vendor or "ctre"} = "{kind}:{n}@{value["bus"]}"'
+            raise _ids_error(where, slot, t("{where}: ids: {slot}: a table takes no {key}; write the bus in the ID: "
+                                            "{example}", where=where, slot=slot, key=repr("bus"), example=example))
         return dict(value)
     if kind == "motor":
         raise _ids_error(where, slot, t("{where}: ids: {slot} must be \"{kind_number}\", a table of binding keys or "
