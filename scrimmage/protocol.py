@@ -102,7 +102,7 @@ class BusDevices(dict):
         """The key `key` (canonical, with its bus in any case, or bus-less) is stored under; `key` if none is."""
         if super().__contains__(key) or not (isinstance(key, tuple) and len(key) == 2):
             return key
-        name = self.resolve(*key)
+        name = self.resolve(*key, pin=False)    # removing isn't a lookup: it pins nothing
         return key if name is None else (key[0], name)
 
     def _forget_bus(self, key: object) -> None:
@@ -115,8 +115,9 @@ class BusDevices(dict):
         buses = self._bases.get(base)
         if buses is not None:
             buses.discard(bus)
-            if not buses:
+            if not buses:       # the base's last device: its pin goes too, so it may come back on another bus
                 del self._bases[base]
+                self._pins.pop(base, None)
 
     def __delitem__(self, key: tuple[str, str]) -> None:
         key = self._stored_key(key)
@@ -136,9 +137,10 @@ class BusDevices(dict):
         self._bases.clear()
         self._pins.clear()
 
-    def resolve(self, typ: str, device: str) -> str | None:
+    def resolve(self, typ: str, device: str, *, pin: bool = True) -> str | None:
         """The canonical name `device` (canonical, with its bus in any case, or bus-less) refers to; None if absent or
-        if its bus-less base was on several buses at its first lookup."""
+        if its bus-less base was on several buses at its first lookup. `pin=False`: the same answer the lookup would
+        give now, without pinning the base."""
         if super().__contains__((typ, device)):
             return device
         canonical, bus, _, base = _canonical(device)
@@ -147,12 +149,14 @@ class BusDevices(dict):
         if not _busable(device) or not (buses := self._bases.get(base)):
             return None
         if base in self._pins:
-            pin = self._pins[base]
+            on = self._pins[base]
         else:
-            pin = self._pins[base] = next(iter(buses)) if len(buses) == 1 else None
-        if pin is None:
+            on = next(iter(buses)) if len(buses) == 1 else None
+            if pin:
+                self._pins[base] = on
+        if on is None:
             return None
-        name = _on_bus(device, pin)
+        name = _on_bus(device, on)
         return name if super().__contains__((typ, name)) else None
 
     def busless_alias(self, typ: str, device: str) -> str | None:
