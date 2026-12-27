@@ -76,6 +76,31 @@ def test_a_stale_fit_warns_and_still_runs(tmp_path):
     assert warnings[0] in run_notes(w, Program(path=tmp_path, robot=tmp_path))  # the Test tab shows no world warnings: its notes do
 
 
+def test_a_fit_whose_lead_shaft_has_no_wheel_warns_that_the_wheel_isnt_checked(tmp_path):
+    # make_fit writes wheel_diameter nan when the lead shaft has no wheel: the part's wheel can't be checked against
+    # it, and the config says so rather than passing it silently
+    shutil.copy(IDEA, tmp_path / IDEA.name)
+    text = re.sub(r"wheel_diameter = [0-9.e-]+", "wheel_diameter = nan", FIT.read_text(), count=1)
+    assert "wheel_diameter = nan" in text
+    (tmp_path / FIT.name).write_text(text)
+    w = World(fit_cfg(tmp_path / FIT.name), None)
+    warnings = w.test_range.shooter.config.warnings
+    assert len(warnings) == 1 and "no wheel" in warnings[0] and "wheel_diameter" in warnings[0]
+
+
+def test_a_fit_with_the_other_kind_of_hood_is_refused_in_words(tmp_path):
+    # read "has a articulated hood but the launcher part's hood is fixed"
+    fit = load_fit(FIT)
+    other = "fixed" if fit.hood == "articulated" else "articulated"
+    ids = {"shooter": "PWM:2"} if other == "fixed" else {"shooter": "PWM:2", "hood": "PWM:3"}
+    cfg = shooter_cfg(launcher={**PART, "hood": other, "ids": ids}, shooter={"fit": str(FIT), "wheels": None, "hood": None})
+    with pytest.raises(ValueError) as e:
+        World(cfg, None)
+    msg = str(e.value)
+    assert ("an articulated hood" if fit.hood == "articulated" else "a fixed hood") in msg
+    assert f'hood = "{other}"' in msg
+
+
 def test_a_fitted_shooter_is_uncalibrated():
     model = aim.load_model(CONFIG, "hub_blue")
     line = aim.calibration(model)

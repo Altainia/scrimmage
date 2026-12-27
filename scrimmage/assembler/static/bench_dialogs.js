@@ -230,6 +230,8 @@ async function showFit(file) {
     return;
   }
   $("#bench-fit-status").hidden = true;
+  $("#bench-fit-stale").hidden = !data.stale;
+  $("#bench-fit-stale").textContent = data.stale || "";
   drawFit($("#bench-fit-chart"), data.points);
   $("#bench-fit-file").textContent = t("The table is in {file}. In the robot config's {shooter_table}:", { file: data.path, shooter_table: "[shooter]" });
   $("#bench-fit-line").textContent = data.line;

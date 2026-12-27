@@ -874,6 +874,28 @@ def test_a_fit_with_the_same_speed_twice_is_refused(bench):
     assert s == 200 and body["ok"] is False and [e["field"] for e in body["errors"]] == ["speeds"]
 
 
+def test_the_fit_dialog_says_when_the_idea_changed_since_its_fit(bench):
+    c, folder = bench()
+    for name in ("hooded_fuel.toml", "hooded_fuel.fit.toml"):
+        shutil.copy(BENCH / name, folder / name)
+    _wait_for(c, lambda st: any(i["file"] == "hooded_fuel.toml" for i in st["ideas"]))
+    s, got = c.get("/api/bench/fit?file=hooded_fuel.toml")
+    assert s == 200 and got["stale"] is None
+    (folder / "hooded_fuel.toml").write_text((BENCH / "hooded_fuel.toml").read_text() + "\n# a change\n")
+    s, got = c.get("/api/bench/fit?file=hooded_fuel.toml")
+    assert s == 200 and "changed since it was fitted" in got["stale"] and "fit it again" in got["stale"]
+
+
+def test_a_fit_with_too_many_speeds_or_hood_angles_is_refused(bench):
+    # the page's request had no cap: each point is a whole Bench run
+    c, folder = bench()
+    shutil.copy(BENCH / "hooded.toml", folder / "hooded.toml")
+    _wait_for(c, lambda st: any(i["file"] == "hooded.toml" for i in st["ideas"]))
+    s, body = c.call("POST", "/api/bench/fit", {"file": "hooded.toml", "speeds": [10.0 + k for k in range(13)]})
+    assert s == 200 and body["ok"] is False and [e["field"] for e in body["errors"]] == ["speeds"]
+    assert "12" in body["errors"][0]["message"]
+
+
 # -- Put on a robot… ----------------------------------------------------------------------------------------
 BELT0 = """
 [[plate]]

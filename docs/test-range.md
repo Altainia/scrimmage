@@ -322,7 +322,8 @@ preset = "default"
 - **Taken from the fit:** each ball fed in is in contact for the table's contact time, loading the shaft so that it
   gives the table's energy, then leaves at the table's numbers for **the wheel speed when it came in** and the hood
   angle when it leaves (interpolated between points). `[air]` still flies it.
-- **Checked when the config loads**, each naming both numbers: the part's `wheel_diameter` within 2% of the fit's,
+- **Checked when the config loads**, each naming both numbers: the part's `wheel_diameter` within 2% of the fit's
+  (a fit whose lead shaft has no wheel can't be checked: a warning says so),
   the range's ball within 3% in diameter and 10% in mass of the fit's piece, and the hood the same kind (a fit made
   with `--hood` for an articulated part, without for a fixed one): errors. A part's `hood_range` beyond the fit's
   angles, the part's inertia (`wheel_moi + added_moi`) more than 20% from the fit's driven shafts', and an idea
@@ -330,7 +331,8 @@ preset = "default"
   Test tab's notes; the shooter still runs.
 - **Balls it doesn't shoot**, taken out of play as `stuck` like the launcher model's, each with its own reason in
   the report (`launcher: ...`): `too_slow`, the wheel more than 5% slower than the fit's slowest point when the ball
-  reached it (the Bench never tried that speed; a wheel at rest doesn't throw), and `none_out`, a point where none
+  reached it (the Bench never tried that speed; a wheel at rest doesn't throw), or turning backward, and `none_out`,
+  a point where none
   of the Bench's balls got out. Neither is reported as `jammed`: the table doesn't say why the Bench's balls stayed
   in.
 - **Said once per run** (the report's and the Test tab's notes): each of those two; a shot faster than the fit's

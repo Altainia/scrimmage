@@ -18,6 +18,7 @@ Contents: [Starting it](#starting-it), [The three columns](#the-three-columns), 
 scrimmage edit                                    # no file: "Pick where to start" (a card per tab group)
 scrimmage edit configs/swerve.toml                # edit an existing config
 scrimmage edit examples/bench                     # a folder of bench files, or one bench file: the Bench tab
+scrimmage edit examples/bench/hooded_fuel.fit.toml # a Bench fit: its idea on the Bench tab
 scrimmage edit my_robot.toml --new swerve         # write a starting swerve robot first, then edit it
 scrimmage edit my_robot.toml --new swerve-rev    # a REV MAXSwerve robot (see rev.md)
 scrimmage edit my_robot.toml --new differential
