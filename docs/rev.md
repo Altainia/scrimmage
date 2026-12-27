@@ -40,10 +40,11 @@ RobotPy robots that use `robotpy-rev` work too, through Scrimmage's RobotPy lock
    robot (see [REVLib 2027](#revlib-2027)).
 2. Install the extension: `python tools/robotpy_wheels.py lockstep`, on any computer. A robot with REV SPARKs needs
    version 0.10.0 or later, and 0.11.0 or later when the config names a SPARK's CAN bus (`@CAN_S1`); **reinstall it
-   after updating Scrimmage** (`python tools/robotpy_wheels.py lockstep` again). On Windows no C++ compiler is needed: it carries the extension prebuilt (Windows x64). On macOS and Windows
-   on ARM it installs the REV helper only, without lockstep: the robot runs in real time there. A RobotPy config that
-   binds REV SPARKs refuses to start with an older one and says so. A robot with valves on a REV Pneumatic Hub
-   needs it too (see [pneumatics.md](pneumatics.md#robot-code)).
+   after updating Scrimmage** (`python tools/robotpy_wheels.py lockstep` again). On Windows no C++ compiler is
+   needed: it carries the extension prebuilt (Windows x64). On macOS and Windows on ARM it installs the REV helper
+   only, without lockstep: the robot runs in real time there. A RobotPy config that binds REV SPARKs refuses to start
+   with an older one and says so. A robot with valves on a REV Pneumatic Hub needs it too (see
+   [pneumatics.md](pneumatics.md#robot-code)).
 3. Put `--scrimmage-lockstep` in `[robot_program] command`, the usual RobotPy command:
    `command = ["{python}", "-m", "robotpy", "sim", "--nogui", "--ws-client", "--scrimmage-lockstep"]`. Without it the
    REV helper isn't loaded: the run warns that the SPARKs aren't being driven and tells you to add it.

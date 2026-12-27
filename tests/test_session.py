@@ -859,7 +859,7 @@ def test_rev_sparks_on_a_named_bus_need_the_helper_that_names_buses(tmp_path, mo
     monkeypatch.setattr(metadata, "version", lambda name: "0.10.0")
     problem = session_mod.lockstep_version_problem(
         Session(fake_config(tmp_path, ROBOTPY_COMMAND, extra), nt=False).config)
-    assert problem and "binds REV SPARKs" in problem and "0.11.0 or later (installed: 0.10.0)" in problem
+    assert problem and "names the CAN bus of a REV SPARK" in problem and "0.11.0 or later (installed: 0.10.0)" in problem
     monkeypatch.setattr(metadata, "version", lambda name: "0.11.0")
     assert session_mod.lockstep_version_problem(
         Session(fake_config(tmp_path, ROBOTPY_COMMAND, extra), nt=False).config) is None
@@ -1007,6 +1007,29 @@ def test_valves_on_a_pcm_keep_the_0_9_0_floor(tmp_path, monkeypatch, command):
     cfg = session_mod.load_config(fake_config(tmp_path, command, PH_VALVE.replace("PH:", "PCM:")))
     monkeypatch.setattr(metadata, "version", lambda name: "0.9.0")
     assert session_mod.lockstep_version_problem(cfg) is None
+
+
+def test_valves_on_a_hub_and_a_spark_on_a_named_bus_need_the_helper_that_names_buses(tmp_path, monkeypatch):
+    """A RobotPy robot's need is the highest of its reasons: the hub's 0.9.0 doesn't hide the bus-naming helper's
+    0.11.0."""
+    from importlib import metadata
+    extra = PH_VALVE + REV_MOTOR.replace("SparkMax:3", "SparkMax:3@CAN_S1")
+    cfg = session_mod.load_config(fake_config(tmp_path, ROBOTPY_COMMAND, extra))
+    monkeypatch.setattr(metadata, "version", lambda name: "0.10.0")
+    problem = session_mod.lockstep_version_problem(cfg)
+    assert problem and "names the CAN bus of a REV SPARK" in problem and "0.11.0 or later (installed: 0.10.0)" in problem
+
+    def missing(name):
+        raise metadata.PackageNotFoundError(name)
+    monkeypatch.setattr(metadata, "version", missing)
+    problem = session_mod.lockstep_version_problem(cfg)
+    assert problem and "names the CAN bus of a REV SPARK" in problem and "0.11.0 or later" in problem
+    assert "isn't installed" in problem
+    # without the bus: the REV helper's 0.10.0, worded for REV SPARKs
+    cfg = session_mod.load_config(fake_config(tmp_path, ROBOTPY_COMMAND, PH_VALVE + REV_MOTOR))
+    monkeypatch.setattr(metadata, "version", lambda name: "0.9.0")
+    problem = session_mod.lockstep_version_problem(cfg)
+    assert problem and "binds REV SPARKs" in problem and "0.10.0 or later (installed: 0.9.0)" in problem
 
 
 def test_lockstep_install_command_quotes_for_cmd_on_windows(monkeypatch):

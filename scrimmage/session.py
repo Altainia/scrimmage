@@ -123,14 +123,17 @@ def lockstep_version_problem(config: Config) -> str | None:
     rp = config.robot_program
     language = robot_language(rp.command) if rp is not None else None
     need_version, ph = LOCKSTEP_VERSION, binds_ph(config.raw)
-    if ph and language in ("java", "python"):
+    # A RobotPy robot needs the highest version any of its reasons needs, worded by that reason: the REV helper's
+    # (0.10.0, or 0.11.0 for a SPARK on a named bus) is above the hub's 0.9.0
+    if language == "python" and binds_rev(config.raw):
+        bus = binds_rev_bus(config.raw)
+        why, need_version = ("rev_bus", REV_BUS_HELPER_VERSION) if bus else ("rev", REV_HELPER_VERSION)
+    elif ph and language in ("java", "python"):
         why = "ph"
     elif language == "java":
         why = "java"     # without the extension the init script runs it in real time: nothing to check
     elif language != "python":
         return None
-    elif binds_rev(config.raw):
-        why, need_version = "rev", REV_BUS_HELPER_VERSION if binds_rev_bus(config.raw) else REV_HELPER_VERSION
     elif "--scrimmage-lockstep" in rp.command:
         why = "lockstep"
     else:
@@ -155,6 +158,9 @@ def lockstep_version_problem(config: Config) -> str | None:
             if why == "rev":
                 return t("{config} binds REV SPARKs on a RobotPy robot, which needs scrimmage-lockstep {need} or later, "
                          "but it isn't installed: {how}", **said)
+            if why == "rev_bus":
+                return t("{config} names the CAN bus of a REV SPARK on a RobotPy robot, which needs scrimmage-lockstep "
+                         "{need} or later, but it isn't installed: {how}", **said)
             return t("{config} runs a RobotPy robot with --scrimmage-lockstep, which needs scrimmage-lockstep {need} or "
                      "later, but it isn't installed: {how}", **said)
         if why == "ph":
@@ -166,6 +172,9 @@ def lockstep_version_problem(config: Config) -> str | None:
         if why == "rev":
             return t("{config} binds REV SPARKs on a RobotPy robot, which needs scrimmage-lockstep {need} or later, but "
                      "it isn't installed: `{install}`", **said)
+        if why == "rev_bus":
+            return t("{config} names the CAN bus of a REV SPARK on a RobotPy robot, which needs scrimmage-lockstep "
+                     "{need} or later, but it isn't installed: `{install}`", **said)
         return t("{config} runs a RobotPy robot with --scrimmage-lockstep, which needs scrimmage-lockstep {need} or "
                  "later, but it isn't installed: `{install}`", **said)
     if _version_tuple(have) < need_version:
@@ -182,6 +191,9 @@ def lockstep_version_problem(config: Config) -> str | None:
             if why == "rev":
                 return t("{config} binds REV SPARKs on a RobotPy robot, which needs scrimmage-lockstep {need} or later "
                          "(installed: {have}): {how}", **said)
+            if why == "rev_bus":
+                return t("{config} names the CAN bus of a REV SPARK on a RobotPy robot, which needs scrimmage-lockstep "
+                         "{need} or later (installed: {have}): {how}", **said)
             return t("{config} runs a RobotPy robot with --scrimmage-lockstep, which needs scrimmage-lockstep {need} or "
                      "later (installed: {have}): {how}", **said)
         if why == "ph":
@@ -193,6 +205,9 @@ def lockstep_version_problem(config: Config) -> str | None:
         if why == "rev":
             return t("{config} binds REV SPARKs on a RobotPy robot, which needs scrimmage-lockstep {need} or later "
                      "(installed: {have}): reinstall it with `{install}`", **said)
+        if why == "rev_bus":
+            return t("{config} names the CAN bus of a REV SPARK on a RobotPy robot, which needs scrimmage-lockstep "
+                     "{need} or later (installed: {have}): reinstall it with `{install}`", **said)
         return t("{config} runs a RobotPy robot with --scrimmage-lockstep, which needs scrimmage-lockstep {need} or "
                  "later (installed: {have}): reinstall it with `{install}`", **said)
     return None
