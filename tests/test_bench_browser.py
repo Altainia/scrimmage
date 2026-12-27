@@ -962,6 +962,15 @@ def test_plus_from_a_refused_value_below_the_limit_steps_into_it(make_bench_page
     page.wait_for_function("(k) => !document.querySelector(`#bench-inspector [data-field='${k}'] .field-msg.error`)", arg=key)
 
 
+def test_an_inlet_shows_its_spawn_box_inside_its_room(make_bench_page, tmp_path):
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    spawns = page.evaluate("__scrimmageBench.editor.spawns")
+    assert [s["instance"] for s in spawns] == ["inlet.feed"]
+    assert all(0.001 <= x < 0.01 for x in spawns[0]["size"])   # 1 mm, drawn at least a few mm so it shows
+
+
 # The add / delete tests make many round trips one after another (each a write, a long poll and a redraw); under a
 # full parallel run each can take seconds, so they wait longer than the page's default and are split three ways.
 SLOW_MS, SLOW_S = 60000, 30.0

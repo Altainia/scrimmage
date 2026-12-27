@@ -108,7 +108,8 @@ goes back to the stage and runs the idea, so you see at once what the change did
 
 - **Left: the parts list**, every shape, shaft and setting in the idea (the bench, the piece, the wheels, bars,
   hoods, the green inlets where pieces start and the orange outlets they must reach). A red dot means a problem.
-  An inlet is drawn as the room a piece takes there: its box (often only 1 mm, a spawn point) grown by the piece.
+  An inlet is drawn as the room a piece takes there: its box (often only 1 mm, a spawn point) grown by the piece,
+  with its own box solid inside (drawn at least 4 mm a side).
 - **Middle: the 3D view.** Drag to turn it, right-drag to move, scroll to zoom. Hover a shape to see what it is;
   click it to select it. **Frame** fits everything; **Zoom to selected** fits the selected shape.
 - **Right: the inspector** for the selected entry. Every number has its help text and unit, and a **-** and **+**
