@@ -62,12 +62,14 @@ def test_checklist_ids_and_realtime_note():
 
 
 def test_checklist_names_a_wpilib_2026_java_project():
-    """java_swerve is still a WPILib 2026 project (it waits for Phoenix 6's 2027 release); java_kitbot is a 2027 one."""
-    old = {x.id: x for x in checklist(detect(EXAMPLES / "java_swerve"))}["wpilib"]
+    """java_fastmode is still a WPILib 2026 project (it waits for PathPlanner's 2027 release); java_kitbot and
+    java_swerve are 2027 ones."""
+    old = {x.id: x for x in checklist(detect(EXAMPLES / "java_fastmode"))}["wpilib"]
     assert old.ok is False and "WPILib 2026" in old.message and old.fix is None
-    assert "CTRE-Phoenix (v6)" in old.message and "2027 release" in old.message, old.message
-    new = {x.id: x for x in checklist(detect(EXAMPLES / "java_kitbot"))}["wpilib"]
-    assert new.ok is True and "WPILib 2027" in new.message
+    assert "PathplannerLib" in old.message and "2027 release" in old.message, old.message
+    for example in ("java_kitbot", "java_swerve"):
+        new = {x.id: x for x in checklist(detect(EXAMPLES / example))}["wpilib"]
+        assert new.ok is True and "WPILib 2027" in new.message, example
 
 
 def test_checklist_offers_no_build_for_a_wpilib_2026_java_project(tmp_path):
