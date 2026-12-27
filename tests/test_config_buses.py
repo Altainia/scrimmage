@@ -49,6 +49,23 @@ def test_a_rev_spark_on_a_port():
     assert binds_rev({"part": [{"ids": {"roller": "SparkMax:3@CAN_S2"}}]})
 
 
+@pytest.mark.parametrize("raw,named", [
+    ({"motor": [{"rev": "SparkMax:3@CAN_S2"}]}, True),
+    ({"motor": [{"rev": " SparkFlex : 3 @ can_s1 "}]}, True),      # spaced, as split_spec reads it
+    ({"encoder": [{"rev": "SparkMaxAbs:3@CAN_D0"}]}, True),
+    ({"part": [{"ids": {"roller": {"rev": "SparkMax:3@CAN_S2", "motor": "NEO"}}}]}, True),
+    ({"part": [{"ids": {"roller": [" SparkMax:3@CAN_S2", "SparkMax:4"]}}]}, True),
+    ({"part": [{"ids": {"enc": "SparkFlexAbs:3@CAN_S1"}}]}, True),
+    ({"motor": [{"rev": "SparkMax:3"}]}, False),
+    ({"motor": [{"rev": 3}]}, False),
+    ({"motor": [{"ctre": "TalonFX:3@CAN_S1"}]}, False),
+    ({"part": [{"ids": {"roller": "TalonFX:3@CAN_S1"}}]}, False),
+])
+def test_binds_rev_bus_reads_every_form_a_rev_binding_takes(raw, named):
+    from scrimmage.bindings import binds_rev_bus
+    assert binds_rev_bus(raw) is named
+
+
 def test_a_canivore_and_the_default_bus():
     enc = EncoderBinding({"joint": "j", "ctre": "CANcoder:2@canivore"}, MODEL)
     assert enc.device == "CANcoder (v6)[canivore][2]" and enc.device_key == ("CANEncoder", "CANcoder (v6)[canivore][2]")
