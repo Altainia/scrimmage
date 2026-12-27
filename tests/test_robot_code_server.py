@@ -544,7 +544,7 @@ def test_devices_rows_from_live_session(tmp_path, start, quick_nt):
     # wait until the robot has run MISSING_AFTER seconds before they count as missing
     b = _devices_until(c, lambda b: any(r["slot"] == "fl.drive" and r["status"] == "ok" for r in b["rows"]))
     assert b["live"] is True and set(_row(b, "fl.drive")) == {"slot", "kind", "expected", "made", "status",
-                                                             "suggest", "note"}
+                                                             "suggest", "note", "made_id", "suggest_ids"}
     assert _row(b, "fl.drive")["expected"] == "TalonFX 1"
     assert c.app.live.status()["enabled"] is False and c.app.live.status()["mode"] == "disabled"
     b = _devices_until(c, lambda b: b["settled"])

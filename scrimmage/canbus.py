@@ -97,6 +97,12 @@ def bus_suffix(bus: str) -> str:
     return "@" + (bus.upper() if bus in PORTS else bus)
 
 
+def typed_suffix(bus: str, text: str) -> str:
+    """bus_suffix(), but a CANivore's name as the person wrote it (`text`, what parse_bus read `bus` from): the editor
+    keeps their spelling, and Phoenix matches bus names ignoring case."""
+    return bus_suffix(bus) if bus in PORTS or not bus else "@" + text.strip()
+
+
 def buses_said(buses: list[str]) -> str:
     """Buses in a sentence: "CAN_S1 and CAN_S2"."""
     words = [bus_label(b) for b in buses]

@@ -267,3 +267,34 @@ def test_not_modeled_with_a_bus_leaves_out_only_that_bus(world):
     hal.devices[("CANMotor", "Talon FX (v6)[can_s2][40]")] = {}
     rows = check_devices(w, hal, robot_time=5)
     assert [r.made for r in rows if r.status == "extra"] == ["TalonFX 40 on CAN_S2"]
+
+
+def test_rows_carry_config_ids_with_a_bus_only_when_the_robot_uses_several(world):
+    """suggest_ids / made_id: what the editor writes for a row's devices (match_devices, "Add as…"), the bus named as
+    a config names it, and only when the rows name it (or the slot's own ID names one)."""
+    one = check_devices(world, _bussed(hal_with(world, ids_swapped={3: 13}), lambda n: "can_s0"), robot_time=5)
+    r = row(one, "fr.drive")
+    assert r.suggest == ["TalonFX 13"] and r.suggest_ids == ["TalonFX:13"]
+    assert [x.made_id for x in one if x.status == "extra"] == ["TalonFX:13"]
+    fl = {"Talon FX (v6)[1]", "Talon FX (v6)[2]", "CANcoder (v6)[9]"}
+    two = check_devices(world, _bussed(hal_with(world, ids_swapped={3: 13}),
+                                       lambda n: "can_s1" if n in fl else "can_s2"), robot_time=5)
+    r = row(two, "fr.drive")
+    assert r.suggest == ["TalonFX 13 on CAN_S2"] and r.suggest_ids == ["TalonFX:13@CAN_S2"]
+    assert [x.made_id for x in two if x.status == "extra"] == ["TalonFX:13@CAN_S2"]
+    assert row(two, "fl.drive").made_id == "TalonFX:1@CAN_S1"
+    # a busless binding of one on two buses: either, with its bus
+    hal = _bussed(hal_with(world), lambda n: "can_s1")
+    hal.devices[("CANMotor", "Talon FX (v6)[can_s2][1]")] = {}
+    assert row(check_devices(world, hal, robot_time=5), "fl.drive").suggest_ids == ["TalonFX:1@CAN_S1",
+                                                                                    "TalonFX:1@CAN_S2"]
+    # a slot whose ID names its bus keeps it, even on a robot that uses only that bus
+    w = _swerve(ids={"fr": {"drive": "TalonFX:3@CAN_S1"}})
+    r = row(check_devices(w, _bussed(hal_with(world, ids_swapped={3: 13}), lambda n: "can_s1"), robot_time=5),
+            "fr.drive")
+    assert r.suggest == ["TalonFX 13"] and r.suggest_ids == ["TalonFX:13@CAN_S1"]
+    # a SPARK's row names its config kind; a Phoenix default-bus device is @default
+    hal = hal_with(world, drop={3}, extra=[("ScrimmageREV", "SparkMax[40]")])
+    assert [x.made_id for x in check_devices(world, hal, robot_time=5) if x.status == "extra"] == ["SparkMax:40"]
+    hal = _bussed(hal_with(world, ids_swapped={3: 13}), lambda n: "" if n == "Talon FX (v6)[13]" else "can_s1")
+    assert row(check_devices(world, hal, robot_time=5), "fr.drive").suggest_ids == ["TalonFX:13@default"]

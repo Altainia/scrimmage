@@ -339,9 +339,10 @@ Robot (`/api/robot/*`):
                 field errors battery/nominal_voltage (a number above 0), battery/resistance (0 or more)
         match_devices {matches: {slot: device}}   points each slot's ID (in its part's `ids`) at a device the
                 robot code made: slot as the device check names it ("fl.drive", "fl.drive[1]" for one motor of a
-                list), device as its rows give it ("TalonFX 3", "SPARK MAX 5", "ScrimmageMotor:fl_drive"; "TalonFX:3"
-                too), always the slot's own device type (the short form's kind is kept: SparkMaxAbs stays an
-                absolute encoder). All the IDs change in one write and one undo step, validated once, so two slots
+                list), device as its rows' suggest_ids give it ("TalonFX:3", "TalonFX:3@CAN_S2" when the robot code
+                uses several CAN buses, "ScrimmageMotor:fl_drive"; "TalonFX 3" too), always the slot's own device
+                type (the short form's kind is kept: SparkMaxAbs stays an absolute encoder), its bus written as given
+                (a refused bus is a devices/<slot> error). All the IDs change in one write and one undo step, validated once, so two slots
                 can swap IDs. Field errors devices/<slot> (no such slot, another device type, a slot naming its own
                 `device`, a CAN ID outside 0-62) and devices/matches (empty); a clash with another slot's ID is the
                 loader's status error. Success also has restarting: true when a live session on this robot was
@@ -414,7 +415,8 @@ Robot (`/api/robot/*`):
         holds the lock (busy/run for a scenario run, busy/bench, busy/test)); it runs disabled
         (until someone enables it in Drive), and keeps running: the devices fill in as the code makes them.
   GET  /api/robot/devices[?since=N] -> {version, live, robot_time, settled, rows: [devicecheck.DeviceRow {slot,
-        kind, expected, made, status: ok|waiting|missing|extra|other_type|not_checked, suggest: [devices], note}]}:
+        kind, expected, made, status: ok|waiting|missing|extra|other_type|not_checked, suggest: [devices], note,
+        made_id, suggest_ids: made and suggest as a config writes them, "TalonFX:3@CAN_S2"}]}:
         the latest drive session's device check (started by /api/robot/check or Drive's Start), updated while it
         runs; the rows stay after it ends ([] before any). live: a session is starting, running or paused.
         robot_time: seconds since the robot connected (a device not made by MISSING_AFTER = 2 s is "missing", not

@@ -43,7 +43,7 @@ export const code = {
   shown: false,
   run: null,            // {text, kind, discard?} the last Start and check devices answer
   devices: null,        // GET /api/robot/devices
-  matches: {},          // slot -> the device chosen for it ("Use …"), until applied
+  matches: {},          // slot -> the config ID chosen for it ("Use …": a row's suggest_ids), until applied
   applied: null,        // {kind: ok|bad, text}: the last Apply's answer
   adding: null,         // the extra device whose "Add as…" part chooser is open
   addSelect: null,      // that chooser (kept across redraws, so a choice being made isn't lost)

@@ -5,6 +5,8 @@
 // Status is an icon and a bold word: ✅ matches, ⏳ waiting, ❌ nothing with this ID (with "Use …" choices: devices of
 // the same type the code made that nothing uses), ➕ not in the model ("Add as…" opens a part's device IDs in the
 // inspector; nothing is written), ↔ another type (a link to the part), – not checked yet (PWM, DIO, analog...).
+// The rows name devices in words ("TalonFX 13 on CAN_S2" when the robot code uses several CAN buses); what is written
+// or typed is the row's config ID for it (suggest_ids, made_id: "TalonFX:13@CAN_S2").
 // "Apply the matches and restart" writes the chosen IDs (op match_devices, one undo step) and restarts the robot
 // ("restarting", then what the device check's restart says: restarted, or failed and why).
 // "More settings" holds the [battery] fields (op battery). The Drive tab shows a line while devices don't match.
@@ -18,7 +20,6 @@ const DEV = {
   ok: ["✅", () => t("Matches")], waiting: ["⏳", () => t("Waiting")], missing: ["❌", () => t("Nothing with this ID")],
   extra: ["➕", () => t("Not in the model")], other_type: ["↔", () => t("Another type")], not_checked: ["–", () => t("Not checked yet")],
 };
-const SHORT_KIND = { TalonFX: "TalonFX", CANcoder: "CANcoder", Pigeon2: "Pigeon2", "SPARK MAX": "SparkMax", "SPARK Flex": "SparkFlex" };
 export const BATTERY = [
   { key: "nominal_voltage", id: "code-battery-voltage", label: () => t("Battery voltage"), unit: "V", step: "0.1",
     help: () => t("The battery's voltage when it is charged and resting. A fresh competition battery reads about 12.5 to 13 V.") },
@@ -42,10 +43,8 @@ export async function pollDevices() {
 const partOf = (slot) => slot.split(".")[0];
 const slotKeyOf = (slot) => slot.slice(slot.indexOf(".") + 1).replace(/\[\d+\]$/, "");
 const categoryOf = (kind) => (/encoder|CANcoder/i.test(kind) ? "encoder" : /gyro|Pigeon/i.test(kind) ? "gyro" : "motor");
-function shortText(made) {   // "TalonFX 1" -> "TalonFX:1", as the part inspector's short form writes it
-  const m = /^(.*) (\d+)$/.exec(made || "");
-  return m && SHORT_KIND[m[1]] ? `${SHORT_KIND[m[1]]}:${m[2]}` : made;
-}
+// A row's suggestions as (words shown, config ID written): "TalonFX 13 on CAN_S2" -> "TalonFX:13@CAN_S2"
+const suggestions = (r) => r.suggest.map((s, i) => [s, (r.suggest_ids || [])[i] || s]);
 
 export function renderDevices() {
   if (!els) return;
@@ -59,7 +58,7 @@ export function renderDevices() {
   // drop choices that no longer apply (the row matches now, or the device went)
   for (const [slot, dev] of Object.entries(code.matches)) {
     const r = rows.find((x) => x.slot === slot);
-    if (!r || r.status !== "missing" || !r.suggest.includes(dev)) delete code.matches[slot];
+    if (!r || r.status !== "missing" || !suggestions(r).some(([, id]) => id === dev)) delete code.matches[slot];
   }
   const bad = rows.filter((r) => r.status === "missing" || r.status === "other_type").length;
   els.devState.replaceChildren(
@@ -84,10 +83,10 @@ function deviceRow(r, ro) {
   const word = r.status === "missing" && r.made ? t("Not connected") : word0();
   const actions = h("div", { class: "dev-actions" });
   if (r.status === "missing") {
-    for (const s of r.suggest) {
-      const chosen = code.matches[r.slot] === s;
+    for (const [s, id] of suggestions(r)) {
+      const chosen = code.matches[r.slot] === id;
       actions.append(h("button", { type: "button", class: `btn btn-small${chosen ? " btn-primary-soft" : ""}`, dataset: { use: s },
-        "aria-pressed": String(chosen), disabled: ro || undefined, onclick: () => choose(r.slot, s) }, t("Use {device}", { device: s })));
+        "aria-pressed": String(chosen), disabled: ro || undefined, onclick: () => choose(r.slot, id) }, t("Use {device}", { device: s })));
     }
   } else if (r.status === "other_type") {
     actions.append(h("button", { type: "button", class: "linklike", dataset: { part: partOf(r.slot) },
@@ -125,11 +124,11 @@ function addChooser(r) {
       ...((store.state && store.state.parts) || []).map((p) => h("option", { value: p.name }, p.name)));
     sel.addEventListener("change", () => {
       if (!sel.isConnected || !sel.value) return;
-      const made = code.adding, part = sel.value;
+      const made = r.made_id || code.adding, part = sel.value;
       code.adding = null; code.addSelect = null;
       renderDevices();
       openPart(part, { kind: categoryOf(r.kind) });
-      notice(t("Type {device} into the slot of {part} it belongs to (Device IDs, in the inspector).", { device: shortText(made), part }), "info", "code-add");
+      notice(t("Type {device} into the slot of {part} it belongs to (Device IDs, in the inspector).", { device: made, part }), "info", "code-add");
     });
     code.addSelect = sel;
   }

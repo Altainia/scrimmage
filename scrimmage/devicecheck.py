@@ -33,6 +33,10 @@ class DeviceRow:
     status: Status
     suggest: list[str] = field(default_factory=list)   # same-type devices the code made that nothing binds
     note: str = ""
+    # `made` and `suggest` as a config writes them ("TalonFX:13@CAN_S2"), what the editor writes for them: with the
+    # bus when the row names it (the robot uses several) or the slot's own ID names one
+    made_id: str | None = None
+    suggest_ids: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -41,6 +45,15 @@ class DeviceRow:
 def _ident(label: str, ident: int, bus: str | None = None, several: bool = False) -> str:
     """"TalonFX 3", with "on <bus>" after it when `several` (the robot uses more than one bus) and it has one."""
     return on_bus(f"{label} {ident}", bus, several)
+
+
+# a device's label in the rows -> its kind in a config ("SPARK MAX 3" -> SparkMax:3); Phoenix's labels are their kinds
+_CONFIG_KIND = {label: kind for kind, label in REV_LABEL.items()}
+
+
+def _config_id(label: str, ident: int, bus: str | None = None, several: bool = False) -> str:
+    """_ident() as a config writes it: "TalonFX:3", with "@<bus>" after it when `several` and it has a bus."""
+    return f"{_CONFIG_KIND.get(label, label)}:{ident}" + (bus_suffix(bus) if several and bus is not None else "")
 
 
 def _binding_name(b, kind: str, index: int) -> str:
@@ -135,12 +148,12 @@ def check_devices(world, hal: HalState, robot_time: float) -> list[DeviceRow]:
             device = _ident(label, ident, bus, several)
             rows.append(DeviceRow(None, label, None, device, "extra", [],
                                   i18n.t("the robot code made {device}, but nothing in the config uses it",
-                                         device=device)))
+                                         device=device), made_id=_config_id(label, ident, bus, several)))
     for typ, name in sorted(d for d in hal.devices if d[0] in SCRIMMAGE_TYPES):
         if (typ, name) not in bound_keys and (typ, name, None) not in left_out:
             rows.append(DeviceRow(None, _scrimmage_kind(typ), None, f"{typ}:{name}", "extra", [],
                                   i18n.t("the robot code made {device}, but nothing in the config uses it",
-                                         device=f"{typ}:{name}")))
+                                         device=f"{typ}:{name}"), made_id=f"{typ}:{name}"))
     return rows
 
 
@@ -157,9 +170,11 @@ def _can_row(slot, can, key, hal, made, bound_can, robot_time, several) -> Devic
     label, ident, bus = can
     resolved = hal.resolve(*key)
     if resolved is not None:
-        want = _ident(label, ident, bus if bus is not None else split_bus(resolved)[1], several)
+        on = bus if bus is not None else split_bus(resolved)[1]
+        want = _ident(label, ident, on, several)
         return DeviceRow(slot, label, want, want, "ok", [],
-                         i18n.t("{slot}: {device} is there", slot=slot, device=want))
+                         i18n.t("{slot}: {device} is there", slot=slot, device=want),
+                         made_id=_config_id(label, ident, on, several or bus is not None))
     want = _ident(label, ident, bus, several)
     # the same kind and id: on the binding's bus (any, for a binding without one), and on another bus
     here = sorted((b for lb, i, b in made if (lb, i) == (label, ident) and (bus is None or b == bus)), key=_bus_order)
@@ -168,13 +183,15 @@ def _can_row(slot, can, key, hal, made, bound_can, robot_time, several) -> Devic
         return DeviceRow(slot, label, want, None, "missing", [_ident(label, ident, b, True) for b in buses],
                          i18n.t("{slot} expects {device}, but the robot code made one on {buses}: add {suffixes} to "
                                 "it in the config so Scrimmage knows which", slot=slot, device=want,
-                                buses=buses_said(buses), suffixes=suffixes_said(buses)))
+                                buses=buses_said(buses), suffixes=suffixes_said(buses)),
+                         suggest_ids=[_config_id(label, ident, b, True) for b in buses])
     if not here and elsewhere:
         want, other = _ident(label, ident, bus, True), _ident(label, ident, elsewhere[0], True)
+        other_id = _config_id(label, ident, elsewhere[0], True)
         return DeviceRow(slot, label, want, other, "missing", [other],
                          i18n.t("{slot} expects {device}, but the robot code made it on {other}: use {suffix} in "
                                 "{slot}'s ID", slot=slot, device=want, other=bus_label(elsewhere[0]),
-                                suffix=bus_suffix(elsewhere[0])))
+                                suffix=bus_suffix(elsewhere[0])), made_id=other_id, suggest_ids=[other_id])
     if here and label in REV_LABEL.values() and rev_unhelped(hal, [key]):
         return DeviceRow(slot, label, want, None, "missing", [],
                          i18n.t("{slot} expects {device}: the robot code made it, but scrimmage's REV helper is not "
@@ -183,7 +200,8 @@ def _can_row(slot, can, key, hal, made, bound_can, robot_time, several) -> Devic
     if here:   # same device under another name
         return DeviceRow(slot, label, want, want, "missing", [],
                          i18n.t("{slot} expects {device}, but the robot code made it under a different device name: "
-                                "the robot file needs to use the name the robot code gave it", slot=slot, device=want))
+                                "the robot file needs to use the name the robot code gave it", slot=slot, device=want),
+                         made_id=_config_id(label, ident, bus, several))
     if robot_time < MISSING_AFTER - 1e-6:
         return DeviceRow(slot, label, want, None, "waiting", [],
                          i18n.t("{slot} expects {device}; the robot code has not made it yet", slot=slot, device=want))
@@ -197,9 +215,12 @@ def _can_row(slot, can, key, hal, made, bound_can, robot_time, several) -> Devic
         other = _ident(others[0][0], ident, others[0][1], several)
         return DeviceRow(slot, label, want, other, "other_type", [],
                          i18n.t("{slot} expects {device}, but the robot code made {other} with that ID: check the "
-                                "device type of {slot} in the part inspector", slot=slot, device=want, other=other))
+                                "device type of {slot} in the part inspector", slot=slot, device=want, other=other),
+                         made_id=_config_id(others[0][0], ident, others[0][1], several))
     near = sorted((abs(i - ident), i, _bus_order(b), b) for (lb, i, b) in made if lb == label and unbound((lb, i, b)))
     suggest = [_ident(label, i, b, several) for _, i, _, b in near]
+    # a slot whose ID names its bus is offered only devices on it: written with it, so the bus isn't lost
+    suggest_ids = [_config_id(label, i, b, several or bus is not None) for _, i, _, b in near]
     if suggest:
         note = i18n.t("{slot} expects {device}, but the robot code made no {device}; it made {made}, which nothing "
                       "uses", slot=slot, device=want, made=_join(suggest))
@@ -208,14 +229,15 @@ def _can_row(slot, can, key, hal, made, bound_can, robot_time, several) -> Devic
                       slot=slot, device=want, kind=label)
     else:
         note = i18n.t("{slot} expects {device}, but the robot code made no {device}", slot=slot, device=want)
-    return DeviceRow(slot, label, want, None, "missing", suggest, note)
+    return DeviceRow(slot, label, want, None, "missing", suggest, note, suggest_ids=suggest_ids)
 
 
 def _scrimmage_row(slot, key, hal, bound_keys, robot_time) -> DeviceRow:
     typ, name = key
     want, kind = f"{typ}:{name}", _scrimmage_kind(typ)
     if key in hal.devices:
-        return DeviceRow(slot, kind, want, want, "ok", [], i18n.t("{slot}: {device} is there", slot=slot, device=want))
+        return DeviceRow(slot, kind, want, want, "ok", [], i18n.t("{slot}: {device} is there", slot=slot, device=want),
+                         made_id=want)
     if robot_time < MISSING_AFTER - 1e-6:
         return DeviceRow(slot, kind, want, None, "waiting", [],
                          i18n.t("{slot} expects {device}; the robot code has not made it yet", slot=slot, device=want))
@@ -226,7 +248,7 @@ def _scrimmage_row(slot, key, hal, bound_keys, robot_time) -> DeviceRow:
     else:
         note = i18n.t("{slot} expects {device}, but the robot code never made it (the fast simulation devices)",
                       slot=slot, device=want)
-    return DeviceRow(slot, kind, want, None, "missing", suggest, note)
+    return DeviceRow(slot, kind, want, None, "missing", suggest, note, suggest_ids=list(suggest))
 
 
 def _join(names: list[str], most: int = 3) -> str:

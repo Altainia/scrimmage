@@ -691,6 +691,31 @@ def test_free_motor_ids_never_reuse_one_the_robot_has():
         free_motor_ids(full, ["x_motor"])
 
 
+def test_free_motor_ids_count_per_bus():
+    """IDs are free per CAN bus: new motors go on the bus most of the robot's CAN motors use, with its suffix; an ID
+    with no bus is taken on every bus (the loader refuses one with and one without a bus of the same ID)."""
+    import tomlkit
+
+    from scrimmage.assembler.test_session import free_motor_ids
+
+    def doc(*ids):
+        return tomlkit.parse('[[part]]\nname = "a"\nids = { ' + ", ".join(f'm{i} = "{v}"' for i, v in enumerate(ids))
+                             + " }\n")
+    assert free_motor_ids(doc("TalonFX:1@CAN_S1", "TalonFX:2@CAN_S1"), ["x"]) == {"x": "TalonFX:3@CAN_S1"}
+    # 1 is free on CAN_S2, not on CAN_S1 (a CANcoder has it): the motors' bus is CAN_S1
+    assert free_motor_ids(doc("CANcoder:1@CAN_S1", "TalonFX:2@CAN_S1", "TalonFX:3@can_s1", "TalonFX:2@CAN_S2"),
+                          ["x", "y"]) == {"x": "TalonFX:4@CAN_S1", "y": "TalonFX:5@CAN_S1"}
+    # an ID taken on another bus is free here
+    assert free_motor_ids(doc("TalonFX:1@CAN_S2", "TalonFX:2@CAN_S2", "TalonFX:3@CAN_S1"), ["x"]) == \
+        {"x": "TalonFX:3@CAN_S2"}
+    # an ID without a bus is taken on every bus; IDs without one are a group of their own
+    assert free_motor_ids(doc("TalonFX:1@CAN_S1", "TalonFX:2@CAN_S1", "TalonFX:3"), ["x"]) == {"x": "TalonFX:4@CAN_S1"}
+    assert free_motor_ids(doc("TalonFX:1", "TalonFX:2", "TalonFX:3@CAN_S1"), ["x"]) == {"x": "TalonFX:4"}
+    # a CANivore keeps the name as written; the default bus is @default
+    assert free_motor_ids(doc("TalonFX:1@MyBus", "TalonFX:2@mybus"), ["x"]) == {"x": "TalonFX:3@MyBus"}
+    assert free_motor_ids(doc("TalonFX:1@default"), ["x"]) == {"x": "TalonFX:2@default"}
+
+
 def test_test_it_again_gives_a_motor_added_since_a_free_id():
     """The kickoff loop: Test it, back to the part to give a body a motor, Test it again. The part is on the stand-in
     already; its new motor slot gets a free ID (the IDs it had stay), so the test can spin it at once."""
