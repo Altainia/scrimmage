@@ -416,7 +416,7 @@ function build(view) {
   if (empty) {
     const i = shownIdea();
     // an idea with nothing in it (a Blank new idea) is told what to add, not that it has errors
-    const nothing = !entries().some(({ section }) => DRAWN.includes(section));
+    const nothing = (i && i.empty) || !entries().some(({ section }) => DRAWN.includes(section));
     const msg = nothing ? t("Nothing here yet. Use Add to put in a wheel, a plate or another shape, an inlet where the pieces come in and an outlet where they should go.")
       : !view.geoms && i && i.problems.some((p) => p.level === "error")
         ? t("No 3D view while the idea has errors: fix them in the fields (the list shows which part).")

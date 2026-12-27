@@ -134,8 +134,8 @@ The buttons above the strip:
   the idea on stage unless you pick another: a copy of any idea in the folder (its tweaks and comments kept, the
   original untouched), one of the examples, or **Blank**. It is written into the folder and goes on stage. A
   **Blank** idea has only a game piece in it, so it opens in **Edit shape** instead: add its shapes, an inlet where the
-  pieces come in and an outlet where they should go. Until it has something in it, it can't run, and its problem says
-  what to add.
+  pieces come in and an outlet where they should go. Until it has something in it, it shows as empty (no red dot):
+  the stage says what to add, and Run says it too.
 - **Sweep**: try one number at several values and see exit speed against it. Pick the number (the talked-about ones
   are listed first), from, to and how many steps. The bench file is not changed. The chart goes on stage and the
   results in `<idea>-sweep/`.

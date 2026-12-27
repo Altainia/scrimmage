@@ -5,7 +5,7 @@ import { $, h, fmt, UNIT, markUnits, typedText, keptSelection } from "./app.js";
 import { units } from "./units.js";
 import { t } from "./i18n.js";
 import { FOCUS_SHOWN, bench, SINGLE, shownIdea, parseKey, entryOf, valueOf, refuse, setKey, setKeys, leftStage,
-  drawnVersion, render } from "./bench.js";
+  drawnVersion, render, emptyNote } from "./bench.js";
 
 // -- units: a key's number in the Units setting -------------------------------------------------------------------
 // By the unit fields.toml gives a key: a length is "length" (in or mm), a flight's target "field" (ft or m). Angles,
@@ -408,7 +408,7 @@ function drawChange() {
   probs.replaceChildren(...(list.length ? list.map((p) => h("li", { class: `message message-${p.level === "error" ? "error" : "warning"}` },
     h("span", { class: "message-kind", text: p.level === "error" ? t("Error") : t("Warning") }),
     p.key ? h("span", { class: "mono bench-problem-key", text: p.key }) : null,
-    h("span", { text: p.message }))) : [h("li", { class: "hint", text: t("No problems.") })]));
+    h("span", { text: p.message }))) : [h("li", { class: "hint", text: i.empty ? emptyNote() : t("No problems.") })]));
 
   restoreTyping(keep, "#bench-change");
 }

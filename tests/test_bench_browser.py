@@ -419,6 +419,19 @@ def test_a_blank_new_idea_opens_in_edit_shape(make_bench_page, tmp_path):
     assert page.evaluate("__scrimmageBench.editor.instances") == []
     f = tmp_path / "kickoff" / "from_nothing.toml"
     assert "[[wheel]]" not in f.read_text() and "[shaft" not in f.read_text()
+    # empty, not broken: no red dot or error anywhere, a muted note on the stage
+    assert page.query_selector("#bench-entries .dot-error") is None
+    page.click("#bench-edit-back")
+    page.wait_for_selector("#bench-stage:not([hidden])")
+    _on_stage(page, "From nothing")
+    assert page.query_selector("#bench-strip [data-file='from_nothing.toml'] .dot-error") is None
+    assert page.text_content("#bench-nopicture").startswith("Nothing here yet: open Edit shape")
+    assert page.query_selector("#bench-problems .message-error") is None
+    page.click("#bench-run")   # Run says what to add
+    page.wait_for_function("document.querySelector('#notices').innerText.includes('nothing in it yet')")
+    page.evaluate("document.querySelector('#notices').replaceChildren()")   # it sits over Edit shape
+    page.click("#bench-edit")
+    page.wait_for_selector("#bench-editor:not([hidden])")
     page.click("#bench-add button[data-add='wheel']")
     page.wait_for_function("__scrimmageBench.editor.instances.length > 0")
     page.wait_for_selector("#bench-editor-empty", state="hidden")

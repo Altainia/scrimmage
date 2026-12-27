@@ -55,6 +55,9 @@ export const bench = {
   typedAt: new Map(),  // field key -> the session version that refused value was typed against
   editing: null,     // the file open in the shape editor: it stays shown while the editor is open
 };
+// An idea with nothing in it (a Blank new idea): not broken, just empty (the server's `empty`, never a problem)
+export const emptyNote = () => t("Nothing here yet: open Edit shape and use Add to put in its shapes, an inlet where the pieces come in and an outlet where they should go.");
+
 export const stageHooks = { edit: null };
 const listeners = [];
 export function onBench(fn) { listeners.push(fn); }

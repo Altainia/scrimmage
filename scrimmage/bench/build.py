@@ -428,7 +428,7 @@ def build_bench(bench: Bench) -> Built:
     outlet_boxes = {o.name: _box(o.center, o.size) for o in bench.outlets}
     boxes += list(inlet_boxes.values()) + list(outlet_boxes.values())
     if not boxes:
-        raise BenchError(empty_words())
+        raise BenchError(empty_words(), code="empty")
     # bounds cover the inlets and outlets too, so a piece spawning or leaving there is never counted as escaped
     lo = np.min([b[0] for b in boxes], axis=0) - BOUNDS_MARGIN
     hi = np.max([b[1] for b in boxes], axis=0) + BOUNDS_MARGIN
@@ -555,7 +555,7 @@ def add_idea(spec: mujoco.MjSpec, parent, bench: Bench) -> IdeaParts:
                     outlet_boxes={o.name: _box(o.center, o.size) for o in bench.outlets})
     boxes += list(out.inlet_boxes.values()) + list(out.outlet_boxes.values())
     if not boxes:
-        raise BenchError(empty_words())
+        raise BenchError(empty_words(), code="empty")
     out.box = (np.min([b[0] for b in boxes], axis=0), np.max([b[1] for b in boxes], axis=0))
     out.bounds = (out.box[0] - BOUNDS_MARGIN, out.box[1] + BOUNDS_MARGIN)
     return out

@@ -17,6 +17,7 @@ class Problem:
     level: Literal["error", "warning"]
     key: str | None  # the most specific dotted key known ("bar.kicker.spring", else "bar.kicker"), or None
     message: str
+    code: str | None = None  # BenchError.code, for code that mustn't read the words ("empty": nothing in the idea)
 
 
 def collect_problems(path: Path, text: str | None = None):
@@ -46,7 +47,7 @@ def collect_problems(path: Path, text: str | None = None):
         built = build_bench(bench)
         check_clear(built)
     except BenchError as e:
-        return None, [Problem("error", e.key, str(e))]
+        return None, [Problem("error", e.key, str(e), e.code)]
     # a moving plate's warning points at its key; the rest are the piece's
     keys = {surface_warning(p): f"plate.{p.name}.surface_speed" for p in bench.plates if p.surface_speed}
     problems += [Problem("warning", keys.get(w, "piece"), w) for w in bench.warnings]

@@ -26,7 +26,7 @@ from pathlib import Path
 
 from .. import i18n, tomltext
 from ..bench import session
-from ..bench.build import build_bench
+from ..bench.build import build_bench, empty_words
 from ..bench.fields import fields_payload
 from ..bench.pictures import picture_line
 from ..bench.problems import collect_problems
@@ -165,6 +165,7 @@ class _Idea:
         self.raw: dict = {}            # the last text that parsed, as plain values (a half-written file keeps it)
         self.bench = None              # the parsed bench while it has no errors
         self.problems: list[dict] = []
+        self.empty = False             # nothing in it yet (a Blank new idea): shown as empty, not as a problem
         self.changed_at = 0            # the session version of its last content change
         self.by: str | None = None     # who made it: "page" or "outside"
         self.touched = 0.0             # when it was last edited or run, by anyone
@@ -186,7 +187,10 @@ class _Idea:
             self.raw = self.doc.doc.unwrap()
         bench, problems = found or collect_problems(self.doc.path, self.doc.text)
         self.bench = bench if self.doc.doc is not None else None
-        self.problems = [{"level": p.level, "key": _meters(p.key), "message": p.message} for p in problems]
+        # an idea with nothing in it can't run, but isn't broken: it is `empty`, not a problem the page lists
+        self.empty = any(p.code == "empty" for p in problems)
+        self.problems = [{"level": p.level, "key": _meters(p.key), "message": p.message} for p in problems
+                         if p.code != "empty"]
         self.lang = i18n.current_language()   # the language the problems (and a TOML error's reason) are in
         self.view = None
 
@@ -472,14 +476,16 @@ class BenchSession:
         return {"file": idea.file, "name": b.get("name") or idea.doc.path.stem, "author": b.get("author"),
                 "idea": b.get("idea"), "read_only_reason": idea.doc.read_only_reason, "problems": idea.problems,
                 "focus": list(dict.fromkeys(focus)), "can_undo": idea.doc.can_undo, "can_redo": idea.doc.can_redo,
-                "latest": self._latest_of(idea), "fit": self._fit_of(idea), "robot": self._robot_of(idea)}
+                "latest": self._latest_of(idea), "fit": self._fit_of(idea), "robot": self._robot_of(idea),
+                "empty": idea.empty}
 
     @staticmethod
     def _fit_of(idea: _Idea) -> dict:
         """"Fit for a robot"'s options for the idea (bench.fit.fit_options); none while it has errors."""
         from ..bench.fit import fit_options
         if idea.bench is None:
-            return {"ok": False, "why": i18n.t("fix the idea's problems first"), "shafts": [], "curves": []}
+            why = empty_words() if idea.empty else i18n.t("fix the idea's problems first")
+            return {"ok": False, "why": why, "shafts": [], "curves": []}
         return fit_options(idea.bench)
 
     @staticmethod
@@ -489,7 +495,7 @@ class BenchSession:
         from ..parts.bench_part import check_piece
         from ..parts.model import PartError
         if idea.bench is None:
-            return {"ok": False, "why": i18n.t("fix the idea's problems first")}
+            return {"ok": False, "why": empty_words() if idea.empty else i18n.t("fix the idea's problems first")}
         try:
             check_piece(idea.raw.get("bench", {}).get("name") or idea.doc.path.stem, idea.bench.piece, idea.file)
         except PartError as e:

@@ -76,3 +76,16 @@ def test_bench_check_prints_every_error(tmp_path, capsys):
     assert e.value.code == 2
     err = capsys.readouterr().err
     assert "wheel" in err and len([ln for ln in err.splitlines() if ln.strip()]) >= 2
+
+
+def test_an_empty_idea_is_told_apart_by_its_code(tmp_path):
+    """An idea with nothing in it is an error to check and run, marked by code "empty" (not by its words)."""
+    from scrimmage.assembler.bench_edits import new_bench_text
+    from scrimmage.bench.problems import collect_problems
+    f = tmp_path / "blank.toml"
+    f.write_text(new_bench_text("x", "", "", None), encoding="utf-8")
+    bench, probs = collect_problems(f)
+    assert bench is None and [(p.level, p.code) for p in probs] == [("error", "empty")]
+    assert "nothing in it yet" in probs[0].message
+    f.write_text(f.read_text().replace('preset = "2026-fuel"', 'preset = "nope"'), encoding="utf-8")
+    assert all(p.code != "empty" for p in collect_problems(f)[1])

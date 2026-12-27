@@ -106,9 +106,8 @@ def test_new_session_and_new_idea(bench, tmp_path):
     assert (tmp_path / "fresh" / f).is_file() and f.endswith(".toml")
     st = _state(c)
     assert st["stage"] == f and _idea(st, f)["author"] == "Ava" and _idea(st, f)["idea"] == "flip it over the bar"
-    # Blank is blank: its one problem says what to add
-    errs = [p for p in _idea(st, f)["problems"] if p["level"] == "error"]
-    assert len(errs) == 1 and "nothing in it yet" in errs[0]["message"], errs
+    # Blank is blank: shown as empty, not as broken (no problem listed)
+    assert _idea(st, f)["empty"] is True and _idea(st, f)["problems"] == []
     s, body2 = c.call("POST", "/api/bench/new_idea", {"name": "Ava's flip", "author": "Ava", "idea": "again",
                                                         "example": "bounce_bar"})
     assert s == 200 and body2["file"] != f
@@ -127,7 +126,10 @@ def test_a_blank_idea_goes_everywhere_without_crashing(bench):
     f = made["file"]
     st = _state(c)
     i = _idea(st, f)
-    assert i["fit"]["ok"] is False and i["robot"]["ok"] is False
+    assert i["empty"] is True and i["problems"] == []          # a neutral empty state: no error listed
+    assert _idea(st, "pinch_car.toml")["empty"] is False
+    assert i["fit"]["ok"] is False and "nothing in it yet" in i["fit"]["why"]
+    assert i["robot"]["ok"] is False and "nothing in it yet" in i["robot"]["why"]
     assert c.get(f"/api/bench/view?file={f}") == (200, {})
     s, idea = c.get(f"/api/bench/idea?file={f}")
     assert s == 200 and set(idea["own"]) == {"bench", "piece"}
@@ -140,7 +142,8 @@ def test_a_blank_idea_goes_everywhere_without_crashing(bench):
     # the first shape (the shape editor's Add) makes it an idea with no errors
     s, body = _edit(c, {"file": f, "op": "add", "section": "wheel"})
     assert s == 200 and body["ok"], body
-    st = _wait_for(c, lambda st: not [p for p in _idea(st, f)["problems"] if p["level"] == "error"])
+    st = _wait_for(c, lambda st: not _idea(st, f)["empty"])
+    assert not [p for p in _idea(st, f)["problems"] if p["level"] == "error"]
     assert c.get(f"/api/bench/view?file={f}")[1]["geoms"]
 
 

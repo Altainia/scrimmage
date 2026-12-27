@@ -5,7 +5,7 @@ import { $, h, apiFile } from "./app.js";
 import { units } from "./units.js";
 import { t } from "./i18n.js";
 import { bench, stageHooks, who, DID, JOB, changes, jobFailures, ideaOf, shownIdea, base, ideaName, ago, parseKey,
-  applyState } from "./bench.js";
+  applyState, emptyNote } from "./bench.js";
 import { kindOf } from "./bench_fields.js";
 
 // `goal` in a headline: the backticked parts as bold text nodes (never parsed as HTML), without the backticks.
@@ -259,7 +259,8 @@ export function renderStage() {
     img.hidden = true;
     img.removeAttribute("src");
     $("#bench-nopicture").hidden = false;
-    $("#bench-nopicture").textContent = path && url === "" ? t("The picture couldn't be loaded.") : shownResult ? t("This result has no picture.") : t("No picture yet. Press Run to see it work.");
+    $("#bench-nopicture").textContent = path && url === "" ? t("The picture couldn't be loaded.") : shownResult ? t("This result has no picture.")
+      : i.empty ? emptyNote() : t("No picture yet. Press Run to see it work.");
   }
 }
 
