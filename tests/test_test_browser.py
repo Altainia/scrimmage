@@ -1156,6 +1156,7 @@ def test_setup_lists_every_field_and_a_start_picker_for_fields_with_more_than_on
     _open_setup(page)
     names = page.eval_on_selector_all("#test-field option", "os => os.map(o => o.textContent)")
     assert len(names) == page.evaluate("__scrimmageTest.state.fields.length") and names[0] == "The plain field"
+    assert names[1:4] == ["FRC 2026 REBUILT", "FRC 2026 BUMP", "FRC 2026 TRENCH"]   # newest season first
     assert "A human player station" in names
     assert page.input_value("#test-field") == "station"
     assert page.input_value("#test-start") == "at_station"       # the station field has two starts, in words
@@ -1588,6 +1589,7 @@ def test_setup_picks_a_piece_and_saves_it_as_piece(test_page, tmp_path):
     assert page.eval_on_selector_all("#test-piece optgroup", "gs => gs.map(g => g.label)") == ["Balls", "Other pieces"]
     pieces = page.eval_on_selector_all("#test-piece optgroup:nth-of-type(2) option", "os => os.map(o => o.value)")
     assert "2025-coral" in pieces and "2024-note" in pieces
+    assert pieces.index("2025-coral") < pieces.index("2024-note") < pieces.index("2015-tote")   # newest season first
     assert page.input_value("#test-piece") == "2017-fuel"         # the test's ball, as it was
     page.select_option("#test-piece", "2025-coral")
     _wait_file(lambda: _toml(path)["setup"].get("piece") == "2025-coral", path)

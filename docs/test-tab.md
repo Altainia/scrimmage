@@ -763,9 +763,10 @@ file; Undo and Redo take back changes to the blocks only, so they are off in thi
 
 - **The field.** Where the robot starts: **The plain field** or any of the built-in fields, such as a ladder (round or
   square rungs), a ball on the carpet to try an intake, a human player station, or a game's field (2026, 2013 and so
-  on). Picking a field moves the robot to that field's start, in front of its rungs, its ball or its station, even
-  when the robot had its own start pose (from the robot code panel's **Where it starts**). The Robot tab's **Undo**
-  puts the old field and start back.
+  on). After the plain field come the game's fields, newest season at the top, then the others. Picking a field moves
+  the robot to that field's start, in front of its rungs, its ball or its station, even when the robot had its own
+  start pose (from the robot code panel's **Where it starts**). The Robot tab's **Undo** puts the old field and start
+  back.
 - **Start.** When the field has more than one start, a picker lists them in words ("At station", "Facing ball"). The
   first one is chosen when you pick the field.
 - **Where it starts.** Where the robot starts for this test, so the blocks can begin with the part you are testing

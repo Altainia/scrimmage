@@ -826,7 +826,8 @@ def test_every_builtin_field_is_a_choice(tmp_path, test_app):
     from scrimmage.testrange.spec import BUILTIN_RANGES
     c = test_app(write_test(tmp_path))
     f = _state(c)["fields"]
-    assert [x["file"] for x in f] == [None, *BUILTIN_RANGES] and len(f) == 17
+    from scrimmage.years import newest_first
+    assert [x["file"] for x in f] == [None, *newest_first(BUILTIN_RANGES)] and len(f) == 17   # newest season first
     assert f[0] == {"file": None, "name": "The plain field", "starts": []}
     station = next(x for x in f if x["file"] == "station")
     assert station == {"file": "station", "name": "A human player station", "starts": ["at_station", "facing_ball"],

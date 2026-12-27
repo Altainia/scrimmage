@@ -143,6 +143,8 @@ def test_the_state_splits_each_trial_into_its_readings(tmp_path, measure_app):
     assert sq["trials"] == [_trial(_force(18.8), 0), _trial(_force(19.0), 1)]
     assert f["tests"]["size"] == {"setup": {"cells": {}, "extra": {}}, "trials": []}
     assert "2026-fuel" in st["bases"]
+    from scrimmage.years import newest_first
+    assert st["bases"] == newest_first(st["bases"]) and st["bases"][0] == "2026-fuel"   # newest season first
 
 
 # --------------------------------------------------------------------------------------------------------- summary

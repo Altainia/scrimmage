@@ -11,6 +11,7 @@ from pathlib import Path
 
 from ..launcher.inputs import PRESETS
 from ..motors import MOTORS
+from ..years import newest_first
 from .spec import _SECTIONS, MATERIALS, PLATE_ROLES, UNITS
 
 CONTROLS = ("speed", "voltage", "free")
@@ -68,7 +69,7 @@ def key_kind(dotted: str) -> tuple[str, float, str] | None:
 def choices(kind: str, raw: dict) -> list[str]:
     """The valid words for a `choices` kind; "shafts" and "outlets" are read from the idea's raw dict."""
     if kind == "pieces":
-        return list(PRESETS["ball"]) + list(PRESETS.get("piece", {}))
+        return newest_first([*PRESETS["ball"], *PRESETS.get("piece", {})])
     if kind == "materials":
         return list(MATERIALS)
     if kind == "treads":

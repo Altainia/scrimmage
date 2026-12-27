@@ -39,6 +39,7 @@ from ..measure import cli, fit_cylinder, fit_launcher, forms, tests_direct
 from ..measure.file import KIND_TESTS, MeasureError, MeasureFile, parse
 from ..measure.stats import summary, why
 from ..measure.units import UNITS, unit_of
+from ..years import newest_first
 from . import tomlutil
 from .bench_session import SessionError
 from .test_session import replace_text
@@ -433,7 +434,7 @@ class MeasureSession:
         self._words()
         return {"version": self.version, "path": str(self.path), "name": self.path.name, "kind": self.kind,
                 "tests": [test_json(t) for t in KIND_TESTS.get(self.kind, ())],
-                "bases": list(PRESETS["ball"]) if self.kind == "ball" else [],
+                "bases": newest_first(PRESETS["ball"]) if self.kind == "ball" else [],
                 "file": wire(self.raw, self.kind) if self.raw is not None else None,
                 "file_error": self.file_error, "summary": self.summary}
 
