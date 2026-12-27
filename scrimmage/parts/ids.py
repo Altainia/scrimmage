@@ -102,11 +102,11 @@ def _device(kind: str, slot: str, value, where: str) -> dict:
                                                 where=where, slot=slot, key=repr(k)))
         vendor = next((k for k in ("ctre", "rev") if isinstance(value.get(k), str)), None)
         if "bus" in value:      # a binding's bus goes in its ctre/rev string, so it is never silently ignored
-            if vendor is None:      # a PWM, DIO or other device: no example to give, it has no CAN bus
-                raise _ids_error(where, slot, t("{where}: ids: {slot}: a table takes no {key}, and only a CTRE or REV "
-                                                "device ({ctre_key} or {rev_key}) is on a CAN bus: leave it out",
-                                                where=where, slot=slot, key=repr("bus"), ctre_key="ctre =",
-                                                rev_key="rev ="))
+            if vendor is None:      # a pwm, channel_a, can or other table: no ID here can take a bus
+                raise _ids_error(where, slot, t("{where}: ids: {slot}: a table takes no {key}, and only a {ctre_key} or "
+                                                "{rev_key} ID takes one ({suffix} after it): leave it out",
+                                                where=where, slot=slot, key=repr("bus"), ctre_key="ctre",
+                                                rev_key="rev", suffix="@<bus>"))
             kind, n, _ = split_spec(value[vendor])
             example = f'{vendor} = "{kind}:{n}@{value["bus"]}"'
             raise _ids_error(where, slot, t("{where}: ids: {slot}: a table takes no {key}; write the bus in the ID: "
