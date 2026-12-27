@@ -34,6 +34,7 @@ const ADD = [   // [section, button label] (a function: the words of the moment)
   ["wheel", () => t("Wheel")], ["plate", () => t("Plate")], ["bar", () => t("Bar")], ["curve", () => t("Hood (curve)")],
   ["inlet", () => t("Inlet")], ["outlet", () => t("Outlet")], ["cad", () => t("CAD part")], ["shaft", () => t("Shaft")],
 ];
+const DRAWN = ["wheel", "plate", "bar", "curve", "cad", "inlet", "outlet"];   // what the view draws (a shaft is not)
 const HOVER = new THREE.Color(0x5b8fd6);
 const SELECTED = new THREE.Color(0x1d6fd6);
 const OUTLINE = new THREE.LineBasicMaterial({ color: 0x1d6fd6, depthTest: false, transparent: true, opacity: 0.95 });
@@ -414,9 +415,12 @@ function build(view) {
   updateHighlight();
   if (empty) {
     const i = shownIdea();
-    const msg = !view.geoms && i && i.problems.some((p) => p.level === "error")
-      ? t("No 3D view while the idea has errors: fix them in the fields (the list shows which part).")
-      : !(view.geoms || []).length && !(view.boxes || []).length ? t("Nothing to show yet: add a shape.") : "";
+    // an idea with nothing in it (a Blank new idea) is told what to add, not that it has errors
+    const nothing = !entries().some(({ section }) => DRAWN.includes(section));
+    const msg = nothing ? t("Nothing here yet. Use Add to put in a wheel, a plate or another shape, an inlet where the pieces come in and an outlet where they should go.")
+      : !view.geoms && i && i.problems.some((p) => p.level === "error")
+        ? t("No 3D view while the idea has errors: fix them in the fields (the list shows which part).")
+        : !(view.geoms || []).length && !(view.boxes || []).length ? t("Nothing to show yet: add a shape.") : "";
     empty.textContent = msg;
     empty.hidden = !msg;
   }

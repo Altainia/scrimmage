@@ -398,6 +398,34 @@ def test_new_idea_from_example(make_bench_page, tmp_path):
     f = tmp_path / "kickoff" / "big_wheel.toml"
     assert f.is_file() and 'author = "Sam"' in f.read_text() and "[[wheel]]" in f.read_text()
     assert page.is_visible("#bench-strip [data-file='bounce_bar.toml']")
+    assert not page.is_visible("#bench-editor")   # an example stays on the stage
+
+
+def test_a_blank_new_idea_opens_in_edit_shape(make_bench_page, tmp_path):
+    """A Blank idea has nothing for the stage to show: it opens in the shape editor, empty, with Add ready; the first
+    shape added shows in the view and clears its problem."""
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    page.click("#bench-new")
+    page.fill("#bench-new-name", "From nothing")
+    page.select_option("#bench-new-from", "")
+    page.click("#bench-new-go")
+    page.wait_for_selector("#bench-editor:not([hidden])")
+    assert not page.is_visible("#bench-stage")
+    page.wait_for_function("document.querySelector('#bench-editor-name').textContent === 'Editing From nothing'")
+    page.wait_for_selector("#bench-editor-empty:not([hidden])")
+    assert page.text_content("#bench-editor-empty").startswith("Nothing here yet")
+    assert "errors" not in page.text_content("#bench-editor-empty")
+    assert page.evaluate("__scrimmageBench.editor.instances") == []
+    f = tmp_path / "kickoff" / "from_nothing.toml"
+    assert "[[wheel]]" not in f.read_text() and "[shaft" not in f.read_text()
+    page.click("#bench-add button[data-add='wheel']")
+    page.wait_for_function("__scrimmageBench.editor.instances.length > 0")
+    page.wait_for_selector("#bench-editor-empty", state="hidden")
+    page.click("#bench-edit-back")
+    page.wait_for_selector("#bench-stage:not([hidden])")
+    _on_stage(page, "From nothing")
+    assert page.is_enabled("#bench-edit")   # Edit shape is there for it
 
 
 def test_new_idea_starts_as_a_copy_of_the_idea_on_stage(make_bench_page, tmp_path):
@@ -413,6 +441,7 @@ def test_new_idea_starts_as_a_copy_of_the_idea_on_stage(make_bench_page, tmp_pat
     page.fill("#bench-new-name", "Bounce bar wide")
     page.click("#bench-new-go")
     _on_stage(page, "Bounce bar wide")
+    assert not page.is_visible("#bench-editor")   # a copy stays on the stage
     f = tmp_path / "kickoff" / "bounce_bar_wide.toml"
     assert f.is_file() and 'name = "kicker"' in f.read_text()
 
