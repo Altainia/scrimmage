@@ -1,6 +1,8 @@
 # Plain-word help, units and choices for every bench key, for the Bench tab's forms. One table per
 # "<section>.<key>"; a list or shaft section's key applies to every entry. `choices` names a list of valid words
-# (see fields.py); `default` is what the parser uses when the key is left out (absent where it is required or computed).
+# (see fields.py); `default` is what the parser uses when the key is left out (absent where it is required or computed);
+# `limit` is what the parser refuses outside of: "positive" (more than 0) or "nonneg" (0 or more), as the shape
+# editor's - button keeps to (tests/test_bench_fields.py checks it against the parser).
 
 [bench.name]
 help = "the idea's short name, used in pictures, tables and the gallery"
@@ -33,31 +35,39 @@ help = "sphere, box, cylinder, disc (a short cylinder), ring (a hollow round, th
 [piece.size]
 unit = "m"
 help = "sphere [diameter]; box [x, y, z]; cylinder or disc [diameter, length]; ring [diameter, inner diameter, length]"
+limit = "positive"
 
 [piece.mass]
 unit = "kg"
 help = "how heavy it is"
+limit = "positive"
 
 [piece.inertia]
 unit = "kg m²"
 help = "how hard it is to spin, [Ixx, Iyy, Izz]; left out, it is worked out from the shape"
+limit = "positive"
 
 [piece.stiffness_n]
 unit = "N"
 help = "foam ball: the force to squeeze it by a quarter of its width"
+limit = "positive"
 
 [piece.stiffness_exponent]
 help = "foam ball: how fast it gets stiffer as it squeezes"
+limit = "positive"
 
 [piece.restitution]
 help = "foam ball, or a flex ring: how bouncy, above 0 and up to 1 (below 1 for a flex)"
+limit = "positive"
 
 [piece.inertia_factor]
 help = "foam ball: how its mass is spread, for how hard it is to spin"
+limit = "positive"
 
 [piece.stiffness]
 unit = "N/m"
 help = "rigid only: how stiff its own surface is (higher is harder); left out, a piece preset's own, else it is hard"
+limit = "positive"
 
 [piece.drag_coefficient]
 help = "rigid only, in [flight]: the drag coefficient on its shadow (0 or more); left out, 1.17, an estimate"
@@ -88,15 +98,18 @@ default = 1
 
 [shaft.gearing]
 help = "motor turns per shaft turn (3.0 is 3:1 down)"
+limit = "positive"
 default = 1.0
 
 [shaft.wheel_inertia]
 unit = "kg m²"
 help = "how hard the wheels, hubs and shaft are to spin"
+limit = "nonneg"
 
 [shaft.added_inertia]
 unit = "kg m²"
 help = "extra spin weight, such as a flywheel"
+limit = "nonneg"
 default = 0.0
 
 [shaft.control]
@@ -106,6 +119,7 @@ choices = "controls"
 [shaft.target_rps]
 unit = "rps"
 help = "the speed to hold, in turns per second"
+limit = "positive"
 
 [shaft.voltage]
 unit = "V"
@@ -114,23 +128,28 @@ help = "fixed volts to apply, instead of holding a speed"
 [shaft.kP]
 unit = "V per rps"
 help = "how hard the motor pushes for each rps it is short; needed with a target speed"
+limit = "nonneg"
 
 [shaft.kS]
 unit = "V"
 help = "volts just to get the shaft moving"
+limit = "nonneg"
 default = 0.0
 
 [shaft.kV]
 unit = "V per rps"
 help = "volts for each rps of speed; left out, it comes from the motor and gearing"
+limit = "positive"
 
 [shaft.stator_limit]
 unit = "A"
 help = "most current in the motor, for speed control"
+limit = "positive"
 
 [shaft.supply_limit]
 unit = "A"
 help = "most current from the battery, for speed control"
+limit = "positive"
 
 [shaft.coupled_to]
 help = "belted or geared to this other shaft, with no motor of its own"
@@ -158,10 +177,12 @@ default = [0.0, 1.0, 0.0]
 [wheel.diameter]
 unit = "m"
 help = "the wheel's outside diameter, tread included"
+limit = "positive"
 
 [wheel.width]
 unit = "m"
 help = "how wide the wheel is, along its axis"
+limit = "positive"
 
 [wheel.tread]
 help = "the rubber on the wheel; a lower number is softer and grippier"
@@ -178,6 +199,7 @@ help = "where the middle of the plate is, [x, y, z]"
 [plate.size]
 unit = "m"
 help = "the plate's full length, width and thickness, [x, y, z]"
+limit = "positive"
 
 [plate.rot_deg]
 unit = "degrees"
@@ -201,6 +223,7 @@ choices = "shafts"
 [plate.pulley_diameter]
 unit = "m"
 help = "a belt only: the diameter of the pulley on its shaft; the belt runs at the shaft's turns per second times pi times this"
+limit = "positive"
 
 [plate.surface_speed]
 unit = "m/s"
@@ -228,10 +251,12 @@ help = "the direction the bar points, used with center and length"
 [bar.length]
 unit = "m"
 help = "how long the bar is, used with center and axis"
+limit = "positive"
 
 [bar.diameter]
 unit = "m"
 help = "how thick the bar or tube is"
+limit = "positive"
 
 [bar.material]
 help = "what it is made of, which sets how grippy it is"
@@ -241,10 +266,12 @@ default = "polycarbonate"
 [bar.spring]
 unit = "N/m"
 help = "makes it springy along spring_axis, like a bounce bar; left out, it is fixed"
+limit = "positive"
 
 [bar.travel]
 unit = "m"
 help = "with a spring: how far it can give each way"
+limit = "positive"
 
 [bar.spring_axis]
 help = "the direction a springy bar gives"
@@ -268,14 +295,17 @@ default = [1.0, 0.0, 0.0]
 [curve.radius]
 unit = "m"
 help = "the inside radius, if it stays the same all the way round"
+limit = "positive"
 
 [curve.radius_start]
 unit = "m"
 help = "the inside radius at the start angle, for a flare or spiral"
+limit = "positive"
 
 [curve.radius_end]
 unit = "m"
 help = "the inside radius at the end angle, for a flare or spiral"
+limit = "positive"
 
 [curve.start_deg]
 unit = "degrees"
@@ -288,10 +318,12 @@ help = "where the curve ends; the span is at most 360 degrees"
 [curve.width]
 unit = "m"
 help = "how wide the strip is, along the axis"
+limit = "positive"
 
 [curve.thickness]
 unit = "m"
 help = "how thick the plate is, on the outside of the radius"
+limit = "positive"
 default = 0.003175
 
 [curve.material]
@@ -345,6 +377,7 @@ help = "where a new piece's middle appears, [x, y, z]"
 [inlet.size]
 unit = "m"
 help = "the box pieces appear in; it must keep the whole piece clear of every shape"
+limit = "positive"
 
 [inlet.count]
 help = "how many pieces to feed"
@@ -353,6 +386,7 @@ default = 1
 [inlet.rate]
 unit = "per s"
 help = "how many pieces appear each second"
+limit = "positive"
 default = 5.0
 
 [inlet.velocity]
@@ -368,16 +402,19 @@ default = [0.0, 0.0, 0.0]
 [inlet.spread_speed]
 unit = "m/s"
 help = "random variation in the starting speed"
+limit = "nonneg"
 default = 0.0
 
 [inlet.spread_position]
 unit = "m"
 help = "random variation in where pieces start"
+limit = "nonneg"
 default = 0.0
 
 [inlet.spread_time]
 unit = "s"
 help = "random variation in when pieces start"
+limit = "nonneg"
 default = 0.0
 
 [inlet.seed]
@@ -394,6 +431,7 @@ help = "the middle of the box, [x, y, z]"
 [outlet.size]
 unit = "m"
 help = "the box's full size; a piece whose middle enters it counts as out"
+limit = "positive"
 
 [flight.outlet]
 help = "which outlet's pieces to fly through the air"
@@ -402,19 +440,23 @@ choices = "outlets"
 [flight.height]
 unit = "m"
 help = "how high the bench origin is above the floor"
+limit = "nonneg"
 default = 0.0
 
 [flight.target_distance]
 unit = "m"
 help = "how far forward of the origin the target is"
+limit = "positive"
 
 [flight.target_height]
 unit = "m"
 help = "how high the target is above the floor"
+limit = "nonneg"
 
 [flight.ring_diameter]
 unit = "m"
 help = "a ring at the target; shots through it count (a rigid piece only if all its outline is inside it)"
+limit = "positive"
 
 [flight.air]
 help = "which air to fly through"
@@ -433,18 +475,22 @@ help = "with a goal: which way the bench's +x faces on that field, in degrees fr
 [run.duration]
 unit = "s"
 help = "the longest the run goes on, spin-up included"
+limit = "positive"
 default = 5.0
 
 [run.timestep]
 unit = "s"
 help = "the physics step; left out, 1e-4 for squishy pieces and 2.5e-4 for rigid"
+limit = "positive"
 
 [run.jam_time]
 unit = "s"
 help = "a piece stuck this long counts as jammed"
+limit = "positive"
 default = 1.0
 
 [run.jam_distance]
 unit = "m"
 help = "a piece that stays within this distance of one point is stuck"
+limit = "positive"
 default = 0.01

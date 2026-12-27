@@ -856,6 +856,121 @@ def test_plus_nudges_a_radius(make_bench_page, tmp_path, units):
     page.wait_for_selector("#bench-inspector [data-field='wheel.wheel.diameter'] button[data-step='+']")
 
 
+def _feeder(make_bench_page, tmp_path):
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    page.evaluate("__scrimmageBench.select('plate.feeder')")
+    page.wait_for_selector("#bench-inspector [data-field='plate.feeder.rot_deg']")
+    return page, tmp_path / "kickoff" / "bounce_bar.toml"
+
+
+def _step(page, key, axis, sign):
+    """Click - or + on `key`'s box `axis` and wait for its answer (an edit saved or refused)."""
+    v = page.evaluate("[__scrimmageBench.state.version, JSON.stringify(__scrimmageBench.errors)]")
+    page.click(f"#bench-inspector [data-field='{key}'] button[data-step='{sign}'][data-axis='{axis}']")
+    page.wait_for_function("(v) => __scrimmageBench.state.version > v[0] || JSON.stringify(__scrimmageBench.errors) !== v[1]",
+                           arg=v)
+    page.wait_for_timeout(100)
+
+
+def _msgs(page, key) -> list[str]:
+    return page.eval_on_selector_all(f"#bench-inspector [data-field='{key}'] .field-msg.error", "els => els.map(e => e.textContent)")
+
+
+def test_a_refused_step_shows_on_its_own_field_and_the_next_step_counts_from_the_box(make_bench_page, tmp_path, units):
+    """+5 on the feeder's tilt about y tips it into the inlet's room: refused for the inlet's sake. The refusal shows on
+    the tilt being changed (not only on the inlet, out of sight), the box keeps 5, and - steps from that 5 back to 0
+    (not to -5 from the file's 0): + - + reads 5, 0, 5."""
+    units("metric")
+    page, f = _feeder(make_bench_page, tmp_path)
+    key, box = "plate.feeder.rot_deg", "#bench-inspector input[data-key='plate.feeder.rot_deg#1']"
+    _step(page, key, 1, "+")
+    assert page.input_value(box) == "5"
+    assert any("overlaps shape 'feeder'" in m for m in _msgs(page, key)), _msgs(page, key)
+    assert "rot_deg" not in _entry(f.read_text(), "plate", "feeder")
+    _step(page, key, 1, "-")
+    page.wait_for_function("(b) => document.querySelector(b)?.value === '0'", arg=box)
+    assert _entry(f.read_text(), "plate", "feeder").get("rot_deg", [0, 0, 0]) == [0, 0, 0]
+    assert _msgs(page, key) == []
+    _step(page, key, 1, "+")
+    assert page.input_value(box) == "5" and _msgs(page, key)
+
+
+def test_a_size_of_zero_is_refused_and_plus_clears_it(make_bench_page, tmp_path, units):
+    """A plate's thickness typed as 0 is refused with why and what works, its - is off (it can't go lower), and + steps
+    from the 0 in the box to 10 mm: saved, the message goes at once."""
+    units("metric")
+    page, f = _feeder(make_bench_page, tmp_path)
+    key, box = "plate.feeder.size", "#bench-inspector input[data-key='plate.feeder.size#2']"
+    page.fill(box, "0")
+    page.press(box, "Enter")
+    page.wait_for_selector(f"#bench-inspector [data-field='{key}'] .field-msg.error")
+    assert "more than 0" in _msgs(page, key)[0]
+    minus = f"#bench-inspector [data-field='{key}'] button[data-step='-'][data-axis='2']"
+    assert page.is_disabled(minus)
+    assert not page.is_disabled(f"#bench-inspector [data-field='{key}'] button[data-step='-'][data-axis='0']")
+    _step(page, key, 2, "+")
+    page.wait_for_function("(b) => document.querySelector(b)?.value === '10'", arg=box)
+    assert _msgs(page, key) == []
+    assert _entry(f.read_text(), "plate", "feeder")["size"] == pytest.approx([0.26, 0.2, 0.01])
+    assert page.is_disabled(minus)   # 10 mm less is 0: still off
+    _step(page, key, 2, "+")
+    _wait_file(f, lambda t: _entry(t, "plate", "feeder")["size"][2] == pytest.approx(0.02) or bool(_msgs(page, key)))
+
+
+def test_a_refused_value_goes_when_the_file_changes_under_it(make_bench_page, tmp_path, units):
+    """A size z of 0 is refused and stays in its box. Then the agent widens the plate (x = 0.3) outside: the refused
+    value and its message go, the box shows the file's 10 mm, and + steps from the file, so the agent's x stays."""
+    units("metric")
+    page, f = _feeder(make_bench_page, tmp_path)
+    key, box = "plate.feeder.size", "#bench-inspector input[data-key='plate.feeder.size#2']"
+    page.fill(box, "0")
+    page.press(box, "Enter")
+    page.wait_for_selector(f"#bench-inspector [data-field='{key}'] .field-msg.error")
+    f.write_text(f.read_text().replace("size = [0.26, 0.2, 0.01]", "size = [0.3, 0.2, 0.01]"))
+    page.wait_for_function("document.querySelector(\"#bench-inspector input[data-key='plate.feeder.size#0']\")?.value === '300'")
+    page.wait_for_function("(b) => document.querySelector(b)?.value === '10'", arg=box)
+    assert _msgs(page, key) == []
+    assert page.is_disabled(f"#bench-inspector [data-field='{key}'] button[data-step='-'][data-axis='2']")   # 10 mm
+    _step(page, key, 0, "+")
+    _wait_file(f, lambda t: _entry(t, "plate", "feeder")["size"] == pytest.approx([0.31, 0.2, 0.01]))
+
+
+def test_plus_from_a_refused_value_below_the_limit_steps_into_it(make_bench_page, tmp_path, units):
+    """-10 mm typed in a size is refused; + goes to the first allowed step (10 mm, past 0), saved, the message gone.
+    A "0 or more" key (an inlet's spread_position) typed at -20 mm: + saves 0."""
+    units("metric")
+    page, f = _feeder(make_bench_page, tmp_path)
+    key, box = "plate.feeder.size", "#bench-inspector input[data-key='plate.feeder.size#2']"
+    page.fill(box, "-10")
+    page.press(box, "Enter")
+    page.wait_for_selector(f"#bench-inspector [data-field='{key}'] .field-msg.error")
+    assert page.is_disabled(f"#bench-inspector [data-field='{key}'] button[data-step='-'][data-axis='2']")
+    _step(page, key, 2, "+")
+    page.wait_for_function("(b) => document.querySelector(b)?.value === '10'", arg=box)
+    assert _msgs(page, key) == []
+    assert _entry(f.read_text(), "plate", "feeder")["size"] == pytest.approx([0.26, 0.2, 0.01])
+    page.evaluate("__scrimmageBench.select('inlet.feed')")
+    key, box = "inlet.feed.spread_position", "#bench-inspector input[data-key='inlet.feed.spread_position#0']"
+    page.wait_for_selector(box)
+    page.fill(box, "-20")
+    page.press(box, "Enter")
+    page.wait_for_selector(f"#bench-inspector [data-field='{key}'] .field-msg.error")
+    _step(page, key, 0, "+")
+    _wait_file(f, lambda t: _entry(t, "inlet", "feed").get("spread_position") == 0)
+    page.wait_for_function("(k) => !document.querySelector(`#bench-inspector [data-field='${k}'] .field-msg.error`)", arg=key)
+
+
+def test_an_inlet_shows_its_spawn_box_inside_its_room(make_bench_page, tmp_path):
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    spawns = page.evaluate("__scrimmageBench.editor.spawns")
+    assert [s["instance"] for s in spawns] == ["inlet.feed"]
+    assert all(0.001 <= x < 0.01 for x in spawns[0]["size"])   # 1 mm, drawn at least a few mm so it shows
+
+
 # The add / delete tests make many round trips one after another (each a write, a long poll and a redraw); under a
 # full parallel run each can take seconds, so they wait longer than the page's default and are split three ways.
 SLOW_MS, SLOW_S = 60000, 30.0

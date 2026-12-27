@@ -352,7 +352,10 @@ class _Table:
                                   value=repr(v)), k)
         v = float(v) * scale
         if positive and not v > 0:
-            raise self.err(i18n.t("{table} {key} must be positive, not {value}", table=self.label, key=k,
+            if length:   # a size: MuJoCo has no shape of size 0
+                raise self.err(i18n.t("{table} {key} must be more than 0 (a shape needs some size; even 0.001 m "
+                                      "works), not {value}", table=self.label, key=k, value=repr(self.t[k])), k)
+            raise self.err(i18n.t("{table} {key} must be more than 0, not {value}", table=self.label, key=k,
                                   value=repr(self.t[k])), k)
         if nonneg and v < 0:
             raise self.err(i18n.t("{table} {key} must be zero or more, not {value}", table=self.label, key=k,
@@ -380,8 +383,12 @@ class _Table:
                                   key=k, n=n, value=repr(v)), k)
         out = tuple(float(x) * scale for x in v)
         if positive and not all(x > 0 for x in out):
-            raise self.err(i18n.t("{table} {key} must be positive, not {value}", table=self.label, key=k,
-                                  value=repr(v)), k)
+            if length:   # a size: MuJoCo has no shape of size 0, so a plate needs some thickness
+                raise self.err(i18n.t("{table} {key} must be more than 0 in each of its {n} numbers (a shape needs "
+                                      "some size every way; even 0.001 m works), not {value}", table=self.label,
+                                      key=k, n=n, value=repr(v)), k)
+            raise self.err(i18n.t("{table} {key} must be more than 0 in each of its {n} numbers, not {value}",
+                                  table=self.label, key=k, n=n, value=repr(v)), k)
         return out
 
     def flag(self, key, default=False) -> bool:

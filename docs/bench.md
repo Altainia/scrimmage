@@ -191,7 +191,8 @@ This section is for the agent (and anyone writing a file by hand).
    and add the next part.
 5. **Place the inlet and outlets so the run can be read.**
    - The inlet is where a piece's *center* appears. Make it a tiny box (1 mm) for a repeatable feed; it must keep the
-     whole piece clear of every shape, or `bench check` says which shape it overlaps and by how much.
+     whole piece clear of every shape, or `bench check` says which shape it overlaps and by how much. The Bench
+     tab's shape editor draws it as that room: the box grown by the piece's own size.
    - Outlets are boxes; a piece whose center enters one is counted out there and its exit speed, direction and spin
      are read at that moment. Put the main outlet first (the tables' exit numbers are for the first outlet), its
      face just past where the piece leaves the mechanism. Add a second outlet for "where it shouldn't go" (`spill`,

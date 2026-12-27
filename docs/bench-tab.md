@@ -108,11 +108,17 @@ goes back to the stage and runs the idea, so you see at once what the change did
 
 - **Left: the parts list**, every shape, shaft and setting in the idea (the bench, the piece, the wheels, bars,
   hoods, the green inlets where pieces start and the orange outlets they must reach). A red dot means a problem.
+  An inlet is drawn as the room a piece takes there: its box (often only 1 mm, a spawn point) grown by the piece,
+  with its own box solid inside (drawn at least 4 mm a side).
 - **Middle: the 3D view.** Drag to turn it, right-drag to move, scroll to zoom. Hover a shape to see what it is;
   click it to select it. **Frame** fits everything; **Zoom to selected** fits the selected shape.
 - **Right: the inspector** for the selected entry. Every number has its help text and unit, and a **-** and **+**
   box to nudge it (10 mm, 5° or half an inch at a time). Moving a bar given by its two ends moves both ends. A
-  number you type is saved on Enter.
+  number you type is saved on Enter. A change the bench can't take (a size of 0, a plate tipped into an inlet's
+  room) is refused under the number you changed, and the box keeps it: **-** and **+** step from what the box shows,
+  so a step back undoes a refused step, and **+** from a refused size of 0 or less goes to the first size that
+  works. **-** is off where a step down would make a size 0 or less. A refused number goes when the file changes
+  it outside (the agent's edit), so a step never writes over that change.
 - **Add** buttons: Wheel, Plate, Bar, Hood (curve), Inlet, Outlet, CAD part and Shaft. The new entry is selected, ready
   to change. **CAD part** asks for a part folder exported from FreeCAD, or the path of an STL or OBJ mesh and its
   units.

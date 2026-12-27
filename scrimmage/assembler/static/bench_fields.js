@@ -11,7 +11,7 @@ import { FOCUS_SHOWN, bench, SINGLE, shownIdea, parseKey, entryOf, valueOf, refu
 // By the unit fields.toml gives a key: a length is "length" (in or mm), a flight's target "field" (ft or m). Angles,
 // times, rps and the rest are shown as the file writes them.
 const KINDS = { m: "length", "m/s": "speed", kg: "mass", N: "force", "N/m": "spring" };
-const FIELD_KEYS = ["flight.target_distance", "flight.target_height"];
+const FIELD_KEYS = ["flight.target_distance", "flight.target_height", "flight.at"];   // as fields.py's
 export function kindOf(key) {
   const { section, k, def } = parseKey(key);
   if (!def || def.choices) return null;
@@ -141,6 +141,41 @@ function vectorOf(key) {
   return { value, base: value ?? dv ?? null, n, inches, kind, write: (v) => [[key, v]] };
 }
 
+// What - and + step from: the value a refused edit left in the box (bench.typed, when it is numbers of the right
+// shape: typedBase), else the file's (or the default's); a bar's middle, its ends' middle. One number for an angle
+// or length.
+function typedBase(key, vt) {
+  const typed = bench.typed.get(key);
+  if (vt.n === 1) { const x = Array.isArray(typed) ? typed[0] : typed; return isNum(x) ? x : null; }
+  return Array.isArray(typed) && typed.length === 3 && typed.every(isNum) ? typed : null;
+}
+function shownBase(key, vt) {
+  const typed = typedBase(key, vt);
+  if (typed != null) return typed;
+  if (vt.base == null) return null;
+  return vt.n === 1 ? (Array.isArray(vt.base) ? vt.base[0] : vt.base) : vt.base;
+}
+
+// Whether one number (as the file writes it) is inside the key's limit (fields.toml `limit`, as the parser checks):
+// "positive" is more than 0, "nonneg" 0 or more; the rest are open (an angle, a point).
+function within(def, vt, x) {
+  const lim = def && def.limit;
+  if (!isNum(x)) return false;
+  return lim === "positive" ? x > 0 : lim === "nonneg" ? x >= 0 : true;
+}
+
+// One number (as the file writes it) a step of `step` (SI for a key with a kind) up or down, or null if not to send:
+// a step from inside the key's limit that would leave it; a step from outside it (a refused -10 mm) away from it.
+// From outside toward it, the first step that is inside (from -10 mm, + is 10 mm: 0 isn't a size).
+function stepped(def, vt, x0, sign, step) {
+  const add = (x, k) => (vt.kind ? fileOf(vt, siOf(vt, x) + k * sign * step) : round6(x + k * sign * step));
+  const x = add(x0, 1);
+  if (within(def, vt, x)) return x;
+  if (within(def, vt, x0) || sign < 0) return null;   // limits are floors: only + goes toward them
+  for (let k = 2; k < 1e5; k++) { const y = add(x0, k); if (within(def, vt, y)) return y; }
+  return null;
+}
+
 function vectorBoxes(key, id, disabled) {
   const { k, def } = parseKey(key);
   const vt = vectorOf(key);
@@ -186,15 +221,24 @@ function vectorBoxes(key, id, disabled) {
     for (const b of boxes) b.dataset.orig = b.value;   // sent: the redraw shows the saved value, as fieldRow's
     setKeys(pairs, version, boxes[0].dataset.file, key);
   };
-  // - and +: the step is added to what the file holds when the edit's turn comes, so quick clicks all count
+  // - and +: the step is added to what the box shows when the edit's turn comes, so quick clicks all count: the
+  // file's value, or a refused value still in the box (the size 0 typed, a +5 refused), so - after a refused + goes
+  // back to the file's value and + after a refused 0 makes it 10 mm, saving it and clearing the refusal. A step from
+  // a refused value is sent at the version it was refused at, so an outside change since is refused as stale, not
+  // overwritten. A step that would leave the key's limit isn't sent (its button is off); one from outside it toward
+  // it goes on to the first allowed step.
+  let at = null;
   const nudge = (j, sign) => setKeys(() => {
     const now2 = vectorOf(key);
-    if (now2.base == null) return [];
-    const add = (x) => (now2.kind ? fileOf(now2, siOf(now2, x) + sign * step) : round6(x + sign * step));
-    const v = now2.n === 1 ? add(Array.isArray(now2.base) ? now2.base[0] : now2.base)
-      : now2.base.map((x, m) => (m === j ? add(x) : x));
+    const from = shownBase(key, now2);
+    at = typedBase(key, now2) != null && bench.typedAt.has(key) ? bench.typedAt.get(key) : null;
+    if (from == null) return [];
+    const x0 = now2.n === 1 ? from : from[j];
+    const x = stepped(def, now2, x0, sign, step);
+    if (x == null) return [];
+    const v = now2.n === 1 ? x : from.map((y, m) => (m === j ? x : y));
     return now2.write(v);
-  }, null, bench.shown, key);
+  }, () => at, bench.shown, key);
   const unit = unitOf(vt, def);
   const stepText = !step ? "" : vt.kind ? `${units.number(units.toDisplay(step, vt.kind), 4)} ${unit}` : `${fmt(step)} ${def.unit === "degrees" ? "°" : unit}`;
   for (let j = 0; j < vt.n; j++) {
@@ -214,8 +258,12 @@ function vectorBoxes(key, id, disabled) {
     box.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } });
     boxes.push(box);
     const can = !!step && !disabled && vt.base != null;
+    // - is off where a step down would leave the key's limit (a size can't reach 0)
+    const shown = shownBase(key, vt);
+    const sx = shown == null ? null : vt.n === 1 ? shown : shown[j];
+    const down = sx != null && stepped(def, vt, sx, -1, step) != null;
     const btn = (sign) => h("button", { type: "button", class: "nudge", dataset: { step: sign > 0 ? "+" : "-", axis: String(j) },
-      disabled: !can, title: `${sign > 0 ? "+" : "−"}${stepText}`,
+      disabled: !can || (sign < 0 && !down), title: `${sign > 0 ? "+" : "−"}${stepText}`,
       "aria-label": sign > 0 ? t("{what} plus {step}", { what: vt.n === 1 ? k : `${k} ${AXES[j]}`, step: stepText })
         : t("{what} minus {step}", { what: vt.n === 1 ? k : `${k} ${AXES[j]}`, step: stepText }),
       onclick: () => nudge(j, sign) }, sign > 0 ? "+" : "−");

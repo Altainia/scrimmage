@@ -3,8 +3,9 @@
 // of scrimmage/assembler/server.py for the API contract.
 //
 //   View        /api/bench/view of the idea in three.js (as the Robot tab's view3d.js draws a robot): orbit, pan and
-//               zoom; inlets and outlets as translucent boxes; Frame fits the bench's bounds. Hover highlights a
-//               shape, a click selects its entry.
+//               zoom; inlets (each as the room a piece takes there, its own spawn box solid inside) and outlets as
+//               translucent boxes; Frame fits the bench's bounds. Hover highlights a shape, a click selects its
+//               entry.
 //   Entries     every entry of the idea (the shapes, and the shafts, piece and run settings that have no shape), so
 //               each can be selected without the view.
 //   Inspector   the selected entry: every key with its help, unit and choices (bench_fields.js fieldRow, with number boxes
@@ -52,7 +53,8 @@ const ed = {
   framedFor: null,     // the file the camera was last fitted to
 };
 let renderer = null, scene, camera, controls, group, tip, empty;
-let built = { geoms: [], boxes: [] };
+let built = { geoms: [], boxes: [], spawns: [] };
+const SPAWN_MIN = 0.004;   // m: the smallest an inlet's spawn box is drawn
 let disposables = [];
 let pending = false, down = null;
 let selBox = null;   // a box around the selected shapes, in the accent color (smooth shapes show few edges)
@@ -359,7 +361,7 @@ function clear() {
   for (const d of disposables) d.dispose();
   disposables = [];
   if (group) group.clear();
-  built = { geoms: [], boxes: [] };
+  built = { geoms: [], boxes: [], spawns: [] };
 }
 
 function build(view) {
@@ -409,13 +411,29 @@ function build(view) {
       mesh.add(new THREE.LineSegments(edges, lmat));
       mesh.userData = { instance: b.instance, box: true, lmat, color };
       mesh.renderOrder = 1;
+      if (b.spawn) {
+        // an inlet's own box (its `size`: where piece centers appear), solid inside the room; at least 4 mm a side so
+        // a 1 mm spawn point shows. A child of the room, not picked on its own (raycasts don't recurse)
+        const ssize = b.spawn.hi.map((x, k) => Math.max(x - b.spawn.lo[k], SPAWN_MIN));
+        const sgeo = new THREE.BoxGeometry(...ssize);
+        const smat = new THREE.MeshBasicMaterial({ color });
+        disposables.push(sgeo, smat);
+        const sm = new THREE.Mesh(sgeo, smat);
+        sm.position.set(...b.spawn.lo.map((x, k) => (x + b.spawn.hi[k]) / 2 - mesh.position.getComponent(k)));
+        sm.userData = { spawn: b.instance, size: ssize };
+        mesh.add(sm);
+        built.spawns.push(sm);
+      }
       group.add(mesh);
       built.boxes.push(mesh);
     }
   } else {
     // no WebGL: the hooks still list what the view would draw
     for (const gd of view.geoms || []) built.geoms.push({ userData: { instance: gd.instance }, position: { toArray: () => gd.pos } });
-    for (const b of view.boxes || []) built.boxes.push({ userData: { instance: b.instance, box: true } });
+    for (const b of view.boxes || []) {
+      built.boxes.push({ userData: { instance: b.instance, box: true } });
+      if (b.spawn) built.spawns.push({ userData: { spawn: b.instance, size: b.spawn.hi.map((x, k) => Math.max(x - b.spawn.lo[k], SPAWN_MIN)) } });
+    }
   }
   if (ed.hovered && !instances().includes(ed.hovered)) ed.hovered = null;
   updateHighlight();
@@ -635,6 +653,7 @@ export function initEdit() {
     get hovered() { return ed.hovered; },
     get instances() { return instances(); },
     get boxes() { return built.boxes.map((b) => b.userData.instance); },
+    get spawns() { return built.spawns.map((m) => ({ instance: m.userData.spawn, size: m.userData.size })); },
     get outlined() { return [...new Set(built.geoms.filter((g) => g.userData.outline && g.userData.outline.visible).map((g) => g.userData.instance))]; },
     screenPos,
     get background() { return scene ? `#${scene.background.getHexString()}` : null; },

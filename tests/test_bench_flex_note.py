@@ -281,7 +281,7 @@ def test_flex_errors(tmp_path):
     ({"piece.preset": "2019-hatch-panel"}, "piece.flex", r"round tube bent into a ring .*\(165\.1 mm\), not 4\.8 mm"),
     ({"piece.flex": None, "piece.restitution": 0.5}, "piece.restitution", "read only for a flex piece"),
     ({"piece.restitution": 1.0}, "piece.restitution", "above 0 and below 1"),
-    ({"piece.restitution": 0.0}, "piece.restitution", "must be positive"),
+    ({"piece.restitution": 0.0}, "piece.restitution", "must be more than 0"),
     ({"piece.flex": "yes"}, "piece.flex", "must be true or false"),
 ], ids=["hatch-panel", "restitution-without-flex", "restitution-1", "restitution-0", "flex-not-a-bool"])
 def test_flex_parse_errors(overrides, key, words):

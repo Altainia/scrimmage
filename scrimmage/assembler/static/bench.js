@@ -220,7 +220,12 @@ async function post(path, body, field, file = bench.shown) {
       await refresh();
       return false;
     }
-    const list = errors.map((e) => ({ ...e, field: e.field === "status" && field ? field : meters(e.field) }));
+    // a refused set is shown on the field being changed, whatever key the reason names: a plate tipped into an
+    // inlet's room is refused for the inlet's sake, and the inlet may not be on screen (its words name it). An error
+    // the file already had (the server sends them all) stays on its own field
+    const had = new Set((ideaOf(file)?.problems || []).filter((p) => p.level === "error").map((p) => `${p.key}\n${p.message}`));
+    const mine = (e) => body.op === "set" ? !had.has(`${meters(e.field)}\n${e.message}`) : e.field === "status";
+    const list = errors.map((e) => ({ ...e, field: field && mine(e) ? field : meters(e.field) }));
     if (body.op === "set") refuse(file, list);
     else bench.errors = { file, list };
     if (field) bench.typedAt.set(field, sent.version);   // the refused value stays tied to the version it was typed at
@@ -242,7 +247,8 @@ export function setKey(key, value, version = null, file = null) {
 // Several keys set in one edit ([[key, value], ...]: a bar moved by its middle sets both ends), so they are written,
 // undone and refused together; `field` is the key the page shows them under (a refusal names and marks it), and
 // `pairs.value` (when set) the value its box shows. `version` is the session version the value was typed against.
-// The pairs may be a function, called when the edit's turn comes (a - or + step reads the value then).
+// The pairs may be a function, called when the edit's turn comes (a - or + step reads the value then), and so may
+// `version`, called after it (a step from a refused value is sent at the version that value was refused at).
 export function setKeys(pairs, version = null, file = null, field = null) {
   const target = file || bench.shown;
   return serial(() => {
@@ -254,7 +260,8 @@ export function setKeys(pairs, version = null, file = null, field = null) {
       leftStage(target, shown);
       return false;
     }
-    let v = Number.isInteger(version) ? version : drawnVersion();
+    const asked = typeof version === "function" ? version() : version;   // a function: read once the pairs are
+    let v = Number.isInteger(asked) ? asked : drawnVersion();
     if (ownRun && ownRun.file === target && v >= ownRun.from && v < ownRun.to) v = ownRun.to;
     bench.typed.set(shown, list.value !== undefined ? list.value : list[0][1]);   // kept in its box if refused
     // not tied to `v` until it is refused (post): while it is on its way, the long poll can bring the version this
@@ -359,14 +366,31 @@ async function loadIdea(seq) {
   // changed since what was drawn, last by someone else: told by the read's own last change, not by whether an edit
   // of this page's was on its way (a read taken then can hold an outside change made after that edit). Only while an
   // edit is unanswered can its last change be that edit's, whose version isn't known yet
-  if (idea && prev && prev.file === idea.file && JSON.stringify(prev.merged) !== JSON.stringify(idea.merged)
-      && !ownVersions.has(idea.changed_at) && !asking) {
-    changes.set(file, { own: false, t: now() });
-  }
+  const outside = idea && prev && prev.file === idea.file && JSON.stringify(prev.merged) !== JSON.stringify(idea.merged)
+      && !ownVersions.has(idea.changed_at) && !asking;
+  if (outside) changes.set(file, { own: false, t: now() });
   bench.idea = idea || (prev && prev.file === file ? prev : null);
+  if (outside) dropOverwritten(prev.merged, idea.merged);
   const e = bench.errors;
   if (e.run && e.file === file && bench.idea && e.merged !== JSON.stringify(bench.idea.merged)) bench.errors = { file: null, list: [] };
   render();
+}
+
+// A refused value kept in its box (bench.typed) whose key the file has changed under since, from outside (the
+// agent, another editor; not this page's own edit, which a value refused while it was on its way outlives): it goes, with its refusal, so the box shows the file's value and - or + step from that, not from text
+// about a value that is no longer there. A bar's middle is its two ends.
+function dropOverwritten(before, after) {
+  const sameKey = (key) => {
+    const { section, name, k } = parseKey(key);
+    const a = entryOf(before, section, name) || {}, b = entryOf(after, section, name) || {};
+    const ks = section === "bar" && k === "center" ? ["center", "a", "b"] : [k];
+    return ks.every((x) => JSON.stringify([a[x], a[`${x}_in`]]) === JSON.stringify([b[x], b[`${x}_in`]]));
+  };
+  const gone = [...bench.typed.keys()].filter((key) => !sameKey(key));
+  if (!gone.length) return;
+  for (const key of gone) { bench.typed.delete(key); bench.typedAt.delete(key); }
+  const e = bench.errors;
+  if (e.file === bench.shown && !e.run) bench.errors = { ...e, list: e.list.filter((x) => !gone.includes(x.field)) };
 }
 
 export async function refresh() {

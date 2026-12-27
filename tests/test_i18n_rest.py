@@ -17,7 +17,8 @@ from scrimmage import i18n
 GB = {
     "_language": "English (UK)",
     # bench
-    "{table} {key} must be positive, not {value}": "in {table}, {key} has to be above nought (it is {value})",
+    "{table} {key} must be more than 0 (a shape needs some size; even 0.001 m works), not {value}":
+        "in {table}, {key} has to be above nought (it is {value})",
     "{kind} '{name}' and {other_kind} '{other}' overlap by {depth} mm": "{kind} '{name}' runs {depth} mm into "
                                                                       "{other_kind} '{other}'",
     "UNCALIBRATED: {text}": "NOT YET MEASURED: {text}",
@@ -87,7 +88,8 @@ def test_a_bench_problem_follows_the_language_and_keeps_its_key(gb, tmp_path):
     with i18n.fixed():
         _, problems = collect_problems(f)
     (us,) = [p for p in problems if p.level == "error"]
-    assert re.fullmatch(r"\[\[wheel\]\] '\w+' width must be positive, not -1\.0", us.message), us
+    assert re.fullmatch(r"\[\[wheel\]\] '\w+' width must be more than 0 \(a shape needs some size; even 0\.001 m works\), "
+                        r"not -1\.0", us.message), us
     assert us.key == p.key
 
 
