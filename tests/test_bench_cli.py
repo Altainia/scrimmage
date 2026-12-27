@@ -118,3 +118,17 @@ def test_cli_run_logs_in_the_session_and_waits_for_the_lock(tmp_path, capsys):
     assert "waiting: agent is running other.toml" in capsys.readouterr().err
     (e,) = session.read_events(tmp_path)
     assert (e["kind"], e["source"], e["ok"]) == ("run", "cli", True) and (tmp_path / "car-results" / "summary.txt").exists()
+
+
+def test_a_blank_idea_is_refused_with_what_to_add(tmp_path, capsys):
+    """A Blank new idea (a piece and nothing else) can't check or run: the words say what to add, no traceback."""
+    from scrimmage.assembler.bench_edits import new_bench_text
+    f = tmp_path / "blank.toml"
+    f.write_text(new_bench_text("empty", "", "", None), encoding="utf-8")
+    for cmd in (["check", str(f)], ["run", str(f), "--out", str(tmp_path / "o")], ["sweep", str(f)],
+                ["compare", str(PINCH), str(f)], ["compare", str(f), str(PINCH)]):
+        with pytest.raises(SystemExit) as e:
+            main(["bench", *cmd])
+        err = capsys.readouterr().err
+        assert e.value.code == 2 and err.startswith("scrimmage: ") and "nothing in it yet" in err, (cmd, err)
+        assert "Traceback" not in err and "can't take the piece" not in err

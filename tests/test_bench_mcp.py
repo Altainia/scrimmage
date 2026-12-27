@@ -153,3 +153,11 @@ def test_bench_fit_writes_the_table_and_says_how_to_use_it(tmp_path):
     assert [p["rps"] for p in info["points"]] == [40.0, 66.7]
     assert info["fit"].endswith("hooded.fit.toml") and (tmp_path / "hooded.fit.toml").is_file()
     assert "[shooter] fit" in info["use"]
+
+
+def test_mcp_refuses_a_blank_idea_with_what_to_add(tmp_path):
+    from scrimmage.assembler.bench_edits import new_bench_text
+    f = _car(tmp_path, "blank.toml", new_bench_text("empty", "", "", None))
+    for call in (mcp_server.bench_check(str(f)), mcp_server.bench_run(str(f)), mcp_server.bench_sweep(str(f))):
+        with pytest.raises(ToolError, match="nothing in it yet"):
+            asyncio.run(call)

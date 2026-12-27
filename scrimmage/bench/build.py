@@ -343,6 +343,18 @@ def flex_kind(piece: Piece):
     return replace(piece.rigid_kind, stiffness=piece.stiffness, restitution=piece.restitution)
 
 
+def is_empty(bench: Bench) -> bool:
+    """No shapes, inlets or outlets: a Blank new idea, nothing to build or run yet."""
+    return not (bench.wheels or bench.plates or bench.bars or bench.curves or bench.cads or bench.inlets
+                or bench.outlets)
+
+
+def empty_words() -> str:
+    """What an idea with no shapes, inlets or outlets (a Blank new idea) is told: what to add."""
+    return i18n.t("this idea has nothing in it yet: add the shapes the pieces meet (a wheel, a plate, a bar), an "
+                  "inlet where they come in and an outlet where they should go")
+
+
 def build_bench(bench: Bench) -> Built:
     _check_names(bench)
     piece = bench.piece
@@ -416,7 +428,7 @@ def build_bench(bench: Bench) -> Built:
     outlet_boxes = {o.name: _box(o.center, o.size) for o in bench.outlets}
     boxes += list(inlet_boxes.values()) + list(outlet_boxes.values())
     if not boxes:
-        raise BenchError(i18n.t("the bench has no shapes, inlets or outlets; add at least one"))
+        raise BenchError(empty_words())
     # bounds cover the inlets and outlets too, so a piece spawning or leaving there is never counted as escaped
     lo = np.min([b[0] for b in boxes], axis=0) - BOUNDS_MARGIN
     hi = np.max([b[1] for b in boxes], axis=0) + BOUNDS_MARGIN
@@ -543,7 +555,7 @@ def add_idea(spec: mujoco.MjSpec, parent, bench: Bench) -> IdeaParts:
                     outlet_boxes={o.name: _box(o.center, o.size) for o in bench.outlets})
     boxes += list(out.inlet_boxes.values()) + list(out.outlet_boxes.values())
     if not boxes:
-        raise BenchError(i18n.t("the bench has no shapes, inlets or outlets; add at least one"))
+        raise BenchError(empty_words())
     out.box = (np.min([b[0] for b in boxes], axis=0), np.max([b[1] for b in boxes], axis=0))
     out.bounds = (out.box[0] - BOUNDS_MARGIN, out.box[1] + BOUNDS_MARGIN)
     return out

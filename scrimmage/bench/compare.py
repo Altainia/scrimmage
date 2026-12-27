@@ -22,7 +22,7 @@ from ..launcher import report as launcher_report
 from ..launcher.inputs import LauncherConfigError
 from ..launcher.report import check_charts, label
 from ..launcher.sweep import combinations
-from .build import build_bench, check_clear
+from .build import build_bench, check_clear, empty_words, is_empty
 from .problems import Problem, collect_problems
 from .report import bench_uncalibrated, flex_line
 from .run import BenchResult, run_bench
@@ -132,6 +132,8 @@ def compare_set(paths: list[Path], feed_from: Path | None = None) -> list[Bench]
     out = []
     for p in paths:
         own = load_bench(p)
+        if is_empty(own):   # nothing to take the piece: say what to add, not that the piece doesn't fit
+            raise BenchError(i18n.t("{path}: {error}", path=p.name, error=empty_words()))
         raw = {**own.raw, "piece": copy.deepcopy(piece)}
         if inlets is not None:
             raw["inlet"] = copy.deepcopy(inlets)
