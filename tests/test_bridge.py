@@ -588,7 +588,6 @@ def test_foreign_writes_to_phoenix_devices_are_recorded_in_real_time(caplog):
     assert "remove or guard the robot-side sim model" in warns[0]
 
 
-
 def test_a_phoenix_2027_device_named_with_its_bus_is_watched_and_resent_under_the_busless_binding():
     """Phoenix 6 2027 names devices with their bus ("Talon FX (v6)[can_s0][1]/Rotor Sensor"); a binding without a
     bus ("TalonFX:1") sends under the bus-less name. Values go out under the robot's own name, a foreign write is
@@ -633,6 +632,7 @@ def test_the_bridge_tracks_a_phoenix_device_under_the_key_its_binding_uses():
     assert bridge._local_key(("CANMotor", "Talon FX (v6)[can_s0][9]")) == ("CANMotor", "Talon FX (v6)[can_s0][9]")
     bridge.hal.apply(frame("CANMotor", "Talon FX (v6)[can_s2][1]", {}))   # TalonFX 1 on two buses, before a lookup
     assert bridge._local_key(("CANMotor", "Talon FX (v6)[can_s0][1]")) == ("CANMotor", "Talon FX (v6)[can_s0][1]")
+
 
 def test_fast_mode_with_phoenix_devices_says_they_force_real_time(caplog):
     caplog.set_level(logging.WARNING, logger="scrimmage")
