@@ -23,7 +23,7 @@ ELEVATOR_UP = ROOT / "scenarios" / "fastmode_bump_elevator_up.toml"
 TOO_FAST = 3.0
 GAP_CHECK = "always robot.ground_gap"
 # the sample is a WPILib 2026 project on Phoenix 6 (with AdvantageKit, PathPlanner and Studica)
-pytestmark = [pytest.mark.java, pytest.mark.vendor("CTRE Phoenix 6")]
+pytestmark = [pytest.mark.java, pytest.mark.vendor("PathPlanner")]   # Phoenix 6, AdvantageKit, Studica: 2027 betas
 
 
 @pytest.fixture(scope="module", autouse=True)

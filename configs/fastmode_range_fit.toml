@@ -1,5 +1,5 @@
-# WAITS for CTRE Phoenix 6's and AdvantageKit's WPILib 2027 releases: examples/java_fastmode is a WPILib 2026 project
-# until they come, and scrimmage refuses to start it, naming them. (PathPlanner's and Studica's too, which it uses.)
+# WAITS for PathPlanner's WPILib 2027 release: examples/java_fastmode is a WPILib 2026 project until it comes, and
+# scrimmage refuses to start it, naming its vendors. (Phoenix 6, AdvantageKit and Studica have 2027 betas.)
 # configs/fastmode_range.toml's robot with its shooter taken from a Bench fit instead of the launcher model: the
 # Once the project is on 2027, the [robot_program] command must run Gradle's `run` task, not `simulateJava`.
 # Bench idea examples/bench/hooded_fuel.toml (this robot's launcher part on the bench) swept with

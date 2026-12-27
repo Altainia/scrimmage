@@ -1214,7 +1214,7 @@ def test_rev_sim_unavailable_is_an_error_naming_the_revlib_needed(caplog, tmp_pa
     errors = [r for r in caplog.records if r.levelno == logging.ERROR]
     assert len(errors) == 1, errors
     msg = errors[0].getMessage()
-    assert "no com.revrobotics.spark.SparkSim" in msg and "update REVLib to 2026.0.5 or later (vendordeps/REVLib.json)" in msg
+    assert "no com.revrobotics.spark.SparkSim" in msg and "update REVLib to 2027.0.0-beta-1 or later (vendordeps/REVLib.json)" in msg
     assert "vendordep" in msg
     assert not _messages(caplog, "config expects")
 
@@ -1368,10 +1368,10 @@ def test_rev_wording_java_is_unchanged_and_robotpy_names_lockstep_and_robotpy_re
     (loaded,) = missing_rev_warnings(hal, expected, agent="loaded", language="python")
     assert "before scrimmage's REV helper loaded" in loaded and "out-of-date" not in loaded
     state = "unavailable: no SparkSim.iterate"
-    assert "update REVLib to 2026.0.5" in rev_unavailable_message(state)
+    assert "update REVLib to 2027.0.0-beta-1" in rev_unavailable_message(state)
     assert rev_unavailable_message(state, "java") == rev_unavailable_message(state)
     py = rev_unavailable_message(state, "python")
-    assert "no SparkSim.iterate" in py and 'update robotpy-rev (`pip install "robotpy-rev>=2026.0.4,<2027"`)' in py
+    assert "no SparkSim.iterate" in py and 'update robotpy-rev (`pip install "robotpy-rev>=2027.0.0b1"`)' in py
     assert "REVLib" not in py
 
 

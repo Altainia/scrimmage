@@ -2,10 +2,10 @@
 
 [tool.robotpy]
 
-robotpy_version = "2026.2.2"
+robotpy_version = "2027.1.0b1"
 
 components = [
     "sim",
 ]
 
-requires = ["robotpy-rev>=2026.0.4,<2027"]
+requires = ["robotpy-rev>=2027.0.0b1"]

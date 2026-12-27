@@ -62,7 +62,7 @@ REV_LABEL = {"SparkMax": "SPARK MAX", "SparkFlex": "SPARK Flex"}
 REV_OWN_NAME = re.compile(r"(?P<label>SPARK MAX|SPARK Flex) \[(?:\d+,)?(?P<id>\d+)\]")
 REV_AGENT_FIX = ("run the robot program through scrimmage or its Gradle init script (see `scrimmage java path`), "
                  "after `scrimmage java build`")
-REVLIB_NEEDED = "2026.0.5"
+REVLIB_NEEDED = "2027.0.0-beta-1"   # REVLib 2027's firmware simulation (the agent drives it)
 def robotpy_rev_fix(python: str | None = None) -> str:
     """Load the REV helper: the lockstep flag, or update the extension with the wheel tool's `lockstep`
     (session.lockstep_install), or in an installed copy its installer step when the robot program runs on Scrimmage's
@@ -297,7 +297,7 @@ def rev_unavailable_message(state: str, language: str | None = None, python: str
                           reason=reason, how=how)
         return i18n.t("REV simulation unavailable in the robot program ({reason}): update robotpy-rev "
                       "(`{pip_install_robotpy}`)", reason=reason,
-                      pip_install_robotpy="pip install \"robotpy-rev>=2026.0.4,<2027\"")
+                      pip_install_robotpy="pip install \"robotpy-rev>=2027.0.0b1\"")
     return i18n.t("REV simulation unavailable in the robot program ({reason}): update REVLib to {version} or later "
                   "(vendordeps/REVLib.json), then rebuild (WPILib VS Code: Manage Vendor Libraries, Check for Updates)",
                   reason=reason, version=REVLIB_NEEDED)
@@ -811,7 +811,7 @@ class Bridge:
 
     # ---------------------------------------------------------------- per-tick work, shared by both drivers
     async def _push_sensors(self) -> None:
-        await self._send(self.cache.frames(self.world.sensor_updates(self.hal)))
+        await self._send(self.cache.frames(self.world.sensor_updates(self.hal), wire=self.hal.wire_name))
         self.settle_foreign_writes()
 
     async def _on_tick(self, now: float) -> None:

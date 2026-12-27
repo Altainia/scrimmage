@@ -601,10 +601,10 @@ Java 25, Gradle 9.4.1, and the robot started with GradleRIO's `run` task (2027 r
 project (plugin `edu.wpi.first.GradleRIO`) is refused before Gradle starts, with a message that says so; the Robot
 code panel shows it too. `examples/java_kitbot` is the kitbot's program in Java with no vendor library (PWM drive,
 quadrature encoders, the onboard IMU, odometry logged as a `Field2d`), and `scenarios/java_kitbot_auto.toml` runs it in
-lockstep. REVLib has its 2027 beta: `examples/java_maxswerve` is REV's 2027 MAXSwerve template and runs (see
-[REV robots](#rev-robots-spark-max-and-spark-flex)). The other vendor libraries below (Phoenix 6, Grapple) have no
-WPILib 2027 release yet: `examples/java_swerve` and `examples/java_fastmode` are still 2026 projects, and their tests
-skip, naming the vendor they wait for. What follows describes them as they ran on WPILib 2026.
+lockstep. REVLib and Phoenix 6 have their 2027 betas: `examples/java_maxswerve` is REV's 2027 MAXSwerve template (see
+[REV robots](#rev-robots-spark-max-and-spark-flex)), and `examples/java_swerve` runs on Phoenix 6 27.0.0-beta-1.
+Grapple (LaserCAN) and PathPlanner have no WPILib 2027 release yet: `examples/java_fastmode`, which uses PathPlanner,
+is still a 2026 project, and the tests that need them skip, naming the vendor they wait for.
 
 Java robot projects built with GradleRIO run under Scrimmage without changing a line of your repo,
 including ones that use CTRE Phoenix 6 (TalonFX/Kraken X60, CANcoder, Pigeon 2). Phoenix 6 simulates its
@@ -713,8 +713,13 @@ both when it launches the robot for you. Without `SCRIMMAGE_AGENT_JAR` the scrip
 - **Neutral mode.** Phoenix motors default to `neutral = "coast"`, Phoenix 6's factory NeutralMode. Set
   `neutral = "brake"` when your code configures Brake. Phoenix doesn't expose its neutral mode on the wire, so
   Scrimmage can't read it from your code.
-- **CAN IDs must be unique across buses.** Scrimmage sees CANivore and roboRIO devices under the same names
-  (`Talon FX (v6)[N]`), so the same ID on two buses would collide.
+- **CAN IDs must be unique across buses.** Phoenix 6 2027 puts the bus in each device's name
+  (`Talon FX (v6)[can_s0][1]`), and Scrimmage matches a device by its kind and id whatever the bus, so
+  `ctre = "TalonFX:1"` binds Talon FX 1 on any bus, and the same kind and ID on two buses would collide.
+- **Phoenix can print a CAN error at startup.** Seen once in nine runs of `scenarios/swerve_auto.toml` (the first
+  after a build): `Error -1001: Could not transmit CAN Frame` with a stack trace, from a CANcoder's `Apply Configs`,
+  while the robot still drove as usual. A scenario's "no stack trace in the console" check fails on that run; run it
+  again.
 - **Check `getConfigurator().apply()` StatusCodes** in robot code, and retry up to 5 times (CTRE's idiom).
   A silently failed apply looks exactly like "the motor never moves", in sim and on hardware.
 - **Phoenix runs in real time.** Phoenix 6's simulation runs on the wall clock, not on WPILib's simulated
@@ -1118,8 +1123,8 @@ Tests marked `browser` (headless Chromium) or `realtime` (the robot runs at wall
 the test checks wall-clock pacing) get two reruns on CI, where `SCRIMMAGE_RERUN_FLAKY=1` is set; locally a failure is
 a failure. A rerun is listed on the run's summary page: a test that needs one every week is a flake to fix.
 
-The dev extra's `libgrapplefrc-py` (Grapple's LaserCAN) has wheels only for Linux with glibc 2.34 or newer
-(manylinux_2_34), Windows x64 and macOS on Apple silicon.
+The robotpy extra's `phoenix6` (27.0.0b1) has wheels for Python 3.12 or later on Linux with glibc 2.39 or newer
+(manylinux_2_39), Windows and macOS. `libgrapplefrc-py` (Grapple's LaserCAN) comes back with its WPILib 2027 release.
 
 The browser tests (assembler and scenario editor) need Chromium: `python -m playwright install chromium` (CI does this), or point
 `SCRIMMAGE_CHROMIUM` at an existing build; they skip themselves otherwise, and `SCRIMMAGE_SKIP_BROWSER=1` skips them
@@ -1157,8 +1162,9 @@ The end-to-end tests launch the bridge and a RobotPy program and check four thin
   this was built in. The model renders offscreen (the images above), and the viewer is MuJoCo's
   standard passive viewer.
 - **Built against WPILib 2027 (RobotPy 2027's beta and GradleRIO 2027.1-1.0-beta, both WPILib v2027.1-1.0-beta).**
-  RobotPy and Java robots run on it now. The FRC Driver Station app and the vendor libraries (REV, CTRE Phoenix 6,
-  Grapple, PhotonVision) follow as their 2027 releases come; until then their tests skip and say what they wait for.
+  RobotPy and Java robots run on it now, REVLib and Phoenix 6 robots on those vendors' 2027 betas. The FRC Driver
+  Station app's 2027 link is checked by hand, and Grapple (LaserCAN), PathPlanner and PhotonVision follow as their
+  2027 releases come; until then their tests skip and say what they wait for.
 
 ## Layout
 

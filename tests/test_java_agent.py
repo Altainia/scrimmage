@@ -19,7 +19,6 @@ from scrimmage.robot_process import kill_by_token
 
 PROBE = Path(__file__).resolve().parent / "java_probe"
 KITBOT = Path(__file__).resolve().parent.parent / "examples" / "java_kitbot"
-PHOENIX = pytest.mark.vendor("CTRE Phoenix 6")   # tests/java_probe is a WPILib 2026 project on Phoenix 6
 pytestmark = pytest.mark.java
 
 
@@ -33,15 +32,15 @@ def run_probe(tmp_path: Path, mode: str, agent: bool, extra_jvm: str = "", ceili
     agent_arg = f't.jvmArgs("-javaagent:{java_tools.agent_jar_path().as_posix()}")' if agent else ""
     extra_arg = f't.jvmArgs("{extra_jvm}")' if extra_jvm else ""
     init.write_text(
-        "allprojects { p -> p.plugins.withId('edu.wpi.first.GradleRIO') { p.afterEvaluate {\n"
+        "allprojects { p -> p.plugins.withId('org.wpilib.GradleRIO') { p.afterEvaluate {\n"
         "  p.extensions.getByName('wpi').sim.halExtensions.all { it.defaultEnabled.set(false) }\n"
-        "  p.tasks.matching { it.name in ['simulateJavaRelease','simulateJavaDebug'] }.configureEach { t ->\n"
+        "  p.tasks.matching { it.name in ['run'] }.configureEach { t ->\n"
         f"    {agent_arg}\n"
         f"    {extra_arg}\n"
         "  } } } }\n")
     token = uuid.uuid4().hex
     env = dict(probe_env(mode), SCRIMMAGE_RUN_TOKEN=token)
-    p = subprocess.Popen([gradlew(PROBE), "-I", str(init), "simulateJava"], cwd=PROBE, env=env, text=True,
+    p = subprocess.Popen([gradlew(PROBE), "-I", str(init), "run"], cwd=PROBE, env=env, text=True,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
     lines: list[str] = []
     threading.Thread(target=lambda: lines.extend(iter(p.stdout.readline, "")), daemon=True).start()
@@ -86,14 +85,12 @@ def last_probe(out: str) -> dict:
     return dict(zip(["pos", "inv", "cc", "yaw"], map(float, m[-1])))
 
 
-@PHOENIX
 @pytest.mark.usefixtures("warm_gradle")
 def test_without_agent_robot_side_writes_take_effect(tmp_path):
     p = last_probe(run_probe(tmp_path, "write", agent=False))
     assert p["pos"] == pytest.approx(5.0) and p["yaw"] == pytest.approx(33.0)
 
 
-@PHOENIX
 @pytest.mark.usefixtures("warm_gradle")
 def test_agent_blocks_robot_side_writes_and_reports_them(tmp_path):
     out = run_probe(tmp_path, "write", agent=True)
@@ -104,7 +101,6 @@ def test_agent_blocks_robot_side_writes_and_reports_them(tmp_path):
     assert "Limit" not in "".join(re.findall(r"scrimmage agent: ignored.*", out))  # limit setters aren't blocked
 
 
-@PHOENIX
 @pytest.mark.usefixtures("warm_gradle")
 def test_agent_can_be_disabled(tmp_path):
     p = last_probe(run_probe(tmp_path, "write", agent=True, extra_jvm="-Dscrimmage.agent.disable=true"))

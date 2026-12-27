@@ -744,7 +744,7 @@ def test_rev_unavailable_reaches_status_and_fails_a_scenario_check(tmp_path):
             (bad,) = rev_checks()
             assert not bad.passed
             assert "no class com.revrobotics.sim.SparkMaxSim" in bad.message
-            assert "update REVLib to 2026.0.5 or later (vendordeps/REVLib.json)" in bad.message
+            assert "update REVLib to 2027.0.0-beta-1 or later (vendordeps/REVLib.json)" in bad.message
             assert s.rev_problem() == bad.message
         finally:
             await s.stop()

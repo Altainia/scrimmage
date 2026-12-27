@@ -1,4 +1,4 @@
-"""REV SPARK MAX robots under scrimmage: tests/rev_probe (real Gradle, real REVLib 2026.0.5) on tests/rev_probe.toml.
+"""REV SPARK MAX robots under scrimmage: tests/rev_probe (real Gradle, real REVLib 2027.0.0-beta-1) on tests/rev_probe.toml.
 
 The arm: SPARK MAX 1 (NEO, 60:1, absolute encoder on its data port, forward limit switch at the top of the range) and
 SPARK MAX 2 following it inverted, on a motor that faces the other way across the gearbox. The flywheel: SPARK MAX 3

@@ -628,7 +628,7 @@ def test_rev_problem_is_published_as_an_error_notice_once():
     session = type("S", (), {"rev_problem": lambda self: problem})()
     mgr._check_rev(session)
     assert notices(pub) == []
-    problem = "REV simulation unavailable (no class X): update REVLib to 2026.0.5 or later (vendordeps/REVLib.json)"
+    problem = "REV simulation unavailable (no class X): update REVLib to 2027.0.0-beta-1 or later (vendordeps/REVLib.json)"
     mgr._check_rev(session)
     mgr._check_rev(session)
     assert notices(pub) == [{"kind": "error", "text": problem}]

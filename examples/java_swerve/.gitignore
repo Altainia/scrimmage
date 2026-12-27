@@ -4,3 +4,4 @@ build/
 networktables.json
 ctre_sim/
 simgui*.json
+logs/   # Phoenix 6 2027 signal logs (.hoot), written in sim
