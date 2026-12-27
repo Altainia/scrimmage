@@ -81,3 +81,10 @@ def test_the_default_buses_words_keep_robot_code_out_of_the_text_translated(monk
     monkeypatch.setattr(i18n, "t", lambda msgid, **kw: asked.append(msgid) or real(msgid, **kw))
     assert bus_label("") == "the default bus (CANBus())"
     assert asked and all("CANBus()" not in m for m in asked), asked
+
+
+@pytest.mark.parametrize("bus", ["canivore", "", "can_s5"])
+def test_a_spark_on_a_bus_that_isnt_a_port_is_refused_clearly(bus):
+    with pytest.raises(ValueError) as e:
+        with_bus("SparkMax[3]", bus)
+    assert f'"@{bus}"' in str(e.value) and "isn't a CAN port" in str(e.value)
