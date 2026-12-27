@@ -32,6 +32,7 @@ const snapChoices = new Map();                // "<inst>" -> the Snap target las
 const slotModes = new Map();                  // "<inst>/<slot>" -> "short" | "table" | "list" chosen locally
 const busOther = new Set();                   // "<inst>/<slot>" whose bus picker is on "Other…", its name not sent yet
 const busSyncs = new WeakMap();               // an ID box -> its bus picker's sync, for text a re-render puts back
+const liveHints = new WeakMap();              // an ID box -> its live hint's update, likewise
 let rerendering = false;                      // removing a focused input must not commit it
 let lastRendered = null;                      // the part the inspector shows
 
@@ -203,7 +204,12 @@ export function renderInspector(st) {
   if (keep) {
     const el = root.querySelector(`[data-key="${CSS.escape(keep.key)}"]`);
     if (el) {
-      if (keep.dirty !== null) { el.value = keep.dirty; el.dataset.dirty = "1"; }
+      if (keep.dirty !== null) {
+        el.value = keep.dirty; el.dataset.dirty = "1";
+        // the hint about the half-typed text comes back with it, unless the server's refusal of that text stands there
+        const f = el.closest("[data-field]");
+        if (refusals.get(f?.dataset.field)?.texts[keep.key] !== el.value) liveHints.get(el)?.();
+      }
       el.focus();
       if (keep.sel && typeof el.setSelectionRange === "function") { try { el.setSelectionRange(...keep.sel); } catch { /* no text selection */ } }
     }
@@ -782,10 +788,14 @@ function slotField(part, slot, kind, count, known) {
     const inp = markDirty(h("input", { id, value: text, placeholder: kind === "motor" ? t("e.g. TalonFX:3, SparkMax:5 or PWM:0") : kind === "encoder" ? t("e.g. CANcoder:9, SparkMaxAbs:5 or DIO:4") : t("e.g. Pigeon2:13"), autocomplete: "off", spellcheck: "false", dataset: { key: `ids:${slot}` } }));
     const live = h("p", { class: "hint live", "aria-live": "polite" });
     const bus = busPicker(inp, slot, mkey);
-    inp.addEventListener("input", () => {
+    const hint = () => {
       const prob = shortProblem(inp.value.trim(), kind);
       live.textContent = prob || "";
       live.classList.toggle("live-bad", !!prob);
+    };
+    liveHints.set(inp, hint);
+    inp.addEventListener("input", () => {
+      hint();
       busOther.delete(mkey);   // typed: the box says the bus now
       bus.sync();
     });

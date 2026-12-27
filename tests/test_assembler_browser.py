@@ -954,6 +954,11 @@ def test_a_spark_bus_picker_has_ports_only(make_page):
     assert page.input_value("#insp-bus-drive") == "typed"
     assert page.eval_on_selector("#insp-bus-drive", "s => s.selectedOptions[0].textContent") == "@default"
     assert "isn't a CAN port" in page.inner_text('[data-field="fr/ids:drive"] .live')
+    # a redraw (the state or the library arriving late) keeps the hint with the half-typed text it is about
+    page.evaluate("__scrimmage.render()")
+    assert page.input_value("#insp-id-drive") == "SparkMax:15@default"
+    assert page.input_value("#insp-bus-drive") == "typed"
+    assert "isn't a CAN port" in page.inner_text('[data-field="fr/ids:drive"] .live')
     page.fill("#insp-id-drive", "SparkMax:15")
     assert page.input_value("#insp-bus-drive") == ""
     assert "typed" not in page.eval_on_selector("#insp-bus-drive", "s => [...s.options].map(o => o.value)")
