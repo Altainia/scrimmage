@@ -14,6 +14,7 @@ from pathlib import Path
 import websockets
 
 from scrimmage.bridge import Bridge
+from scrimmage.canbus import with_bus
 from scrimmage.lockstep import LOCKSTEP_DEVICE
 from scrimmage.protocol import frame, pwm_key
 from scrimmage.world import World
@@ -105,8 +106,9 @@ class FakeRobot:
     With lockstep=True it also plays the scrimmage_lockstep extension: it acknowledges engage, and acks each
     step request (or holds the acks when auto_ack=False, until ack_held()). release_after=N reports a watchdog
     release (<engaged false) after the Nth keep-alive. phoenix=True announces a Phoenix 6 device
-    (CANMotor/Talon FX (v6)[1] and its rotor sensor) on connecting; foreign_after=N then writes its rotor position (5.0, a value
-    scrimmage never sends) after step N, like robot code calling TalonFXSimState.setRawRotorPosition. announce_delay holds back the
+    (CANMotor/Talon FX (v6)[1] and its rotor sensor; on phoenix_bus if given) on connecting; foreign_after=N
+    then writes its rotor position (5.0, a value scrimmage never sends) after step N, like robot code calling
+    TalonFXSimState.setRawRotorPosition. announce_delay holds back the
     ScrimmageLockstep device after connecting, so the bridge runs in real time for that long first. Like the extension,
     >engage false frees the clock (<engaged false): the robot loop then runs on its own every 5 ms of wall time,
     counting on from the last step.
@@ -116,8 +118,12 @@ class FakeRobot:
                  announce_delay: float = 0.0, ignore_engages: int = 0,
                  stall_after: int | None = None, exit_after: int | None = None, verbose: bool = False,
                  release_after: int | None = None, phoenix: bool = False, foreign_after: int | None = None,
+                 phoenix_bus: str | None = None,
                  drive: bool = False, input_log: Path | None = None, climb: Path | None = None):
         self.phoenix, self.foreign_after = phoenix, foreign_after
+        # phoenix_bus: the Phoenix device is named with that bus, as Phoenix 6 2027 does ("Talon FX (v6)[can_s0][1]")
+        self.motor = ("CANMotor", with_bus("Talon FX (v6)[1]", phoenix_bus))
+        self.rotor = (ROTOR[0], with_bus(ROTOR[1], phoenix_bus))
         self.climb = None if climb is None else TimedClimb.load(climb)
         self.climb_loops = 0      # robot loops enabled in teleop so far: the timed climb's clock
         self.hal_in: dict[tuple[str, str], dict] = {}   # Encoder and Systemcore values the bridge sends
@@ -138,8 +144,8 @@ class FakeRobot:
     async def __aenter__(self) -> "FakeRobot":
         self.ws = await websockets.connect(f"ws://127.0.0.1:{self.port}/wpilibws")
         if self.phoenix:
-            await self.ws.send(frame("CANMotor", "Talon FX (v6)[1]", {"<motorVoltage": 0.0}))
-            await self.ws.send(frame(*ROTOR, {">rawPositionInput": 0.0, ">velocity": 0.0}))   # its rotor sensor
+            await self.ws.send(frame(*self.motor, {"<motorVoltage": 0.0}))
+            await self.ws.send(frame(*self.rotor, {">rawPositionInput": 0.0, ">velocity": 0.0}))   # its rotor sensor
         if self.lockstep:
             await asyncio.sleep(self.announce_delay)
             await self._send({"<engaged": False, "<done_seq": self.done_seq})
@@ -207,7 +213,7 @@ class FakeRobot:
             print(f"fake robot step {seq}", flush=True)
         if self.foreign_after is not None and seq >= self.foreign_after:
             self.foreign_after = None
-            await self.ws.send(frame(*ROTOR, {">rawPositionInput": 5.0}))
+            await self.ws.send(frame(*self.rotor, {">rawPositionInput": 5.0}))
         if self.input_log is not None:
             self._log_inputs(seq)
         if self.drive:

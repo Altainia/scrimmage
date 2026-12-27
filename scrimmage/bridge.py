@@ -442,11 +442,12 @@ class Bridge:
                     if len(self.sim_values_seen) != before:
                         self.lockstep_changed.set()  # a driver may be waiting for these (LockstepDriver.step_once)
                 local = self._local_key(got[0])
-                # Initializing a device in robot code resets its sim values, so resend ours.
+                # Initializing a device in robot code resets its sim values, so resend ours (sent under its bus-less
+                # name if a binding without a bus resolves to it).
                 if got[1].get("<init") is True:
                     self.cache.forget(*got[0])
-                    if local != got[0]:
-                        self.cache.forget(*local)
+                    if (alias := self.hal.busless_alias(*got[0])) is not None:
+                        self.cache.forget(got[0][0], alias)
                 if not self.phoenix and PHOENIX_MARK in got[0][1]:
                     self._phoenix_seen()
                 if got[0][0] in SCRIMMAGE_TYPES:
@@ -566,12 +567,13 @@ class Bridge:
         return not self._rev_checked
 
     def _local_key(self, key: DeviceKey) -> DeviceKey:
-        """The key the config's bindings know the device keyed `key` (canonical, with its bus) by: its bus-less name
-        when a binding without a bus would resolve to it, else `key`. Values go out, and are remembered, under it."""
+        """The key the config's bindings know the device keyed `key` (canonical, with its bus) by, which values go out
+        and are remembered under: `key` itself when a binding names the bus, its bus-less name when a binding without
+        a bus resolves to it, else `key`."""
         if key in self._watched:
             return key
         alias = self.hal.busless_alias(*key)
-        return (key[0], alias) if alias is not None else key
+        return (key[0], alias) if alias is not None and (key[0], alias) in self._watched else key
 
     def _check_inputs(self, dev: DeviceKey, delta: dict[str, Any]) -> None:
         """Note `>` values relayed back for a simulated Phoenix device that scrimmage didn't send. They're

@@ -12,8 +12,8 @@ PORTS: dict[str, int] = {**{f"can_s{n}": n for n in range(5)}, **{f"can_d{n}": 5
 _PORT_NAMES = {value: name for name, value in PORTS.items()}
 
 # Phoenix 6 2027 puts the CAN bus in each SimDevice name: "Talon FX (v6)[can_s0][1]", "CANcoder (v6)[can_s1][2]",
-# "Talon FX (v6)[can_s0][1]/Rotor Sensor". scrimmage keys them without it ("Talon FX (v6)[1]", what 2026 named them and
-# `ctre = "TalonFX:1"` binds); devices of one kind and id on two buses would share a key.
+# "Talon FX (v6)[can_s0][1]/Rotor Sensor". HalState keys them with it (lower case), so one kind and id on two buses are
+# two devices, and resolves a bus-less name ("Talon FX (v6)[1]", what 2026 named them and `ctre = "TalonFX:1"` binds).
 PHOENIX_BUS = re.compile(r"(?<=\(v6\))\[[^\[\]]*\](?=\[\d+\])")
 _PHOENIX_NO_BUS = re.compile(r"(?<=\(v6\))(?=\[\d+\])")
 # A SPARK's name, scrimmage's helper's ("SparkMax[3]") or REVLib's own ("SPARK MAX [3]"); with a bus, "[<port>,3]".
