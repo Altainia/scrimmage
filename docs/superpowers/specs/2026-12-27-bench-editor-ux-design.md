@@ -36,6 +36,20 @@ means, and read the inspector at a glance.
    - Every "(not set)" says what it means.
    - A pass over every entry kind's fields.
 
+### 6. Hide, show and hover in the Parts list
+- **Hide and show:** as the Part tab does (PR #99).
+  - Hovering a row in the Parts list shows an eye button. Clicking it hides that entry's shape in 3D; clicking a
+    shaft's eye hides the shaft and everything on it.
+  - Hidden rows are dimmed and keep a crossed-out eye.
+  - The view has **Hide** (the selected entry) and **Show all** buttons.
+  - Hidden shapes aren't drawn and can't be clicked, so a click reaches what's behind them.
+  - Hiding changes only the view, never the file. It's kept per idea in sessionStorage until the tab closes.
+  - A hidden entry selected from the list still shows its inspector, and its handles are off while it's hidden.
+- **Hover hint:** hovering a row in the Parts list highlights that entry's shape in 3D, with the same hover tint as
+  hovering it in the view (the Part tab's behavior, PR #98). A shaft row highlights its rod and its wheels. An entry
+  with no shape (piece, run) highlights nothing. Hovering a shape in 3D highlights its row in the list, so the link
+  goes both ways.
+
 ## Non-goals
 
 - No change to the bench file format: every edit writes the same keys as today.
@@ -47,8 +61,8 @@ means, and read the inspector at a glance.
 ## Anti-goals
 
 - Handles that fight the camera, so that a drag meant to orbit moves a shape, or the reverse.
-- An inspector that hides a field a student needs to see because it holds a value. A hidden field with a value set
-  must still show.
+- An inspector that shows settings with no effect. The inspector is an honest view of what the idea means, not a
+  one-to-one view of the file: a setting that doesn't apply is hidden even when the file holds a value for it.
 - Any way the 3D drag and the inspector boxes can disagree about a value.
 
 ## Constraints
@@ -190,8 +204,10 @@ means, and read the inspector at a glance.
     - coupled_to hides motor, control and the motor's group; a coupled shaft has no motor of its own.
   - Belt-only plate fields show only when role = belt. Any other such dependency found in the pass works the same
     way.
-  - A field that has a value but shouldn't show stays visible, marked "(not used with control = free)", so nothing
-    is silently hidden (anti-goal).
+  - A field that doesn't apply is hidden even if the file holds a value for it (owner's ruling: the inspector shows
+    what the idea means, not every line of the file). If a hidden value makes the idea invalid (for example
+    target_rps left in a hand-written file with control = free), its error shows on the visible field that rules it
+    out ("control: free can't have target_rps; switching control removes it"), so it is never silently broken.
 - **What "not set" means:**
   - Every choice field's empty option says what happens. For example, shaft.control's empty option reads "(not set:
     from the keys below: speed if target_rps, voltage if voltage, else free)", from fields.toml metadata `unset =
@@ -219,7 +235,7 @@ means, and read the inspector at a glance.
    - Seeds come from `fields.toml` metadata (for example voltage 6 V, target_rps 40, kP 0.5, pulley_diameter from the
      shaft's first wheel or 2 in.).
    - Removed values are remembered for the editor session, so switching back restores what the student typed instead
-     of the seed. This keeps the anti-goal: nothing typed is lost in a round trip.
+     of the seed. So nothing typed is lost in a round trip.
    - The server gains an edit op that sets and deletes several keys of one entry atomically, if `editOp` can't already
      do that.
 2. **Wheels on a shared shaft stay on its axis line** (the loader requires it):
@@ -252,14 +268,15 @@ means, and read the inspector at a glance.
 - The exact group headings and help wording, within the rules above.
 - Test structure. Every behavior above needs a browser test: orbit pivot, triad present, marker on focus, each handle
   kind's edit and Undo, gesture precedence, shaft folders, the velocity switch round trip, the "?" popover, grouping,
-  shown_when with the kept-visible rule, unset wording.
+  shown_when hiding (with the hidden-value error on the controlling field), unset wording, hide/show and the
+  two-way hover hint.
 
 ## Order of work
 
 1. The bug-fix branch merges (separate PR).
 2. View: orbit about the pointer, the triad, the axis markers.
 3. Inspector cleanup, plus the fields.toml metadata the other steps read.
-4. Shafts as folders.
+4. Shafts as folders, hide/show and the hover hint.
 5. The velocity switch.
 6. Handles.
 
