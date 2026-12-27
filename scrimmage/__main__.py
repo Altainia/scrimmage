@@ -679,8 +679,8 @@ def _bench_fit(args) -> None:
         if args.hood:
             curve, sep, span = args.hood.partition("=")
             if not sep or not curve:
-                raise BenchError(i18n.t("--hood must be CURVE=LOW:HIGH:N, such as hood=40:60:5, not {text}",
-                                        text=repr(args.hood)))
+                raise BenchError(i18n.t("{option} must be {form}, such as {example}, not {text}", option="--hood",
+                                        form="CURVE=LOW:HIGH:N", example="hood=40:60:5", text=repr(args.hood)))
             hood = (curve, _span(span, "--hood"))
         out = args.out or bench_fit.default_out(args.file)
         with _bench_recorded("fit", [args.file], out):

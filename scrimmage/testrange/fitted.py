@@ -108,10 +108,10 @@ def parse_fit(sec: dict, params: dict, ball, cfg_dir: Path | None) -> tuple[Fit,
                                 fitted=f"{fit.wheel_diameter:g}", wheel=f"{wheel:g}"))
     check_fit_ball(fit, ball, name)
     if fit.hood != params["hood"]:
-        raise ValueError(i18n.t("fit {name} has {fitted} hood but the launcher part has hood = \"{hood}\": fit the "
-                                "idea {how}, or set the part's hood to match", name=name,
+        raise ValueError(i18n.t("fit {name} has {fitted} hood but the launcher part has {hood}: fit the idea {how}, or "
+                                "set the part's hood to match", name=name,
                                 fitted=(i18n.t("an articulated") if fit.hood == "articulated" else i18n.t("a fixed")),
-                                hood=params["hood"],
+                                hood=f'hood = "{params["hood"]}"',
                                 how=(i18n.t("with --hood") if params["hood"] == "articulated"
                                      else i18n.t("without --hood"))))
     if fit.hood == "articulated" and fit.hood_range is not None:
