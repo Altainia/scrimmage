@@ -926,11 +926,16 @@ def test_a_bus_beside_each_can_id(make_page):
     assert "CAN_S0" in err.inner_text() and "@can_s7" in err.inner_text()
     page.wait_for_timeout(300)
     assert cfg.read_bytes() == before
+    # a port typed as Other… is written in capitals
+    page.fill("#insp-bus-other-steer", "can_s4")
+    page.keyboard.press("Enter")
+    page.wait_for_function("__scrimmage.state.parts.find(p => p.name === 'fl').ids.steer === 'TalonFX:2@CAN_S4'")
+    assert page.input_value("#insp-bus-steer") == "CAN_S4"
     # the default bus
     page.select_option("#insp-bus-encoder", "default")
     page.wait_for_function("__scrimmage.state.parts.find(p => p.name === 'fl').ids.encoder === 'CANcoder:9@default'")
 
-    # no picker for a PWM ID
+    # no picker for an ID that isn't on CAN (DIO)
     page.fill("#insp-id-encoder", "DIO:4")
     assert not page.locator("#insp-bus-encoder").is_visible()
 
@@ -944,6 +949,14 @@ def test_a_spark_bus_picker_has_ports_only(make_page):
     page.select_option("#insp-bus-drive", "CAN_S3")
     page.wait_for_function("__scrimmage.state.parts.find(p => p.name === 'fr').ids.drive === 'SparkMax:15@CAN_S3'")
     assert 'drive = "SparkMax:15@CAN_S3"' in cfg.read_text()
+    # a bus a SPARK can't take: the picker shows it as typed, not "Any bus", and the hint says why
+    page.fill("#insp-id-drive", "SparkMax:15@default")
+    assert page.input_value("#insp-bus-drive") == "typed"
+    assert page.eval_on_selector("#insp-bus-drive", "s => s.selectedOptions[0].textContent") == "@default"
+    assert "isn't a CAN port" in page.inner_text('[data-field="fr/ids:drive"] .live')
+    page.fill("#insp-id-drive", "SparkMax:15")
+    assert page.input_value("#insp-bus-drive") == ""
+    assert "typed" not in page.eval_on_selector("#insp-bus-drive", "s => [...s.options].map(o => o.value)")
 
 
 # -- every screen, in the light and the dark theme ------------------------------------------------------------------

@@ -216,7 +216,7 @@ def _can_row(slot, can, key, hal, made, bound_can, robot_time, several) -> Devic
         return DeviceRow(slot, label, want, other, "other_type", [],
                          i18n.t("{slot} expects {device}, but the robot code made {other} with that ID: check the "
                                 "device type of {slot} in the part inspector", slot=slot, device=want, other=other),
-                         made_id=_config_id(others[0][0], ident, others[0][1], several))
+                         made_id=_config_id(others[0][0], ident, others[0][1], several or bus is not None))
     near = sorted((abs(i - ident), i, _bus_order(b), b) for (lb, i, b) in made if lb == label and unbound((lb, i, b)))
     suggest = [_ident(label, i, b, several) for _, i, _, b in near]
     # a slot whose ID names its bus is offered only devices on it: written with it, so the bus isn't lost

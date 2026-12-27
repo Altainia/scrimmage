@@ -298,3 +298,7 @@ def test_rows_carry_config_ids_with_a_bus_only_when_the_robot_uses_several(world
     assert [x.made_id for x in check_devices(world, hal, robot_time=5) if x.status == "extra"] == ["SparkMax:40"]
     hal = _bussed(hal_with(world, ids_swapped={3: 13}), lambda n: "" if n == "Talon FX (v6)[13]" else "can_s1")
     assert row(check_devices(world, hal, robot_time=5), "fr.drive").suggest_ids == ["TalonFX:13@default"]
+    # another type with the slot's ID, on the slot's bus: named with it too
+    hal = _bussed(hal_with(world, drop={3}, extra=[("ScrimmageREV", "SparkMax[3]")]), lambda n: "can_s1")
+    r = row(check_devices(w, hal, robot_time=5), "fr.drive")
+    assert r.status == "other_type" and r.made == "SPARK MAX 3" and r.made_id == "SparkMax:3@CAN_S1"

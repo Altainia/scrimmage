@@ -714,6 +714,9 @@ def test_free_motor_ids_count_per_bus():
     # a CANivore keeps the name as written; the default bus is @default
     assert free_motor_ids(doc("TalonFX:1@MyBus", "TalonFX:2@mybus"), ["x"]) == {"x": "TalonFX:3@MyBus"}
     assert free_motor_ids(doc("TalonFX:1@default"), ["x"]) == {"x": "TalonFX:2@default"}
+    # the bus comes from the chosen kind's motors: a SPARK never goes on the Talons' CANivore
+    assert free_motor_ids(doc("SparkMax:1@CAN_S1", "SparkMax:2@CAN_S2", "SparkMax:3@CAN_S3", "TalonFX:4@canivore",
+                              "TalonFX:5@canivore"), ["x"]) == {"x": "SparkMax:2@CAN_S1"}
 
 
 def test_test_it_again_gives_a_motor_added_since_a_free_id():

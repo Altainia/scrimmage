@@ -865,6 +865,7 @@ function busPicker(inp, slot, mkey) {
   const other = markDirty(h("input", { id: `insp-bus-other-${slot}`, class: "insp-bus-other", placeholder: t("CANivore name"),
     "aria-label": t("{slot} CANivore name", { slot }), autocomplete: "off", spellcheck: "false", dataset: { key: `ids:${slot}:canivore` } }));
   const el = h("span", { class: "insp-bus" }, sel, other);
+  const typed = h("option", { value: "typed" });   // a bus the kind can't take (SparkMax:1@default): shown as typed
   let filledFor = null;   // whether the options are Phoenix's (true) or REV's (false)
   const fill = (phoenix) => {
     if (filledFor === phoenix) return;
@@ -893,12 +894,15 @@ function busPicker(inp, slot, mkey) {
     if (isPort(low)) choice = low.toUpperCase();
     else if (phoenix && low === "default") choice = "default";
     else if (phoenix && b) { choice = "other"; if (!other.dataset.dirty) other.value = b; }
+    else if (b) { choice = "typed"; typed.textContent = `@${b}`; sel.append(typed); }   // the box's hint says why
+    if (choice !== "typed") typed.remove();
     if (phoenix && !b && busOther.has(mkey)) choice = "other";   // chosen, its name not typed yet
     sel.value = choice;
     other.hidden = choice !== "other";
   };
   sel.addEventListener("change", () => {
     if (rerendering || !sel.isConnected) return;
+    if (sel.value === "typed") return;
     if (sel.value === "other") { busOther.add(mkey); other.hidden = false; other.focus(); return; }
     busOther.delete(mkey);
     write(sel.value ? `@${sel.value}` : "");
@@ -910,7 +914,7 @@ function busPicker(inp, slot, mkey) {
     const prob = busProblem(name, true);
     if (prob) { localError(other.closest(".field"), prob); return; }
     busOther.delete(mkey);
-    write(`@${name}`);
+    write(`@${isPort(name) ? name.toUpperCase() : name}`);
   });
   sync();
   busSyncs.set(inp, sync);
