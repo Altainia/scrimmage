@@ -90,7 +90,9 @@ right part in Scrimmage, in a session and in the Robot tab, with Phoenix 6 and w
   The Java agent reads it with `getCanPort()` and the RobotPy helper with `get_can_port()`; both exist in REVLib
   2027.0.0-beta-1. The bridge still reads the old `ScrimmageREV:SparkMax[<id>]` as "bus not said", so a stale agent
   build keeps working on one bus; a fresh build is needed for several buses. My call: the Java agent version is
-  bumped, and the existing "agent out of date" path names it.
+  bumped, and the existing "agent out of date" path names it. (Corrected during the build: a stale Java agent doesn't
+  keep working, as the session refuses an agent jar of another version and asks for `scrimmage java build`; the
+  old-name reading still covers a stale RobotPy helper.)
 - SPARK followers find their leader by (the follower's bus, leader id), in both helpers. A follower and its leader
   are on one bus (CAN following happens on the wire), so the follower's own bus is the right one.
 - A binding with a bus matches only that bus. A binding without one matches the kind and ID on any bus.

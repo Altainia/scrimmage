@@ -163,8 +163,8 @@ and the Scenario tab's **Run** link to it. While the robot runs, **Stop the robo
 per motor, encoder or gyro: **Model part**, **Model expects**, **Your code made** and a status (matches, waiting,
 nothing with this ID, not in the model, another type, or "not checked yet" for devices Scrimmage can't see, such as
 PWM and DIO). A row with nothing under its ID offers **Use …** for each device of the same type that your code made
-(with its CAN bus, when your code uses more than one); **Apply the matches and restart** (**Apply the matches** while
-nothing is running) writes all your choices in one edit and restarts the robot (it says "restarting", then
+(with its CAN bus, when your code uses more than one or when the row's bus is wrong);
+**Apply the matches and restart** (**Apply the matches** while nothing is running) writes all your choices in one edit and restarts the robot (it says "restarting", then
 whether the robot started again; one **Undo** takes the edit back). A device the model doesn't have has **Add as…**, which selects the part to put it on. The rows stay after the
 robot stops, and the Drive tab shows a line while any don't match. The same notes go into a scenario's `report.md`,
 `report.json` and printed summary.

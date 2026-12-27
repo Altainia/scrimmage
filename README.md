@@ -724,7 +724,8 @@ both when it launches the robot for you. Without `SCRIMMAGE_AGENT_JAR` the scrip
     (`@1`). In simulation Phoenix's default bus is a bus of its own: Scrimmage doesn't assume it is `CAN_S0`.
   - An ID without a bus binds that kind and ID on whichever bus your robot code puts it. If the code makes it on two
     buses, Scrimmage won't guess: it warns, naming the buses and the `@` to add, and leaves the binding unbound. If the
-    second one appears after the first was bound, it keeps the first and warns. These are warnings, not errors.
+    second one appears after the first was bound, it keeps the first and warns. These are warnings, not errors. With
+    Phoenix 6 (which runs in real time), which of the two happens depends on timing, so name the bus to be sure.
   - The same kind and ID bound with and without a bus counts as one device twice, which is an error.
   - A motor, encoder or gyro ID with the wrong bus gets a warning naming the bus your code used. On a robot that uses one
     bus, the other messages and the device table don't mention buses unless your config names one.
