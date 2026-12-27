@@ -42,4 +42,5 @@ def test_a_browser_test_past_its_deadline_stops_the_run_naming_it(tmp_path):
     assert "test_stuck.py::test_stuck: still running 1 s after it started" in out, out
     line = STUCK.splitlines().index("    threading.Event().wait()   # never returns, as a hung BrowserContext.close") + 1
     assert f'test_stuck.py", line {line} in test_stuck' in out, out   # its stack names the call that never returned
+    assert "Browser, driver and taskkill processes still running" in out, out   # what the hung call waited on
     assert "test_after" not in out, out                              # the run stopped there

@@ -4,13 +4,21 @@ test run stops with the test's name and every thread's stack, instead of hanging
 Playwright's waits time out on their own, but some of its calls never do (BrowserContext.close, Page.evaluate,
 Browser.new_context). A hang in one held a Windows shard for 45 minutes, and the log showed only the test's name
 (test_bench_browser.py's Recent switch test). Another thread can't cancel a hung call, so the run ends (exit status
-1). The stacks show which call it was. The slowest browser test takes about 30 s on a Windows runner.
+1). The stacks show which call it was, and a list of the browser, driver and taskkill processes still alive (with
+their parents) shows what that call was waiting on. The slowest browser test takes about 30 s on a Windows runner.
+
+Browser.close in the browser fixture's teardown once hung this way on Windows (job 161189786193). Playwright's
+Browser.close gives Chromium 30 s to close, then force-kills it (a synchronous `taskkill /T /F` on Windows) and waits,
+with no time limit, for the browser process's "close" event, which needs the process gone and every one of its pipes
+closed. The stack can't tell a hung taskkill from a child process still holding a pipe; the process list can.
 $SCRIMMAGE_BROWSER_DEADLINE (seconds) overrides the default. conftest.py loads this plugin.
 """
 from __future__ import annotations
 
 import faulthandler
 import os
+import re
+import subprocess
 import sys
 import threading
 import time
@@ -45,6 +53,8 @@ def _watch(item, done: threading.Event, limit: float) -> None:
     faulthandler.dump_traceback(file=err, all_threads=True)
     _dump_greenlets(err)
     err.flush()
+    _dump_processes(err)
+    err.flush()
     os._exit(1)
 
 
@@ -59,6 +69,29 @@ def _dump_greenlets(err) -> None:
     for g in gc.get_objects():
         if isinstance(g, greenlet.greenlet) and g.gr_frame is not None:
             err.write("\nPaused greenlet (most recent call last):\n" + "".join(traceback.format_stack(g.gr_frame)))
+
+
+PROCESS_NAMES = "chrome|headless|node|taskkill|playwright"
+PROCESS_LIST = {
+    "win32": ["powershell", "-NoProfile", "-Command",
+              f"Get-CimInstance Win32_Process | Where-Object {{ $_.Name -match '{PROCESS_NAMES}' }} | "
+              "Format-Table ProcessId,ParentProcessId,CreationDate,Name,CommandLine -AutoSize -Wrap | "
+              "Out-String -Width 400"],
+}
+
+
+def _dump_processes(err) -> None:
+    """The browser, Playwright driver and taskkill processes still running, with their parents' ids."""
+    cmd = PROCESS_LIST.get(sys.platform, ["ps", "-eo", "pid,ppid,etime,args"])
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=30).stdout
+    except Exception as e:  # noqa: BLE001 - the stacks above are already out
+        err.write(f"\n(couldn't list the processes: {e})\n")
+        return
+    if sys.platform != "win32":
+        lines = out.splitlines()
+        out = "\n".join(lines[:1] + [l for l in lines[1:] if re.search(PROCESS_NAMES, l)]) + "\n"
+    err.write(f"\nBrowser, driver and taskkill processes still running (parent id = ParentProcessId / PPID):\n{out}")
 
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)
