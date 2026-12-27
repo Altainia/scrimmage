@@ -231,8 +231,9 @@ t,p0.axis0,p0.axis1,p0.axis2,p0.axis3,p0.axis4,p0.axis5,p0.button1,p0.button2,p0
 
 - The first column is `t`, the seconds since the start of the step. It is 0 or more and strictly increasing.
 - The other columns are `p<port>.axis<i>` (numbered from 0), `p<port>.button<i>` (numbered from **1**, as WPILib
-  does) and `p<port>.pov<i>` (from 0). Ports are 0 to 5. A kind's columns must be contiguous (no `button3` without
-  `button1` and `button2`), and every row has every column.
+  2026 did: `button1` is WPILib 2027's button 0, `button2` its button 1, and so on; the format stays so recorded
+  tracks keep working) and `p<port>.pov<i>` (from 0). Ports are 0 to 5. A kind's columns must be contiguous (no
+  `button3` without `button1` and `button2`), and every row has every column.
 - Axes are numbers from -1 to 1, buttons are 0 or 1, and a POV is -1 (released) or 0 to 359 degrees.
 - Each row applies from its `t` until the next row (zero-order hold); after the last row the last inputs are held
   until the step ends. If no row is at `t = 0` the inputs are all at rest until the first row. The last `t` can't be

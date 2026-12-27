@@ -224,9 +224,8 @@ jobs:
 
   # A Java robot in lockstep on Windows: the init script's Windows path (gradlew.bat, the DLL on HALSIM_EXTENSIONS
   # with Windows' path separator, the JNI HAL loaded before it) on the Java kitbot, the smallest Java test that runs a
-  # scenario in lockstep. Like windows-dll it builds the extension from source and tests that build: the committed DLL
-  # waits for its 2027 refresh (lockstep/tools/update_windows_dll.py), and once that lands this job could test the
-  # committed one as the windows shards do.
+  # scenario in lockstep. Like windows-dll it builds the extension from source and tests that build; the committed DLL
+  # (refreshed for 2027 by lockstep/tools/update_windows_dll.py) is what the windows shards test.
   windows-java:
     runs-on: windows-latest
     timeout-minutes: 45

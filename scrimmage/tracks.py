@@ -1,7 +1,8 @@
 """Input tracks: CSV files of timed joystick inputs that a scenario step replays.
 
-Header: ``t`` then ``p<port>.axis<i>`` (i from 0), ``p<port>.button<i>`` (i from 1, WPILib numbering) and
-``p<port>.pov<i>`` (i from 0); ports 0-5. Every row has every column; ``t`` is >= 0 and strictly increasing.
+Header: ``t`` then ``p<port>.axis<i>`` (i from 0), ``p<port>.button<i>`` (i from 1, WPILib 2026 numbering: button1
+is WPILib 2027's button 0) and ``p<port>.pov<i>`` (i from 0); ports 0-5. Every row has every column; ``t`` is >= 0
+and strictly increasing.
 """
 
 from __future__ import annotations

@@ -88,6 +88,22 @@ def test_add_step_set_mode_duration_axis_and_signal_check(scenario_page):
     page.wait_for_selector("#step-row-2 .run-dot.run-pass")
 
 
+def test_buttons_are_numbered_from_0_as_wpilib_2027_does(scenario_page):
+    """WPILib 2027 numbers joystick buttons from 0 (the file's `buttons` list index is the button), and so does the
+    step editor."""
+    page, scn = scenario_page("fake_pass.toml")
+    page.click("#step-row-1")
+    page.select_option("#ed-add-port", "0")
+    page.wait_for_selector("[data-port='0']")
+    assert "0 is the first button" in page.inner_text("[data-port='0']")
+    v = _version(page)
+    page.click("[aria-label='Add button on port 0']")
+    _wait_edit(page, v)
+    page.wait_for_selector("[data-key='bt-0-0']")
+    assert page.inner_text("[data-key='bt-0-0']") == "0"
+    assert page.get_attribute("[data-key='bt-0-0']", "title") == "Button 0"
+
+
 def test_robot_tab_opens_and_switches_back(scenario_page):
     page, _ = scenario_page("fake_pass.toml")
     page.click("#tab-btn-robot")
