@@ -142,3 +142,14 @@ def test_limits_match_the_loader():
     assert all(f.limit in (None, "positive", "nonneg") for f in FIELDS.values())
     assert set(marked) <= {f"{s}.{k}" for s, (keys, _) in _SECTIONS.items() for k in keys}
     assert fields_payload()["fields"]["plate.size"]["limit"] == "positive"
+
+
+def test_the_page_shows_the_same_keys_as_field_lengths():
+    """bench_fields.js's FIELD_KEYS (shown in ft or m, a 0.5 ft or 0.1 m step) are fields.py's (flight.at was
+    missing: shown in mm with a 10 mm step)."""
+    import json
+    import re
+    from scrimmage.bench.fields import FIELD_KEYS
+    js = (DOCS.parent / "scrimmage" / "assembler" / "static" / "bench_fields.js").read_text(encoding="utf-8")
+    m = re.search(r"const FIELD_KEYS = (\[[^\]]*\]);", js)
+    assert m and set(json.loads(m.group(1))) == set(FIELD_KEYS)

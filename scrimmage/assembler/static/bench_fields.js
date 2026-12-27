@@ -11,7 +11,7 @@ import { FOCUS_SHOWN, bench, SINGLE, shownIdea, parseKey, entryOf, valueOf, refu
 // By the unit fields.toml gives a key: a length is "length" (in or mm), a flight's target "field" (ft or m). Angles,
 // times, rps and the rest are shown as the file writes them.
 const KINDS = { m: "length", "m/s": "speed", kg: "mass", N: "force", "N/m": "spring" };
-const FIELD_KEYS = ["flight.target_distance", "flight.target_height"];
+const FIELD_KEYS = ["flight.target_distance", "flight.target_height", "flight.at"];   // as fields.py's
 export function kindOf(key) {
   const { section, k, def } = parseKey(key);
   if (!def || def.choices) return null;
