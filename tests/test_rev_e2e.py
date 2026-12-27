@@ -361,8 +361,8 @@ def test_a_launched_run_with_a_spark_still_to_come_blames_neither_the_agent_nor_
     about the CAN id, never that the agent isn't driving the SPARKs."""
     assert not [w for w in offset_run.warnings if "agent isn't driving" in w], offset_run.warnings
     # what the agent check relies on when no helper shows up: REVLib's own SimDevice per SPARK (REVLib 2027's names
-    # the CAN bus, then the id), beside its helper
-    assert {("SimDevice", "SPARK MAX [0,1]"), ("ScrimmageREV", "SparkMax[1]")} <= set(offset_run.devices), \
+    # the CAN bus, then the id), beside its helper (named for the bus the same way: getCanPort's CANPort value)
+    assert {("SimDevice", "SPARK MAX [0,1]"), ("ScrimmageREV", "SparkMax[0,1]")} <= set(offset_run.devices), \
         offset_run.devices
     assert [w for w in offset_run.warnings if w.startswith("config expects SparkMax[3], but the robot program hasn't "
                                                              "created it")], offset_run.warnings

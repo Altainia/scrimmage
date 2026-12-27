@@ -51,6 +51,7 @@ import numpy as np
 
 from .. import i18n, installed
 from ..bindings import Update
+from ..canbus import split_bus, wrong_bus_message
 from ..checks import Said, worded
 from ..protocol import HalState
 from .colors import nearest_color
@@ -380,7 +381,8 @@ class SensorRuntime:
         LaserCAN the robot program hasn't created (put in the world's warnings too, once, so run reports show it).
         For a LaserCAN it says what to do: the ids of the LaserCANs the robot did create (a wrong id), else the
         helper's unavailable reason (`grapple`, from the console), else how to load the helper for `language`
-        ("java" / "python" / None for both)."""
+        ("java" / "python" / None for both). A CANrange made on another bus than the sensor's gets which; one made on
+        several buses when the sensor names none is left to the bridge's warning about that (ambiguous_message)."""
         made = sorted(int(m["id"]) for typ, dev in hal.devices
                       if typ == LASERCAN_TYPE and (m := LASERCAN_DEVICE.fullmatch(dev)))
         out = []
@@ -388,9 +390,19 @@ class SensorRuntime:
             key = device_key(s)
             if key is None or key in hal.devices:
                 continue
-            p = (s.name, s.device, s.device_id if s.device_name is None else s.device_name, after, made, language,
-                 grapple, python)
-            msg = worded(lambda p=p: _missing_device_words(*p))
+            name, bus = split_bus(key[1])
+            # The buses a CANrange of this id was made on (a LaserCAN or fast-mode one has none)
+            here = sorted(b for t, d in hal.devices if t == key[0] and (n := split_bus(d))[0] == name
+                          and (b := n[1]) is not None)
+            if here and bus is None:
+                continue    # made on several buses: the bridge's ambiguous_message says how to choose
+            if here:
+                msg = worded(lambda s=s, key=key, other=here[0]: i18n.t(
+                    "{where}: {problem}", where=f'[[sensor]] "{s.name}"', problem=wrong_bus_message(key[1], other)))
+            else:
+                p = (s.name, s.device, s.device_id if s.device_name is None else s.device_name, after, made, language,
+                     grapple, python)
+                msg = worded(lambda p=p: _missing_device_words(*p))
             out.append(msg)
             if msg not in self.world.warnings:
                 self.world.warnings.append(msg)

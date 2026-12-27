@@ -64,6 +64,7 @@ class Run:
     report: Report | None = None
     wall: float = 0.0       # wall seconds from the first robot step to the last
     simulated: float = 0.0  # simulated seconds over the same steps
+    helpers: list[str] = field(default_factory=list)   # the REV helpers' SimDevice names at the last step
 
     def phase(self, name: str, until: str | None = None) -> list[dict]:
         t0, t1 = self.starts[name], self.starts[until] if until else math.inf
@@ -105,6 +106,7 @@ def run_probe(tmp: Path, steps: list[str], **env) -> Run:
                          "arm_v": math.degrees(joints["arm.pivot"][1]), "shooter_v": joints["shooter.spin"][1],
                          "vbus": s.world.vbatt, **{f"v{i}": v for i, v in volts.items()}})
         run.wall, run.simulated = time.monotonic() - clock[0], t - clock[1]
+        run.helpers = sorted(d for typ, d in hal if typ == "ScrimmageREV")
 
     out = tmp / "out"
     run.report = asyncio.run(run_scenario(scenario, out, watch=watch))
@@ -259,6 +261,11 @@ def test_lazily_created_spark_is_driven(main_run):
     last = main_run.phase("up", "zero")[-1]
     assert last["v3"] == pytest.approx(0.5 * last["vbus"], rel=0.02)
     assert last["shooter_v"] > 50.0                                # rad/s: the flywheel spins up
+
+
+def test_each_helper_names_its_sparks_can_bus(main_run):
+    """robotpy-rev's get_can_port(): every SPARK here is on CAN_S0 (CANPort value 0), as REVLib's "SPARK MAX [0,1]"."""
+    assert main_run.helpers == ["SparkMax[0,1]", "SparkMax[0,2]", "SparkMax[0,3]", "SparkMax[0,4]"], main_run.helpers
 
 
 def test_follower_of_a_missing_leader_outputs_nothing_and_is_named(main_run):

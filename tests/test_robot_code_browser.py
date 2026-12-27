@@ -631,11 +631,35 @@ def test_use_choices_are_one_slot_per_device(code_page, tmp_path):
     assert drive.get_attribute("aria-pressed") == "false"
     with page.expect_request(lambda r: r.url.endswith("/api/robot/edit") and "match_devices" in (r.post_data or "")) as req:
         page.click("#code-apply")
-    assert json.loads(req.value.post_data)["matches"] == {"fl.steer": "TalonFX 1"}
+    assert json.loads(req.value.post_data)["matches"] == {"fl.steer": "TalonFX:1"}
     page.wait_for_selector("#code-apply-status:not([hidden])")
     ids = _raw(cfg)["part"][1]["ids"]
     assert ids["steer"] == "TalonFX:1" and ids["drive"] == "TalonFX:21"
     _stop(page)
+
+
+def test_use_and_add_write_the_bus_when_the_code_uses_several(code_page, tmp_path):
+    """On a robot whose code uses several CAN buses, the rows name them ("TalonFX 13 on CAN_S2"): "Use…" writes the
+    row's config ID with its bus, and "Add as…" tells the student to type that ID."""
+    cfg = _robot(tmp_path)
+    page = code_page(cfg)
+    rows = [{"slot": "fl.drive", "kind": "TalonFX", "expected": "TalonFX 1 on CAN_S1", "made": None, "status": "missing",
+             "suggest": ["TalonFX 13 on CAN_S2"], "suggest_ids": ["TalonFX:13@CAN_S2"], "made_id": None,
+             "note": "fl.drive expects TalonFX 1 on CAN_S1"},
+            {"slot": None, "kind": "TalonFX", "expected": None, "made": "TalonFX 14 on CAN_S2", "status": "extra",
+             "suggest": [], "suggest_ids": [], "made_id": "TalonFX:14@CAN_S2", "note": "made but not used"}]
+    page.evaluate("""(rows) => Promise.all([import('/code.js'), import('/code_devices.js')]).then(([c, m]) => {
+      c.code.devices = { version: 99, live: false, robot_time: 5, settled: true, rows, restart: null };
+      m.renderDevices(); })""", rows)
+    page.click("#code-devices tr[data-slot='fl.drive'] button[data-use='TalonFX 13 on CAN_S2']")
+    with page.expect_request(lambda r: r.url.endswith("/api/robot/edit") and "match_devices" in (r.post_data or "")) as req:
+        page.click("#code-apply")
+    assert json.loads(req.value.post_data)["matches"] == {"fl.drive": "TalonFX:13@CAN_S2"}
+    page.wait_for_function("__scrimmage.state.parts.find(p => p.name === 'fl').ids.drive === 'TalonFX:13@CAN_S2'")
+    assert 'drive = "TalonFX:13@CAN_S2"' in cfg.read_text()
+    page.click("#code-devices tr[data-status='extra'] button[data-add]")
+    page.select_option("#code-add-part", "fr")
+    page.wait_for_function("document.body.innerText.includes('Type TalonFX:14@CAN_S2 into')")
 
 
 @pytest.mark.skipif(not os.environ.get("SCRIMMAGE_ROBOT_CODE_SHOT"),

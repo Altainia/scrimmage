@@ -13,6 +13,7 @@ import mujoco
 import numpy as np
 
 from . import i18n
+from .canbus import lasercan_bus_error, parse_bus, split_spec, with_bus
 from .motors import DCMotor, MOTORS, _m, get_motor
 from .protocol import PWM_THROTTLE, HalState, pwm_key
 
@@ -35,28 +36,40 @@ CTRE_DEVICES = {"TalonFX": "Talon FX (v6)", "CANcoder": "CANcoder (v6)", "Pigeon
 _CTRE_KIND_FOR = {"motor": "TalonFX", "encoder": "CANcoder", "gyro": "Pigeon2"}
 
 
+def _bus_of(bus_text: str | None, setting: str, *, phoenix: bool) -> str | None:
+    """The bus written after `@` in `setting` (parse_bus's rules), None if none was; a ValueError naming `setting`."""
+    if bus_text is None:
+        return None
+    try:
+        return parse_bus(bus_text, phoenix=phoenix)
+    except ValueError as e:
+        raise ValueError(i18n.t("{where}: {problem}", where=setting, problem=str(e))) from None
+
+
 def _ctre_device(cfg: dict, kind: str) -> str:
-    """The SimDevice name for `ctre = "TalonFX:1"` -> "Talon FX (v6)[1]" (an explicit `device` wins).
+    """The SimDevice name for `ctre = "TalonFX:1"` -> "Talon FX (v6)[1]", and with a bus, `ctre = "TalonFX:1@CAN_S1"`
+    -> "Talon FX (v6)[can_s1][1]" (an explicit `device` wins).
 
     `kind` is the binding list ("motor", "encoder", "gyro"), which fixes the Phoenix kind it accepts."""
     spec = str(cfg["ctre"])
-    name, sep, ident = spec.partition(":")
-    if name not in CTRE_DEVICES or not sep:
+    setting = "ctre = {}".format(repr(spec))
+    name, ident, bus_text = split_spec(spec)
+    if name not in CTRE_DEVICES or ":" not in spec:
         raise ValueError(i18n.t("{ctre_setting}: expected \"{kind_id}\" with Kind one of {devices} (e.g. "
                                 "\"{example}\")", devices=', '.join(CTRE_DEVICES),
-                                ctre_setting="ctre = {}".format(repr(spec)), kind_id="<Kind>:<id>",
+                                ctre_setting=setting, kind_id="<Kind>:<id>",
                                 example="TalonFX:1"))
     want = _CTRE_KIND_FOR[kind]
     if name != want:
         raise ValueError(i18n.t("{ctre_setting} in a [[{kind}]] binding: only {want} is supported there", kind=kind,
-                                want=want, ctre_setting="ctre = {}".format(repr(spec))))
-    ident = ident.strip()
+                                want=want, ctre_setting=setting))
     if not ident.isdigit() or not 0 <= int(ident) <= 62:
         raise ValueError(i18n.t("{ctre_setting}: the CAN id must be an integer 0-62",
-                                ctre_setting="ctre = {}".format(repr(spec))))
+                                ctre_setting=setting))
+    bus = _bus_of(bus_text, setting, phoenix=True)
     if "device" in cfg:
         return str(cfg["device"])
-    return f"{CTRE_DEVICES[name]}[{int(ident)}]"
+    return with_bus(f"{CTRE_DEVICES[name]}[{int(ident)}]", bus)
 
 
 # REV SPARK kinds in `rev = "<Kind>:<id>"` and the helper SimDevice names (`ScrimmageREV:<device>`) the robot-side
@@ -76,6 +89,16 @@ def binds_rev(raw) -> bool:
     return isinstance(raw, str) and _REV_SHORT.match(raw) is not None
 
 
+def binds_rev_bus(raw) -> bool:
+    """Does a raw config name a REV SPARK's CAN bus (`rev = "SparkMax:3@CAN_S1"`, or a short form with `@` in part
+    ids)?"""
+    if isinstance(raw, dict):
+        return (isinstance(raw.get("rev"), str) and "@" in raw["rev"]) or any(binds_rev_bus(v) for v in raw.values())
+    if isinstance(raw, list):
+        return any(binds_rev_bus(v) for v in raw)
+    return isinstance(raw, str) and _REV_SHORT.match(raw) is not None and "@" in raw
+
+
 def binds_ph(raw) -> bool:
     """Does a raw config put a part's valve on a REV Pneumatic Hub (ids valve = "PH:..." or { ph = ... })?"""
     parts = raw.get("part", []) if isinstance(raw, dict) else []
@@ -90,25 +113,27 @@ _REV_KINDS_FOR = {"motor": {"SparkMax": "SparkMax", "SparkFlex": "SparkFlex"},
 
 
 def _rev_device(cfg: dict, kind: str) -> str:
-    """The helper SimDevice name for `rev = "SparkMax:3"` -> "SparkMax[3]" (encoders: "SparkMaxAbs:3" -> "SparkMax[3]").
+    """The helper SimDevice name for `rev = "SparkMax:3"` -> "SparkMax[3]" (encoders: "SparkMaxAbs:3" -> "SparkMax[3]"),
+    and with a bus, `rev = "SparkMax:3@CAN_S2"` -> "SparkMax[2,3]" (the CANPort's number, as REVLib names it).
 
     `kind` is the binding list ("motor" or "encoder"), which fixes the REV kinds it accepts."""
     spec = str(cfg["rev"])
-    name, sep, ident = spec.partition(":")
+    setting = "rev = {}".format(repr(spec))
+    name, ident, bus_text = split_spec(spec)
     allowed = _REV_KINDS_FOR[kind]
-    if not sep or (name not in allowed and name not in REV_DEVICES and name.removesuffix("Abs") not in REV_DEVICES):
+    if ":" not in spec or (name not in allowed and name not in REV_DEVICES
+                           and name.removesuffix("Abs") not in REV_DEVICES):
         raise ValueError(i18n.t("{rev_setting}: expected \"{kind_id}\" with Kind one of {allowed} (e.g. \"{example}\")",
-                                allowed=', '.join(allowed), rev_setting="rev = {}".format(repr(spec)),
+                                allowed=', '.join(allowed), rev_setting=setting,
                                 kind_id="<Kind>:<id>", example="{}:1".format(next(iter(allowed)))))
     if name not in allowed:
         raise ValueError(i18n.t("{rev_setting} in a [[{kind}]] binding: only {allowed} is supported there", kind=kind,
                                 allowed=i18n.t(" or ", context="list separator").join(allowed),
-                                rev_setting="rev = {}".format(repr(spec))))
-    ident = ident.strip()
+                                rev_setting=setting))
     if not ident.isdigit() or not 0 <= int(ident) <= 62:
         raise ValueError(i18n.t("{rev_setting}: the CAN id must be an integer 0-62",
-                                rev_setting="rev = {}".format(repr(spec))))
-    return f"{allowed[name]}[{int(ident)}]"
+                                rev_setting=setting))
+    return with_bus(f"{allowed[name]}[{int(ident)}]", _bus_of(bus_text, setting, phoenix=False))
 
 
 def _scrimmage_name(cfg: dict) -> str:
@@ -132,16 +157,18 @@ def _one_of(cfg: dict, keys: tuple[str, ...], what: str) -> None:
 # the config doesn't model gets no "nothing in the config binds it" warning or note; a part's slot left unbound
 # ("elevator.encoder": the robot reads the motor's own sensor) gets no "has no device ID" warning. Devices take the
 # ids' short forms: "SimMotor:<name>" (and SimEncoder, SimGyro), "TalonFX:<id>" (and CANcoder, Pigeon2, CANrange),
-# "SparkMax:<id>", "SparkFlex:<id>", "LaserCAN:<id>"; a slot is "<part>.<slot>".
+# "SparkMax:<id>", "SparkFlex:<id>", "LaserCAN:<id>", a CAN device with an optional "@<bus>"; a slot is "<part>.<slot>".
 _NOT_MODELED_SIM = {"SimMotor": "ScrimmageMotor", "SimEncoder": "ScrimmageEncoder", "SimGyro": "ScrimmageGyro"}
 _NOT_MODELED_CAN = {"TalonFX": "TalonFX", "CANcoder": "CANcoder", "Pigeon2": "Pigeon2", "CANrange": "CANrange",
                     "SparkMax": "SPARK MAX", "SparkFlex": "SPARK Flex", "LaserCAN": "LaserCAN"}
+_REV_LABELS = ("SPARK MAX", "SPARK Flex")      # REVLib takes only CANPort buses
 _SLOT = re.compile(r"[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+")
 
 
-def parse_not_modeled(value) -> tuple[set[tuple[str, object]], set[str]]:
-    """[robot_program] not_modeled as (devices, slots). Devices: ("ScrimmageMotor", name) for a fast-mode device,
-    (label, id) as devicecheck names a CAN device the robot code made ("TalonFX", 11), ("SPARK MAX", 3). Slots:
+def parse_not_modeled(value) -> tuple[set[tuple[str, object, str | None]], set[str]]:
+    """[robot_program] not_modeled as (devices, slots). Devices: ("ScrimmageMotor", name, None) for a fast-mode
+    device, (label, id, bus) as devicecheck names a CAN device the robot code made ("TalonFX", 11, None),
+    ("SPARK MAX", 3, "can_s1"): bus None when the entry names none (it then means that device on any bus). Slots:
     "<part>.<slot>". A ValueError for a bad entry."""
     if value is None:
         return set(), set()
@@ -149,14 +176,19 @@ def parse_not_modeled(value) -> tuple[set[tuple[str, object]], set[str]]:
     if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
         raise ValueError(i18n.t("{robot_program_table} not_modeled must be a list of device IDs or slots ({forms})",
                                 robot_program_table="[robot_program]", forms=forms))
-    devices: set[tuple[str, object]] = set()
+    devices: set[tuple[str, object, str | None]] = set()
     slots: set[str] = set()
+    where = "[robot_program] not_modeled"
     for v in value:
         kind, sep, ident = v.partition(":")
+        can_kind, can_ident, bus_text = split_spec(v)
         if sep and ident and kind in _NOT_MODELED_SIM and not any(c.isspace() for c in ident):
-            devices.add((_NOT_MODELED_SIM[kind], ident))
-        elif sep and ident.isdigit() and kind in _NOT_MODELED_CAN:
-            devices.add((_NOT_MODELED_CAN[kind], int(ident)))
+            devices.add((_NOT_MODELED_SIM[kind], ident, None))
+        elif sep and can_ident.isdigit() and can_kind in _NOT_MODELED_CAN:
+            label = _NOT_MODELED_CAN[can_kind]
+            if label == "LaserCAN" and bus_text is not None:
+                raise lasercan_bus_error(f"{where}: {v!r}", bus_text)
+            devices.add((label, int(can_ident), _bus_of(bus_text, f"{where}: {v!r}", phoenix=label not in _REV_LABELS)))
         elif not sep and _SLOT.fullmatch(v):
             slots.add(v)
         else:
@@ -165,21 +197,30 @@ def parse_not_modeled(value) -> tuple[set[tuple[str, object]], set[str]]:
     return devices, slots
 
 
-def device_key_of(kind: str, cfg: dict) -> tuple[str, object] | None:
+def is_left_out(entries, label: str, ident, bus: str | None) -> bool:
+    """Do parse_not_modeled's `entries` leave out the device (label, id) the robot code made on `bus`? An entry
+    without a bus leaves it out on any bus; one with a bus, only there."""
+    return (label, ident, None) in entries or (bus is not None and (label, ident, bus) in entries)
+
+
+def device_key_of(kind: str, cfg: dict) -> tuple[str, object, str | None] | None:
     """A binding's device (`kind`: "motor", "encoder" or "gyro"; `cfg`: its ids table) as parse_not_modeled names
-    devices, or None for one it can't name (PWM, DIO, ...)."""
+    devices, (label, id, bus) with bus None when the binding names none; None for one it can't name (PWM, DIO, ...)."""
     if "scrimmage" in cfg:
         return ({"motor": "ScrimmageMotor", "encoder": "ScrimmageEncoder", "gyro": "ScrimmageGyro"}[kind],
-                str(cfg["scrimmage"]))
+                str(cfg["scrimmage"]), None)
     for key in ("ctre", "rev"):
-        name, sep, ident = str(cfg.get(key, "")).partition(":")
+        if key not in cfg:
+            continue
+        name, ident, bus_text = split_spec(str(cfg[key]))
         name = name.removesuffix("Abs")
-        if sep and ident.isdigit() and name in _NOT_MODELED_CAN:
-            return _NOT_MODELED_CAN[name], int(ident)
+        if ident.isdigit() and name in _NOT_MODELED_CAN:
+            label = _NOT_MODELED_CAN[name]
+            return label, int(ident), _bus_of(bus_text, f"{key} = {cfg[key]!r}", phoenix=label not in _REV_LABELS)
     return None
 
 
-def not_modeled(cfg: dict) -> tuple[set[tuple[str, object]], set[str]]:
+def not_modeled(cfg: dict) -> tuple[set[tuple[str, object, str | None]], set[str]]:
     """parse_not_modeled of a raw config's [robot_program] not_modeled."""
     rp = cfg.get("robot_program") if isinstance(cfg, dict) else None
     return parse_not_modeled(rp.get("not_modeled") if isinstance(rp, dict) else None)

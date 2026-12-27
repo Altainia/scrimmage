@@ -282,7 +282,7 @@ CTRE_PROJECT = f"Phoenix6-Examples-{CTRE_COMMIT}/java/SwerveWithPathPlanner/"
 # From that commit's src/main/java/frc/robot/generated/TunerConstants.java, read once and hard-coded:
 # corner -> (drive TalonFX id, steer TalonFX id, CANcoder id, CANcoder MagnetOffset in rotations, right side).
 # All on CANBus "canivore", Pigeon 2 id 1. Phoenix 6 27.0.0-beta-1 sim names them with the bus ("Talon FX
-# (v6)[canivore][3]"); scrimmage keys them without it (protocol.PHOENIX_BUS), so the config needs no bus.
+# (v6)[canivore][3]"); a binding without a bus resolves to them (HalState.resolve), so the config needs no bus.
 TUNER_MODULES = {"fl": (3, 2, 1, 0.15234375, False), "fr": (1, 0, 0, -0.4873046875, True),
                  "bl": (7, 6, 3, -0.219482421875, False), "br": (5, 4, 2, 0.17236328125, True)}
 TUNER_PIGEON = 1

@@ -871,6 +871,99 @@ def test_rev_short_form_is_kept_as_a_string_in_the_inspector(make_page):
     assert 'rev = "SparkMax:23"' in cfg.read_text()
 
 
+def test_a_bus_beside_each_can_id(make_page):
+    """The CAN bus picker beside a CAN ID box: choosing writes the ID's @ suffix ("Any bus" none), typing one moves
+    the picker, "Other…" takes a CANivore's name (Phoenix kinds only), and a PWM ID has no picker."""
+    page, cfg = make_page(None, "--new", "swerve")
+    page.evaluate("__scrimmage.select('fl')")
+    page.wait_for_selector("#insp-bus-drive")
+    ids = lambda: page.evaluate("__scrimmage.state.parts.find(p => p.name === 'fl').ids")  # noqa: E731
+    bus = page.locator("#insp-bus-drive")
+    assert bus.input_value() == "" and bus.is_visible()
+    opts = page.eval_on_selector("#insp-bus-drive", "s => [...s.options].map(o => [o.value, o.parentElement.tagName])")
+    values = [v for v, _ in opts]
+    assert values[:6] == ["", "CAN_S0", "CAN_S1", "CAN_S2", "CAN_S3", "CAN_S4"]
+    assert [v for v, parent in opts if parent == "OPTGROUP"] == [f"CAN_D{n}" for n in range(20)]
+    assert values[-2:] == ["default", "other"]
+
+    v = page.evaluate("__scrimmage.state.version")
+    bus.select_option("CAN_S2")
+    page.wait_for_function(f"__scrimmage.state.version > {v} && "
+                           "__scrimmage.state.parts.find(p => p.name === 'fl').ids.drive === 'TalonFX:1@CAN_S2'")
+    assert 'drive = "TalonFX:1@CAN_S2"' in cfg.read_text()
+    assert page.input_value("#insp-id-drive") == "TalonFX:1@CAN_S2"
+    assert page.input_value("#insp-bus-drive") == "CAN_S2"
+    page.select_option("#insp-bus-drive", "")
+    page.wait_for_function("__scrimmage.state.parts.find(p => p.name === 'fl').ids.drive === 'TalonFX:1'")
+    assert 'drive = "TalonFX:1"' in cfg.read_text()
+
+    # a typed @ moves the picker as it is typed; a brake setting stays with the new ID
+    page.select_option("#insp-neutral-drive", "brake")
+    page.wait_for_function("(__scrimmage.state.parts.find(p => p.name === 'fl').ids.drive || {}).neutral === 'brake'")
+    page.fill("#insp-id-drive", "TalonFX:1@can_d3")
+    assert page.input_value("#insp-bus-drive") == "CAN_D3"
+    page.keyboard.press("Enter")
+    page.wait_for_function("(__scrimmage.state.parts.find(p => p.name === 'fl').ids.drive || {}).ctre === 'TalonFX:1@can_d3'")
+    page.select_option("#insp-bus-drive", "CAN_S1")
+    page.wait_for_function("(__scrimmage.state.parts.find(p => p.name === 'fl').ids.drive || {}).ctre === 'TalonFX:1@CAN_S1'")
+    assert ids()["drive"] == {"ctre": "TalonFX:1@CAN_S1", "neutral": "brake"}
+
+    # Other…: a CANivore's name, written as typed
+    page.select_option("#insp-bus-steer", "other")
+    other = page.locator("#insp-bus-other-steer")
+    other.wait_for()
+    other.fill("Drive-CANivore")
+    page.keyboard.press("Enter")
+    page.wait_for_function("__scrimmage.state.parts.find(p => p.name === 'fl').ids.steer === 'TalonFX:2@Drive-CANivore'")
+    assert page.input_value("#insp-bus-steer") == "other"
+    assert page.input_value("#insp-bus-other-steer") == "Drive-CANivore"
+    # a port-like name that isn't a port is refused beside the field, nothing written
+    before = cfg.read_bytes()
+    page.fill("#insp-bus-other-steer", "can_s7")
+    page.keyboard.press("Enter")
+    err = page.locator('[data-field="fl/ids:steer"] .error')
+    err.wait_for()
+    assert "CAN_S0" in err.inner_text() and "@can_s7" in err.inner_text()
+    page.wait_for_timeout(300)
+    assert cfg.read_bytes() == before
+    # a port typed as Other… is written in capitals
+    page.fill("#insp-bus-other-steer", "can_s4")
+    page.keyboard.press("Enter")
+    page.wait_for_function("__scrimmage.state.parts.find(p => p.name === 'fl').ids.steer === 'TalonFX:2@CAN_S4'")
+    assert page.input_value("#insp-bus-steer") == "CAN_S4"
+    # the default bus
+    page.select_option("#insp-bus-encoder", "default")
+    page.wait_for_function("__scrimmage.state.parts.find(p => p.name === 'fl').ids.encoder === 'CANcoder:9@default'")
+
+    # no picker for an ID that isn't on CAN (DIO)
+    page.fill("#insp-id-encoder", "DIO:4")
+    assert not page.locator("#insp-bus-encoder").is_visible()
+
+
+def test_a_spark_bus_picker_has_ports_only(make_page):
+    page, cfg = make_page(None, "--new", "swerve-rev")
+    page.evaluate("__scrimmage.select('fr')")
+    page.wait_for_selector("#insp-bus-drive")
+    values = page.eval_on_selector("#insp-bus-drive", "s => [...s.options].map(o => o.value)")
+    assert values == ["", *[f"CAN_S{n}" for n in range(5)], *[f"CAN_D{n}" for n in range(20)]]
+    page.select_option("#insp-bus-drive", "CAN_S3")
+    page.wait_for_function("__scrimmage.state.parts.find(p => p.name === 'fr').ids.drive === 'SparkMax:15@CAN_S3'")
+    assert 'drive = "SparkMax:15@CAN_S3"' in cfg.read_text()
+    # a bus a SPARK can't take: the picker shows it as typed, not "Any bus", and the hint says why
+    page.fill("#insp-id-drive", "SparkMax:15@default")
+    assert page.input_value("#insp-bus-drive") == "typed"
+    assert page.eval_on_selector("#insp-bus-drive", "s => s.selectedOptions[0].textContent") == "@default"
+    assert "isn't a CAN port" in page.inner_text('[data-field="fr/ids:drive"] .live')
+    # a redraw (the state or the library arriving late) keeps the hint with the half-typed text it is about
+    page.evaluate("__scrimmage.render()")
+    assert page.input_value("#insp-id-drive") == "SparkMax:15@default"
+    assert page.input_value("#insp-bus-drive") == "typed"
+    assert "isn't a CAN port" in page.inner_text('[data-field="fr/ids:drive"] .live')
+    page.fill("#insp-id-drive", "SparkMax:15")
+    assert page.input_value("#insp-bus-drive") == ""
+    assert "typed" not in page.eval_on_selector("#insp-bus-drive", "s => [...s.options].map(o => o.value)")
+
+
 # -- every screen, in the light and the dark theme ------------------------------------------------------------------
 def _screen_start(page, tmp_path):
     page.wait_for_selector("#start-page:not([hidden])")

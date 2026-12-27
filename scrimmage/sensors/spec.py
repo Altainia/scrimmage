@@ -56,6 +56,7 @@ import re
 from dataclasses import dataclass
 
 from .. import i18n
+from ..canbus import lasercan_bus_error, parse_bus, split_spec, with_bus
 
 NAME_RE = re.compile(r"[A-Za-z0-9_]+$")     # as a part's name: it names the chart's sensor.<name> signal
 KINDS = ("beam", "distance", "color", "camera")
@@ -139,6 +140,7 @@ class SensorSpec:
                                             #   "ScrimmageCANrange"; None otherwise
     device_id: int | None = None            #   and its CAN id (0 to 62); None for the fast-mode one
     device_name: str | None = None          #   and the fast-mode one's name (scrimmage = "<name>"); None otherwise
+    device_bus: str | None = None           #   and a CANrange's CAN bus (canbus.parse_bus); None if it names none
     fov_deg: float | None = None            # a distance sensor's cone, full angle in degrees; None: one ray
 
 
@@ -193,9 +195,10 @@ class _Table:
                                   choices=i18n.t(" or ", context="list separator").join(f'"{c}"' for c in choices)))
         return v
 
-    def device(self) -> tuple[str, int | None, str | None] | None:
-        """The (device, id, name) of a `ctre = "CANrange:<id>"` or `grapple = "LaserCAN:<id>"` key (name None), or a
-        `scrimmage = "<name>"` key (id None); None if none is given."""
+    def device(self) -> tuple[str, int | None, str | None, str | None] | None:
+        """The (device, id, name, bus) of a `ctre = "CANrange:<id>"` or `grapple = "LaserCAN:<id>"` key (name None;
+        a CANrange may name its bus, `ctre = "CANrange:<id>@<bus>"`, else bus None), or a `scrimmage = "<name>"` key
+        (id and bus None); None if none is given."""
         if "pwf" in self.t:
             raise self.err(i18n.t("pwf: the Playing With Fusion Time of Flight is a CAN sensor, and scrimmage can't "
                                   "feed it yet; in simulation, use an analog stand-in sensor ({analog_setting})",
@@ -212,14 +215,22 @@ class _Table:
             if not isinstance(v, str) or not v or any(c.isspace() for c in v):
                 raise self.err(i18n.t("{key_setting}: expected a non-empty device name without spaces (e.g. "
                                       "{example})", key_setting=f"{key} = {plain(v)}", example='"intake_range"'))
-            return want, None, v
-        name, sep, ident = v.partition(":") if isinstance(v, str) else ("", "", "")
-        ident = ident.strip()
+            return want, None, v, None
+        name, ident, bus_text = split_spec(v) if isinstance(v, str) else ("", "", None)
+        sep = isinstance(v, str) and ":" in v
         if name != want or not sep or not (ident.isascii() and ident.isdigit()) or not 0 <= int(ident) <= MAX_DEVICE_ID:
             raise self.err(i18n.t("{key_setting}: expected {form} with an id from 0 to {most} (e.g. {example})",
                                   key_setting=f"{key} = {plain(v)}", form=f'"{want}:<id>"', most=MAX_DEVICE_ID,
                                   example=f'"{want}:5"'))
-        return want, int(ident), None
+        bus = None
+        if bus_text is not None and want == "LaserCAN":
+            raise self.err(str(lasercan_bus_error(f"{key} = {plain(v)}", bus_text)))
+        if bus_text is not None:
+            try:
+                bus = parse_bus(bus_text, phoenix=True)     # a CANrange: Phoenix's rules
+            except ValueError as e:
+                raise self.err(i18n.t("{where}: {problem}", where=f"{key} = {plain(v)}", problem=str(e))) from None
+        return want, int(ident), None, bus
 
 
 def plain(v) -> str:
@@ -349,7 +360,7 @@ def parse_sensor(table, index: int) -> SensorSpec:
                                    analog_setting="analog = <channel>"))
             kw["volts_per_m"] = float(v)
         if device:
-            kw["device"], kw["device_id"], kw["device_name"] = device
+            kw["device"], kw["device_id"], kw["device_name"], kw["device_bus"] = device
         default = (min(CANRANGE_THRESHOLD, kw["length"])     # Phoenix's default
                    if kw.get("device") in ("CANrange", FAST_DEVICE)
                    else kw["length"] / 2.0)
@@ -380,8 +391,10 @@ def parse_sensors(tables) -> list[SensorSpec]:
             raise SensorError(i18n.t("two sensors named \"{name}\"; give each {sensor_table} its own name",
                                      name=s.name, sensor_table="[[sensor]]"))
         if s.device is not None:
+            # one device: same kind and id (or name), on one bus, or either names none (it may be the same one)
             twin = next((o for o in specs if (o.device, o.device_id, o.device_name)
-                         == (s.device, s.device_id, s.device_name)), None)
+                         == (s.device, s.device_id, s.device_name)
+                         and (o.device_bus == s.device_bus or None in (o.device_bus, s.device_bus))), None)
             if twin is not None and s.device_name is not None:
                 raise SensorError(i18n.t("{sensor_table} \"{first}\" and \"{second}\" both name {device} "
                                          "\"{id}\"; a device is one sensor", first=twin.name, second=s.name,
@@ -400,7 +413,7 @@ def device_key(s: SensorSpec) -> tuple[str, str] | None:
     if s.device == FAST_DEVICE:     # the fast-mode library's SimDevice: "ScrimmageCANrange:<name>"
         return FAST_DEVICE, s.device_name
     if s.device == "CANrange":      # CTRE's own SimDevice, as RobotPy's phoenix6 registers it too
-        return "CAN", f"CANrange (v6)[{s.device_id}]"
+        return "CAN", with_bus(f"CANrange (v6)[{s.device_id}]", s.device_bus)
     if s.device == "LaserCAN":      # ours: the Grapple helper and the Java agent register it (sensors/grapple.py)
         return LASERCAN_TYPE, f"LaserCAN[{s.device_id}]"
     return None

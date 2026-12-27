@@ -4,6 +4,8 @@
 // a Snap row (the op `snap`): one of its boxes onto another idea's box or the intake zone (the state's idea.targets).
 // A motor slot also has its brake / coast and invert controls (the op `motor`): scrimmage can't read those from the
 // robot code. A slot whose table holds only its device and those two settings is still shown in the short form.
+// A CAN ID's short form has its CAN bus picker beside it: the bus is the ID's "@<bus>" (TalonFX:1@CAN_S2), so
+// choosing one rewrites the box's text and typing one moves the picker.
 // Each change posts one edit. Every field's container carries data-field="<instance>/<key>" (the server's
 // field ids), so errors and warnings render beside it; placeErrors returns the ones that have no field here.
 
@@ -19,9 +21,18 @@ const nudgeStep = (key) => (key === "pos" ? NUDGE.pos[units.system] ?? 0.01 : NU
 const PARAM_KIND = { m: "length", kg: "mass", N: "force", "N*m": "torque", "N/m": "spring", deg: "angle" };
 const SHORT = { TalonFX: ["motor", "ctre"], CANcoder: ["encoder", "ctre"], Pigeon2: ["gyro", "ctre"], PWM: ["motor", "pwm"], DIO: ["encoder", "channel_a"],
   SparkMax: ["motor", "rev"], SparkFlex: ["motor", "rev"], SparkMaxAbs: ["encoder", "rev"], SparkFlexAbs: ["encoder", "rev"] };
+// A short form with its CAN bus: "TalonFX:1", "TalonFX:1@CAN_S2" (scrimmage/canbus.py's split_spec)
+const SHORT_RE = /^([A-Za-z0-9]+):(\d+)(?:@(.*))?$/;
+const PORTS_S = [0, 1, 2, 3, 4].map((n) => `CAN_S${n}`);                 // canbus.PORTS: WPILib 2027's CANPorts
+const PORTS_D = Array.from({ length: 20 }, (_, n) => `CAN_D${n}`);
+const isPort = (bus) => PORTS_S.includes(bus.toUpperCase()) || PORTS_D.includes(bus.toUpperCase());
+const BUS_NAME = /^[A-Za-z0-9_-]+$/, PORT_LIKE = /^can_[sd]\d+$/i;
 const LAUNCHER_ONLY = ["part", "fit", "setup", "wheels", "hood"];   // scrimmage/testrange/shooter.py's: a launcher idea has none
 const snapChoices = new Map();                // "<inst>" -> the Snap target last chosen ("<part>|<kind>|<box>")
 const slotModes = new Map();                  // "<inst>/<slot>" -> "short" | "table" | "list" chosen locally
+const busOther = new Set();                   // "<inst>/<slot>" whose bus picker is on "Other…", its name not sent yet
+const busSyncs = new WeakMap();               // an ID box -> its bus picker's sync, for text a re-render puts back
+const liveHints = new WeakMap();              // an ID box -> its live hint's update, likewise
 let rerendering = false;                      // removing a focused input must not commit it
 let lastRendered = null;                      // the part the inspector shows
 
@@ -193,11 +204,17 @@ export function renderInspector(st) {
   if (keep) {
     const el = root.querySelector(`[data-key="${CSS.escape(keep.key)}"]`);
     if (el) {
-      if (keep.dirty !== null) { el.value = keep.dirty; el.dataset.dirty = "1"; }
+      if (keep.dirty !== null) {
+        el.value = keep.dirty; el.dataset.dirty = "1";
+        // the hint about the half-typed text comes back with it, unless the server's refusal of that text stands there
+        const f = el.closest("[data-field]");
+        if (refusals.get(f?.dataset.field)?.texts[keep.key] !== el.value) liveHints.get(el)?.();
+      }
       el.focus();
       if (keep.sel && typeof el.setSelectionRange === "function") { try { el.setSelectionRange(...keep.sel); } catch { /* no text selection */ } }
     }
   }
+  for (const el of root.querySelectorAll("input[data-key]")) busSyncs.get(el)?.();   // the text put back above
 }
 
 function safeSel(el) {
@@ -636,19 +653,37 @@ function idsSection(part, meta) {
 
 function shortProblem(v, kind) {
   if (v === "") return null;
-  const m = /^([A-Za-z0-9]+):(\d+)$/.exec(v);
+  const m = SHORT_RE.exec(v);
   if (!m) return t("Expected Kind:number, e.g. TalonFX:3");
   if (!SHORT[m[1]]) return t("Kind is one of {kinds} (other devices: use a table)", { kinds: Object.keys(SHORT).join(", ") });
   if (kind && SHORT[m[1]][0] !== kind) {
     return t("{device} is {what}; this is {slot} slot", { device: m[1], what: withArticle(SHORT[m[1]][0]), slot: withArticle(kind) });
   }
-  return null;
+  if (m[3] === undefined) return null;
+  if (!isCan(m[1])) return t("{device} isn't on a CAN bus: leave out {suffix}", { device: m[1], suffix: `@${m[3]}` });
+  return busProblem(m[3], isPhoenix(m[1]));
+}
+
+// CAN kinds of the short form: Phoenix 6's take any bus name, REV's only a CANPort.
+const isCan = (kind) => !!SHORT[kind] && ["ctre", "rev"].includes(SHORT[kind][1]);
+const isPhoenix = (kind) => !!SHORT[kind] && SHORT[kind][1] === "ctre";
+
+// What canbus.parse_bus says of the bus written after "@" (its words, so they read as the server's), or null.
+function busProblem(text, phoenix) {
+  const name = text.trim().toLowerCase();
+  if (isPort(name)) return null;
+  if (phoenix && BUS_NAME.test(name) && !/^\d+$/.test(name) && !PORT_LIKE.test(name)) return null;
+  const ports = t("{s_first} to {s_last}, or {d_first} to {d_last}", { s_first: "CAN_S0", s_last: "CAN_S4", d_first: "CAN_D0", d_last: "CAN_D19" });
+  const written = `"@${text.trim()}"`;
+  if (!phoenix || PORT_LIKE.test(name)) return t("{bus_setting} isn't a CAN port: use {ports}", { bus_setting: written, ports });
+  return t("{bus_setting} isn't a CAN bus: use {ports}, {default_setting} for Phoenix's default bus, or a CANivore's name (letters, digits, _ and -)",
+    { bus_setting: written, ports, default_setting: "@default" });
 }
 
 function toTable(v) {
   if (v && typeof v === "object" && !Array.isArray(v)) return { ...v };
   if (typeof v === "string") {
-    const m = /^([A-Za-z0-9]+):(\d+)$/.exec(v);
+    const m = SHORT_RE.exec(v);
     if (m && SHORT[m[1]]) return { [SHORT[m[1]][1]]: ["ctre", "rev"].includes(SHORT[m[1]][1]) ? v : Number(m[2]) };
   }
   return {};
@@ -670,7 +705,7 @@ function shortOf(v) {
   const dev = Object.keys(v).filter((k) => !SETTINGS.includes(k));
   if (dev.length !== 1) return null;
   const [k] = dev, d = v[k];
-  if ((k === "ctre" || k === "rev") && typeof d === "string" && /^[A-Za-z0-9]+:\d+$/.test(d) && SHORT[d.split(":")[0]]) return d;
+  if ((k === "ctre" || k === "rev") && typeof d === "string" && SHORT_RE.test(d) && SHORT[d.split(":")[0]]) return d;
   if (k === "pwm" && Number.isInteger(d)) return `PWM:${d}`;
   return null;
 }
@@ -752,17 +787,24 @@ function slotField(part, slot, kind, count, known) {
     const text = typeof value === "string" ? value : short || "";
     const inp = markDirty(h("input", { id, value: text, placeholder: kind === "motor" ? t("e.g. TalonFX:3, SparkMax:5 or PWM:0") : kind === "encoder" ? t("e.g. CANcoder:9, SparkMaxAbs:5 or DIO:4") : t("e.g. Pigeon2:13"), autocomplete: "off", spellcheck: "false", dataset: { key: `ids:${slot}` } }));
     const live = h("p", { class: "hint live", "aria-live": "polite" });
-    inp.addEventListener("input", () => {
+    const bus = busPicker(inp, slot, mkey);
+    const hint = () => {
       const prob = shortProblem(inp.value.trim(), kind);
       live.textContent = prob || "";
       live.classList.toggle("live-bad", !!prob);
+    };
+    liveHints.set(inp, hint);
+    inp.addEventListener("input", () => {
+      hint();
+      busOther.delete(mkey);   // typed: the box says the bus now
+      bus.sync();
     });
     onCommit(inp, () => {   // the server's own message replaces the live hint
       clean(inp); live.textContent = ""; live.classList.remove("live-bad");
       const v = inp.value.trim();
       sendIds(v === "" ? undefined : withSettings(v, (store.state.parts.find((p) => p.name === n) || part).ids?.[slot]));
     });
-    body = h("div", {}, inp, live);
+    body = h("div", {}, h("div", { class: "id-row" }, inp, bus.el), live);
   } else if (mode === "table") {
     const rows = Object.entries(toTable(value));
     const list = h("div", { class: "kv" });
@@ -823,6 +865,70 @@ function slotField(part, slot, kind, count, known) {
     body,
     kind === "motor" ? motorControls(part, slot, value) : null,
     h("div", { class: "field-msgs" }));
+}
+
+// The CAN bus picker beside a short-form ID box `inp`: "Any bus" (no "@"), the CANPorts (the D ports in a group) and,
+// for Phoenix kinds, "Default bus" (@default) and "Other…" (a CANivore's name, typed in a box that appears). Hidden
+// unless the box holds a CAN kind. A choice rewrites the box's text and commits it the box's way (its "change").
+function busPicker(inp, slot, mkey) {
+  const sel = h("select", { id: `insp-bus-${slot}`, class: "insp-bus-pick", "aria-label": t("{slot} CAN bus", { slot }), dataset: { key: `ids:${slot}:bus` } });
+  const other = markDirty(h("input", { id: `insp-bus-other-${slot}`, class: "insp-bus-other", placeholder: t("CANivore name"),
+    "aria-label": t("{slot} CANivore name", { slot }), autocomplete: "off", spellcheck: "false", dataset: { key: `ids:${slot}:canivore` } }));
+  const el = h("span", { class: "insp-bus" }, sel, other);
+  const typed = h("option", { value: "typed" });   // a bus the kind can't take (SparkMax:1@default): shown as typed
+  let filledFor = null;   // whether the options are Phoenix's (true) or REV's (false)
+  const fill = (phoenix) => {
+    if (filledFor === phoenix) return;
+    filledFor = phoenix;
+    sel.replaceChildren(h("option", { value: "" }, t("Any bus")), ...PORTS_S.map((p) => h("option", { value: p }, p)),
+      h("optgroup", { label: t("More ports") }, ...PORTS_D.map((p) => h("option", { value: p }, p))),
+      ...(phoenix ? [h("option", { value: "default" }, t("Default bus")), h("option", { value: "other" }, t("Other…"))] : []));
+  };
+  const parsed = () => SHORT_RE.exec(inp.value.trim());
+  const write = (suffix) => {
+    const m = parsed();
+    if (!m) return;
+    inp.value = `${m[1]}:${m[2]}${suffix}`;
+    inp.dataset.dirty = "1";
+    inp.dispatchEvent(new Event("input"));
+    inp.dispatchEvent(new Event("change"));
+  };
+  const sync = () => {
+    const m = parsed();
+    el.hidden = !(m && isCan(m[1]));
+    if (el.hidden) return;
+    const phoenix = isPhoenix(m[1]);
+    fill(phoenix);
+    const b = m[3] === undefined ? "" : m[3].trim(), low = b.toLowerCase();
+    let choice = "";
+    if (isPort(low)) choice = low.toUpperCase();
+    else if (phoenix && low === "default") choice = "default";
+    else if (phoenix && b) { choice = "other"; if (!other.dataset.dirty) other.value = b; }
+    else if (b) { choice = "typed"; typed.textContent = `@${b}`; sel.append(typed); }   // the box's hint says why
+    if (choice !== "typed") typed.remove();
+    if (phoenix && !b && busOther.has(mkey)) choice = "other";   // chosen, its name not typed yet
+    sel.value = choice;
+    other.hidden = choice !== "other";
+  };
+  sel.addEventListener("change", () => {
+    if (rerendering || !sel.isConnected) return;
+    if (sel.value === "typed") return;
+    if (sel.value === "other") { busOther.add(mkey); other.hidden = false; other.focus(); return; }
+    busOther.delete(mkey);
+    write(sel.value ? `@${sel.value}` : "");
+  });
+  onCommit(other, () => {
+    clean(other);
+    const name = other.value.trim();
+    if (!name) return;
+    const prob = busProblem(name, true);
+    if (prob) { localError(other.closest(".field"), prob); return; }
+    busOther.delete(mkey);
+    write(`@${isPort(name) ? name.toUpperCase() : name}`);
+  });
+  sync();
+  busSyncs.set(inp, sync);
+  return { el, sync };
 }
 
 function safeJson(s) {

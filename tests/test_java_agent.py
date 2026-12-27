@@ -325,10 +325,34 @@ def test_agent_hooks_rev_classes(tmp_path):
 
 FULL_REV = {
     **FAKE_REV,
+    # WPILib 2027's CANPort: its number in a public int field, as REVLib's own SimDevice name uses it
+    "org/wpilib/hardware/bus/CANPort.java": """package org.wpilib.hardware.bus;
+public enum CANPort {
+  CAN_S0(0), CAN_S1(1), CAN_S2(2), CAN_S3(3), CAN_S4(4), CAN_D0(5);
+  public final int value;
+  CANPort(int value) { this.value = value; }
+}""",
+    # getCanPort is SparkLowLevel's in REVLib 2027 (SparkBase's superclass): inherited here as there
+    "com/revrobotics/spark/SparkLowLevel.java": """package com.revrobotics.spark;
+public abstract class SparkLowLevel {
+  final org.wpilib.hardware.bus.CANPort port;
+  SparkLowLevel(org.wpilib.hardware.bus.CANPort port) { this.port = port; }
+  public org.wpilib.hardware.bus.CANPort getCanPort() { return port; }
+}""",
     "com/revrobotics/spark/SparkBase.java": """package com.revrobotics.spark;
-public abstract class SparkBase {
+public abstract class SparkBase extends SparkLowLevel {
   final int id;
-  public SparkBase(int id) { this.id = id; System.out.println("fake SparkBase " + id); }
+  // no constructor calls another: the agent hooks each one's end, as REVLib's single constructor
+  public SparkBase(org.wpilib.hardware.bus.CANPort port, int id) {
+    super(port);
+    this.id = id;
+    System.out.println("fake SparkBase " + id);
+  }
+  public SparkBase(int id) {
+    super(org.wpilib.hardware.bus.CANPort.CAN_S0);
+    this.id = id;
+    System.out.println("fake SparkBase " + id);
+  }
   public int getDeviceId() { return id; }
 }""",
     "com/revrobotics/spark/SparkMax.java": """package com.revrobotics.spark;
@@ -514,6 +538,118 @@ public class Main {
     assert "REV helper failed" not in out and "unavailable" not in out, out
     assert "built SparkMaxSim 1 NEO" in out and "after NEO built=1" in out, out
     assert "built SparkMaxSim 2 NEO550" in out and "after NEO550 built=2" in out, out
+
+
+# LOOP_REV with SPARKs on several buses: each SimDevice's values are its own ("<device>.<name>" in SimDouble.VALUES
+# and SET), its name is printed when made, a second of one name is null; a SPARK's follower settings are its own.
+BUS_REV = {
+    **LOOP_REV,
+    "com/revrobotics/spark/SparkMax.java": """package com.revrobotics.spark;
+public class SparkMax extends SparkBase {
+  public com.revrobotics.spark.config.SparkBaseConfigAccessor configAccessor =
+      new com.revrobotics.spark.config.SparkBaseConfigAccessor();
+  public SparkMax(int id) { super(id); }
+  public SparkMax(org.wpilib.hardware.bus.CANPort port, int id) { super(port, id); }
+}""",
+    "com/revrobotics/spark/config/SparkBaseConfigAccessor.java": """package com.revrobotics.spark.config;
+public class SparkBaseConfigAccessor {
+  public boolean inverted, followInverted;
+  public int leader;
+  public boolean getInverted() { return inverted; }
+  public int getFollowerModeLeaderId() { return leader; }
+  public boolean getFollowerModeInverted() { return followInverted; }
+}""",
+    "org/wpilib/hardware/hal/SimDevice.java": """package org.wpilib.hardware.hal;
+public class SimDevice {
+  public enum Direction { INPUT, OUTPUT }
+  static final java.util.Set<String> NAMES = new java.util.HashSet<>();
+  final String name;
+  SimDevice(String name) { this.name = name; }
+  public static SimDevice create(String name) {
+    System.out.println("created " + name);
+    return NAMES.add(name) ? new SimDevice(name) : null;
+  }
+  public SimDouble createDouble(String n, Direction d, double v) { return new SimDouble(name + "." + n, v); }
+  public SimBoolean createBoolean(String n, Direction d, boolean v) { return new SimBoolean(); }
+  public void close() {}
+}""",
+}
+
+
+def test_rev_helper_names_each_sparks_bus_and_follows_the_leader_on_its_own_bus(tmp_path):
+    """Two SPARK MAX 3s on two buses get helpers named for their bus (WPILib's CANPort value, as REVLib names its own
+    SimDevice); a follower of 3 on CAN_S2 takes CAN_S2's leader's frame (inverted there), not CAN_S1's."""
+    files = dict(BUS_REV)
+    files["Main.java"] = """import org.wpilib.hardware.bus.CANPort;
+import org.wpilib.hardware.hal.HAL;
+import org.wpilib.hardware.hal.SimDouble;
+import com.revrobotics.spark.SparkMax;
+public class Main {
+  public static void main(String[] a) throws Exception {
+    SparkMax one = new SparkMax(CANPort.CAN_S1, 3);
+    SparkMax two = new SparkMax(CANPort.CAN_S2, 3);
+    two.configAccessor.inverted = true;
+    SparkMax follower = new SparkMax(CANPort.CAN_S2, 4);
+    follower.configAccessor.leader = 3;
+    SparkMax d = new SparkMax(CANPort.CAN_D0, 7);
+    HAL.loop.run();
+    for (String n : new String[] {"SparkMax[1,3]", "SparkMax[2,3]", "SparkMax[2,4]", "SparkMax[5,7]"}) {
+      System.out.println(n + " motorVoltage=" + SimDouble.SET.get("ScrimmageREV:" + n + ".motorVoltage"));
+    }
+  }
+}"""
+    out = run_fake_rev(tmp_path, files)
+    assert "REV helper failed" not in out and "unavailable" not in out and "follows CAN id" not in out, out
+    created = re.findall(r"^created (.+)$", out, re.M)
+    assert created == ["ScrimmageREV:SparkMax[1,3]", "ScrimmageREV:SparkMax[2,3]", "ScrimmageREV:SparkMax[2,4]",
+                       "ScrimmageREV:SparkMax[5,7]"], out
+    assert "SparkMax[1,3] motorVoltage=6.0" in out and "SparkMax[2,3] motorVoltage=-6.0" in out, out
+    assert "SparkMax[2,4] motorVoltage=-6.0" in out, out    # CAN_S2's leader (inverted), not CAN_S1's
+    assert "SparkMax[5,7] motorVoltage=6.0" in out, out
+
+
+def test_rev_helper_does_not_follow_a_leader_on_another_bus(tmp_path):
+    files = dict(BUS_REV)
+    files["Main.java"] = """import org.wpilib.hardware.bus.CANPort;
+import org.wpilib.hardware.hal.HAL;
+import com.revrobotics.spark.SparkMax;
+public class Main {
+  public static void main(String[] a) throws Exception {
+    new SparkMax(CANPort.CAN_S1, 9);
+    new SparkMax(CANPort.CAN_S2, 4).configAccessor.leader = 9;
+    HAL.loop.run();
+  }
+}"""
+    out = run_fake_rev(tmp_path, files)
+    assert ("scrimmage agent: SPARK MAX 4 follows CAN id 9, but the robot program has no SPARK with that id; its "
+            "output stays 0") in out, out
+
+
+def test_rev_helper_keeps_the_old_name_when_the_spark_cant_say_its_bus(tmp_path):
+    """A REVLib without getCanPort (as before 2027): the helper is named "SparkMax[<id>]", as agent version 6 named
+    it, and still drives the SPARK."""
+    files = dict(BUS_REV)
+    files["com/revrobotics/spark/SparkBase.java"] = """package com.revrobotics.spark;
+public abstract class SparkBase {
+  final int id;
+  public SparkBase(int id) { this.id = id; }
+  public SparkBase(org.wpilib.hardware.bus.CANPort port, int id) { this.id = id; }
+  public int getDeviceId() { return id; }
+}"""
+    files["Main.java"] = """import org.wpilib.hardware.bus.CANPort;
+import org.wpilib.hardware.hal.HAL;
+import org.wpilib.hardware.hal.SimDouble;
+public class Main {
+  public static void main(String[] a) throws Exception {
+    new com.revrobotics.spark.SparkMax(CANPort.CAN_S1, 3);
+    HAL.loop.run();
+    System.out.println("motorVoltage=" + SimDouble.SET.get("ScrimmageREV:SparkMax[3].motorVoltage"));
+  }
+}"""
+    out = run_fake_rev(tmp_path, files)
+    assert "REV helper failed" not in out and "unavailable" not in out, out
+    assert re.findall(r"^created (.+)$", out, re.M) == ["ScrimmageREV:SparkMax[3]"], out
+    assert "motorVoltage=6.0" in out, out
 
 
 # Stand-in libgrapplefrc, shaped as 2026.0.0's: LaserCan's setters fail as the real ones do in simulation (a CAN

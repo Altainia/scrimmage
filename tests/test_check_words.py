@@ -18,7 +18,14 @@ def _check(kind="always", hal=False, period=None, **limits):
     return c
 
 
-SESSION = SimpleNamespace(t=1.0, bridge=SimpleNamespace(hal=SimpleNamespace(devices={("DIO", 0)})))
+def _hal():
+    from scrimmage.protocol import HalState
+    hal = HalState()
+    hal.devices[("DIO", "0")] = {}
+    return hal
+
+
+SESSION = SimpleNamespace(t=1.0, bridge=SimpleNamespace(hal=_hal()))
 
 
 def _missing(c):

@@ -255,6 +255,12 @@ Each slot in a part (listed by `scrimmage parts <name>` and by the `robot_parts`
 
 A slot's kind must match: `"TalonFX:3"` in an encoder slot is an error.
 
+**CAN buses.** A CAN ID can end with `@` and its bus: `"TalonFX:3@CAN_S1"`, `"CANcoder:9@canivore"`,
+`"SparkMax:3@CAN_S2"`, `"SparkMaxAbs:3@CAN_S2"`, in a short form, a list, or a table's `ctre` or `rev` key. The same
+kind and ID on two buses are two devices; without a bus, an ID binds on whichever bus the robot code uses. Phoenix
+devices and REV SPARKs take different bus names: see the README's [Things your robot code should
+know](../README.md#things-your-robot-code-should-know).
+
 **REV SPARKs.** A REV motor slot also takes a table: `{ rev = "SparkMax:3", neutral = "brake", invert = false,
 limits = false }`. `neutral` defaults to `"brake"` (REV's factory idle mode). `limits = true` presses the SPARK's
 forward limit at the upper end of the joint's range and the reverse limit at the lower end, whatever the SPARK's own

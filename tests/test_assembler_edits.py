@@ -593,3 +593,40 @@ def test_taking_an_end_from_another_idea_says_so():
     assert edits.set_handoff(d, "launch", "feeds") == []
     assert dict(d["shooter"]) == {"launcher_part": "tray", "intake_part": "launch"}
     assert edits.set_handoff(d, "tray", "feeds") == ["launcher_part", 'intake_part = "launch"']
+
+
+# ---- several CAN buses ----------------------------------------------------------------------------------------
+_BUSSED = ('[[part]]\nname = "fl"\nids = { drive = "TalonFX:1@CAN_S1", steer = { ctre = "TalonFX:2" }, '
+           'encoder = "SparkMaxAbs:9" }\n')
+
+
+def test_match_devices_writes_the_bus_it_is_given():
+    """The device check's config IDs (DeviceRow.suggest_ids) name a bus when the robot code uses several: written as
+    given, a port in capitals, a CANivore as it was typed; "TalonFX 3" (no bus) still writes none."""
+    d = tomlkit.parse(_BUSSED)
+    edits.match_devices(d, {"fl.drive": "TalonFX:13@can_s2", "fl.steer": "TalonFX:2@MyCANivore",
+                            "fl.encoder": "SparkMax:9@CAN_S3"})
+    ids = d["part"][0]["ids"]
+    assert ids["drive"] == "TalonFX:13@CAN_S2" and ids["steer"]["ctre"] == "TalonFX:2@MyCANivore"
+    assert ids["encoder"] == "SparkMaxAbs:9@CAN_S3"
+    edits.match_devices(d, {"fl.drive": "TalonFX 4", "fl.steer": "TalonFX:5@default"})
+    assert ids["drive"] == "TalonFX:4" and ids["steer"]["ctre"] == "TalonFX:5@default"
+
+
+def test_match_devices_refuses_a_bus_the_device_cannot_be_on():
+    d = tomlkit.parse(_BUSSED)
+    for slot, device, said in (("fl.encoder", "SparkMax:9@canivore", "isn't a CAN port"),
+                               ("fl.drive", "TalonFX:1@CAN_S5", "isn't a CAN port"),
+                               ("fl.drive", "TalonFX:1@my bus", "isn't a CAN bus")):
+        with pytest.raises(EditError) as e:
+            edits.match_devices(d, {slot: device})
+        assert e.value.field == f"devices/{slot}" and said in e.value.message, (device, e.value.message)
+    assert tomlkit.dumps(d) == _BUSSED
+
+
+def test_set_motor_keeps_the_bus():
+    d = tomlkit.parse(_BUSSED)
+    edits.set_motor(d, "fl.drive", neutral="brake")
+    assert d["part"][0]["ids"]["drive"] == {"ctre": "TalonFX:1@CAN_S1", "neutral": "brake"}
+    edits.set_motor(d, "fl.drive", neutral=None)
+    assert d["part"][0]["ids"]["drive"] == "TalonFX:1@CAN_S1"

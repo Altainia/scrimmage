@@ -588,6 +588,52 @@ def test_foreign_writes_to_phoenix_devices_are_recorded_in_real_time(caplog):
     assert "remove or guard the robot-side sim model" in warns[0]
 
 
+
+def test_a_phoenix_2027_device_named_with_its_bus_is_watched_and_resent_under_the_busless_binding():
+    """Phoenix 6 2027 names devices with their bus ("Talon FX (v6)[can_s0][1]/Rotor Sensor"); a binding without a
+    bus ("TalonFX:1") sends under the bus-less name. Values go out under the robot's own name, a foreign write is
+    still flagged under the binding's key, and the device's <init still makes scrimmage resend its values."""
+    async def main():
+        port = next_port()
+        bridge = make_bridge(port, PHOENIX_CONFIG, speed=None, held=True)
+        async with running(bridge):
+            async with FakeRobot(port, lockstep=True, phoenix=True, phoenix_bus="can_s0") as robot:
+                wire = robot.rotor
+                assert wire == ("CANEncoder", "Talon FX (v6)[can_s0][1]/Rotor Sensor")
+                await wait_until(lambda: bridge.mode == "realtime")
+                await wait_until(lambda: any(m["device"] == wire[1] for m in robot.frames))
+                echo = _last_sent(robot, wire, ">rawPositionInput")
+                await robot.ws.send(frame(*wire, {">rawPositionInput": echo}))
+                await wait_until(lambda: bridge.hal.get(*wire, ">rawPositionInput") == echo)
+                await asyncio.sleep(0.05)
+                assert bridge.foreign_writes == {}
+                await robot.ws.send(frame(*wire, {">rawPositionInput": 5.0}))
+                await wait_until(lambda: bridge.foreign_writes != {})
+                fw = bridge.foreign_writes["CANEncoder/Talon FX (v6)[1]/Rotor Sensor >rawPositionInput"]
+                assert fw["device"] == "Talon FX (v6)[1]/Rotor Sensor" and fw["value"] == 5.0
+
+                forgotten = []
+                forget = bridge.cache.forget
+                bridge.cache.forget = lambda typ, dev: (forgotten.append((typ, dev)), forget(typ, dev))
+                await robot.ws.send(frame(*wire, {"<init": True}))
+                await wait_until(lambda: ROTOR in forgotten)   # the values the binding sent go out again
+    asyncio.run(main())
+
+
+def test_the_bridge_tracks_a_phoenix_device_under_the_key_its_binding_uses():
+    """A binding that names the bus is watched under the bussed key; one without a bus under the bus-less name its
+    device resolves to; a device nothing watches keeps its own key."""
+    bridge = make_bridge(0, PHOENIX_CONFIG, speed=None, held=True)
+    bussed, busless = ("CANMotor", "Talon FX (v6)[can_s1][7]"), ("CANMotor", "Talon FX (v6)[1]")
+    bridge._watched = {bussed, busless}
+    for dev in ("Talon FX (v6)[CAN_S1][7]", "Talon FX (v6)[can_s0][1]", "Talon FX (v6)[can_s0][9]"):
+        bridge.hal.apply(frame("CANMotor", dev, {}))
+    assert bridge._local_key(bussed) == bussed
+    assert bridge._local_key(("CANMotor", "Talon FX (v6)[can_s0][1]")) == busless
+    assert bridge._local_key(("CANMotor", "Talon FX (v6)[can_s0][9]")) == ("CANMotor", "Talon FX (v6)[can_s0][9]")
+    bridge.hal.apply(frame("CANMotor", "Talon FX (v6)[can_s2][1]", {}))   # TalonFX 1 on two buses, before a lookup
+    assert bridge._local_key(("CANMotor", "Talon FX (v6)[can_s0][1]")) == ("CANMotor", "Talon FX (v6)[can_s0][1]")
+
 def test_fast_mode_with_phoenix_devices_says_they_force_real_time(caplog):
     caplog.set_level(logging.WARNING, logger="scrimmage")
     bridge = make_bridge(0, PHOENIX_CONFIG, speed=None, held=True, sim_mode="fast")

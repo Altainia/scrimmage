@@ -11,10 +11,12 @@ from __future__ import annotations
 
 import json
 import math
-import re
 import time
 from collections import deque
+from functools import lru_cache
 from typing import Any, Callable, Iterable
+
+from .canbus import split_bus, with_bus
 
 DeviceKey = tuple[str, str]  # (type, device)
 
@@ -43,21 +45,128 @@ LATE_ECHO = 10.0
 SENT_CAP = 4096
 
 
-# Phoenix 6 2027 puts the CAN bus in each SimDevice name: "Talon FX (v6)[can_s0][1]", "CANcoder (v6)[can_s1][2]",
-# "Talon FX (v6)[can_s0][1]/Rotor Sensor". scrimmage keys them without it ("Talon FX (v6)[1]", what 2026 named them and
-# `ctre = "TalonFX:1"` binds); devices of one kind and id on two buses would share a key.
-PHOENIX_BUS = re.compile(r"(?<=\(v6\))\[[^\[\]]*\](?=\[\d+\])")
+@lru_cache(maxsize=4096)
+def _canonical(device: str) -> tuple[str, str | None, str, str]:
+    """A SimDevice name -> (its canonical name, its bus or None, its name without the bus, that up to the first "/")."""
+    busless, bus = split_bus(device)
+    canonical = with_bus(busless, bus) if bus is not None else device
+    return canonical, bus, busless, busless.split("/", 1)[0]
+
+
+@lru_cache(maxsize=4096)
+def _busable(device: str) -> bool:
+    """Whether a name without a bus is one a bus could go in (a Phoenix 6 device or a SPARK)."""
+    return with_bus(device, "can_s0") != device
+
+
+_on_bus = lru_cache(maxsize=4096)(with_bus)
+_MISSING = object()
+
+
+class BusDevices(dict):
+    """HalState.devices: (type, canonical name) -> the device's merged values. A canonical name keeps the device's CAN
+    bus, lower-cased ("Talon FX (v6)[can_s1][1]"); a name with no bus is kept as given. Lookups (`in`, [], get) also
+    take a name without its bus ("Talon FX (v6)[1]", what a binding without `@<bus>` asks for) and resolve it; iterating
+    sees canonical keys only."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._bases: dict[str, set[str]] = {}       # a bus-less base ("Talon FX (v6)[1]") -> every bus it was seen on
+        # A base -> the bus its bus-less names resolve to, None if it had several at its first lookup (left unbound).
+        # Pinned once: a device that turns up on another bus later doesn't take a bound binding away from its device.
+        self._pins: dict[str, str | None] = {}
+
+    def _canonical_key(self, key: tuple[str, str]) -> tuple[str, str]:
+        typ, device = key
+        canonical, bus, _, base = _canonical(device)
+        if bus is not None:
+            self._bases.setdefault(base, set()).add(bus)
+        return (typ, canonical) if canonical != device else key
+
+    def __setitem__(self, key: tuple[str, str], value: dict[str, Any]) -> None:
+        super().__setitem__(self._canonical_key(key), value)
+
+    def setdefault(self, key: tuple[str, str], default: Any = None) -> Any:
+        return super().setdefault(self._canonical_key(key), default)
+
+    def update(self, *args: Any, **kwargs: Any) -> None:
+        for key, value in dict(*args, **kwargs).items():
+            self[key] = value
+
+    def clear(self) -> None:
+        super().clear()
+        self._bases.clear()
+        self._pins.clear()
+
+    def resolve(self, typ: str, device: str) -> str | None:
+        """The canonical name `device` (canonical, with its bus in any case, or bus-less) refers to; None if absent or
+        if its bus-less base was on several buses at its first lookup."""
+        if super().__contains__((typ, device)):
+            return device
+        canonical, bus, _, base = _canonical(device)
+        if bus is not None:
+            return canonical if super().__contains__((typ, canonical)) else None
+        if not _busable(device) or not (buses := self._bases.get(base)):
+            return None
+        if base in self._pins:
+            pin = self._pins[base]
+        else:
+            pin = self._pins[base] = next(iter(buses)) if len(buses) == 1 else None
+        if pin is None:
+            return None
+        name = _on_bus(device, pin)
+        return name if super().__contains__((typ, name)) else None
+
+    def busless_alias(self, typ: str, device: str) -> str | None:
+        """The bus-less name that resolves (or, before its first lookup, would now) to the canonical `device`; None if
+        none does. Doesn't pin."""
+        _, bus, busless, base = _canonical(device)
+        if bus is None:
+            return None
+        pin = self._pins.get(base, _MISSING)
+        if pin is _MISSING:
+            return busless if self._bases.get(base) == {bus} else None
+        return busless if pin == bus else None
+
+    def ambiguous(self) -> list[tuple[str, list[str], str | None]]:
+        bases = self._bases
+        return [(base, sorted(bases[base]), pin) for base, pin in sorted(self._pins.items())
+                if len(bases.get(base, ())) >= 2]
+
+    def buses(self) -> set[str]:
+        return set().union(*self._bases.values())
+
+    def __contains__(self, key: object) -> bool:
+        if super().__contains__(key):
+            return True
+        return isinstance(key, tuple) and len(key) == 2 and self.resolve(*key) is not None
+
+    def __getitem__(self, key: tuple[str, str]) -> dict[str, Any]:
+        try:
+            return super().__getitem__(key)
+        except KeyError:
+            if isinstance(key, tuple) and len(key) == 2 and (name := self.resolve(*key)) is not None:
+                return super().__getitem__((key[0], name))
+            raise
+
+    def get(self, key: tuple[str, str], default: Any = None) -> Any:
+        value = super().get(key, _MISSING)
+        if value is not _MISSING:
+            return value
+        if isinstance(key, tuple) and len(key) == 2 and (name := self.resolve(*key)) is not None:
+            return super().__getitem__((key[0], name))
+        return default
 
 
 class HalState:
     """Merged view of everything the robot program has told us."""
 
     def __init__(self) -> None:
-        self.devices: dict[DeviceKey, dict[str, Any]] = {}
+        self.devices = BusDevices()
         self._wire: dict[DeviceKey, str] = {}   # a key -> the device name the robot program gave, where they differ
 
     def apply(self, raw: str | bytes) -> tuple[DeviceKey, dict[str, Any]] | None:
-        """Merge one frame; returns ((type, device), delta) or None if the frame was invalid."""
+        """Merge one frame; returns ((type, canonical device name), delta) or None if the frame was invalid."""
         try:
             msg = json.loads(raw)
         except (ValueError, TypeError):
@@ -67,15 +176,44 @@ class HalState:
         typ, dev, data = msg.get("type"), msg.get("device"), msg.get("data")
         if not isinstance(typ, str) or not isinstance(dev, str) or not isinstance(data, dict):
             return None
-        key = (typ, PHOENIX_BUS.sub("", dev, count=1))
+        key = (typ, _canonical(dev)[0])
         if key[1] != dev:
             self._wire[key] = dev
         self.devices.setdefault(key, {}).update(data)
         return key, data
 
+    def resolve(self, typ: str, device: str) -> str | None:
+        """The canonical name of the device `device` names: itself if present; for a name without its bus, the one
+        bus its base (the name up to "/") is pinned to at its first lookup (None if it had several then)."""
+        return self.devices.resolve(typ, device)
+
+    def busless_alias(self, typ: str, device: str) -> str | None:
+        """The bus-less name a binding would know the canonical `device` by, without pinning; None if there is none."""
+        return self.devices.busless_alias(typ, device)
+
+    def ambiguous(self) -> list[tuple[str, list[str], str | None]]:
+        """(bus-less base, the buses it was seen on, the bus kept or None when left unbound), for each base a lookup
+        resolved, or tried to, that is on two or more buses."""
+        return self.devices.ambiguous()
+
+    def buses(self) -> set[str]:
+        """Every CAN bus a device was seen on ("" is Phoenix's default bus)."""
+        return self.devices.buses()
+
+    def shows_buses(self) -> bool:
+        """Whether what Scrimmage says names devices' buses: only on a robot that uses more than one."""
+        return len(self.buses()) > 1
+
+    def shown(self, device: str) -> str:
+        """A device's name as listings show it: without its bus unless the robot uses several (shows_buses)."""
+        return device if self.shows_buses() else split_bus(device)[0]
+
     def wire_name(self, typ: str, device: str) -> str:
-        """The name the robot program gave the device keyed (`typ`, `device`): its Phoenix bus put back."""
-        return self._wire.get((typ, device), device)
+        """The name the robot program gave the device (`typ`, `device`) (canonical or bus-less): its bus as written."""
+        canonical = self.devices.resolve(typ, device)
+        if canonical is None:
+            return device
+        return self._wire.get((typ, canonical), canonical)
 
     def get(self, typ: str, device: str, key: str, default: Any = None) -> Any:
         return self.devices.get((typ, device), {}).get(key, default)

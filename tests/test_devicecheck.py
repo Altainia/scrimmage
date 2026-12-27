@@ -160,7 +160,7 @@ def test_not_modeled_devices_and_slots_are_left_out(world):
     del next(p for p in raw["part"] if p["name"] == "fl")["ids"]["encoder"]
     del next(p for p in raw["part"] if p["name"] == "fr")["ids"]["encoder"]
     w = World(raw, SWERVE.parent)
-    assert w.not_modeled == {("TalonFX", 40), ("ScrimmageMotor", "shooter"), ("SPARK MAX", 41)}
+    assert w.not_modeled == {("TalonFX", 40, None), ("ScrimmageMotor", "shooter", None), ("SPARK MAX", 41, None)}
     assert w.warnings == ["fr.encoder has no device ID, so it won't report"]
     made = [("SimDevice", "Talon FX (v6)[40]"), ("SimDevice", "Talon FX (v6)[42]"), ("ScrimmageMotor", "shooter"),
             ("ScrimmageMotor", "intake"), ("ScrimmageREV", "SparkMax[41]")]
@@ -194,3 +194,111 @@ def test_not_modeled_entries_that_leave_nothing_out_are_warned():
         "[robot_program] not_modeled: 'TalonFX:1' is bound in this config, so there is nothing to leave out",
         "[robot_program] not_modeled: 'CANcoder:9' is bound in this config, so there is nothing to leave out"]
     assert len(said) == 5 and not any("fr.encoder" in x for x in w.warnings)
+
+
+def _bussed(hal: HalState, bus_of) -> HalState:
+    """`hal`'s devices, each on the bus `bus_of(name)` names (the names robot code made in 2027)."""
+    from scrimmage.canbus import with_bus
+    out = HalState()
+    for (typ, name), vals in hal.devices.items():
+        out.devices[(typ, with_bus(name, bus_of(name)))] = vals
+    return out
+
+
+def _swerve(**changes):
+    """The swerve world, with part ids changed: {"fl": {"drive": "TalonFX:1@CAN_S1"}}, and other raw keys."""
+    raw = tomllib.loads(SWERVE.read_text())
+    for part, ids in changes.pop("ids", {}).items():
+        target = next(p for p in raw["part"] if p["name"] == part)["ids"]
+        for slot, spec in ids.items():
+            target[slot] = {**target[slot], "ctre": spec} if isinstance(target[slot], dict) else spec
+    for key, table in changes.items():
+        raw[key] = {**raw.get(key, {}), **table}
+    return World(raw, SWERVE.parent)
+
+
+def test_a_one_bus_robot_shows_no_bus(world):
+    for swapped in (None, {3: 13}):
+        today = check_devices(world, hal_with(world, ids_swapped=swapped), robot_time=5)
+        on_s0 = check_devices(world, _bussed(hal_with(world, ids_swapped=swapped), lambda n: "can_s0"), robot_time=5)
+        assert [r.as_dict() for r in on_s0] == [r.as_dict() for r in today]
+        assert device_notes(on_s0) == device_notes(today)
+
+
+def test_a_two_bus_robot_names_the_bus_in_rows(world):
+    fl = {"Talon FX (v6)[1]", "Talon FX (v6)[2]", "CANcoder (v6)[9]"}
+    hal = _bussed(hal_with(world, ids_swapped={3: 13}), lambda n: "can_s1" if n in fl else "can_s2")
+    rows = check_devices(world, hal, robot_time=5)
+    assert row(rows, "fl.drive").status == "ok" and row(rows, "fl.drive").expected == "TalonFX 1 on CAN_S1"
+    r = row(rows, "fr.drive")
+    assert r.status == "missing" and r.suggest == ["TalonFX 13 on CAN_S2"]
+    assert ("fr.drive expects TalonFX 3, but the robot code made no TalonFX 3; it made TalonFX 13 on CAN_S2, which "
+            "nothing uses") in device_notes(rows)
+    assert any(x.status == "extra" and x.made == "TalonFX 13 on CAN_S2" for x in rows)
+
+
+def test_a_binding_with_a_bus_is_checked(world):
+    w = _swerve(ids={"fl": {"drive": "TalonFX:1@CAN_S1"}})
+    hal = _bussed(hal_with(world), lambda n: "can_s1")
+    rows = check_devices(w, hal, robot_time=5)
+    assert row(rows, "fl.drive").status == "ok" and row(rows, "fl.drive").expected == "TalonFX 1"
+    hal = _bussed(hal_with(world), lambda n: "can_s2" if n == "Talon FX (v6)[1]" else "can_s1")
+    r = row(check_devices(w, hal, robot_time=5), "fl.drive")
+    assert r.status == "missing" and r.expected == "TalonFX 1 on CAN_S1" and r.made == "TalonFX 1 on CAN_S2"
+    assert r.note == ("fl.drive expects TalonFX 1 on CAN_S1, but the robot code made it on CAN_S2: use @CAN_S2 in "
+                      "fl.drive's ID")
+
+
+def test_a_busless_binding_of_a_device_on_two_buses_says_how_to_choose(world):
+    hal = _bussed(hal_with(world), lambda n: "can_s1")
+    hal.devices[("CANMotor", "Talon FX (v6)[can_s2][1]")] = {}
+    rows = check_devices(world, hal, robot_time=5)
+    r = row(rows, "fl.drive")
+    assert r.status == "missing" and r.suggest == ["TalonFX 1 on CAN_S1", "TalonFX 1 on CAN_S2"]
+    assert r.note == ("fl.drive expects TalonFX 1, but the robot code made one on CAN_S1 and CAN_S2: add @CAN_S1 or "
+                      "@CAN_S2 to it in the config so Scrimmage knows which")
+    assert device_notes(rows) == [r.note]     # the two extra rows are the ones it names
+
+
+def test_not_modeled_with_a_bus_leaves_out_only_that_bus(world):
+    w = _swerve(robot_program={"not_modeled": ["TalonFX:40@CAN_S1"]})
+    hal = _bussed(hal_with(world), lambda n: "can_s1")
+    hal.devices[("CANMotor", "Talon FX (v6)[can_s1][40]")] = {}
+    hal.devices[("CANMotor", "Talon FX (v6)[can_s2][40]")] = {}
+    rows = check_devices(w, hal, robot_time=5)
+    assert [r.made for r in rows if r.status == "extra"] == ["TalonFX 40 on CAN_S2"]
+
+
+def test_rows_carry_config_ids_with_a_bus_only_when_the_robot_uses_several(world):
+    """suggest_ids / made_id: what the editor writes for a row's devices (match_devices, "Add as…"), the bus named as
+    a config names it, and only when the rows name it (or the slot's own ID names one)."""
+    one = check_devices(world, _bussed(hal_with(world, ids_swapped={3: 13}), lambda n: "can_s0"), robot_time=5)
+    r = row(one, "fr.drive")
+    assert r.suggest == ["TalonFX 13"] and r.suggest_ids == ["TalonFX:13"]
+    assert [x.made_id for x in one if x.status == "extra"] == ["TalonFX:13"]
+    fl = {"Talon FX (v6)[1]", "Talon FX (v6)[2]", "CANcoder (v6)[9]"}
+    two = check_devices(world, _bussed(hal_with(world, ids_swapped={3: 13}),
+                                       lambda n: "can_s1" if n in fl else "can_s2"), robot_time=5)
+    r = row(two, "fr.drive")
+    assert r.suggest == ["TalonFX 13 on CAN_S2"] and r.suggest_ids == ["TalonFX:13@CAN_S2"]
+    assert [x.made_id for x in two if x.status == "extra"] == ["TalonFX:13@CAN_S2"]
+    assert row(two, "fl.drive").made_id == "TalonFX:1@CAN_S1"
+    # a busless binding of one on two buses: either, with its bus
+    hal = _bussed(hal_with(world), lambda n: "can_s1")
+    hal.devices[("CANMotor", "Talon FX (v6)[can_s2][1]")] = {}
+    assert row(check_devices(world, hal, robot_time=5), "fl.drive").suggest_ids == ["TalonFX:1@CAN_S1",
+                                                                                    "TalonFX:1@CAN_S2"]
+    # a slot whose ID names its bus keeps it, even on a robot that uses only that bus
+    w = _swerve(ids={"fr": {"drive": "TalonFX:3@CAN_S1"}})
+    r = row(check_devices(w, _bussed(hal_with(world, ids_swapped={3: 13}), lambda n: "can_s1"), robot_time=5),
+            "fr.drive")
+    assert r.suggest == ["TalonFX 13"] and r.suggest_ids == ["TalonFX:13@CAN_S1"]
+    # a SPARK's row names its config kind; a Phoenix default-bus device is @default
+    hal = hal_with(world, drop={3}, extra=[("ScrimmageREV", "SparkMax[40]")])
+    assert [x.made_id for x in check_devices(world, hal, robot_time=5) if x.status == "extra"] == ["SparkMax:40"]
+    hal = _bussed(hal_with(world, ids_swapped={3: 13}), lambda n: "" if n == "Talon FX (v6)[13]" else "can_s1")
+    assert row(check_devices(world, hal, robot_time=5), "fr.drive").suggest_ids == ["TalonFX:13@default"]
+    # another type with the slot's ID, on the slot's bus: named with it too
+    hal = _bussed(hal_with(world, drop={3}, extra=[("ScrimmageREV", "SparkMax[3]")]), lambda n: "can_s1")
+    r = row(check_devices(w, hal, robot_time=5), "fr.drive")
+    assert r.status == "other_type" and r.made == "SPARK MAX 3" and r.made_id == "SparkMax:3@CAN_S1"

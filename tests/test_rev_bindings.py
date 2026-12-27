@@ -225,3 +225,33 @@ def test_two_encoders_on_one_spark_are_rejected(tmp_path):
 def test_one_of_rev_ctre_pwm(tmp_path):
     with pytest.raises(ValueError, match="give only one of"):
         world(tmp_path, MAX + 'pwm = 1\n', FREE_XML)
+
+
+def test_one_spark_id_on_two_buses_is_two_sparks(tmp_path):
+    w = world(tmp_path, MAX.replace("SparkMax:3", "SparkMax:3@CAN_S1")
+              + MAX.replace('"m"', '"n"').replace("SparkMax:3", "SparkMax:3@CAN_S2"), FREE_XML)
+    assert [m.device_key for m in w.motors] == [("ScrimmageREV", "SparkMax[1,3]"), ("ScrimmageREV", "SparkMax[2,3]")]
+
+
+def test_a_spark_bound_with_and_without_its_bus_is_bound_twice(tmp_path):
+    with pytest.raises(ValueError, match=r"^SparkMax:3@CAN_S1 is bound by motor m and motor n"):
+        world(tmp_path, MAX.replace("SparkMax:3", "SparkMax:3@CAN_S1") + MAX.replace('"m"', '"n"'), FREE_XML)
+
+
+@pytest.mark.parametrize("helper", ["SparkMax[3]", "SparkMax[0,3]"])
+def test_an_old_helper_name_without_a_bus_still_binds_on_one_bus(tmp_path, helper):
+    """A stale Java agent (version 6) names its helper "SparkMax[3]", with no bus; a fresh one "SparkMax[0,3]". Either
+    drives a binding without a bus on a one-bus robot."""
+    w = world(tmp_path, MAX, FREE_XML)
+    hal = hal_with(helper, 6.0)
+    for _ in range(100):
+        w.step(hal)
+    assert w.motors[0].command == pytest.approx(6.0 / w.vbatt, rel=0.05)
+    assert w.joint_states()["shoulder"][1] > 0.5
+
+
+def test_the_bridge_reads_both_helper_name_forms():
+    from scrimmage.bridge import REV_NAME
+    assert REV_NAME.fullmatch("SparkMax[3]")["id"] == "3"
+    m = REV_NAME.fullmatch("SparkFlex[2,12]")
+    assert (m["kind"], m["id"]) == ("SparkFlex", "12")

@@ -24,7 +24,7 @@ from typing import Callable
 import mujoco
 
 from . import fieldframe
-from .bindings import binds_ph, binds_rev
+from .bindings import binds_ph, binds_rev, binds_rev_bus
 from .bridge import Bridge, robot_language
 from .config import Config, ConfigError, RobotProgram, build_world, load_config, set_sim_mode, sim_mode_unused
 from .devicecheck import check_devices, device_notes
@@ -62,6 +62,9 @@ NOT_LISTENING = N_("the robot program isn't listening for the Driver Station (UD
 LOCKSTEP_VERSION = (0, 9, 0)
 # 0.10.0: the REV helper for REVLib 2027 (robotpy-rev 2027.0.0b1), which a RobotPy robot binding REV SPARKs needs
 REV_HELPER_VERSION = (0, 10, 0)
+# 0.11.0: the REV helper names each SPARK's CAN bus ("SparkMax[1,3]") and follows a leader on the follower's own bus,
+# which a RobotPy robot whose config names a SPARK's bus (`@CAN_S1`) needs; 0.10.x names two SPARK 3s alike
+REV_BUS_HELPER_VERSION = (0, 11, 0)
 WINDOWS_X64 = ("AMD64", "x86_64")   # platform.machine() on Windows x64 (as scrimmage_lockstep.WINDOWS_X64)
 
 
@@ -120,14 +123,17 @@ def lockstep_version_problem(config: Config) -> str | None:
     rp = config.robot_program
     language = robot_language(rp.command) if rp is not None else None
     need_version, ph = LOCKSTEP_VERSION, binds_ph(config.raw)
-    if ph and language in ("java", "python"):
+    # A RobotPy robot needs the highest version any of its reasons needs, worded by that reason: the REV helper's
+    # (0.10.0, or 0.11.0 for a SPARK on a named bus) is above the hub's 0.9.0
+    if language == "python" and binds_rev(config.raw):
+        bus = binds_rev_bus(config.raw)
+        why, need_version = ("rev_bus", REV_BUS_HELPER_VERSION) if bus else ("rev", REV_HELPER_VERSION)
+    elif ph and language in ("java", "python"):
         why = "ph"
     elif language == "java":
         why = "java"     # without the extension the init script runs it in real time: nothing to check
     elif language != "python":
         return None
-    elif binds_rev(config.raw):
-        why, need_version = "rev", REV_HELPER_VERSION
     elif "--scrimmage-lockstep" in rp.command:
         why = "lockstep"
     else:
@@ -152,6 +158,9 @@ def lockstep_version_problem(config: Config) -> str | None:
             if why == "rev":
                 return t("{config} binds REV SPARKs on a RobotPy robot, which needs scrimmage-lockstep {need} or later, "
                          "but it isn't installed: {how}", **said)
+            if why == "rev_bus":
+                return t("{config} names the CAN bus of a REV SPARK on a RobotPy robot, which needs scrimmage-lockstep "
+                         "{need} or later, but it isn't installed: {how}", **said)
             return t("{config} runs a RobotPy robot with --scrimmage-lockstep, which needs scrimmage-lockstep {need} or "
                      "later, but it isn't installed: {how}", **said)
         if why == "ph":
@@ -163,6 +172,9 @@ def lockstep_version_problem(config: Config) -> str | None:
         if why == "rev":
             return t("{config} binds REV SPARKs on a RobotPy robot, which needs scrimmage-lockstep {need} or later, but "
                      "it isn't installed: `{install}`", **said)
+        if why == "rev_bus":
+            return t("{config} names the CAN bus of a REV SPARK on a RobotPy robot, which needs scrimmage-lockstep "
+                     "{need} or later, but it isn't installed: `{install}`", **said)
         return t("{config} runs a RobotPy robot with --scrimmage-lockstep, which needs scrimmage-lockstep {need} or "
                  "later, but it isn't installed: `{install}`", **said)
     if _version_tuple(have) < need_version:
@@ -179,6 +191,9 @@ def lockstep_version_problem(config: Config) -> str | None:
             if why == "rev":
                 return t("{config} binds REV SPARKs on a RobotPy robot, which needs scrimmage-lockstep {need} or later "
                          "(installed: {have}): {how}", **said)
+            if why == "rev_bus":
+                return t("{config} names the CAN bus of a REV SPARK on a RobotPy robot, which needs scrimmage-lockstep "
+                         "{need} or later (installed: {have}): {how}", **said)
             return t("{config} runs a RobotPy robot with --scrimmage-lockstep, which needs scrimmage-lockstep {need} or "
                      "later (installed: {have}): {how}", **said)
         if why == "ph":
@@ -190,6 +205,9 @@ def lockstep_version_problem(config: Config) -> str | None:
         if why == "rev":
             return t("{config} binds REV SPARKs on a RobotPy robot, which needs scrimmage-lockstep {need} or later "
                      "(installed: {have}): reinstall it with `{install}`", **said)
+        if why == "rev_bus":
+            return t("{config} names the CAN bus of a REV SPARK on a RobotPy robot, which needs scrimmage-lockstep "
+                     "{need} or later (installed: {have}): reinstall it with `{install}`", **said)
         return t("{config} runs a RobotPy robot with --scrimmage-lockstep, which needs scrimmage-lockstep {need} or "
                  "later (installed: {have}): reinstall it with `{install}`", **said)
     return None
@@ -842,8 +860,11 @@ class Session:
     def hal(self, device_filter: str = "") -> dict:
         self._require_started()
         f = device_filter.lower()
-        return {f"{typ}/{dev}": dict(vals) for (typ, dev), vals in sorted(self.bridge.hal.devices.items())
-                if f in f"{typ}/{dev}".lower()}
+        hal = self.bridge.hal
+        # without their buses on a robot that uses one bus (bus-less names resolve, so they can be asked for)
+        listed = sorted(((f"{typ}/{hal.shown(dev)}", vals) for (typ, dev), vals in hal.devices.items()),
+                        key=lambda kv: kv[0])
+        return {name: dict(vals) for name, vals in listed if f in name.lower()}
 
     def console(self, since: int = 0) -> dict:
         self._require_started()
@@ -865,7 +886,7 @@ class Session:
                 "real_ds": self.real_ds,
                 "connected": b is not None and b.ws is not None,
                 "port": b.bound_port if b is not None else None, "robot": robot,
-                "devices": sorted(f"{t}/{d}" for t, d in b.hal.devices) if b is not None else [],
+                "devices": sorted(f"{t}/{b.hal.shown(d)}" for t, d in b.hal.devices) if b is not None else [],
                 "warnings": [*self.world.warnings, *self.phoenix_warnings(), *self._ds_notes],
                 "rev_state": self.rev_state(),
                 **self._device_status(), **self._phoenix_status()}

@@ -36,6 +36,7 @@ import tomlkit
 
 from .. import i18n
 from ..blocks import store
+from ..canbus import parse_bus, typed_suffix
 from ..blocks.palette import ANY_PIECE, hints, palette, problems
 from ..blocks.program import (Block, Cond, TestFileError, block_defaults, block_json, dumps, from_json, load,
                               preamble, to_json)
@@ -222,16 +223,16 @@ def starter_hopper(pal: dict | None, roots: dict[str, str] | None = None) -> lis
 PWM_CHANNELS = range(20)          # a roboRIO's PWM outputs: 0-9 on the board, 10-19 on the MXP
 CAN_IDS = range(1, 63)            # CAN IDs a motor controller can take (0 is a new controller's factory ID)
 CAN_MOTORS = ("SparkMax", "SparkFlex", "TalonFX")      # the CAN motor controllers a config names in `ids`
-_DEVICE = re.compile(r"^([A-Za-z][A-Za-z0-9]*):(\d+)$")
+_DEVICE = re.compile(r"^([A-Za-z][A-Za-z0-9]*):(\d+)(?:@(.*))?$")      # "TalonFX:3", "TalonFX:3@CAN_S1"
 
 
 def _device_texts(v):
-    """Every "<Kind>:<id>" text in one `ids` value (a short form, a table's ctre/rev/... entries, or a list of
-    either: a slot bound to several motors)."""
+    """Every "<Kind>:<id>[@<bus>]" text in one `ids` value (a short form, a table's ctre/rev/... entries, or a list of
+    either: a slot bound to several motors), as (kind, id, bus as written or None)."""
     if isinstance(v, str):
         m = _DEVICE.match(v)
         if m:
-            yield m.group(1), int(m.group(2))
+            yield m.group(1), int(m.group(2)), m.group(3)
     elif isinstance(v, dict):
         for x in v.values():
             yield from _device_texts(x)
@@ -240,29 +241,57 @@ def _device_texts(v):
             yield from _device_texts(x)
 
 
+def _bus_key(text: str | None) -> str | None:
+    """The bus `text` (after `@`) names, for counting IDs per bus: canbus.parse_bus's name, None for no bus."""
+    if text is None:
+        return None
+    try:
+        return parse_bus(text, phoenix=True)
+    except ValueError:
+        return text.strip().lower()     # the loader refuses it; counted as a bus of its own meanwhile
+
+
 def free_motor_ids(doc, slots: list[str]) -> dict[str, str]:
     """A free device ID for each motor slot in `slots`, none of them one the robot document `doc` uses already: PWM
     channels, or CAN IDs of the robot's CAN motor controller when its motors are on CAN (more CAN motor controllers
-    than PWM motors). ValueError when there are too few left."""
-    pwm, can, kinds = set(), set(), []
+    than PWM motors). CAN IDs are counted per bus, and new motors go on the bus most of its motors of that kind use (IDs
+    without a bus are a group of their own), written with that bus's `@` suffix; an ID without a bus is taken on every
+    bus, and a new one without a bus avoids every bus's IDs, as the loader refuses one with and one without a bus of
+    the same kind and ID. ValueError when there are too few left."""
+    pwm, kinds, buses = set(), [], []
+    can: dict[str | None, set[int]] = {}
+    written: dict[str | None, str] = {}     # each bus as it was first written: a CANivore's name keeps its case
     for p in doc.get("part", []):
         for v in (p.get("ids") or {}).values():
-            for kind, n in _device_texts(v.unwrap() if hasattr(v, "unwrap") else v):
+            for kind, n, bus_text in _device_texts(v.unwrap() if hasattr(v, "unwrap") else v):
                 if kind == "PWM":
                     pwm.add(n)
                 elif kind not in ("DIO", "AIO", "Analog"):
-                    can.add(n)                  # one CAN bus: an ID is taken whatever the device is
+                    bus = _bus_key(bus_text)
+                    can.setdefault(bus, set()).add(n)   # an ID is taken on its bus whatever the device is
+                    written.setdefault(bus, bus_text)
                     if kind in CAN_MOTORS:
                         kinds.append(kind)
+                        buses.append((kind, bus))
     on_can = len(kinds) > len(pwm)
     kind = max(dict.fromkeys(kinds), key=kinds.count) if on_can else "PWM"
-    free = [n for n in (CAN_IDS if on_can else PWM_CHANNELS) if n not in (can if on_can else pwm)]
+    suffix = ""
+    if on_can:
+        # the bus from that kind's motors only: a SPARK can't go on a CANivore the Talons use
+        mine = [b for k, b in buses if k == kind]
+        bus = max(dict.fromkeys(mine), key=mine.count)
+        taken = set().union(*can.values()) if bus is None else can.get(bus, set()) | can.get(None, set())
+        if bus is not None:
+            suffix = typed_suffix(bus, written[bus])
+    else:
+        taken = pwm
+    free = [n for n in (CAN_IDS if on_can else PWM_CHANNELS) if n not in taken]
     if len(free) < len(slots):
         raise ValueError(i18n.tn("the robot has no free CAN IDs left for {count} more motor",
                                  "the robot has no free CAN IDs left for {count} more motors", len(slots)) if on_can
                          else i18n.tn("the robot has no free PWM channels left for {count} more motor",
                                       "the robot has no free PWM channels left for {count} more motors", len(slots)))
-    return {slot: f"{kind}:{n}" for slot, n in zip(slots, free)}
+    return {slot: f"{kind}:{n}{suffix}" for slot, n in zip(slots, free)}
 
 
 def _give_ids(doc, table, slots: list[str]) -> None:

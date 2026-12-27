@@ -98,7 +98,7 @@ A distance sensor (`kind = "distance"`):
 | `sees` | `"pieces"` | `"pieces"`: game pieces only. `"anything"`: the first thing it hits that isn't the robot (a piece, a wall, the carpet) |
 | `analog` | none | an analog input channel: the robot code reads it as an `AnalogInput`, `volts_per_m` volts per meter of distance |
 | `volts_per_m` | 0.977 | volts per meter on the `analog` input (an estimate: a MaxBotix MB1013 ultrasonic sensor's 5 V over 5.12 m). The voltage stops at 5 V. It goes with `analog` |
-| `ctre` | none | `"CANrange:<id>"` (id 0 to 62): the sensor is also a CTRE CANrange the robot code reads. One device key per sensor, alone or beside `analog` and `dio`. `max_range` then defaults to 3.0 m. [CAN distance sensors](#can-distance-sensors) |
+| `ctre` | none | `"CANrange:<id>"` (id 0 to 62), or `"CANrange:<id>@<bus>"`: the sensor is also a CTRE CANrange the robot code reads. One device key per sensor, alone or beside `analog` and `dio`. `max_range` then defaults to 3.0 m. [CAN distance sensors](#can-distance-sensors) |
 | `grapple` | none | `"LaserCAN:<id>"` (id 0 to 62): the sensor is also a Grapple LaserCAN. One device key per sensor, alone or beside `analog` and `dio`. `max_range` then defaults to 4.0 m. [CAN distance sensors](#can-distance-sensors) |
 | `scrimmage` | none | `"<name>"` (no spaces): the sensor is also a fast-mode CANrange, `ScrimmageCANrange("<name>")` in the robot code ([fast-mode.md](fast-mode.md)). One device key per sensor. `max_range` then defaults to 3.0 m. [CAN distance sensors](#can-distance-sensors) |
 | `fov_deg` | 27 with `ctre`, `grapple` or `scrimmage`, else none (one ray) | the cone it sees, as a full angle in degrees (more than 0, at most 60): [the cone](#the-distance-sensors-cone). Unset on a sensor with no CAN key, it is one ray |
@@ -223,8 +223,11 @@ A distance sensor can also be a CAN device the robot code reads with its vendor'
 robot code gives the device. In [fast mode](fast-mode.md) a CANrange is the library's `ScrimmageCANrange` instead,
 named by the robot code: `scrimmage = "<name>"` (any name without spaces). The device key goes on a
 `kind = "distance"` sensor, alone or beside `analog` and `dio`. A sensor is one device, so it takes one of `ctre`,
-`grapple` and `scrimmage`, and two sensors can't name the same device. As with motors, the fast-mode config and the
-Phoenix config differ ([Write two Scrimmage configs](fast-mode.md)).
+`grapple` and `scrimmage`, and two sensors can't name the same device. A CANrange can name its CAN bus,
+`ctre = "CANrange:2@CAN_S1"`, as a motor's ID can (see the README's [Things your robot code should
+know](../README.md#things-your-robot-code-should-know)); then CANrange 2 on another bus is a different device. A
+LaserCAN takes no bus until Grapple has a WPILib 2027 release. As with motors, the fast-mode config and the Phoenix
+config differ ([Write two Scrimmage configs](fast-mode.md)).
 
 On WPILib 2027 the CANrange works (Phoenix 6 27.0.0-beta-1, Java and RobotPy). The LaserCAN waits for Grapple's
 WPILib 2027 release: libgrapplefrc has none yet, so what this page says about it is as it ran on WPILib 2026.
@@ -333,7 +336,9 @@ public void robotPeriodic() {
 
 **Mistakes the run tells you about.** A device in the config that the robot never creates is one warning naming it.
 For a LaserCAN it says what to do: the LaserCANs the robot did create (a wrong id), the helper's reason when it says
-it's unavailable, or how to load the helper. A CANrange or LaserCAN the robot creates that no sensor names is listed as
+it's unavailable, or how to load the helper. For a CANrange whose `ctre` names a bus, made by the robot on another
+bus, the warning names the bus the robot used. A CANrange whose `ctre` names no bus, made by the robot on two buses,
+gets the warning a motor's ID gets then: add the bus to `ctre` (`"CANrange:2@CAN_S1"`). A CANrange or LaserCAN the robot creates that no sensor names is listed as
 not modeled; put `not_modeled = ["CANrange:<id>"]` (or `"LaserCAN:<id>"`) in
 `[robot_program]` to hide it.
 

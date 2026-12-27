@@ -13,8 +13,9 @@ import java.util.Map;
 /**
  * scrimmage's REV SPARK helper. Every SPARK the robot program creates is registered here (from a hook at the end of
  * SparkBase's constructor); once per robot loop, before simulationPeriodic, the helper drives REV's own SparkSim for
- * each SPARK with scrimmage's physics values, exchanged through a HAL SimDevice "ScrimmageREV:SparkMax[id]" /
- * "ScrimmageREV:SparkFlex[id]" per SPARK:
+ * each SPARK with scrimmage's physics values, exchanged through a HAL SimDevice "ScrimmageREV:SparkMax[bus,id]" /
+ * "ScrimmageREV:SparkFlex[bus,id]" per SPARK (bus: WPILib's CANPort value, as in REVLib's own "SPARK MAX [0,3]";
+ * "SparkMax[id]" if the SPARK can't say its bus):
  *
  * <ul>
  *   <li>inputs (written by scrimmage): position (motor shaft rotations since the start, physical frame; NaN
@@ -125,12 +126,12 @@ public final class ScrimmageRev {
       double dt = Double.isNaN(lastTime) ? 0.02 : now - lastTime;
       lastTime = now;
       addPending();
-      Map<Integer, Spark> byId = new HashMap<>();
+      Map<Long, Spark> byBusId = new HashMap<>();
       for (Iterator<Spark> it = SPARKS.iterator(); it.hasNext(); ) {
         Spark s = it.next();
         try {
           s.prepare(dt);
-          byId.putIfAbsent(s.id, s);
+          byBusId.putIfAbsent(busId(s.bus, s.id), s);
         } catch (Throwable t) {
           drop(s, t);
           it.remove();
@@ -139,7 +140,7 @@ public final class ScrimmageRev {
       for (Iterator<Spark> it = SPARKS.iterator(); it.hasNext(); ) {  // every frame first: a follower's is its leader's
         Spark s = it.next();
         try {
-          s.resolve(byId);
+          s.resolve(byBusId);
         } catch (Throwable t) {
           drop(s, t);
           it.remove();
@@ -200,6 +201,22 @@ public final class ScrimmageRev {
     return t.getClass().getSimpleName() + (t.getMessage() != null ? ": " + t.getMessage() : "");
   }
 
+  /** A SPARK's (bus, id) as one map key. */
+  private static long busId(int bus, int id) {
+    return ((long) bus << 32) | (id & 0xffffffffL);
+  }
+
+  /** The SPARK's CAN bus as WPILib's CANPort value; -1 if it can't say (a REVLib without getCanPort). */
+  private static int canPort(Object spark) {
+    try {
+      if (api.getCanPort == null) return -1;
+      Object port = api.getCanPort.invoke(spark);
+      return port == null ? -1 : port.getClass().getField("value").getInt(port);
+    } catch (Throwable t) {
+      return -1;
+    }
+  }
+
   private static double mod1(double x) {
     return x - Math.floor(x);
   }
@@ -210,6 +227,7 @@ public final class ScrimmageRev {
     final Object base;
     final boolean flex;
     final int id;
+    final int bus;        // WPILib's CANPort value; -1: not known
     final String label;   // "SPARK MAX 3"
     final Object config;  // its configAccessor
     final Object device;  // the ScrimmageREV helper SimDevice (null if it couldn't be made)
@@ -225,9 +243,10 @@ public final class ScrimmageRev {
       this.base = base;
       flex = api.sparkFlex != null && api.sparkFlex.isInstance(base);
       id = (int) api.getDeviceId.invoke(base);
+      bus = canPort(base);
       label = (flex ? "SPARK Flex " : "SPARK MAX ") + id;
       config = (flex ? api.flexConfig : api.maxConfig).get(base);
-      String name = "ScrimmageREV:" + (flex ? "SparkFlex[" : "SparkMax[") + id + "]";
+      String name = "ScrimmageREV:" + (flex ? "SparkFlex[" : "SparkMax[") + (bus < 0 ? "" : bus + ",") + id + "]";
       device = api.simCreate.invoke(null, name);
       if (device == null) {
         System.out.println("scrimmage agent: " + label + " is not simulated: can't create its scrimmage device "
@@ -284,14 +303,15 @@ public final class ScrimmageRev {
     /**
      * The SPARK's frame: +1 or -1 from the physical motor's. REV's firmware works before inversion, so a SPARK
      * configured inverted, or a follower that follows inverted, turns its motor the other way from what it reports.
-     * A follower takes its leader's frame (its own inverted setting doesn't count while it follows).
+     * A follower takes its leader's frame (its own inverted setting doesn't count while it follows). A follower's
+     * leader is the SPARK with the leader id on the follower's own bus: CAN following happens on the wire.
      */
-    void resolve(Map<Integer, Spark> byId) {
+    void resolve(Map<Long, Spark> byBusId) {
       Spark top = this;
       double sign = 1.0;
       for (int depth = 0; top != null && top.leaderId != 0 && depth < 8; depth++) {
         sign *= top.followInverted ? -1.0 : 1.0;
-        Spark next = byId.get(top.leaderId);
+        Spark next = byBusId.get(busId(top.bus, top.leaderId));
         if (next == null || next == top) {
           if (!warnedLeader) {
             warnedLeader = true;
@@ -336,6 +356,7 @@ public final class ScrimmageRev {
     final Class<?> sparkFlex;
     final Field maxConfig, flexConfig;
     final Method getDeviceId;
+    final Method getCanPort;  // null: this REVLib's SPARKs can't say their bus
     final Method inverted, leaderId, followerInverted;
     final Constructor<?> maxSim, flexSim;
     final Method iterate, iterateWithPosition;
@@ -357,6 +378,7 @@ public final class ScrimmageRev {
       maxConfig = field(max, "configAccessor");
       flexConfig = field(sparkFlex, "configAccessor");
       getDeviceId = method(base, "getDeviceId");
+      getCanPort = optionalMethod(base, "getCanPort");
       Class<?> acc = cls("com.revrobotics.spark.config.SparkBaseConfigAccessor");
       inverted = method(acc, "getInverted");
       leaderId = method(acc, "getFollowerModeLeaderId");
@@ -424,6 +446,14 @@ public final class ScrimmageRev {
         return c.getMethod(name, params);
       } catch (NoSuchMethodException | LinkageError e) {
         throw new Missing("no method " + c.getName() + "." + name + signature(params));
+      }
+    }
+
+    private static Method optionalMethod(Class<?> c, String name, Class<?>... params) {
+      try {
+        return c.getMethod(name, params);
+      } catch (NoSuchMethodException | LinkageError e) {
+        return null;
       }
     }
 

@@ -14,6 +14,7 @@ import numpy as np
 
 from .bindings import (AnalogBinding, DigitalBinding, EncoderBinding, GyroBinding, MotorBinding, Update,
                        not_modeled)
+from .canbus import bus_suffix, short_name, split_bus
 from .motors import Battery
 from .i18n import t
 from .parts.assemble import parse_start_pose
@@ -28,23 +29,31 @@ def _reject_duplicate_devices(*groups) -> None:
     """Two bindings on one device would fight over its inputs/outputs: say which.
 
     A REV SPARK's motor and absolute encoder share its helper device on purpose, so REV bindings are
-    only compared within their own group. A quadrature encoder on channel_a = n is WPILib's Encoder(n, n + 1): it
+    only compared within their own group. One kind and id on two CAN buses are two devices; the same one given once
+    with a bus and once without is one. A quadrature encoder on channel_a = n is WPILib's Encoder(n, n + 1): it
     takes DIO n and n + 1 as well, which a sensor, a limit switch or a shooter beam break can't share."""
-    seen: dict = {}
+    seen: dict = {}     # (type, bus-less name), REV's with its group -> [(bus, binding, label), ...]
     for g, group in enumerate(groups):
         for i, b in enumerate(group, 1):
             for device_key in _device_keys(b):
-                key = (g, device_key) if getattr(b, "kind", None) == "REV" else device_key
-                other = seen.setdefault(key, (b, _label(b, i)))
-                if other[0] is not b:
-                    typ, dev = device_key
+                typ, dev = device_key
+                bare, bus = split_bus(dev) if isinstance(dev, str) else (dev, None)
+                key = (g, typ, bare) if getattr(b, "kind", None) == "REV" else (typ, bare)
+                taken = seen.setdefault(key, [])
+                # one device: on one bus, or either names none (a binding without a bus may resolve to that one)
+                other = next((o for o in taken if o[1] is not b and (o[0] == bus or None in (o[0], bus))), None)
+                taken.append((bus, b, _label(b, i)))
+                if other is not None:
                     dev = dev.replace("<channel_a=", "encoder channel A ")
                     pwm = re.fullmatch(r"PWMMotorController\[(\d+)\]", dev) if typ == "SimDevice" else None
-                    # a SimDevice's name says what it is, but a PWM motor controller is the port people know
-                    what = f"PWM {pwm[1]}" if pwm else dev if typ == "SimDevice" else f"{typ} {dev}"
-                    encoder = next((e for e in (other[0], b) if _quadrature(e) and typ == "DIO"), None)
+                    # a SimDevice's name says what it is, but a PWM motor controller is the port people know; a device
+                    # given a bus, as the config writes it ("TalonFX:1@CAN_S1")
+                    bussed = bus if bus is not None else other[0]
+                    what = (f"PWM {pwm[1]}" if pwm else _written(bare, bussed, b) if bussed is not None
+                            else dev if typ == "SimDevice" else f"{typ} {dev}")
+                    encoder = next((e for e in (other[1], b) if _quadrature(e) and typ == "DIO"), None)
                     from .parts.model import PartError
-                    said = {"device": what, "a": other[1], "b": _label(b, i)}
+                    said = {"device": what, "a": other[2], "b": _label(b, i)}
                     if encoder is not None:
                         message = t("{device} is bound by {a} and {b}: give each device one binding (an encoder on "
                                     "{channel_a_setting} takes DIO {channel} and {next})", **said,
@@ -52,7 +61,16 @@ def _reject_duplicate_devices(*groups) -> None:
                                     channel_a_setting="channel_a = {}".format(encoder.channel_a))
                     else:
                         message = t("{device} is bound by {a} and {b}: give each device one binding", **said)
-                    raise PartError(message, fields=_slot_field(other[0]) + _slot_field(b))
+                    raise PartError(message, fields=_slot_field(other[1]) + _slot_field(b))
+
+
+def _written(device: str, bus: str, b) -> str:
+    """A bus-less CAN device name on `bus` as the config writes it: "TalonFX:1@CAN_S1", "SparkMaxAbs:3@CAN_S2" for a
+    SPARK's absolute encoder (`b`, the binding)."""
+    short = short_name(device) or device
+    if isinstance(b, EncoderBinding) and getattr(b, "kind", None) == "REV":
+        short = short.replace(":", "Abs:")
+    return short + bus_suffix(bus)
 
 
 def _slot_field(b) -> tuple:

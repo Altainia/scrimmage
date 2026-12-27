@@ -448,6 +448,8 @@ ids = { drive = "TalonFX:3", steer = "TalonFX:4", encoder = "CANcoder:10" }
   `neutral = "brake"`) give a table of the binding keys from the next section:
   `{ onboard = true }`, `{ can = "VictorSPX[3]" }`, `{ channel_a = 0, counts_per_rev = 2048 }`. Fast-mode devices take a name, not a
   number: `"SimMotor:fl_drive"`, `"SimEncoder:fl_turn"` and `"SimGyro:imu"` (no spaces) become `scrimmage = "<name>"`.
+  A CAN ID can name its CAN bus, `"TalonFX:3@CAN_S1"` (see
+  [Things your robot code should know](#things-your-robot-code-should-know)).
 - **Warnings.** A slot with no ID still works, but it's reported when the simulation starts, for example
   `dt.left has no device ID, so it won't move`. They show up in the terminal log of `serve` and `run`
   (`WARNING scrimmage: dt.left has no device ID, so it won't move`), in an agent session's `session_status`,
@@ -712,9 +714,31 @@ both when it launches the robot for you. Without `SCRIMMAGE_AGENT_JAR` the scrip
 - **Neutral mode.** Phoenix motors default to `neutral = "coast"`, Phoenix 6's factory NeutralMode. Set
   `neutral = "brake"` when your code configures Brake. Phoenix doesn't expose its neutral mode on the wire, so
   Scrimmage can't read it from your code.
-- **CAN IDs must be unique across buses.** Phoenix 6 2027 puts the bus in each device's name
-  (`Talon FX (v6)[can_s0][1]`), and Scrimmage matches a device by its kind and id whatever the bus, so
-  `ctre = "TalonFX:1"` binds Talon FX 1 on any bus, and the same kind and ID on two buses would collide.
+- **Several CAN buses: an ID can name its bus.** SystemCore has five CAN buses of its own, so the same kind and ID can
+  be on more than one (four swerve modules with IDs 1 and 2 each, say). Write the bus after the ID:
+  `ids = { drive = "TalonFX:1@CAN_S1" }`, `ctre = "TalonFX:1@CAN_S1"`, `rev = "SparkMax:2@CAN_S3"`; `not_modeled`
+  entries and a `[[sensor]]`'s CANrange take it too.
+  - The buses are WPILib 2027's `CANPort` names, `CAN_S0` to `CAN_S4` and `CAN_D0` to `CAN_D19`, in any case. A Phoenix
+    device also takes `@default` (Phoenix's default bus, `new CANBus()`) or a CANivore's name (`@canivore`); a REV SPARK
+    takes only the port names. A name that looks like a port and isn't one (`@CAN_S5`) is refused, and so is a number
+    (`@1`). In simulation Phoenix's default bus is a bus of its own: Scrimmage doesn't assume it is `CAN_S0`.
+  - An ID without a bus binds that kind and ID on whichever bus your robot code puts it. If the code makes it on two
+    buses, Scrimmage won't guess: it warns, naming the buses and the `@` to add, and leaves the binding unbound. If the
+    second one appears after the first was bound, it keeps the first and warns. These are warnings, not errors. With
+    Phoenix 6 (which runs in real time), which of the two happens depends on timing, so name the bus to be sure.
+  - The same kind and ID bound with and without a bus counts as one device twice, which is an error.
+  - A motor, encoder or gyro ID with the wrong bus gets a warning naming the bus your code used. On a robot that uses one
+    bus, the other messages and the device table don't mention buses unless your config names one.
+  - A RobotPy config that names a SPARK's bus needs scrimmage-lockstep 0.11.0 or later
+    ([docs/rev.md](docs/rev.md#robotpy)). For a Java robot, run `scrimmage java build` again after updating Scrimmage,
+    so the agent names each SPARK's bus.
+  - In the Robot tab, a picker beside each CAN ID sets its bus
+    ([docs/assembler.md](docs/assembler.md#parameters-and-device-ids)).
+  - **Phoenix 6's `SwerveDrivetrain` takes one bus for all four modules** (`SwerveDrivetrainConstants`, 27.0.0-beta-1).
+    One bus per module needs per-module buses from CTRE, or your team's own swerve code; Scrimmage doesn't work around
+    it.
+  - **Pneumatics hubs are told apart by module number only**, because WPILib's simulation doesn't say which bus a PH or
+    PCM is on. **A LaserCAN takes no bus yet:** Grapple has no WPILib 2027 release.
 - **Phoenix can print a CAN error at startup.** In about 1 in 25 starts of `examples/java_swerve` under Scrimmage,
   Phoenix prints `Error -1001: Could not transmit CAN Frame` with a stack trace while `SwerveDrivetrain` sets up its
   devices (a CANcoder's or Talon FX's `Apply Configs` or `SetUpdateFrequency`); the robot still drives as usual. A
@@ -1153,6 +1177,8 @@ The end-to-end tests launch the bridge and a RobotPy program and check four thin
   pinned for Linux and Windows x64 only, until RobotPy publishes the beta to PyPI.
 - **Brownout is reported, not enforced.** Battery voltage reaches the robot code, but outputs are not
   disabled below 6.8 V the way a roboRIO would.
+- **No faults and no CAN bus load.** A breaker can't trip, a wire or a CAN bus can't come loose, and a busy bus is
+  never slower. These and other things left for later are in [docs/future-work.md](docs/future-work.md).
 - **One robot** per bridge, the same as Synthesis, and **one session per MCP server**.
 - **One robot program per machine at a time.** Scenario runs and sessions can't run in parallel on one
   machine: every robot program serves NetworkTables on port 5810, so they would read each other's values.
@@ -1190,6 +1216,7 @@ scrimmage/i18n.py  t() and tn(), the language files and the Language setting; i1
 scrimmage/locales/  one file per language (en-GB.json), and en-GB.spellings.json, the spellings its test checks
 docs/getting-started/  first-steps guides: install, try a mechanism idea, run and test your robot code
 docs/usability-future-work.md  rough edges found writing those guides, as possible future work
+docs/future-work.md  simulator features left for later: CAN bus load and faults, electrical faults
 docs/parts.md      part.toml reference, [[part]] entries, stock parts
 docs/part-tab.md   the Part tab (scrimmage edit my.step): CAD file to part folders, frame, materials, joints, re-import
 docs/assembler.md  the browser assembler (scrimmage edit): walkthrough, shortcuts, troubleshooting

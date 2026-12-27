@@ -18,6 +18,7 @@ import tomlkit
 from tomlkit.items import AoT, InlineTable, Table, Whitespace
 
 from .. import i18n
+from ..canbus import parse_bus, split_spec, typed_suffix
 from ..parts.assemble import PLACEMENT_KEYS
 from ..testrange.shooter import LAUNCHER_ONLY
 from ..testrange.spec import BUILTIN_RANGES
@@ -559,7 +560,9 @@ _SLOT_RE = re.compile(r"(?P<part>[A-Za-z0-9_]+)\.(?P<slot>[A-Za-z0-9_]+)(?:\[(?P
 _CAN_LABEL = {"TalonFX": "TalonFX", "CANcoder": "CANcoder", "Pigeon2": "Pigeon2", "SparkMax": "SPARK MAX",
               "SparkMaxAbs": "SPARK MAX", "SparkFlex": "SPARK Flex", "SparkFlexAbs": "SPARK Flex"}
 _SIM_TYPE = {"SimMotor": "ScrimmageMotor", "SimEncoder": "ScrimmageEncoder", "SimGyro": "ScrimmageGyro"}
-_DEVICE_RE = re.compile(r"(?P<label>.+?)(?: |:)(?P<id>\d+)")       # "TalonFX 3", "SPARK MAX 5", "TalonFX:3"
+# "TalonFX 3", "SPARK MAX 5", "TalonFX:3"; with its bus as a config writes it, "TalonFX:3@CAN_S2"
+_DEVICE_RE = re.compile(r"(?P<label>.+?)(?: |:)(?P<id>\d+)(?:@(?P<bus>.*))?")
+_PHOENIX_KINDS = ("TalonFX", "CANcoder", "Pigeon2")
 _SCRIMMAGE_RE = re.compile(r"(?P<type>ScrimmageMotor|ScrimmageEncoder|ScrimmageGyro):(?P<name>\S+)")
 
 
@@ -613,7 +616,7 @@ def _matched(slot: str, value, device, field: str):
         raise EditError(field, i18n.t("{slot} names its device itself ({device_setting}); change it in the part "
                                       "inspector", slot=slot,
                                       device_setting="device = {}".format(repr(value["device"]))))
-    kind, _, current = spec.partition(":")
+    kind, current, _ = split_spec(spec)     # "TalonFX:1@CAN_S1" -> TalonFX, 1
     if key == "scrimmage" or kind in _SIM_TYPE:
         m = _SCRIMMAGE_RE.fullmatch(device)
         if m is None or (kind in _SIM_TYPE and _SIM_TYPE[kind] != m["type"]):
@@ -625,19 +628,32 @@ def _matched(slot: str, value, device, field: str):
         raise EditError(field, i18n.t("{slot} isn't a device scrimmage checks ({spec}); set it in the part inspector",
                                       slot=slot, spec=spec or repr(value)))
     m = _DEVICE_RE.fullmatch(device)
-    if m is None or m["label"] not in (label, kind):
+    if m is None or _CAN_LABEL.get(m["label"], m["label"]) != label:    # SparkMax:5 for a SparkMaxAbs slot too
         raise EditError(field, i18n.t("{slot} is a {label}; {device} is another type of device: check the device type of "
                                       "{slot} in the part inspector", slot=slot, label=label, device=device))
     ident = int(m["id"])
     if not 0 <= ident <= 62:
         raise EditError(field, i18n.t("CAN IDs are 0 to 62, not {id}", id=ident))
-    return f"{kind}:{ident}", key
+    return f"{kind}:{ident}{_bus_written(m['bus'], kind in _PHOENIX_KINDS, field)}", key
+
+
+def _bus_written(text: str | None, phoenix: bool, field: str) -> str:
+    """The "@<bus>" a matched ID gets for the bus `text` names (None: none): a port in capitals, a CANivore as it was
+    written."""
+    if text is None:
+        return ""
+    try:
+        bus = parse_bus(text, phoenix=phoenix)
+    except ValueError as e:
+        raise EditError(field, str(e)) from None
+    return typed_suffix(bus, text)
 
 
 def match_devices(doc, matches) -> None:
     """Point each slot at the device the robot code made: {slot: device} with slot as the device check names it
-    ("fl.drive", "fl.drive[1]") and device as its rows do ("TalonFX 3", "SPARK MAX 5", "ScrimmageMotor:fl_drive"; also
-    "TalonFX:3"), always the slot's own device type. All of them change in one go, so two slots can swap IDs."""
+    ("fl.drive", "fl.drive[1]") and device as its rows' config IDs do (DeviceRow.suggest_ids: "TalonFX:3",
+    "TalonFX:3@CAN_S2" when the robot code uses several buses, "ScrimmageMotor:fl_drive"; also "TalonFX 3"), always the
+    slot's own device type, the bus written as given. All of them change in one go, so two slots can swap IDs."""
     if not isinstance(matches, dict) or not matches:
         raise EditError("devices/matches", i18n.t("matches must name at least one slot and the device for it"))
     planned = []

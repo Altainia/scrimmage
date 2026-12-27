@@ -64,6 +64,12 @@ def test_list_of_ids_makes_one_binding_per_controller(tmp_path):
     ({"roller": "Spark:3"}, r"other devices take a table of binding keys, e\.g\. \{ can = \"VictorSPX\[3\]\" \}\)$"),
     ({"roller": {"pwm": 1, "joint": "x"}}, r"'joint' comes from the part"),
     ({"roller": 5}, r"must be \"<Kind>:<number>\", a table of binding keys"),
+    ({"roller": {"ctre": "TalonFX:5", "bus": "CAN_S1"}},
+     r"ids: roller: a table takes no 'bus'; write the bus in the ID: ctre = \"TalonFX:5@CAN_S1\"$"),
+    ({"roller": {"rev": "SparkMax:3", "bus": "CAN_S2"}},
+     r"ids: roller: a table takes no 'bus'; write the bus in the ID: rev = \"SparkMax:3@CAN_S2\"$"),
+    ({"roller": {"pwm": 1, "bus": "CAN_S1"}},
+     r"ids: roller: a table takes no 'bus'; write the bus in the ID: ctre = \"TalonFX:3@CAN_S1\"$"),
 ])
 def test_id_errors(ids, message):
     with pytest.raises(PartError, match=message):
