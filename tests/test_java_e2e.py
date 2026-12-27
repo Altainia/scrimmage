@@ -413,20 +413,32 @@ def test_tuner_x_project_follows_scrimmage_physics(tmp_path, caplog):
 # The 30 s hold measured for Task 8 is in .superpowers/sdd/2026-10-11-java-ctre/task-8-report.md. The Talon's enable
 # times out about 100 ms into a hold, so 5 s guards the same wind-up regression.
 MM_HOLD = 5.0
+# The hold starts MM_INTO_MOVE s after the rotor starts moving (it has moved MM_MOVING rotations), not a fixed time after
+# enabling: from enabling to the first move takes the DS frame, a robot loop, Phoenix's enable and its first output
+# frame, about 0.15 to 0.27 s here and more on a slow CI runner. Motion Magic starts from rest at 40 rps/s through a
+# P loop, so the rotor covers ~0.4 rotations in its first 0.22 s and ~2 in its first 0.3 s: a fixed 0.5 s after enabling
+# caught it at 0.40 rotations on a runner where the enable came ~0.1 s later than here.
+MM_MOVING = 0.02
+MM_INTO_MOVE = 0.3
 
 
 async def motion_magic_run(cfg: Path, hold: float) -> dict:
-    """PROBE_MODE=mm: Motion Magic on TalonFX 1 to 20 rotor rotations. Enable, advance 0.5 s (mid-move),
-    optionally wait `hold` wall seconds, then advance 3 s. Rotor position is read from the joint (ground truth).
-    "log" is the probe's last few cfg/mm console lines, for assertion messages."""
+    """PROBE_MODE=mm: Motion Magic on TalonFX 1 to 20 rotor rotations. Enable, advance until the rotor moves, then
+    MM_INTO_MOVE s more (mid-move), optionally wait `hold` wall seconds, then advance 3 s. Rotor position is read from
+    the joint (ground truth). "started" is the simulated time from enabling to the first move. "log" is the probe's
+    last few cfg/mm console lines, for assertion messages."""
     s = Session(cfg, nt=False)
     trace: list[float] = []
     try:
         await s.start()
         await s.advance(0.5)                     # disabled: Phoenix finishes applying the config
-        s.set_mode("teleop")
         record = lambda t: trace.append(s.state()["joints"]["left_center"]["position"] / (2 * math.pi) * 10.0)
-        await s.advance(0.5, record)
+        record(s.t)
+        rest, enabled_at = trace[0], s.t
+        s.set_mode("teleop")
+        await s.advance(2.0, record, stop=lambda: abs(trace[-1] - rest) > MM_MOVING)
+        started = s.t - enabled_at
+        await s.advance(MM_INTO_MOVE, record)
         mid = trace[-1]
         if hold:
             await asyncio.sleep(hold)            # the robot and physics keep running in real time meanwhile
@@ -435,8 +447,9 @@ async def motion_magic_run(cfg: Path, hold: float) -> dict:
         lines = [l["text"] for l in s.console()["lines"]]
         cfg_lines = [l for l in lines if l.startswith("cfg ")]
         mm_lines = [l for l in lines if l.startswith("mm pos=")]
-        return {"mid": mid, "peak": max(trace), "final": trace[-1], "foreign_writes": s.status()["foreign_writes"],
-                "cfg": cfg_lines, "log": "\n".join(cfg_lines + mm_lines[-(10 - len(cfg_lines)):])}
+        return {"started": round(started, 3), "mid": mid, "peak": max(trace), "final": trace[-1],
+                "foreign_writes": s.status()["foreign_writes"], "cfg": cfg_lines,
+                "log": "\n".join(cfg_lines + mm_lines[-(10 - len(cfg_lines)):])}
     finally:
         await s.stop()
 
