@@ -715,10 +715,13 @@ both when it launches the robot for you. Without `SCRIMMAGE_AGENT_JAR` the scrip
 - **CAN IDs must be unique across buses.** Phoenix 6 2027 puts the bus in each device's name
   (`Talon FX (v6)[can_s0][1]`), and Scrimmage matches a device by its kind and id whatever the bus, so
   `ctre = "TalonFX:1"` binds Talon FX 1 on any bus, and the same kind and ID on two buses would collide.
-- **Phoenix can print a CAN error at startup.** Seen once in nine runs of `scenarios/swerve_auto.toml` (the first
-  after a build): `Error -1001: Could not transmit CAN Frame` with a stack trace, from a CANcoder's `Apply Configs`,
-  while the robot still drove as usual. A scenario's "no stack trace in the console" check fails on that run; run it
-  again.
+- **Phoenix can print a CAN error at startup.** In about 1 in 25 starts of `examples/java_swerve` under Scrimmage,
+  Phoenix prints `Error -1001: Could not transmit CAN Frame` with a stack trace while `SwerveDrivetrain` sets up its
+  devices (a CANcoder's or Talon FX's `Apply Configs` or `SetUpdateFrequency`); the robot still drives as usual. A
+  scenario's "no stack trace in the console" check fails on that run; run it again. What is known: it comes before
+  Scrimmage writes anything to those devices, it happens with the lockstep extension left out too, and it didn't
+  happen in 470 starts of the same robot outside a Scrimmage session (with and without a WebSocket server,
+  the agent, the extension, and Scrimmage's exact launch settings). The cause isn't found yet.
 - **Check `getConfigurator().apply()` StatusCodes** in robot code, and retry up to 5 times (CTRE's idiom).
   A silently failed apply looks exactly like "the motor never moves", in sim and on hardware.
 - **Phoenix runs in real time.** Phoenix 6's simulation runs on the wall clock, not on WPILib's simulated
