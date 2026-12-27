@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import json
 import math
-import re
 import time
 from collections import deque
 from typing import Any, Callable, Iterable
+
+from .canbus import PHOENIX_BUS
 
 DeviceKey = tuple[str, str]  # (type, device)
 
@@ -41,12 +42,6 @@ SENT_HISTORY = 8
 SENT_WINDOW = 1.0
 LATE_ECHO = 10.0
 SENT_CAP = 4096
-
-
-# Phoenix 6 2027 puts the CAN bus in each SimDevice name: "Talon FX (v6)[can_s0][1]", "CANcoder (v6)[can_s1][2]",
-# "Talon FX (v6)[can_s0][1]/Rotor Sensor". scrimmage keys them without it ("Talon FX (v6)[1]", what 2026 named them and
-# `ctre = "TalonFX:1"` binds); devices of one kind and id on two buses would share a key.
-PHOENIX_BUS = re.compile(r"(?<=\(v6\))\[[^\[\]]*\](?=\[\d+\])")
 
 
 class HalState:
