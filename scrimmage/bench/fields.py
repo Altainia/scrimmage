@@ -27,6 +27,7 @@ class Field:
     choices: str | None  # a kind for `choices()`, or None
     length: bool  # also readable as `<key>_in`
     default: object | None
+    limit: str | None = None  # "positive" (more than 0) or "nonneg" (0 or more), as the loader checks it
 
 
 def _load() -> dict[str, Field]:
@@ -36,7 +37,8 @@ def _load() -> dict[str, Field]:
         for key in keys:
             v = raw[section][key]
             out[f"{section}.{key}"] = Field(section=section, key=key, unit=v.get("unit"), help=v["help"],
-                                            choices=v.get("choices"), length=key in lengths, default=v.get("default"))
+                                            choices=v.get("choices"), length=key in lengths, default=v.get("default"),
+                                            limit=v.get("limit"))
     return out
 
 
@@ -92,5 +94,5 @@ def choices(kind: str, raw: dict) -> list[str]:
 def fields_payload() -> dict:
     """What the page needs: every field's help, and the choice lists that do not depend on the idea."""
     return {"fields": {d: {"unit": f.unit, "help": f.help, "choices": f.choices, "length": f.length,
-                           "default": f.default} for d, f in FIELDS.items()},
+                           "default": f.default, "limit": f.limit} for d, f in FIELDS.items()},
             "choices": {k: choices(k, {}) for k in _FIXED}}

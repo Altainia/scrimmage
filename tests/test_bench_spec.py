@@ -313,3 +313,22 @@ def test_cross_references(tmp_path):
     raw["wheel"].append(copy.deepcopy(raw["wheel"][0]))
     with pytest.raises(BenchError, match="twice|duplicate"):
         parse_bench(raw, tmp_path)
+
+
+def test_a_size_of_zero_says_why_and_what_works(tmp_path):
+    """A plate with no thickness is refused (MuJoCo has no shape of size 0): the message names the key's field, says
+    every number must be more than 0 and that even 1 mm works. A wheel's diameter, one number, says the same."""
+    raw = pinch()
+    raw["plate"] = [{"name": "p", "center": [0, 0, -0.5], "size": [0.26, 0.2, 0.0]}]
+    with pytest.raises(BenchError) as e:
+        parse_bench(raw, tmp_path)
+    assert e.value.key == "plate.p.size"
+    assert "must be more than 0 in each of its 3 numbers" in str(e.value) and "0.001 m works" in str(e.value)
+    raw = pinch()
+    raw["wheel"][0]["diameter_in"] = 0
+    with pytest.raises(BenchError, match=r"diameter_in must be more than 0 \(a shape needs some size; even 0.001 m"):
+        parse_bench(raw, tmp_path)
+    raw = pinch()
+    raw["piece"]["mass"] = 0
+    with pytest.raises(BenchError, match=r"mass must be more than 0, not 0$"):
+        parse_bench(raw, tmp_path)

@@ -48,3 +48,97 @@ def test_payload_leaves_out_raw_dependent_choices():
     p = fields_payload()
     assert p["fields"]["wheel.diameter"]["unit"] == "m" and p["fields"]["wheel.diameter"]["length"] is True
     assert set(p["choices"]) == {"pieces", "materials", "treads", "motors", "controls", "units", "plate_roles"}
+
+
+# Extra tables so every limited key the loader reads is read at least once (a belt plate, a sprung bar, a curve by
+# its two ends, a flight with its target and ring, a [run]).
+_EXTRA = """
+[[plate]]
+name = "belt"
+center = [0.0, 0.0, -0.5]
+size = [0.2, 0.1, 0.01]
+role = "belt"
+shaft = "top"
+pulley_diameter = 0.05
+
+[[bar]]
+name = "sprung"
+center = [0.0, 0.0, -0.8]
+axis = [0.0, 1.0, 0.0]
+length = 0.2
+diameter = 0.02
+spring = 100.0
+travel = 0.01
+
+[[curve]]
+name = "ends"
+center = [0.0, 0.0, -1.2]
+radius_start = 0.2
+radius_end = 0.3
+start_deg = 0
+end_deg = 90
+width = 0.1
+
+[flight]
+outlet = "goal"
+height = 0.5
+target_distance = 3.0
+target_height = 2.0
+ring_diameter = 0.5
+
+[run]
+duration = 1.0
+jam_distance = 0.01
+"""
+
+
+def _loader_limits() -> dict[str, str]:
+    """Each key's limit as the loader checks it ("positive", "nonneg"), recorded while it reads the examples."""
+    import tomllib
+    from unittest import mock
+    from scrimmage.bench import spec
+    seen: dict[str, str | None] = {}
+    num, vec = spec._Table.num, spec._Table.vec
+
+    def note(t, key, positive=False, nonneg=False):
+        lim = "positive" if positive else "nonneg" if nonneg else None
+        dotted = f"{t.section}.{key}"
+        assert seen.get(dotted, lim) == lim, dotted
+        seen[dotted] = lim
+
+    def num2(self, key, default=spec._REQ, *, positive=False, nonneg=False, length=False):
+        note(self, key, positive, nonneg)
+        return num(self, key, default, positive=positive, nonneg=nonneg, length=length)
+
+    def vec2(self, key, n=3, default=spec._REQ, *, positive=False, length=False):
+        note(self, key, positive)
+        return vec(self, key, n, default, positive=positive, length=length)
+
+    ex = DOCS.parent / "examples" / "bench"
+    with mock.patch.object(spec._Table, "num", num2), mock.patch.object(spec._Table, "vec", vec2):
+        for f in sorted(ex.glob("*.toml")):
+            if not f.name.endswith(".fit.toml"):
+                spec.load_bench(f)
+        raw = tomllib.loads((ex / "bounce_bar.toml").read_text(encoding="utf-8"))
+        extra = tomllib.loads(_EXTRA)
+        for k in ("plate", "bar", "curve"):
+            raw[k] = raw.get(k, []) + extra[k]
+        raw["flight"], raw["run"] = extra["flight"], extra["run"]
+        raw["flight"]["outlet"] = raw["outlet"][0]["name"]
+        spec.parse_bench(raw, ex)
+        raw["piece"] = {"kind": "squishy", "shape": "sphere", "size": [0.15], "mass": 0.2, "stiffness_n": 20.0,
+                        "stiffness_exponent": 1.5, "restitution": 0.5, "inertia_factor": 0.4, "inertia": [1e-4] * 3}
+        spec.parse_bench(raw, ex)
+    return {k: v for k, v in seen.items() if v}
+
+
+def test_limits_match_the_loader():
+    """fields.toml's `limit` (what the shape editor's - button keeps to) is what the loader refuses outside of."""
+    from scrimmage.bench.spec import _SECTIONS
+    loader = _loader_limits()
+    marked = {d: f.limit for d, f in FIELDS.items() if f.limit}
+    # a limit the loader has on a key fields.toml lists (keys outside _SECTIONS, as `flex`'s own, aren't fields)
+    assert {d: v for d, v in loader.items() if d in FIELDS} == marked
+    assert all(f.limit in (None, "positive", "nonneg") for f in FIELDS.values())
+    assert set(marked) <= {f"{s}.{k}" for s, (keys, _) in _SECTIONS.items() for k in keys}
+    assert fields_payload()["fields"]["plate.size"]["limit"] == "positive"
