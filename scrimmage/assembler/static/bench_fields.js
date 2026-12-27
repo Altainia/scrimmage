@@ -56,6 +56,22 @@ export const meters = (field) => {
   return def && def.length ? m : field;
 };
 
+// An entry's values (as the file has them) with each left-out key that has a `derived` rule filled as the loader reads
+// it (shaft control from target_rps or voltage, else free; plate role part): fields.py's effective, from the same rule
+// table in the fields payload. `fields` defaults to the payload's.
+export function effectiveOf(section, values, fields = bench.fields && bench.fields.fields) {
+  const given = values || {};
+  const isSet = (k) => given[k] != null || given[`${k}_in`] != null;
+  const out = { ...given };
+  for (const [d, def] of Object.entries(fields || {})) {
+    const k = d.slice(section.length + 1);
+    if (!d.startsWith(`${section}.`) || !def.derived || given[k] != null) continue;
+    const rule = def.derived.find((r) => !("if_set" in r) || isSet(r.if_set));
+    if (rule) out[k] = rule.value;
+  }
+  return out;
+}
+
 function choiceList(kind) {
   const merged = bench.idea ? bench.idea.merged : {};
   if (kind === "shafts") return Object.keys(merged.shaft || {});

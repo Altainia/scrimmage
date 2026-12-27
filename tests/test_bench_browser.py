@@ -1693,3 +1693,18 @@ def test_put_on_a_robot_opens_after_a_refused_answer(make_bench_page, tmp_path):
         page.click("#bench-put-go")
     page.wait_for_function("window.__scrimmage && __scrimmage.mode === 'robot' && __scrimmage.state")
     page.wait_for_selector("#add-dialog[open]")
+
+
+def test_effective_of_matches_python(make_bench_page):
+    """bench_fields.js's effectiveOf fills left-out keys as fields.py's effective does, from the payload's rules."""
+    from scrimmage.bench.fields import effective
+    page = make_bench_page()
+    cases = [("shaft", {}), ("shaft", {"target_rps": 40}), ("shaft", {"voltage": 6}),
+             ("shaft", {"target_rps": 40, "voltage": 6}), ("shaft", {"control": "free", "target_rps": 40}),
+             ("shaft", {"control": None, "voltage": 3}), ("plate", {}), ("plate", {"role": "belt"}),
+             ("plate", {"pulley_diameter_in": 2}), ("wheel", {"diameter": 0.1})]
+    got = page.evaluate("""async (cases) => {
+        const m = await import(new URL("bench_fields.js", document.baseURI).href);
+        return cases.map(([s, v]) => m.effectiveOf(s, v));
+    }""", cases)
+    assert got == [effective(s, v) for s, v in cases]

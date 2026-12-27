@@ -3,6 +3,17 @@
 # (see fields.py); `default` is what the parser uses when the key is left out (absent where it is required or computed);
 # `limit` is what the parser refuses outside of: "positive" (more than 0) or "nonneg" (0 or more), as the shape
 # editor's - button keeps to (tests/test_bench_fields.py checks it against the parser).
+#
+# The shape editor's metadata (tests/test_bench_fields.py checks each against the loader):
+#   group       the key's heading in the inspector (fields.py group_label gives its words)
+#   axes        a vector whose components are x, y, z; `axis` a single number along one; `measures` a length along
+#               the shape ("diameter", "width", "length", "radius", "thickness"), for the axis marker
+#   shown_when  when the key applies: { key = [values] }, { key = "set" } or { key = "unset" }, ANDed, read against
+#               the entry's effective values (fields.py effective: a left-out key with `derived` filled by its rules)
+#   unset       what leaving a choice out means, after "(not set: ...)"
+#   seed        what a mode switch writes when the key becomes required
+#   when        [section.key.when.<value>] (or .set, for any value): the keys that choice requires and forbids
+#   vector      "velocity": the editor can show it as a speed and a direction
 
 [bench.name]
 help = "the idea's short name, used in pictures, tables and the gallery"
@@ -21,476 +32,692 @@ default = ""
 
 [piece.name]
 help = "the piece's name"
+group = "Kind"
 
 [piece.preset]
 help = "a ready-made ball (any key below overrides its numbers) or a range's piece, such as 2024-note (it is its preset)"
 choices = "pieces"
+group = "Kind"
+unset = "your own numbers below"
 
 [piece.kind]
 help = "squishy is a foam ball; rigid is anything hard"
+group = "Kind"
 
 [piece.shape]
 help = "sphere, box, cylinder, disc (a short cylinder), ring (a hollow round, the range's) or mesh (from a file)"
+group = "Kind"
 
 [piece.size]
 unit = "m"
 help = "sphere [diameter]; box [x, y, z]; cylinder or disc [diameter, length]; ring [diameter, inner diameter, length]"
 limit = "positive"
+group = "Size and mass"
+shown_when = { mesh = "unset" }
 
 [piece.mass]
 unit = "kg"
 help = "how heavy it is"
 limit = "positive"
+group = "Size and mass"
 
 [piece.inertia]
 unit = "kg m²"
 help = "how hard it is to spin, [Ixx, Iyy, Izz]; left out, it is worked out from the shape"
 limit = "positive"
+group = "Size and mass"
 
 [piece.stiffness_n]
 unit = "N"
 help = "foam ball: the force to squeeze it by a quarter of its width"
 limit = "positive"
+group = "Squish and bounce"
 
 [piece.stiffness_exponent]
 help = "foam ball: how fast it gets stiffer as it squeezes"
 limit = "positive"
+group = "Squish and bounce"
 
 [piece.restitution]
 help = "foam ball, or a flex ring: how bouncy, above 0 and up to 1 (below 1 for a flex)"
 limit = "positive"
+group = "Squish and bounce"
 
 [piece.inertia_factor]
 help = "foam ball: how its mass is spread, for how hard it is to spin"
 limit = "positive"
+group = "Size and mass"
 
 [piece.stiffness]
 unit = "N/m"
 help = "rigid only: how stiff its own surface is (higher is harder); left out, a piece preset's own, else it is hard"
 limit = "positive"
+group = "Squish and bounce"
 
 [piece.drag_coefficient]
 help = "rigid only, in [flight]: the drag coefficient on its shadow (0 or more); left out, 1.17, an estimate"
 default = 1.17          # estimate: rigid_aero.DRAG_COEFFICIENT, Hoerner's broadside flat plate (an estimate for a whole piece)
+group = "Air"
 
 [piece.spin_damping]
 unit = "N m s/rad"
 help = "rigid only, in [flight]: how fast the air slows its spin (0 or more)"
 default = 0.0
+group = "Air"
 
 [piece.flex]
 help = "true: a ring is a soft flex body, experimental and about 100 times slower; left out, false"
+group = "Squish and bounce"
 
 [piece.mesh]
 help = "mesh shape: an STL or OBJ file, next to the bench file"
+group = "Kind"
 
 [piece.units]
-help = "mesh shape: the unit the file was drawn in"
+help = "the unit the mesh file was drawn in"
 choices = "units"
+group = "Kind"
+shown_when = { mesh = "set" }
+unset = "none yet; a mesh needs one"
 
 [shaft.motor]
 help = "the motor that turns it; left out, it is a free roller"
 choices = "motors"
+group = "Motor"
+shown_when = { coupled_to = "unset" }
+unset = "no motor: a free roller"
+seed = "KrakenX60"
 
 [shaft.count]
-help = "how many motors drive the shaft"
+help = "how many of that motor drive the shaft"
 default = 1
+group = "Motor"
+shown_when = { coupled_to = "unset", motor = "set" }
 
 [shaft.gearing]
 help = "motor turns per shaft turn (3.0 is 3:1 down)"
 limit = "positive"
 default = 1.0
+group = "Motor"
+shown_when = { coupled_to = "unset", motor = "set" }
 
 [shaft.wheel_inertia]
 unit = "kg m²"
 help = "how hard the wheels, hubs and shaft are to spin"
 limit = "nonneg"
+group = "Inertia"
 
 [shaft.added_inertia]
 unit = "kg m²"
 help = "extra spin weight, such as a flywheel"
 limit = "nonneg"
 default = 0.0
+group = "Inertia"
 
 [shaft.control]
 help = "speed holds a target speed, voltage applies fixed volts, free is not driven"
 choices = "controls"
+group = "Control"
+shown_when = { coupled_to = "unset" }
+unset = "from the keys below: speed with target_rps, voltage with voltage, else free"
+derived = [{ if_set = "target_rps", value = "speed" }, { if_set = "voltage", value = "voltage" }, { value = "free" }]
+
+[shaft.control.when.speed]
+requires = ["motor", "target_rps", "kP"]
+forbids = ["voltage"]
+
+[shaft.control.when.voltage]
+requires = ["motor", "voltage"]
+forbids = ["target_rps", "kP", "kS", "kV", "stator_limit", "supply_limit"]
+
+[shaft.control.when.free]
+forbids = ["target_rps", "kP", "kS", "kV", "stator_limit", "supply_limit", "voltage"]
 
 [shaft.target_rps]
 unit = "rps"
 help = "the speed to hold, in turns per second"
 limit = "positive"
+group = "Control"
+shown_when = { control = ["speed"] }
+seed = 40.0
 
 [shaft.voltage]
 unit = "V"
 help = "fixed volts to apply, instead of holding a speed"
+group = "Control"
+shown_when = { control = ["voltage"] }
+seed = 6.0
 
 [shaft.kP]
 unit = "V per rps"
-help = "how hard the motor pushes for each rps it is short; needed with a target speed"
+help = "how hard the motor pushes for each rps it is short"
 limit = "nonneg"
+group = "Control"
+shown_when = { control = ["speed"] }
+seed = 0.5
 
 [shaft.kS]
 unit = "V"
 help = "volts just to get the shaft moving"
 limit = "nonneg"
 default = 0.0
+group = "Control"
+shown_when = { control = ["speed"] }
 
 [shaft.kV]
 unit = "V per rps"
 help = "volts for each rps of speed; left out, it comes from the motor and gearing"
 limit = "positive"
+group = "Control"
+shown_when = { control = ["speed"] }
 
 [shaft.stator_limit]
 unit = "A"
-help = "most current in the motor, for speed control"
+help = "the most current in the motor"
 limit = "positive"
+group = "Control"
+shown_when = { control = ["speed"] }
 
 [shaft.supply_limit]
 unit = "A"
-help = "most current from the battery, for speed control"
+help = "the most current drawn from the battery"
 limit = "positive"
+group = "Control"
+shown_when = { control = ["speed"] }
 
 [shaft.coupled_to]
 help = "belted or geared to this other shaft, with no motor of its own"
 choices = "shafts"
+group = "Coupling"
+unset = "not coupled"
+
+[shaft.coupled_to.when.set]     # coupled to any shaft: the coupling drives it, so no motor or control of its own
+requires = ["ratio"]
+forbids = ["motor", "count", "gearing", "control", "target_rps", "kP", "kS", "kV", "stator_limit", "supply_limit", "voltage"]
 
 [shaft.ratio]
-help = "with coupled_to: how many times the other shaft's speed this one turns"
+help = "how many times the other shaft's speed this one turns"
 default = 1.0
+group = "Coupling"
+shown_when = { coupled_to = "set" }
+seed = 1.0
 
 [wheel.name]
 help = "the wheel's name"
+group = "Shaft"
 
 [wheel.shaft]
-help = "the shaft that turns this wheel"
+help = "what turns this wheel; a shaft's wheels share its axis line"
 choices = "shafts"
+group = "Shaft"
+unset = "none yet; a wheel needs one"
 
 [wheel.center]
 unit = "m"
 help = "where its middle is, [x, y, z]"
+group = "Placement"
+axes = true
 
 [wheel.axis]
 help = "the line it spins about; [0, 1, 0] moves its top forward"
 default = [0.0, 1.0, 0.0]
+group = "Placement"
+axes = true
 
 [wheel.diameter]
 unit = "m"
-help = "the wheel's outside diameter, tread included"
+help = "across the outside, tread included"
 limit = "positive"
+group = "Size"
+measures = "diameter"
 
 [wheel.width]
 unit = "m"
 help = "how wide the wheel is, along its axis"
 limit = "positive"
+group = "Size"
+measures = "width"
 
 [wheel.tread]
 help = "the rubber on the wheel; a lower number is softer and grippier"
 choices = "treads"
 default = "35A"
+group = "Surface"
 
 [plate.name]
 help = "the plate's name"
+group = "Placement"
 
 [plate.center]
 unit = "m"
 help = "where the middle of the plate is, [x, y, z]"
+group = "Placement"
+axes = true
 
 [plate.size]
 unit = "m"
 help = "the plate's full length, width and thickness, [x, y, z]"
 limit = "positive"
+group = "Size"
+axes = true
 
 [plate.rot_deg]
 unit = "degrees"
 help = "how it is turned about x, then y, then z; [0, -20, 0] lifts the +x end"
 default = [0.0, 0.0, 0.0]
+group = "Placement"
+axes = true
 
 [plate.material]
 help = "what it is made of, which sets how grippy it is"
 choices = "materials"
 default = "polycarbonate"
+group = "Surface"
 
 [plate.role]
 help = "what the plate is on a robot: part of the idea, the floor it stands in for (left off a robot), or a belt a shaft drives"
 choices = "plate_roles"
 default = "part"
+group = "Role"
+derived = [{ value = "part" }]
+
+[plate.role.when.belt]
+requires = ["shaft", "pulley_diameter"]
+forbids = ["surface_speed"]     # the loader refuses a belt's surface_speed: its shaft sets the speed
+
+[plate.role.when.part]
+forbids = ["shaft", "pulley_diameter"]
+
+[plate.role.when.floor]
+forbids = ["shaft", "pulley_diameter"]
 
 [plate.shaft]
-help = "a belt only: the shaft that drives it"
+help = "the shaft whose pulley drives the belt"
 choices = "shafts"
+group = "Role"
+shown_when = { role = ["belt"] }
+unset = "none yet; a belt needs one"
 
 [plate.pulley_diameter]
 unit = "m"
-help = "a belt only: the diameter of the pulley on its shaft; the belt runs at the shaft's turns per second times pi times this"
+help = "the pulley on its shaft; the belt runs at the shaft's turns per second times pi times this"
 limit = "positive"
+group = "Role"
+shown_when = { role = ["belt"] }
+seed = 0.0508
 
 [plate.surface_speed]
 unit = "m/s"
 help = "how fast its surface moves along its own x (every face of the box does), as a conveyor does; negative runs back"
 default = 0.0
+group = "Role"
+shown_when = { role = ["part", "floor"] }
+axis = "x"
 
 [bar.name]
 help = "the bar's name"
+group = "Placement"
 
 [bar.a]
 unit = "m"
 help = "one end of the bar, [x, y, z]; give both ends, or a center, axis and length"
+group = "Placement"
+axes = true
+shown_when = { center = "unset", axis = "unset", length = "unset" }
 
 [bar.b]
 unit = "m"
 help = "the other end of the bar, [x, y, z]"
+group = "Placement"
+axes = true
+shown_when = { center = "unset", axis = "unset", length = "unset" }
 
 [bar.center]
 unit = "m"
 help = "the middle of the bar, [x, y, z], used with axis and length"
+group = "Placement"
+axes = true
+shown_when = { a = "unset", b = "unset" }
 
 [bar.axis]
 help = "the direction the bar points, used with center and length"
+group = "Placement"
+axes = true
+shown_when = { a = "unset", b = "unset" }
 
 [bar.length]
 unit = "m"
-help = "how long the bar is, used with center and axis"
+help = "end to end, used with center and axis"
 limit = "positive"
+group = "Size"
+measures = "length"
+shown_when = { a = "unset", b = "unset" }
 
 [bar.diameter]
 unit = "m"
 help = "how thick the bar or tube is"
 limit = "positive"
+group = "Size"
+measures = "diameter"
 
 [bar.material]
 help = "what it is made of, which sets how grippy it is"
 choices = "materials"
 default = "polycarbonate"
+group = "Surface"
 
 [bar.spring]
 unit = "N/m"
 help = "makes it springy along spring_axis, like a bounce bar; left out, it is fixed"
 limit = "positive"
+group = "Spring"
 
 [bar.travel]
 unit = "m"
-help = "with a spring: how far it can give each way"
+help = "how far it can give each way"
 limit = "positive"
+group = "Spring"
+shown_when = { spring = "set" }
 
 [bar.spring_axis]
-help = "the direction a springy bar gives"
+help = "the direction it gives"
 default = [0.0, 0.0, 1.0]
+group = "Spring"
+axes = true
+shown_when = { spring = "set" }
 
 [curve.name]
 help = "the curve's name"
+group = "Placement"
 
 [curve.center]
 unit = "m"
 help = "a point on the line the curve bends around, [x, y, z]"
+group = "Placement"
+axes = true
 
 [curve.axis]
 help = "the line the curve bends around"
 default = [0.0, 1.0, 0.0]
+group = "Placement"
+axes = true
 
 [curve.zero_dir]
 help = "where 0 degrees points; about the default axis, 0 is forward"
 default = [1.0, 0.0, 0.0]
+group = "Placement"
+axes = true
 
 [curve.radius]
 unit = "m"
 help = "the inside radius, if it stays the same all the way round"
 limit = "positive"
+group = "Arc"
+measures = "radius"
+shown_when = { radius_start = "unset", radius_end = "unset" }
 
 [curve.radius_start]
 unit = "m"
 help = "the inside radius at the start angle, for a flare or spiral"
 limit = "positive"
+group = "Arc"
+measures = "radius"
+shown_when = { radius = "unset" }
 
 [curve.radius_end]
 unit = "m"
 help = "the inside radius at the end angle, for a flare or spiral"
 limit = "positive"
+group = "Arc"
+measures = "radius"
+shown_when = { radius = "unset" }
 
 [curve.start_deg]
 unit = "degrees"
 help = "where the curve starts: 0 is forward, 90 up, 180 back, 270 down"
+group = "Arc"
 
 [curve.end_deg]
 unit = "degrees"
 help = "where the curve ends; the span is at most 360 degrees"
+group = "Arc"
 
 [curve.width]
 unit = "m"
 help = "how wide the strip is, along the axis"
 limit = "positive"
+group = "Size"
+measures = "width"
 
 [curve.thickness]
 unit = "m"
 help = "how thick the plate is, on the outside of the radius"
 limit = "positive"
 default = 0.003175
+group = "Size"
+measures = "thickness"
 
 [curve.material]
 help = "what it is made of, which sets how grippy it is"
 choices = "materials"
 default = "polycarbonate"
+group = "Surface"
 
 [cad.name]
 help = "the part's name; its shapes are named after it"
+group = "Source"
 
 [cad.part]
 help = "a part folder from the FreeCAD exporter, instead of a mesh"
+group = "Source"
+shown_when = { mesh = "unset" }
 
 [cad.mesh]
 help = "an STL or OBJ file, next to the bench file; it stays fixed"
+group = "Source"
+shown_when = { part = "unset" }
 
 [cad.units]
-help = "with a mesh: the unit the file was drawn in"
+help = "the unit the mesh file was drawn in"
 choices = "units"
+group = "Source"
+shown_when = { mesh = "set" }
+unset = "none yet; a mesh needs one"
 
 [cad.center]
 unit = "m"
 help = "where the file's origin goes, [x, y, z]"
 default = [0.0, 0.0, 0.0]
+group = "Placement"
+axes = true
 
 [cad.rot_deg]
 unit = "degrees"
 help = "how it is turned about x, then y, then z"
 default = [0.0, 0.0, 0.0]
+group = "Placement"
+axes = true
 
 [cad.material]
 help = "what its shapes are made of, which sets how grippy they are"
 choices = "materials"
 default = "polycarbonate"
+group = "Surface"
 
 [cad.slots]
-help = "with a part folder: which bench shaft turns each of its motor slots"
+help = "which bench shaft turns each of the part's motor slots"
+group = "Surface"
+shown_when = { mesh = "unset" }
 
 [cad.tread]
-help = "with a part folder: the rubber on its wheels"
+help = "the rubber on the part's wheels"
 choices = "treads"
 default = "35A"
+group = "Surface"
+shown_when = { mesh = "unset" }
 
 [inlet.name]
 help = "the inlet's name"
+group = "Placement"
 
 [inlet.center]
 unit = "m"
 help = "where a new piece's middle appears, [x, y, z]"
+group = "Placement"
+axes = true
 
 [inlet.size]
 unit = "m"
 help = "the box pieces appear in; it must keep the whole piece clear of every shape"
 limit = "positive"
+group = "Placement"
+axes = true
 
 [inlet.count]
 help = "how many pieces to feed"
 default = 1
+group = "Feed"
 
 [inlet.rate]
 unit = "per s"
 help = "how many pieces appear each second"
 limit = "positive"
 default = 5.0
+group = "Feed"
 
 [inlet.velocity]
 unit = "m/s"
 help = "how fast a piece is moving as it appears, [x, y, z]"
 default = [0.0, 0.0, 0.0]
+group = "Motion"
+axes = true
+vector = "velocity"
 
 [inlet.spin]
 unit = "rad/s"
 help = "how fast a piece is spinning as it appears, [x, y, z]"
 default = [0.0, 0.0, 0.0]
+group = "Motion"
+axes = true
 
 [inlet.spread_speed]
 unit = "m/s"
 help = "random variation in the starting speed"
 limit = "nonneg"
 default = 0.0
+group = "Spread"
 
 [inlet.spread_position]
 unit = "m"
 help = "random variation in where pieces start"
 limit = "nonneg"
 default = 0.0
+group = "Spread"
 
 [inlet.spread_time]
 unit = "s"
 help = "random variation in when pieces start"
 limit = "nonneg"
 default = 0.0
+group = "Spread"
 
 [inlet.seed]
 help = "the random seed; the same seed gives the same run"
 default = 1
+group = "Feed"
 
 [outlet.name]
 help = "the outlet's name"
+group = "Placement"
 
 [outlet.center]
 unit = "m"
 help = "the middle of the box, [x, y, z]"
+group = "Placement"
+axes = true
 
 [outlet.size]
 unit = "m"
 help = "the box's full size; a piece whose middle enters it counts as out"
 limit = "positive"
+group = "Placement"
+axes = true
 
 [flight.outlet]
 help = "which outlet's pieces to fly through the air"
 choices = "outlets"
+group = "Flight"
+unset = "none yet; a flight needs one"
 
 [flight.height]
 unit = "m"
 help = "how high the bench origin is above the floor"
 limit = "nonneg"
 default = 0.0
+group = "Flight"
+shown_when = { goal = "unset" }
 
 [flight.target_distance]
 unit = "m"
 help = "how far forward of the origin the target is"
 limit = "positive"
+group = "Flight"
 
 [flight.target_height]
 unit = "m"
 help = "how high the target is above the floor"
 limit = "nonneg"
+group = "Flight"
 
 [flight.ring_diameter]
 unit = "m"
 help = "a ring at the target; shots through it count (a rigid piece only if all its outline is inside it)"
 limit = "positive"
+group = "Flight"
 
 [flight.air]
 help = "which air to fly through"
 default = "default"
+group = "Flight"
 
 [flight.goal]
 help = "a goal from a range file, { range = \"<file>\", name = \"<goal>\" }: each shot says scored or missed (rigid pieces)"
+group = "Flight"
 
 [flight.at]
 unit = "m"
-help = "with a goal: where the bench origin stands on that field, [x, y, height]"
+help = "where the bench origin stands on the goal's field, [x, y, height]"
+group = "Flight"
+shown_when = { goal = "set" }
 
 [flight.heading_deg]
-help = "with a goal: which way the bench's +x faces on that field, in degrees from the field's +x"
+help = "which way the bench's +x faces on the goal's field, in degrees from the field's +x"
+group = "Flight"
+shown_when = { goal = "set" }
 
 [run.duration]
 unit = "s"
 help = "the longest the run goes on, spin-up included"
 limit = "positive"
 default = 5.0
+group = "Run"
 
 [run.timestep]
 unit = "s"
 help = "the physics step; left out, 1e-4 for squishy pieces and 2.5e-4 for rigid"
 limit = "positive"
+group = "Run"
 
 [run.jam_time]
 unit = "s"
 help = "a piece stuck this long counts as jammed"
 limit = "positive"
 default = 1.0
+group = "Run"
 
 [run.jam_distance]
 unit = "m"
 help = "a piece that stays within this distance of one point is stuck"
 limit = "positive"
 default = 0.01
+group = "Run"
