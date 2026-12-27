@@ -213,7 +213,7 @@ function buildPorts() {
       ...Array.from({ length: SHOWN_AXES }, (_, i) => liveAttr(h("span", { class: "port-axis" }, h("span", { class: "port-axis-fill" })),
         "title", () => t("axis {n}", { n: i }))));
     const buttons = h("div", { class: "port-buttons", "aria-hidden": "true" },
-      ...Array.from({ length: SHOWN_BUTTONS }, (_, i) => liveAttr(h("span", { class: "port-button" }), "title", () => t("button {n}", { n: i + 1 }))));
+      ...Array.from({ length: SHOWN_BUTTONS }, (_, i) => liveAttr(h("span", { class: "port-button" }), "title", () => t("button {n}", { n: i }))));
     box.append(h("div", { class: "port-row idle", dataset: { port: String(p) } },
       h("label", { class: "port-label", for: `drive-port-${p}` }, L(() => t("Port {n}", { n: p }))), sel, axes, buttons));
   }

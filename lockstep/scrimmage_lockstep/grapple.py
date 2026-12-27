@@ -20,6 +20,12 @@ its mode's reach it reads no target, with distance_mm the reach. The ranging mod
 interest robot code sets are recorded and mirrored in the measurement, and each setter returns a success result (a
 real LaserCAN would accept them).
 
+Still on RobotPy 2026's HAL names (`SimDevice.createInt`, `Direction.kInput`,
+`hal.simulation.registerSimPeriodicBeforeCallback`): with WPILib 2027 they are snake_case (`create_int`,
+`Direction.INPUT`, `register_sim_periodic_before_callback`, as rev.py uses). It is ported with libgrapplefrc's 2027
+release, whose API may change too; until then the Grapple tests skip, naming the wait, and on 2027 a robot with
+libgrapplefrc would get "scrimmage grapple helper: unavailable: no hal.SimDevice.createInt".
+
 Robots without libgrapplefrc pay nothing: `install()` does nothing. The helper says "loaded" on the first LaserCAN.
 Nothing here raises into the robot program: a problem is said once ("scrimmage grapple helper: unavailable: ...") and
 the helper stops; its LaserCANs then read None. Not covered: a LaserCAN built before the extension loads (at robot.py's

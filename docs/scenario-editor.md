@@ -48,7 +48,7 @@ The tabs only show when a scenario is open; a robot-only session shows just the 
 1. Open a scenario (or create one with `--new-scenario`). Pick the robot config in the header if it isn't the right one.
 2. **Add step.** Choose its mode and duration. The start time of every later step updates.
 3. **Joystick inputs:** choose **Add port**, then **+ axis**, **+ button** or **+ POV** and set the values: a slider
-   and number for an axis (-1 to 1), toggles for buttons (1 is the first button), a compass for a POV (-1 is released).
+   and number for an axis (-1 to 1), toggles for buttons (0 is the first button, as WPILib 2027 numbers them), a compass for a POV (-1 is released).
 4. **Add check** and pick a kind: pose, odometry error, signal at the end, signal throughout, signal by a time,
    must touch, never touch, console output or sensor. Each has a form with the validator's message beside any field
    it rejects.

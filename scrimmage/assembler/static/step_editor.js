@@ -269,9 +269,9 @@ function portCard(i, step, port) {
   });
 
   const btns = buttons.map((b, n) => h("button", {
-    type: "button", class: "toggle", "aria-pressed": String(b === true), title: b ? t("Button {n} (held)", { n: n + 1 }) : t("Button {n}", { n: n + 1 }), dataset: { key: `bt-${port}-${n}` },
+    type: "button", class: "toggle", "aria-pressed": String(b === true), title: b ? t("Button {n} (held)", { n }) : t("Button {n}", { n }), dataset: { key: `bt-${port}-${n}` },
     onclick: () => { const next = [...buttons]; next[n] = !(b === true); set("buttons", next); },
-  }, String(n + 1)));
+  }, String(n)));   // WPILib 2027 numbers buttons from 0: the list index is the button
 
   const povRows = povs.map((v, n) => {
     const id = `pov-${port}-${n}`;
@@ -308,7 +308,7 @@ function portCard(i, step, port) {
     h("div", { class: "port-kind" }, h("div", { class: "port-kind-head" }, h("span", { class: "kind-label" }, t("Axes")), plusMinus("axes", axes, 0)),
       axisRows.length ? axisRows : h("p", { class: "muted small" }, t("none (−1 … 1 each)"))),
     h("div", { class: "port-kind" }, h("div", { class: "port-kind-head" }, h("span", { class: "kind-label" }, t("Buttons")), plusMinus("buttons", buttons, false)),
-      btns.length ? h("div", { class: "toggles" }, btns) : h("p", { class: "muted small" }, t("none (1 is the first button)"))),
+      btns.length ? h("div", { class: "toggles" }, btns) : h("p", { class: "muted small" }, t("none (0 is the first button)"))),
     h("div", { class: "port-kind" }, h("div", { class: "port-kind-head" }, h("span", { class: "kind-label" }, t("POVs")), plusMinus("povs", povs, -1)),
       povRows.length ? povRows : h("p", { class: "muted small" }, t("none (−1 is released)"))));
 }

@@ -422,11 +422,13 @@ SCRIMMAGE_EXPORT int HALSIM_InitExtension(void) {
   CreateImu();
 
   HALSIM_PauseTiming();  // before the robot's first loop, so every run starts on the same step grid
-  // RobotPy loads extensions after importing robot.py, so its clock has already run a little: restart it, so the
-  // robot's FPGA time starts at the same time under every language. Restarting while paused makes it exactly 0
-  // (restarting first would let a few wall-clock microseconds in before the pause, different every run); then step it
-  // to 1 us: AdvantageKit's LoggedRobot sets its first loop's notifier alarm at 0 and takes a wake-up at FPGA time 0
-  // for "notifier stopped", so at 0 it would quit at once. Steps are relative, so loops keep their step grid.
+  // RobotPy loads extensions after importing robot.py, so its clock has already run a little: restart it while
+  // paused (restarting first would let a few wall-clock microseconds in before the pause, different every run). On
+  // WPILib 2026 that made the FPGA time exactly 0. On WPILib 2027 it doesn't: the robot clock is the computer's
+  // monotonic clock, paused and stepped from wherever it stands, so it starts near the computer's uptime (seen: about
+  // 915089 s) and differs from run to run; the steps from there are the same in every run and language. The 1 us step
+  // is from 2026, when AdvantageKit's LoggedRobot took a wake-up at FPGA time 0 for "notifier stopped" and quit at
+  // once. Steps are relative, so loops keep their step grid.
   HALSIM_RestartTiming();
   HALSIM_StepTimingAsync(1000);
   HALSIM_RegisterSimValueChangedCallback(s->engage, s, OnEngage, false);

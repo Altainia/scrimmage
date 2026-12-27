@@ -145,9 +145,10 @@ then the robot program steps 5 ms (running any loops that fall due), and so on. 
   [docs/pneumatics.md](docs/pneumatics.md#robot-code)); robots with valves only on a CTRE PCM keep working with 0.6.0.
   One exception on Windows: a RobotPy robot with REV SPARKs runs in lockstep, but REV's simulated sensor noise isn't
   pinned there, so two runs part once it matters (velocity control, say); see [docs/rev.md](docs/rev.md#limitations).
-- **The robot's clock starts at 1 µs** (FPGA time), the same in every run and language. Since 0.6.0 it is 1 µs, not
-  0: AdvantageKit's `LoggedRobot` takes a loop wake-up at time 0 for a stopped notifier and quits at once. A Java
-  robot run with an older extension installed stops at the start with a message to reinstall it.
+- **The robot's clock steps the same in every run and language**, but on WPILib 2027 it doesn't start at 0: it is
+  the computer's monotonic clock, paused and stepped by Scrimmage, so it starts near the computer's uptime. Time
+  differences repeat exactly; use them (time since the robot started, say), not the clock's absolute value. A Java
+  robot run with an extension older than 0.9.0 stops at the start with a message to reinstall it.
 - **Fast:** `--speed max` runs as fast as both sides allow. `--speed 2` runs at twice real time.
   When a lockstep run ends, Scrimmage logs a summary line such as `lockstep: simulated 11.5 s in 0.5 s (21.9x real time)`.
 - **Safe to leave on:** if Scrimmage isn't running, the extension releases the clock after 5 s
