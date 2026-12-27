@@ -189,8 +189,13 @@ def test_the_result_is_above_the_picture_and_on_screen_on_a_projector(make_bench
     _on_stage(page, "bounce bar")
     page.wait_for_function("document.querySelectorAll('#bench-headlines li').length === 2")
     page.wait_for_function("document.querySelector('#bench-picture').naturalWidth === 40")
-    first = page.locator("#bench-headlines li").first.bounding_box()
-    foot = page.locator(".bench-foot").bounding_box()
+    # Both measured in one call once both show: a re-render between finding an element and measuring it left
+    # bounding_box() with nothing (None) about 1 run in 30.
+    page.wait_for_selector("#bench-headlines li", state="visible")
+    page.wait_for_selector(".bench-foot", state="visible")
+    first, foot = page.evaluate("""() => [document.querySelector('#bench-headlines li'),
+                                          document.querySelector('.bench-foot')].map(e => {
+                                     const r = e.getBoundingClientRect(); return {y: r.y, height: r.height}; })""")
     assert first["y"] + first["height"] <= foot["y"], (first, foot)       # above the strip of ideas, no scrolling
     pic = page.locator(".bench-picture-box").bounding_box()
     assert first["y"] < pic["y"]
