@@ -699,7 +699,7 @@ function onMove(e) {
   setHover(target);
   if (target) {
     const r = $("#bench-editor-view").getBoundingClientRect();
-    tip.textContent = t;
+    tip.textContent = target;
     tip.style.left = `${e.clientX - r.left + 12}px`;
     tip.style.top = `${e.clientY - r.top + 12}px`;
     tip.hidden = false;

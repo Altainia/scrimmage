@@ -809,6 +809,18 @@ def test_click_shape_selects_and_plus_moves_it(make_bench_page, tmp_path, units)
     assert not page.is_visible("#bench-editor")
 
 
+def test_hovering_a_shape_shows_its_entry_in_a_tip(make_bench_page):
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    page.wait_for_timeout(300)
+    p = page.evaluate("__scrimmageBench.editor.screenPos('bar.kicker')")
+    page.mouse.move(p["x"], p["y"])
+    page.wait_for_function("__scrimmageBench.editor.hovered === 'bar.kicker'")
+    page.wait_for_selector("#bench-editor-view .view-tip:not([hidden])")
+    assert page.text_content("#bench-editor-view .view-tip") == "bar.kicker"
+
+
 def test_a_second_plus_counts_when_the_idea_reads_slowly(make_bench_page, tmp_path, units):
     """An edit bumps the session twice (the edit, then the talked-about list it writes): when the second bump's state
     comes while the edit's own refresh is still reading the idea, the next + still steps from the edited value."""
