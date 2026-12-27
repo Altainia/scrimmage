@@ -3,8 +3,8 @@
 // of scrimmage/assembler/server.py for the API contract.
 //
 //   View        /api/bench/view of the idea in three.js (as the Robot tab's view3d.js draws a robot): orbit, pan and
-//               zoom; inlets and outlets as translucent boxes; Frame fits the bench's bounds. Hover highlights a
-//               shape, a click selects its entry.
+//               zoom; inlets (each as the room a piece takes there) and outlets as translucent boxes; Frame fits
+//               the bench's bounds. Hover highlights a shape, a click selects its entry.
 //   Entries     every entry of the idea (the shapes, and the shafts, piece and run settings that have no shape), so
 //               each can be selected without the view.
 //   Inspector   the selected entry: every key with its help, unit and choices (bench_fields.js fieldRow, with number boxes
