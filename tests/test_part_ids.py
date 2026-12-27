@@ -69,7 +69,12 @@ def test_list_of_ids_makes_one_binding_per_controller(tmp_path):
     ({"roller": {"rev": "SparkMax:3", "bus": "CAN_S2"}},
      r"ids: roller: a table takes no 'bus'; write the bus in the ID: rev = \"SparkMax:3@CAN_S2\"$"),
     ({"roller": {"pwm": 1, "bus": "CAN_S1"}},
-     r"ids: roller: a table takes no 'bus'; write the bus in the ID: ctre = \"TalonFX:3@CAN_S1\"$"),
+     r"ids: roller: a table takes no 'bus', and only a CTRE or REV device \(ctre = or rev =\) is on a CAN bus: "
+     r"leave it out$"),
+    # a table's bad bus is refused here, naming the slot, not only once the world is built
+    ({"roller": {"ctre": "TalonFX:5@can_s9"}}, r"ids: roller: ctre = 'TalonFX:5@can_s9': \"@can_s9\" isn't a CAN port"),
+    ({"roller": {"rev": "SparkMax:3@canivore"}},
+     r"ids: roller: rev = 'SparkMax:3@canivore': \"@canivore\" isn't a CAN port"),
 ])
 def test_id_errors(ids, message):
     with pytest.raises(PartError, match=message):

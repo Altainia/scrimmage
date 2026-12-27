@@ -100,12 +100,26 @@ def _device(kind: str, slot: str, value, where: str) -> dict:
             if k in PART_KEYS:
                 raise _ids_error(where, slot, t("{where}: ids: {slot}: {key} comes from the part; leave it out",
                                                 where=where, slot=slot, key=repr(k)))
+        vendor = next((k for k in ("ctre", "rev") if isinstance(value.get(k), str)), None)
         if "bus" in value:      # a binding's bus goes in its ctre/rev string, so it is never silently ignored
-            vendor = next((k for k in ("ctre", "rev") if isinstance(value.get(k), str)), None)
-            kind, n, _ = split_spec(value[vendor]) if vendor else ("TalonFX", "3", None)
-            example = f'{vendor or "ctre"} = "{kind}:{n}@{value["bus"]}"'
+            if vendor is None:      # a PWM, DIO or other device: no example to give, it has no CAN bus
+                raise _ids_error(where, slot, t("{where}: ids: {slot}: a table takes no {key}, and only a CTRE or REV "
+                                                "device ({ctre_key} or {rev_key}) is on a CAN bus: leave it out",
+                                                where=where, slot=slot, key=repr("bus"), ctre_key="ctre =",
+                                                rev_key="rev ="))
+            kind, n, _ = split_spec(value[vendor])
+            example = f'{vendor} = "{kind}:{n}@{value["bus"]}"'
             raise _ids_error(where, slot, t("{where}: ids: {slot}: a table takes no {key}; write the bus in the ID: "
                                             "{example}", where=where, slot=slot, key=repr("bus"), example=example))
+        for key in ("ctre", "rev"):     # checked here, as the short form's is, so the message names the slot
+            spec = value.get(key)
+            if isinstance(spec, str) and (bus_text := split_spec(spec)[2]) is not None:
+                try:
+                    parse_bus(bus_text, phoenix=key == "ctre")
+                except ValueError as e:
+                    raise _ids_error(where, slot, t("{where}: ids: {slot}: {setting}: {problem}", where=where,
+                                                    slot=slot, setting=f"{key} = {spec!r}",
+                                                    problem=str(e))) from None
         return dict(value)
     if kind == "motor":
         raise _ids_error(where, slot, t("{where}: ids: {slot} must be \"{kind_number}\", a table of binding keys or "
