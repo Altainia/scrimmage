@@ -18,7 +18,8 @@
 // While the editor is open bench.editing pins the idea (the stage's own following of the server's stage waits), so
 // the top bar's Undo and Redo (and Ctrl+Z) act on it. Test hooks: window.__scrimmageBench.select(instance) and
 // window.__scrimmageBench.editor {open, selected, hovered, instances, boxes, screenPos(instance), posOf(instance),
-// marker ({instance, kind, axis} or null), triad (drawn), triadLabels, pivot() (the last turn's or zoom's point)}.
+// marker ({instance, kind, axis} or null), markerDir (its arrow's, line's or ring's direction), triad (drawn),
+// triadLabels, pivot() (the last turn's or zoom's point)}.
 
 import * as THREE from "three";
 import { OrbitControls } from "./vendor/OrbitControls.js";
@@ -212,12 +213,12 @@ const AXES = ["x", "y", "z"];
 const TURN_UNITS = ["degrees", "rad/s"];   // a component of these turns about its axis
 const marks = { hover: null, focus: null };   // [field key, component or null]
 
-// What a field's component marks: {kind, axis, measures} or null.
+// What a field's component marks: {kind, axis, measures, own (along the shape's own axis, not the bench's)} or null.
 function markerOf(key, component) {
   const { def } = parseKey(key);
   if (!def) return null;
   if (def.measures) return { kind: "measure", axis: null, measures: def.measures };
-  if (def.axis) return { kind: "move", axis: def.axis };
+  if (def.axis) return { kind: "move", axis: def.axis, own: true };   // a single number along the shape's own axis
   if (!def.axes || component == null) return null;
   const kind = TURN_UNITS.includes(def.unit) ? "turn" : def.limit === "positive" ? "size" : "move";
   return { kind, axis: AXES[component] };
@@ -261,7 +262,7 @@ function markAxis(key, component) {
   const instance = instanceOf(key);
   if (!m || !instances().concat(built.boxes.map((b) => b.userData.instance)).includes(instance)) { unmarkAxis(); return; }
   if (ed.marker && ed.marker.key === key && ed.marker.component === component) return;   // already drawn
-  ed.marker = { instance, kind: m.kind, axis: m.axis, measures: m.measures, key, component };
+  ed.marker = { instance, kind: m.kind, axis: m.axis, measures: m.measures, own: !!m.own, key, component };
   drawMarker();
   setHover(instance);
 }
@@ -275,10 +276,10 @@ function unmarkAxis() {
 
 function drawMarker() {
   if (!renderer || !ed.marker) return;
-  const { instance, kind, axis, measures, key } = ed.marker;
+  const { instance, kind, axis, measures, own, key } = ed.marker;
   const frame = frameOf(instance, key);
   if (!frame) { unmarkAxis(); return; }   // its shape is gone (removed, renamed, or the idea has errors)
-  showMarker(scene, { instance, kind, axis, measures, frame });
+  ed.marker.dir = showMarker(scene, { instance, kind, axis, measures, own, frame });
   requestRender();
 }
 
@@ -792,6 +793,7 @@ export function initEdit() {
     screenPos,
     get background() { return scene ? `#${scene.background.getHexString()}` : null; },
     get marker() { return ed.marker && { instance: ed.marker.instance, kind: ed.marker.kind, axis: ed.marker.axis }; },
+    get markerDir() { return ed.marker ? ed.marker.dir || null : null; },
     get triad() { return !!(triad && triad.drawn); },
     get triadLabels() { return triad ? triad.labels : null; },
     pivot: () => { const p = orbit && orbit.pivot(); return p ? p.toArray() : null; },

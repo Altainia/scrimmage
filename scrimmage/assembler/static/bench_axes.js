@@ -6,9 +6,11 @@
 //       orthographic camera that copies the main camera's rotation. Its labels ("x forward", "y across", "z up": the
 //       bench frame as docs/bench.md reads it) are page text over the canvas, so they stay legible and translated.
 //       Not pickable: it isn't in the view's scene.
-//   showMarker(scene, {instance, kind, axis, frame, measures}) and clearMarker()
+//   showMarker(scene, {instance, kind, axis, frame, measures, own}) -> the marker's direction ([x, y, z]: an arrow's
+//   or a line's, a ring's axis) or null; clearMarker()
 //       One marker at a time, in the axis color, drawn over everything:
-//         move     an arrow along the bench's axis from the shape's center (a center, a direction, a velocity);
+//         move     an arrow from the shape's center along the bench's axis (a center, a direction, a velocity), or
+//                  with `own` along the shape's own axis (a single-axis field such as a plate's surface_speed);
 //         size     a dimension line with end ticks across the shape's extent along its own axis;
 //         turn     a ring about the axis; for a rot_deg (frame.rot) the axis changing that component turns about
 //                  (ringAxis: z the bench's, y tilted by the z rotation, x by y then z, as the loader composes it);
@@ -141,9 +143,10 @@ function extent(frame, dir) {
   return [lo, hi];
 }
 
-export function showMarker(scene, { kind, axis, frame, measures = null }) {
+export function showMarker(scene, { kind, axis, frame, measures = null, own = false }) {
   clearMarker();
-  if (!frame || !frame.points.length) return;
+  if (!frame || !frame.points.length) return null;
+  let shown = null;
   const { center } = frame;
   const scale = Math.max(0.02, ...frame.points.map((q) => q.distanceTo(center)));
   const r = Math.max(0.0015, scale * 0.016);
@@ -158,17 +161,20 @@ export function showMarker(scene, { kind, axis, frame, measures = null }) {
     for (const e of [a, b]) rod(e.clone().sub(tick), e.clone().add(tick), r, mat, group);
   };
   if (kind === "move") {
-    const dir = UNIT[axis];
+    const dir = own ? UNIT[axis].clone().applyQuaternion(frame.quaternion) : UNIT[axis];
     const len = extent(frame, dir)[1] + Math.max(scale * 0.4, 0.03);
     const head = Math.min(len * 0.3, Math.max(r * 8, 0.01));
+    shown = dir;
     const tip = center.clone().addScaledVector(dir, len);
     rod(center, tip.clone().addScaledVector(dir, -head), r, mat, group);
     cone(tip, dir, head * 0.4, head, mat, group);
   } else if (kind === "size") {
     const dir = UNIT[axis].clone().applyQuaternion(frame.quaternion);
+    shown = dir;
     dimension(dir, ...extent(frame, dir));
   } else if (kind === "turn") {
     const n = ringAxis(axis, frame.rot);
+    shown = n;
     let radius = 0;
     for (const q of frame.points) { const d = q.clone().sub(center); radius = Math.max(radius, d.addScaledVector(n, -d.dot(n)).length()); }
     radius = Math.max(radius * 1.1, 0.02);
@@ -181,9 +187,10 @@ export function showMarker(scene, { kind, axis, frame, measures = null }) {
     cone(at, new THREE.Vector3().crossVectors(n, u).normalize(), r * 4, r * 10, mat, group);
   } else if (kind === "measure") {
     const along = frame.along || UNIT.z.clone().applyQuaternion(frame.quaternion);
-    if (measures === "width" || measures === "length") dimension(along, ...extent(frame, along));
+    if (measures === "width" || measures === "length") { shown = along; dimension(along, ...extent(frame, along)); }
     else {
       const dir = across(along);
+      shown = dir;
       const [lo, hi] = extent(frame, dir);
       dimension(dir, measures === "radius" ? 0 : lo, hi);
     }
@@ -191,4 +198,5 @@ export function showMarker(scene, { kind, axis, frame, measures = null }) {
   group.traverse((o) => { o.renderOrder = 10; });
   scene.add(group);
   current = { group, scene };
+  return shown ? shown.toArray() : null;
 }

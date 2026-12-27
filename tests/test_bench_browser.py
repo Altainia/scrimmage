@@ -1033,6 +1033,24 @@ def test_a_turn_ring_is_the_axis_its_rot_deg_component_turns_the_shape_about(mak
             assert np.allclose(rings[j], axis, atol=1e-6), (rot, "xyz"[j], rings[j], axis)
 
 
+def test_an_own_axis_field_marks_the_shapes_own_axis(make_bench_page, tmp_path):
+    """plate.surface_speed runs along the plate's own x (fields.toml axis = "x"): on a plate turned 90 degrees about z
+    its arrow points along the bench's y. A center component's arrow stays on the bench's axis."""
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text().replace("size = [0.26, 0.2, 0.01]", "size = [0.26, 0.2, 0.01]\nrot_deg = [0.0, 0.0, 90.0]", 1))
+    page = make_bench_page(before)
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    page.evaluate("__scrimmageBench.select('plate.feeder')")
+    page.wait_for_selector("#bench-inspector [data-key='plate.feeder.surface_speed']")
+    page.focus("#bench-inspector [data-key='plate.feeder.surface_speed']")
+    assert page.evaluate("__scrimmageBench.editor.marker") == {"instance": "plate.feeder", "kind": "move", "axis": "x"}
+    assert page.evaluate("__scrimmageBench.editor.markerDir") == pytest.approx([0, 1, 0], abs=1e-6)
+    page.focus("#bench-inspector input[data-key='plate.feeder.center#0']")
+    assert page.evaluate("__scrimmageBench.editor.markerDir") == pytest.approx([1, 0, 0], abs=1e-6)
+
+
 def test_shape_editor_shows_an_axis_triad(make_bench_page):
     page = make_bench_page()
     _on_stage(page, "bounce bar")
