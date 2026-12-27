@@ -10,8 +10,8 @@
 //       One marker at a time, in the axis color, drawn over everything:
 //         move     an arrow along the bench's axis from the shape's center (a center, a direction, a velocity);
 //         size     a dimension line with end ticks across the shape's extent along its own axis;
-//         turn     a ring about the axis; for a rot_deg (frame.rot) in its x-then-y-then-z frame: y tilted by the x
-//                  rotation, z by x then y;
+//         turn     a ring about the axis; for a rot_deg (frame.rot) the axis changing that component turns about
+//                  (ringAxis: z the bench's, y tilted by the z rotation, x by y then z, as the loader composes it);
 //         measure  a dimension line across the shape: a width or length along the shape's own axis (frame.along), a
 //                  diameter or thickness across it, a radius from the center out.
 //       frame: {center: Vector3, quaternion: the shape's own frame, points: world points of its extent (its bounding
@@ -119,13 +119,15 @@ export function clearMarker() {
   current = null;
 }
 
-// The axis a rot_deg component turns about: x, then y, then z, so y is tilted by the x rotation and z by x then y.
+// The axis a rot_deg component turns about, as the loader composes it (parts/model.py quat_from_rpy: about the fixed
+// x, then y, then z, q = qz·qy·qx): changing z turns about the bench's z; y about y turned by the z rotation; x about
+// x turned by the y rotation, then the z. Task 6's turn rings use it too.
 export function ringAxis(axis, rot) {
   const v = UNIT[axis].clone();
   if (!rot) return v;
-  const [rx, ry] = rot.map((d) => THREE.MathUtils.degToRad(Number(d) || 0));
-  if (axis === "z") v.applyAxisAngle(UNIT.y, ry);
-  if (axis !== "x") v.applyAxisAngle(UNIT.x, rx);
+  const [, ry, rz] = rot.map((d) => THREE.MathUtils.degToRad(Number(d) || 0));
+  if (axis === "x") v.applyAxisAngle(UNIT.y, ry);
+  if (axis !== "z") v.applyAxisAngle(UNIT.z, rz);
   return v;
 }
 

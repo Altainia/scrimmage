@@ -990,6 +990,37 @@ def test_shape_editor_orbits_about_the_pointer(make_bench_page):
     assert page.evaluate("__scrimmageBench.editor.selected") is None   # a drag isn't a click
 
 
+def test_a_turn_ring_is_the_axis_its_rot_deg_component_turns_the_shape_about(make_bench_page):
+    """bench_axes.js ringAxis: changing only one rot_deg component turns the shape about that component's ring axis,
+    by the loader's own rotation (quat_from_rpy: x, then y, then z about the fixed axes), with two or three components
+    set."""
+    import numpy as np
+    from scrimmage.parts.model import quat_from_rpy
+    page = make_bench_page()
+    cases = [[25.0, -35.0, 0.0], [0.0, 30.0, 50.0], [20.0, -30.0, 40.0]]
+    got = page.evaluate("""async (cases) => {
+        const m = await import(new URL("bench_axes.js", document.baseURI).href);
+        return cases.map((rot) => ["x", "y", "z"].map((a) => m.ringAxis(a, rot).toArray()));
+    }""", cases)
+
+    def mul(p, q):
+        pw, px, py, pz = p
+        qw, qx, qy, qz = q
+        return [pw * qw - px * qx - py * qy - pz * qz, pw * qx + px * qw + py * qz - pz * qy,
+                pw * qy - px * qz + py * qw + pz * qx, pw * qz + px * qy - py * qx + pz * qw]
+
+    for rot, rings in zip(cases, got):
+        q1 = quat_from_rpy(rot)
+        inv = [q1[0], -q1[1], -q1[2], -q1[3]]
+        for j in range(3):
+            bumped = list(rot)
+            bumped[j] += 0.01
+            d = mul(quat_from_rpy(bumped), inv)   # the turn the change makes, in the bench frame
+            axis = np.array(d[1:]) * np.sign(d[0])
+            axis /= np.linalg.norm(axis)
+            assert np.allclose(rings[j], axis, atol=1e-6), (rot, "xyz"[j], rings[j], axis)
+
+
 def test_shape_editor_shows_an_axis_triad(make_bench_page):
     page = make_bench_page()
     _on_stage(page, "bounce bar")
