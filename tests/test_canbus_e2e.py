@@ -4,8 +4,8 @@ apart by bus (`SparkMax:1@CAN_S1`, `SparkMax:1@CAN_S2`), so each flywheel turns 
 
 tests/canbus_probe_py (robotpy-rev; lockstep): SPARK MAX 1 on CAN_S1 at duty cycle 0.3, SPARK MAX 1 on CAN_S2 at 0.6.
 tests/canbus_probe_phoenix_py (phoenix6; real time, so its tests wait for the values they expect, never for a time):
-Talon FX 1 on CAN_S1 at 0.3 and on CAN_S2 at 0.6, plus Talon FX 2 on both buses, which the config binds without a
-bus: scrimmage can't know which one is meant, and says how to choose."""
+Talon FX 1 on CAN_S1 at 0.3 and on CAN_S2 at 0.6, plus Talon FX 2 on both buses (on CAN_S2 a little later), which the
+config binds without a bus: scrimmage keeps the one it found first, and says how to choose."""
 
 import asyncio
 import logging
@@ -128,14 +128,12 @@ def test_two_talons_with_one_id_on_two_buses_turn_their_own_flywheels(phoenix_ru
 
 def test_a_busless_binding_of_an_id_on_two_buses_warns_with_the_fix(phoenix_run):
     """Talon FX 2 is on CAN_S1 and CAN_S2 and the config's binding names neither: the warning says to add @CAN_S1 or
-    @CAN_S2. Scrimmage either left it unbound (both appeared before it looked) or kept the one on CAN_S1 (the robot
-    makes that one first): either way the flywheel never turns at bus 2's duty cycle."""
+    @CAN_S2. The robot makes the CAN_S2 one 10 loops after the other, once scrimmage has bound the binding to the one on
+    CAN_S1, so it keeps that one: the flywheel turns at bus 1's duty cycle. (Both made before scrimmage looks, left
+    unbound, is tests/test_bridge_buses.py's.)"""
     said = [w for w in phoenix_run.warnings if "Scrimmage knows which" in w]
     assert len(said) == 1, phoenix_run.warnings
     assert "TalonFX:2" in said[0] and "@CAN_S1" in said[0] and "@CAN_S2" in said[0], said
-    if said[0].endswith("it is left unbound"):
-        assert abs(phoenix_run.speeds["busless"]) < 1.0, phoenix_run.speeds
-    else:
-        assert said[0].endswith("kept the one on CAN_S1"), said
-        ratio = phoenix_run.speeds["busless"] / phoenix_run.speeds["bus1"]
-        assert ratio == pytest.approx(AMBIGUOUS_LOW / LOW, rel=0.15), phoenix_run.speeds
+    assert said[0].endswith("kept the one on CAN_S1"), said
+    ratio = phoenix_run.speeds["busless"] / phoenix_run.speeds["bus1"]
+    assert ratio == pytest.approx(AMBIGUOUS_LOW / LOW, rel=0.15), phoenix_run.speeds
