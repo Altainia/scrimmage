@@ -1582,6 +1582,8 @@ def test_velocity_speed_and_angles_round_trip(make_bench_page, tmp_path, units):
     text = _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"][1] != 0)
     x, y, z = _entry(text, "inlet", "feed")["velocity"]
     assert math.degrees(math.atan2(y, x)) == pytest.approx(5, abs=0.1) and math.hypot(x, y, z) == pytest.approx(3, abs=0.002)
+    # the page has read the stepped idea (the boxes are drawn from it), as _vtype waits
+    page.wait_for_function("__scrimmageBench.idea && __scrimmageBench.idea.version === __scrimmageBench.state.version")
     # back to the components
     _vmode(page, "xyz")
     assert [float(b) for b in _vboxes(page)] == pytest.approx([x, y, z])
