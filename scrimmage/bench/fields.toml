@@ -64,7 +64,9 @@ unit = "m"
 help = "sphere [diameter]; box [x, y, z]; cylinder or disc [diameter, length]; ring [diameter, inner diameter, length]"
 limit = "positive"
 group = "Size and mass"
-shown_when = { preset = { not_in = "piece_presets" }, shape = ["sphere", "box", "cylinder", "disc", "ring"] }
+# (no preset and no shape is refused, but shows it, to be filled in once a shape is picked)
+shown_when = [{ preset = { not_in = "piece_presets" }, shape = ["sphere", "box", "cylinder", "disc", "ring"] },
+              { preset = { not_in = "piece_presets" }, shape = "unset" }]
 
 [piece.mass]
 unit = "kg"
@@ -78,7 +80,8 @@ unit = "kg m²"
 help = "how hard it is to spin, [Ixx, Iyy, Izz]; left out, it is worked out from the shape"
 limit = "positive"
 group = "Size and mass"
-shown_when = { preset = { not_in = "piece_presets" }, shape = ["sphere", "box", "cylinder", "disc", "mesh"] }
+shown_when = [{ preset = { not_in = "piece_presets" }, shape = ["sphere", "box", "cylinder", "disc", "mesh"] },
+              { preset = { not_in = "piece_presets" }, shape = "unset" }]
 
 [piece.stiffness_n]
 unit = "N"
@@ -571,14 +574,14 @@ group = "Surface"
 [cad.slots]
 help = "which bench shaft turns each of the part's motor slots"
 group = "Surface"
-shown_when = { mesh = "unset" }
+shown_when = [{ mesh = "unset" }, { part = "set" }]   # a part's: given a part, shown even beside a mesh (both: refused)
 
 [cad.tread]
 help = "the rubber on the part's wheels"
 choices = "treads"
 default = "35A"
 group = "Surface"
-shown_when = { mesh = "unset" }
+shown_when = [{ mesh = "unset" }, { part = "set" }]
 
 [inlet.name]
 help = "the inlet's name"

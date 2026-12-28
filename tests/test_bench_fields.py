@@ -490,7 +490,7 @@ def test_a_hidden_piece_key_is_refused():
             problems = []
             try:
                 spec.parse_bench({**base, "piece": {**piece, key: extra[key]}}, ex, problems)
-            except Exception:
+            except spec.BenchError:   # refused outright
                 continue
             assert [p for p in problems if p.level == "error"], (piece, key)
 
@@ -505,3 +505,55 @@ def test_a_virtual_middle_moves_two_keys_of_its_section():
         section = d.split(".")[0]
         assert all(f"{section}.{m}" in FIELDS for m in v["moves"]) and len(v["moves"]) == 2
     assert fields_payload()["fields"]["bar.center"]["virtual"]["label"] == "middle (moves both ends)"
+
+
+def _shaft_problems(top: dict) -> list:
+    import tomllib
+    from scrimmage.bench import spec
+    ex = DOCS.parent / "examples" / "bench"
+    base = tomllib.loads((ex / "pinch_car.toml").read_text(encoding="utf-8"))
+    problems = []
+    spec.parse_bench({**base, "shaft": {**base["shaft"], "top": top}}, ex, problems)
+    return [p for p in problems if p.level == "error"]
+
+
+def test_a_shafts_motor_and_control_errors_name_a_shown_key():
+    """A shaft the loader refuses for its motor or control says which key, one the inspector shows: a motor with no
+    way to drive it under control, a speed or voltage with no motor under motor, a speed with no kP under kP."""
+    from scrimmage.bench.fields import applies
+    cases = [({"motor": "KrakenX60", "wheel_inertia": 0.001}, "control"),
+             ({"target_rps": 40, "kP": 0.5, "wheel_inertia": 0.001}, "motor"),
+             ({"voltage": 6, "wheel_inertia": 0.001}, "motor"),
+             ({"motor": "KrakenX60", "target_rps": 40, "wheel_inertia": 0.001}, "kP")]
+    for top, key in cases:
+        got = _shaft_problems(top)
+        assert [p.key for p in got] == [f"shaft.top.{key}"], (top, [(p.key, p.message) for p in got])
+        assert applies("shaft", key, top), (top, key)
+
+
+def test_a_coupled_shafts_leftover_speed_hides_the_control_keys():
+    """A coupled shaft that also has a target_rps (refused) shows none of the control group: the error is the
+    coupled_to field's (the first shown key of their shown_when)."""
+    v = {"coupled_to": "bottom", "ratio": 1.0, "target_rps": 40, "wheel_inertia": 0.001}
+    shown = _shown("shaft", v)
+    assert not {"control", "target_rps", "kP", "kS", "kV", "voltage", "stator_limit", "supply_limit"} & shown, shown
+    assert "coupled_to" in shown
+    assert [p.key for p in _shaft_problems(v)] == ["shaft.top.target_rps"]
+
+
+def test_a_cad_part_given_both_ways_shows_every_key_of_both():
+    """R1: a [[cad]] with both a part and a mesh shows its slots and tread (a part's) and units (a mesh's)."""
+    s = _shown("cad", {"part": "p", "mesh": "x.stl"})
+    assert {"part", "mesh", "slots", "tread", "units"} <= s, s
+    assert {"slots", "tread"} <= _shown("cad", {"part": "p"}) and not {"slots", "tread"} & _shown("cad", {"mesh": "x.stl"})
+    assert "units" in _shown("cad", {"mesh": "x.stl"}) and "units" not in _shown("cad", {"part": "p"})
+
+
+def test_a_piece_with_no_preset_and_no_shape_shows_its_size_and_inertia():
+    """A piece with neither a preset nor a shape (refused: it needs one) still shows size and inertia, so the student
+    can fill them in once a shape is picked."""
+    s = _shown("piece", {})
+    assert {"size", "mass", "inertia", "shape"} <= s, s
+    s = _shown("piece", {"kind": "squishy"})
+    assert {"size", "inertia"} <= s, s
+    assert not {"size", "inertia"} & _shown("piece", {"preset": "2024-note"})
