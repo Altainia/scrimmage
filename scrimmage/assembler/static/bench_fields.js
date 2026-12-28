@@ -200,7 +200,7 @@ const show = (v) => (Array.isArray(v) ? v.map(fmt).join(", ") : typeof v === "bo
 // 0.5 ft/s or 0.1 m/s (in SI, by the Units setting, whatever unit the file writes the key in)
 const STEP = { degrees: 5 };
 const STEP_SI = { imperial: { length: 0.0127, field: 0.1524, speed: 0.1524 }, metric: { length: 0.01, field: 0.1, speed: 0.1 } };
-const stepOf = (vt, def) => (vt.kind ? (STEP_SI[units.system] || STEP_SI.metric)[vt.kind] || null : (def && STEP[def.unit]) || null);
+export const stepOf = (vt, def) => (vt.kind ? (STEP_SI[units.system] || STEP_SI.metric)[vt.kind] || null : (def && STEP[def.unit]) || null);
 const AXES = ["x", "y", "z"];
 const round6 = (x) => Math.round(x * 1e6) / 1e6;
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
@@ -259,7 +259,7 @@ function shownBase(key, vt) {
 
 // Whether one number (as the file writes it) is inside the key's limit (fields.toml `limit`, as the parser checks):
 // "positive" is more than 0, "nonneg" 0 or more; the rest are open (an angle, a point).
-function within(def, vt, x) {
+export function within(def, vt, x) {
   const lim = def && def.limit;
   if (!isNum(x)) return false;
   return lim === "positive" ? x > 0 : lim === "nonneg" ? x >= 0 : true;

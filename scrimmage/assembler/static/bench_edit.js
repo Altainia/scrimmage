@@ -5,6 +5,8 @@
 //   View        /api/bench/view of the idea in three.js (as the Robot tab's view3d.js draws a robot): turn, pan and
 //               zoom about the shape under the pointer (orbitpivot.js), an axis triad in the corner and, while the
 //               pointer is over or focus is in a field tied to an axis, its marker on the shape (bench_axes.js);
+//               the selected shape's handles, dragged to move, resize and turn it (bench_handles.js; their presses
+//               come before the camera's, and Ctrl or Shift + a press on a face of the shape resizes or moves it);
 //               inlets (each as the room a piece takes there, its own spawn box solid inside) and outlets as
 //               translucent boxes; each shaft with a wheel as a thin rod along its wheels' axis (picked like a
 //               shape); Frame fits the bench's bounds. Hover highlights a shape and its row in the list, a click
@@ -30,12 +32,16 @@
 // posOf(instance), marker ({instance, kind, axis} or null), markerDir (its arrow's, line's or ring's direction), triad
 // (drawn), triadLabels, pivot() (the last turn's or zoom's point), hidden (the hidden entries), visible (the drawn
 // entries not hidden), listHover (the entry a list row's hover highlights), rowHovered (the row a hover in the view
-// highlights), lit (the drawn entries highlighted as hovered)}.
+// highlights), lit (the drawn entries highlighted as hovered), handles ({kind, axis, face, keys, screen: [x, y] or null}
+// each), dragLabel (the live label while a drag goes on, else null), settling (a released drag's edit not drawn yet),
+// handleTo(i, amount) (where to drag handle i to move it by meters or degrees), pickHandle(x, y), toScreen([x, y, z]),
+// target (the camera's), cameraPos}.
 
 import * as THREE from "three";
 import { OrbitControls } from "./vendor/OrbitControls.js";
 import { cursorOrbit } from "./orbitpivot.js";
 import { makeTriad, showMarker, clearMarker } from "./bench_axes.js";
+import { attachHandles } from "./bench_handles.js";
 import { $, h, api, notice } from "./app.js";
 import { meshGeometry, primitive, setPose, geomMaterial } from "./scene3d.js";
 import { theme } from "./theme.js";
@@ -76,7 +82,7 @@ const ed = {
   hidden: new Set(),   // entries hidden in the view (never written to the file; per idea in sessionStorage)
   folded: new Set(),   // shaft folders folded in the list
 };
-let renderer = null, scene, camera, controls, group, shapes, rooms, orbit = null, triad = null, tip, empty;
+let renderer = null, scene, camera, controls, group, shapes, rooms, orbit = null, triad = null, handles = null, tip, empty;
 let built = { geoms: [], boxes: [], spawns: [], rods: [] };
 const ROD_RGBA = [0.62, 0.64, 0.68, 1];
 const SPAWN_MIN = 0.004;   // m: the smallest an inlet's spawn box is drawn
@@ -651,7 +657,7 @@ function initView() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.domElement.className = "view-canvas";
   renderer.domElement.setAttribute("role", "img");
-  liveAttr(renderer.domElement, "aria-label", () => t("3D view of the idea. Drag to turn, right-drag to pan, scroll to zoom, about the point under the pointer; click a shape to change it."));
+  liveAttr(renderer.domElement, "aria-label", () => t("3D view of the idea. Drag to turn, right-drag to pan, scroll to zoom, about the point under the pointer; click a shape to change it, and drag its handles to move, resize and turn it."));
   scene = new THREE.Scene();
   scene.background = new THREE.Color(theme.color("--watch-bg"));   // the page's theme (app.css)
   theme.onChange(() => { scene.background.set(theme.color("--watch-bg")); requestRender(); });
@@ -689,6 +695,10 @@ function initView() {
       live(() => t("Show all"))), "title", () => t("Show the hidden parts again")));
   host.replaceChildren(renderer.domElement, tools, tip, empty);
   triad = makeTriad(renderer);
+  // the selected shape's handles (bench_handles.js): their presses come before the camera's (cursorOrbit, controls)
+  handles = attachHandles({ camera, renderer, controls, host, view: () => ed.view, valueOf, setKeys, requestRender,
+    meshesOf: (inst) => drawnOf(inst).filter(shown), hidden: (inst) => ed.hidden.has(inst),
+    tip: (text, e) => showTip(text, e), onPreview: (on) => { if (selBox) selBox.visible = !on; } });
   new ResizeObserver(resize).observe(host);
   resize();
   const cv = renderer.domElement;
@@ -881,7 +891,7 @@ function resize() {
 function requestRender() {
   if (pending || !renderer) return;
   pending = true;
-  requestAnimationFrame(() => { pending = false; renderer.render(scene, camera); triad.render(camera); });
+  requestAnimationFrame(() => { pending = false; renderer.render(scene, camera); if (handles) handles.render(); triad.render(camera); });
 }
 
 // The entries highlighted as hovered: the hovered one, and a shaft's wheels and belts with it.
@@ -921,6 +931,7 @@ function updateHighlight() {
     m.userData.lmat.color.setHex(inst === ed.selected ? 0x1d6fd6 : m.userData.color);
     m.userData.lmat.opacity = inst === ed.selected ? 1 : 0.8;
   }
+  if (handles) handles.update(ed.selected);
   requestRender();
 }
 
@@ -960,16 +971,20 @@ function hit(e, shapesOnly = false) {
 }
 
 function onMove(e) {
-  if (e.buttons) return;   // orbiting
+  if (e.buttons) return;   // orbiting, or dragging a handle
   const target = hit(e);
   setHover(target);
-  if (target) {
-    const r = $("#bench-editor-view").getBoundingClientRect();
-    tip.textContent = target;
-    tip.style.left = `${e.clientX - r.left + 12}px`;
-    tip.style.top = `${e.clientY - r.top + 12}px`;
-    tip.hidden = false;
-  }
+  if (target) showTip(target, e);
+}
+// The tip beside the pointer (a shape's entry, a handle's hint), or none.
+function showTip(text, e) {
+  if (!tip) return;
+  tip.hidden = !text;
+  if (!text) return;
+  const r = $("#bench-editor-view").getBoundingClientRect();
+  tip.textContent = text;
+  tip.style.left = `${e.clientX - r.left + 12}px`;
+  tip.style.top = `${e.clientY - r.top + 12}px`;
 }
 
 function onUp(e) {
@@ -1019,7 +1034,7 @@ function buildDom() {
       // edit, then see what it does: back to the stage and the stage's own Run (its lock, errors and since line)
       h("button", { type: "button", class: "btn btn-big btn-primary", id: "bench-edit-run",
         onclick: () => { closeEditor(); $("#bench-run").click(); } }, live(() => t("Run it"))),
-      h("p", { class: "muted bench-editor-help" }, live(() => t("Drag to turn, right-drag to move, scroll to zoom. Click a shape to change it. Every change is saved at once; Undo takes it back.")))),
+      h("p", { class: "muted bench-editor-help" }, live(() => t("Drag to turn, right-drag to move, scroll to zoom. Click a shape to change it, and drag its arrows, squares and rings to move, resize and turn it. Every change is saved at once; Undo takes it back.")))),
     h("div", { class: "bench-editor-body" },
       liveAttr(h("nav", { class: "bench-editor-side" }, add,
         h("h2", { class: "bench-sub" }, live(() => t("Parts"))),
@@ -1077,6 +1092,14 @@ export function initEdit() {
     get triadLabels() { return triad ? triad.labels : null; },
     pivot: () => { const p = orbit && orbit.pivot(); return p ? p.toArray() : null; },
     posOf: (instance) => { const g = built.geoms.find((x) => x.userData.instance === instance); return g ? g.position.toArray() : null; },
+    get handles() { return handles ? handles.list : []; },
+    get dragLabel() { return handles ? handles.label : null; },
+    get settling() { return !!(handles && handles.settling); },
+    handleTo: (i, amount) => (handles ? handles.handleTo(i, amount) : null),
+    pickHandle: (x, y) => (handles ? handles.pickAt(x, y) : null),
+    toScreen: (p) => { const s = renderer ? toScreen(new THREE.Vector3(...p)) : null; return s ? [s.x, s.y] : null; },
+    get target() { return controls ? controls.target.toArray() : null; },
+    get cameraPos() { return camera ? camera.position.toArray() : null; },
   };
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && ed.open && !document.querySelector("dialog[open]") && !(e.target && e.target.tagName === "INPUT")) closeEditor();

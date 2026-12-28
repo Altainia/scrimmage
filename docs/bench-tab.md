@@ -112,6 +112,15 @@ goes back to the stage and runs the idea, so you see at once what the change did
   with its own box solid inside (drawn at least 4 mm a side).
 - **Middle: the 3D view.** Drag to turn it, right-drag to move, scroll to zoom. Hover a shape to see what it is;
   click it to select it. **Frame** fits everything; **Zoom to selected** fits the selected shape.
+- **Handles** on the selected shape, in the axis colors (x red, y green, z blue): drag an **arrow** to move it, a
+  **square** on a face to resize that side only (the far side stays put), a **ring** to turn it. A plate's ring
+  changes one of its turns (rot_deg x, y or z); a wheel's rim square sets its diameter and its side squares its width;
+  a bar's end squares set its length. **Ctrl+drag** (⌘ on a Mac) a face of the selected shape resizes that face, and
+  **Shift+drag** a face moves the shape along that face's axis; anywhere else Ctrl or Shift+drag pans. A label beside
+  the pointer shows the new value; drags land on the same steps as **-** and **+** (10 mm or half an inch, 5°) and
+  never make a size 0 or less. Letting go saves it as one change (one **Undo**); **Esc** during a drag cancels it.
+  A wheel that shares its shaft with another moves only along the shaft, and doesn't turn; select the shaft (its rod)
+  to move or turn the whole line of wheels. Hidden shapes and parts from an included file have no handles.
 - **Right: the inspector** for the selected entry. Every number has its help text and unit, and a **-** and **+**
   box to nudge it (10 mm, 5° or half an inch at a time). Moving a bar given by its two ends moves both ends. A
   number you type is saved on Enter. A change the bench can't take (a size of 0, a plate tipped into an inlet's
