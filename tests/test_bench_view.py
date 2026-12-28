@@ -15,8 +15,9 @@ EXAMPLES = Path(__file__).resolve().parent.parent / "examples" / "bench"
 
 def _view(name):
     p = EXAMPLES / f"{name}.toml"
-    built = build_bench(parse_bench(tomllib.loads(p.read_text()), p.parent))
-    return built, bench_view(built)
+    bench = parse_bench(tomllib.loads(p.read_text()), p.parent)
+    built = build_bench(bench)
+    return built, bench_view(built, bench)
 
 
 def test_bounce_bar_shapes_and_boxes():
@@ -52,3 +53,28 @@ def test_an_inlet_is_drawn_as_the_room_a_piece_takes():
     size = [h - l for l, h in zip(inlet["lo"], inlet["hi"])]
     spawn = [h - l for l, h in zip(inlet["spawn"]["lo"], inlet["spawn"]["hi"])]
     assert all(s > sp + 0.02 for s, sp in zip(size, spawn)), (size, spawn)
+
+
+def test_shafts_have_rods():
+    """Each shaft with a wheel is drawn as a rod on its wheels' axis line, past the outer wheel faces by 2 cm each end."""
+    import numpy as np
+    _, v = _view("pinch_car")
+    rods = {r["instance"]: r for r in v["shafts"]}
+    assert set(rods) == {"shaft.top", "shaft.bottom"}
+    for name, z in (("top", 0.045), ("bottom", -0.045)):
+        r = rods[f"shaft.{name}"]
+        assert r["radius"] == pytest.approx(0.006)
+        a, b = np.array(r["a"]), np.array(r["b"])
+        for p in (a, b):   # on the wheel's axis line: through (0, 0, z) along y
+            assert p[0] == pytest.approx(0.0, abs=1e-9) and p[2] == pytest.approx(z, abs=1e-9)
+        assert sorted([a[1], b[1]]) == pytest.approx([-0.06, 0.06])   # 0.08 m wide wheel + 0.02 m each end
+    json.dumps(v)
+
+
+def test_a_shaft_without_wheels_has_no_rod():
+    p = EXAMPLES / "pinch_car.toml"
+    raw = tomllib.loads(p.read_text())
+    raw["shaft"]["spare"] = {"motor": "KrakenX60", "target_rps": 40, "kP": 0.5, "wheel_inertia": 0.001}
+    bench = parse_bench(raw, p.parent)
+    v = bench_view(build_bench(bench), bench)
+    assert "shaft.spare" not in {r["instance"] for r in v["shafts"]}

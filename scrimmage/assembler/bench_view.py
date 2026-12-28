@@ -1,10 +1,13 @@
-"""A compiled bench as JSON for the 3D view: its shapes, inlets and outlets at their start pose (no pieces)."""
+"""A compiled bench as JSON for the 3D view: its shapes, inlets and outlets at their start pose (no pieces), and its
+shafts as rods."""
 
 from __future__ import annotations
 
 import mujoco
+import numpy as np
 
 from ..bench.build import Built
+from ..bench.spec import Bench
 from .view import _TYPES, _mesh, _quat
 
 
@@ -26,7 +29,29 @@ def _room(m, lay, name: str):
     return [float(v) for v in m.geom_pos[g] - half], [float(v) for v in m.geom_pos[g] + half]
 
 
-def bench_view(built: Built) -> dict:
+ROD_RADIUS = 0.006   # m: a shaft's rod
+ROD_MARGIN = 0.02    # m: how far it runs past its outermost wheel faces
+
+
+def _rods(bench: Bench) -> list[dict]:
+    """Each shaft with a [[wheel]] as a rod along its wheels' common axis (the loader holds them on one line),
+    spanning the outermost wheel faces plus ROD_MARGIN each end."""
+    out = []
+    for name in bench.shafts:
+        wheels = [w for w in bench.wheels if w.shaft == name]
+        if not wheels:
+            continue
+        origin, axis = np.array(wheels[0].center, float), np.array(wheels[0].axis, float)
+        along = [float((np.array(w.center, float) - origin) @ axis) for w in wheels]
+        lo = min(s - w.width / 2 for s, w in zip(along, wheels)) - ROD_MARGIN
+        hi = max(s + w.width / 2 for s, w in zip(along, wheels)) + ROD_MARGIN
+        out.append({"instance": f"shaft.{name}", "a": [float(v) for v in origin + lo * axis],
+                    "b": [float(v) for v in origin + hi * axis], "radius": ROD_RADIUS})
+    return out
+
+
+def bench_view(built: Built, bench: Bench | None = None) -> dict:
+    """`bench` (the spec `built` was built from) adds its shafts' rods; without it, `shafts` is empty."""
     m, lay = built.model, built.layout
     d = mujoco.MjData(m)
     mujoco.mj_forward(m, d)
@@ -56,5 +81,5 @@ def bench_view(built: Built) -> dict:
                 b["spawn"] = {"lo": b["lo"], "hi": b["hi"]}
                 b["lo"], b["hi"] = room
     lo, hi = lay.bounds
-    return {"geoms": geoms, "meshes": meshes, "boxes": boxes,
+    return {"geoms": geoms, "meshes": meshes, "boxes": boxes, "shafts": _rods(bench) if bench is not None else [],
             "bounds": {"lo": [float(v) for v in lo], "hi": [float(v) for v in hi]}}

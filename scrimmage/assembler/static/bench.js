@@ -273,8 +273,10 @@ export function setKeys(pairs, version = null, file = null, field = null) {
     return post("/api/bench/edit", body, shown, target);
   });
 }
-// One edit of the shown idea other than `set` (add, remove, rename, override), in turn with the others.
-export const editOp = (body, field = null) => serial(() => (bench.state && bench.shown ? post("/api/bench/edit", body, field) : false));
+// One edit of the shown idea other than `set` (add, remove, rename, override), in turn with the others. `body` may be
+// a function, called at the edit's turn (an add placed from the idea as it is then).
+export const editOp = (body, field = null) => serial(() => (bench.state && bench.shown
+  ? post("/api/bench/edit", typeof body === "function" ? body() : body, field) : false));
 export function leftStage(file, key) {
   notice(t("{name} left the stage, so your edit to {key} wasn't saved", { name: ideaName(file), key }), "warn", "bench-left");
 }

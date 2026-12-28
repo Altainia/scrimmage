@@ -985,6 +985,16 @@ body.on-start .tab-panel, body.on-start #undo, body.on-start #redo { display: no
 .bench-entry strong { font-family: var(--mono); font-size: 14px; }
 .bench-entry-from { font-size: 12px; color: var(--muted); font-style: italic; }
 .bench-entry .dot { margin-left: auto; }
+/* a row: a shaft's fold button, the entry, and the Part tab's eye button (.part-eye) on hover; a shaft's wheels and
+   belts nest under it */
+.bench-entry-row { display: flex; align-items: center; gap: 2px; }
+.bench-entry-row > .bench-entry { flex: 1; min-width: 0; }
+.bench-entry-row:hover .part-eye, .bench-entry-row .part-eye:focus-visible { opacity: 1; }
+.bench-entry-row > .part-eye { margin-left: 0; }
+.bench-fold { flex: none; width: 1.4em; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; border-radius: var(--radius-sm); }
+.bench-fold:hover { color: var(--text); background: var(--subtle); }
+.bench-sub-entries { margin-top: 3px; padding-left: 1.4em; }
+.bench-entry-item.hidden-entry > .bench-entry-row > :not(.part-eye) { opacity: 0.5; }
 .bench-editor-view { position: relative; min-height: 0; min-width: 0; }
 .bench-editor-view .view-tools .btn { font-size: 15px; padding: 6px 16px; }
 /* the axis triad's labels (bench_axes.js), over its corner of the canvas */

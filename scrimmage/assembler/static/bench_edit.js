@@ -6,22 +6,31 @@
 //               zoom about the shape under the pointer (orbitpivot.js), an axis triad in the corner and, while the
 //               pointer is over or focus is in a field tied to an axis, its marker on the shape (bench_axes.js);
 //               inlets (each as the room a piece takes there, its own spawn box solid inside) and outlets as
-//               translucent boxes; Frame fits the bench's bounds. Hover highlights a shape, a click selects its
-//               entry.
+//               translucent boxes; each shaft with a wheel as a thin rod along its wheels' axis (picked like a
+//               shape); Frame fits the bench's bounds. Hover highlights a shape and its row in the list, a click
+//               selects its entry. Hidden entries (ed.hidden: the list's eye buttons, Hide for the selection, Show
+//               all; kept per idea in sessionStorage, never in the file) aren't drawn or picked, so a click reaches
+//               what is behind them.
 //   Entries     every entry of the idea (the shapes, and the shafts, piece and run settings that have no shape), so
-//               each can be selected without the view.
+//               each can be selected without the view. A shaft is a folder (its disclosure button folds it) holding
+//               the wheels and belt plates on it; one naming a shaft that doesn't exist stays at the top level.
+//               Hovering a row highlights its shapes (a shaft's: its rod and wheels) as hovering them in the view
+//               does; each row that has something drawn has an eye button that hides it (a shaft's, it and all on it).
 //   Inspector   the selected entry: the keys that apply (fields.toml shown_when and either/or forms), in their groups,
 //               each with its unit, choices and help behind a "?" (bench_fields.js fieldRow, with number boxes and - +
 //               for points, sizes and angles: 0.5 in or 10 mm, and 5 degree steps); mode switches and "Given by"
 //               (bench_modes.js); a hidden key's error on the field that rules it out; Rename and Delete. An entry
 //               from an included file is read-only, with "from <file>" and Edit here instead (override).
-//   Add         wheel, plate, bar, hood (curve), inlet, outlet, CAD part (a part folder or a mesh file) and shaft.
+//   Add         wheel, plate, bar, hood (curve), inlet, outlet, CAD part (a part folder or a mesh file) and shaft. A
+//               wheel added while a shaft is selected goes on that shaft, on its axis past its last wheel.
 //
 // While the editor is open bench.editing pins the idea (the stage's own following of the server's stage waits), so
 // the top bar's Undo and Redo (and Ctrl+Z) act on it. Test hooks: window.__scrimmageBench.select(instance) and
-// window.__scrimmageBench.editor {open, selected, hovered, instances, boxes, screenPos(instance), posOf(instance),
-// marker ({instance, kind, axis} or null), markerDir (its arrow's, line's or ring's direction), triad (drawn),
-// triadLabels, pivot() (the last turn's or zoom's point)}.
+// window.__scrimmageBench.editor {open, selected, hovered, instances, boxes, rods (the shafts drawn), screenPos(instance),
+// posOf(instance), marker ({instance, kind, axis} or null), markerDir (its arrow's, line's or ring's direction), triad
+// (drawn), triadLabels, pivot() (the last turn's or zoom's point), hidden (the hidden entries), visible (the drawn
+// entries not hidden), listHover (the entry a list row's hover highlights), rowHovered (the row a hover in the view
+// highlights), lit (the drawn entries highlighted as hovered)}.
 
 import * as THREE from "three";
 import { OrbitControls } from "./vendor/OrbitControls.js";
@@ -62,9 +71,13 @@ const ed = {
   viewSeq: 0,
   framedFor: null,     // the file the camera was last fitted to
   marker: null,        // the axis marker drawn: {instance, kind, axis} (markAxis)
+  hoverFrom: null,     // what set `hovered`: "list" (a row) or "view" (the view, or a field's axis marker)
+  hidden: new Set(),   // entries hidden in the view (never written to the file; per idea in sessionStorage)
+  folded: new Set(),   // shaft folders folded in the list
 };
 let renderer = null, scene, camera, controls, group, shapes, rooms, orbit = null, triad = null, tip, empty;
-let built = { geoms: [], boxes: [], spawns: [] };
+let built = { geoms: [], boxes: [], spawns: [], rods: [] };
+const ROD_RGBA = [0.62, 0.64, 0.68, 1];
 const SPAWN_MIN = 0.004;   // m: the smallest an inlet's spawn box is drawn
 let disposables = [];
 let pending = false, down = null;
@@ -76,7 +89,8 @@ function openEditor(file) {
   bench.pick = file;
   ed.open = true;
   ed.selected = null;
-  ed.hovered = null;
+  ed.hovered = ed.hoverFrom = null;
+  loadHidden(file);
   ed.framedFor = null;
   $(".bench-layout").hidden = true;
   $(".bench-foot").hidden = true;
@@ -104,6 +118,28 @@ function select(key) {
   ed.fallback = null;
   if (bench.errors.list.length) bench.errors = { file: null, list: [] };
   renderEditor();
+  updateHighlight();
+}
+
+// -- hiding (the view only: a hidden entry isn't drawn or picked; as the Part tab's part.hidden) --------------------
+const hiddenKey = (file) => `bench-hidden:${file}`;
+function loadHidden(file) {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(hiddenKey(file)) || "[]");
+    ed.hidden = new Set(Array.isArray(v) ? v.filter((k) => typeof k === "string") : []);
+  } catch { ed.hidden = new Set(); }
+}
+function setHidden(keys, hide) {
+  for (const k of keys) { if (hide) ed.hidden.add(k); else ed.hidden.delete(k); }
+  try { sessionStorage.setItem(hiddenKey(bench.editing), JSON.stringify([...ed.hidden])); } catch {}
+  if (ed.hovered && keys.includes(ed.hovered) && hide) setHover(null);
+  applyHidden();
+  renderEntries(shownIdea());
+  if (ed.marker) drawMarker();
+}
+const showAll = () => setHidden([...ed.hidden], false);
+function applyHidden() {
+  for (const m of [...built.geoms, ...built.rods, ...built.boxes]) if (m.isObject3D) m.visible = !ed.hidden.has(m.userData.instance);
   updateHighlight();
 }
 
@@ -148,20 +184,79 @@ function renderEditor() {
   loadView();
 }
 
+// Each shaft's name -> the entry keys on it (wheels, and plates by their `shaft`: a belt), for shafts that exist.
+function onShafts() {
+  const merged = (bench.idea && bench.idea.merged) || {};
+  const out = new Map(Object.keys(merged.shaft || {}).map((n) => [n, []]));
+  for (const section of ["wheel", "plate"]) {
+    for (const e of Array.isArray(merged[section]) ? merged[section] : []) {
+      if (e && typeof e.name === "string" && typeof e.shaft === "string" && out.has(e.shaft)) out.get(e.shaft).push(`${section}.${e.name}`);
+    }
+  }
+  return out;
+}
+// What hiding or hovering entry `key` takes: a shaft and all on it, or the entry alone.
+function withKids(key) {
+  const { section, name } = splitEntry(key);
+  return section === "shaft" ? [key, ...(onShafts().get(name) || [])] : [key];
+}
+// The objects the view draws for an entry (shapes, rods and boxes), hidden or not.
+const drawnOf = (key) => [...built.geoms, ...built.rods, ...built.boxes].filter((m) => m.userData.instance === key);
+const shown = (m) => m.visible !== false;
+
+// The Part tab's eye button (part.js eye(), the same classes and icon): hides `keys` in the view, or shows them when
+// they are all hidden already.
+const EYE = "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4z";
+const EYE_OFF = "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z M2.5 13.5l11-11";
+function eye(keys, name) {
+  const off = keys.every((k) => ed.hidden.has(k));
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", off ? EYE_OFF : EYE);
+  svg.append(path);
+  return h("button", { type: "button", class: `part-eye${off ? " off" : ""}`, tabindex: "-1", "aria-pressed": String(off),
+    "aria-label": off ? t("Show {name}", { name }) : t("Hide {name}", { name }),
+    title: off ? t("Show it in the view") : t("Hide it in the view, to reach what's behind it"),
+    onclick: (e) => { e.stopPropagation(); setHidden(keys, !off); } }, svg);
+}
+
 function renderEntries(i) {
   const probs = i ? i.problems : [];
-  const list = entries().map(({ section, name }) => {
+  const kids = onShafts();
+  const nested = new Set([...kids.values()].flat());
+  const item = ({ section, name }) => {
     const key = entryKey(section, name);
     const bad = probs.some((p) => p.level === "error" && p.key && (p.key === key || p.key.startsWith(`${key}.`)));
     const inc = included(section, name);
-    return h("li", {}, h("button", { type: "button", class: `bench-entry${key === ed.selected ? " selected" : ""}`,
-      dataset: { entry: key }, "aria-pressed": String(key === ed.selected), onclick: () => select(key) },
+    const folder = section === "shaft" ? kids.get(name) || [] : null;
+    const keys = withKids(key);
+    const drawn = keys.some((k) => drawnOf(k).length);
+    const gone = drawn && keys.every((k) => ed.hidden.has(k));
+    const open = !ed.folded.has(key);
+    const label = name === null ? section : name;
+    const row = h("div", { class: "bench-entry-row" },
+      folder ? h("button", { type: "button", class: "bench-fold", "aria-expanded": String(open),
+        "aria-label": open ? t("Fold {name}", { name: label }) : t("Unfold {name}", { name: label }),
+        onclick: () => { if (open) ed.folded.add(key); else ed.folded.delete(key); renderEntries(shownIdea()); } },
+      h("span", { "aria-hidden": "true", text: open ? "▾" : "▸" })) : null,
+      h("button", { type: "button", class: `bench-entry${key === ed.selected ? " selected" : ""}`,
+        dataset: { entry: key }, "aria-pressed": String(key === ed.selected), onclick: () => select(key) },
       h("span", { class: "bench-entry-kind", text: section === "curve" ? "hood" : section }),
       h("strong", { text: name === null ? "" : name }),
       inc ? h("span", { class: "bench-entry-from", text: t("from {file}", { file: inc }) }) : null,
-      bad ? h("span", { class: "dot dot-error", title: t("has problems") }) : null));
-  });
-  $("#bench-entries").replaceChildren(...list);
+      bad ? h("span", { class: "dot dot-error", title: t("has problems") }) : null),
+      drawn ? eye(keys, label) : null);
+    row.addEventListener("mouseenter", () => listHover(key));
+    row.addEventListener("mouseleave", () => { if (ed.hoverFrom === "list") setHover(null); });
+    const sub = folder ? h("ul", { class: "bench-entries bench-sub-entries", role: "group", hidden: !open },
+      ...entries().filter((e) => folder.includes(entryKey(e.section, e.name))).map(item)) : null;
+    return h("li", { class: `bench-entry-item${gone ? " hidden-entry" : ""}`, dataset: { item: key } }, row, sub);
+  };
+  $("#bench-entries").replaceChildren(...entries().filter((e) => !nested.has(entryKey(e.section, e.name))).map(item));
+  markRowHover();
 }
 
 function drawInspector(i, readOnly) {
@@ -330,8 +425,8 @@ function vectorValue(instance, k) {
 // An entry's shape frame for its marker (bench_axes.js showMarker): its drawn shapes' extent, its center, its own frame
 // (its one shape's turn) and axis, and for a turn field its rot_deg.
 function frameOf(instance, key) {
-  const objs = [...built.geoms, ...built.boxes].filter((m) => m.userData.instance === instance);
-  if (!objs.length) return null;
+  const objs = [...built.geoms, ...built.boxes].filter((m) => m.userData.instance === instance && shown(m));
+  if (!objs.length) return null;   // (a hidden shape is marked once it shows again)
   const points = [];
   for (const m of objs) {
     m.updateMatrixWorld();
@@ -371,11 +466,16 @@ function unique(section) {
 async function add(section, fields = null) {
   const name = unique(section);
   const key = `${section}.${name}`;
+  // a wheel added while a shaft (of this file) is selected goes on it, placed from the idea as it is at the edit's turn
+  const sel = ed.selected && splitEntry(ed.selected);
+  const shaft = section === "wheel" && !fields && sel && sel.section === "shaft" && exists(ed.selected) && own("shaft", sel.name) ? sel.name : null;
   ed.fallback = ed.selected;
   ed.selected = key;
   ed.busy++;
   let ok;
-  try { ok = await editOp({ op: "add", section, name, ...(fields ? { fields } : {}) }, key); } finally { ed.busy--; }
+  const body = shaft ? () => ({ op: "add", section, name, fields: wheelOn(shaft) })
+    : { op: "add", section, name, ...(fields ? { fields } : {}) };
+  try { ok = await editOp(body, key); } finally { ed.busy--; }
   if (!ok) {
     const why = bench.errors.list.map((e) => e.message).join("; ");
     if (why) notice(t("Can't add the {section}: {why}", { section, why }), "error", "bench-add");
@@ -385,6 +485,32 @@ async function add(section, fields = null) {
   ed.fallback = null;
   updateHighlight();
   return ok;
+}
+
+// A new wheel's keys on shaft `shaft`: on the line of its wheels (the first one's center and axis), just past the
+// outermost wheel face on the side away from the others, as wide as Add makes a wheel. A shaft with no wheel yet:
+// only the shaft (Add's own center and axis).
+const WHEEL_GAP = 0.01;   // m between the new wheel and the last one
+function wheelOn(shaft) {
+  const merged = (bench.idea && bench.idea.merged) || {};
+  const on = (Array.isArray(merged.wheel) ? merged.wheel : []).filter((e) => e && e.shaft === shaft && typeof e.name === "string");
+  const added = (bench.fields.added && bench.fields.added.wheel) || {};
+  const width = typeof added.width === "number" ? added.width : 0.1;
+  const len = (inst, k) => { const { value, inches } = valueOf(`${inst}.${k}`); return typeof value === "number" ? (inches ? value * 0.0254 : value) : null; };
+  const first = on.length ? `wheel.${on[0].name}` : null;
+  const origin = first && vectorValue(first, "center"), axis = first && vectorValue(first, "axis");
+  if (!origin || !axis || Math.hypot(...axis) < 1e-9) return { shaft };
+  const n = Math.hypot(...axis), u = axis.map((x) => x / n);
+  const spans = on.map((e) => {
+    const c = vectorValue(`wheel.${e.name}`, "center") || origin;
+    const s = c.reduce((acc, x, k) => acc + (x - origin[k]) * u[k], 0), w = len(`wheel.${e.name}`, "width") || 0;
+    return [s - w / 2, s + w / 2];
+  });
+  const lo = Math.min(...spans.map((p) => p[0])), hi = Math.max(...spans.map((p) => p[1]));
+  // past the far end the wheels lean away from: the side beyond their middle from the first wheel (+axis on a tie)
+  const s = (lo + hi) / 2 >= 0 ? hi + WHEEL_GAP + width / 2 : lo - WHEEL_GAP - width / 2;
+  const round = (x) => Math.round(x * 1e7) / 1e7;   // well inside the loader's 1e-6 m on-the-axis check
+  return { shaft, center: origin.map((x, k) => round(x + s * u[k])), axis: [...axis], width };
 }
 
 async function remove(section, name) {
@@ -496,7 +622,12 @@ function initView() {
     liveAttr(h("button", { type: "button", class: "btn", id: "bench-edit-zoom", onclick: () => frame(ed.selected) }, live(() => t("Zoom to selected"))),
       "title", () => t("Zoom in on the selected shape")),
     liveAttr(h("button", { type: "button", class: "btn", id: "bench-edit-frame", onclick: () => frame() }, live(() => t("Frame", { context: "verb" }))),
-      "title", () => t("Fit the whole bench in the view")));
+      "title", () => t("Fit the whole bench in the view")),
+    liveAttr(h("button", { type: "button", class: "btn", id: "bench-edit-hide", disabled: true,
+      onclick: () => { if (ed.selected) setHidden(withKids(ed.selected), true); } }, live(() => t("Hide"))),
+    "title", () => t("Hide the selected part in the view, to reach what's behind it")),
+    liveAttr(h("button", { type: "button", class: "btn", id: "bench-edit-show-all", disabled: true, onclick: () => showAll() },
+      live(() => t("Show all"))), "title", () => t("Show the hidden parts again")));
   host.replaceChildren(renderer.domElement, tools, tip, empty);
   triad = makeTriad(renderer);
   new ResizeObserver(resize).observe(host);
@@ -526,11 +657,30 @@ async function loadView() {
   if (ed.framedFor !== file && built.geoms.length + built.boxes.length) { frame(SHAPES); ed.framedFor = file; }
 }
 
+// A drawn shape (or a shaft's rod): its mesh in the shapes group, with the selection's outline (its edges in the accent
+// color, drawn over everything, shown when selected).
+function shapeMesh(geo, rgba, isMesh, pos, quat, instance) {
+  const mat = geomMaterial(rgba, isMesh);
+  disposables.push(mat);
+  const mesh = new THREE.Mesh(geo, mat);
+  setPose(mesh, pos, quat);
+  mesh.userData.instance = instance;
+  const edges = new THREE.EdgesGeometry(geo, 25);
+  disposables.push(edges);
+  const outline = new THREE.LineSegments(edges, OUTLINE);
+  outline.renderOrder = 5;
+  outline.visible = false;
+  mesh.add(outline);
+  mesh.userData.outline = outline;
+  shapes.add(mesh);
+  return mesh;
+}
+
 function clear() {
   for (const d of disposables) d.dispose();
   disposables = [];
   if (group) { shapes.clear(); rooms.clear(); }
-  built = { geoms: [], boxes: [], spawns: [] };
+  built = { geoms: [], boxes: [], spawns: [], rods: [] };
 }
 
 function build(view) {
@@ -551,21 +701,20 @@ function build(view) {
         if (!geo) continue;
         disposables.push(geo);
       }
-      const mat = geomMaterial(gd.rgba, gd.type === "mesh");
-      disposables.push(mat);
-      const mesh = new THREE.Mesh(geo, mat);
-      setPose(mesh, gd.pos, gd.quat);
-      mesh.userData.instance = gd.instance;
-      // the selection's outline: its edges in the accent color, drawn over everything (shown when selected)
-      const edges = new THREE.EdgesGeometry(geo, 25);
-      disposables.push(edges);
-      const outline = new THREE.LineSegments(edges, OUTLINE);
-      outline.renderOrder = 5;
-      outline.visible = false;
-      mesh.add(outline);
-      mesh.userData.outline = outline;
-      shapes.add(mesh);
-      built.geoms.push(mesh);
+      built.geoms.push(shapeMesh(geo, gd.rgba, gd.type === "mesh", gd.pos, gd.quat, gd.instance));
+    }
+    // each shaft with a wheel: a thin rod from a to b (a cylinder, which is along its local z)
+    for (const r of view.shafts || []) {
+      const a = new THREE.Vector3(...r.a), b = new THREE.Vector3(...r.b);
+      const len = a.distanceTo(b);
+      if (!(len > 0)) continue;
+      const geo = primitive("cylinder", [r.radius, len / 2]);
+      disposables.push(geo);
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), b.clone().sub(a).normalize());
+      const mid = a.clone().add(b).multiplyScalar(0.5);
+      const rod = shapeMesh(geo, ROD_RGBA, false, mid.toArray(), [q.w, q.x, q.y, q.z], r.instance);
+      rod.userData.rod = { a, b };
+      built.rods.push(rod);
     }
     for (const b of view.boxes || []) {
       const size = b.hi.map((x, k) => Math.max(x - b.lo[k], 1e-4));
@@ -599,14 +748,16 @@ function build(view) {
   } else {
     // no WebGL: the hooks still list what the view would draw
     for (const gd of view.geoms || []) built.geoms.push({ userData: { instance: gd.instance }, position: { toArray: () => gd.pos } });
+    for (const r of view.shafts || []) built.rods.push({ userData: { instance: r.instance } });
     for (const b of view.boxes || []) {
       built.boxes.push({ userData: { instance: b.instance, box: true } });
       if (b.spawn) built.spawns.push({ userData: { spawn: b.instance, size: b.spawn.hi.map((x, k) => Math.max(x - b.spawn.lo[k], SPAWN_MIN)) } });
     }
   }
-  if (ed.hovered && !instances().includes(ed.hovered) && !built.boxes.some((b) => b.userData.instance === ed.hovered)) ed.hovered = null;
+  if (ed.hovered && !drawnOf(ed.hovered).length) ed.hovered = ed.hoverFrom = null;
+  applyHidden();
   if (ed.marker) drawMarker();
-  updateHighlight();
+  if (ed.open) renderEntries(shownIdea());   // the eye buttons follow what is drawn
   if (empty) {
     const i = shownIdea();
     // an idea with nothing in it (a Blank new idea: the server's `empty`) is told what to add, not that it has errors
@@ -631,7 +782,7 @@ function frame(target = null) {
   const only = typeof target === "string" ? target : null;
   const bd = ed.view && ed.view.bounds;
   const box = new THREE.Box3();
-  if (only) for (const m of [...built.geoms, ...built.boxes]) { if (m.userData.instance === only) box.expandByObject(m); }
+  if (only) for (const m of drawnOf(only)) { if (shown(m)) box.expandByObject(m); }
   else if (target === SHAPES) {
     for (const m of [...built.geoms, ...built.boxes]) if (!m.userData.instance.startsWith("outlet.")) box.expandByObject(m);
     if (box.isEmpty()) for (const m of built.boxes) box.expandByObject(m);
@@ -674,20 +825,29 @@ function requestRender() {
   requestAnimationFrame(() => { pending = false; renderer.render(scene, camera); triad.render(camera); });
 }
 
+// The entries highlighted as hovered: the hovered one, and a shaft's wheels and belts with it.
+const litSet = () => new Set(ed.hovered ? withKids(ed.hovered) : []);
+
 function updateHighlight() {
   const zoom = document.getElementById("bench-edit-zoom");
-  if (zoom) zoom.disabled = !ed.selected || ![...built.geoms, ...built.boxes].some((m) => m.userData.instance === ed.selected);
+  const sel = ed.selected ? drawnOf(ed.selected) : [];
+  if (zoom) zoom.disabled = !sel.some(shown);
+  const hide = document.getElementById("bench-edit-hide");
+  if (hide) hide.disabled = !ed.selected || !withKids(ed.selected).some((k) => drawnOf(k).length && !ed.hidden.has(k));
+  const all = document.getElementById("bench-edit-show-all");
+  if (all) all.disabled = !ed.hidden.size;
   if (!renderer) return;
-  for (const m of built.geoms) {
+  const lit = litSet();
+  for (const m of [...built.geoms, ...built.rods]) {
     const inst = m.userData.instance, mat = m.material;
-    if (inst === ed.selected) { mat.emissive.copy(SELECTED); mat.emissiveIntensity = inst === ed.hovered ? 0.8 : 0.65; }
-    else if (inst === ed.hovered) { mat.emissive.copy(HOVER); mat.emissiveIntensity = 0.3; }
+    if (inst === ed.selected) { mat.emissive.copy(SELECTED); mat.emissiveIntensity = lit.has(inst) ? 0.8 : 0.65; }
+    else if (lit.has(inst)) { mat.emissive.copy(HOVER); mat.emissiveIntensity = 0.3; }
     else { mat.emissive.setRGB(0, 0, 0); mat.emissiveIntensity = 1; }
     m.userData.outline.visible = inst === ed.selected;
   }
   if (selBox) { scene.remove(selBox); selBox.geometry.dispose(); selBox.material.dispose(); selBox = null; }
   const around = new THREE.Box3();
-  for (const m of built.geoms) if (m.userData.instance === ed.selected) around.expandByObject(m);
+  for (const m of [...built.geoms, ...built.rods]) if (m.userData.instance === ed.selected && shown(m)) around.expandByObject(m);
   if (!around.isEmpty()) {
     around.expandByScalar(0.006);
     selBox = new THREE.Box3Helper(around, 0x1d6fd6);
@@ -698,21 +858,32 @@ function updateHighlight() {
   }
   for (const m of built.boxes) {
     const inst = m.userData.instance;
-    m.material.opacity = inst === ed.selected ? 0.3 : inst === ed.hovered ? 0.22 : 0.12;
+    m.material.opacity = inst === ed.selected ? 0.3 : lit.has(inst) ? 0.22 : 0.12;
     m.userData.lmat.color.setHex(inst === ed.selected ? 0x1d6fd6 : m.userData.color);
     m.userData.lmat.opacity = inst === ed.selected ? 1 : 0.8;
   }
   requestRender();
 }
 
-function setHover(name) {
-  if (ed.hovered === name) return;
+// Hover `name` (null: nothing), from the list ("list") or the view or a field's marker ("view"): its shapes are
+// highlighted, and from the view its row in the list too (the pointer's own row shows its hover already).
+function setHover(name, from = "view") {
+  const by = name ? from : null;
+  if (ed.hovered === name && ed.hoverFrom === by) return;
   ed.hovered = name;
-  if (renderer) renderer.domElement.style.cursor = name ? "pointer" : "";
+  ed.hoverFrom = by;
+  if (renderer) renderer.domElement.style.cursor = name && by === "view" ? "pointer" : "";
   if (!name && tip) tip.hidden = true;
-  for (const b of document.querySelectorAll("#bench-entries .bench-entry.hovered")) b.classList.remove("hovered");
-  if (name) document.querySelector(`#bench-entries [data-entry="${CSS.escape(name)}"]`)?.classList.add("hovered");
+  markRowHover();
   updateHighlight();
+}
+function markRowHover() {
+  for (const b of document.querySelectorAll("#bench-entries .bench-entry.hovered")) b.classList.remove("hovered");
+  if (ed.hovered && ed.hoverFrom === "view") document.querySelector(`#bench-entries [data-entry="${CSS.escape(ed.hovered)}"]`)?.classList.add("hovered");
+}
+// A list row's hover: its entry, when something of it is drawn and showing (a piece or run setting has no shape).
+function listHover(key) {
+  setHover(withKids(key).some((k) => drawnOf(k).some(shown)) ? key : null, "list");
 }
 
 const raycaster = new THREE.Raycaster();
@@ -722,10 +893,10 @@ function hit(e, shapesOnly = false) {
   const r = renderer.domElement.getBoundingClientRect();
   ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
-  const hits = raycaster.intersectObjects(built.geoms, false);
+  const hits = raycaster.intersectObjects([...built.geoms, ...built.rods].filter(shown), false);
   if (hits.length) return hits[0].object.userData.instance;
   if (shapesOnly) return null;
-  const boxes = raycaster.intersectObjects(built.boxes, false);
+  const boxes = raycaster.intersectObjects(built.boxes.filter(shown), false);
   return boxes.length ? boxes[0].object.userData.instance : null;
 }
 
@@ -757,12 +928,20 @@ function toScreen(v) {
   return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
 }
 
-// Where an instance shows on screen: the first of its shapes whose middle isn't hidden behind another shape.
+// Where an instance shows on screen: the first of its shapes whose middle isn't hidden behind another shape (a rod's
+// middle is in its wheels: the first point along it that shows); null when hidden.
 function screenPos(name) {
   if (!renderer) return null;
-  for (const g of built.geoms.filter((x) => x.userData.instance === name)) {
+  for (const g of built.geoms.filter((x) => x.userData.instance === name && shown(x))) {
     const p = toScreen(g.getWorldPosition(new THREE.Vector3()));
     if (p && hit({ clientX: p.x, clientY: p.y }, true) === name) return p;
+  }
+  for (const r of built.rods.filter((x) => x.userData.instance === name && shown(x))) {
+    const { a, b } = r.userData.rod;
+    for (let k = 1; k < 40; k++) {
+      const p = toScreen(a.clone().lerp(b, k / 40));
+      if (p && hit({ clientX: p.x, clientY: p.y }, true) === name) return p;
+    }
   }
   return null;
 }
@@ -823,6 +1002,12 @@ export function initEdit() {
     get hovered() { return ed.hovered; },
     get instances() { return instances(); },
     get boxes() { return built.boxes.map((b) => b.userData.instance); },
+    get rods() { return built.rods.map((r) => r.userData.instance); },
+    get hidden() { return [...ed.hidden]; },
+    get visible() { return [...new Set([...built.geoms, ...built.rods, ...built.boxes].filter(shown).map((m) => m.userData.instance))]; },
+    get listHover() { return ed.hoverFrom === "list" ? ed.hovered : null; },
+    get rowHovered() { const b = document.querySelector("#bench-entries .bench-entry.hovered"); return b ? b.dataset.entry : null; },
+    get lit() { const lit = litSet(); return [...new Set([...built.geoms, ...built.rods, ...built.boxes].filter((m) => shown(m) && lit.has(m.userData.instance)).map((m) => m.userData.instance))]; },
     get spawns() { return built.spawns.map((m) => ({ instance: m.userData.spawn, size: m.userData.size })); },
     get outlined() { return [...new Set(built.geoms.filter((g) => g.userData.outline && g.userData.outline.visible).map((g) => g.userData.instance))]; },
     screenPos,

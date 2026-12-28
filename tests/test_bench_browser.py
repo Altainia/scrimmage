@@ -1231,6 +1231,147 @@ def test_help_text_shown_for_field(make_bench_page, tmp_path, units):
     assert page.text_content("#bench-inspector-title") == "flipper — bar"
 
 
+# -- shafts as folders, rods, hide and show, two-way hover (spec 3 and 6) --------------------------------------------
+def test_wheels_are_listed_under_their_shaft(make_bench_page):
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    folder = "#bench-entries li[data-item='shaft.top']"
+    page.wait_for_selector(f"{folder} > ul [data-entry='wheel.top']")
+    assert page.query_selector("#bench-entries > li > .bench-entry-row [data-entry='wheel.top']") is None   # not top level
+    assert page.query_selector("#bench-entries > li > .bench-entry-row [data-entry='plate.feeder']")       # others are
+    assert page.get_attribute(f"{folder} .bench-fold", "aria-expanded") == "true"
+    page.click(f"{folder} .bench-fold")   # the folder collapses
+    page.wait_for_selector(f"{folder} > ul", state="hidden")
+    assert page.get_attribute(f"{folder} .bench-fold", "aria-expanded") == "false"
+    page.click(f"{folder} .bench-fold")
+    page.wait_for_selector(f"{folder} > ul [data-entry='wheel.top']")
+    page.click(f"{folder} [data-entry='wheel.top']")   # selecting a nested wheel works as before
+    page.wait_for_function("__scrimmageBench.editor.selected === 'wheel.top'")
+
+
+def test_a_wheel_naming_a_missing_shaft_is_at_top_level(make_bench_page):
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text().replace('shaft = "top"', 'shaft = "nowhere"', 1))
+    page = make_bench_page(before)
+    _on_stage(page, "bounce bar")
+    page.click("#bench-edit")
+    page.wait_for_selector("#bench-editor:not([hidden])")
+    row = "#bench-entries > li > .bench-entry-row [data-entry='wheel.top']"
+    page.wait_for_selector(row)
+    assert page.query_selector(f"{row} .dot-error")   # with its usual error
+    # the shaft still lists, empty
+    assert page.query_selector("#bench-entries li[data-item='shaft.top'] > .bench-entry-row [data-entry='shaft.top']")
+
+
+def test_a_shaft_rod_is_drawn_and_selects_the_shaft(make_bench_page):
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    page.wait_for_function("__scrimmageBench.editor.rods.length === 2")
+    assert sorted(page.evaluate("__scrimmageBench.editor.rods")) == ["shaft.bottom", "shaft.top"]
+    page.wait_for_timeout(300)
+    p = page.evaluate("__scrimmageBench.editor.screenPos('shaft.top')")
+    assert p, "the rod shows past the wheel"
+    page.mouse.move(p["x"], p["y"])
+    page.wait_for_function("__scrimmageBench.editor.hovered === 'shaft.top'")
+    page.mouse.click(p["x"], p["y"])
+    page.wait_for_function("__scrimmageBench.editor.selected === 'shaft.top'")
+    page.wait_for_selector("#bench-inspector [data-field='shaft.top.motor']")
+
+
+def test_hide_and_show_parts(make_bench_page, tmp_path):
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    before = f.read_text()
+    page.wait_for_timeout(300)
+    p = page.evaluate("__scrimmageBench.editor.screenPos('plate.feeder')")
+    assert p
+    row = "#bench-entries li[data-item='plate.feeder']"
+    page.hover(f"{row} [data-entry='plate.feeder']")
+    page.click(f"{row} .part-eye")
+    page.wait_for_function("__scrimmageBench.editor.hidden.includes('plate.feeder')")
+    assert "plate.feeder" not in page.evaluate("__scrimmageBench.editor.visible")   # not drawn
+    assert page.evaluate("__scrimmageBench.editor.screenPos('plate.feeder')") is None
+    page.mouse.click(p["x"], p["y"])   # a click there reaches what's behind (here nothing, or another shape)
+    page.wait_for_timeout(200)
+    assert _selected(page) != "plate.feeder"
+    assert "hidden-entry" in page.get_attribute(row, "class")   # dimmed, with a crossed eye
+    assert page.get_attribute(f"{row} .part-eye", "aria-pressed") == "true"
+    assert "off" in page.get_attribute(f"{row} .part-eye", "class")
+    # the shaft's eye hides its rod and its wheels
+    shaft = "#bench-entries li[data-item='shaft.top']"
+    page.hover(f"{shaft} > .bench-entry-row [data-entry='shaft.top']")
+    page.click(f"{shaft} > .bench-entry-row .part-eye")
+    page.wait_for_function("__scrimmageBench.editor.hidden.includes('shaft.top')")
+    vis = page.evaluate("__scrimmageBench.editor.visible")
+    assert "wheel.top" not in vis and "shaft.top" not in vis and "wheel.bottom" in vis and "shaft.bottom" in vis
+    assert "hidden-entry" in page.get_attribute(f"{shaft} li[data-item='wheel.top']", "class")
+    # a reload keeps the hidden set
+    page.reload()
+    page.wait_for_function("window.__scrimmageBench && __scrimmageBench.state && __scrimmageBench.shown")
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    page.wait_for_function("__scrimmageBench.editor.rods.length === 2")
+    vis = page.evaluate("__scrimmageBench.editor.visible")
+    assert "plate.feeder" not in vis and "wheel.top" not in vis and "shaft.top" not in vis
+    assert "hidden-entry" in page.get_attribute(row, "class")
+    # Show all puts everything back
+    page.click("#bench-edit-show-all")
+    page.wait_for_function("__scrimmageBench.editor.hidden.length === 0")
+    vis = page.evaluate("__scrimmageBench.editor.visible")
+    assert {"plate.feeder", "wheel.top", "shaft.top"} <= set(vis)
+    assert page.is_disabled("#bench-edit-show-all")
+    # Hide hides the selected entry
+    page.evaluate("__scrimmageBench.select('bar.kicker')")
+    page.click("#bench-edit-hide")
+    page.wait_for_function("__scrimmageBench.editor.hidden.includes('bar.kicker')")
+    page.wait_for_selector("#bench-inspector [data-field='bar.kicker.spring']")   # its inspector still shows
+    assert f.read_text() == before   # hiding is the view's only
+
+
+def test_hover_is_two_way(make_bench_page):
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    page.hover("#bench-entries [data-entry='wheel.top']")
+    page.wait_for_function("__scrimmageBench.editor.listHover === 'wheel.top'")
+    assert page.evaluate("__scrimmageBench.editor.hovered") == "wheel.top"
+    page.hover("#bench-entries [data-entry='shaft.top']")   # a shaft row lights its rod and its wheels
+    page.wait_for_function("__scrimmageBench.editor.listHover === 'shaft.top'")
+    assert sorted(page.evaluate("__scrimmageBench.editor.lit")) == ["shaft.top", "wheel.top"]
+    page.hover("#bench-entries [data-entry='piece']")   # no shape: nothing lit
+    page.wait_for_function("__scrimmageBench.editor.listHover === null")
+    assert page.evaluate("__scrimmageBench.editor.lit") == []
+    page.mouse.move(2, 2)
+    page.wait_for_timeout(300)
+    p = page.evaluate("__scrimmageBench.editor.screenPos('wheel.top')")
+    page.mouse.move(p["x"], p["y"])
+    page.wait_for_function("__scrimmageBench.editor.rowHovered === 'wheel.top'")
+    assert "hovered" in page.get_attribute("#bench-entries [data-entry='wheel.top']", "class")
+
+
+def test_add_wheel_on_a_selected_shaft_lands_on_its_axis(make_bench_page, tmp_path):
+    page, f = _editing_bounce_bar(make_bench_page, tmp_path)
+    page.click("#bench-entries [data-entry='shaft.top']")
+    page.wait_for_function("__scrimmageBench.editor.selected === 'shaft.top'")
+    page.click("#bench-add [data-add='wheel']")
+    page.wait_for_function("__scrimmageBench.editor.selected === 'wheel.wheel1'")
+    text = _wait_file(f, lambda t: 'name = "wheel1"' in t, SLOW_S)
+    w = _entry(text, "wheel", "wheel1")
+    assert w["shaft"] == "top"
+    assert w["axis"] == pytest.approx([0.0, -1.0, 0.0])
+    assert w["center"][0] == pytest.approx(0.0, abs=1e-9) and w["center"][2] == pytest.approx(0.1108, abs=1e-9)
+    assert abs(w["center"][1]) >= 0.1 - 1e-9   # past the top wheel (0.1 m wide, centered): no overlap
+    assert "[shaft.wheel1]" not in text   # no shaft of its own
+    page.wait_for_function("__scrimmageBench.editor.instances.includes('wheel.wheel1')")
+    page.wait_for_selector("#bench-entries li[data-item='shaft.top'] > ul [data-entry='wheel.wheel1']")
+    assert page.query_selector("#bench-entries .dot-error") is None
+
+
 def _shaft_top(page, select="shaft.top"):
     _on_stage(page, "bounce bar")
     page.click("#bench-edit")
