@@ -66,45 +66,49 @@ export async function switchMode(section, name, k, value, version = null, file =
   // a value's rule; any value of a key with a `set` rule; none (left out) undoes `set`'s requires
   const rule = value == null ? (when.set ? { requires: [], forbids: when.set.requires || [] } : null)
     : when[value] || when.set || null;
-  const vals = entryValues(section, name);
-  const pairs = new Map();
-  const forgot = [];   // [memory key, {key, value}]: what the forbidden keys held, kept only if the edit is saved
-  const put = (key, v) => { vals[key] = v == null ? undefined : v; pairs.set(dotted(section, name, key), v); };
-  put(k, value);
-  if (rule) {
-    const forbids = rule.forbids || [];
-    for (const f of forbids) {
-      for (const key of [f, `${f}_in`]) {
-        if (vals[key] == null) continue;
-        forgot.push([memKey(target, section, name, f), { key, value: vals[key] }]);
-        put(key, null);
+  let forgot = [];   // [memory key, {key, value}]: what the forbidden keys held, remembered once the edit is saved
+  // worked out when the edit's turn comes (setKeys calls it then), from the file as the edits before it left it: a
+  // second choice made before the first one's answer is about the file the first one wrote
+  const build = () => {
+    const vals = entryValues(section, name);
+    const pairs = new Map();
+    forgot = [];
+    const put = (key, v) => { vals[key] = v == null ? undefined : v; pairs.set(dotted(section, name, key), v); };
+    put(k, value);
+    if (rule) {
+      const forbids = rule.forbids || [];
+      for (const f of forbids) {
+        for (const key of [f, `${f}_in`]) {
+          if (vals[key] == null) continue;
+          forgot.push([memKey(target, section, name, f), { key, value: vals[key] }]);
+          put(key, null);
+        }
+      }
+      // what an earlier switch removed, back where it applies again (choices first)
+      const back = related(def).filter((r) => !forbids.includes(r) && r !== k);
+      const plain = (r) => Number(!(defOf(section, r) || {}).choices);
+      back.sort((a, b) => plain(a) - plain(b));
+      for (const r of back) {
+        const mem = remembered.get(memKey(target, section, name, r));
+        if (!mem || isSet(vals, r)) continue;
+        if (!appliesOf(section, r, { ...vals, [mem.key]: mem.value })) continue;
+        put(mem.key, mem.value);
+      }
+      for (const r of rule.requires || []) {
+        if (isSet(vals, r)) continue;
+        const mem = remembered.get(memKey(target, section, name, r));
+        if (mem) { put(mem.key, mem.value); continue; }
+        const seed = seedOf(section, r);
+        if (seed != null) put(r, seed);
       }
     }
-    // what an earlier switch removed, back where it applies again (choices first)
-    const back = related(def).filter((r) => !forbids.includes(r) && r !== k);
-    const plain = (r) => Number(!(defOf(section, r) || {}).choices);
-    back.sort((a, b) => plain(a) - plain(b));
-    for (const r of back) {
-      const mem = remembered.get(memKey(target, section, name, r));
-      if (!mem || isSet(vals, r)) continue;
-      if (!appliesOf(section, r, { ...vals, [mem.key]: mem.value })) continue;
-      put(mem.key, mem.value);
-    }
-    for (const r of rule.requires || []) {
-      if (isSet(vals, r)) continue;
-      const mem = remembered.get(memKey(target, section, name, r));
-      if (mem) { put(mem.key, mem.value); continue; }
-      const seed = seedOf(section, r);
-      if (seed != null) put(r, seed);
-    }
-  }
-  const list = [...pairs.entries()];
-  list.value = value;
-  // remembered at once (a switch back chosen while this edit is on its way reads it), and taken back if it's refused
-  const before = forgot.map(([m]) => [m, remembered.get(m)]);
-  for (const [m, v] of forgot) remembered.set(m, v);
-  const ok = await setKeys(list, version, target, dotted(section, name, k));
-  if (!ok) for (const [m, v] of before) { if (v === undefined) remembered.delete(m); else remembered.set(m, v); }
+    const list = [...pairs.entries()];
+    list.value = value;
+    return list;
+  };
+  const ok = await setKeys(build, version, target, dotted(section, name, k));
+  // remembered before the next edit in line is worked out (this continuation runs before the queue's next turn)
+  if (ok) for (const [m, v] of forgot) remembered.set(m, v);
   return ok;
 }
 

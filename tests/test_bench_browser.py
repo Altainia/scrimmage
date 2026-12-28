@@ -879,9 +879,9 @@ def _feeder(make_bench_page, tmp_path):
 
 def _step(page, key, axis, sign):
     """Click - or + on `key`'s box `axis` and wait for its answer (an edit saved or refused)."""
-    v = page.evaluate("[__scrimmageBench.state.version, JSON.stringify(__scrimmageBench.errors)]")
+    v = page.evaluate("[__scrimmageBench.state.version, JSON.stringify(__scrimmageBench.bench.errors)]")
     page.click(f"#bench-inspector [data-field='{key}'] button[data-step='{sign}'][data-axis='{axis}']")
-    page.wait_for_function("(v) => __scrimmageBench.state.version > v[0] || JSON.stringify(__scrimmageBench.errors) !== v[1]",
+    page.wait_for_function("(v) => __scrimmageBench.state.version > v[0] || JSON.stringify(__scrimmageBench.bench.errors) !== v[1]",
                            arg=v)
     page.wait_for_timeout(100)
 
@@ -1249,9 +1249,9 @@ def _choose(page, key, value):
     for the idea read of the latest version to be drawn, so the list chosen in isn't replaced by a late redraw."""
     drawn = "__scrimmageBench.idea && __scrimmageBench.idea.version === __scrimmageBench.state.version"
     page.wait_for_function(drawn)
-    v = page.evaluate("[__scrimmageBench.state.version, JSON.stringify(__scrimmageBench.errors)]")
+    v = page.evaluate("[__scrimmageBench.state.version, JSON.stringify(__scrimmageBench.bench.errors)]")
     page.select_option(f"#bench-inspector select[data-key='{key}']", value)
-    page.wait_for_function("(v) => __scrimmageBench.state.version > v[0] || JSON.stringify(__scrimmageBench.errors) !== v[1]",
+    page.wait_for_function("(v) => __scrimmageBench.state.version > v[0] || JSON.stringify(__scrimmageBench.bench.errors) !== v[1]",
                            arg=v)
     page.wait_for_function(drawn)
     page.wait_for_timeout(100)
@@ -1355,6 +1355,32 @@ def test_switching_control_is_one_edit_and_one_undo(make_bench_page, tmp_path):
     _choose(page, "shaft.top.control", "speed")
     top = tomllib.loads(_wait_file(f, lambda t: "target_rps" in t))["shaft"]["top"]
     assert top["control"] == "speed" and top["target_rps"] == 40 and top["kP"] == 0.5 and "voltage" not in top, top
+
+
+@pytest.mark.parametrize("steps, want", [
+    ([("control", "voltage"), ("control", "speed")], {"control": "speed", "target_rps": 40, "kP": 0.5}),
+    # back as it was: control left out (speed, from target_rps), the motor and speed keys coupling removed
+    ([("coupled_to", "bottom"), ("coupled_to", "")], {"control": None, "target_rps": 40, "kP": 0.5, "motor": "KrakenX60"}),
+], ids=["voltage-then-speed", "coupled-then-not"])
+def test_two_switches_at_once_both_land(make_bench_page, tmp_path, steps, want):
+    """Two choices made about 0 ms apart: the second is worked out when its turn comes, from the file the first one
+    wrote, so both are saved and the file ends at the second choice with the keys it needs."""
+    import tomllib
+    page = make_bench_page(lambda folder: _set_top(folder, target_rps=40, kP=0.5))
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _shaft_top(page)
+    page.wait_for_function("__scrimmageBench.idea && __scrimmageBench.idea.version === __scrimmageBench.state.version")
+    v = page.evaluate("__scrimmageBench.state.version")
+    page.evaluate("""(steps) => { for (const [k, value] of steps) {
+        const s = document.querySelector(`#bench-inspector select[data-key='shaft.top.${k}']`);
+        s.value = value; s.dispatchEvent(new Event("change", { bubbles: true })); } }""", steps)
+    page.wait_for_function("(v) => __scrimmageBench.state.version >= v + 2", arg=v)   # both saved
+    page.wait_for_function("__scrimmageBench.idea && __scrimmageBench.idea.version === __scrimmageBench.state.version")
+    top = tomllib.loads(f.read_text())["shaft"]["top"]
+    assert {k: top.get(k) for k in want} == want, top
+    assert "voltage" not in top and "coupled_to" not in top and "ratio" not in top, top
+    assert page.evaluate("__scrimmageBench.bench.errors.list") == []
+    assert page.input_value("#bench-inspector select[data-key='shaft.top.control']") == (want["control"] or "")
 
 
 def test_unset_says_what_it_means(make_bench_page):
