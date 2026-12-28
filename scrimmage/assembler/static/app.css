@@ -920,6 +920,8 @@ body.on-start .tab-panel, body.on-start #undo, body.on-start #redo { display: no
 .bench-label-row { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
 .bench-label-row .bench-label { margin-bottom: 0; }
 .help-wrap { display: inline-flex; }
+.bench-label-row .vmode { margin-left: auto; flex: none; }
+.bench-field .vec-readout { margin: 3px 0 0; font-variant-numeric: tabular-nums; }
 .help-q { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1.5px solid var(--muted); background: transparent;
   color: var(--muted); font-size: 12px; font-weight: 700; line-height: 1; cursor: help; flex: none; }
 .help-q:hover, .help-q:focus-visible, .help-q[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }

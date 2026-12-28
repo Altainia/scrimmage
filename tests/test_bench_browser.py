@@ -4,6 +4,7 @@ The fixtures (Chromium lookup, the Server helper) live in tests/test_assembler_b
 copies of examples/bench/bounce_bar.toml and pinch_car.toml; bounce bar is the newer, so it starts on stage.
 """
 import json
+import math
 import os
 import re
 import shutil
@@ -1496,6 +1497,135 @@ def test_fields_are_grouped(make_bench_page):
     groups = page.eval_on_selector_all("#bench-inspector .bench-fgroup",
                                        "els => els.map(e => [...e.querySelectorAll('[data-field]')].map(f => f.dataset.field.split('.').pop()))")
     assert groups[0] == ["motor", "count", "gearing"] and "target_rps" in groups[1] and groups[3] == ["coupled_to"], groups
+
+
+# -- velocity as components or speed and angles ------------------------------------------------------------------
+
+def _inlet(page):
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    page.evaluate("__scrimmageBench.select('inlet.feed')")
+    page.wait_for_selector("#bench-inspector [data-field='inlet.feed.velocity']")
+
+
+VEL = "#bench-inspector [data-field='inlet.feed.velocity']"
+
+
+def _vboxes(page) -> list[str]:
+    return page.eval_on_selector_all(f"{VEL} input.bench-vnum", "els => els.map(e => e.value)")
+
+
+def _readout(page) -> str:
+    return page.text_content(f"{VEL} .vec-readout").strip()
+
+
+def _vmode(page, which):
+    page.click(f"{VEL} .vmode button[data-vmode='{which}']")
+    page.wait_for_selector(f"{VEL} .vmode button[data-vmode='{which}'][aria-pressed='true']")
+
+
+def _vtype(page, part, text):
+    """Type `text` in the velocity box `part` (0, 1, 2) and wait for the edit's answer and its redraw."""
+    v = page.evaluate("[__scrimmageBench.state.version, JSON.stringify(__scrimmageBench.bench.errors)]")
+    box = f"#bench-inspector input[id$='-velocity-{part}']"
+    page.fill(box, text)
+    page.press(box, "Enter")
+    page.wait_for_function("(v) => __scrimmageBench.state.version > v[0] || JSON.stringify(__scrimmageBench.bench.errors) !== v[1]",
+                           arg=v)
+    page.wait_for_function("__scrimmageBench.idea && __scrimmageBench.idea.version === __scrimmageBench.state.version")
+    page.wait_for_timeout(100)
+
+
+def _velocity(f: Path):
+    return _entry(f.read_text(), "inlet", "feed").get("velocity")
+
+
+def test_velocity_xyz_shows_the_speed(make_bench_page, units):
+    """X, Y, Z is the default: the three component boxes, with the speed read out under them; the switch sits at the
+    right end of the field's label row."""
+    units("metric")
+    page = make_bench_page()
+    _inlet(page)
+    assert page.get_attribute(f"{VEL} .vmode button[data-vmode='xyz']", "aria-pressed") == "true"
+    assert [float(x) for x in _vboxes(page)] == [2, 0, 0]
+    assert _readout(page) == "speed 2.00 m/s"
+    assert page.evaluate(f"""(() => {{ const row = document.querySelector("{VEL} .bench-label-row");
+        return row.lastElementChild.classList.contains('vmode'); }})()""")
+    units("imperial")
+    page.reload()
+    page.wait_for_function("window.__scrimmageBench && __scrimmageBench.state && __scrimmageBench.shown")
+    _inlet(page)
+    assert _readout(page) == "speed 6.56 ft/s"
+
+
+def test_velocity_speed_and_angles_round_trip(make_bench_page, tmp_path, units):
+    units("metric")
+    page = make_bench_page()
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _inlet(page)
+    _vmode(page, "angles")
+    assert [float(x) for x in _vboxes(page)] == [2, 0, 0]   # speed, up, left
+    assert page.evaluate("sessionStorage.getItem('bench-vmode:inlet.velocity')") == "angles"
+    _vtype(page, 1, "20")   # up 20 degrees keeps the speed
+    text = _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"][2] != 0)
+    assert _entry(text, "inlet", "feed")["velocity"] == pytest.approx([1.879, 0.0, 0.684], abs=0.001)
+    assert _readout(page) == "x 1.88, y 0.00, z 0.68 m/s"
+    assert float(_vboxes(page)[1]) == pytest.approx(20, abs=0.1)
+    _vtype(page, 0, "3")    # speed 3 keeps the direction
+    text = _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"][0] > 2)
+    assert _entry(text, "inlet", "feed")["velocity"] == pytest.approx([2.819, 0.0, 1.026], abs=0.001)
+    assert _readout(page) == "x 2.82, y 0.00, z 1.03 m/s"
+    # a step on left turns it 5 degrees, keeping speed and up
+    v = page.evaluate("__scrimmageBench.state.version")
+    page.click(f"{VEL} button[data-step='+'][data-axis='2']")
+    page.wait_for_function("(v) => __scrimmageBench.state.version > v", arg=v)
+    text = _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"][1] != 0)
+    x, y, z = _entry(text, "inlet", "feed")["velocity"]
+    assert math.degrees(math.atan2(y, x)) == pytest.approx(5, abs=0.1) and math.hypot(x, y, z) == pytest.approx(3, abs=0.002)
+    # back to the components
+    _vmode(page, "xyz")
+    assert [float(b) for b in _vboxes(page)] == pytest.approx([x, y, z])
+    assert _readout(page) == "speed 3.00 m/s"
+    assert "angles" not in f.read_text() and "speed =" not in f.read_text()
+
+
+def test_zero_velocity_has_no_nan(make_bench_page, tmp_path, units):
+    units("metric")
+
+    def before(folder):
+        p = folder / "bounce_bar.toml"
+        p.write_text(p.read_text().replace("velocity = [2.0, 0.0, 0.0]", "velocity = [0.0, 0.0, 0.0]"))
+    page = make_bench_page(before)
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _inlet(page)
+    _vmode(page, "angles")
+    assert [float(x) for x in _vboxes(page)] == [0, 0, 0]
+    _vtype(page, 0, "1")
+    _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"][0] != 0)
+    assert _velocity(f) == pytest.approx([1, 0, 0])
+    nan = "els => els.filter(e => /NaN/.test(e.value || e.textContent)).length"
+    assert page.eval_on_selector_all("#tab-bench input, #tab-bench .vec-readout", nan) == 0
+    # at speed 0 the angles kept are the last ones shown
+    _vtype(page, 1, "30")
+    _vtype(page, 0, "0")
+    _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"] == [0, 0, 0])
+    assert [float(x) for x in _vboxes(page)] == pytest.approx([0, 30, 0], abs=0.1)
+    assert page.eval_on_selector_all("#tab-bench input, #tab-bench .vec-readout", nan) == 0
+
+
+def test_velocity_angles_from_and_to_components(make_bench_page):
+    page = make_bench_page()
+    got = page.evaluate("""async () => {
+        const m = await import(new URL("bench_fields.js", document.baseURI).href);
+        return [m.toAngles([0, 0, 0]), m.toAngles([0, 2, 0]), m.toAngles([0, 0, -1]), m.fromAngles({speed: 2, up: 20, left: 0}),
+                m.fromAngles({speed: 1, up: 0, left: 90}), m.toAngles([-2, 0, 0])];
+    }""")
+    assert got[0] == {"speed": 0, "up": 0, "left": 0}
+    assert got[1] == pytest.approx({"speed": 2, "up": 0, "left": 90})
+    assert got[2] == pytest.approx({"speed": 1, "up": -90, "left": 0})
+    assert got[3] == pytest.approx([1.879, 0, 0.684])
+    assert got[4] == [0, 1, 0]   # no -0 or float noise
+    assert got[5] == pytest.approx({"speed": 2, "up": 0, "left": 180})
 
 
 def test_only_settings_that_apply_show(make_bench_page, tmp_path):

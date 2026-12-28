@@ -196,10 +196,10 @@ export function redraw(fn) {
 const show = (v) => (Array.isArray(v) ? v.map(fmt).join(", ") : typeof v === "boolean" ? String(v) : fmt(v));
 
 // -- vectors (the shape editor): three number boxes, or one for an angle, each with - and + -----------------------
-// a - or + step: an angle's 5 degrees; a length's 0.5 in or 10 mm, a field length's 0.5 ft or 0.1 m (in SI, by the
-// Units setting, whatever unit the file writes the key in)
+// a - or + step: an angle's 5 degrees; a length's 0.5 in or 10 mm, a field length's 0.5 ft or 0.1 m, a speed's
+// 0.5 ft/s or 0.1 m/s (in SI, by the Units setting, whatever unit the file writes the key in)
 const STEP = { degrees: 5 };
-const STEP_SI = { imperial: { length: 0.0127, field: 0.1524 }, metric: { length: 0.01, field: 0.1 } };
+const STEP_SI = { imperial: { length: 0.0127, field: 0.1524, speed: 0.1524 }, metric: { length: 0.01, field: 0.1, speed: 0.1 } };
 const stepOf = (vt, def) => (vt.kind ? (STEP_SI[units.system] || STEP_SI.metric)[vt.kind] || null : (def && STEP[def.unit]) || null);
 const AXES = ["x", "y", "z"];
 const round6 = (x) => Math.round(x * 1e6) / 1e6;
@@ -277,12 +277,167 @@ function stepped(def, vt, x0, sign, step) {
   return null;
 }
 
+// -- velocity: three components, or a speed and two angles (fields.toml `vector = "velocity"`) ----------------------
+// The file always holds [x, y, z] in m/s; which way the boxes show it is the page's own, per field in sessionStorage
+// (X, Y, Z by default). up is degrees above level (-90..90), left degrees left of +x (-180..180).
+const DEG = 180 / Math.PI;
+const milli = (x) => { const r = Math.round(x * 1000) / 1000; return r === 0 ? 0 : r; };   // to 0.001, never -0
+const noTiny = (x) => (Math.abs(x) < 1e-9 ? 0 : x);
+export function toAngles([x, y, z]) {
+  const speed = Math.hypot(x, y, z);
+  if (!(speed > 0)) return { speed: 0, up: 0, left: 0 };
+  const left = noTiny(Math.atan2(y, x) * DEG);
+  return { speed, up: noTiny(Math.atan2(z, Math.hypot(x, y)) * DEG), left: left <= -180 ? 180 : left };
+}
+export function fromAngles({ speed, up, left }) {
+  const u = up / DEG, l = left / DEG;
+  return [milli(speed * Math.cos(u) * Math.cos(l)), milli(speed * Math.cos(u) * Math.sin(l)), milli(speed * Math.sin(u))];
+}
+const vmodeKey = (key) => { const { section, k } = parseKey(key); return `bench-vmode:${section}.${k}`; };
+function vmodeOf(key) {
+  try { return sessionStorage.getItem(vmodeKey(key)) === "angles" ? "angles" : "xyz"; } catch { return "xyz"; }
+}
+function setVmode(key, mode) {
+  try { sessionStorage.setItem(vmodeKey(key), mode); } catch { /* storage off: this drawing only */ }
+}
+// the angles shown last per idea and field: a speed of 0 has no direction, so it keeps them (else 0 and 0)
+const lastDir = new Map();
+const dirKey = (key) => `${bench.shown}\n${key}`;
+function anglesOf(key, v) {
+  const a = toAngles(v);
+  if (a.speed > 0) { lastDir.set(dirKey(key), { up: a.up, left: a.left }); return a; }
+  return { speed: 0, ...(lastDir.get(dirKey(key)) || { up: 0, left: 0 }) };
+}
+// The vector a velocity field shows: a refused value still in its boxes (three numbers), else the file's or the default
+function shownVector(key, vt) {
+  const typed = typedBase(key, vt);
+  return typed || (vec3(vt.base) ? vt.base : [0, 0, 0]);
+}
+// a speed with two decimals in the Units setting (the read-outs), never "-0.00"
+const speed2 = (si) => { const s = units.toDisplay(si, "speed").toFixed(2); return /^-0\.0+$/.test(s) ? s.slice(1) : s; };
+function velocityReadout(key, vt, mode) {
+  const v = shownVector(key, vt), unit = units.name("speed");
+  const text = mode === "angles"
+    ? t("x {x}, y {y}, z {z} {unit}", { x: speed2(v[0]), y: speed2(v[1]), z: speed2(v[2]), unit })
+    : t("speed {value} {unit}", { value: speed2(Math.hypot(...v)), unit });
+  return h("p", { class: "hint vec-readout", text });
+}
+// The two-part switch at the right end of the label row; it only redraws (nothing is written).
+function vmodeSwitch(key, id, mode, k) {
+  const b = (m, label) => h("button", { type: "button", id: `${id}-vmode-${m}`, class: "seg-btn", "aria-pressed": String(mode === m),
+    dataset: { vmode: m, key: `${key}#vmode-${m}`, file: bench.shown },
+    onclick: () => { if (vmodeOf(key) !== m) { setVmode(key, m); render(); } } }, label);
+  return h("span", { class: "seg vmode", role: "group", "aria-label": t("show {what} as", { what: k }) },
+    b("xyz", t("X, Y, Z")), b("angles", t("Speed + angles")));
+}
+
+// A velocity as a speed, up and left, each with - and +: a change to one keeps the others (the speed keeps the
+// direction, an angle the speed), worked out from the vector as it is when the edit's turn comes.
+function angleBoxes(key, id, disabled, vt, def, k) {
+  const typedRaw = bench.typed.has(key) ? bench.typed.get(key) : undefined;
+  const typedTexts = typedRaw && typeof typedRaw === "object" && !Array.isArray(typedRaw) && Array.isArray(typedRaw.angles) ? typedRaw.angles : null;
+  const a = anglesOf(key, shownVector(key, vt));
+  const speedStep = stepOf(vt, def);   // SI
+  const unit = unitOf(vt, def);
+  const PARTS = [
+    { name: "speed", label: t("speed"), min: 0, max: Infinity, step: speedStep,
+      text: (x) => shownNumber(vt, x), stepText: speedStep ? `${units.number(units.toDisplay(speedStep, "speed"), 4)} ${unit}` : "" },
+    { name: "up", label: t("up"), min: -90, max: 90, step: STEP.degrees, text: (x) => units.number(x, 1), stepText: `${STEP.degrees} °`,
+      title: t("degrees above level") },
+    { name: "left", label: t("left"), min: -180, max: 180, step: STEP.degrees, text: (x) => units.number(x, 1), stepText: `${STEP.degrees} °`,
+      title: t("degrees left of +x") },
+  ];
+  const boxes = [];
+  const row = h("div", { class: "vec vec-angles" });
+  // an angle - or + starts from what its box shows (to 0.1 degree), a speed from its exact value; either stops at its
+  // range's end
+  const stepFrom = (p, x, sign) => {
+    const from = p.name === "speed" ? x : Number(units.number(x, 1));
+    return Math.min(p.max, Math.max(p.min, round6(from + sign * p.step)));
+  };
+  const send = (change, version) => setKeys(() => {
+    const now2 = vectorOf(key);
+    const next = { ...anglesOf(key, shownVector(key, now2)), ...change(now2) };
+    lastDir.set(dirKey(key), { up: next.up, left: next.left });
+    const v = fromAngles(next);
+    return now2.write(v);
+  }, version, bench.shown, key);
+  const commit = () => {
+    if (boxes.some((b) => !live(b))) return;
+    const texts = boxes.map((b) => b.value.trim());
+    const change = {};
+    let error = null;
+    for (const [j, p] of PARTS.entries()) {
+      const x = texts[j];
+      if (x === "" || x === boxes[j].dataset.orig) continue;   // unchanged: as the vector has it at the edit's turn
+      let n;
+      if (p.name === "speed") {
+        const r = units.parse(x, "speed");
+        if (typeof r === "object") { error = error || r.error; continue; }
+        n = r;
+      } else n = NUM_RE.test(x) ? Number(x) : NaN;
+      if (!isNum(n)) error = error || t("type a number in each box");
+      else if (n < p.min || n > p.max) {
+        error = error || (p.name === "speed" ? t("a speed can't be less than 0")
+          : t("{what} goes from {min} to {max} degrees", { what: p.label, min: p.min, max: p.max }));
+      } else change[p.name] = n;
+    }
+    if (error) {
+      refuse(bench.shown, [{ field: key, message: error }]);
+      bench.typed.set(key, { angles: texts });
+      bench.typedAt.set(key, Math.min(...boxes.map((b) => Number(b.dataset.typedAt || b.dataset.version))));
+      render();
+      return;
+    }
+    if (!Object.keys(change).length) return;
+    if (row.dataset.sent === JSON.stringify(texts)) return;
+    row.dataset.sent = JSON.stringify(texts);
+    const version = Math.min(...boxes.map((b) => Number(b.dataset.typedAt || b.dataset.version)));
+    for (const b of boxes) b.dataset.orig = b.value;
+    send(() => change, version);
+  };
+  let at = null;
+  const nudge = (p, sign) => send((now2) => {
+    at = typedBase(key, now2) != null && bench.typedAt.has(key) ? bench.typedAt.get(key) : null;
+    return { [p.name]: stepFrom(p, anglesOf(key, shownVector(key, now2))[p.name], sign) };
+  }, () => at);
+  for (const [j, p] of PARTS.entries()) {
+    const text = typedTexts ? String(typedTexts[j] ?? "") : p.text(a[p.name]);
+    const what = `${k} ${p.label}`;
+    const box = h("input", { id: `${id}-${j}`, type: "text", class: "bench-vnum", inputmode: p.name === "speed" ? null : "decimal",
+      autocomplete: "off", spellcheck: "false", disabled, dataset: { key: `${key}#${p.name}` }, "aria-label": what, title: p.title || null });
+    box.value = text;
+    box.dataset.orig = typedTexts ? "" : text;
+    if (p.name === "speed") markUnits(box, vt.kind);
+    box.dataset.file = bench.shown;
+    box.dataset.version = String(drawnVersion());
+    if (bench.typedAt.has(key)) box.dataset.typedAt = String(bench.typedAt.get(key));
+    box.addEventListener("input", () => { if (!box.dataset.typedAt) box.dataset.typedAt = box.dataset.version; });
+    box.addEventListener("change", () => { if (live(box)) commit(); });
+    box.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } });
+    boxes.push(box);
+    const x = a[p.name];
+    const btn = (sign) => h("button", { type: "button", class: "nudge", dataset: { step: sign > 0 ? "+" : "-", axis: String(j) },
+      disabled: disabled || !p.step || stepFrom(p, x, sign) === x, title: `${sign > 0 ? "+" : "−"}${p.stepText}`,
+      "aria-label": sign > 0 ? t("{what} plus {step}", { what, step: p.stepText }) : t("{what} minus {step}", { what, step: p.stepText }),
+      onclick: () => nudge(p, sign) }, sign > 0 ? "+" : "−");
+    row.append(h("div", { class: "vec-cell" }, h("span", { class: "vec-axis", text: p.label }),
+      h("div", { class: "nudge-group" }, p.step ? btn(-1) : null, box, p.step ? btn(1) : null)));
+  }
+  return { control: row, unitText: `${unit}, °`, note: null, label: null, firstId: `${id}-0`,
+    readout: velocityReadout(key, vt, "angles"), modeSwitch: vmodeSwitch(key, id, "angles", k) };
+}
+
 function vectorBoxes(key, id, disabled) {
   const { def } = parseKey(key);
   const vt = vectorOf(key);
+  const velocity = !!(def && def.vector === "velocity" && vt.n === 3 && !vt.ends);
+  if (velocity && vmodeOf(key) === "angles") return angleBoxes(key, id, disabled, vt, def, vt.label || parseKey(key).k);
   const k = vt.label || parseKey(key).k;   // what the boxes are called: a virtual middle by its own label
   const step = stepOf(vt, def);   // SI for a key with a kind
-  const typed = bench.typed.has(key) ? bench.typed.get(key) : undefined;
+  const typedRaw = bench.typed.has(key) ? bench.typed.get(key) : undefined;
+  // (a speed and angles' refused text isn't three components: the file's value shows here)
+  const typed = typedRaw && typeof typedRaw === "object" && !Array.isArray(typedRaw) ? undefined : typedRaw;
   const cur = typed !== undefined ? typed : vt.value;
   const comp = (j) => (vt.n === 1 ? (Array.isArray(cur) ? cur[0] : cur) : Array.isArray(cur) ? cur[j] : undefined);
   const baseOf = (j) => (vt.base == null ? null : vt.n === 1 ? vt.base : vt.base[j]);
@@ -373,7 +528,8 @@ function vectorBoxes(key, id, disabled) {
       vt.n === 1 ? null : h("span", { class: "vec-axis", text: AXES[j] }),
       h("div", { class: "nudge-group" }, step ? btn(-1) : null, box, step ? btn(1) : null)));
   }
-  return { control: row, unitText: unit, note: vt.ends ? t("the middle of the bar: moving it moves both ends") : null, label: vt.label || null, firstId: `${id}-0` };
+  return { control: row, unitText: unit, note: vt.ends ? t("the middle of the bar: moving it moves both ends") : null, label: vt.label || null, firstId: `${id}-0`,
+    readout: velocity ? velocityReadout(key, vt, "xyz") : null, modeSwitch: velocity ? vmodeSwitch(key, id, "xyz", k) : null };
 }
 
 // One field: label, help (behind a "?"), the box (a list for choices, a number box with its unit, a text box; with
@@ -462,8 +618,9 @@ export function fieldRow(key, { focus = false, prefix = null, vectors = false, r
   return h("div", { class: `bench-field${msgs.length ? " has-msg" : ""}${vec ? " bench-vec" : ""}`, dataset: { field: key } },
     h("div", { class: "bench-label-row" },
       h("label", { for: vec ? vec.firstId : id, class: "bench-label" }, label, vec && unitText ? h("span", { class: "unit", text: ` (${unitText})` }) : null),
-      help),
+      help, vec && vec.modeSwitch ? vec.modeSwitch : null),
     vec ? vec.control : h("div", { class: "with-unit" }, box, unitText ? h("span", { class: "unit", text: unitText }) : null),
+    vec && vec.readout ? vec.readout : null,
     vec && vec.note ? h("p", { class: "hint", text: vec.note }) : null,
     inc ? h("p", { class: "hint", text: t("comes from {file}; change it there", { file: inc }) }) : null,
     ...msgs);
