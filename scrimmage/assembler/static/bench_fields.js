@@ -125,30 +125,71 @@ function choicesFor(section, name, k, kind) {
   return all;
 }
 
-// What a choice's empty option says: what leaving it out means (fields.toml `unset`: "(not coupled)", "(not set:
-// from the keys below...)"), else the default it behaves as ("(not set: same as part)"), else "(not set)".
-function unsetText(def) {
+// What a choice's empty option says: for a key the loader works out when it is left out (fields.toml `derived`: a
+// shaft's control, a piece's kind), what it works out to for this entry ("(not set: same as speed)"; how, is in its
+// help); else what leaving it out means (fields.toml `unset`: "(not coupled)", "(none yet; a belt needs one)"); else
+// the default it behaves as ("(not set: same as part)"); else "(not set)".
+function unsetText(def, section, name, k) {
+  if (def.derived) {
+    const v = effectiveOf(section, entryOf(bench.idea && bench.idea.merged, section, name) || {})[k];
+    if (v != null) return t("(not set: same as {value})", { value: v });
+  }
   if (def.unset) return /^(no|not|none)\b/i.test(def.unset) ? `(${def.unset})` : t("(not set: {value})", { value: def.unset });
   return def.default != null ? t("(not set: same as {value})", { value: def.default }) : t("(not set)");
 }
 
-// A field's help behind a circled "?": hover or focus shows it as a popover, a click pins it (touch), Escape hides it.
-// The popover (id `id`-help) is the button's description, and the field's boxes point at it too (aria-describedby).
-// Returns the wrapper holding the button and its popover.
+// A field's help behind a circled "?": hover or keyboard focus shows it as a popover, a click pins it (touch), a
+// second click or Escape hides it. Focus a press left on the "?" doesn't hold the help open: hover alone then shows
+// and hides it, as before the first click. The popover (id `id`-help) is the button's description, and the field's
+// boxes point at it too (aria-describedby). It is placed beside the panel holding the field (placeHelp), so it
+// covers none of the fields. Returns the wrapper holding the button and its popover.
 export function helpButton(def, id) {
   const popId = `${id}-help`;
   const pop = h("span", { id: popId, role: "tooltip", class: "help-pop", hidden: true, text: def.help });
-  let pinned = false;
-  const show = (on) => { pop.hidden = !on; btn.setAttribute("aria-expanded", String(on)); };
+  let pinned = false, pressed = false;   // pressed: the focus came from a pointer press, not the keyboard
+  const keyFocus = () => document.activeElement === btn && !pressed;
+  const show = (on) => {
+    pop.hidden = !on;
+    btn.setAttribute("aria-expanded", String(on));
+    if (on) placeHelp(btn, pop);
+  };
   const btn = h("button", { type: "button", class: "help-q", "aria-describedby": popId, "aria-expanded": "false",
     "aria-label": t("What it means") }, "?");
   btn.addEventListener("mouseenter", () => show(true));
-  btn.addEventListener("mouseleave", () => { if (!pinned && document.activeElement !== btn) show(false); });
-  btn.addEventListener("focus", () => show(true));
-  btn.addEventListener("blur", () => { pinned = false; show(false); });
+  btn.addEventListener("mouseleave", () => { if (!pinned && !keyFocus()) show(false); });
+  btn.addEventListener("pointerdown", () => { pressed = true; });
+  btn.addEventListener("focus", () => { if (keyFocus()) show(true); });
+  btn.addEventListener("blur", () => { pinned = false; pressed = false; show(false); });
   btn.addEventListener("click", (e) => { e.preventDefault(); pinned = !pinned; show(pinned); });   // toggles, whatever has focus
   btn.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pop.hidden) { e.stopPropagation(); pinned = false; show(false); } });
   return h("span", { class: "help-wrap" }, btn, pop);
+}
+
+// Where a help popover goes: to the left of the panel holding the "?" (the editor's inspector, the Change it panel),
+// level with the "?" and pointing at it, as wide as its words need up to HELP_W; where the panel has no room on its
+// left, under the "?" inside the panel. It stays put while shown; the panel scrolling hides it.
+const HELP_W = 320, HELP_GAP = 10;
+function placeHelp(btn, pop) {
+  const panel = btn.closest("#bench-inspector, #bench-change, aside") || document.body;
+  const pr = panel.getBoundingClientRect(), br = btn.getBoundingClientRect();
+  pop.style.maxWidth = `${HELP_W}px`;
+  const beside = pr.left >= HELP_W / 2 + HELP_GAP;
+  pop.classList.toggle("beside", beside);
+  if (beside) {
+    pop.style.maxWidth = `${Math.min(HELP_W, pr.left - HELP_GAP * 2)}px`;
+    pop.style.left = "";
+    pop.style.right = `${window.innerWidth - pr.left + HELP_GAP}px`;
+    const top = Math.max(4, Math.min(br.top + br.height / 2 - 14, window.innerHeight - pop.offsetHeight - 4));
+    pop.style.top = `${top}px`;
+    pop.style.setProperty("--arrow-y", `${br.top + br.height / 2 - top}px`);
+  } else {
+    pop.style.right = "";
+    pop.style.left = `${Math.max(4, Math.min(br.left, pr.right - pop.offsetWidth - 4))}px`;
+    pop.style.top = `${br.bottom + 6}px`;
+    pop.style.maxWidth = `${Math.min(HELP_W, pr.width - 8)}px`;
+  }
+  const hide = () => { if (!pop.hidden) btn.dispatchEvent(new Event("blur")); };
+  panel.addEventListener("scroll", hide, { once: true, passive: true });
 }
 
 // The messages of `key` (the file's problems and refused edits), as <p>s; a hidden key's (`hidden`: shown on the
@@ -646,7 +687,7 @@ export function fieldRow(key, { focus = false, prefix = null, vectors = false, r
     const opts = choicesFor(section, name, k, def.choices);
     const cur = typed !== undefined ? typed : value;
     box = h("select", { id, dataset: { key }, disabled },
-      h("option", { value: "" }, unsetText(def)),
+      h("option", { value: "" }, unsetText(def, section, name, k)),
       ...opts.map((o) => h("option", { value: o }, o)),
       cur != null && !opts.includes(cur) ? h("option", { value: cur }, cur) : null);
     box.value = cur == null ? "" : String(cur);

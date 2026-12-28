@@ -117,8 +117,8 @@ goes back to the stage and runs the idea, so you see at once what the change did
 
 - Drag to turn, right-drag (or Shift or Ctrl+drag on empty space) to move, scroll to zoom. Turning and zooming go
   about the point under the pointer.
-- The three arrows in the bottom-left corner show the directions: **x forward** (red), **y across** (green),
-  **z up** (blue).
+- The three arrows in the bottom-left corner show the directions: red **x** points forward (the way pieces usually
+  go), green **y** across, blue **z** up.
 - Point at or click into a box that goes with a direction (the y of a center, a width, a diameter) and the view marks
   that direction or distance on the shape.
 - Hover a shape to see what it is; click it to select it. **Frame** fits everything; **Zoom to selected** fits the
@@ -130,7 +130,8 @@ goes back to the stage and runs the idea, so you see at once what the change did
 
 ### Handles
 
-The selected shape has handles. Drag one:
+Press **Handles** in the view (or **H**) to show handles on the selected shape; press it again to hide them, so a drag
+on the shape turns the view again. It stays on or off as you pick other shapes. With the handles showing, drag one:
 
 - an **arrow** to move the shape;
 - a **square** on a face to resize that side only (the far side stays put). A wheel's rim square sets its diameter
@@ -140,9 +141,10 @@ The selected shape has handles. Drag one:
 
 Not every shape has all three: an inlet or outlet has no rings, and a hood or CAD part has no squares.
 
-Two shortcuts work on the faces of the selected shape: **Ctrl+drag** (⌘ on a Mac) a face resizes it, and
-**Shift+drag** a face moves the shape along that face's axis. A plain drag that doesn't start on a handle turns the
-view.
+Three shortcuts work on the selected shape whether the handles show or not: **Ctrl+drag** (⌘ on a Mac) a face resizes
+it, **Shift+drag** a face moves the shape along that face's axis, and **Ctrl+Shift+drag** turns it about the axis
+closest to the way you are looking (as dragging that ring would). A plain drag that doesn't start on a handle turns
+the view.
 
 A label beside the pointer shows the new value. Drags land on the same steps as **-** and **+** (10 mm or half an
 inch, 5°) and stop where a number can't go further (a size stops at one step). Letting go saves it as one change (one

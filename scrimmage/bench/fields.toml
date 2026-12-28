@@ -52,17 +52,16 @@ group = "Kind"
 unset = "your own numbers below"
 
 [piece.kind]
-help = "squishy is a foam ball; rigid is anything hard"
+help = "squishy is a foam ball; rigid is anything hard. Left out: the preset's kind, else rigid"
 group = "Kind"
 choices = "piece_kinds"
-unset = "the preset's kind, else rigid"
 derived = [{ lookup = "preset", table = "preset_kinds" }, { value = "rigid" }]
 
 [piece.shape]
-help = "sphere, box, cylinder, disc (a short cylinder), ring (a hollow round, the range's) or mesh (from a file)"
+help = "sphere, box, cylinder, disc (short cylinder), ring (hollow round) or mesh (a file). Left out: the preset's shape"
 group = "Kind"
 choices = "piece_shapes"
-unset = "the preset's shape; without a preset, pick one"
+unset = "none yet; pick one"
 derived = [{ lookup = "preset", table = "preset_shapes" }]
 
 [piece.size]
@@ -194,11 +193,10 @@ default = 0.0
 group = "Inertia"
 
 [shaft.control]
-help = "speed holds a target speed, voltage applies fixed volts, free is not driven"
+help = "speed holds target_rps, voltage applies fixed volts, free isn't driven. Left out: whichever of those is set, else free"
 choices = "controls"
 group = "Control"
 shown_when = { coupled_to = "unset" }
-unset = "from the keys below: speed with target_rps, voltage with voltage, else free"
 derived = [{ if_set = "target_rps", value = "speed" }, { if_set = "voltage", value = "voltage" }, { value = "free" }]
 
 [shaft.control.when.speed]

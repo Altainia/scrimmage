@@ -193,9 +193,12 @@ async function post(path, body, field, file = bench.shown) {
       // its text, until that box commits. So does an earlier edit's refusal of another field, whose text is still in
       // its box: a refusal goes when its own field commits again. A run's refusal, an undo's or a refused edit with
       // no field of its own is about the file as it was: it goes.
+      // A refusal of a key this edit itself wrote or took out (a belt's shaft, gone with the belt) is about a value
+      // the file no longer has: it goes too, though its field never commits again.
       const later = bench.errors !== refusalBefore && bench.errors.file === file ? bench.errors : null;
+      const wrote = new Set((body.values ? Object.keys(body.values) : body.key ? [body.key] : []).map(meters));
       const others = !later && field && bench.errors.file === file && !bench.errors.run
-        ? bench.errors.list.filter((e) => e.field !== field && bench.typed.has(e.field)) : [];
+        ? bench.errors.list.filter((e) => e.field !== field && !wrote.has(e.field) && bench.typed.has(e.field)) : [];
       const stays = new Set(later ? later.list.map((e) => e.field) : others.map((e) => e.field));
       bench.errors = later || (others.length ? { file, list: others } : { file: null, list: [] });
       for (const m of [bench.typed, bench.typedAt]) for (const k of [...m.keys()]) if (!stays.has(k)) m.delete(k);

@@ -3,8 +3,8 @@
 //
 //   makeTriad(renderer) -> {render(camera), dispose(), drawn, labels}
 //       Red x, green y, blue z, drawn after the main view in its own scissored corner viewport (SIZE px) by a small
-//       orthographic camera that copies the main camera's rotation. Its labels ("x forward", "y across", "z up": the
-//       bench frame as docs/bench.md reads it) are page text over the canvas, so they stay legible and translated.
+//       orthographic camera that copies the main camera's rotation. Its labels ("x", "y", "z"; docs/bench-tab.md
+//       says which way each points) are page text over the canvas, so they stay legible and translated.
 //       Not pickable: it isn't in the view's scene.
 //   showMarker(scene, {instance, kind, axis, frame, measures, own}) -> the marker's direction ([x, y, z]: an arrow's
 //   or a line's, a ring's axis) or null; clearMarker(); markerColor() ("#rrggbb" or null); markerEnds() (a dimension
@@ -37,7 +37,7 @@ const AXES = ["x", "y", "z"];
 const UNIT = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 const SIZE = 84;    // px: the triad's corner
 const REACH = 1.25; // the triad camera's half-width, in arrow lengths (room for the arrowheads; labels go outside)
-const LABELS = { x: () => t("x forward"), y: () => t("y across"), z: () => t("z up") };
+const LABELS = { x: () => "x", y: () => "y", z: () => "z" };   // the file's own key letters: not translated
 
 // A rod from `a` to `b` (Vector3s), radius r.
 function rod(a, b, r, mat, out) {
