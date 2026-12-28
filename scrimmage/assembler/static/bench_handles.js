@@ -39,6 +39,8 @@ import { included, stepOf, within } from "./bench_fields.js";
 import { units } from "./units.js";
 import { t } from "./i18n.js";
 
+const WHITE = new THREE.Color(1, 1, 1);   // a hovered handle is its axis color lightened toward white
+
 const AXES = ["x", "y", "z"];
 const E = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 const PX = { move: 60, face: 12, turn: 50 };   // on screen: an arrow's length, a square's side, a ring's radius
@@ -747,7 +749,7 @@ export function attachHandles(ctx) {
       if (hot) hot.mat.color.setHex(AXIS_COLOR[hot.spec.axis]);
       hot = hd;
       if (!hot) canvas.style.cursor = "";
-      if (hot) hot.mat.color.setHex(AXIS_COLOR[hot.spec.axis]).lerp(new THREE.Color(0xffffff), 0.45);
+      if (hot) hot.mat.color.setHex(AXIS_COLOR[hot.spec.axis]).lerp(WHITE, 0.45);
       ctx.requestRender();
     }
     if (hd) {

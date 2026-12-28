@@ -925,7 +925,7 @@ body.on-start .tab-panel, body.on-start #undo, body.on-start #redo { display: no
 .help-q { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1.5px solid var(--muted); background: transparent;
   color: var(--muted); font-size: 12px; font-weight: 700; line-height: 1; cursor: help; flex: none; }
 .help-q:hover, .help-q:focus-visible, .help-q[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
-.help-pop { position: absolute; left: 0; right: 0; top: 26px; z-index: 20; padding: 6px 9px; border-radius: 6px;
+.help-pop { position: absolute; left: 0; right: 0; top: 26px; z-index: 20; padding: 6px 9px; border-radius: var(--radius-lg);
   background: var(--panel); border: 1px solid var(--line-strong); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
   font-size: 13px; font-weight: 400; line-height: 1.35; }
 .help-pop[hidden] { display: none; }

@@ -217,13 +217,10 @@ const EYE = "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z 
 const EYE_OFF = "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z M2.5 13.5l11-11";
 function eye(keys, name) {
   const off = keys.every((k) => ed.hidden.has(k));
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 16 16");
-  svg.setAttribute("class", "icon");
-  svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", off ? EYE_OFF : EYE);
-  svg.append(path);
+  // the HTML parser puts <svg> in the SVG namespace (as part.js eye()); the markup is only these constant paths
+  const tpl = document.createElement("template");
+  tpl.innerHTML = `<svg viewBox="0 0 16 16" class="icon" aria-hidden="true"><path d="${off ? EYE_OFF : EYE}"/></svg>`;
+  const svg = tpl.content.firstChild;
   return h("button", { type: "button", class: `part-eye${off ? " off" : ""}`, tabindex: "-1", "aria-pressed": String(off),
     "aria-label": off ? t("Show {name}", { name }) : t("Hide {name}", { name }),
     title: off ? t("Show it in the view") : t("Hide it in the view, to reach what's behind it"),
