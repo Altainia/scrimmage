@@ -48,6 +48,6 @@ def test_the_page_describes_the_shape_editor():
     for words in ("**arrow**", "**square**", "**ring**", "**Ctrl+drag**", "⌘", "**Shift+drag**", "**Esc**",
                   "x forward", "y across", "z up",
                   "eye button", "**Hide**", "**Show all**",
-                  "folder", "rod", "on shaft:",
+                  "Shafts are folders", "rod", "on shaft:",
                   "X, Y, Z", "Speed + angles"):
         assert words in section, words
