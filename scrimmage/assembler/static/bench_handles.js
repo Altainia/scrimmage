@@ -281,9 +281,9 @@ const turnAbout = (q, about) => around(new THREE.Matrix4().makeRotationFromQuate
 function movedPairs(ctx, st, T) {
   const w = (inst, k, v, p) => [`${inst}.${k}`, fileValue(ctx, `${inst}.${k}`, v.clone().add(T).toArray(), p)];
   if (st.section === "bar") return st.ends ? [w(st.inst, "a", st.a), w(st.inst, "b", st.b)] : [w(st.inst, "center", st.mid)];
-  // wheels to 1e-7 (as bench_edit's placeOn): well inside the loader's 1e-6 m on-the-shaft's-line check
+  // wheels and CAD parts to 1e-7 (as bench_edit's placeOn): well inside the loader's 1e-6 m on-the-shaft's-line check
   if (st.section === "shaft") return [...st.wheels.map((m) => w(m.inst, "center", m.c, 1e7)), ...st.belts.map((m) => w(m.inst, "center", m.c))];
-  return [w(st.inst, "center", st.c, st.section === "wheel" ? 1e7 : 1e6)];
+  return [w(st.inst, "center", st.c, ["wheel", "cad"].includes(st.section) ? 1e7 : 1e6)];
 }
 
 // The keys a turn R about point p writes.

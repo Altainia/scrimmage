@@ -2628,6 +2628,23 @@ def test_drag_a_face_resizes_that_side_only(make_bench_page, units):
     assert _entry(text, "plate", "feeder")["center"] == pytest.approx([-0.22, 0.0, -0.08])
 
 
+def test_undo_after_a_drag_restores_the_file_byte_for_byte(make_bench_page, units):
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        f.write_text("# Kai's own note: don't lose me\n" + f.read_text())
+    page, _, f = _editing_feeder(make_bench_page, units, before)
+    original = f.read_bytes()
+    v = page.evaluate("__scrimmageBench.state.version")
+    _drag(page, _handle(page, "face", "x", "+x"), 0.02)
+    _edited(page, v)
+    assert f.read_bytes() != original
+    v = page.evaluate("__scrimmageBench.state.version")
+    page.wait_for_selector("#undo:not([disabled])")
+    page.click("#undo")
+    page.wait_for_function("(v) => __scrimmageBench.state.version > v", arg=v)
+    assert f.read_bytes() == original
+
+
 def test_drag_an_arrow_moves(make_bench_page, units):
     page, _, f = _editing_feeder(make_bench_page, units)
     i = _handle(page, "move", "z")
@@ -2738,6 +2755,44 @@ def test_ctrl_and_shift_face_drags(make_bench_page, units):
 
 SHARED = ('[[wheel]]\nname = "top2"\nshaft = "top"\ncenter = [0.0, 0.15, 0.1108]\naxis = [0.0, -1.0, 0.0]\n'
           'diameter = 0.1016\nwidth = 0.1\ntread = "40A"\n\n[[plate]]')
+
+
+def test_drags_of_a_cad_part_on_a_skew_shaft_all_save(make_bench_page, units):
+    """A CAD part on a shaft along no bench axis moves along it drag after drag: its center is rounded as finely as a
+    wheel's, so the rounding never takes its joint off the loader's 1e-6 m line."""
+    from test_bench_view import ROLLER_CAD, write_roller
+    # the part turned 30 deg about x then 40 about z: its joint's axis (and the wheel's) is skew
+    rx, rz = math.radians(30), math.radians(40)
+    u = (-math.sin(rz) * math.cos(rx), math.cos(rz) * math.cos(rx), math.sin(rx))
+    up = (math.sin(rz) * math.sin(rx), -math.cos(rz) * math.sin(rx), math.cos(rx))   # the part's z, turned
+    wheel = (0.0, 0.0, 0.1108)
+    center = [wheel[i] + 0.3 * u[i] - 0.05 * up[i] for i in range(3)]   # the joint is 0.05 up from the center
+
+    def before(folder):
+        write_roller(folder)
+        f = folder / "bounce_bar.toml"
+        axis = ", ".join(f"{-x:.12f}" for x in u)
+        text = f.read_text().replace("axis = [0.0, -1.0, 0.0]", f"axis = [{axis}]", 1)
+        cad = ROLLER_CAD.replace("center = [0.0, 0.3, 0.0608]",
+                                 "center = [%s]\nrot_deg = [30.0, 0.0, 40.0]" % ", ".join(f"{x:.9f}" for x in center))
+        f.write_text(text + cad)
+    units("metric")
+    page = make_bench_page(before)
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    f = Path(page.evaluate("__scrimmageBench.state.folder")) / "bounce_bar.toml"
+    page.evaluate("__scrimmageBench.select('cad.box')")
+    page.wait_for_function("__scrimmageBench.editor.handles.length === 1")
+    page.click("#bench-edit-zoom")
+    page.wait_for_timeout(200)
+    for n in range(8):
+        was = _entry(f.read_text(), "cad", "box")["center"]
+        v = page.evaluate("__scrimmageBench.state.version")
+        _drag(page, _handle(page, "move"), 0.03)
+        _edited(page, v)
+        assert page.evaluate("__scrimmageBench.bench.errors.list") == [], n
+        assert page.evaluate("__scrimmageBench.bench.errors.list") == [], n
+        assert _entry(f.read_text(), "cad", "box")["center"] != was, n
 
 
 def test_shared_shaft_wheel_stays_on_axis(make_bench_page, units):
