@@ -2177,8 +2177,7 @@ def test_unset_says_what_it_means(make_bench_page):
     page = make_bench_page()
     _shaft_top(page)
     first = "(s) => document.querySelector(s).options[0].textContent"
-    control = page.evaluate(first, "#bench-inspector select[data-key='shaft.top.control']")
-    assert "speed with target_rps, voltage with voltage, else free" in control, control
+    assert page.evaluate(first, "#bench-inspector select[data-key='shaft.top.control']") == "(not set: same as speed)"
     assert page.evaluate(first, "#bench-inspector select[data-key='shaft.top.coupled_to']") == "(not coupled)"
 
 
@@ -3567,3 +3566,21 @@ def test_a_refused_shaft_goes_when_the_role_that_needed_it_goes(make_bench_page,
     assert plate["role"] == "floor" and "shaft" not in plate
     assert page.evaluate("__scrimmageBench.bench.errors.list") == []
     assert "no shaft" not in page.text_content("#bench-inspector")
+
+
+def test_a_worked_out_choice_left_out_says_what_it_works_out_to(make_bench_page):
+    """A choice the loader works out when it is left out (a shaft's control) says, in its empty option, what it is
+    for this shaft ("(not set: same as speed)"); how it is worked out is in its help."""
+    page = make_bench_page()   # bounce bar's top shaft: target_rps and kP, no control
+    _shaft_top(page)
+    empty = "#bench-inspector select[data-key='shaft.top.control'] option[value='']"
+    assert page.text_content(empty) == "(not set: same as speed)"
+    q = "#bench-inspector [data-field='shaft.top.control'] button.help-q"
+    pop = "#" + page.get_attribute(q, "aria-describedby")
+    assert "Left out: whichever of those is set, else free" in page.text_content(pop)
+    page.evaluate("__scrimmageBench.select('shaft.bottom')")
+    page.wait_for_function("__scrimmageBench.editor.selected === 'shaft.bottom'")
+    ctl = page.evaluate("__scrimmageBench.idea.merged.shaft.bottom")
+    want = "speed" if ctl.get("target_rps") is not None else "voltage" if ctl.get("voltage") is not None else "free"
+    if ctl.get("control") is None:
+        assert page.text_content(empty.replace("shaft.top", "shaft.bottom")) == f"(not set: same as {want})"

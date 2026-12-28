@@ -219,7 +219,7 @@ def test_when_tables_name_real_keys_and_values():
 
 def test_every_optional_choice_says_what_unset_means():
     for dotted, f in FIELDS.items():
-        if f.choices and f.default is None:
+        if f.choices and f.default is None and not f.derived:   # a derived one says what it works out to
             assert f.unset, dotted
 
 

@@ -125,9 +125,15 @@ function choicesFor(section, name, k, kind) {
   return all;
 }
 
-// What a choice's empty option says: what leaving it out means (fields.toml `unset`: "(not coupled)", "(not set:
-// from the keys below...)"), else the default it behaves as ("(not set: same as part)"), else "(not set)".
-function unsetText(def) {
+// What a choice's empty option says: for a key the loader works out when it is left out (fields.toml `derived`: a
+// shaft's control, a piece's kind), what it works out to for this entry ("(not set: same as speed)"; how, is in its
+// help); else what leaving it out means (fields.toml `unset`: "(not coupled)", "(none yet; a belt needs one)"); else
+// the default it behaves as ("(not set: same as part)"); else "(not set)".
+function unsetText(def, section, name, k) {
+  if (def.derived) {
+    const v = effectiveOf(section, entryOf(bench.idea && bench.idea.merged, section, name) || {})[k];
+    if (v != null) return t("(not set: same as {value})", { value: v });
+  }
   if (def.unset) return /^(no|not|none)\b/i.test(def.unset) ? `(${def.unset})` : t("(not set: {value})", { value: def.unset });
   return def.default != null ? t("(not set: same as {value})", { value: def.default }) : t("(not set)");
 }
@@ -681,7 +687,7 @@ export function fieldRow(key, { focus = false, prefix = null, vectors = false, r
     const opts = choicesFor(section, name, k, def.choices);
     const cur = typed !== undefined ? typed : value;
     box = h("select", { id, dataset: { key }, disabled },
-      h("option", { value: "" }, unsetText(def)),
+      h("option", { value: "" }, unsetText(def, section, name, k)),
       ...opts.map((o) => h("option", { value: o }, o)),
       cur != null && !opts.includes(cur) ? h("option", { value: cur }, cur) : null);
     box.value = cur == null ? "" : String(cur);
