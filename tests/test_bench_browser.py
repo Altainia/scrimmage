@@ -3512,3 +3512,21 @@ def test_a_ring_seen_edge_on_turns_along_its_tangent_on_screen(make_bench_page, 
     _edited(page, v)
     rot = _entry(f.read_text(), "plate", "feeder")["rot_deg"]
     assert rot[:2] == [0.0, 0.0] and abs(rot[2]) == pytest.approx(20.0), rot
+
+
+
+def test_a_refused_shaft_goes_when_the_role_that_needed_it_goes(make_bench_page, tmp_path):
+    """A belt's shaft set to none is refused (a belt needs one). Choosing floor then takes the shaft key out with the
+    role, so that refusal is about nothing the file has: it goes, instead of staying on a hidden field."""
+    import tomllib
+    page = make_bench_page()
+    _shaft_top(page, "plate.feeder")
+    _choose(page, "plate.feeder.role", "belt")
+    _choose(page, "plate.feeder.shaft", "")
+    assert [e["field"] for e in page.evaluate("__scrimmageBench.bench.errors.list")] == ["plate.feeder.shaft"]
+    _choose(page, "plate.feeder.role", "floor")
+    plate = next(p for p in tomllib.loads((tmp_path / "kickoff" / "bounce_bar.toml").read_text())["plate"]
+                 if p["name"] == "feeder")
+    assert plate["role"] == "floor" and "shaft" not in plate
+    assert page.evaluate("__scrimmageBench.bench.errors.list") == []
+    assert "no shaft" not in page.text_content("#bench-inspector")
