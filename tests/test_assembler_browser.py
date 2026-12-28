@@ -5,6 +5,7 @@ it, are in browser_harness.py.
 
 Set SCRIMMAGE_README_SHOT=<file.png> to also run the test that writes the README screenshot (docs/img/assembler.png).
 """
+import atexit
 import os
 import queue
 import re
@@ -24,10 +25,15 @@ REPO = Path(__file__).resolve().parent.parent
 
 
 class Server:
+    """`scrimmage edit --no-browser` in a child process. Every one started is stopped when pytest exits, in case a
+    test that started it never got to its own stop()."""
+    running: set = set()
+
     def __init__(self, cfg: Path | None, *extra: str, cwd: Path | None = None):
         self.proc = subprocess.Popen(
             [sys.executable, "-m", "scrimmage", "edit", *([str(cfg)] if cfg else []), "--no-browser", *extra],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=cwd or cfg.parent)
+        Server.running.add(self)
         lines: queue.Queue = queue.Queue()
         threading.Thread(target=lambda: [lines.put(ln) for ln in self.proc.stdout], daemon=True).start()
         self.url = None
@@ -44,11 +50,15 @@ class Server:
             raise AssertionError(f"edit printed no URL:\n{self.output}")
 
     def stop(self):
+        Server.running.discard(self)
         self.proc.terminate()
         try:
             self.proc.wait(10)
         except subprocess.TimeoutExpired:
             self.proc.kill()
+
+
+atexit.register(lambda: [s.stop() for s in list(Server.running)])
 
 
 @pytest.fixture
