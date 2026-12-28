@@ -28,14 +28,17 @@
 //
 // While the editor is open bench.editing pins the idea (the stage's own following of the server's stage waits), so
 // the top bar's Undo and Redo (and Ctrl+Z) act on it. Test hooks: window.__scrimmageBench.select(instance) and
-// window.__scrimmageBench.editor {open, selected, hovered, instances, boxes, rods (the shafts drawn), screenPos(instance),
-// posOf(instance), marker ({instance, kind, axis} or null), markerDir (its arrow's, line's or ring's direction),
-// markerColor ("#rrggbb"), markerEnds (a dimension line's two ends, else null), triad (drawn), triadLabels, triadColors (x, y, z), handleColors (each handle's), pivot() (the last turn's or zoom's point), hidden (the hidden entries), visible (the drawn
-// entries not hidden), listHover (the entry a list row's hover highlights), rowHovered (the row a hover in the view
-// highlights), lit (the drawn entries highlighted as hovered), handles ({kind, axis, face, keys, screen: [x, y] or null}
-// each), dragLabel (the live label while a drag goes on, else null), settling (a released drag's edit not drawn yet),
-// handleTo(i, amount) (where to drag handle i to move it by meters or degrees), pickHandle(x, y), toScreen([x, y, z]),
-// target (the camera's), cameraPos}.
+// window.__scrimmageBench.editor {open, selected, hovered, instances, boxes, rods (the shafts drawn),
+// screenPos(instance), posOf(instance), drawnAt(instance) (where its first shape or rod is drawn, a drag's preview
+// too), marker ({instance, kind, axis} or null), markerDir (its arrow's, line's or ring's direction), markerColor
+// ("#rrggbb"), markerEnds (a dimension line's two ends, else null), triad (drawn), triadLabels, triadColors (x, y, z),
+// handleColors (each handle's), pivot() (the last turn's or zoom's point), hidden (the hidden entries), visible (the
+// drawn entries not hidden), listHover (the entry a list row's hover highlights), rowHovered (the row a hover in the
+// view highlights), lit (the drawn entries highlighted as hovered), handles ({kind, axis, face, keys, screen: [x, y]
+// or null} each), dragLabel (the live label while a drag goes on, else null), settling (a released drag's edit not
+// drawn yet), handleTo(i, amount) (where to drag handle i to move it by meters or degrees), pickHandle(x, y),
+// toScreen([x, y, z]), target (the camera's), cameraPos, lookFrom([x, y, z]) (the camera from that direction of its
+// target)}.
 
 import * as THREE from "three";
 import { OrbitControls } from "./vendor/OrbitControls.js";
@@ -1135,6 +1138,12 @@ export function initEdit() {
     get markerColor() { return markerColor(); },
     get handleColors() { return handles ? handles.colors : []; },
     pivot: () => { const p = orbit && orbit.pivot(); return p ? p.toArray() : null; },
+    drawnAt: (instance) => {   // where its first shape or rod is drawn now (a drag's preview too)
+      const m = [...built.geoms, ...built.rods].find((x) => x.userData.instance === instance);
+      if (!m || !m.isObject3D) return null;
+      m.updateMatrixWorld(true);
+      return new THREE.Vector3().setFromMatrixPosition(m.matrixWorld).toArray();
+    },
     posOf: (instance) => { const g = built.geoms.find((x) => x.userData.instance === instance); return g ? g.position.toArray() : null; },
     get handles() { return handles ? handles.list : []; },
     get dragLabel() { return handles ? handles.label : null; },
@@ -1144,6 +1153,13 @@ export function initEdit() {
     toScreen: (p) => { const s = renderer ? toScreen(new THREE.Vector3(...p)) : null; return s ? [s.x, s.y] : null; },
     get target() { return controls ? controls.target.toArray() : null; },
     get cameraPos() { return camera ? camera.position.toArray() : null; },
+    lookFrom: (dir) => {   // the camera from direction `dir` of its target, as far away as it is
+      if (!camera) return;
+      const d = camera.position.distanceTo(controls.target);
+      camera.position.copy(controls.target).addScaledVector(new THREE.Vector3(...dir).normalize(), d);
+      controls.update();
+      requestRender();
+    },
   };
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && ed.open && !document.querySelector("dialog[open]") && !(e.target && e.target.tagName === "INPUT")) closeEditor();

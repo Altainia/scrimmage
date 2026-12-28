@@ -2964,7 +2964,10 @@ def test_handles_for_kinds(make_bench_page):
     assert _kinds(bar_ends) == sorted(moves + [("face", "y", "+end"), ("face", "y", "-end"), ("face", "z", "rim"),
                                                ("turn", "z", None), ("turn", "x", None)])
     assert {h["face"]: h["keys"] for h in bar_ends if h["kind"] == "face"} == {"+end": ["b"], "-end": ["a"], "rim": ["diameter"]}
-    assert {h["face"]: h["keys"] for h in bar_center if h["kind"] == "face"}["+end"] == ["length", "center"]
+    assert _kinds(bar_center) == sorted(moves + [("face", "x", "+end"), ("face", "x", "-end"), ("face", "z", "rim"),
+                                                 ("turn", "z", None), ("turn", "y", None)])
+    assert {h["face"]: h["keys"] for h in bar_center if h["kind"] == "face"} == {
+        "+end": ["length", "center"], "-end": ["length", "center"], "rim": ["diameter"]}
     assert _kinds(curve) == _kinds(cad) == sorted(moves + [("turn", a, None) for a in "xyz"])
     assert piece == []
     # a shaft a CAD slot drives: its rod moves along the shaft only (the CAD part's joint stays on the line), no ring;
@@ -3204,7 +3207,6 @@ def test_drags_of_a_cad_part_on_a_skew_shaft_all_save(make_bench_page, units):
         _drag(page, _handle(page, "move"), 0.03)
         _edited(page, v)
         assert page.evaluate("__scrimmageBench.bench.errors.list") == [], n
-        assert page.evaluate("__scrimmageBench.bench.errors.list") == [], n
         assert _entry(f.read_text(), "cad", "box")["center"] != was, n
 
 
@@ -3360,3 +3362,125 @@ def test_a_wheel_and_a_cad_slot_on_one_shaft_stay_on_its_line(make_bench_page, u
         assert now["axis"] == [0.0, -1.0, 0.0]
         assert _entry(f.read_text(), "cad", "box")["center"] == [0.0, 0.3, 0.0608]   # the rod doesn't carry it
         assert page.evaluate("__scrimmageBench.bench.errors.list") == []
+
+
+def test_a_shared_wheel_drifted_off_its_shaft_line_is_put_back_by_a_drag(make_bench_page, units):
+    """A wheel 0.6 µm off its shaft's line (as rounding drag after drag would leave it; the loader allows 1 µm) is put
+    back onto the line its shaft's other wheel holds by its next drag, so the error never builds up."""
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text().replace("[[plate]]", SHARED.replace("0.15, 0.1108]", "0.15, 0.1108006]"), 1))
+    units("metric")
+    page = make_bench_page(before)
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    f = Path(page.evaluate("__scrimmageBench.state.folder")) / "bounce_bar.toml"
+    page.evaluate("__scrimmageBench.select('wheel.top2')")
+    page.wait_for_function("__scrimmageBench.editor.handles.length === 4")
+    page.click("#bench-edit-zoom")
+    page.wait_for_timeout(200)
+    v = page.evaluate("__scrimmageBench.state.version")
+    _drag(page, _handle(page, "move"), 0.02)
+    _edited(page, v)
+    c = _entry(f.read_text(), "wheel", "top2")["center"]
+    assert c[1] != 0.15 and c[0] == 0.0 and c[2] == 0.1108, c
+    assert page.evaluate("__scrimmageBench.bench.errors.list") == []
+
+
+def test_a_cad_part_drifted_off_its_shaft_line_is_put_back_by_a_drag(make_bench_page, units):
+    """The same for a CAD part whose joint is 0.6 µm off the wheel's line: its drag puts the joint back on it."""
+    from test_bench_view import ROLLER_CAD, write_roller
+
+    def before(folder):
+        write_roller(folder)
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text() + ROLLER_CAD.replace("0.3, 0.0608]", "0.3, 0.0608006]"))
+    units("metric")
+    page = make_bench_page(before)
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    f = Path(page.evaluate("__scrimmageBench.state.folder")) / "bounce_bar.toml"
+    page.evaluate("__scrimmageBench.select('cad.box')")
+    page.wait_for_function("__scrimmageBench.editor.handles.length === 1")
+    page.click("#bench-edit-zoom")
+    page.wait_for_timeout(200)
+    v = page.evaluate("__scrimmageBench.state.version")
+    _drag(page, _handle(page, "move"), 0.03)
+    _edited(page, v)
+    c = _entry(f.read_text(), "cad", "box")["center"]
+    assert c[1] != 0.3 and c[0] == 0.0 and c[2] == 0.0608, c
+    assert page.evaluate("__scrimmageBench.bench.errors.list") == []
+
+
+def test_a_lone_wheels_rod_is_previewed_with_it(make_bench_page, units):
+    """Dragging a wheel alone on its shaft moves its rod in the preview too (the view draws the rod from the wheel)."""
+    units("metric")
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    page.evaluate("__scrimmageBench.select('wheel.top')")
+    page.wait_for_function("__scrimmageBench.editor.handles.length > 4")
+    page.click("#bench-edit-zoom")
+    page.wait_for_timeout(200)
+    rod0 = page.evaluate("__scrimmageBench.editor.drawnAt('shaft.top')")
+    wheel0 = page.evaluate("__scrimmageBench.editor.drawnAt('wheel.top')")
+
+    def during():
+        return page.evaluate("[__scrimmageBench.editor.drawnAt('shaft.top'), __scrimmageBench.editor.drawnAt('wheel.top')]")
+    rod1, wheel1 = _drag(page, _handle(page, "move", "z"), 0.03, during=during)
+    dz = wheel1[2] - wheel0[2]
+    assert dz > 0.01, (wheel0, wheel1)
+    assert rod1[2] - rod0[2] == pytest.approx(dz, abs=1e-9)
+
+
+BELT = ('[[plate]]\nname = "belt"\nrole = "belt"\nshaft = "top"\npulley_diameter = 0.0508\ncenter = [0.0, 0.0, 0.2]\n'
+        'size = [0.1, 0.05, 0.005]\n\n[[plate]]')
+
+
+def test_a_shafts_ring_turns_its_belt_plates_with_it(make_bench_page, units):
+    """The rod's z ring turns a belt plate on the shaft about the rod's middle, and adds the turn to its rot_deg."""
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text().replace("[[plate]]", BELT, 1))
+    units("metric")
+    page = make_bench_page(before)
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    f = Path(page.evaluate("__scrimmageBench.state.folder")) / "bounce_bar.toml"
+    page.evaluate("__scrimmageBench.select('shaft.top')")
+    page.wait_for_function("__scrimmageBench.editor.handles.length === 5")
+    page.click("#bench-edit-zoom")
+    page.wait_for_timeout(200)
+    v = page.evaluate("__scrimmageBench.state.version")
+    _drag(page, _handle(page, "turn", "z"), 15)
+    _edited(page, v)
+    text = f.read_text()
+    belt = _entry(text, "plate", "belt")
+    turned = _entry(text, "wheel", "top")["axis"]
+    assert belt["rot_deg"] == pytest.approx([0.0, 0.0, 15.0], abs=1e-6), belt
+    # the rod's middle is on the wheel's line through (0, 0, 0.1108): the belt 0.0892 above it stays above it
+    assert belt["center"] == pytest.approx([0.0, 0.0, 0.2], abs=1e-6)
+    assert abs(turned[0]) == pytest.approx(math.sin(math.radians(15)), abs=1e-6)
+    assert page.evaluate("__scrimmageBench.bench.errors.list") == []
+
+
+def test_a_ring_seen_edge_on_turns_along_its_tangent_on_screen(make_bench_page, units):
+    """A plate's z ring seen edge on (the camera level with it) can't be read as an angle on its plane: the drag
+    follows the ring's tangent on screen instead, and still turns the plate in 5 degree steps."""
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text().replace("center = [-0.25, 0.0, 0.001]", "center = [-0.25, 0.0, 0.25]"))   # the inlet clear
+    page, _, f = _editing_feeder(make_bench_page, units, before)
+    page.evaluate("__scrimmageBench.editor.lookFrom([0.3, -1.0, 0.0])")
+    page.wait_for_timeout(200)
+    cam = page.evaluate("[__scrimmageBench.editor.cameraPos, __scrimmageBench.editor.target]")
+    assert cam[0][2] == pytest.approx(cam[1][2], abs=1e-6)   # level: the z ring is edge on
+    v = page.evaluate("__scrimmageBench.state.version")
+    i = _handle(page, "turn", "z")
+    x, y = page.evaluate(f"__scrimmageBench.editor.handles[{i}].screen")
+    # the ring is a level line on screen; along it, 50 px (its radius) a radian: 20 degrees is 17.5 px
+    label = _drag_at(page, (x, y), (x + 50 * math.radians(20), y), during=lambda: page.evaluate("__scrimmageBench.editor.dragLabel"))
+    assert label in ("rot z 20°", "rot z -20°"), label
+    _edited(page, v)
+    rot = _entry(f.read_text(), "plate", "feeder")["rot_deg"]
+    assert rot[:2] == [0.0, 0.0] and abs(rot[2]) == pytest.approx(20.0), rot

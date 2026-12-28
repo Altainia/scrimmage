@@ -34,25 +34,26 @@ ROD_RADIUS = 0.006   # m: a shaft's rod
 ROD_MARGIN = 0.02    # m: how far it runs past its outermost wheel faces
 
 
-def _anchors(bench: Bench) -> dict[str, list[tuple[np.ndarray, np.ndarray]]]:
+def _anchors(bench: Bench) -> dict[str, list[tuple[str, np.ndarray, np.ndarray]]]:
     """Per [[cad]] entry key, the joints its slots give to shafts that something else also lies on: a [[wheel]], or
     another [[cad]]'s slot (build._add_shafts holds every wheel and joint of a shaft on one line, so a part can only
-    move along it): [(a point on the joint's axis, the axis)]. A part alone on a wheelless shaft sets that line."""
+    move along it): [(the shaft, a point on the joint's axis, the axis)]. A part alone on a wheelless shaft sets that
+    line."""
     wheeled = {w.shaft for w in bench.wheels}
     out: dict[str, list] = {}
     for c in bench.cads:
         held = wheeled | {s for o in bench.cads if o is not c for s in o.slots.values()}
         if not any(s in held for s in c.slots.values()):
             continue
-        out[f"cad.{c.name}"] = [(np.array(p, float), np.array(ax, float)) for shaft, _, p, ax in cadmod.place(c).anchors
-                                if shaft in held]
+        out[f"cad.{c.name}"] = [(shaft, np.array(p, float), np.array(ax, float))
+                                for shaft, _, p, ax in cadmod.place(c).anchors if shaft in held]
     return out
 
 
 def _line(joints) -> list[float] | None:
     """The axis of the one line every joint lies on, or None when they don't share one (as _add_shafts checks)."""
-    (o, axis), rest = joints[0], joints[1:]
-    for p, ax in rest:
+    (_, o, axis), rest = joints[0], joints[1:]
+    for _, p, ax in rest:
         off = p - o
         if abs(float(ax @ axis)) < 1 - 1e-9 or np.linalg.norm(off - (off @ axis) * axis) > 1e-6:
             return None
@@ -61,8 +62,12 @@ def _line(joints) -> list[float] | None:
 
 def _cads(bench: Bench) -> dict[str, dict]:
     """Each [[cad]] whose slots drive a shaft held to a line (_anchors): {"line": the axis its joints share, or None
-    (no handles)}."""
-    return {k: {"line": _line(j) if j else None} for k, j in _anchors(bench).items()}
+    (no handles), "joints": [{"shaft", "offset": a point on the joint's axis, from the part's center}]} (a move
+    keeps the offsets, so the editor puts a moved part's joint back on its shaft's line: bench_handles.js)."""
+    centers = {f"cad.{c.name}": np.array(c.center, float) for c in bench.cads}
+    return {k: {"line": _line(j) if j else None,
+                "joints": [{"shaft": s, "offset": [float(v) for v in p - centers[k]]} for s, p, _ in j]}
+            for k, j in _anchors(bench).items()}
 
 
 def _rods(bench: Bench) -> list[dict]:

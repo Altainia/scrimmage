@@ -135,13 +135,15 @@ def test_a_cad_slot_on_a_wheeled_shaft_is_marked(tmp_path):
     bench = parse_bench(raw, tmp_path)
     v = bench_view(build_bench(bench), bench)
     assert {r["instance"]: r["anchored"] for r in v["shafts"]} == {"shaft.top": True, "shaft.bottom": False}
-    assert v["cads"] == {"cad.box": {"line": pytest.approx([0.0, 1.0, 0.0])}}
+    assert v["cads"]["cad.box"]["line"] == pytest.approx([0.0, 1.0, 0.0])
+    # its joint on the held shaft, from its center (the hinge 5 cm above it): what the editor puts back on the line
+    assert v["cads"]["cad.box"]["joints"] == [{"shaft": "top", "offset": pytest.approx([0.0, 0.0, 0.05])}]
     write_roller(tmp_path, ROLLER2)
     raw = tomllib.loads((EXAMPLES / "bounce_bar.toml").read_text()
                        + ROLLER_CAD.replace('roller_motor = "top" }', 'roller_motor = "top", roller2_motor = "bottom" }'))
     bench = parse_bench(raw, tmp_path)
     v = bench_view(build_bench(bench), bench)
-    assert v["cads"] == {"cad.box": {"line": None}}
+    assert v["cads"]["cad.box"]["line"] is None
     json.dumps(v)
 
 
@@ -166,5 +168,6 @@ def test_two_cad_parts_on_a_wheelless_shaft_hold_each_other_to_its_line(tmp_path
     assert bench_view(build_bench(bench), bench)["cads"] == {}
     bench = parse_bench(tomllib.loads(base + two), tmp_path)
     v = bench_view(build_bench(bench), bench)
-    assert v["cads"] == {"cad.box": {"line": pytest.approx([0.0, 1.0, 0.0])},
-                         "cad.box2": {"line": pytest.approx([0.0, 1.0, 0.0])}}
+    assert {k: c["line"] for k, c in v["cads"].items()} == {"cad.box": pytest.approx([0.0, 1.0, 0.0]),
+                                                           "cad.box2": pytest.approx([0.0, 1.0, 0.0])}
+    assert [j["shaft"] for j in v["cads"]["cad.box2"]["joints"]] == ["spare"]
