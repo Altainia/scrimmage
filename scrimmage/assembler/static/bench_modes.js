@@ -7,9 +7,11 @@
 //   applies(section, name, key)      whether a key applies: bench_fields.js appliesOf on the entry's values
 //   shownHere(section, name, key)    whether a key shows: it applies, or it is a virtual middle (fields.toml `virtual`)
 //   switchMode(section, name, key, value, version, file)
-//                                    sets `key`; removes each key the value forbids (remembering what it held); puts
-//                                    back what an earlier switch removed that applies again; and adds each key the
-//                                    value requires that has no value (the remembered value, else the seed)
+//                                    sets `key` (null: leaves it out, by its `unset` rule); where the rule's only_if
+//                                    holds before the choice, removes each key the value forbids (remembering what it
+//                                    held); puts back what an earlier switch removed that
+//                                    applies again; and, where the rule's only_if holds then, adds each key the value
+//                                    requires that has no value (the remembered value, else the seed)
 //   remembered                       "file|section.name.key" -> {key (as the file wrote it: `_in` kept), value}, kept
 //                                    for the editor session, so a round trip loses nothing typed
 //   givenBy(section, name, opts)     the "Given by" rows of an entry, or [] (never written to the file)
@@ -17,7 +19,7 @@
 import { h } from "./app.js";
 import { t } from "./i18n.js";
 import { bench, entryOf, valueOf, setKeys, refuse, render, drawnVersion } from "./bench.js";
-import { appliesOf, dotted } from "./bench_fields.js";
+import { appliesOf, dotted, live, sendOnce } from "./bench_fields.js";
 
 export const remembered = new Map();
 const IN = 0.0254;
@@ -63,8 +65,8 @@ export async function switchMode(section, name, k, value, version = null, file =
   const target = file || bench.shown;
   const def = defOf(section, k) || {};
   const when = def.when || {};
-  // a value's rule; any value of a key with a `set` rule; none (left out) undoes `set`'s requires
-  const rule = value == null ? (when.set ? { requires: [], forbids: when.set.requires || [] } : null)
+  // a value's rule; any value of a key with a `set` rule; none (left out) its `unset` rule, else undoes `set`'s requires
+  const rule = value == null ? (when.unset || (when.set ? { requires: [], forbids: when.set.requires || [] } : null))
     : when[value] || when.set || null;
   let forgot = [];   // [memory key, {key, value}]: what the forbidden keys held, remembered once the edit is saved
   // worked out when the edit's turn comes (setKeys calls it then), from the file as the edits before it left it: a
@@ -76,7 +78,11 @@ export async function switchMode(section, name, k, value, version = null, file =
     const put = (key, v) => { vals[key] = v == null ? undefined : v; pairs.set(dotted(section, name, key), v); };
     put(k, value);
     if (rule) {
-      const forbids = rule.forbids || [];
+      // only_if: { key: "set" | "unset" }, on the values before the choice for its forbids (control left out takes the
+      // motor only when nothing below would drive it) and on the values then for its requires (a motor seeds a speed
+      // only on a shaft nothing drives)
+      const holds = () => Object.entries(rule.only_if || {}).every(([key, want]) => isSet(vals, key) === (want === "set"));
+      const forbids = holds() ? rule.forbids || [] : [];
       for (const f of forbids) {
         for (const key of [f, `${f}_in`]) {
           if (vals[key] == null) continue;
@@ -94,7 +100,7 @@ export async function switchMode(section, name, k, value, version = null, file =
         if (!appliesOf(section, r, { ...vals, [mem.key]: mem.value })) continue;
         put(mem.key, mem.value);
       }
-      for (const r of rule.requires || []) {
+      for (const r of holds() ? rule.requires || [] : []) {
         if (isSet(vals, r)) continue;
         const mem = remembered.get(memKey(target, section, name, r));
         if (mem) { put(mem.key, mem.value); continue; }
@@ -211,18 +217,21 @@ export function givenBy(section, name, { idPrefix = "e", disabled = false } = {}
       ...sw.order.map((n) => h("option", { value: n }, sw.forms[n].label)));
     select.value = active;
     const firstKey = (n) => dotted(section, name, sw.forms[n].keys[0]);
-    select.addEventListener("change", async () => {
+    select.addEventListener("change", () => {
       const to = select.value;
-      if (to === active || !select.isConnected) return;
-      const r = convert(section, name, swName, active, to);
-      if (r.error) {
-        refuse(file, [{ field: firstKey(active), message: r.error }]);
-        render();
-        return;
-      }
-      notes.delete(`${file}|${entry}.${swName}`);
-      const ok = await setKeys(r.pairs, version, file, firstKey(to));
-      if (ok && r.note) { notes.set(`${file}|${entry}.${swName}`, { text: r.note, version: drawnVersion() }); render(); }
+      if (to === active || !live(select)) return;
+      sendOnce(select, to, async () => {
+        const r = convert(section, name, swName, active, to);
+        if (r.error) {
+          refuse(file, [{ field: firstKey(active), message: r.error }]);
+          render();
+          return false;
+        }
+        notes.delete(`${file}|${entry}.${swName}`);
+        const ok = await setKeys(r.pairs, version, select.dataset.file, firstKey(to));
+        if (ok && r.note) { notes.set(`${file}|${entry}.${swName}`, { text: r.note, version: drawnVersion() }); render(); }
+        return ok;
+      });
     });
     const n = notes.get(`${file}|${entry}.${swName}`);
     const note = n && n.version === drawnVersion() ? h("p", { class: "hint bench-given-note", role: "status", text: n.text }) : null;

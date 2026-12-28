@@ -208,8 +208,10 @@ def test_when_tables_name_real_keys_and_values():
     for dotted, f in FIELDS.items():
         for value, rule in (f.when or {}).items():
             vals = _choice_values(f)
-            assert value == "set" or (vals is not None and value in vals), (dotted, value)
-            assert set(rule) <= {"requires", "forbids"}, (dotted, value)
+            assert value in ("set", "unset") or (vals is not None and value in vals), (dotted, value)
+            assert set(rule) <= {"requires", "forbids", "only_if"}, (dotted, value)
+            for key, want in (rule.get("only_if") or {}).items():   # read on the values as given: set or unset
+                assert f"{f.section}.{key}" in FIELDS and want in ("set", "unset"), (dotted, value, key)
             for key in [*rule.get("requires", []), *rule.get("forbids", [])]:
                 assert f"{f.section}.{key}" in FIELDS, (dotted, value, key)
             assert not set(rule.get("requires", [])) & set(rule.get("forbids", [])), (dotted, value)
@@ -259,18 +261,24 @@ def test_plate_roles_and_coupling():
         assert FIELDS[f"shaft.{k}"].shown_when["coupled_to"] == "unset"
 
 
-def _switched(values: dict, f, value) -> dict:
-    """`values` with choice `f` set to `value` (None: the pseudo-value "set" of a key naming a shaft), as the shape
-    editor's mode switch writes it: the choice, its requires seeded (a shaft named by the first shaft), its forbids
-    removed."""
-    rule = f.when["set" if value is None else value]
-    out = {k: v for k, v in values.items() if k not in rule.get("forbids", [])}
-    if value is not None:
+def _switched(values: dict, f, value, *, unset: bool = False) -> dict:
+    """`values` with choice `f` set to `value` (None: the pseudo-value "set" of a key naming a shaft; `unset`: the
+    choice left out), as the shape editor's mode switch (bench_modes.js) writes it: the choice, its forbids removed
+    where its only_if holds on the values before, its requires seeded (a shaft named by the first shaft) where it holds
+    on the values then."""
+    rule = f.when["unset" if unset else value if value in f.when else "set"]
+    only = rule.get("only_if") or {}
+    holds = lambda vals: all((k in vals) == (w == "set") for k, w in only.items())   # noqa: E731
+    forbids = rule.get("forbids", []) if holds(values) else []
+    out = {k: v for k, v in values.items() if k not in forbids}
+    out.pop(f.key, None)
+    if value is not None and not unset:
         out[f.key] = value
-    for k in rule.get("requires", []):
-        if k not in out:
-            seed = FIELDS[f"{f.section}.{k}"]
-            out[k] = "a" if seed.choices == "shafts" else seed.seed
+    if holds(out):
+        for k in rule.get("requires", []):
+            if k not in out:
+                seed = FIELDS[f"{f.section}.{k}"]
+                out[k] = "a" if seed.choices == "shafts" else seed.seed
     return out
 
 
@@ -490,7 +498,7 @@ def test_a_hidden_piece_key_is_refused():
             problems = []
             try:
                 spec.parse_bench({**base, "piece": {**piece, key: extra[key]}}, ex, problems)
-            except Exception:
+            except spec.BenchError:   # refused outright
                 continue
             assert [p for p in problems if p.level == "error"], (piece, key)
 
@@ -500,8 +508,88 @@ def test_a_virtual_middle_moves_two_keys_of_its_section():
     has words in the payload."""
     from scrimmage.bench.fields import FIELDS, fields_payload
     virtual = {d: f.virtual for d, f in FIELDS.items() if f.virtual}
-    assert virtual == {"bar.center": {"label": "middle (moves both ends)", "moves": ["a", "b"]}}
+    assert virtual == {"bar.center": {"label": "middle (moves both ends)", "moves": ["a", "b"],
+                                      "help": "halfway between the bar's two ends, [x, y, z]; moving it moves both"}}
     for d, v in virtual.items():
         section = d.split(".")[0]
         assert all(f"{section}.{m}" in FIELDS for m in v["moves"]) and len(v["moves"]) == 2
     assert fields_payload()["fields"]["bar.center"]["virtual"]["label"] == "middle (moves both ends)"
+
+
+def _shaft_problems(top: dict) -> list:
+    import tomllib
+    from scrimmage.bench import spec
+    ex = DOCS.parent / "examples" / "bench"
+    base = tomllib.loads((ex / "pinch_car.toml").read_text(encoding="utf-8"))
+    problems = []
+    spec.parse_bench({**base, "shaft": {**base["shaft"], "top": top}}, ex, problems)
+    return [p for p in problems if p.level == "error"]
+
+
+def test_a_shafts_motor_and_control_errors_name_a_shown_key():
+    """A shaft the loader refuses for its motor or control says which key, one the inspector shows: a motor with no
+    way to drive it under control, a speed or voltage with no motor under motor, a speed with no kP under kP."""
+    from scrimmage.bench.fields import applies
+    cases = [({"motor": "KrakenX60", "wheel_inertia": 0.001}, "control"),
+             ({"target_rps": 40, "kP": 0.5, "wheel_inertia": 0.001}, "motor"),
+             ({"voltage": 6, "wheel_inertia": 0.001}, "motor"),
+             ({"motor": "KrakenX60", "target_rps": 40, "wheel_inertia": 0.001}, "kP")]
+    for top, key in cases:
+        got = _shaft_problems(top)
+        assert [p.key for p in got] == [f"shaft.top.{key}"], (top, [(p.key, p.message) for p in got])
+        assert applies("shaft", key, top), (top, key)
+
+
+def test_a_coupled_shafts_leftover_speed_hides_the_control_keys():
+    """A coupled shaft that also has a target_rps (refused) shows none of the control group: the error is the
+    coupled_to field's (the first shown key of their shown_when)."""
+    v = {"coupled_to": "bottom", "ratio": 1.0, "target_rps": 40, "wheel_inertia": 0.001}
+    shown = _shown("shaft", v)
+    assert not {"control", "target_rps", "kP", "kS", "kV", "voltage", "stator_limit", "supply_limit"} & shown, shown
+    assert "coupled_to" in shown
+    assert [p.key for p in _shaft_problems(v)] == ["shaft.top.target_rps"]
+
+
+def test_a_cad_part_given_both_ways_shows_every_key_of_both():
+    """R1: a [[cad]] with both a part and a mesh shows its slots and tread (a part's) and units (a mesh's)."""
+    s = _shown("cad", {"part": "p", "mesh": "x.stl"})
+    assert {"part", "mesh", "slots", "tread", "units"} <= s, s
+    assert {"slots", "tread"} <= _shown("cad", {"part": "p"}) and not {"slots", "tread"} & _shown("cad", {"mesh": "x.stl"})
+    assert "units" in _shown("cad", {"mesh": "x.stl"}) and "units" not in _shown("cad", {"part": "p"})
+
+
+def test_a_piece_with_no_preset_and_no_shape_shows_its_size_and_inertia():
+    """A piece with neither a preset nor a shape (refused: it needs one) still shows size and inertia, so the student
+    can fill them in once a shape is picked."""
+    s = _shown("piece", {})
+    assert {"size", "mass", "inertia", "shape"} <= s, s
+    s = _shown("piece", {"kind": "squishy"})
+    assert {"size", "inertia"} <= s, s
+    assert not {"size", "inertia"} & _shown("piece", {"preset": "2024-note"})
+
+
+def test_a_motor_or_no_control_never_leaves_a_refused_shaft():
+    """Choosing a motor on a free shaft seeds a speed to hold (target_rps and kP) in the same edit; choosing a motor
+    on a driven shaft changes only the motor. Leaving control out (its "(not set)") makes a free roller, taking the
+    motor and every control key; so does leaving the motor out. The loader takes each result."""
+    motor, control = FIELDS["shaft.motor"], FIELDS["shaft.control"]
+    free = {"wheel_inertia": 0.001}
+    got = _switched(free, motor, "KrakenX60")
+    assert got == {**free, "motor": "KrakenX60", "target_rps": 40.0, "kP": 0.5}, got
+    assert not _shaft_problems(got)
+    volts = {"motor": "KrakenX60", "voltage": 6.0, "wheel_inertia": 0.001}
+    assert _switched(volts, motor, "NEO") == {**volts, "motor": "NEO"}
+    told_free = {"motor": "KrakenX60", "control": "free", "wheel_inertia": 0.001}
+    assert _switched(told_free, motor, "NEO") == {**told_free, "motor": "NEO"}
+    driven = {"motor": "KrakenX60", "count": 2, "control": "speed", "target_rps": 40, "kP": 0.5, "kS": 0.1,
+              "wheel_inertia": 0.001}
+    got = _switched(driven, motor, None, unset=True)
+    assert got == free and not _shaft_problems(got), got
+    # control left out with its keys still there: only control goes (worked out from them, as its label says)
+    got = _switched(driven, control, None, unset=True)
+    assert got == {k: v for k, v in driven.items() if k != "control"} and not _shaft_problems(got), got
+    volts = {"motor": "KrakenX60", "control": "voltage", "voltage": 6.0, "wheel_inertia": 0.001}
+    assert _switched(volts, control, None, unset=True) == {k: v for k, v in volts.items() if k != "control"}
+    # with none of them, a motor alone would be refused: it becomes a free roller
+    got = _switched(told_free, control, None, unset=True)
+    assert got == free and not _shaft_problems(got), got

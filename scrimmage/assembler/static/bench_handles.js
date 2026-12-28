@@ -5,8 +5,8 @@
 //   handlesFor(section, values, info) -> [{kind: "move" | "face" | "turn", axis, face?, keys}]
 //       Which handles an entry gets (pure, for tests). `values`: a wheel's {axis}, a bar's {a, b} or {axis}; `info`: a
 //       wheel's {shared} (other wheels, or a [[cad]] slot, on its shaft), a shaft's {axis, anchored} (its rod's; a
-//       [[cad]] slot drives it too), a CAD part's {line} when its slots drive wheeled shafts (the axis its joints
-//       share, or null). The loader holds every wheel and slotted joint of a shaft on one line (build._add_shafts),
+//       [[cad]] slot drives it too), a CAD part's {line} when its slots drive shafts held to a line (a wheel or another
+//       part's slot is on them: bench_view.py _anchors): the axis its joints share, or null. The loader holds every wheel and slotted joint of a shaft on one line (build._add_shafts),
 //       so only moves along that line are offered there (ruling R13).
 //         plate, inlet, outlet  a move arrow per axis, a square on each of six faces (size: that side only), and for
 //                               a plate a ring per rot_deg component (ringAxis: the loader's own composition)
@@ -17,7 +17,7 @@
 //                               with a CAD part's slot on it, one arrow along the shaft (the CAD part isn't carried)
 //         bar                   three arrows, its ends (length) and its rim (diameter), two rings square to it
 //         curve, cad            three arrows and a ring per axis (a curve's axis and zero_dir turned together; a CAD
-//                               part's rot_deg); a CAD part whose slots drive wheeled shafts: one arrow along the line
+//                               part's rot_deg); a CAD part whose slots drive held shafts: one arrow along the line
 //                               its joints share, or nothing when they share none
 //   attachHandles(ctx) -> {update(selection), render(), dispose(), dragging, list, label, handleTo(i, amount),
 //   pickAt(x, y)}
@@ -32,7 +32,8 @@
 //       changed (one Undo). Esc during a drag cancels it and sends nothing.
 
 import * as THREE from "three";
-import { AXIS_COLOR, ringAxis } from "./bench_axes.js";
+import { axisColor, ringAxis } from "./bench_axes.js";
+import { theme } from "./theme.js";
 import { h } from "./app.js";
 import { bench, parseKey, entryOf, drawnVersion, shownIdea } from "./bench.js";
 import { included, stepOf, within } from "./bench_fields.js";
@@ -124,6 +125,26 @@ function fileValue(ctx, key, si, p = 1e6) {
 }
 const V = (a) => new THREE.Vector3(...a);
 
+// The line shaft `shaft` is held to by what else is on it (build._add_shafts holds every wheel and CAD joint of a shaft
+// on one line): a wheel on it that `skip(instance)` doesn't rule out (its center and axis), else another CAD part's
+// joint on it (the view's cads: its center plus the joint's offset, along its line); {o, u} or null. A moved entry is
+// put back onto it from the others' geometry (onto), so rounding never builds up drag after drag.
+function lineOf(ctx, shaft, skip) {
+  for (const e of listOf("wheel")) {
+    if (!e || e.shaft !== shaft || typeof e.name !== "string" || skip(`wheel.${e.name}`)) continue;
+    const c = siOf(ctx, `wheel.${e.name}.center`), ax = siOf(ctx, `wheel.${e.name}.axis`);
+    if (vec3(c) && vec3(ax) && Math.hypot(...ax) > 0) return { o: V(c), u: V(ax).normalize() };
+  }
+  for (const [inst, cad] of Object.entries((ctx.view() || {}).cads || {})) {
+    if (skip(inst) || !vec3(cad.line)) continue;
+    const j = (cad.joints || []).find((x) => x.shaft === shaft);
+    const c = siOf(ctx, `${inst}.center`);
+    if (j && vec3(c)) return { o: V(c).add(V(j.offset)), u: V(cad.line).normalize() };
+  }
+  return null;
+}
+const onto = (ref, p) => (ref ? ref.o.clone().addScaledVector(ref.u, p.clone().sub(ref.o).dot(ref.u)) : p);
+
 function stateOf(ctx, inst) {
   const { section, name } = split(inst);
   const g = (k) => siOf(ctx, `${inst}.${k}`);
@@ -136,10 +157,11 @@ function stateOf(ctx, inst) {
     const rot = g("rot_deg");
     st.rot = section === "plate" || section === "cad" ? (vec3(rot) ? rot : [0, 0, 0]) : null;
     st.q = st.rot ? quatOf(st.rot) : new THREE.Quaternion();
-    const tied = section === "cad" ? ((ctx.view() || {}).cads || {})[inst] : null;   // its slots on wheeled shafts
+    const tied = section === "cad" ? ((ctx.view() || {}).cads || {})[inst] : null;   // its slots on shafts held to a line
     if (tied) {
       st.info = { line: vec3(tied.line) ? tied.line : null };
       if (st.info.line) st.u = V(st.info.line).normalize();
+      st.joints = (tied.joints || []).filter((j) => vec3(j.offset));
     }
     return st;
   }
@@ -152,6 +174,8 @@ function stateOf(ctx, inst) {
     const rod = typeof shaft === "string" && ((ctx.view() || {}).shafts || []).find((r) => r.instance === `shaft.${shaft}`);
     st.shared = typeof shaft === "string" && (listOf("wheel").some((e) => e && e.shaft === shaft && e.name !== name)
       || !!(rod && rod.anchored) || listOf("cad").some((c) => c && c.slots && typeof c.slots === "object" && Object.values(c.slots).includes(shaft)));
+    st.shaft = typeof shaft === "string" ? shaft : null;
+    if (rod && !st.shared) st.carries = [rod.instance];   // alone on its shaft: its rod moves and turns with it
     st.values = { axis: ax };
     st.info = { shared: st.shared };
     return st;
@@ -280,13 +304,34 @@ function scaleAcross(u, f, about) {   // stretch by f square to unit u, about a 
 const turnAbout = (q, about) => around(new THREE.Matrix4().makeRotationFromQuaternion(q), about);
 
 // The keys a move by T writes (a bar's ends, a shaft's wheels and belts).
+// Wheels and CAD parts on a held shaft are rounded to 1e-7 (as bench_edit's placeOn), well inside the loader's 1e-6 m
+// on-the-shaft's-line check, after being put back on the line the rest of the shaft holds them to (lineOf).
 function movedPairs(ctx, st, T) {
   const w = (inst, k, v, p) => [`${inst}.${k}`, fileValue(ctx, `${inst}.${k}`, v.clone().add(T).toArray(), p)];
+  const put = (inst, v, p = 1e7) => [`${inst}.center`, fileValue(ctx, `${inst}.center`, v.toArray(), p)];
   if (st.section === "bar") return st.ends ? [w(st.inst, "a", st.a), w(st.inst, "b", st.b)] : [w(st.inst, "center", st.mid)];
-  // wheels and CAD parts to 1e-7 (as bench_edit's placeOn): well inside the loader's 1e-6 m on-the-shaft's-line check
-  if (st.section === "shaft") return [...st.wheels.map((m) => w(m.inst, "center", m.c, 1e7)), ...st.belts.map((m) => w(m.inst, "center", m.c))];
-  return [w(st.inst, "center", st.c, ["wheel", "cad"].includes(st.section) ? 1e7 : 1e6)];
+  if (st.section === "shaft") {
+    if (!st.wheels.length) return st.belts.map((m) => w(m.inst, "center", m.c));
+    // the first wheel onto a CAD joint's line (a rod moves only along it then), the others onto the first's line
+    const mine = new Set(st.wheels.map((m) => m.inst));
+    const [first, ...rest] = st.wheels;
+    const p0 = put(first.inst, onto(lineOf(ctx, st.name, (i) => mine.has(i)), first.c.clone().add(T)));
+    const o = V(ctx.valueOf(`${first.inst}.center`).inches ? p0[1].map((x) => x * IN) : p0[1]);
+    const ref = { o, u: V(first.axis).normalize() };
+    return [p0, ...rest.map((m) => put(m.inst, onto(ref, m.c.clone().add(T)))), ...st.belts.map((m) => w(m.inst, "center", m.c))];
+  }
+  if (st.section === "wheel") return [put(st.inst, onWheelLine(ctx, st, st.c.clone().add(T)))];
+  if (st.section === "cad") {
+    const c1 = st.c.clone().add(T);
+    const j = st.info && st.info.line && (st.joints || [])[0];
+    const ref = j && lineOf(ctx, j.shaft, (i) => i === st.inst);
+    if (ref) { const at = c1.clone().add(V(j.offset)); c1.add(onto(ref, at).sub(at)); }
+    return [put(st.inst, c1)];
+  }
+  return [w(st.inst, "center", st.c)];
 }
+// A wheel's new center, put back on its shaft's line when it shares the shaft.
+const onWheelLine = (ctx, st, c) => (st.shared && st.shaft ? onto(lineOf(ctx, st.shaft, (i) => i === st.inst), c) : c);
 
 // The keys a turn R about point p writes.
 function turnedPairs(ctx, st, R, p) {
@@ -362,7 +407,7 @@ function compute(ctx, spec, st, s) {
       out.M = scaleAlong(g.dir, W1 / st.W, fixed);
       if (W1 !== st.W) {
         out.pairs = [[key("width"), fileValue(ctx, key("width"), W1)],
-          [key("center"), fileValue(ctx, key("center"), fixed.addScaledVector(g.dir, W1 / 2).toArray(), 1e7)]];
+          [key("center"), fileValue(ctx, key("center"), onWheelLine(ctx, st, fixed.addScaledVector(g.dir, W1 / 2)).toArray(), 1e7)]];
       }
       return out;
     }
@@ -446,7 +491,6 @@ export function attachHandles(ctx) {
   let drag = null;         // the drag going on
   let held = null;         // a released drag's preview, kept until its edit lands (or is refused)
   let last = {};           // what the handles were made for
-  let picked = null;       // the point the last pick hit on a handle
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
 
@@ -472,13 +516,20 @@ export function attachHandles(ctx) {
     return (2 * Math.tan((camera.fov * DEG) / 2) * depth) / (canvas.clientHeight || 1);
   }
 
+  // a handle's axis color (the theme's), lightened toward white while hovered
+  function tint(hd) {
+    hd.mat.color.copy(axisColor(hd.spec.axis));
+    if (hd === hot) hd.mat.color.lerp(WHITE, 0.45);
+  }
+  const stopTheme = theme.onChange(() => { for (const hd of handles) tint(hd); ctx.requestRender(); });
+
   function clearHandles() {
     for (const hd of handles) { overlay.remove(hd.obj); hd.mat.dispose(); }
     handles = [];
     hot = null;
   }
   function makeObj(spec) {
-    const mat = new THREE.MeshBasicMaterial({ color: AXIS_COLOR[spec.axis], depthTest: false, depthWrite: false, transparent: true, opacity: 0.95 });
+    const mat = new THREE.MeshBasicMaterial({ color: axisColor(spec.axis), depthTest: false, depthWrite: false, transparent: true, opacity: 0.95 });
     const obj = new THREE.Group();
     let pick;
     if (spec.kind === "move") { obj.add(new THREE.Mesh(geoms.shaft, mat), new THREE.Mesh(geoms.cone, mat)); pick = new THREE.Mesh(geoms.arrowPick, pickMat); }
@@ -536,7 +587,6 @@ export function attachHandles(ctx) {
     place();
     rayAt(x, y);
     const hits = ray.intersectObjects(handles.map((hd) => hd.pick), false);
-    picked = hits.length ? hits[0].point.clone() : null;
     return hits.length ? handles.find((hd) => hd.pick === hits[0].object) : null;
   }
 
@@ -594,10 +644,14 @@ export function attachHandles(ctx) {
       dr.u2 = new THREE.Vector3().crossVectors(dr.n, dr.u1);
       dr.last = ringAngle(r, dr);
       dr.acc = 0;
-      if (dr.last === null) {   // edge on: along the ring's tangent on screen at the press, a ring radius a radian
-        const v = (picked || dr.pivot.clone().add(dr.u1)).clone().sub(dr.pivot);   // where the ring was pressed
-        v.addScaledVector(dr.n, -v.dot(dr.n));
-        if (v.lengthSq() < 1e-18) v.copy(dr.u1);
+      if (dr.last === null) {
+        // edge on: the ring is a line on screen, and a drag along it turns it, a ring radius a radian, the way its
+        // point nearest the camera goes (the tangent at the press would be lost at the line's ends, where it points
+        // into the screen)
+        const look = new THREE.Vector3(0, 0, -1).transformDirection(camera.matrixWorld);
+        const v = look.clone().negate().addScaledVector(dr.n, look.dot(dr.n));   // toward the camera, in the ring's plane
+        if (v.lengthSq() < 1e-12) v.copy(dr.u1);
+        v.normalize().multiplyScalar(PX.turn * pxAt(dr.pivot));
         const at = dr.pivot.clone().add(v);
         const tan = new THREE.Vector3().crossVectors(dr.n, v).normalize();
         const a = toScreen(at), b = toScreen(at.clone().addScaledVector(tan, pxAt(at) * 10));
@@ -641,7 +695,8 @@ export function attachHandles(ctx) {
       if (s !== null) dr.s = s - dr.t0;
     }
     dr.cur = compute(ctx, dr.spec, dr.st, dr.s);
-    preview(dr.st.affected, dr.cur.M);
+    // (a lone wheel's rod with a move or turn; resized, the rod isn't stretched with it)
+    preview(dr.spec.kind === "face" ? dr.st.affected : [...dr.st.affected, ...(dr.st.carries || [])], dr.cur.M);
     const box = ctx.host.getBoundingClientRect();
     label.textContent = dr.cur.label;
     label.style.left = `${e.clientX - box.left + 14}px`;
@@ -746,10 +801,11 @@ export function attachHandles(ctx) {
     if (drag || e.buttons || e.target !== canvas) return;
     const hd = pickAt(e.clientX, e.clientY);
     if (hd !== hot) {
-      if (hot) hot.mat.color.setHex(AXIS_COLOR[hot.spec.axis]);
+      const was = hot;
       hot = hd;
+      if (was) tint(was);
       if (!hot) canvas.style.cursor = "";
-      if (hot) hot.mat.color.setHex(AXIS_COLOR[hot.spec.axis]).lerp(WHITE, 0.45);
+      if (hot) tint(hot);
       ctx.requestRender();
     }
     if (hd) {
@@ -818,9 +874,11 @@ export function attachHandles(ctx) {
       const p = toScreen(to);
       return p ? [p.x, p.y] : null;
     },
+    get colors() { return handles.map((hd) => `#${hd.mat.color.getHexString()}`); },
     pickAt(x, y) { const hd = pickAt(x, y); return hd ? { kind: hd.spec.kind, axis: hd.spec.axis, face: hd.spec.face || null } : null; },
     dispose() {
       cancel();
+      stopTheme();
       clearHandles();
       for (const g of Object.values(geoms)) g.dispose();
       pickMat.dispose();

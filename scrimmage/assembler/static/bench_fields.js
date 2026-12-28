@@ -146,7 +146,7 @@ export function helpButton(def, id) {
   btn.addEventListener("mouseleave", () => { if (!pinned && document.activeElement !== btn) show(false); });
   btn.addEventListener("focus", () => show(true));
   btn.addEventListener("blur", () => { pinned = false; show(false); });
-  btn.addEventListener("click", (e) => { e.preventDefault(); pinned = !pinned; show(pinned || document.activeElement === btn); });
+  btn.addEventListener("click", (e) => { e.preventDefault(); pinned = !pinned; show(pinned); });   // toggles, whatever has focus
   btn.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pop.hidden) { e.stopPropagation(); pinned = false; show(false); } });
   return h("span", { class: "help-wrap" }, btn, pop);
 }
@@ -193,6 +193,22 @@ export function redraw(fn) {
   try { return fn(); } finally { redrawing--; }
 }
 
+// One edit per value a box (or list) sends: the same value again (Chromium fires `change` on a focused box a redraw
+// removes; Enter then a change) isn't sent twice. An edit that wasn't saved and left the box in place (one for an
+// idea that has left the stage redraws nothing), or whose send threw, lets the same value be sent again.
+export async function sendOnce(el, v, send) {
+  const s = JSON.stringify(v);
+  if (el.dataset.sent === s) return false;
+  el.dataset.sent = s;
+  let ok = false;
+  try {
+    ok = await send();
+  } finally {
+    if (!ok && el.dataset.sent === s) delete el.dataset.sent;
+  }
+  return ok;
+}
+
 const show = (v) => (Array.isArray(v) ? v.map(fmt).join(", ") : typeof v === "boolean" ? String(v) : fmt(v));
 
 // -- vectors (the shape editor): three number boxes, or one for an angle, each with - and + -----------------------
@@ -230,7 +246,7 @@ function vectorOf(key) {
     const a = valueOf(ak), b = valueOf(bk);
     if (vec3(a.value) && vec3(b.value) && a.inches === b.inches) {
       const mid = a.value.map((x, j) => round6((x + b.value[j]) / 2));
-      return { value: mid, base: mid, n: 3, inches: a.inches, kind, ends: true, label: def.virtual.label, write: (v) => {
+      return { value: mid, base: mid, n: 3, inches: a.inches, kind, ends: true, label: def.virtual.label, help: def.virtual.help, write: (v) => {
         const pairs = [[ak, a.value.map((x, j) => round6(x + v[j] - mid[j]))], [bk, b.value.map((x, j) => round6(x + v[j] - mid[j]))]];
         pairs.value = v;
         return pairs;
@@ -323,11 +339,21 @@ function velocityReadout(key, vt, mode) {
     : t("speed {value} {unit}", { value: speed2(Math.hypot(...v)), unit });
   return h("p", { class: "hint vec-readout", text });
 }
+// A refused value of `key` (its text in the boxes and its message) goes when the boxes are drawn the other way: the
+// new boxes show the file's value, which the message isn't about.
+function dropRefusal(key) {
+  bench.typed.delete(key);
+  bench.typedAt.delete(key);
+  if (bench.errors.list.some((e) => e.field === key)) {
+    const list = bench.errors.list.filter((e) => e.field !== key);
+    bench.errors = list.length ? { ...bench.errors, list } : { file: null, list: [] };
+  }
+}
 // The two-part switch at the right end of the label row; it only redraws (nothing is written).
 function vmodeSwitch(key, id, mode, k) {
   const b = (m, label) => h("button", { type: "button", id: `${id}-vmode-${m}`, class: "seg-btn", "aria-pressed": String(mode === m),
     dataset: { vmode: m, key: `${key}#vmode-${m}`, file: bench.shown },
-    onclick: () => { if (vmodeOf(key) !== m) { setVmode(key, m); render(); } } }, label);
+    onclick: () => { if (vmodeOf(key) !== m) { setVmode(key, m); dropRefusal(key); render(); } } }, label);
   return h("span", { class: "seg vmode", role: "group", "aria-label": t("show {what} as", { what: k }) },
     b("xyz", t("X, Y, Z")), b("angles", t("Speed + angles")));
 }
@@ -387,6 +413,7 @@ function angleBoxes(key, id, disabled, vt, def, k) {
   };
   // one edit: `change(now2)` -> {name: value} (null: nothing to send), applied to the angles of the vector as it is at
   // the edit's turn
+  let unchanged = false;
   const send = (change, version, file) => setKeys(() => {
     const now2 = vectorOf(key);
     const c = change(now2);
@@ -394,16 +421,23 @@ function angleBoxes(key, id, disabled, vt, def, k) {
     const next = { ...anglesOf(key, shownVector(key, now2)), ...c };
     lastDir.set(dirKey(key), { up: next.up, left: next.left });
     const v = fromAngles(next);
+    // the file's vector unchanged (an angle turned at speed 0): only the direction shown changes, nothing is written
+    if (vec3(now2.value) && typedBase(key, now2) == null && v.every((x, j) => x === now2.value[j])) { unchanged = true; return []; }
     return now2.write(v);
-  }, version, file, key);
+  }, version, file, key).then((ok) => { if (unchanged) { unchanged = false; render(); } return ok; });
   const commit = () => {
     if (boxes.some((b) => !live(b))) return;
     const texts = boxes.map((b) => b.value.trim());
+    if (texts.every((x) => x === "")) {   // all emptied: the key goes, as the X, Y, Z boxes do it
+      sendOnce(row, null, () => setKeys([[key, null]], Math.min(...boxes.map((b) => Number(b.dataset.typedAt || b.dataset.version))), boxes[0].dataset.file, key));
+      return;
+    }
     const change = {};
     let error = null;
     for (const [j, p] of PARTS.entries()) {
       const x = texts[j];
-      if (x === "" || x === boxes[j].dataset.orig) continue;   // unchanged: as the vector has it at the edit's turn
+      if (x === "") { error = error || t("type a number in each box"); continue; }
+      if (x === boxes[j].dataset.orig) continue;   // unchanged: as the vector has it at the edit's turn
       const r = parsePart(p, x);
       if (r.error !== undefined) error = error || r.error;
       else if (!inside(p, r.value)) {
@@ -420,11 +454,11 @@ function angleBoxes(key, id, disabled, vt, def, k) {
       return;
     }
     if (!Object.keys(change).length) return;
-    if (row.dataset.sent === JSON.stringify(texts)) return;
-    row.dataset.sent = JSON.stringify(texts);
-    const version = Math.min(...boxes.map((b) => Number(b.dataset.typedAt || b.dataset.version)));
-    for (const b of boxes) b.dataset.orig = b.value;
-    send(() => change, version, boxes[0].dataset.file);
+    sendOnce(row, texts, () => {
+      const version = Math.min(...boxes.map((b) => Number(b.dataset.typedAt || b.dataset.version)));
+      for (const b of boxes) b.dataset.orig = b.value;
+      return send(() => change, version, boxes[0].dataset.file);
+    });
   };
   // where a part's - and + start: a refused number in its box, else what the box shows
   const fromOf = (p, ty, angles) => {
@@ -468,7 +502,7 @@ function angleBoxes(key, id, disabled, vt, def, k) {
     row.append(h("div", { class: "vec-cell" }, h("span", { class: "vec-axis", text: p.label }),
       h("div", { class: "nudge-group" }, p.step ? btn(-1) : null, box, p.step ? btn(1) : null)));
   }
-  return { control: row, unitText: `${unit}, °`, note: null, label: null, firstId: `${id}-0`,
+  return { control: row, unitText: `${unit}, °`, label: null, firstId: `${id}-0`,
     readout: velocityReadout(key, vt, "angles"), modeSwitch: vmodeSwitch(key, id, "angles", k) };
 }
 
@@ -483,7 +517,11 @@ function vectorBoxes(key, id, disabled) {
   // (a speed and angles' refused text isn't three components: the file's value shows here)
   const typed = typedRaw && typeof typedRaw === "object" && !Array.isArray(typedRaw) ? undefined : typedRaw;
   const cur = typed !== undefined ? typed : vt.value;
-  const comp = (j) => (vt.n === 1 ? (Array.isArray(cur) ? cur[0] : cur) : Array.isArray(cur) ? cur[j] : undefined);
+  const pick = (v, j) => (vt.n === 1 ? (Array.isArray(v) ? v[0] : v) : Array.isArray(v) ? v[j] : undefined);
+  const comp = (j) => pick(cur, j);
+  const fileComp = (j) => pick(vt.value, j);   // the file's own number (a refused text in another box aside)
+  // what a box shows for the file's number: a box still showing it (left as it was, after a refusal too) keeps it
+  const fileText = (j) => { const c = fileComp(j); return isNum(c) ? shownNumber(vt, c) : null; };
   const baseOf = (j) => (vt.base == null ? null : vt.n === 1 ? vt.base : vt.base[j]);
   const boxes = [];
   const row = h("div", { class: vt.n === 1 ? "vec vec-1" : "vec" });
@@ -499,7 +537,7 @@ function vectorBoxes(key, id, disabled) {
       const read = (x, j) => {
         if (x === "") return baseOf(j);
         if (!vt.kind) return NUM_RE.test(x) ? Number(x) : NaN;
-        if (x === boxes[j].dataset.orig && isNum(comp(j))) return comp(j);
+        if (x === fileText(j)) return fileComp(j);
         const v = units.parse(x, vt.kind);
         return typeof v === "object" ? v : fileOf(vt, v);
       };
@@ -515,12 +553,12 @@ function vectorBoxes(key, id, disabled) {
       }
       v = vt.n === 1 ? vals[0] : vals;
     }
-    if (row.dataset.sent === JSON.stringify(v)) return;
-    row.dataset.sent = JSON.stringify(v);
-    const version = Math.min(...boxes.map((b) => Number(b.dataset.typedAt || b.dataset.version)));
-    const pairs = v === null ? [[key, null]] : vt.write(v);
-    for (const b of boxes) b.dataset.orig = b.value;   // sent: the redraw shows the saved value, as fieldRow's
-    setKeys(pairs, version, boxes[0].dataset.file, key);
+    sendOnce(row, v, () => {
+      const version = Math.min(...boxes.map((b) => Number(b.dataset.typedAt || b.dataset.version)));
+      const pairs = v === null ? [[key, null]] : vt.write(v);
+      for (const b of boxes) b.dataset.orig = b.value;   // sent: the redraw shows the saved value, as fieldRow's
+      return setKeys(pairs, version, boxes[0].dataset.file, key);
+    });
   };
   // - and +: the step is added to what the box shows when the edit's turn comes, so quick clicks all count: the
   // file's value, or a refused value still in the box (the size 0 typed, a +5 refused), so - after a refused + goes
@@ -572,7 +610,7 @@ function vectorBoxes(key, id, disabled) {
       vt.n === 1 ? null : h("span", { class: "vec-axis", text: AXES[j] }),
       h("div", { class: "nudge-group" }, step ? btn(-1) : null, box, step ? btn(1) : null)));
   }
-  return { control: row, unitText: unit, note: vt.ends ? t("the middle of the bar: moving it moves both ends") : null, label: vt.label || null, firstId: `${id}-0`,
+  return { control: row, unitText: unit, label: vt.label || null, help: vt.ends ? vt.help : null, firstId: `${id}-0`,
     readout: velocity ? velocityReadout(key, vt, "xyz") : null, modeSwitch: velocity ? vmodeSwitch(key, id, "xyz", k) : null };
 }
 
@@ -591,12 +629,10 @@ export function fieldRow(key, { focus = false, prefix = null, vectors = false, r
   let unitText = unitOf(vt, def);
   const typed = bench.typed.has(key) ? bench.typed.get(key) : undefined;
   let box, vec = null;
-  const commit = (v) => {
-    if (box.dataset.sent === JSON.stringify(v)) return;
-    box.dataset.sent = JSON.stringify(v);
+  const commit = (v) => sendOnce(box, v, () => {
     box.dataset.orig = box.value;   // sent: the redraw shows the saved value ("12 cm" reads back "120"), not this text
-    setKey(key, v, Number(box.dataset.typedAt || box.dataset.version), box.dataset.file);
-  };
+    return setKey(key, v, Number(box.dataset.typedAt || box.dataset.version), box.dataset.file);
+  });
   const stamp = () => {   // which idea and version this box shows, and the version typing began at
     box.dataset.file = bench.shown;
     box.dataset.version = String(drawnVersion());
@@ -618,9 +654,7 @@ export function fieldRow(key, { focus = false, prefix = null, vectors = false, r
       if (!live(box)) return;
       const v = box.value === "" ? null : box.value;
       if (!def.when) { commit(v); return; }
-      if (box.dataset.sent === JSON.stringify(v)) return;
-      box.dataset.sent = JSON.stringify(v);
-      switchMode(section, name, k, v, Number(box.dataset.typedAt || box.dataset.version), box.dataset.file);
+      sendOnce(box, v, () => switchMode(section, name, k, v, Number(box.dataset.typedAt || box.dataset.version), box.dataset.file));
     });
   } else if (typeof (value ?? def?.default) === "boolean") {
     box = h("select", { id, dataset: { key }, disabled },
@@ -657,7 +691,9 @@ export function fieldRow(key, { focus = false, prefix = null, vectors = false, r
   const what = vec && vec.label ? vec.label : k;   // a virtual middle by its own label, not the key it stands in for
   const label = name === null ? `${section}: ${what}` : `${section} ${name}: ${what}`;
   const msgs = [...messagesOf(key), ...routed.flatMap((r) => messagesOf(r, true))];
-  const help = def && def.help ? helpButton(def, id) : null;
+  // a virtual middle's help is its own (fields.toml `virtual`), not the key's it stands in for
+  const helpText = vec && vec.help ? vec.help : def && def.help;
+  const help = helpText ? helpButton({ ...def, help: helpText }, id) : null;
   if (help) for (const b of vec ? vec.control.querySelectorAll("input") : [box]) b.setAttribute("aria-describedby", `${id}-help`);
   return h("div", { class: `bench-field${msgs.length ? " has-msg" : ""}${vec ? " bench-vec" : ""}`, dataset: { field: key } },
     h("div", { class: "bench-label-row" },
@@ -665,7 +701,6 @@ export function fieldRow(key, { focus = false, prefix = null, vectors = false, r
       help, vec && vec.modeSwitch ? vec.modeSwitch : null),
     vec ? vec.control : h("div", { class: "with-unit" }, box, unitText ? h("span", { class: "unit", text: unitText }) : null),
     vec && vec.readout ? vec.readout : null,
-    vec && vec.note ? h("p", { class: "hint", text: vec.note }) : null,
     inc ? h("p", { class: "hint", text: t("comes from {file}; change it there", { file: inc }) }) : null,
     ...msgs);
 }

@@ -28,19 +28,22 @@
 //
 // While the editor is open bench.editing pins the idea (the stage's own following of the server's stage waits), so
 // the top bar's Undo and Redo (and Ctrl+Z) act on it. Test hooks: window.__scrimmageBench.select(instance) and
-// window.__scrimmageBench.editor {open, selected, hovered, instances, boxes, rods (the shafts drawn), screenPos(instance),
-// posOf(instance), marker ({instance, kind, axis} or null), markerDir (its arrow's, line's or ring's direction), triad
-// (drawn), triadLabels, pivot() (the last turn's or zoom's point), hidden (the hidden entries), visible (the drawn
-// entries not hidden), listHover (the entry a list row's hover highlights), rowHovered (the row a hover in the view
-// highlights), lit (the drawn entries highlighted as hovered), handles ({kind, axis, face, keys, screen: [x, y] or null}
-// each), dragLabel (the live label while a drag goes on, else null), settling (a released drag's edit not drawn yet),
-// handleTo(i, amount) (where to drag handle i to move it by meters or degrees), pickHandle(x, y), toScreen([x, y, z]),
-// target (the camera's), cameraPos}.
+// window.__scrimmageBench.editor {open, selected, hovered, instances, boxes, rods (the shafts drawn),
+// screenPos(instance), posOf(instance), drawnAt(instance) (where its first shape or rod is drawn, a drag's preview
+// too), marker ({instance, kind, axis} or null), markerDir (its arrow's, line's or ring's direction), markerColor
+// ("#rrggbb"), markerEnds (a dimension line's two ends, else null), triad (drawn), triadLabels, triadColors (x, y, z),
+// handleColors (each handle's), pivot() (the last turn's or zoom's point), hidden (the hidden entries), visible (the
+// drawn entries not hidden), listHover (the entry a list row's hover highlights), rowHovered (the row a hover in the
+// view highlights), lit (the drawn entries highlighted as hovered), handles ({kind, axis, face, keys, screen: [x, y]
+// or null} each), dragLabel (the live label while a drag goes on, else null), settling (a released drag's edit not
+// drawn yet), handleTo(i, amount) (where to drag handle i to move it by meters or degrees), pickHandle(x, y),
+// toScreen([x, y, z]), target (the camera's), cameraPos, lookFrom([x, y, z]) (the camera from that direction of its
+// target)}.
 
 import * as THREE from "three";
 import { OrbitControls } from "./vendor/OrbitControls.js";
 import { cursorOrbit } from "./orbitpivot.js";
-import { makeTriad, showMarker, clearMarker } from "./bench_axes.js";
+import { makeTriad, showMarker, clearMarker, markerColor, markerEnds } from "./bench_axes.js";
 import { attachHandles } from "./bench_handles.js";
 import { $, h, api, notice } from "./app.js";
 import { meshGeometry, primitive, setPose, geomMaterial } from "./scene3d.js";
@@ -49,10 +52,11 @@ import {
   bench, stageHooks, onBench, render, fieldRow, entries, missingNote, cantRun, keysOf, dotted, included, entryOf, shownIdea,
   editOp, redraw, keepTyping, restoreTyping, drawnVersion, parseKey, valueOf, setKeys,
 } from "./bench.js";
-import { live as liveBox } from "./bench_fields.js";
+import { live as liveBox, sendOnce } from "./bench_fields.js";
 import { messagesOf } from "./bench_fields.js";
 import { shownHere, givenBy } from "./bench_modes.js";
 import { browseList } from "./start.js";
+import { eyeButton } from "./eye.js";
 import { splitPath, isWindowsPath } from "./paths.js";
 import { t, live, liveAttr } from "./i18n.js";
 
@@ -78,7 +82,7 @@ const ed = {
   viewSeq: 0,
   framedFor: null,     // the file the camera was last fitted to
   marker: null,        // the axis marker drawn: {instance, kind, axis} (markAxis)
-  hoverFrom: null,     // what set `hovered`: "list" (a row) or "view" (the view, or a field's axis marker)
+  hoverFrom: null,     // what set `hovered`: "list" (a row), "view" (the pointer in the view) or "marker" (a field's axis marker)
   hidden: new Set(),   // entries hidden in the view (never written to the file; per idea in sessionStorage)
   folded: new Set(),   // shaft folders folded in the list
 };
@@ -211,20 +215,10 @@ function withKids(key) {
 const drawnOf = (key) => [...built.geoms, ...built.rods, ...built.boxes].filter((m) => m.userData.instance === key);
 const shown = (m) => m.visible !== false;
 
-// The Part tab's eye button (part.js eye(), the same classes and icon): hides `keys` in the view, or shows them when
-// they are all hidden already.
-const EYE = "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4z";
-const EYE_OFF = "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z M2.5 13.5l11-11";
+// The Part tab's eye button (eye.js, as part.js eye()): hides `keys` in the view, or shows them when they are all
+// hidden already.
 function eye(keys, name) {
-  const off = keys.every((k) => ed.hidden.has(k));
-  // the HTML parser puts <svg> in the SVG namespace (as part.js eye()); the markup is only these constant paths
-  const tpl = document.createElement("template");
-  tpl.innerHTML = `<svg viewBox="0 0 16 16" class="icon" aria-hidden="true"><path d="${off ? EYE_OFF : EYE}"/></svg>`;
-  const svg = tpl.content.firstChild;
-  return h("button", { type: "button", class: `part-eye${off ? " off" : ""}`, tabindex: "-1", "aria-pressed": String(off),
-    "aria-label": off ? t("Show {name}", { name }) : t("Hide {name}", { name }),
-    title: off ? t("Show it in the view") : t("Hide it in the view, to reach what's behind it"),
-    onclick: (e) => { e.stopPropagation(); setHidden(keys, !off); } }, svg);
+  return eyeButton({ off: keys.every((k) => ed.hidden.has(k)), name, onToggle: (hide) => setHidden(keys, hide) });
 }
 
 function renderEntries(i) {
@@ -330,14 +324,16 @@ function drawInspector(i, readOnly) {
   const given = givenBy(section, name, { disabled: readOnly || !!inc });
   const fields = bench.fields.fields;
   const order = (bench.fields.groups[section] || []);
-  const loose = shown.filter((k) => !order.some((g) => g.id === (fields[`${section}.${k}`] || {}).group));
+  const listed = (g) => order.some((o) => o.id === g);
+  const loose = shown.filter((k) => !listed((fields[`${section}.${k}`] || {}).group));
+  const looseGiven = given.filter((x) => !listed(x.group)).map((x) => x.row);   // a switch with no listed group: with them
   const groups = order.map((g) => {
     const ks = shown.filter((k) => (fields[`${section}.${k}`] || {}).group === g.id);
     const extra = given.filter((x) => x.group === g.id).map((x) => x.row);
     return ks.length || extra.length ? h("div", { class: "bench-fgroup", role: "group", "aria-label": g.label, dataset: { group: g.id } },
       h("h3", { class: "bench-fgroup-head", text: g.label }), ...extra, ...ks.map(row)) : null;
   }).filter(Boolean);
-  body.replaceChildren(...head, ...msgs, h("div", { class: "bench-fields" }, ...loose.map(row), ...groups));
+  body.replaceChildren(...head, ...msgs, h("div", { class: "bench-fields" }, ...looseGiven, ...loose.map(row), ...groups));
 }
 
 // A `shaft` field (choices "shafts": a wheel's, a belt plate's) reads as a link: each shaft's option "on shaft: <name>",
@@ -356,17 +352,20 @@ function shaftLink(row) {
     box.addEventListener("change", () => {
       if (!liveBox(box)) return;
       const v = box.value === "" ? null : box.value;
-      if (box.dataset.sent === JSON.stringify(v)) return;
-      box.dataset.sent = JSON.stringify(v);
-      setKeys(() => moveWheelPairs(name, v), Number(box.dataset.typedAt || box.dataset.version), box.dataset.file, orig.dataset.key);
+      sendOnce(box, v, () => setKeys(() => moveWheelPairs(name, v), Number(box.dataset.typedAt || box.dataset.version), box.dataset.file, orig.dataset.key));
     });
   }
   for (const o of box.options) if (o.value) o.textContent = t("on shaft: {name}", { name: o.value });
   const target = () => (box.value && exists(`shaft.${box.value}`) ? `shaft.${box.value}` : null);
-  const go = h("button", { type: "button", class: "btn bench-goto-shaft", disabled: !target(),
-    title: t("Select this shaft"), "aria-label": t("Select shaft {name}", { name: box.value }),
+  const go = h("button", { type: "button", class: "btn bench-goto-shaft", title: t("Select this shaft"),
     onclick: () => { const k = target(); if (!k) return; ed.folded.delete(k); select(k); } }, "▸");
-  box.addEventListener("change", () => { go.disabled = !target(); });
+  // named for the shaft chosen now (none chosen: no name to give)
+  const follow = () => {
+    go.disabled = !target();
+    go.setAttribute("aria-label", box.value ? t("Select shaft {name}", { name: box.value }) : t("Select this shaft"));
+  };
+  follow();
+  box.addEventListener("change", follow);
   box.after(go);
 }
 
@@ -393,6 +392,9 @@ function markerOf(key, component) {
   if (def.measures) return { kind: "measure", axis: null, measures: def.measures };
   if (def.axis) return { kind: "move", axis: def.axis, own: true };   // a single number along the shape's own axis
   if (!def.axes || component == null) return null;
+  // an angle or spin turns; a size (more than 0) is a dimension line; the rest move: a point, a velocity, and a
+  // direction (a wheel's, bar's or curve's axis, a curve's zero_dir, a spring_axis: no unit), whose component is how
+  // far it points along that bench axis (fields.toml says so beside `axes`)
   const kind = TURN_UNITS.includes(def.unit) ? "turn" : def.limit === "positive" ? "size" : "move";
   return { kind, axis: AXES[component] };
 }
@@ -437,14 +439,16 @@ function markAxis(key, component) {
   if (ed.marker && ed.marker.key === key && ed.marker.component === component) return;   // already drawn
   ed.marker = { instance, kind: m.kind, axis: m.axis, measures: m.measures, own: !!m.own, key, component };
   drawMarker();
-  setHover(instance);
+  setHover(instance, "marker");
 }
 
+// Takes the marker away, and its shape's highlight: only a hover the marker set (the pointer's own hover in the view,
+// or a list row's, since then stays).
 function unmarkAxis() {
   if (!ed.marker) return;
   ed.marker = null;
   if (renderer) { clearMarker(); requestRender(); }
-  setHover(null);
+  if (ed.hoverFrom === "marker") setHover(null);
 }
 
 function drawMarker() {
@@ -494,7 +498,36 @@ function frameOf(instance, key) {
   }
   const { def } = parseKey(key);
   const rot = def && def.unit === "degrees" && def.axes ? vectorValue(instance, key.split(".").pop()) : null;
-  return { center, quaternion: one ? one.quaternion.clone() : new THREE.Quaternion(), points, along, rot };
+  return { center, quaternion: one ? one.quaternion.clone() : new THREE.Quaternion(), points, along, rot,
+    radial: instance.startsWith("curve.") ? curveRadial(instance, key.split(".").pop()) : null };
+}
+
+// A curve's radius or thickness as the dimension line it is (bench_axes.js showMarker's frame.radial: {dir, lo, hi}
+// from the curve's center), or null: radius_start out from the center at start_deg, radius_end at end_deg, a single
+// radius and the thickness (outside the radius) halfway round. As build.py cut_curve: the angle turns from zero_dir
+// (made square to the axis) toward zero_dir x axis, and the radius goes linearly from start to end.
+function curveRadial(instance, k) {
+  if (!["radius", "radius_start", "radius_end", "thickness"].includes(k)) return null;
+  const num = (key) => { const { def } = parseKey(`${instance}.${key}`); return lengthOf(`${instance}.${key}`) ?? (def && typeof def.default === "number" ? def.default : null); };
+  const angle = (key) => { const v = valueOf(`${instance}.${key}`).value; return typeof v === "number" ? v : null; };
+  const one = num("radius");
+  const rs = one ?? num("radius_start"), re = one ?? num("radius_end");
+  const start = angle("start_deg"), end = angle("end_deg");
+  const axis = vectorValue(instance, "axis"), zero = vectorValue(instance, "zero_dir");
+  if (rs == null || re == null || start == null || end == null || !axis || !zero || start === end) return null;
+  const a = new THREE.Vector3(...axis).normalize();
+  const u = new THREE.Vector3(...zero);
+  u.addScaledVector(a, -u.dot(a));
+  if (u.lengthSq() < 1e-12) return null;
+  u.normalize();
+  const v = new THREE.Vector3().crossVectors(u, a);
+  const deg = k === "radius_start" ? start : k === "radius_end" ? end : (start + end) / 2;
+  const r = rs + ((re - rs) * (deg - start)) / (end - start);
+  const th = THREE.MathUtils.degToRad(deg);
+  const dir = u.multiplyScalar(Math.cos(th)).addScaledVector(v, Math.sin(th));
+  if (k !== "thickness") return { dir, lo: 0, hi: r };
+  const t = num("thickness");
+  return t == null ? null : { dir, lo: r, hi: r + t };
 }
 
 // -- edits -----------------------------------------------------------------------------------------------------------
@@ -582,13 +615,19 @@ async function remove(section, name) {
 
 async function rename(section, name, newName) {
   if (!newName || newName === name) return;
-  const key = `${section}.${name}`;
+  const key = `${section}.${name}`, to = `${section}.${newName}`;
   ed.fallback = key;
-  ed.selected = `${section}.${newName}`;
+  ed.selected = to;
+  // hidden (or a folded shaft) under its new name from the first drawing of it; the old name goes once it's saved
+  const hid = ed.hidden.has(key), fold = ed.folded.has(key);
+  if (hid) setHidden([to], true);
+  if (fold) ed.folded.add(to);
   ed.busy++;
   let ok;
   try { ok = await editOp({ op: "rename", section, name, new_name: newName }, key); } finally { ed.busy--; }
-  if (!ok && ed.selected === `${section}.${newName}`) { ed.selected = key; renderEditor(); }
+  if (hid) setHidden([ok ? key : to], false);
+  if (fold) ed.folded.delete(ok ? key : to);
+  if (!ok && ed.selected === to) { ed.selected = key; renderEditor(); }
   ed.fallback = null;
   updateHighlight();
 }
@@ -657,7 +696,7 @@ function initView() {
   liveAttr(renderer.domElement, "aria-label", () => t("3D view of the idea. Drag to turn, right-drag to pan, scroll to zoom, about the point under the pointer; click a shape to change it, and drag its handles to move, resize and turn it."));
   scene = new THREE.Scene();
   scene.background = new THREE.Color(theme.color("--watch-bg"));   // the page's theme (app.css)
-  theme.onChange(() => { scene.background.set(theme.color("--watch-bg")); requestRender(); });
+  theme.onChange(() => { scene.background.set(theme.color("--watch-bg")); if (ed.marker) drawMarker(); requestRender(); });
   const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8f96, 2.0);
   hemi.position.set(0, 0, 1);
   const sun = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -823,6 +862,7 @@ function build(view) {
   if (ed.hovered && !drawnOf(ed.hovered).length) ed.hovered = ed.hoverFrom = null;
   applyHidden();
   if (ed.marker) drawMarker();
+  else applyMarks();   // a field focused (or pointed at) before its shape was drawn gets its marker now
   if (ed.open) renderEntries(shownIdea());   // the eye buttons follow what is drawn
   if (empty) {
     const i = shownIdea();
@@ -932,8 +972,9 @@ function updateHighlight() {
   requestRender();
 }
 
-// Hover `name` (null: nothing), from the list ("list") or the view or a field's marker ("view"): its shapes are
-// highlighted, and from the view its row in the list too (the pointer's own row shows its hover already).
+// Hover `name` (null: nothing), from the list ("list"), the view ("view") or a field's marker ("marker"): its shapes
+// are highlighted, and from the view or a marker its row in the list too (the pointer's own row shows its hover
+// already).
 function setHover(name, from = "view") {
   const by = name ? from : null;
   if (ed.hovered === name && ed.hoverFrom === by) return;
@@ -946,7 +987,12 @@ function setHover(name, from = "view") {
 }
 function markRowHover() {
   for (const b of document.querySelectorAll("#bench-entries .bench-entry.hovered")) b.classList.remove("hovered");
-  if (ed.hovered && ed.hoverFrom === "view") document.querySelector(`#bench-entries [data-entry="${CSS.escape(ed.hovered)}"]`)?.classList.add("hovered");
+  if (!ed.hovered || ed.hoverFrom === "list") return;
+  let row = document.querySelector(`#bench-entries [data-entry="${CSS.escape(ed.hovered)}"]`);
+  // inside a folded shaft: its folder's row (the entry's own isn't shown)
+  const folded = row && row.closest(".bench-sub-entries[hidden]");
+  if (folded) row = folded.closest("li[data-item]").querySelector(":scope > .bench-entry-row .bench-entry");
+  if (row) row.classList.add("hovered");
 }
 // A list row's hover: its entry, when something of it is drawn and showing (a piece or run setting has no shape).
 function listHover(key) {
@@ -1085,9 +1131,19 @@ export function initEdit() {
     get background() { return scene ? `#${scene.background.getHexString()}` : null; },
     get marker() { return ed.marker && { instance: ed.marker.instance, kind: ed.marker.kind, axis: ed.marker.axis }; },
     get markerDir() { return ed.marker ? ed.marker.dir || null : null; },
+    get markerEnds() { return markerEnds(); },
     get triad() { return !!(triad && triad.drawn); },
     get triadLabels() { return triad ? triad.labels : null; },
+    get triadColors() { return triad ? triad.colors : null; },
+    get markerColor() { return markerColor(); },
+    get handleColors() { return handles ? handles.colors : []; },
     pivot: () => { const p = orbit && orbit.pivot(); return p ? p.toArray() : null; },
+    drawnAt: (instance) => {   // where its first shape or rod is drawn now (a drag's preview too)
+      const m = [...built.geoms, ...built.rods].find((x) => x.userData.instance === instance);
+      if (!m || !m.isObject3D) return null;
+      m.updateMatrixWorld(true);
+      return new THREE.Vector3().setFromMatrixPosition(m.matrixWorld).toArray();
+    },
     posOf: (instance) => { const g = built.geoms.find((x) => x.userData.instance === instance); return g ? g.position.toArray() : null; },
     get handles() { return handles ? handles.list : []; },
     get dragLabel() { return handles ? handles.label : null; },
@@ -1097,6 +1153,13 @@ export function initEdit() {
     toScreen: (p) => { const s = renderer ? toScreen(new THREE.Vector3(...p)) : null; return s ? [s.x, s.y] : null; },
     get target() { return controls ? controls.target.toArray() : null; },
     get cameraPos() { return camera ? camera.position.toArray() : null; },
+    lookFrom: (dir) => {   // the camera from direction `dir` of its target, as far away as it is
+      if (!camera) return;
+      const d = camera.position.distanceTo(controls.target);
+      camera.position.copy(controls.target).addScaledVector(new THREE.Vector3(...dir).normalize(), d);
+      controls.update();
+      requestRender();
+    },
   };
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && ed.open && !document.querySelector("dialog[open]") && !(e.target && e.target.tagName === "INPUT")) closeEditor();

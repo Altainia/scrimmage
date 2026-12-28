@@ -152,7 +152,8 @@ A wheel that shares its shaft (with another wheel or a CAD part's motor slot) mo
 turn (you can still resize it). Select the shaft (its rod) to move or turn all its wheels and belts together. A shaft
 that a CAD part's motor slot also drives keeps its line: its wheels and its rod move only along the shaft (the rod
 doesn't carry the CAD part), and the CAD part moves only along that line, or has no handles when its slots drive shafts
-on different lines. Hidden shapes and parts from an included file have no handles, and neither does a shaft that carries
+on different lines. Two CAD parts whose motor slots drive the same shaft, with no wheel on it, also move only along
+that shaft's line. Hidden shapes and parts from an included file have no handles, and neither does a shaft that carries
 a wheel or belt from an included file.
 
 ### The parts list
@@ -175,7 +176,10 @@ a wheel or belt from an included file.
 - Only settings that apply are shown. A shaft on `voltage` has no `target_rps` box, even if the file has one. If a
   setting that isn't shown causes an error, the error shows under the choice that rules it out.
 - Choosing a mode (a shaft's control or what it is coupled to, or a plate's role) changes all the settings that go
-  with it in one change. What you had typed comes back if you switch back before reloading the page.
+  with it in one change. What you had typed comes back if you switch back before reloading the page. Picking a motor
+  for a shaft that nothing drives also gives it a speed to hold (`target_rps` and `kP`, to change). Setting control
+  to **(not set)** leaves it to be worked out from the settings below it (`target_rps` or `voltage`); a shaft with a
+  motor and neither of those becomes a free roller, so its motor and control settings go.
 - **Given by** switches how a shape is written: a bar by its two ends, or by its center, axis and length; a hood by
   one radius, or one at each end. It does not remember what you typed: it works the new numbers out from the current
   ones. A hood with two different radii gets their average as its one radius, which changes its shape (the page says
