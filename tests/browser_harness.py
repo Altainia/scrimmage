@@ -16,6 +16,10 @@ WebGL goes through SwiftShader (software), so no GPU is needed.
 import glob
 import os
 import re
+import signal
+import subprocess
+import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -66,7 +70,79 @@ def browser():
             _unavailable(f"no usable Chromium (run `python -m playwright install chromium` or set SCRIMMAGE_CHROMIUM): "
                         f"{str(e).splitlines()[0]}")
         yield b
+        close_browser(b)
+
+
+# Browser.close on Windows has hung with Chromium's main process gone and one of its renderers left running
+# (job 161961065002): Playwright gives Chromium 30 s, then ends its process tree (taskkill /T), then waits with no
+# time limit for the pipe to Chromium to close, and a renderer whose parent had already exited is in no tree but
+# still holds that pipe. So the processes Chromium names just before the close, and theirs, are ended if the close
+# is still waiting after CLOSE_GRACE_S.
+CLOSE_GRACE_S = 40.0
+
+
+def close_browser(b, grace: float = CLOSE_GRACE_S) -> None:
+    """b.close(), ending Chromium's processes (and their children, orphans too) should it still wait after `grace`."""
+    try:
+        cdp = b.new_browser_cdp_session()
+        pids = [int(p["id"]) for p in cdp.send("SystemInfo.getProcessInfo")["processInfo"]]
+        cdp.detach()
+    except Exception:  # noqa: BLE001 - a browser that can't say: closed as before
+        pids = []
+    done = threading.Event()
+
+    def watch():
+        if done.wait(grace) or not pids:
+            return
+        ids = _with_descendants(pids)
+        sys.stderr.write(f"\nbrowser_harness: Browser.close still waiting after {grace:.0f} s; ending Chromium's "
+                         f"processes left running: {sorted(ids)}\n")
+        sys.stderr.flush()
+        _kill(ids)
+
+    threading.Thread(target=watch, daemon=True, name="browser-close-watch").start()
+    try:
         b.close()
+    finally:
+        done.set()
+
+
+def _parents() -> dict[int, int]:
+    """Every process's parent id (on Windows an orphan keeps its dead parent's)."""
+    if sys.platform == "win32":
+        cmd = ["powershell", "-NoProfile", "-Command",
+               'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }']
+    else:
+        cmd = ["ps", "-eo", "pid=,ppid="]
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=30).stdout
+    except Exception:  # noqa: BLE001 - the named processes are still ended
+        return {}
+    pairs = (line.split() for line in out.splitlines())
+    return {int(p[0]): int(p[1]) for p in pairs if len(p) == 2 and p[0].isdigit() and p[1].isdigit()}
+
+
+def _with_descendants(pids) -> set[int]:
+    parent = _parents()
+    ids, grew = set(pids), True
+    while grew:
+        more = {c for c, p in parent.items() if p in ids and c not in ids and c != os.getpid()}
+        ids |= more
+        grew = bool(more)
+    return ids
+
+
+def _kill(ids) -> None:
+    if sys.platform == "win32":
+        if ids:
+            subprocess.run(["taskkill", "/F", *[a for i in sorted(ids) for a in ("/PID", str(i))]],
+                           capture_output=True, timeout=60)
+        return
+    for i in ids:
+        try:
+            os.kill(i, signal.SIGKILL)
+        except OSError:
+            pass
 
 
 def close_context(ctx) -> None:
