@@ -41,8 +41,8 @@ and `author`, and type your own: a name such as `slower hood`, and `Ava`.
 run, look. The numbers you change float to the top of the panel, so the next change is one click away.
 
 **5. Move something.** Press **Edit shape**. You see the shooter in 3D. Click the hood to select it, and use the **-**
-and **+** boxes beside a number in the right-hand panel to nudge it; every number has a line of help. **Back to the
-stage** returns. Run again to see what it did. (**Undo** at the top right takes back your last edit.)
+and **+** boxes beside a number in the right-hand panel to nudge it, or drag the arrows on the hood in the picture.
+The **?** beside a number says what it means. **Back to the stage** returns. Run again to see what it did. (**Undo** at the top right takes back your last edit.)
 
 **6. Put the ideas side by side.** Press **New idea**, give it a name and your name, choose `the hooded example` under
 "Start from" and press **Make it**: now you have two ideas. Press **Compare**, tick both and press **Compare** in the
