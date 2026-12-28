@@ -11,6 +11,7 @@
   "Measured from the field's center, as WPILib 2027 does: x toward the blue alliance wall, y toward the left side as seen from the red wall; facing 0° is toward the blue wall, 90° toward that left side.": "Measured from the field's centre, as WPILib 2027 does: x towards the blue alliance wall, y towards the left side as seen from the red wall; facing 0° is towards the blue wall, 90° towards that left side.",
   "center of gravity": "centre of gravity",
   "center, axis and length": "centre, axis and length",
+  "give the center, axis and length first": "give the centre, axis and length first",
   "Weight {weight} · center of gravity {cg}": "Weight {weight} · centre of gravity {cg}",
   "Not chosen yet (counted as aluminum)": "Not chosen yet (counted as aluminium)",
   "Aluminum is {aluminum}, steel {steel}, polycarbonate {polycarbonate}.": "Aluminium is {aluminum}, steel {steel}, polycarbonate {polycarbonate}.",

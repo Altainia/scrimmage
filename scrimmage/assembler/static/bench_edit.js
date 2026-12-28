@@ -10,9 +10,11 @@
 //               entry.
 //   Entries     every entry of the idea (the shapes, and the shafts, piece and run settings that have no shape), so
 //               each can be selected without the view.
-//   Inspector   the selected entry: every key with its help, unit and choices (bench_fields.js fieldRow, with number boxes
-//               and - + for points, sizes and angles: 0.5 in or 10 mm, and 5 degree steps), Rename and Delete. An entry from an
-//               included file is read-only, with "from <file>" and Edit here instead (override).
+//   Inspector   the selected entry: the keys that apply (fields.toml shown_when and either/or forms), in their groups,
+//               each with its unit, choices and help behind a "?" (bench_fields.js fieldRow, with number boxes and - +
+//               for points, sizes and angles: 0.5 in or 10 mm, and 5 degree steps); mode switches and "Given by"
+//               (bench_modes.js); a hidden key's error on the field that rules it out; Rename and Delete. An entry
+//               from an included file is read-only, with "from <file>" and Edit here instead (override).
 //   Add         wheel, plate, bar, hood (curve), inlet, outlet, CAD part (a part folder or a mesh file) and shaft.
 //
 // While the editor is open bench.editing pins the idea (the stage's own following of the server's stage waits), so
@@ -32,6 +34,8 @@ import {
   bench, stageHooks, onBench, render, fieldRow, entries, missingNote, cantRun, keysOf, dotted, included, entryOf, shownIdea,
   editOp, redraw, keepTyping, restoreTyping, drawnVersion, parseKey, valueOf,
 } from "./bench.js";
+import { messagesOf } from "./bench_fields.js";
+import { applies, givenBy } from "./bench_modes.js";
 import { browseList } from "./start.js";
 import { splitPath, isWindowsPath } from "./paths.js";
 import { t, live, liveAttr } from "./i18n.js";
@@ -202,9 +206,44 @@ function drawInspector(i, readOnly) {
       h("button", { type: "button", class: "btn btn-danger", id: "bench-delete", disabled: readOnly || !!inc || !own(section, name),
         onclick: () => remove(section, name) }, t("Delete"))));
   }
+  // only the keys that apply (fields.toml shown_when, either/or forms), in their groups; a hidden key's messages show
+  // on the field that rules it out, else at the top
   const keys = keysOf(section).filter((k) => k !== "name" || section === "bench");
-  const rows = keys.map((k) => markRow(fieldRow(dotted(section, name, k), { prefix: "e", vectors: true })));
-  body.replaceChildren(...head, ...msgs, h("div", { class: "bench-fields" }, ...rows));
+  // a bar given by its ends also shows its middle (bench_fields.js vectorOf: moving it moves both ends; it writes
+  // only a and b, so it isn't the center form)
+  const values = entryOf(bench.idea && bench.idea.merged, section, name) || {};
+  const middle = (k) => section === "bar" && k === "center" && applies(section, name, "a") && values.center == null
+    && values.center_in == null && (values.a != null || values.a_in != null) && (values.b != null || values.b_in != null);
+  const shown = keys.filter((k) => applies(section, name, k) || middle(k));
+  const routed = new Map();
+  for (const k of keys) {
+    if (shown.includes(k)) continue;
+    const to = rulerOf(section, k, shown);
+    if (to) routed.set(to, [...(routed.get(to) || []), dotted(section, name, k)]);
+    else msgs.push(...messagesOf(dotted(section, name, k), true));
+  }
+  const row = (k) => markRow(fieldRow(dotted(section, name, k), { prefix: "e", vectors: true, routed: routed.get(k) || [] }));
+  const given = givenBy(section, name, { disabled: readOnly || !!inc });
+  const fields = bench.fields.fields;
+  const order = (bench.fields.groups[section] || []);
+  const loose = shown.filter((k) => !order.some((g) => g.id === (fields[`${section}.${k}`] || {}).group));
+  const groups = order.map((g) => {
+    const ks = shown.filter((k) => (fields[`${section}.${k}`] || {}).group === g.id);
+    const extra = given.filter((x) => x.group === g.id).map((x) => x.row);
+    return ks.length || extra.length ? h("div", { class: "bench-fgroup", role: "group", "aria-label": g.label, dataset: { group: g.id } },
+      h("h3", { class: "bench-fgroup-head", text: g.label }), ...extra, ...ks.map(row)) : null;
+  }).filter(Boolean);
+  body.replaceChildren(...head, ...msgs, h("div", { class: "bench-fields" }, ...loose.map(row), ...groups));
+}
+
+// The shown key that rules hidden key `k` out: the first of its shown_when keys (in any of its tables) that is shown,
+// or null.
+function rulerOf(section, k, shown) {
+  const def = bench.fields.fields[`${section}.${k}`];
+  const sw = def && def.shown_when;
+  if (!sw) return null;
+  const names = (Array.isArray(sw) ? sw : [sw]).flatMap((alt) => Object.keys(alt));
+  return names.find((n) => shown.includes(n)) || null;
 }
 
 // -- axis markers: a field tied to an axis (fields.toml's axes, axis or measures) marks it on its entry's shape while

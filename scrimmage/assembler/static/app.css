@@ -915,6 +915,22 @@ body.on-start .tab-panel, body.on-start #undo, body.on-start #redo { display: no
 .bench-field .hint { font-size: 12.5px; }
 .bench-field .field-msg { margin: 3px 0 0; }
 .bench-field.has-msg input, .bench-field.has-msg select { border-color: var(--error); }
+/* a field's label, its "?" (help as a popover) and, on the right, any switch of how it is given */
+.bench-field { position: relative; }
+.bench-label-row { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
+.bench-label-row .bench-label { margin-bottom: 0; }
+.help-wrap { display: inline-flex; }
+.help-q { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1.5px solid var(--muted); background: transparent;
+  color: var(--muted); font-size: 12px; font-weight: 700; line-height: 1; cursor: help; flex: none; }
+.help-q:hover, .help-q:focus-visible, .help-q[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.help-pop { position: absolute; left: 0; right: 0; top: 26px; z-index: 20; padding: 6px 9px; border-radius: 6px;
+  background: var(--panel); border: 1px solid var(--line-strong); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  font-size: 13px; font-weight: 400; line-height: 1.35; }
+.help-pop[hidden] { display: none; }
+/* the inspector's groups: a small heading, a thin line between one and the next */
+.bench-fgroup { display: flex; flex-direction: column; gap: 12px; }
+.bench-fgroup + .bench-fgroup { border-top: 1px solid var(--line-strong); padding-top: 10px; }
+.bench-fgroup-head { margin: 0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .bench-change-buttons { gap: 8px; }
 .bench-change-buttons .btn { font-size: 15px; padding: 6px 16px; }
 .bench-all { display: flex; flex-direction: column; gap: 10px; }

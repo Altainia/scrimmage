@@ -40,7 +40,8 @@ def _parse_shaft(name: str, raw) -> Shaft:
     if control == "voltage" and voltage is None:
         raise t.err(i18n.t("{table} control is voltage, so it needs voltage", table=t.label), "voltage")
     if control == "free" and (target is not None or voltage is not None):
-        raise t.err(i18n.t("{table} control is free, so it takes no target_rps or voltage", table=t.label))
+        raise t.err(i18n.t("{table} control is free, so it takes no target_rps or voltage", table=t.label),
+                    "target_rps" if target is not None else "voltage")   # the key to remove (the editor hides it)
     if control != "free" and motor is None:
         raise t.err(i18n.t("{table} has a target_rps or voltage but no motor; a motor is needed to drive the shaft",
                            table=t.label))

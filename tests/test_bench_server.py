@@ -745,6 +745,25 @@ def test_set_several_keys_is_one_edit(bench):
     assert not body["ok"] and "bar.kicker.center wasn't saved" in body["errors"][0]["message"]
 
 
+def test_set_with_none_removes_keys_atomically(bench):
+    """A mode switch is one `set` edit that writes a key and removes others (None): one write, one undo step, and the
+    undo puts the file back byte for byte."""
+    c, folder = bench()
+    f = folder / "bounce_bar.toml"
+    before = f.read_text()
+    s, body = _edit(c, {"file": "bounce_bar.toml", "op": "set", "field": "shaft.top.control",
+                        "values": {"shaft.top.voltage": 6.0, "shaft.top.target_rps": None}})
+    assert s == 200 and body["ok"], body
+    import tomllib
+    top = tomllib.loads(f.read_text())["shaft"]["top"]
+    assert top["voltage"] == 6.0 and "target_rps" not in top
+    s, body = c.call("POST", "/api/bench/undo", {"file": "bounce_bar.toml", "version": _state(c)["version"]})
+    assert s == 200 and body["ok"], body
+    assert f.read_text() == before
+    s, body = c.call("POST", "/api/bench/undo", {"file": "bounce_bar.toml", "version": _state(c)["version"]})
+    assert not body["ok"]   # nothing else to undo: it was one step
+
+
 def _fake_run(out, headline):
     out.mkdir(parents=True, exist_ok=True)
     (out / "summary.txt").write_text(f"pinch car (Sam)\n\n{headline}\nUNCALIBRATED: estimates; measure.\n\nPieces\n")

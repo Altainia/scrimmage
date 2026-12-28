@@ -1231,6 +1231,243 @@ def test_help_text_shown_for_field(make_bench_page, tmp_path, units):
     assert page.text_content("#bench-inspector-title") == "flipper — bar"
 
 
+def _shaft_top(page, select="shaft.top"):
+    _on_stage(page, "bounce bar")
+    page.click("#bench-edit")
+    page.wait_for_selector("#bench-editor:not([hidden])")
+    page.evaluate("(k) => __scrimmageBench.select(k)", select)
+    page.wait_for_function("(k) => __scrimmageBench.editor.selected === k", arg=select)
+    page.wait_for_selector("#bench-inspector .bench-field")
+
+
+def _field(page, key):
+    return page.query_selector(f"#bench-inspector [data-field='{key}']")
+
+
+def _choose(page, key, value):
+    """Choose `value` in `key`'s list and wait for the edit's answer (saved or refused)."""
+    v = page.evaluate("[__scrimmageBench.state.version, JSON.stringify(__scrimmageBench.errors)]")
+    page.select_option(f"#bench-inspector select[data-key='{key}']", value)
+    page.wait_for_function("(v) => __scrimmageBench.state.version > v[0] || JSON.stringify(__scrimmageBench.errors) !== v[1]",
+                           arg=v)
+    page.wait_for_timeout(100)
+
+
+def _set_top(folder, **keys):
+    """bounce_bar.toml's [shaft.top] with `keys` added or replaced (None removes one)."""
+    f = folder / "bounce_bar.toml"
+    head, rest = f.read_text().split("[shaft.top]\n", 1)
+    body, tail = rest.split("\n\n", 1)
+    lines = dict(line.split(" = ", 1) for line in body.splitlines())
+    for k, v in keys.items():
+        if v is None:
+            lines.pop(k, None)
+        else:
+            lines[k] = json.dumps(v)
+    f.write_text(head + "[shaft.top]\n" + "\n".join(f"{k} = {v}" for k, v in lines.items()) + "\n\n" + tail)
+
+
+def test_help_is_behind_a_question_mark(make_bench_page):
+    """No help text shows until asked for: each field's help is behind a "?" after its label, shown as a popover
+    on focus (and hover), and it is the field's description for screen readers."""
+    page = make_bench_page()
+    _shaft_top(page)
+    help_text = "the speed to hold, in turns per second"
+    visible = "els => els.filter(e => e.offsetParent !== null).map(e => e.textContent)"
+    assert not [x for x in page.eval_on_selector_all("#bench-inspector p, #bench-inspector [role='tooltip']", visible)
+                if help_text in x]
+    q = "#bench-inspector [data-field='shaft.top.target_rps'] button.help-q"
+    assert page.text_content(q).strip() == "?"
+    pop = page.get_attribute(q, "aria-describedby")
+    assert pop and not page.is_visible(f"#{pop}")
+    page.focus(q)
+    page.wait_for_selector(f"#{pop}", state="visible")
+    assert page.text_content(f"#{pop}") == help_text
+    box = page.get_attribute("#bench-inspector input[data-key='shaft.top.target_rps']", "aria-describedby")
+    assert pop in (box or "").split()
+    page.evaluate("document.activeElement.blur()")
+    page.wait_for_selector(f"#{pop}", state="hidden")
+
+
+def test_fields_are_grouped(make_bench_page):
+    page = make_bench_page()
+    _shaft_top(page)
+    heads = page.eval_on_selector_all("#bench-inspector .bench-fgroup-head", "els => els.map(e => e.textContent)")
+    assert heads == ["Motor", "Control", "Inertia", "Coupling"], heads
+    # a thin line between one group and the next
+    lines = page.eval_on_selector_all("#bench-inspector .bench-fgroup",
+                                      "els => els.map(e => parseFloat(getComputedStyle(e).borderTopWidth))")
+    assert lines[0] == 0 and all(x > 0 for x in lines[1:]), lines
+    groups = page.eval_on_selector_all("#bench-inspector .bench-fgroup",
+                                       "els => els.map(e => [...e.querySelectorAll('[data-field]')].map(f => f.dataset.field.split('.').pop()))")
+    assert groups[0] == ["motor", "count", "gearing"] and "target_rps" in groups[1] and groups[3] == ["coupled_to"], groups
+
+
+def test_only_settings_that_apply_show(make_bench_page, tmp_path):
+    page = make_bench_page(lambda folder: _set_top(folder, target_rps=40, kP=0.5))
+    _shaft_top(page)
+    assert _field(page, "shaft.top.target_rps") and _field(page, "shaft.top.kP")
+    assert not _field(page, "shaft.top.voltage") and not _field(page, "shaft.top.ratio")
+    _choose(page, "shaft.top.control", "voltage")
+    page.wait_for_selector("#bench-inspector [data-field='shaft.top.voltage']")
+    assert not _field(page, "shaft.top.target_rps") and not _field(page, "shaft.top.kP")
+    _choose(page, "shaft.top.coupled_to", "bottom")
+    page.wait_for_selector("#bench-inspector [data-field='shaft.top.ratio']")
+    for k in ("motor", "count", "gearing", "control", "voltage"):
+        assert not _field(page, f"shaft.top.{k}"), k
+    import tomllib
+    top = tomllib.loads((tmp_path / "kickoff" / "bounce_bar.toml").read_text())["shaft"]["top"]
+    assert top["coupled_to"] == "bottom" and top["ratio"] == 1.0 and "motor" not in top and "control" not in top
+    # not coupled again: what coupling removed comes back (remembered), and ratio goes
+    _choose(page, "shaft.top.coupled_to", "")
+    page.wait_for_selector("#bench-inspector [data-field='shaft.top.voltage']")
+    top = tomllib.loads((tmp_path / "kickoff" / "bounce_bar.toml").read_text())["shaft"]["top"]
+    assert top["motor"] == "KrakenX60" and top["control"] == "voltage" and top["voltage"] == 6.0, top
+    assert "ratio" not in top and "coupled_to" not in top
+    # a plate with role part (left out) has no belt fields
+    page.evaluate("__scrimmageBench.select('plate.feeder')")
+    page.wait_for_selector("#bench-inspector [data-field='plate.feeder.role']")
+    assert not _field(page, "plate.feeder.pulley_diameter") and not _field(page, "plate.feeder.shaft")
+    assert _field(page, "plate.feeder.surface_speed")
+
+
+def test_switching_control_is_one_edit_and_one_undo(make_bench_page, tmp_path):
+    import tomllib
+    page = make_bench_page(lambda folder: _set_top(folder, target_rps=40, kP=0.5))
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _shaft_top(page)
+    before = f.read_text()
+    v = page.evaluate("__scrimmageBench.state.version")
+    _choose(page, "shaft.top.control", "voltage")
+    top = tomllib.loads(_wait_file(f, lambda t: "voltage = 6" in t))["shaft"]["top"]
+    assert top["control"] == "voltage" and top["voltage"] == 6.0 and "target_rps" not in top and "kP" not in top
+    assert page.evaluate("__scrimmageBench.state.version") == v + 1   # one edit
+    page.click("#undo")
+    _wait_file(f, lambda t: t == before)
+    page.wait_for_selector("#bench-inspector [data-field='shaft.top.target_rps']")
+    page.click("#redo")
+    _wait_file(f, lambda t: "voltage = 6" in t)
+    page.wait_for_selector("#bench-inspector [data-field='shaft.top.voltage']")
+    _choose(page, "shaft.top.control", "speed")
+    top = tomllib.loads(_wait_file(f, lambda t: "target_rps" in t))["shaft"]["top"]
+    assert top["control"] == "speed" and top["target_rps"] == 40 and top["kP"] == 0.5 and "voltage" not in top, top
+
+
+def test_unset_says_what_it_means(make_bench_page):
+    page = make_bench_page()
+    _shaft_top(page)
+    first = "(s) => document.querySelector(s).options[0].textContent"
+    control = page.evaluate(first, "#bench-inspector select[data-key='shaft.top.control']")
+    assert "speed with target_rps, voltage with voltage, else free" in control, control
+    assert page.evaluate(first, "#bench-inspector select[data-key='shaft.top.coupled_to']") == "(not coupled)"
+
+
+def test_a_hidden_conflicting_value_shows_its_error_on_the_field_that_rules_it_out(make_bench_page, tmp_path):
+    """control = "free" hides target_rps, but a target_rps left in the file makes the idea invalid: its error shows
+    under control, naming target_rps, so it is never silently broken. Choosing speed clears it."""
+    page = make_bench_page(lambda folder: _set_top(folder, control="free", target_rps=40))
+    _shaft_top(page)
+    assert not _field(page, "shaft.top.target_rps")
+    msgs = _msgs(page, "shaft.top.control")
+    assert msgs and all("target_rps" in m for m in msgs), msgs
+    _choose(page, "shaft.top.control", "speed")
+    page.wait_for_selector("#bench-inspector [data-field='shaft.top.target_rps']")
+    page.wait_for_function("!document.querySelector(\"#bench-inspector [data-field='shaft.top.control'] .field-msg\")")
+    assert 'control = "speed"' in (tmp_path / "kickoff" / "bounce_bar.toml").read_text()
+
+
+def _bar_ends(text):
+    import numpy as np
+    bar = _entry(text, "bar", "kicker")
+    if "a" in bar:
+        return np.array(bar["a"]), np.array(bar["b"])
+    c, ax, n = np.array(bar["center"]), np.array(bar["axis"]), bar["length"]
+    ax = ax / np.linalg.norm(ax)
+    return c - ax * n / 2, c + ax * n / 2
+
+
+def test_a_bar_switches_between_its_ends_and_a_center_axis_and_length(make_bench_page, tmp_path):
+    """Given by is the page's own choice, never written: switching writes the other form from the bar as it is and
+    removes the old form, in one edit, and the bar doesn't move."""
+    import numpy as np
+    page = make_bench_page()
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _shaft_top(page, "bar.kicker")
+    sw = "#bench-inspector select[data-switch='bar.kicker.placement']"
+    assert page.input_value(sw) == "ends"
+    assert _field(page, "bar.kicker.a") and not _field(page, "bar.kicker.length")
+    before = f.read_text()
+    a0, b0 = _bar_ends(before)
+    v = page.evaluate("__scrimmageBench.state.version")
+    page.select_option(sw, "center")
+    text = _wait_file(f, lambda t: "length" in t)
+    bar = _entry(text, "bar", "kicker")
+    assert "a" not in bar and "b" not in bar and "given" not in text.lower()
+    a1, b1 = _bar_ends(text)
+    assert np.allclose(a1, a0, atol=1e-9) and np.allclose(b1, b0, atol=1e-9)
+    page.wait_for_selector("#bench-inspector [data-field='bar.kicker.length']")
+    assert page.input_value(sw) == "center" and not _field(page, "bar.kicker.a")
+    assert page.evaluate("__scrimmageBench.state.version") == v + 1
+    page.click("#undo")
+    _wait_file(f, lambda t: t == before)
+    page.click("#redo")
+    _wait_file(f, lambda t: "length" in t)
+    page.wait_for_function("(s) => document.querySelector(s)?.value === 'center'", arg=sw)
+    page.select_option(sw, "ends")
+    text = _wait_file(f, lambda t: "length" not in t)
+    a2, b2 = _bar_ends(text)
+    assert np.allclose(a2, a0, atol=1e-9) and np.allclose(b2, b0, atol=1e-9)
+
+
+CURVE = ('\n[[curve]]\nname = "hood"\ncenter = [-1.0, 0.0, 1.0]\nradius_start = 0.2\nradius_end = 0.3\n'
+         'start_deg = 0.0\nend_deg = 90.0\nwidth = 0.1\n')
+
+
+def test_a_curve_with_unequal_ends_given_by_one_radius_says_the_shape_changed(make_bench_page, tmp_path):
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text() + CURVE)
+    page = make_bench_page(before)
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _shaft_top(page, "curve.hood")
+    sw = "#bench-inspector select[data-switch='curve.hood.radius']"
+    assert page.input_value(sw) == "ends"
+    assert not page.query_selector("#bench-inspector .bench-given-note")
+    page.select_option(sw, "one")
+    text = _wait_file(f, lambda t: "radius = " in t)
+    hood = _entry(text, "curve", "hood")
+    assert hood["radius"] == pytest.approx(0.25) and "radius_start" not in hood and "radius_end" not in hood
+    page.wait_for_selector("#bench-inspector .bench-given-note")
+    assert "shape changed" in page.text_content("#bench-inspector .bench-given-note")
+    # back to two ends: exact, both the one radius
+    page.select_option(sw, "ends")
+    hood = _entry(_wait_file(f, lambda t: "radius_start" in t), "curve", "hood")
+    assert hood["radius_start"] == hood["radius_end"] == pytest.approx(0.25) and "radius" not in hood
+
+
+def test_a_bar_given_both_ways_shows_every_key_and_no_switch(make_bench_page):
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text().replace('b = [0.25, 0.15, -0.058]',
+                                           'b = [0.25, 0.15, -0.058]\ncenter = [0.25, 0.0, -0.058]\naxis = [0.0, 1.0, 0.0]\nlength = 0.3'))
+    page = make_bench_page(before)
+    _shaft_top(page, "bar.kicker")
+    for k in ("a", "b", "center", "axis", "length"):
+        assert _field(page, f"bar.kicker.{k}"), k
+    assert not page.query_selector("#bench-inspector select[data-switch='bar.kicker.placement']")
+
+
+def test_a_range_preset_offers_only_its_own_kind_and_shape(make_bench_page):
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text().replace('preset = "2026-fuel"', 'preset = "2024-note"'))
+    page = make_bench_page(before)
+    _shaft_top(page, "piece")
+    opts = "(s) => [...document.querySelector(s).options].map(o => o.value)"
+    assert page.evaluate(opts, "#bench-inspector select[data-key='piece.kind']") == ["", "rigid"]
+    assert page.evaluate(opts, "#bench-inspector select[data-key='piece.shape']") == ["", "ring"]
+
+
 def test_typing_in_the_inspector_over_an_outside_edit_is_refused(make_bench_page, tmp_path, units):
     units("metric")   # in meters and mm; test_a_length_shows_in_the_units_... has both systems
     page = make_bench_page()

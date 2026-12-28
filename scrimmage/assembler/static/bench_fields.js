@@ -6,6 +6,7 @@ import { units } from "./units.js";
 import { t } from "./i18n.js";
 import { FOCUS_SHOWN, bench, SINGLE, shownIdea, parseKey, entryOf, valueOf, refuse, setKey, setKeys, leftStage,
   drawnVersion, render, emptyNote } from "./bench.js";
+import { switchMode } from "./bench_modes.js";
 
 // -- units: a key's number in the Units setting -------------------------------------------------------------------
 // By the unit fields.toml gives a key: a length is "length" (in or mm), a flight's target "field" (ft or m). Angles,
@@ -109,6 +110,58 @@ function choiceList(kind) {
   if (kind === "shafts") return Object.keys(merged.shaft || {});
   if (kind === "outlets") return (merged.outlet || []).map((o) => o && o.name).filter(Boolean);
   return (bench.fields && bench.fields.choices[kind]) || [];
+}
+
+// A key's choices for its entry: a piece preset's kind and shape are only what the loader takes with it (a range's
+// piece: rigid and its own shape; a ball: a sphere, squishy or rigid).
+function choicesFor(section, name, k, kind) {
+  const all = choiceList(kind);
+  if (section !== "piece" || (k !== "kind" && k !== "shape")) return all;
+  const preset = (entryOf(bench.idea && bench.idea.merged, section, name) || {}).preset;
+  const f = bench.fields;
+  if (preset == null || !f) return all;
+  if ((f.choices.piece_presets || []).includes(preset)) return k === "kind" ? ["rigid"] : [f.lookups.preset_shapes[preset]].filter(Boolean);
+  if (Object.prototype.hasOwnProperty.call(f.lookups.preset_kinds, preset)) return k === "shape" ? ["sphere"] : all;
+  return all;
+}
+
+// What a choice's empty option says: what leaving it out means (fields.toml `unset`: "(not coupled)", "(not set:
+// from the keys below...)"), else the default it behaves as ("(not set: same as part)"), else "(not set)".
+function unsetText(def) {
+  if (def.unset) return /^(no|not|none)\b/i.test(def.unset) ? `(${def.unset})` : t("(not set: {value})", { value: def.unset });
+  return def.default != null ? t("(not set: same as {value})", { value: def.default }) : t("(not set)");
+}
+
+// A field's help behind a circled "?": hover or focus shows it as a popover, a click pins it (touch), Escape hides it.
+// The popover (id `id`-help) is the button's description, and the field's boxes point at it too (aria-describedby).
+// Returns the wrapper holding the button and its popover.
+export function helpButton(def, id) {
+  const popId = `${id}-help`;
+  const pop = h("span", { id: popId, role: "tooltip", class: "help-pop", hidden: true, text: def.help });
+  let pinned = false;
+  const show = (on) => { pop.hidden = !on; btn.setAttribute("aria-expanded", String(on)); };
+  const btn = h("button", { type: "button", class: "help-q", "aria-describedby": popId, "aria-expanded": "false",
+    "aria-label": t("What it means") }, "?");
+  btn.addEventListener("mouseenter", () => show(true));
+  btn.addEventListener("mouseleave", () => { if (!pinned && document.activeElement !== btn) show(false); });
+  btn.addEventListener("focus", () => show(true));
+  btn.addEventListener("blur", () => { pinned = false; show(false); });
+  btn.addEventListener("click", (e) => { e.preventDefault(); pinned = !pinned; show(pinned || document.activeElement === btn); });
+  btn.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pop.hidden) { e.stopPropagation(); pinned = false; show(false); } });
+  return h("span", { class: "help-wrap" }, btn, pop);
+}
+
+// The messages of `key` (the file's problems and refused edits), as <p>s; a hidden key's (`hidden`: shown on the
+// field that rules it out) say which key they are about.
+export function messagesOf(key, hidden = false) {
+  const i = shownIdea();
+  const out = [];
+  const say = (m) => (hidden ? t("{key} (not shown, since it doesn't apply): {message}", { key: key.split(".").pop(), message: m }) : m);
+  for (const pr of (i ? i.problems : [])) if (pr.key === key) out.push(h("p", { class: `field-msg ${pr.level === "error" ? "error" : "warning"}`, text: say(pr.message) }));
+  if (bench.errors.file === bench.shown) {
+    for (const e of bench.errors.list) if (e.field === key) out.push(h("p", { class: "field-msg error", role: "alert", text: say(e.message) }));
+  }
+  return out;
 }
 
 export function included(section, name) {
@@ -322,9 +375,11 @@ function vectorBoxes(key, id, disabled) {
   return { control: row, unitText: unit, note: vt.ends ? t("the middle of the bar: moving it moves both ends") : null, firstId: `${id}-0` };
 }
 
-// One field: label, help, the box (a list for choices, a number box with its unit, a text box; with `vectors`,
-// number boxes with - and + for points, sizes and angles), its messages. `prefix` keeps ids unique per panel.
-export function fieldRow(key, { focus = false, prefix = null, vectors = false } = {}) {
+// One field: label, help (behind a "?"), the box (a list for choices, a number box with its unit, a text box; with
+// `vectors`, number boxes with - and + for points, sizes and angles), its messages, and those of the hidden keys it
+// rules out (`routed`). `prefix` keeps ids unique per panel. A choice other keys depend on (fields.toml `when`) is a
+// mode switch: one edit that also adds and removes those keys (bench_modes.js).
+export function fieldRow(key, { focus = false, prefix = null, vectors = false, routed = [] } = {}) {
   const { section, name, k, def } = parseKey(key);
   const i = shownIdea();
   const vt = valueOf(key);
@@ -351,14 +406,21 @@ export function fieldRow(key, { focus = false, prefix = null, vectors = false } 
     vec = vectorBoxes(key, id, disabled);
     unitText = vec.unitText;
   } else if (def && def.choices) {
-    const opts = choiceList(def.choices);
+    const opts = choicesFor(section, name, k, def.choices);
     const cur = typed !== undefined ? typed : value;
     box = h("select", { id, dataset: { key }, disabled },
-      h("option", { value: "" }, def.default != null ? t("(not set: {value})", { value: def.default }) : t("(not set)")),
+      h("option", { value: "" }, unsetText(def)),
       ...opts.map((o) => h("option", { value: o }, o)),
       cur != null && !opts.includes(cur) ? h("option", { value: cur }, cur) : null);
     box.value = cur == null ? "" : String(cur);
-    box.addEventListener("change", () => { if (live(box)) commit(box.value === "" ? null : box.value); });
+    box.addEventListener("change", () => {
+      if (!live(box)) return;
+      const v = box.value === "" ? null : box.value;
+      if (!def.when) { commit(v); return; }
+      if (box.dataset.sent === JSON.stringify(v)) return;
+      box.dataset.sent = JSON.stringify(v);
+      switchMode(section, name, k, v, Number(box.dataset.typedAt || box.dataset.version), box.dataset.file);
+    });
   } else if (typeof (value ?? def?.default) === "boolean") {
     box = h("select", { id, dataset: { key }, disabled },
       h("option", { value: "" }, t("(not set)")), h("option", { value: "true" }, t("yes")), h("option", { value: "false" }, t("no")));
@@ -392,15 +454,15 @@ export function fieldRow(key, { focus = false, prefix = null, vectors = false } 
   }
   if (!vec) stamp();
   const label = name === null ? `${section}: ${k}` : `${section} ${name}: ${k}`;
-  const msgs = [];
-  for (const pr of (i ? i.problems : [])) if (pr.key === key) msgs.push(h("p", { class: `field-msg ${pr.level === "error" ? "error" : "warning"}`, text: pr.message }));
-  if (bench.errors.file === bench.shown) {
-    for (const e of bench.errors.list) if (e.field === key) msgs.push(h("p", { class: "field-msg error", role: "alert", text: e.message }));
-  }
+  const msgs = [...messagesOf(key), ...routed.flatMap((r) => messagesOf(r, true))];
+  const help = def && def.help ? helpButton(def, id) : null;
+  if (help) for (const b of vec ? vec.control.querySelectorAll("input") : [box]) b.setAttribute("aria-describedby", `${id}-help`);
   return h("div", { class: `bench-field${msgs.length ? " has-msg" : ""}${vec ? " bench-vec" : ""}`, dataset: { field: key } },
-    h("label", { for: vec ? vec.firstId : id, class: "bench-label" }, label, vec && unitText ? h("span", { class: "unit", text: ` (${unitText})` }) : null),
+    h("div", { class: "bench-label-row" },
+      h("label", { for: vec ? vec.firstId : id, class: "bench-label" }, label, vec && unitText ? h("span", { class: "unit", text: ` (${unitText})` }) : null),
+      help),
     vec ? vec.control : h("div", { class: "with-unit" }, box, unitText ? h("span", { class: "unit", text: unitText }) : null),
-    vec && vec.note ? h("p", { class: "hint", text: vec.note }) : def ? h("p", { class: "hint", text: def.help }) : null,
+    vec && vec.note ? h("p", { class: "hint", text: vec.note }) : null,
     inc ? h("p", { class: "hint", text: t("comes from {file}; change it there", { file: inc }) }) : null,
     ...msgs);
 }
