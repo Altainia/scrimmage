@@ -7,7 +7,10 @@
 # The shape editor's metadata (tests/test_bench_fields.py checks each against the loader):
 #   group       the key's heading in the inspector (fields.py group_label gives its words)
 #   axes        a vector whose components are x, y, z; `axis` a single number along one; `measures` a length along
-#               the shape ("diameter", "width", "length", "radius", "thickness"), for the axis marker
+#               the shape ("diameter", "width", "length", "radius", "thickness"), for the axis marker. An `axes`
+#               component marks (bench_edit.js markerOf) as a turn ring with unit degrees or rad/s, a dimension line
+#               with limit "positive" (a size), else a move arrow along that bench axis: a point, a velocity, and a
+#               direction with no unit (an axis, zero_dir, spring_axis), whose component is how far it points that way
 #   shown_when  when the key applies (fields.py applies): a table ANDs its keys, a list of tables is any one of them.
 #               Each key is [values], "set", "unset" or { not_in = "<choices kind>" }, read against the entry's
 #               effective values (fields.py effective: a left-out key with `derived` filled by its rules, in order:

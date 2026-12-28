@@ -29,8 +29,8 @@
 // While the editor is open bench.editing pins the idea (the stage's own following of the server's stage waits), so
 // the top bar's Undo and Redo (and Ctrl+Z) act on it. Test hooks: window.__scrimmageBench.select(instance) and
 // window.__scrimmageBench.editor {open, selected, hovered, instances, boxes, rods (the shafts drawn), screenPos(instance),
-// posOf(instance), marker ({instance, kind, axis} or null), markerDir (its arrow's, line's or ring's direction), triad
-// (drawn), triadLabels, pivot() (the last turn's or zoom's point), hidden (the hidden entries), visible (the drawn
+// posOf(instance), marker ({instance, kind, axis} or null), markerDir (its arrow's, line's or ring's direction),
+// markerColor ("#rrggbb"), markerEnds (a dimension line's two ends, else null), triad (drawn), triadLabels, triadColors (x, y, z), handleColors (each handle's), pivot() (the last turn's or zoom's point), hidden (the hidden entries), visible (the drawn
 // entries not hidden), listHover (the entry a list row's hover highlights), rowHovered (the row a hover in the view
 // highlights), lit (the drawn entries highlighted as hovered), handles ({kind, axis, face, keys, screen: [x, y] or null}
 // each), dragLabel (the live label while a drag goes on, else null), settling (a released drag's edit not drawn yet),
@@ -40,7 +40,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "./vendor/OrbitControls.js";
 import { cursorOrbit } from "./orbitpivot.js";
-import { makeTriad, showMarker, clearMarker } from "./bench_axes.js";
+import { makeTriad, showMarker, clearMarker, markerColor, markerEnds } from "./bench_axes.js";
 import { attachHandles } from "./bench_handles.js";
 import { $, h, api, notice } from "./app.js";
 import { meshGeometry, primitive, setPose, geomMaterial } from "./scene3d.js";
@@ -78,7 +78,7 @@ const ed = {
   viewSeq: 0,
   framedFor: null,     // the file the camera was last fitted to
   marker: null,        // the axis marker drawn: {instance, kind, axis} (markAxis)
-  hoverFrom: null,     // what set `hovered`: "list" (a row) or "view" (the view, or a field's axis marker)
+  hoverFrom: null,     // what set `hovered`: "list" (a row), "view" (the pointer in the view) or "marker" (a field's axis marker)
   hidden: new Set(),   // entries hidden in the view (never written to the file; per idea in sessionStorage)
   folded: new Set(),   // shaft folders folded in the list
 };
@@ -393,6 +393,9 @@ function markerOf(key, component) {
   if (def.measures) return { kind: "measure", axis: null, measures: def.measures };
   if (def.axis) return { kind: "move", axis: def.axis, own: true };   // a single number along the shape's own axis
   if (!def.axes || component == null) return null;
+  // an angle or spin turns; a size (more than 0) is a dimension line; the rest move: a point, a velocity, and a
+  // direction (a wheel's, bar's or curve's axis, a curve's zero_dir, a spring_axis: no unit), whose component is how
+  // far it points along that bench axis (fields.toml says so beside `axes`)
   const kind = TURN_UNITS.includes(def.unit) ? "turn" : def.limit === "positive" ? "size" : "move";
   return { kind, axis: AXES[component] };
 }
@@ -437,14 +440,16 @@ function markAxis(key, component) {
   if (ed.marker && ed.marker.key === key && ed.marker.component === component) return;   // already drawn
   ed.marker = { instance, kind: m.kind, axis: m.axis, measures: m.measures, own: !!m.own, key, component };
   drawMarker();
-  setHover(instance);
+  setHover(instance, "marker");
 }
 
+// Takes the marker away, and its shape's highlight: only a hover the marker set (the pointer's own hover in the view,
+// or a list row's, since then stays).
 function unmarkAxis() {
   if (!ed.marker) return;
   ed.marker = null;
   if (renderer) { clearMarker(); requestRender(); }
-  setHover(null);
+  if (ed.hoverFrom === "marker") setHover(null);
 }
 
 function drawMarker() {
@@ -494,7 +499,36 @@ function frameOf(instance, key) {
   }
   const { def } = parseKey(key);
   const rot = def && def.unit === "degrees" && def.axes ? vectorValue(instance, key.split(".").pop()) : null;
-  return { center, quaternion: one ? one.quaternion.clone() : new THREE.Quaternion(), points, along, rot };
+  return { center, quaternion: one ? one.quaternion.clone() : new THREE.Quaternion(), points, along, rot,
+    radial: instance.startsWith("curve.") ? curveRadial(instance, key.split(".").pop()) : null };
+}
+
+// A curve's radius or thickness as the dimension line it is (bench_axes.js showMarker's frame.radial: {dir, lo, hi}
+// from the curve's center), or null: radius_start out from the center at start_deg, radius_end at end_deg, a single
+// radius and the thickness (outside the radius) halfway round. As build.py cut_curve: the angle turns from zero_dir
+// (made square to the axis) toward zero_dir x axis, and the radius goes linearly from start to end.
+function curveRadial(instance, k) {
+  if (!["radius", "radius_start", "radius_end", "thickness"].includes(k)) return null;
+  const num = (key) => { const { def } = parseKey(`${instance}.${key}`); return lengthOf(`${instance}.${key}`) ?? (def && typeof def.default === "number" ? def.default : null); };
+  const angle = (key) => { const v = valueOf(`${instance}.${key}`).value; return typeof v === "number" ? v : null; };
+  const one = num("radius");
+  const rs = one ?? num("radius_start"), re = one ?? num("radius_end");
+  const start = angle("start_deg"), end = angle("end_deg");
+  const axis = vectorValue(instance, "axis"), zero = vectorValue(instance, "zero_dir");
+  if (rs == null || re == null || start == null || end == null || !axis || !zero || start === end) return null;
+  const a = new THREE.Vector3(...axis).normalize();
+  const u = new THREE.Vector3(...zero);
+  u.addScaledVector(a, -u.dot(a));
+  if (u.lengthSq() < 1e-12) return null;
+  u.normalize();
+  const v = new THREE.Vector3().crossVectors(u, a);
+  const deg = k === "radius_start" ? start : k === "radius_end" ? end : (start + end) / 2;
+  const r = rs + ((re - rs) * (deg - start)) / (end - start);
+  const th = THREE.MathUtils.degToRad(deg);
+  const dir = u.multiplyScalar(Math.cos(th)).addScaledVector(v, Math.sin(th));
+  if (k !== "thickness") return { dir, lo: 0, hi: r };
+  const t = num("thickness");
+  return t == null ? null : { dir, lo: r, hi: r + t };
 }
 
 // -- edits -----------------------------------------------------------------------------------------------------------
@@ -657,7 +691,7 @@ function initView() {
   liveAttr(renderer.domElement, "aria-label", () => t("3D view of the idea. Drag to turn, right-drag to pan, scroll to zoom, about the point under the pointer; click a shape to change it, and drag its handles to move, resize and turn it."));
   scene = new THREE.Scene();
   scene.background = new THREE.Color(theme.color("--watch-bg"));   // the page's theme (app.css)
-  theme.onChange(() => { scene.background.set(theme.color("--watch-bg")); requestRender(); });
+  theme.onChange(() => { scene.background.set(theme.color("--watch-bg")); if (ed.marker) drawMarker(); requestRender(); });
   const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8f96, 2.0);
   hemi.position.set(0, 0, 1);
   const sun = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -823,6 +857,7 @@ function build(view) {
   if (ed.hovered && !drawnOf(ed.hovered).length) ed.hovered = ed.hoverFrom = null;
   applyHidden();
   if (ed.marker) drawMarker();
+  else applyMarks();   // a field focused (or pointed at) before its shape was drawn gets its marker now
   if (ed.open) renderEntries(shownIdea());   // the eye buttons follow what is drawn
   if (empty) {
     const i = shownIdea();
@@ -932,8 +967,9 @@ function updateHighlight() {
   requestRender();
 }
 
-// Hover `name` (null: nothing), from the list ("list") or the view or a field's marker ("view"): its shapes are
-// highlighted, and from the view its row in the list too (the pointer's own row shows its hover already).
+// Hover `name` (null: nothing), from the list ("list"), the view ("view") or a field's marker ("marker"): its shapes
+// are highlighted, and from the view or a marker its row in the list too (the pointer's own row shows its hover
+// already).
 function setHover(name, from = "view") {
   const by = name ? from : null;
   if (ed.hovered === name && ed.hoverFrom === by) return;
@@ -946,7 +982,7 @@ function setHover(name, from = "view") {
 }
 function markRowHover() {
   for (const b of document.querySelectorAll("#bench-entries .bench-entry.hovered")) b.classList.remove("hovered");
-  if (ed.hovered && ed.hoverFrom === "view") document.querySelector(`#bench-entries [data-entry="${CSS.escape(ed.hovered)}"]`)?.classList.add("hovered");
+  if (ed.hovered && ed.hoverFrom !== "list") document.querySelector(`#bench-entries [data-entry="${CSS.escape(ed.hovered)}"]`)?.classList.add("hovered");
 }
 // A list row's hover: its entry, when something of it is drawn and showing (a piece or run setting has no shape).
 function listHover(key) {
@@ -1085,8 +1121,12 @@ export function initEdit() {
     get background() { return scene ? `#${scene.background.getHexString()}` : null; },
     get marker() { return ed.marker && { instance: ed.marker.instance, kind: ed.marker.kind, axis: ed.marker.axis }; },
     get markerDir() { return ed.marker ? ed.marker.dir || null : null; },
+    get markerEnds() { return markerEnds(); },
     get triad() { return !!(triad && triad.drawn); },
     get triadLabels() { return triad ? triad.labels : null; },
+    get triadColors() { return triad ? triad.colors : null; },
+    get markerColor() { return markerColor(); },
+    get handleColors() { return handles ? handles.colors : []; },
     pivot: () => { const p = orbit && orbit.pivot(); return p ? p.toArray() : null; },
     posOf: (instance) => { const g = built.geoms.find((x) => x.userData.instance === instance); return g ? g.position.toArray() : null; },
     get handles() { return handles ? handles.list : []; },

@@ -1083,9 +1083,111 @@ def test_focusing_an_axis_box_marks_that_axis_on_the_shape(make_bench_page, tmp_
     assert page.evaluate(marker) is None
 
 
+def test_a_box_focused_before_the_shapes_are_drawn_gets_its_marker(make_bench_page):
+    """A field focused while the view is still loading is marked once its shape is drawn."""
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    held = []
+    page.route("**/api/bench/view*", lambda route: held.append(route))
+    page.click("#bench-edit")
+    page.wait_for_selector("#bench-editor:not([hidden])")
+    page.evaluate("__scrimmageBench.select('plate.feeder')")
+    box = "#bench-inspector input[data-key='plate.feeder.center#0']"
+    page.wait_for_selector(box)
+    page.focus(box)
+    assert page.evaluate("__scrimmageBench.editor.instances.length") == 0 and held
+    for r in held:
+        r.continue_()
+    page.unroute("**/api/bench/view*")
+    page.wait_for_function("__scrimmageBench.editor.instances.length > 0")
+    page.wait_for_function("__scrimmageBench.editor.marker !== null")
+    assert page.evaluate("__scrimmageBench.editor.marker") == {"instance": "plate.feeder", "kind": "move", "axis": "x"}
+
+
+def test_a_marker_going_leaves_the_pointers_own_hover(make_bench_page, tmp_path):
+    """A marker highlights its shape; when it goes, it takes away only that highlight, not a hover the pointer made
+    in the view since."""
+    page, _ = _feeder(make_bench_page, tmp_path)
+    page.focus("#bench-inspector input[data-key='plate.feeder.center#0']")
+    page.wait_for_function("__scrimmageBench.editor.hovered === 'plate.feeder'")
+    p = page.evaluate("__scrimmageBench.editor.screenPos('wheel.top')")
+    page.mouse.move(p["x"], p["y"])
+    page.wait_for_function("__scrimmageBench.editor.hovered === 'wheel.top'")
+    page.evaluate("document.activeElement.blur()")
+    page.wait_for_function("__scrimmageBench.editor.marker === null")
+    assert page.evaluate("__scrimmageBench.editor.hovered") == "wheel.top"
+    # while a marker's own highlight goes with it
+    page.mouse.move(2, 2)
+    page.focus("#bench-inspector input[data-key='plate.feeder.center#0']")
+    page.wait_for_function("__scrimmageBench.editor.hovered === 'plate.feeder'")
+    page.evaluate("document.activeElement.blur()")
+    page.wait_for_function("__scrimmageBench.editor.hovered === null")
+
+
+@pytest.mark.parametrize("key, ends", [
+    ("radius_start", [[-1.0, 0.0, 1.0], [-0.8, 0.0, 1.0]]),            # out along zero_dir (+x) at 0 degrees
+    ("radius_end", [[-1.0, 0.0, 1.0], [-1.0, 0.0, 1.3]]),              # at 90 degrees: up (+z)
+    ("thickness", [[-1.0 + 0.25 * 0.7071068, 0, 1.0 + 0.25 * 0.7071068],
+                   [-1.0 + (0.25 + 0.003175) * 0.7071068, 0, 1.0 + (0.25 + 0.003175) * 0.7071068]]),   # halfway round
+])
+def test_a_curves_radius_and_thickness_markers_are_on_its_arc(make_bench_page, key, ends):
+    """A hood's radius marker runs from its center to the arc at that radius's angle (build.py cut_curve's angles),
+    and its thickness outside the radius halfway round."""
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text() + CURVE)
+    page = make_bench_page(before)
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    page.evaluate("__scrimmageBench.select('curve.hood')")
+    box = f"#bench-inspector input[data-key='curve.hood.{key}#0']"
+    page.wait_for_selector(box)
+    page.focus(box)
+    page.wait_for_function("__scrimmageBench.editor.marker !== null")
+    assert page.evaluate("__scrimmageBench.editor.marker")["kind"] == "measure"
+    got = page.evaluate("__scrimmageBench.editor.markerEnds")
+    assert got is not None and len(got) == 2
+    for a, b in zip(got, ends):
+        assert a == pytest.approx(b, abs=1e-6), (key, got)
+
+
 # The add / delete tests make many round trips one after another (each a write, a long poll and a redraw); under a
 # full parallel run each can take seconds, so they wait longer than the page's default and are split three ways.
 SLOW_MS, SLOW_S = 60000, 30.0
+
+
+def test_axis_colors_are_the_themes_and_follow_a_switch(make_bench_page):
+    """The triad, an axis marker and the handles are app.css's --field-axis-x, -y, -z as the theme shows them, and
+    change with the theme."""
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    page.evaluate("__scrimmageBench.select('plate.feeder')")
+    page.wait_for_function("__scrimmageBench.editor.handles.length > 0 && __scrimmageBench.editor.triad")
+    box = "#bench-inspector input[data-key='plate.feeder.center#0']"
+    page.wait_for_selector(box)
+    page.focus(box)
+    page.wait_for_function("__scrimmageBench.editor.marker !== null")
+    tokens = "() => import('./theme.js').then((m) => ['x', 'y', 'z'].map((a) => m.color(`--field-axis-${a}`)))"
+
+    def check():
+        want = page.evaluate(tokens)
+        page.wait_for_function("(w) => JSON.stringify(__scrimmageBench.editor.triadColors) === JSON.stringify(w)", arg=want)
+        assert page.evaluate("__scrimmageBench.editor.markerColor") == want[0]
+        assert set(page.evaluate("__scrimmageBench.editor.handleColors")) == set(want)
+        return want
+    light = check()
+    assert page.evaluate("(v) => import('./theme.js').then((m) => m.setTheme(v))", "dark") is None
+    page.wait_for_function("(x) => __scrimmageBench.editor.markerColor !== x", arg=light[0])
+    assert check() != light
+
+
+def test_the_axis_and_handle_scripts_have_no_color_numbers():
+    """bench_axes.js and bench_handles.js draw only theme tokens (theme.color), never a hex color of their own."""
+    static = REPO / "scrimmage" / "assembler" / "static"
+    for name in ("bench_axes.js", "bench_handles.js"):
+        code = "\n".join(line.split("//")[0] for line in (static / name).read_text(encoding="utf-8").splitlines())
+        assert not re.findall(r"0x[0-9a-fA-F]{6}|[\"'`]#[0-9a-fA-F]{3,8}\b", code), name
 
 
 def _editing_bounce_bar(make_bench_page, tmp_path):

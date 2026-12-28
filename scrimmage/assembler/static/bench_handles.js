@@ -32,7 +32,8 @@
 //       changed (one Undo). Esc during a drag cancels it and sends nothing.
 
 import * as THREE from "three";
-import { AXIS_COLOR, ringAxis } from "./bench_axes.js";
+import { axisColor, ringAxis } from "./bench_axes.js";
+import { theme } from "./theme.js";
 import { h } from "./app.js";
 import { bench, parseKey, entryOf, drawnVersion, shownIdea } from "./bench.js";
 import { included, stepOf, within } from "./bench_fields.js";
@@ -472,13 +473,20 @@ export function attachHandles(ctx) {
     return (2 * Math.tan((camera.fov * DEG) / 2) * depth) / (canvas.clientHeight || 1);
   }
 
+  // a handle's axis color (the theme's), lightened toward white while hovered
+  function tint(hd) {
+    hd.mat.color.copy(axisColor(hd.spec.axis));
+    if (hd === hot) hd.mat.color.lerp(WHITE, 0.45);
+  }
+  const stopTheme = theme.onChange(() => { for (const hd of handles) tint(hd); ctx.requestRender(); });
+
   function clearHandles() {
     for (const hd of handles) { overlay.remove(hd.obj); hd.mat.dispose(); }
     handles = [];
     hot = null;
   }
   function makeObj(spec) {
-    const mat = new THREE.MeshBasicMaterial({ color: AXIS_COLOR[spec.axis], depthTest: false, depthWrite: false, transparent: true, opacity: 0.95 });
+    const mat = new THREE.MeshBasicMaterial({ color: axisColor(spec.axis), depthTest: false, depthWrite: false, transparent: true, opacity: 0.95 });
     const obj = new THREE.Group();
     let pick;
     if (spec.kind === "move") { obj.add(new THREE.Mesh(geoms.shaft, mat), new THREE.Mesh(geoms.cone, mat)); pick = new THREE.Mesh(geoms.arrowPick, pickMat); }
@@ -746,10 +754,11 @@ export function attachHandles(ctx) {
     if (drag || e.buttons || e.target !== canvas) return;
     const hd = pickAt(e.clientX, e.clientY);
     if (hd !== hot) {
-      if (hot) hot.mat.color.setHex(AXIS_COLOR[hot.spec.axis]);
+      const was = hot;
       hot = hd;
+      if (was) tint(was);
       if (!hot) canvas.style.cursor = "";
-      if (hot) hot.mat.color.setHex(AXIS_COLOR[hot.spec.axis]).lerp(WHITE, 0.45);
+      if (hot) tint(hot);
       ctx.requestRender();
     }
     if (hd) {
@@ -818,9 +827,11 @@ export function attachHandles(ctx) {
       const p = toScreen(to);
       return p ? [p.x, p.y] : null;
     },
+    get colors() { return handles.map((hd) => `#${hd.mat.color.getHexString()}`); },
     pickAt(x, y) { const hd = pickAt(x, y); return hd ? { kind: hd.spec.kind, axis: hd.spec.axis, face: hd.spec.face || null } : null; },
     dispose() {
       cancel();
+      stopTheme();
       clearHandles();
       for (const g of Object.values(geoms)) g.dispose();
       pickMat.dispose();

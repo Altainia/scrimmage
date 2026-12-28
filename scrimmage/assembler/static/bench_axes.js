@@ -7,7 +7,8 @@
 //       bench frame as docs/bench.md reads it) are page text over the canvas, so they stay legible and translated.
 //       Not pickable: it isn't in the view's scene.
 //   showMarker(scene, {instance, kind, axis, frame, measures, own}) -> the marker's direction ([x, y, z]: an arrow's
-//   or a line's, a ring's axis) or null; clearMarker()
+//   or a line's, a ring's axis) or null; clearMarker(); markerColor() ("#rrggbb" or null); markerEnds() (a dimension
+//   line's two ends, [[x, y, z], [x, y, z]], or null)
 //       One marker at a time, in the axis color, drawn over everything:
 //         move     an arrow from the shape's center along the bench's axis (a center, a direction, a velocity), or
 //                  with `own` along the shape's own axis (a single-axis field such as a plate's surface_speed);
@@ -15,18 +16,25 @@
 //         turn     a ring about the axis; for a rot_deg (frame.rot) the axis changing that component turns about
 //                  (ringAxis: z the bench's, y tilted by the z rotation, x by y then z, as the loader composes it);
 //         measure  a dimension line across the shape: a width or length along the shape's own axis (frame.along), a
-//                  diameter or thickness across it, a radius from the center out.
+//                  diameter or thickness across it, a radius from the center out; a curve's radius or thickness
+//                  where frame.radial puts it ({dir, lo, hi} from the center: the arc's own radius at an angle).
 //       frame: {center: Vector3, quaternion: the shape's own frame, points: world points of its extent (its bounding
-//       boxes' corners), along: its own axis (a unit Vector3) or null, rot: a rot_deg [x, y, z] or null}.
+//       boxes' corners), along: its own axis (a unit Vector3) or null, rot: a rot_deg [x, y, z] or null, radial: a
+//       curve's radius or thickness line or null}.
+//   axisColor(axis) -> a THREE.Color: app.css's --field-axis-x, -y or -z as the theme shows it now (the triad, the
+//       marker and the handles; each follows a theme change: theme.onChange)
 
 import * as THREE from "three";
 import { h } from "./app.js";
 import { t, live } from "./i18n.js";
+import { theme } from "./theme.js";
 
-export const AXIS_COLOR = { x: 0xe03131, y: 0x2f9e44, z: 0x1c7ed6 };
+const AXIS_TOKEN = { x: "--field-axis-x", y: "--field-axis-y", z: "--field-axis-z" };
+export const axisColor = (axis) => new THREE.Color(theme.color(AXIS_TOKEN[axis]));
+const measureColor = () => new THREE.Color(theme.color("--field-aim"));   // a length, not an axis
+const middleColor = () => new THREE.Color(theme.color("--field-line"));
 const AXES = ["x", "y", "z"];
 const UNIT = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
-const MEASURE_COLOR = 0xf08c00;
 const SIZE = 84;    // px: the triad's corner
 const REACH = 1.25; // the triad camera's half-width, in arrow lengths (room for the arrowheads; labels go outside)
 const LABELS = { x: () => t("x forward"), y: () => t("y across"), z: () => t("z up") };
@@ -61,13 +69,16 @@ const disposeTree = (obj) => obj.traverse((o) => { if (o.geometry) o.geometry.di
 export function makeTriad(renderer) {
   const scene = new THREE.Scene();
   const cam = new THREE.OrthographicCamera(-REACH, REACH, REACH, -REACH, 0.1, 20);
+  const mats = {};
   for (const a of AXES) {
-    const mat = new THREE.MeshBasicMaterial({ color: AXIS_COLOR[a] });
+    const mat = mats[a] = new THREE.MeshBasicMaterial({ color: axisColor(a) });
     const tip = UNIT[a].clone();
     rod(new THREE.Vector3(), tip.clone().multiplyScalar(0.72), 0.045, mat, scene);
     cone(tip, UNIT[a], 0.12, 0.3, mat, scene);
   }
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), new THREE.MeshBasicMaterial({ color: 0x888888 })));
+  const middle = new THREE.MeshBasicMaterial({ color: middleColor() });
+  scene.add(new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), middle));
+  const stop = theme.onChange(() => { for (const a of AXES) mats[a].color.copy(axisColor(a)); middle.color.copy(middleColor()); });
   const spans = Object.fromEntries(AXES.map((a) => [a, h("span", { class: `bench-triad-label axis-${a}`, dataset: { axis: a } }, live(LABELS[a]))]));
   const layer = h("div", { class: "bench-triad", "aria-hidden": "true" }, ...Object.values(spans));
   const size = new THREE.Vector2();
@@ -75,6 +86,7 @@ export function makeTriad(renderer) {
   const triad = {
     drawn: false,
     get labels() { return AXES.map((a) => LABELS[a]()); },
+    get colors() { return AXES.map((a) => `#${mats[a].color.getHexString()}`); },
     render(camera) {
       const cv = renderer.domElement;
       if (!layer.isConnected && cv.parentElement) cv.parentElement.append(layer);
@@ -106,13 +118,16 @@ export function makeTriad(renderer) {
       }
       triad.drawn = true;
     },
-    dispose() { disposeTree(scene); layer.remove(); triad.drawn = false; },
+    dispose() { stop(); disposeTree(scene); layer.remove(); triad.drawn = false; },
   };
   return triad;
 }
 
 // -- the marker -------------------------------------------------------------------------------------------------------
 let current = null;   // {group, scene}
+
+export const markerColor = () => (current ? current.color : null);   // the marker's, as "#rrggbb"
+export const markerEnds = () => (current ? current.ends : null);
 
 export function clearMarker() {
   if (!current) return;
@@ -150,12 +165,14 @@ export function showMarker(scene, { kind, axis, frame, measures = null, own = fa
   const { center } = frame;
   const scale = Math.max(0.02, ...frame.points.map((q) => q.distanceTo(center)));
   const r = Math.max(0.0015, scale * 0.016);
-  const mat = new THREE.MeshBasicMaterial({ color: axis ? AXIS_COLOR[axis] : MEASURE_COLOR, depthTest: false, transparent: true, opacity: 0.95 });
+  const mat = new THREE.MeshBasicMaterial({ color: axis ? axisColor(axis) : measureColor(), depthTest: false, transparent: true, opacity: 0.95 });
   const group = new THREE.Group();
   group.renderOrder = 10;
   // a dimension line from center + dir * lo to center + dir * hi, with ticks across it at both ends
+  let ends = null;
   const dimension = (dir, lo, hi) => {
     const a = center.clone().addScaledVector(dir, lo), b = center.clone().addScaledVector(dir, hi);
+    ends = [a.toArray(), b.toArray()];
     rod(a, b, r, mat, group);
     const tick = across(dir).multiplyScalar(Math.max(r * 6, (hi - lo) * 0.08));
     for (const e of [a, b]) rod(e.clone().sub(tick), e.clone().add(tick), r, mat, group);
@@ -185,6 +202,9 @@ export function showMarker(scene, { kind, axis, frame, measures = null, own = fa
     // an arrowhead on the ring: the way a positive angle turns (right-handed)
     const u = across(n), at = center.clone().addScaledVector(u, radius);
     cone(at, new THREE.Vector3().crossVectors(n, u).normalize(), r * 4, r * 10, mat, group);
+  } else if (kind === "measure" && frame.radial && (measures === "radius" || measures === "thickness")) {
+    shown = frame.radial.dir.clone();
+    dimension(shown, frame.radial.lo, frame.radial.hi);
   } else if (kind === "measure") {
     const along = frame.along || UNIT.z.clone().applyQuaternion(frame.quaternion);
     if (measures === "width" || measures === "length") { shown = along; dimension(along, ...extent(frame, along)); }
@@ -197,6 +217,6 @@ export function showMarker(scene, { kind, axis, frame, measures = null, own = fa
   }
   group.traverse((o) => { o.renderOrder = 10; });
   scene.add(group);
-  current = { group, scene };
+  current = { group, scene, color: `#${mat.color.getHexString()}`, ends };
   return shown ? shown.toArray() : null;
 }
