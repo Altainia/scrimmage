@@ -19,8 +19,9 @@
 #               requires and forbids; `only_if` ({ key = "set" | "unset" }, on the values as given once the forbids
 #               are gone) limits seeding the requires to when it holds
 #   vector      "velocity": the editor can show it as a speed and a direction
-#   virtual     { label, moves = [two keys] }: while the key isn't given but both `moves` keys are, the editor shows a
-#               box for their middle under `label`, and moving it moves both (it writes only those keys)
+#   virtual     { label, moves = [two keys], help }: while the key isn't given but both `moves` keys are, the editor
+#               shows a box for their middle under `label`, with `help` as its help, and moving it moves both (it
+#               writes only those keys)
 
 [bench.name]
 help = "the idea's short name, used in pictures, tables and the gallery"
@@ -416,7 +417,7 @@ help = "the middle of the bar, [x, y, z], used with axis and length"
 group = "Placement"
 axes = true
 form = { switch = "placement", value = "center" }
-virtual = { label = "middle (moves both ends)", moves = ["a", "b"] }   # given by its ends: their middle
+virtual = { label = "middle (moves both ends)", moves = ["a", "b"], help = "halfway between the bar's two ends, [x, y, z]; moving it moves both" }   # given by its ends: their middle
 
 [bar.axis]
 help = "the direction the bar points, used with center and length"

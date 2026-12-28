@@ -146,7 +146,7 @@ export function helpButton(def, id) {
   btn.addEventListener("mouseleave", () => { if (!pinned && document.activeElement !== btn) show(false); });
   btn.addEventListener("focus", () => show(true));
   btn.addEventListener("blur", () => { pinned = false; show(false); });
-  btn.addEventListener("click", (e) => { e.preventDefault(); pinned = !pinned; show(pinned || document.activeElement === btn); });
+  btn.addEventListener("click", (e) => { e.preventDefault(); pinned = !pinned; show(pinned); });   // toggles, whatever has focus
   btn.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pop.hidden) { e.stopPropagation(); pinned = false; show(false); } });
   return h("span", { class: "help-wrap" }, btn, pop);
 }
@@ -193,6 +193,18 @@ export function redraw(fn) {
   try { return fn(); } finally { redrawing--; }
 }
 
+// One edit per value a box (or list) sends: the same value again (Chromium fires `change` on a focused box a redraw
+// removes; Enter then a change) isn't sent twice. An edit that wasn't saved and left the box in place (one for an
+// idea that has left the stage redraws nothing) lets the same value be sent again.
+export async function sendOnce(el, v, send) {
+  const s = JSON.stringify(v);
+  if (el.dataset.sent === s) return false;
+  el.dataset.sent = s;
+  const ok = await send();
+  if (!ok && el.dataset.sent === s) delete el.dataset.sent;
+  return ok;
+}
+
 const show = (v) => (Array.isArray(v) ? v.map(fmt).join(", ") : typeof v === "boolean" ? String(v) : fmt(v));
 
 // -- vectors (the shape editor): three number boxes, or one for an angle, each with - and + -----------------------
@@ -230,7 +242,7 @@ function vectorOf(key) {
     const a = valueOf(ak), b = valueOf(bk);
     if (vec3(a.value) && vec3(b.value) && a.inches === b.inches) {
       const mid = a.value.map((x, j) => round6((x + b.value[j]) / 2));
-      return { value: mid, base: mid, n: 3, inches: a.inches, kind, ends: true, label: def.virtual.label, write: (v) => {
+      return { value: mid, base: mid, n: 3, inches: a.inches, kind, ends: true, label: def.virtual.label, help: def.virtual.help, write: (v) => {
         const pairs = [[ak, a.value.map((x, j) => round6(x + v[j] - mid[j]))], [bk, b.value.map((x, j) => round6(x + v[j] - mid[j]))]];
         pairs.value = v;
         return pairs;
@@ -420,11 +432,11 @@ function angleBoxes(key, id, disabled, vt, def, k) {
       return;
     }
     if (!Object.keys(change).length) return;
-    if (row.dataset.sent === JSON.stringify(texts)) return;
-    row.dataset.sent = JSON.stringify(texts);
-    const version = Math.min(...boxes.map((b) => Number(b.dataset.typedAt || b.dataset.version)));
-    for (const b of boxes) b.dataset.orig = b.value;
-    send(() => change, version, boxes[0].dataset.file);
+    sendOnce(row, texts, () => {
+      const version = Math.min(...boxes.map((b) => Number(b.dataset.typedAt || b.dataset.version)));
+      for (const b of boxes) b.dataset.orig = b.value;
+      return send(() => change, version, boxes[0].dataset.file);
+    });
   };
   // where a part's - and + start: a refused number in its box, else what the box shows
   const fromOf = (p, ty, angles) => {
@@ -468,7 +480,7 @@ function angleBoxes(key, id, disabled, vt, def, k) {
     row.append(h("div", { class: "vec-cell" }, h("span", { class: "vec-axis", text: p.label }),
       h("div", { class: "nudge-group" }, p.step ? btn(-1) : null, box, p.step ? btn(1) : null)));
   }
-  return { control: row, unitText: `${unit}, °`, note: null, label: null, firstId: `${id}-0`,
+  return { control: row, unitText: `${unit}, °`, label: null, firstId: `${id}-0`,
     readout: velocityReadout(key, vt, "angles"), modeSwitch: vmodeSwitch(key, id, "angles", k) };
 }
 
@@ -515,12 +527,12 @@ function vectorBoxes(key, id, disabled) {
       }
       v = vt.n === 1 ? vals[0] : vals;
     }
-    if (row.dataset.sent === JSON.stringify(v)) return;
-    row.dataset.sent = JSON.stringify(v);
-    const version = Math.min(...boxes.map((b) => Number(b.dataset.typedAt || b.dataset.version)));
-    const pairs = v === null ? [[key, null]] : vt.write(v);
-    for (const b of boxes) b.dataset.orig = b.value;   // sent: the redraw shows the saved value, as fieldRow's
-    setKeys(pairs, version, boxes[0].dataset.file, key);
+    sendOnce(row, v, () => {
+      const version = Math.min(...boxes.map((b) => Number(b.dataset.typedAt || b.dataset.version)));
+      const pairs = v === null ? [[key, null]] : vt.write(v);
+      for (const b of boxes) b.dataset.orig = b.value;   // sent: the redraw shows the saved value, as fieldRow's
+      return setKeys(pairs, version, boxes[0].dataset.file, key);
+    });
   };
   // - and +: the step is added to what the box shows when the edit's turn comes, so quick clicks all count: the
   // file's value, or a refused value still in the box (the size 0 typed, a +5 refused), so - after a refused + goes
@@ -572,7 +584,7 @@ function vectorBoxes(key, id, disabled) {
       vt.n === 1 ? null : h("span", { class: "vec-axis", text: AXES[j] }),
       h("div", { class: "nudge-group" }, step ? btn(-1) : null, box, step ? btn(1) : null)));
   }
-  return { control: row, unitText: unit, note: vt.ends ? t("the middle of the bar: moving it moves both ends") : null, label: vt.label || null, firstId: `${id}-0`,
+  return { control: row, unitText: unit, label: vt.label || null, help: vt.ends ? vt.help : null, firstId: `${id}-0`,
     readout: velocity ? velocityReadout(key, vt, "xyz") : null, modeSwitch: velocity ? vmodeSwitch(key, id, "xyz", k) : null };
 }
 
@@ -591,12 +603,10 @@ export function fieldRow(key, { focus = false, prefix = null, vectors = false, r
   let unitText = unitOf(vt, def);
   const typed = bench.typed.has(key) ? bench.typed.get(key) : undefined;
   let box, vec = null;
-  const commit = (v) => {
-    if (box.dataset.sent === JSON.stringify(v)) return;
-    box.dataset.sent = JSON.stringify(v);
+  const commit = (v) => sendOnce(box, v, () => {
     box.dataset.orig = box.value;   // sent: the redraw shows the saved value ("12 cm" reads back "120"), not this text
-    setKey(key, v, Number(box.dataset.typedAt || box.dataset.version), box.dataset.file);
-  };
+    return setKey(key, v, Number(box.dataset.typedAt || box.dataset.version), box.dataset.file);
+  });
   const stamp = () => {   // which idea and version this box shows, and the version typing began at
     box.dataset.file = bench.shown;
     box.dataset.version = String(drawnVersion());
@@ -618,9 +628,7 @@ export function fieldRow(key, { focus = false, prefix = null, vectors = false, r
       if (!live(box)) return;
       const v = box.value === "" ? null : box.value;
       if (!def.when) { commit(v); return; }
-      if (box.dataset.sent === JSON.stringify(v)) return;
-      box.dataset.sent = JSON.stringify(v);
-      switchMode(section, name, k, v, Number(box.dataset.typedAt || box.dataset.version), box.dataset.file);
+      sendOnce(box, v, () => switchMode(section, name, k, v, Number(box.dataset.typedAt || box.dataset.version), box.dataset.file));
     });
   } else if (typeof (value ?? def?.default) === "boolean") {
     box = h("select", { id, dataset: { key }, disabled },
@@ -657,7 +665,9 @@ export function fieldRow(key, { focus = false, prefix = null, vectors = false, r
   const what = vec && vec.label ? vec.label : k;   // a virtual middle by its own label, not the key it stands in for
   const label = name === null ? `${section}: ${what}` : `${section} ${name}: ${what}`;
   const msgs = [...messagesOf(key), ...routed.flatMap((r) => messagesOf(r, true))];
-  const help = def && def.help ? helpButton(def, id) : null;
+  // a virtual middle's help is its own (fields.toml `virtual`), not the key's it stands in for
+  const helpText = vec && vec.help ? vec.help : def && def.help;
+  const help = helpText ? helpButton({ ...def, help: helpText }, id) : null;
   if (help) for (const b of vec ? vec.control.querySelectorAll("input") : [box]) b.setAttribute("aria-describedby", `${id}-help`);
   return h("div", { class: `bench-field${msgs.length ? " has-msg" : ""}${vec ? " bench-vec" : ""}`, dataset: { field: key } },
     h("div", { class: "bench-label-row" },
@@ -665,7 +675,6 @@ export function fieldRow(key, { focus = false, prefix = null, vectors = false, r
       help, vec && vec.modeSwitch ? vec.modeSwitch : null),
     vec ? vec.control : h("div", { class: "with-unit" }, box, unitText ? h("span", { class: "unit", text: unitText }) : null),
     vec && vec.readout ? vec.readout : null,
-    vec && vec.note ? h("p", { class: "hint", text: vec.note }) : null,
     inc ? h("p", { class: "hint", text: t("comes from {file}; change it there", { file: inc }) }) : null,
     ...msgs);
 }

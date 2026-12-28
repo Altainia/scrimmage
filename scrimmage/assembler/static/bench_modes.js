@@ -18,7 +18,7 @@
 import { h } from "./app.js";
 import { t } from "./i18n.js";
 import { bench, entryOf, valueOf, setKeys, refuse, render, drawnVersion } from "./bench.js";
-import { appliesOf, dotted } from "./bench_fields.js";
+import { appliesOf, dotted, live, sendOnce } from "./bench_fields.js";
 
 export const remembered = new Map();
 const IN = 0.0254;
@@ -215,18 +215,21 @@ export function givenBy(section, name, { idPrefix = "e", disabled = false } = {}
       ...sw.order.map((n) => h("option", { value: n }, sw.forms[n].label)));
     select.value = active;
     const firstKey = (n) => dotted(section, name, sw.forms[n].keys[0]);
-    select.addEventListener("change", async () => {
+    select.addEventListener("change", () => {
       const to = select.value;
-      if (to === active || !select.isConnected) return;
-      const r = convert(section, name, swName, active, to);
-      if (r.error) {
-        refuse(file, [{ field: firstKey(active), message: r.error }]);
-        render();
-        return;
-      }
-      notes.delete(`${file}|${entry}.${swName}`);
-      const ok = await setKeys(r.pairs, version, file, firstKey(to));
-      if (ok && r.note) { notes.set(`${file}|${entry}.${swName}`, { text: r.note, version: drawnVersion() }); render(); }
+      if (to === active || !live(select)) return;
+      sendOnce(select, to, async () => {
+        const r = convert(section, name, swName, active, to);
+        if (r.error) {
+          refuse(file, [{ field: firstKey(active), message: r.error }]);
+          render();
+          return false;
+        }
+        notes.delete(`${file}|${entry}.${swName}`);
+        const ok = await setKeys(r.pairs, version, select.dataset.file, firstKey(to));
+        if (ok && r.note) { notes.set(`${file}|${entry}.${swName}`, { text: r.note, version: drawnVersion() }); render(); }
+        return ok;
+      });
     });
     const n = notes.get(`${file}|${entry}.${swName}`);
     const note = n && n.version === drawnVersion() ? h("p", { class: "hint bench-given-note", role: "status", text: n.text }) : null;

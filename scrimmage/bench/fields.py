@@ -50,7 +50,7 @@ class Field:
     derived: tuple | None = None  # rules filling it when left out: {"if_set": key, "value": v} | {"lookup": key,
     #                               "table": a LOOKUPS name} | {"value": v}, the first that gives a value
     form: dict | None = None  # {"switch": name, "value": form}: one of two ways to give the same thing (FORMS)
-    virtual: dict | None = None  # {"label", "moves": [a, b]}: the editor's box for the middle of two given keys
+    virtual: dict | None = None  # {"label", "moves": [a, b], "help"}: the editor's box for the middle of two given keys
 
 
 def _load() -> dict[str, Field]:

@@ -49,7 +49,7 @@ import {
   bench, stageHooks, onBench, render, fieldRow, entries, missingNote, cantRun, keysOf, dotted, included, entryOf, shownIdea,
   editOp, redraw, keepTyping, restoreTyping, drawnVersion, parseKey, valueOf, setKeys,
 } from "./bench.js";
-import { live as liveBox } from "./bench_fields.js";
+import { live as liveBox, sendOnce } from "./bench_fields.js";
 import { messagesOf } from "./bench_fields.js";
 import { shownHere, givenBy } from "./bench_modes.js";
 import { browseList } from "./start.js";
@@ -330,14 +330,16 @@ function drawInspector(i, readOnly) {
   const given = givenBy(section, name, { disabled: readOnly || !!inc });
   const fields = bench.fields.fields;
   const order = (bench.fields.groups[section] || []);
-  const loose = shown.filter((k) => !order.some((g) => g.id === (fields[`${section}.${k}`] || {}).group));
+  const listed = (g) => order.some((o) => o.id === g);
+  const loose = shown.filter((k) => !listed((fields[`${section}.${k}`] || {}).group));
+  const looseGiven = given.filter((x) => !listed(x.group)).map((x) => x.row);   // a switch with no listed group: with them
   const groups = order.map((g) => {
     const ks = shown.filter((k) => (fields[`${section}.${k}`] || {}).group === g.id);
     const extra = given.filter((x) => x.group === g.id).map((x) => x.row);
     return ks.length || extra.length ? h("div", { class: "bench-fgroup", role: "group", "aria-label": g.label, dataset: { group: g.id } },
       h("h3", { class: "bench-fgroup-head", text: g.label }), ...extra, ...ks.map(row)) : null;
   }).filter(Boolean);
-  body.replaceChildren(...head, ...msgs, h("div", { class: "bench-fields" }, ...loose.map(row), ...groups));
+  body.replaceChildren(...head, ...msgs, h("div", { class: "bench-fields" }, ...looseGiven, ...loose.map(row), ...groups));
 }
 
 // A `shaft` field (choices "shafts": a wheel's, a belt plate's) reads as a link: each shaft's option "on shaft: <name>",
@@ -356,9 +358,7 @@ function shaftLink(row) {
     box.addEventListener("change", () => {
       if (!liveBox(box)) return;
       const v = box.value === "" ? null : box.value;
-      if (box.dataset.sent === JSON.stringify(v)) return;
-      box.dataset.sent = JSON.stringify(v);
-      setKeys(() => moveWheelPairs(name, v), Number(box.dataset.typedAt || box.dataset.version), box.dataset.file, orig.dataset.key);
+      sendOnce(box, v, () => setKeys(() => moveWheelPairs(name, v), Number(box.dataset.typedAt || box.dataset.version), box.dataset.file, orig.dataset.key));
     });
   }
   for (const o of box.options) if (o.value) o.textContent = t("on shaft: {name}", { name: o.value });

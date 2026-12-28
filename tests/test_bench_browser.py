@@ -1485,6 +1485,22 @@ def test_help_is_behind_a_question_mark(make_bench_page):
     page.wait_for_selector(f"#{pop}", state="hidden")
 
 
+def test_a_second_click_on_the_question_mark_closes_its_help(make_bench_page):
+    """A click pins the help open and a second click closes it, though the click left focus on the "?"."""
+    page = make_bench_page()
+    _shaft_top(page)
+    q = "#bench-inspector [data-field='shaft.top.target_rps'] button.help-q"
+    pop = "#" + page.get_attribute(q, "aria-describedby")
+    page.click(q)
+    page.wait_for_selector(pop, state="visible")
+    page.click(q)
+    page.wait_for_selector(pop, state="hidden")
+    assert page.evaluate("(q) => document.activeElement === document.querySelector(q)", q)
+    assert page.get_attribute(q, "aria-expanded") == "false"
+    page.click(q)
+    page.wait_for_selector(pop, state="visible")
+
+
 def test_fields_are_grouped(make_bench_page):
     page = make_bench_page()
     _shaft_top(page)
@@ -1852,8 +1868,12 @@ def test_a_coupled_shafts_leftover_value_shows_its_error_under_coupled_to(make_b
 def test_a_bars_middle_is_labeled_as_moving_both_ends(make_bench_page):
     page = make_bench_page()
     _shaft_top(page, "bar.kicker")
-    label = page.text_content("#bench-inspector [data-field='bar.kicker.center'] .bench-label")
+    row = "#bench-inspector [data-field='bar.kicker.center']"
+    label = page.text_content(f"{row} .bench-label")
     assert "middle (moves both ends)" in label and "center" not in label, label
+    # its help is the middle's (not the center form's "used with axis and length"), and no note repeats the label
+    assert page.text_content(f"{row} [role='tooltip']") == "halfway between the bar's two ends, [x, y, z]; moving it moves both"
+    assert not page.query_selector_all(f"{row} p.hint")
 
 
 def _bar_ends(text):
@@ -1935,6 +1955,60 @@ def test_a_bar_given_both_ways_shows_every_key_and_no_switch(make_bench_page):
     for k in ("a", "b", "center", "axis", "length"):
         assert _field(page, f"bar.kicker.{k}"), k
     assert not page.query_selector("#bench-inspector select[data-switch='bar.kicker.placement']")
+
+
+def test_given_by_chosen_twice_at_once_is_one_edit(make_bench_page, tmp_path):
+    """Two change events of the Given-by list about 0 ms apart (Chromium can fire one on a redraw) send one edit, not
+    a second one refused as stale."""
+    page = make_bench_page()
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _shaft_top(page, "bar.kicker")
+    page.wait_for_function("__scrimmageBench.idea && __scrimmageBench.idea.version === __scrimmageBench.state.version")
+    v = page.evaluate("__scrimmageBench.state.version")
+    page.evaluate("""() => { const s = document.querySelector("#bench-inspector select[data-switch='bar.kicker.placement']");
+        s.value = "center"; s.dispatchEvent(new Event("change")); s.dispatchEvent(new Event("change")); }""")
+    _wait_file(f, lambda t: "length" in t)
+    page.wait_for_function("__scrimmageBench.idea && __scrimmageBench.idea.version === __scrimmageBench.state.version")
+    page.wait_for_timeout(300)
+    assert page.evaluate("__scrimmageBench.state.version") == v + 1
+    assert page.evaluate("__scrimmageBench.bench.errors.list") == []
+    assert not page.query_selector(".notice.warn, .notice-warn")
+
+
+@pytest.mark.parametrize("key, value, select", [("wheel.top.tread", "60A", "wheel.top"),
+                                                ("shaft.top.control", "voltage", "shaft.top"),
+                                                ("bar.kicker.placement", "center", "bar.kicker")])
+def test_a_choice_not_sent_can_be_chosen_again(make_bench_page, key, value, select):
+    """A choice whose edit wasn't sent (made for an idea that has left the stage: nothing redraws) doesn't block the
+    same choice made again."""
+    page = make_bench_page()
+    _shaft_top(page, select)
+    page.wait_for_function("__scrimmageBench.idea && __scrimmageBench.idea.version === __scrimmageBench.state.version")
+    v = page.evaluate("__scrimmageBench.state.version")
+    sel = f"#bench-inspector select[data-key='{key}'], #bench-inspector select[data-switch='{key}']"
+    choose = """([sel, value, file]) => { const s = document.querySelector(sel); const real = s.dataset.file;
+        if (file) s.dataset.file = file; s.value = value; s.dispatchEvent(new Event("change"));
+        return real; }"""
+    real = page.evaluate(choose, [sel, value, "pinch_car.toml"])
+    page.wait_for_timeout(300)
+    assert page.evaluate("__scrimmageBench.state.version") == v
+    page.evaluate("([sel, real]) => { const s = document.querySelector(sel); s.dataset.file = real; s.value = ''; }", [sel, real])
+    page.evaluate(choose, [sel, value, None])
+    page.wait_for_function("(v) => __scrimmageBench.state.version === v + 1", arg=v)
+
+
+@pytest.mark.parametrize("group", [None, "Nowhere"])
+def test_a_given_by_row_outside_the_listed_groups_is_still_drawn(make_bench_page, group):
+    """A Given-by switch whose first key has no group, or one the section doesn't list, is drawn with the keys that
+    have none (before the groups), not dropped."""
+    page = make_bench_page()
+    _shaft_top(page, "bar.kicker")
+    page.evaluate("""(g) => { const f = __scrimmageBench.bench.fields.fields; f['bar.a'].group = g; f['bar.b'].group = g;
+        __scrimmageBench.select('bar.kicker'); }""", group)
+    sw = "#bench-inspector select[data-switch='bar.kicker.placement']"
+    page.wait_for_selector(sw)
+    assert page.evaluate("(s) => !document.querySelector(s).closest('.bench-fgroup')", sw)
+    assert _field(page, "bar.kicker.a") and _field(page, "bar.kicker.b")
 
 
 def test_a_range_preset_offers_only_its_own_kind_and_shape(make_bench_page):

@@ -505,7 +505,8 @@ def test_a_virtual_middle_moves_two_keys_of_its_section():
     has words in the payload."""
     from scrimmage.bench.fields import FIELDS, fields_payload
     virtual = {d: f.virtual for d, f in FIELDS.items() if f.virtual}
-    assert virtual == {"bar.center": {"label": "middle (moves both ends)", "moves": ["a", "b"]}}
+    assert virtual == {"bar.center": {"label": "middle (moves both ends)", "moves": ["a", "b"],
+                                      "help": "halfway between the bar's two ends, [x, y, z]; moving it moves both"}}
     for d, v in virtual.items():
         section = d.split(".")[0]
         assert all(f"{section}.{m}" in FIELDS for m in v["moves"]) and len(v["moves"]) == 2
