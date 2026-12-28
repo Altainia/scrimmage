@@ -82,10 +82,12 @@ with a small copy of its chart) in the strip to bring the result back. The table
 
 The panel on the right is for the numbers being talked about.
 
-- **The talked-about numbers** (when there are some) are at the top, each with a plain-words help line and its unit.
+- **The talked-about numbers** (when there are some) are at the top, each with its unit and a circled **?** for
+  help in plain words.
   Change a number and press Enter, or click away: it is written into the bench file at once (comments and layout
   stay as they were), and that number moves to the top of the panel. Choices (a material, a shaft) are lists.
-- **Show all** lists every number of every shape in the idea, grouped by shape. The box above them finds a number: type
+- **Show all** lists the numbers of every shape in the idea, grouped by shape (only the ones that
+  [apply](#the-inspector)). The box above them finds a number: type
   part of its name or what it does (`diameter`, `spring`) and only those stay.
 - **Run** runs the idea with the new number. Editing doesn't run by itself: change as many numbers as you like, then
   run.
@@ -108,22 +110,87 @@ goes back to the stage and runs the idea, so you see at once what the change did
 
 - **Left: the parts list**, every shape, shaft and setting in the idea (the bench, the piece, the wheels, bars,
   hoods, the green inlets where pieces start and the orange outlets they must reach). A red dot means a problem.
-  An inlet is drawn as the room a piece takes there: its box (often only 1 mm, a spawn point) grown by the piece,
+- **Middle: the 3D view.**
+- **Right: the inspector** for the selected part.
+
+### The view
+
+- Drag to turn, right-drag (or Shift or Ctrl+drag on empty space) to move, scroll to zoom. Turning and zooming go
+  about the point under the pointer.
+- The three arrows in the bottom-left corner show the directions: **x forward** (red), **y across** (green),
+  **z up** (blue).
+- Point at or click into a box that goes with a direction (the y of a center, a width, a diameter) and the view marks
+  that direction or distance on the shape.
+- Hover a shape to see what it is; click it to select it. **Frame** fits everything; **Zoom to selected** fits the
+  selected shape.
+- **Hide** (over the view) hides the selected part, to see or click what is behind it. **Show all** brings everything
+  back.
+- An inlet is drawn as the room a piece takes there: its box (often only 1 mm, a spawn point) grown by the piece,
   with its own box solid inside (drawn at least 4 mm a side).
-- **Middle: the 3D view.** Drag to turn it, right-drag to move, scroll to zoom. Hover a shape to see what it is;
-  click it to select it. **Frame** fits everything; **Zoom to selected** fits the selected shape.
-- **Right: the inspector** for the selected entry. Every number has its help text and unit, and a **-** and **+**
-  box to nudge it (10 mm, 5° or half an inch at a time). Moving a bar given by its two ends moves both ends. A
-  number you type is saved on Enter. A change the bench can't take (a size of 0, a plate tipped into an inlet's
-  room) is refused under the number you changed, and the box keeps it: **-** and **+** step from what the box shows,
-  so a step back undoes a refused step, and **+** from a refused size of 0 or less goes to the first size that
-  works. **-** is off where a step down would make a size 0 or less. A refused number goes when the file changes
-  it outside (the agent's edit), so a step never writes over that change.
-- **Add** buttons: Wheel, Plate, Bar, Hood (curve), Inlet, Outlet, CAD part and Shaft. The new entry is selected, ready
-  to change. **CAD part** asks for a part folder exported from FreeCAD, or the path of an STL or OBJ mesh and its
-  units.
-- **Rename** changes an entry's name everywhere the file mentions it. **Delete** removes it; it refuses while
-  something still uses it (a shaft with wheels on it) and says what.
+
+### Handles
+
+The selected shape has handles. Drag one:
+
+- an **arrow** to move the shape;
+- a **square** on a face to resize that side only (the far side stays put). A wheel's rim square sets its diameter
+  and its side squares its width; a bar's end squares set its length and its rim square its diameter;
+- a **ring** to turn the shape, in steps of 5°. On a plate or CAD part a ring changes one of the turns (rot_deg x, y
+  or z).
+
+Not every shape has all three: an inlet or outlet has no rings, and a hood or CAD part has no squares.
+
+Two shortcuts work on the faces of the selected shape: **Ctrl+drag** (⌘ on a Mac) a face resizes it, and
+**Shift+drag** a face moves the shape along that face's axis. A plain drag that doesn't start on a handle turns the
+view.
+
+A label beside the pointer shows the new value. Drags land on the same steps as **-** and **+** (10 mm or half an
+inch, 5°) and stop where a number can't go further (a size stops at one step). Letting go saves it as one change (one
+**Undo**). **Esc** during a drag cancels it.
+
+A wheel that shares its shaft (with another wheel or a CAD part's motor slot) moves only along the shaft, and doesn't
+turn (you can still resize it). Select the shaft (its rod) to move or turn all its wheels and belts together. A shaft
+that a CAD part's motor slot also drives keeps its line: its wheels and its rod move only along the shaft (the rod
+doesn't carry the CAD part), and the CAD part moves only along that line, or has no handles when its slots drive shafts
+on different lines. Hidden shapes and parts from an included file have no handles, and neither does a shaft that carries
+a wheel or belt from an included file.
+
+### The parts list
+
+- **Shafts are folders.** Each shaft's wheels and belts are listed under it; the triangle folds the folder. In the
+  view, a shaft with wheels is a thin rod you can click.
+- A wheel's inspector says **on shaft: name ▸**. **▸** selects the shaft. Picking another shaft there moves the wheel
+  onto that shaft's axis.
+- **Hide and show.** Point at a row and press its eye button to hide that part in the view, to see or click what is
+  behind it. A shaft's eye button hides the shaft and everything on it. Hiding never changes the file; it is
+  remembered until you close the browser tab.
+- Pointing at a row lights up the part in the view, and pointing at a shape lights up its row.
+- **Add** buttons: Wheel, Plate, Bar, Hood (curve), Inlet, Outlet, CAD part and Shaft. The new part is selected, ready
+  to change. With a shaft selected, **Wheel** puts the new wheel on that shaft. **CAD part** asks for a part folder
+  exported from FreeCAD, or the path of an STL or OBJ mesh and its units.
+
+### The inspector
+
+- Numbers are in groups with headings. Each has a circled **?**: point at it or click it for help.
+- Only settings that apply are shown. A shaft on `voltage` has no `target_rps` box, even if the file has one. If a
+  setting that isn't shown causes an error, the error shows under the choice that rules it out.
+- Choosing a mode (a shaft's control or what it is coupled to, or a plate's role) changes all the settings that go
+  with it in one change. What you had typed comes back if you switch back before reloading the page.
+- **Given by** switches how a shape is written: a bar by its two ends, or by its center, axis and length; a hood by
+  one radius, or one at each end. It does not remember what you typed: it works the new numbers out from the current
+  ones. A hood with two different radii gets their average as its one radius, which changes its shape (the page says
+  so). **Undo** brings the two radii back; switching back does not.
+- **Velocity** (an inlet's) has a switch on the right of its name: **X, Y, Z**, or **Speed + angles** (speed; up, in
+  degrees above level; left, in degrees left of forward). The line underneath shows the total speed with **X, Y, Z**,
+  and x, y and z with **Speed + angles**. The file always stores x, y and z.
+- A **-** and **+** box beside a number nudges it (10 mm, 5° or half an inch at a time; a velocity's speed by 0.1 m/s or
+  0.5 ft/s). Moving a bar given by its two ends moves both ends. A number you type is saved on Enter. A change the bench
+  can't take (a size of 0, a plate tipped into an inlet's room) is refused under the number you changed, and the box
+  keeps it: **-** and **+** step from what the box shows, so a step back undoes a refused step, and **+** from a refused
+  size of 0 or less goes to the first size that works. **-** is off where a step down would make a size 0 or less. A
+  refused number goes when the file changes it outside (the agent's edit), so a step never writes over that change.
+- **Rename** changes a part's name everywhere the file mentions it. **Delete** removes it; it refuses while something
+  still uses it (a shaft with wheels on it) and says what.
 - **Undo** and **Redo** work here as on the stage.
 
 While the editor is open, the idea stays put even if the agent works on another one.

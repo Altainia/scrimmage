@@ -556,7 +556,8 @@ class BenchSession:
 
     @staticmethod
     def fields() -> dict:
-        return fields_payload()
+        """fields_payload(), and `added`: what Add puts in a new entry of each section (bench_edits.DEFAULTS)."""
+        return {**fields_payload(), "added": bench_edits.DEFAULTS}
 
     def _check_open(self) -> None:
         """409 for a request that got this session before an open replaced it (lock held)."""
@@ -577,7 +578,7 @@ class BenchSession:
             if idea.bench is None:
                 return {}
             if idea.view is None:
-                idea.view = bench_view(build_bench(idea.bench))
+                idea.view = bench_view(build_bench(idea.bench), idea.bench)
             return idea.view
 
     def _sources(self, raw: dict, base: Path, stack: tuple[Path, ...]) -> dict[str, Path]:

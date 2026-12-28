@@ -269,6 +269,8 @@ ALLOWED = {
     ('scrimmage/assembler/static/settings.js', 'the server answered {}'): FALLBACK,
     ('scrimmage/assembler/static/part.js',
      '<svg viewBox="0 0 16 16" class="icon" aria-hidden="true"><path d="{}"/></svg>'): MARKUP + ' (the eye icon)',
+    ('scrimmage/assembler/static/bench_edit.js',
+     '<svg viewBox="0 0 16 16" class="icon" aria-hidden="true"><path d="{}"/></svg>'): MARKUP + ' (the eye icon)',
     ('scrimmage/assembler/static/step_editor.js',
      '<svg viewBox="0 0 16 16" class="icon icon-{}" aria-hidden="true"><path d="{}"/></svg>'):
         MARKUP + ' (an icon)',

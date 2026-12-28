@@ -15,8 +15,9 @@ EXAMPLES = Path(__file__).resolve().parent.parent / "examples" / "bench"
 
 def _view(name):
     p = EXAMPLES / f"{name}.toml"
-    built = build_bench(parse_bench(tomllib.loads(p.read_text()), p.parent))
-    return built, bench_view(built)
+    bench = parse_bench(tomllib.loads(p.read_text()), p.parent)
+    built = build_bench(bench)
+    return built, bench_view(built, bench)
 
 
 def test_bounce_bar_shapes_and_boxes():
@@ -52,3 +53,93 @@ def test_an_inlet_is_drawn_as_the_room_a_piece_takes():
     size = [h - l for l, h in zip(inlet["lo"], inlet["hi"])]
     spawn = [h - l for l, h in zip(inlet["spawn"]["lo"], inlet["spawn"]["hi"])]
     assert all(s > sp + 0.02 for s, sp in zip(size, spawn)), (size, spawn)
+
+
+def test_shafts_have_rods():
+    """Each shaft with a wheel is drawn as a rod on its wheels' axis line, past the outer wheel faces by 2 cm each end."""
+    import numpy as np
+    _, v = _view("pinch_car")
+    rods = {r["instance"]: r for r in v["shafts"]}
+    assert set(rods) == {"shaft.top", "shaft.bottom"}
+    for name, z in (("top", 0.045), ("bottom", -0.045)):
+        r = rods[f"shaft.{name}"]
+        assert r["radius"] == pytest.approx(0.006)
+        a, b = np.array(r["a"]), np.array(r["b"])
+        for p in (a, b):   # on the wheel's axis line: through (0, 0, z) along y
+            assert p[0] == pytest.approx(0.0, abs=1e-9) and p[2] == pytest.approx(z, abs=1e-9)
+        assert sorted([a[1], b[1]]) == pytest.approx([-0.06, 0.06])   # 0.08 m wide wheel + 0.02 m each end
+    json.dumps(v)
+
+
+def test_a_shaft_without_wheels_has_no_rod():
+    p = EXAMPLES / "pinch_car.toml"
+    raw = tomllib.loads(p.read_text())
+    raw["shaft"]["spare"] = {"motor": "KrakenX60", "target_rps": 40, "kP": 0.5, "wheel_inertia": 0.001}
+    bench = parse_bench(raw, p.parent)
+    v = bench_view(build_bench(bench), bench)
+    assert "shaft.spare" not in {r["instance"] for r in v["shafts"]}
+
+
+# A part folder with a roller on a motor slot (its hinge 5 cm above the part's origin, along y), and one with a
+# second roller 0.2216 m below it: on bounce bar's top and bottom wheel lines when placed at z 0.0608.
+ROLLER = """
+[part]
+name = "roller"
+format = 1
+
+[[body]]
+name = "frame"
+mass = 0.5
+geom = [{ box = [0.02, 0.02, 0.005], pos = [0.0, 0.0, 0.0] }]
+
+[[body]]
+name = "roller"
+parent = "frame"
+mass = 0.2
+pos = [0.0, 0.0, 0.05]
+joint = { name = "spin", hinge = "y" }
+geom = [{ cylinder = [0.03, 0.04], axis = "y" }]
+
+[[motor]]
+slot = "roller_motor"
+joint = "spin"
+motor = "NEO"
+"""
+ROLLER2 = ROLLER + """
+[[body]]
+name = "roller2"
+parent = "frame"
+mass = 0.2
+pos = [0.0, 0.0, -0.1716]
+joint = { name = "spin2", hinge = "y" }
+geom = [{ cylinder = [0.03, 0.04], axis = "y" }]
+
+[[motor]]
+slot = "roller2_motor"
+joint = "spin2"
+motor = "NEO"
+"""
+ROLLER_CAD = '\n[[cad]]\nname = "box"\npart = "parts/roller"\ncenter = [0.0, 0.3, 0.0608]\nslots = { roller_motor = "top" }\n'
+
+
+def write_roller(folder: Path, part: str = ROLLER) -> None:
+    (folder / "parts" / "roller").mkdir(parents=True, exist_ok=True)
+    (folder / "parts" / "roller" / "part.toml").write_text(part)
+
+
+def test_a_cad_slot_on_a_wheeled_shaft_is_marked(tmp_path):
+    """A shaft a [[cad]] slot drives is `anchored`; the CAD part gives the line its joints share (or None when its
+    slots drive two different lines), for the editor's handles (bench_handles.js, ruling R13)."""
+    write_roller(tmp_path)
+    raw = tomllib.loads((EXAMPLES / "bounce_bar.toml").read_text() + ROLLER_CAD)
+    bench = parse_bench(raw, tmp_path)
+    v = bench_view(build_bench(bench), bench)
+    assert {r["instance"]: r["anchored"] for r in v["shafts"]} == {"shaft.top": True, "shaft.bottom": False}
+    assert v["cads"] == {"cad.box": {"line": pytest.approx([0.0, 1.0, 0.0])}}
+    write_roller(tmp_path, ROLLER2)
+    raw = tomllib.loads((EXAMPLES / "bounce_bar.toml").read_text()
+                       + ROLLER_CAD.replace('roller_motor = "top" }', 'roller_motor = "top", roller2_motor = "bottom" }'))
+    bench = parse_bench(raw, tmp_path)
+    v = bench_view(build_bench(bench), bench)
+    assert v["cads"] == {"cad.box": {"line": None}}
+    json.dumps(v)

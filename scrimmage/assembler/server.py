@@ -126,9 +126,11 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
         anyone, turns it false; after a restart, true when no idea's file or run is newer)}. The page shows the
         result on the stage while on_stage is true, and an idea's latest when it is clicked.
         Outside changes (files, log, focus, lock) show within 0.25 s.
-  GET  /api/bench/fields           -> bench.fields.fields_payload(): every field's help, unit, choices and limit.
+  GET  /api/bench/fields           -> bench.fields.fields_payload(): every field's help, unit, choices and limit;
+        `added`: what Add puts in a new entry of each section.
   GET  /api/bench/view?file=F      -> bench_view of the idea (an inlet's box is the room a piece takes there, its
-        own box in `spawn`), or {} while it has errors.
+        own box in `spawn`; `shafts`: each shaft with a wheel as a rod {instance, a, b, radius}), or {} while it has
+        errors.
   GET  /api/bench/idea?file=F      -> {own: the file's tables as plain values, included: {entry key (bar.kicker,
         shaft.top, piece): the include file it comes from (relative to the folder)}, merged: the bench after
         includes}.

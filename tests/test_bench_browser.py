@@ -4,6 +4,7 @@ The fixtures (Chromium lookup, the Server helper) live in tests/test_assembler_b
 copies of examples/bench/bounce_bar.toml and pinch_car.toml; bounce bar is the newer, so it starts on stage.
 """
 import json
+import math
 import os
 import re
 import shutil
@@ -809,6 +810,18 @@ def test_click_shape_selects_and_plus_moves_it(make_bench_page, tmp_path, units)
     assert not page.is_visible("#bench-editor")
 
 
+def test_hovering_a_shape_shows_its_entry_in_a_tip(make_bench_page):
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    page.wait_for_timeout(300)
+    p = page.evaluate("__scrimmageBench.editor.screenPos('bar.kicker')")
+    page.mouse.move(p["x"], p["y"])
+    page.wait_for_function("__scrimmageBench.editor.hovered === 'bar.kicker'")
+    page.wait_for_selector("#bench-editor-view .view-tip:not([hidden])")
+    assert page.text_content("#bench-editor-view .view-tip") == "bar.kicker"
+
+
 def test_a_second_plus_counts_when_the_idea_reads_slowly(make_bench_page, tmp_path, units):
     """An edit bumps the session twice (the edit, then the talked-about list it writes): when the second bump's state
     comes while the edit's own refresh is still reading the idea, the next + still steps from the edited value."""
@@ -867,9 +880,9 @@ def _feeder(make_bench_page, tmp_path):
 
 def _step(page, key, axis, sign):
     """Click - or + on `key`'s box `axis` and wait for its answer (an edit saved or refused)."""
-    v = page.evaluate("[__scrimmageBench.state.version, JSON.stringify(__scrimmageBench.errors)]")
+    v = page.evaluate("[__scrimmageBench.state.version, JSON.stringify(__scrimmageBench.bench.errors)]")
     page.click(f"#bench-inspector [data-field='{key}'] button[data-step='{sign}'][data-axis='{axis}']")
-    page.wait_for_function("(v) => __scrimmageBench.state.version > v[0] || JSON.stringify(__scrimmageBench.errors) !== v[1]",
+    page.wait_for_function("(v) => __scrimmageBench.state.version > v[0] || JSON.stringify(__scrimmageBench.bench.errors) !== v[1]",
                            arg=v)
     page.wait_for_timeout(100)
 
@@ -969,6 +982,105 @@ def test_an_inlet_shows_its_spawn_box_inside_its_room(make_bench_page, tmp_path)
     spawns = page.evaluate("__scrimmageBench.editor.spawns")
     assert [s["instance"] for s in spawns] == ["inlet.feed"]
     assert all(0.001 <= x < 0.01 for x in spawns[0]["size"])   # 1 mm, drawn at least a few mm so it shows
+
+
+def test_shape_editor_orbits_about_the_pointer(make_bench_page):
+    """A drag that starts over a shape turns the view about the point under the pointer, as the Part tab does."""
+    page = make_bench_page()
+    page.click("#bench-strip [data-file='pinch_car.toml']")
+    _on_stage(page, "pinch car")
+    _open_editor(page)
+    page.wait_for_timeout(300)
+    p = page.evaluate("__scrimmageBench.editor.screenPos('wheel.top')")
+    assert p, "the top wheel is on screen"
+    page.mouse.move(p["x"], p["y"])
+    page.mouse.down()
+    page.mouse.move(p["x"] + 40, p["y"] + 10, steps=4)
+    page.mouse.up()
+    x, y, z = page.evaluate("__scrimmageBench.editor.pivot()")
+    # the top wheel: center (0, 0, 0.045), axis along y, 0.06 m across and 0.08 m wide
+    assert (x ** 2 + (z - 0.045) ** 2) ** 0.5 <= 0.03 + 0.02 and abs(y) <= 0.04 + 0.02, (x, y, z)
+    assert page.evaluate("__scrimmageBench.editor.selected") is None   # a drag isn't a click
+
+
+def test_a_turn_ring_is_the_axis_its_rot_deg_component_turns_the_shape_about(make_bench_page):
+    """bench_axes.js ringAxis: changing only one rot_deg component turns the shape about that component's ring axis,
+    by the loader's own rotation (quat_from_rpy: x, then y, then z about the fixed axes), with two or three components
+    set."""
+    import numpy as np
+    from scrimmage.parts.model import quat_from_rpy
+    page = make_bench_page()
+    cases = [[25.0, -35.0, 0.0], [0.0, 30.0, 50.0], [20.0, -30.0, 40.0]]
+    got = page.evaluate("""async (cases) => {
+        const m = await import(new URL("bench_axes.js", document.baseURI).href);
+        return cases.map((rot) => ["x", "y", "z"].map((a) => m.ringAxis(a, rot).toArray()));
+    }""", cases)
+
+    def mul(p, q):
+        pw, px, py, pz = p
+        qw, qx, qy, qz = q
+        return [pw * qw - px * qx - py * qy - pz * qz, pw * qx + px * qw + py * qz - pz * qy,
+                pw * qy - px * qz + py * qw + pz * qx, pw * qz + px * qy - py * qx + pz * qw]
+
+    for rot, rings in zip(cases, got):
+        q1 = quat_from_rpy(rot)
+        inv = [q1[0], -q1[1], -q1[2], -q1[3]]
+        for j in range(3):
+            bumped = list(rot)
+            bumped[j] += 0.01
+            d = mul(quat_from_rpy(bumped), inv)   # the turn the change makes, in the bench frame
+            axis = np.array(d[1:]) * np.sign(d[0])
+            axis /= np.linalg.norm(axis)
+            assert np.allclose(rings[j], axis, atol=1e-6), (rot, "xyz"[j], rings[j], axis)
+
+
+def test_an_own_axis_field_marks_the_shapes_own_axis(make_bench_page, tmp_path):
+    """plate.surface_speed runs along the plate's own x (fields.toml axis = "x"): on a plate turned 90 degrees about z
+    its arrow points along the bench's y. A center component's arrow stays on the bench's axis."""
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text().replace("size = [0.26, 0.2, 0.01]", "size = [0.26, 0.2, 0.01]\nrot_deg = [0.0, 0.0, 90.0]", 1))
+    page = make_bench_page(before)
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    page.evaluate("__scrimmageBench.select('plate.feeder')")
+    page.wait_for_selector("#bench-inspector [data-key='plate.feeder.surface_speed']")
+    page.focus("#bench-inspector [data-key='plate.feeder.surface_speed']")
+    assert page.evaluate("__scrimmageBench.editor.marker") == {"instance": "plate.feeder", "kind": "move", "axis": "x"}
+    assert page.evaluate("__scrimmageBench.editor.markerDir") == pytest.approx([0, 1, 0], abs=1e-6)
+    page.focus("#bench-inspector input[data-key='plate.feeder.center#0']")
+    assert page.evaluate("__scrimmageBench.editor.markerDir") == pytest.approx([1, 0, 0], abs=1e-6)
+
+
+def test_shape_editor_shows_an_axis_triad(make_bench_page):
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    page.wait_for_function("__scrimmageBench.editor.triad === true")
+    assert page.evaluate("__scrimmageBench.editor.triadLabels") == ["x forward", "y across", "z up"]
+
+
+def test_focusing_an_axis_box_marks_that_axis_on_the_shape(make_bench_page, tmp_path):
+    page, _ = _feeder(make_bench_page, tmp_path)
+    marker = "__scrimmageBench.editor.marker"
+    page.focus("#bench-inspector input[data-key='plate.feeder.size#2']")
+    assert page.evaluate(marker) == {"instance": "plate.feeder", "kind": "size", "axis": "z"}
+    assert page.evaluate("__scrimmageBench.editor.hovered") == "plate.feeder"   # the shape is highlighted too
+    page.hover("#bench-inspector input[data-key='plate.feeder.rot_deg#1']")
+    assert page.evaluate(marker) == {"instance": "plate.feeder", "kind": "turn", "axis": "y"}
+    page.hover("#bench-inspector input[data-key='plate.feeder.center#0']")
+    assert page.evaluate(marker) == {"instance": "plate.feeder", "kind": "move", "axis": "x"}
+    page.evaluate("document.activeElement.blur()")
+    page.mouse.move(2, 2)
+    assert page.evaluate(marker) is None
+    assert page.evaluate("__scrimmageBench.editor.hovered") is None
+    page.evaluate("__scrimmageBench.select('wheel.top')")
+    page.wait_for_selector("#bench-inspector input[data-key='wheel.top.diameter#0']")
+    page.focus("#bench-inspector input[data-key='wheel.top.diameter#0']")
+    assert page.evaluate(marker) == {"instance": "wheel.top", "kind": "measure", "axis": None}
+    # a field tied to no axis marks nothing
+    page.focus("#bench-inspector select[data-key='wheel.top.tread']")
+    assert page.evaluate(marker) is None
 
 
 # The add / delete tests make many round trips one after another (each a write, a long poll and a redraw); under a
@@ -1118,6 +1230,689 @@ def test_help_text_shown_for_field(make_bench_page, tmp_path, units):
     _wait_file(f, lambda t: 'name = "flipper"' in t)
     page.wait_for_selector("#bench-entries [data-entry='bar.flipper'][aria-pressed='true']")
     assert page.text_content("#bench-inspector-title") == "flipper — bar"
+
+
+# -- shafts as folders, rods, hide and show, two-way hover (spec 3 and 6) --------------------------------------------
+def test_wheels_are_listed_under_their_shaft(make_bench_page):
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    folder = "#bench-entries li[data-item='shaft.top']"
+    page.wait_for_selector(f"{folder} > ul [data-entry='wheel.top']")
+    assert page.query_selector("#bench-entries > li > .bench-entry-row [data-entry='wheel.top']") is None   # not top level
+    assert page.query_selector("#bench-entries > li > .bench-entry-row [data-entry='plate.feeder']")       # others are
+    assert page.get_attribute(f"{folder} .bench-fold", "aria-expanded") == "true"
+    page.click(f"{folder} .bench-fold")   # the folder collapses
+    page.wait_for_selector(f"{folder} > ul", state="hidden")
+    assert page.get_attribute(f"{folder} .bench-fold", "aria-expanded") == "false"
+    page.click(f"{folder} .bench-fold")
+    page.wait_for_selector(f"{folder} > ul [data-entry='wheel.top']")
+    page.click(f"{folder} [data-entry='wheel.top']")   # selecting a nested wheel works as before
+    page.wait_for_function("__scrimmageBench.editor.selected === 'wheel.top'")
+
+
+def test_a_wheel_naming_a_missing_shaft_is_at_top_level(make_bench_page):
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text().replace('shaft = "top"', 'shaft = "nowhere"', 1))
+    page = make_bench_page(before)
+    _on_stage(page, "bounce bar")
+    page.click("#bench-edit")
+    page.wait_for_selector("#bench-editor:not([hidden])")
+    row = "#bench-entries > li > .bench-entry-row [data-entry='wheel.top']"
+    page.wait_for_selector(row)
+    assert page.query_selector(f"{row} .dot-error")   # with its usual error
+    # the shaft still lists, empty
+    assert page.query_selector("#bench-entries li[data-item='shaft.top'] > .bench-entry-row [data-entry='shaft.top']")
+    # its inspector keeps the error, and the link to its shaft is off
+    page.click(row)
+    page.wait_for_selector("#bench-inspector [data-field='wheel.top.shaft'] .bench-goto-shaft")
+    assert page.is_disabled("#bench-inspector [data-field='wheel.top.shaft'] .bench-goto-shaft")
+    assert page.query_selector("#bench-inspector .field-msg.error")
+
+
+def test_a_shaft_rod_is_drawn_and_selects_the_shaft(make_bench_page):
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    page.wait_for_function("__scrimmageBench.editor.rods.length === 2")
+    assert sorted(page.evaluate("__scrimmageBench.editor.rods")) == ["shaft.bottom", "shaft.top"]
+    page.wait_for_timeout(300)
+    p = page.evaluate("__scrimmageBench.editor.screenPos('shaft.top')")
+    assert p, "the rod shows past the wheel"
+    page.mouse.move(p["x"], p["y"])
+    page.wait_for_function("__scrimmageBench.editor.hovered === 'shaft.top'")
+    page.mouse.click(p["x"], p["y"])
+    page.wait_for_function("__scrimmageBench.editor.selected === 'shaft.top'")
+    page.wait_for_selector("#bench-inspector [data-field='shaft.top.motor']")
+
+
+def test_hide_and_show_parts(make_bench_page, tmp_path):
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    before = f.read_text()
+    page.wait_for_timeout(300)
+    p = page.evaluate("__scrimmageBench.editor.screenPos('plate.feeder')")
+    assert p
+    row = "#bench-entries li[data-item='plate.feeder']"
+    page.hover(f"{row} [data-entry='plate.feeder']")
+    page.click(f"{row} .part-eye")
+    page.wait_for_function("__scrimmageBench.editor.hidden.includes('plate.feeder')")
+    assert "plate.feeder" not in page.evaluate("__scrimmageBench.editor.visible")   # not drawn
+    assert page.evaluate("__scrimmageBench.editor.screenPos('plate.feeder')") is None
+    page.mouse.click(p["x"], p["y"])   # a click there reaches what's behind (here nothing, or another shape)
+    page.wait_for_timeout(200)
+    assert _selected(page) != "plate.feeder"
+    assert "hidden-entry" in page.get_attribute(row, "class")   # dimmed, with a crossed eye
+    assert page.get_attribute(f"{row} .part-eye", "aria-pressed") == "true"
+    assert "off" in page.get_attribute(f"{row} .part-eye", "class")
+    # the shaft's eye hides its rod and its wheels
+    shaft = "#bench-entries li[data-item='shaft.top']"
+    page.hover(f"{shaft} > .bench-entry-row [data-entry='shaft.top']")
+    page.click(f"{shaft} > .bench-entry-row .part-eye")
+    page.wait_for_function("__scrimmageBench.editor.hidden.includes('shaft.top')")
+    vis = page.evaluate("__scrimmageBench.editor.visible")
+    assert "wheel.top" not in vis and "shaft.top" not in vis and "wheel.bottom" in vis and "shaft.bottom" in vis
+    assert "hidden-entry" in page.get_attribute(f"{shaft} li[data-item='wheel.top']", "class")
+    # a reload keeps the hidden set
+    page.reload()
+    page.wait_for_function("window.__scrimmageBench && __scrimmageBench.state && __scrimmageBench.shown")
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    page.wait_for_function("__scrimmageBench.editor.rods.length === 2")
+    vis = page.evaluate("__scrimmageBench.editor.visible")
+    assert "plate.feeder" not in vis and "wheel.top" not in vis and "shaft.top" not in vis
+    assert "hidden-entry" in page.get_attribute(row, "class")
+    # Show all puts everything back
+    page.click("#bench-edit-show-all")
+    page.wait_for_function("__scrimmageBench.editor.hidden.length === 0")
+    vis = page.evaluate("__scrimmageBench.editor.visible")
+    assert {"plate.feeder", "wheel.top", "shaft.top"} <= set(vis)
+    assert page.is_disabled("#bench-edit-show-all")
+    # Hide hides the selected entry
+    page.evaluate("__scrimmageBench.select('bar.kicker')")
+    page.click("#bench-edit-hide")
+    page.wait_for_function("__scrimmageBench.editor.hidden.includes('bar.kicker')")
+    page.wait_for_selector("#bench-inspector [data-field='bar.kicker.spring']")   # its inspector still shows
+    assert f.read_text() == before   # hiding is the view's only
+
+
+def test_hover_is_two_way(make_bench_page):
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    page.hover("#bench-entries [data-entry='wheel.top']")
+    page.wait_for_function("__scrimmageBench.editor.listHover === 'wheel.top'")
+    assert page.evaluate("__scrimmageBench.editor.hovered") == "wheel.top"
+    page.hover("#bench-entries [data-entry='shaft.top']")   # a shaft row lights its rod and its wheels
+    page.wait_for_function("__scrimmageBench.editor.listHover === 'shaft.top'")
+    assert sorted(page.evaluate("__scrimmageBench.editor.lit")) == ["shaft.top", "wheel.top"]
+    page.hover("#bench-entries [data-entry='piece']")   # no shape: nothing lit
+    page.wait_for_function("__scrimmageBench.editor.listHover === null")
+    assert page.evaluate("__scrimmageBench.editor.lit") == []
+    page.mouse.move(2, 2)
+    page.wait_for_timeout(300)
+    p = page.evaluate("__scrimmageBench.editor.screenPos('wheel.top')")
+    page.mouse.move(p["x"], p["y"])
+    page.wait_for_function("__scrimmageBench.editor.rowHovered === 'wheel.top'")
+    assert "hovered" in page.get_attribute("#bench-entries [data-entry='wheel.top']", "class")
+
+
+def test_add_wheel_on_a_selected_shaft_lands_on_its_axis(make_bench_page, tmp_path):
+    page, f = _editing_bounce_bar(make_bench_page, tmp_path)
+    page.click("#bench-entries [data-entry='shaft.top']")
+    page.wait_for_function("__scrimmageBench.editor.selected === 'shaft.top'")
+    page.click("#bench-add [data-add='wheel']")
+    page.wait_for_function("__scrimmageBench.editor.selected === 'wheel.wheel1'")
+    text = _wait_file(f, lambda t: 'name = "wheel1"' in t, SLOW_S)
+    w = _entry(text, "wheel", "wheel1")
+    assert w["shaft"] == "top"
+    assert w["axis"] == pytest.approx([0.0, -1.0, 0.0])
+    assert w["center"][0] == pytest.approx(0.0, abs=1e-9) and w["center"][2] == pytest.approx(0.1108, abs=1e-9)
+    assert abs(w["center"][1]) >= 0.1 - 1e-9   # past the top wheel (0.1 m wide, centered): no overlap
+    assert "[shaft.wheel1]" not in text   # no shaft of its own
+    page.wait_for_function("__scrimmageBench.editor.instances.includes('wheel.wheel1')")
+    page.wait_for_selector("#bench-entries li[data-item='shaft.top'] > ul [data-entry='wheel.wheel1']")
+    assert page.query_selector("#bench-entries .dot-error") is None
+
+
+def test_wheel_inspector_links_to_its_shaft(make_bench_page, tmp_path):
+    """A wheel's shaft is a select ("on shaft: top") with a ▸ that selects the shaft, opening its folder. Choosing
+    another shaft moves the wheel onto its axis line in the same edit, past its wheel, keeping its own size; onto a
+    shaft with no wheel (a spare one) only `shaft` changes."""
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text().replace("[shaft.top]", "[shaft.spare]\nmotor = \"KrakenX60\"\ntarget_rps = 30\n"
+                                           "kP = 0.3\nwheel_inertia = 0.001\n\n[shaft.top]", 1))
+    page = make_bench_page(before)
+    page.set_default_timeout(SLOW_MS)
+    _on_stage(page, "bounce bar", timeout=SLOW_MS)
+    _open_editor(page)
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    page.click("#bench-entries li[data-item='shaft.top'] .bench-fold")   # folded first
+    page.wait_for_selector("#bench-entries li[data-item='shaft.top'] > ul", state="hidden")
+    page.evaluate("__scrimmageBench.select('wheel.top')")
+    box = "#bench-inspector select[data-key='wheel.top.shaft']"
+    page.wait_for_selector(box)
+    assert page.input_value(box) == "top"
+    assert page.evaluate("(s) => document.querySelector(s).selectedOptions[0].textContent", box) == "on shaft: top"
+    page.click("#bench-inspector [data-field='wheel.top.shaft'] .bench-goto-shaft")
+    page.wait_for_function("__scrimmageBench.editor.selected === 'shaft.top'")
+    page.wait_for_selector("#bench-entries li[data-item='shaft.top'] > ul [data-entry='wheel.top']")   # unfolded
+    page.evaluate("__scrimmageBench.select('wheel.top')")
+    page.wait_for_selector(box)
+    _choose(page, "wheel.top.shaft", "bottom")
+    text = _wait_file(f, lambda t: _entry(t, "wheel", "top")["shaft"] == "bottom", SLOW_S)
+    w = _entry(text, "wheel", "top")
+    # bottom's axis line: through (0, 0, -0.1108) along y (its wheel leaves axis out: the default [0, 1, 0])
+    assert w["center"][0] == pytest.approx(0.0, abs=1e-9) and w["center"][2] == pytest.approx(-0.1108, abs=1e-9)
+    assert abs(w["center"][1]) >= 0.1 - 1e-9   # past the bottom wheel (0.1 m wide, centered): no overlap
+    assert w["axis"] == pytest.approx([0.0, 1.0, 0.0])
+    assert w["diameter"] == pytest.approx(0.1016) and w["width"] == pytest.approx(0.1)   # its own size
+    page.wait_for_selector("#bench-entries li[data-item='shaft.bottom'] > ul [data-entry='wheel.top']")
+    page.wait_for_function("__scrimmageBench.editor.instances.includes('wheel.top')")
+    assert page.query_selector("#bench-entries .dot-error") is None
+    # onto a shaft with no wheel: the pose stays
+    page.wait_for_selector(box)
+    _choose(page, "wheel.top.shaft", "spare")
+    text = _wait_file(f, lambda t: _entry(t, "wheel", "top")["shaft"] == "spare", SLOW_S)
+    assert _entry(text, "wheel", "top")["center"] == w["center"] and _entry(text, "wheel", "top")["axis"] == w["axis"]
+    page.wait_for_selector("#bench-entries li[data-item='shaft.spare'] > ul [data-entry='wheel.top']")
+    assert page.query_selector("#bench-entries .dot-error") is None
+
+
+def _shaft_top(page, select="shaft.top"):
+    _on_stage(page, "bounce bar")
+    page.click("#bench-edit")
+    page.wait_for_selector("#bench-editor:not([hidden])")
+    page.evaluate("(k) => __scrimmageBench.select(k)", select)
+    page.wait_for_function("(k) => __scrimmageBench.editor.selected === k", arg=select)
+    page.wait_for_selector("#bench-inspector .bench-field")
+
+
+def _field(page, key):
+    return page.query_selector(f"#bench-inspector [data-field='{key}']")
+
+
+def _choose(page, key, value):
+    """Choose `value` in `key`'s list and wait for the edit's answer (saved or refused) and its redraw. It waits first
+    for the idea read of the latest version to be drawn, so the list chosen in isn't replaced by a late redraw."""
+    drawn = "__scrimmageBench.idea && __scrimmageBench.idea.version === __scrimmageBench.state.version"
+    page.wait_for_function(drawn)
+    v = page.evaluate("[__scrimmageBench.state.version, JSON.stringify(__scrimmageBench.bench.errors)]")
+    page.select_option(f"#bench-inspector select[data-key='{key}']", value)
+    page.wait_for_function("(v) => __scrimmageBench.state.version > v[0] || JSON.stringify(__scrimmageBench.bench.errors) !== v[1]",
+                           arg=v)
+    page.wait_for_function(drawn)
+    page.wait_for_timeout(100)
+
+
+def _set_top(folder, **keys):
+    """bounce_bar.toml's [shaft.top] with `keys` added or replaced (None removes one)."""
+    f = folder / "bounce_bar.toml"
+    head, rest = f.read_text().split("[shaft.top]\n", 1)
+    body, tail = rest.split("\n\n", 1)
+    lines = dict(line.split(" = ", 1) for line in body.splitlines())
+    for k, v in keys.items():
+        if v is None:
+            lines.pop(k, None)
+        else:
+            lines[k] = json.dumps(v)
+    f.write_text(head + "[shaft.top]\n" + "\n".join(f"{k} = {v}" for k, v in lines.items()) + "\n\n" + tail)
+
+
+def test_help_is_behind_a_question_mark(make_bench_page):
+    """No help text shows until asked for: each field's help is behind a "?" after its label, shown as a popover
+    on focus (and hover), and it is the field's description for screen readers."""
+    page = make_bench_page()
+    _shaft_top(page)
+    help_text = "the speed to hold, in turns per second"
+    visible = "els => els.filter(e => e.offsetParent !== null).map(e => e.textContent)"
+    assert not [x for x in page.eval_on_selector_all("#bench-inspector p, #bench-inspector [role='tooltip']", visible)
+                if help_text in x]
+    q = "#bench-inspector [data-field='shaft.top.target_rps'] button.help-q"
+    assert page.text_content(q).strip() == "?"
+    pop = page.get_attribute(q, "aria-describedby")
+    assert pop and not page.is_visible(f"#{pop}")
+    page.focus(q)
+    page.wait_for_selector(f"#{pop}", state="visible")
+    assert page.text_content(f"#{pop}") == help_text
+    box = page.get_attribute("#bench-inspector input[data-key='shaft.top.target_rps']", "aria-describedby")
+    assert pop in (box or "").split()
+    page.evaluate("document.activeElement.blur()")
+    page.wait_for_selector(f"#{pop}", state="hidden")
+
+
+def test_fields_are_grouped(make_bench_page):
+    page = make_bench_page()
+    _shaft_top(page)
+    heads = page.eval_on_selector_all("#bench-inspector .bench-fgroup-head", "els => els.map(e => e.textContent)")
+    assert heads == ["Motor", "Control", "Inertia", "Coupling"], heads
+    # a thin line between one group and the next
+    lines = page.eval_on_selector_all("#bench-inspector .bench-fgroup",
+                                      "els => els.map(e => parseFloat(getComputedStyle(e).borderTopWidth))")
+    assert lines[0] == 0 and all(x > 0 for x in lines[1:]), lines
+    groups = page.eval_on_selector_all("#bench-inspector .bench-fgroup",
+                                       "els => els.map(e => [...e.querySelectorAll('[data-field]')].map(f => f.dataset.field.split('.').pop()))")
+    assert groups[0] == ["motor", "count", "gearing"] and "target_rps" in groups[1] and groups[3] == ["coupled_to"], groups
+
+
+# -- velocity as components or speed and angles ------------------------------------------------------------------
+
+def _inlet(page):
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    page.evaluate("__scrimmageBench.select('inlet.feed')")
+    page.wait_for_selector("#bench-inspector [data-field='inlet.feed.velocity']")
+
+
+VEL = "#bench-inspector [data-field='inlet.feed.velocity']"
+
+
+def _vboxes(page) -> list[str]:
+    return page.eval_on_selector_all(f"{VEL} input.bench-vnum", "els => els.map(e => e.value)")
+
+
+def _readout(page) -> str:
+    return page.text_content(f"{VEL} .vec-readout").strip()
+
+
+def _vmode(page, which):
+    page.click(f"{VEL} .vmode button[data-vmode='{which}']")
+    page.wait_for_selector(f"{VEL} .vmode button[data-vmode='{which}'][aria-pressed='true']")
+
+
+def _vtype(page, part, text):
+    """Type `text` in the velocity box `part` (0, 1, 2) and wait for the edit's answer and its redraw."""
+    v = page.evaluate("[__scrimmageBench.state.version, JSON.stringify(__scrimmageBench.bench.errors)]")
+    box = f"#bench-inspector input[id$='-velocity-{part}']"
+    page.fill(box, text)
+    page.press(box, "Enter")
+    page.wait_for_function("(v) => __scrimmageBench.state.version > v[0] || JSON.stringify(__scrimmageBench.bench.errors) !== v[1]",
+                           arg=v)
+    page.wait_for_function("__scrimmageBench.idea && __scrimmageBench.idea.version === __scrimmageBench.state.version")
+    page.wait_for_timeout(100)
+
+
+def _velocity(f: Path):
+    return _entry(f.read_text(), "inlet", "feed").get("velocity")
+
+
+def test_velocity_xyz_shows_the_speed(make_bench_page, units):
+    """X, Y, Z is the default: the three component boxes, with the speed read out under them; the switch sits at the
+    right end of the field's label row."""
+    units("metric")
+    page = make_bench_page()
+    _inlet(page)
+    assert page.get_attribute(f"{VEL} .vmode button[data-vmode='xyz']", "aria-pressed") == "true"
+    assert [float(x) for x in _vboxes(page)] == [2, 0, 0]
+    assert _readout(page) == "speed 2.00 m/s"
+    assert page.evaluate(f"""(() => {{ const row = document.querySelector("{VEL} .bench-label-row");
+        return row.lastElementChild.classList.contains('vmode'); }})()""")
+    units("imperial")
+    page.reload()
+    page.wait_for_function("window.__scrimmageBench && __scrimmageBench.state && __scrimmageBench.shown")
+    _inlet(page)
+    assert _readout(page) == "speed 6.56 ft/s"
+
+
+def test_velocity_speed_and_angles_round_trip(make_bench_page, tmp_path, units):
+    units("metric")
+    page = make_bench_page()
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _inlet(page)
+    _vmode(page, "angles")
+    assert [float(x) for x in _vboxes(page)] == [2, 0, 0]   # speed, up, left
+    assert page.evaluate("sessionStorage.getItem('bench-vmode:inlet.velocity')") == "angles"
+    _vtype(page, 1, "20")   # up 20 degrees keeps the speed
+    text = _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"][2] != 0)
+    assert _entry(text, "inlet", "feed")["velocity"] == pytest.approx([1.879, 0.0, 0.684], abs=0.001)
+    assert _readout(page) == "x 1.88, y 0.00, z 0.68 m/s"
+    assert float(_vboxes(page)[1]) == pytest.approx(20, abs=0.1)
+    _vtype(page, 0, "3")    # speed 3 keeps the direction
+    text = _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"][0] > 2)
+    assert _entry(text, "inlet", "feed")["velocity"] == pytest.approx([2.819, 0.0, 1.026], abs=0.001)
+    assert _readout(page) == "x 2.82, y 0.00, z 1.03 m/s"
+    # a step on left turns it 5 degrees, keeping speed and up
+    v = page.evaluate("__scrimmageBench.state.version")
+    page.click(f"{VEL} button[data-step='+'][data-axis='2']")
+    page.wait_for_function("(v) => __scrimmageBench.state.version > v", arg=v)
+    text = _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"][1] != 0)
+    x, y, z = _entry(text, "inlet", "feed")["velocity"]
+    assert math.degrees(math.atan2(y, x)) == pytest.approx(5, abs=0.1) and math.hypot(x, y, z) == pytest.approx(3, abs=0.002)
+    # the page has read the stepped idea (the boxes are drawn from it), as _vtype waits
+    page.wait_for_function("__scrimmageBench.idea && __scrimmageBench.idea.version === __scrimmageBench.state.version")
+    # back to the components
+    _vmode(page, "xyz")
+    assert [float(b) for b in _vboxes(page)] == pytest.approx([x, y, z])
+    assert _readout(page) == "speed 3.00 m/s"
+    assert "angles" not in f.read_text() and "speed =" not in f.read_text()
+
+
+def test_zero_velocity_has_no_nan(make_bench_page, tmp_path, units):
+    units("metric")
+
+    def before(folder):
+        p = folder / "bounce_bar.toml"
+        p.write_text(p.read_text().replace("velocity = [2.0, 0.0, 0.0]", "velocity = [0.0, 0.0, 0.0]"))
+    page = make_bench_page(before)
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _inlet(page)
+    _vmode(page, "angles")
+    assert [float(x) for x in _vboxes(page)] == [0, 0, 0]
+    _vtype(page, 0, "1")
+    _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"][0] != 0)
+    assert _velocity(f) == pytest.approx([1, 0, 0])
+    nan = "els => els.filter(e => /NaN/.test(e.value || e.textContent)).length"
+    assert page.eval_on_selector_all("#tab-bench input, #tab-bench .vec-readout", nan) == 0
+    # at speed 0 the angles kept are the last ones shown
+    _vtype(page, 1, "30")
+    _vtype(page, 0, "0")
+    _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"] == [0, 0, 0])
+    assert [float(x) for x in _vboxes(page)] == pytest.approx([0, 30, 0], abs=0.1)
+    assert page.eval_on_selector_all("#tab-bench input, #tab-bench .vec-readout", nan) == 0
+
+
+
+def test_speed_zero_keeps_the_direction_last_drawn_in_xyz(make_bench_page, tmp_path, units):
+    """The direction a speed of 0 keeps is the last non-zero vector drawn, in whichever mode: [0, 2, 0] then
+    [0, 0, 0] in X, Y, Z, then Speed + angles shows up 0 and left 90."""
+    units("metric")
+    page = make_bench_page()
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _inlet(page)
+    _vtype(page, 1, "2")
+    _vtype(page, 0, "0")
+    _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"] == [0, 2, 0])
+    _vtype(page, 1, "0")
+    _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"] == [0, 0, 0])
+    _vmode(page, "angles")
+    assert [float(x) for x in _vboxes(page)] == pytest.approx([0, 0, 90])
+
+
+def test_a_step_from_refused_angles_counts_from_the_boxes(make_bench_page, tmp_path, units):
+    """Speed 3 and up 100 typed together are refused (up goes from -90 to 90) and stay in the boxes. - on up steps
+    from the 100 shown toward the range, to its end, 90, and keeps the speed 3 typed: [0, 0, 3], no error."""
+    units("metric")
+    page = make_bench_page()
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _inlet(page)
+    _vmode(page, "angles")
+    page.evaluate("document.querySelector(\"#bench-inspector input[id$='-velocity-0']\").value = '3'")
+    _vtype(page, 1, "100")
+    assert any("from -90 to 90" in m for m in _msgs(page, "inlet.feed.velocity")), _msgs(page, "inlet.feed.velocity")
+    assert _vboxes(page) == ["3", "100", "0"] and _velocity(f) == [2, 0, 0]
+    assert page.is_disabled(f"{VEL} button[data-step='+'][data-axis='1']")   # away from the range: off
+    _step(page, "inlet.feed.velocity", 1, "-")
+    _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"] != [2, 0, 0])
+    assert _velocity(f) == pytest.approx([0, 0, 3])
+    page.wait_for_function("(s) => !document.querySelector(s + ' .field-msg.error')", arg=VEL)
+    assert [float(x) for x in _vboxes(page)] == pytest.approx([3, 90, 0])
+
+
+@pytest.mark.parametrize("bad, step, want", [
+    # up 100 refused, + on speed: speed 2.1 along the file's direction; the 100 (or its end, 80 or 90) isn't written
+    (("up", "100"), ("speed", "+"), [2.1, 0, 0]),
+    # speed -1 refused, + on up: up 5 at the file's speed 2
+    (("speed", "-1"), ("up", "+"), [1.992, 0, 0.174]),
+])
+def test_a_step_never_carries_another_boxs_refused_value(make_bench_page, tmp_path, units, bad, step, want):
+    """A refused value in one box (out of its range) isn't carried into the file by a step on another: that step uses
+    the file's value for it. The step goes through and the boxes are drawn again from the file (the refusal goes)."""
+    units("metric")
+    page = make_bench_page()
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _inlet(page)
+    _vmode(page, "angles")
+    parts = ["speed", "up", "left"]
+    _vtype(page, parts.index(bad[0]), bad[1])
+    assert _msgs(page, "inlet.feed.velocity") and _velocity(f) == [2, 0, 0]
+    _step(page, "inlet.feed.velocity", parts.index(step[0]), step[1])
+    _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"] != [2, 0, 0])
+    assert _velocity(f) == pytest.approx(want, abs=0.001)
+    page.wait_for_function("(s) => !document.querySelector(s + ' .field-msg.error')", arg=VEL)
+    x, y, z = want
+    assert [float(b) for b in _vboxes(page)] == pytest.approx(
+        [math.hypot(x, y, z), math.degrees(math.atan2(z, math.hypot(x, y))), 0], abs=0.05)
+
+def test_velocity_angles_from_and_to_components(make_bench_page):
+    page = make_bench_page()
+    got = page.evaluate("""async () => {
+        const m = await import(new URL("bench_fields.js", document.baseURI).href);
+        return [m.toAngles([0, 0, 0]), m.toAngles([0, 2, 0]), m.toAngles([0, 0, -1]), m.fromAngles({speed: 2, up: 20, left: 0}),
+                m.fromAngles({speed: 1, up: 0, left: 90}), m.toAngles([-2, 0, 0])];
+    }""")
+    assert got[0] == {"speed": 0, "up": 0, "left": 0}
+    assert got[1] == pytest.approx({"speed": 2, "up": 0, "left": 90})
+    assert got[2] == pytest.approx({"speed": 1, "up": -90, "left": 0})
+    assert got[3] == pytest.approx([1.879, 0, 0.684])
+    assert got[4] == [0, 1, 0]   # no -0 or float noise
+    assert got[5] == pytest.approx({"speed": 2, "up": 0, "left": 180})
+
+
+def test_only_settings_that_apply_show(make_bench_page, tmp_path):
+    page = make_bench_page(lambda folder: _set_top(folder, target_rps=40, kP=0.5))
+    _shaft_top(page)
+    assert _field(page, "shaft.top.target_rps") and _field(page, "shaft.top.kP")
+    assert not _field(page, "shaft.top.voltage") and not _field(page, "shaft.top.ratio")
+    _choose(page, "shaft.top.control", "voltage")
+    page.wait_for_selector("#bench-inspector [data-field='shaft.top.voltage']")
+    assert not _field(page, "shaft.top.target_rps") and not _field(page, "shaft.top.kP")
+    _choose(page, "shaft.top.coupled_to", "bottom")
+    page.wait_for_selector("#bench-inspector [data-field='shaft.top.ratio']")
+    for k in ("motor", "count", "gearing", "control", "voltage"):
+        assert not _field(page, f"shaft.top.{k}"), k
+    import tomllib
+    top = tomllib.loads((tmp_path / "kickoff" / "bounce_bar.toml").read_text())["shaft"]["top"]
+    assert top["coupled_to"] == "bottom" and top["ratio"] == 1.0 and "motor" not in top and "control" not in top
+    # not coupled again: what coupling removed comes back (remembered), and ratio goes
+    _choose(page, "shaft.top.coupled_to", "")
+    page.wait_for_selector("#bench-inspector [data-field='shaft.top.voltage']")
+    top = tomllib.loads((tmp_path / "kickoff" / "bounce_bar.toml").read_text())["shaft"]["top"]
+    assert top["motor"] == "KrakenX60" and top["control"] == "voltage" and top["voltage"] == 6.0, top
+    assert "ratio" not in top and "coupled_to" not in top
+    # a plate with role part (left out) has no belt fields
+    page.evaluate("__scrimmageBench.select('plate.feeder')")
+    page.wait_for_selector("#bench-inspector [data-field='plate.feeder.role']")
+    assert not _field(page, "plate.feeder.pulley_diameter") and not _field(page, "plate.feeder.shaft")
+    assert _field(page, "plate.feeder.surface_speed")
+
+
+def test_switching_control_is_one_edit_and_one_undo(make_bench_page, tmp_path):
+    import tomllib
+    page = make_bench_page(lambda folder: _set_top(folder, target_rps=40, kP=0.5))
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _shaft_top(page)
+    before = f.read_text()
+    v = page.evaluate("__scrimmageBench.state.version")
+    _choose(page, "shaft.top.control", "voltage")
+    top = tomllib.loads(_wait_file(f, lambda t: "voltage = 6" in t))["shaft"]["top"]
+    assert top["control"] == "voltage" and top["voltage"] == 6.0 and "target_rps" not in top and "kP" not in top
+    assert page.evaluate("__scrimmageBench.state.version") == v + 1   # one edit
+    page.click("#undo")
+    _wait_file(f, lambda t: t == before)
+    page.wait_for_selector("#bench-inspector [data-field='shaft.top.target_rps']")
+    page.click("#redo")
+    _wait_file(f, lambda t: "voltage = 6" in t)
+    page.wait_for_selector("#bench-inspector [data-field='shaft.top.voltage']")
+    _choose(page, "shaft.top.control", "speed")
+    top = tomllib.loads(_wait_file(f, lambda t: "target_rps" in t))["shaft"]["top"]
+    assert top["control"] == "speed" and top["target_rps"] == 40 and top["kP"] == 0.5 and "voltage" not in top, top
+
+
+@pytest.mark.parametrize("steps, want", [
+    ([("control", "voltage"), ("control", "speed")], {"control": "speed", "target_rps": 40, "kP": 0.5}),
+    # back as it was: control left out (speed, from target_rps), the motor and speed keys coupling removed
+    ([("coupled_to", "bottom"), ("coupled_to", "")], {"control": None, "target_rps": 40, "kP": 0.5, "motor": "KrakenX60"}),
+], ids=["voltage-then-speed", "coupled-then-not"])
+def test_two_switches_at_once_both_land(make_bench_page, tmp_path, steps, want):
+    """Two choices made about 0 ms apart: the second is worked out when its turn comes, from the file the first one
+    wrote, so both are saved and the file ends at the second choice with the keys it needs."""
+    import tomllib
+    page = make_bench_page(lambda folder: _set_top(folder, target_rps=40, kP=0.5))
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _shaft_top(page)
+    page.wait_for_function("__scrimmageBench.idea && __scrimmageBench.idea.version === __scrimmageBench.state.version")
+    v = page.evaluate("__scrimmageBench.state.version")
+    page.evaluate("""(steps) => { for (const [k, value] of steps) {
+        const s = document.querySelector(`#bench-inspector select[data-key='shaft.top.${k}']`);
+        s.value = value; s.dispatchEvent(new Event("change", { bubbles: true })); } }""", steps)
+    page.wait_for_function("(v) => __scrimmageBench.state.version >= v + 2", arg=v)   # both saved
+    page.wait_for_function("__scrimmageBench.idea && __scrimmageBench.idea.version === __scrimmageBench.state.version")
+    top = tomllib.loads(f.read_text())["shaft"]["top"]
+    assert {k: top.get(k) for k in want} == want, top
+    assert "voltage" not in top and "coupled_to" not in top and "ratio" not in top, top
+    assert page.evaluate("__scrimmageBench.bench.errors.list") == []
+    assert page.input_value("#bench-inspector select[data-key='shaft.top.control']") == (want["control"] or "")
+
+
+def test_unset_says_what_it_means(make_bench_page):
+    page = make_bench_page()
+    _shaft_top(page)
+    first = "(s) => document.querySelector(s).options[0].textContent"
+    control = page.evaluate(first, "#bench-inspector select[data-key='shaft.top.control']")
+    assert "speed with target_rps, voltage with voltage, else free" in control, control
+    assert page.evaluate(first, "#bench-inspector select[data-key='shaft.top.coupled_to']") == "(not coupled)"
+
+
+def test_a_hidden_conflicting_value_shows_its_error_on_the_field_that_rules_it_out(make_bench_page, tmp_path):
+    """control = "free" hides target_rps, but a target_rps left in the file makes the idea invalid: its error shows
+    under control, naming target_rps, so it is never silently broken. Choosing speed clears it."""
+    page = make_bench_page(lambda folder: _set_top(folder, control="free", target_rps=40))
+    _shaft_top(page)
+    assert not _field(page, "shaft.top.target_rps")
+    msgs = _msgs(page, "shaft.top.control")
+    assert msgs and all("target_rps" in m for m in msgs), msgs
+    _choose(page, "shaft.top.control", "speed")
+    page.wait_for_selector("#bench-inspector [data-field='shaft.top.target_rps']")
+    page.wait_for_function("!document.querySelector(\"#bench-inspector [data-field='shaft.top.control'] .field-msg\")")
+    assert 'control = "speed"' in (tmp_path / "kickoff" / "bounce_bar.toml").read_text()
+
+
+def test_change_it_lists_only_settings_that_apply(make_bench_page, tmp_path):
+    """Change it's pinned numbers and Show all list only keys that apply: a speed shaft's voltage, pinned by the
+    agent, isn't shown."""
+    def before(folder):
+        _set_top(folder, target_rps=40, kP=0.5)
+        session.bump(folder, folder / "bounce_bar.toml", ["shaft.top.voltage", "shaft.top.target_rps"])
+    page = make_bench_page(before)
+    _on_stage(page, "bounce bar")
+    assert "shaft.top.voltage" in session.focus(tmp_path / "kickoff", tmp_path / "kickoff" / "bounce_bar.toml")
+    page.wait_for_selector("#bench-focus [data-field='shaft.top.target_rps']")
+    assert not page.query_selector("#bench-focus [data-field='shaft.top.voltage']")
+    page.click("#bench-showall")
+    page.wait_for_selector("#bench-all [data-field='shaft.top.target_rps']")
+    assert not page.query_selector("#bench-all [data-field='shaft.top.voltage']")
+    assert not page.query_selector("#bench-all [data-field='shaft.top.ratio']")
+
+
+def test_a_coupled_shafts_leftover_value_shows_its_error_under_coupled_to(make_bench_page):
+    page = make_bench_page(lambda folder: _set_top(folder, coupled_to="bottom", motor=None, kP=None))
+    _shaft_top(page)
+    assert not _field(page, "shaft.top.target_rps") and not _field(page, "shaft.top.control")
+    msgs = _msgs(page, "shaft.top.coupled_to")
+    assert msgs and all("target_rps" in m for m in msgs), msgs
+
+
+def test_a_bars_middle_is_labeled_as_moving_both_ends(make_bench_page):
+    page = make_bench_page()
+    _shaft_top(page, "bar.kicker")
+    label = page.text_content("#bench-inspector [data-field='bar.kicker.center'] .bench-label")
+    assert "middle (moves both ends)" in label and "center" not in label, label
+
+
+def _bar_ends(text):
+    import numpy as np
+    bar = _entry(text, "bar", "kicker")
+    if "a" in bar:
+        return np.array(bar["a"]), np.array(bar["b"])
+    c, ax, n = np.array(bar["center"]), np.array(bar["axis"]), bar["length"]
+    ax = ax / np.linalg.norm(ax)
+    return c - ax * n / 2, c + ax * n / 2
+
+
+def test_a_bar_switches_between_its_ends_and_a_center_axis_and_length(make_bench_page, tmp_path):
+    """Given by is the page's own choice, never written: switching writes the other form from the bar as it is and
+    removes the old form, in one edit, and the bar doesn't move."""
+    import numpy as np
+    page = make_bench_page()
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _shaft_top(page, "bar.kicker")
+    sw = "#bench-inspector select[data-switch='bar.kicker.placement']"
+    assert page.input_value(sw) == "ends"
+    assert _field(page, "bar.kicker.a") and not _field(page, "bar.kicker.length")
+    before = f.read_text()
+    a0, b0 = _bar_ends(before)
+    v = page.evaluate("__scrimmageBench.state.version")
+    page.select_option(sw, "center")
+    text = _wait_file(f, lambda t: "length" in t)
+    bar = _entry(text, "bar", "kicker")
+    assert "a" not in bar and "b" not in bar and "given" not in text.lower()
+    a1, b1 = _bar_ends(text)
+    assert np.allclose(a1, a0, atol=1e-9) and np.allclose(b1, b0, atol=1e-9)
+    page.wait_for_selector("#bench-inspector [data-field='bar.kicker.length']")
+    assert page.input_value(sw) == "center" and not _field(page, "bar.kicker.a")
+    assert page.evaluate("__scrimmageBench.state.version") == v + 1
+    page.click("#undo")
+    _wait_file(f, lambda t: t == before)
+    page.click("#redo")
+    _wait_file(f, lambda t: "length" in t)
+    page.wait_for_function("(s) => document.querySelector(s)?.value === 'center'", arg=sw)
+    page.select_option(sw, "ends")
+    text = _wait_file(f, lambda t: "length" not in t)
+    a2, b2 = _bar_ends(text)
+    assert np.allclose(a2, a0, atol=1e-9) and np.allclose(b2, b0, atol=1e-9)
+
+
+CURVE = ('\n[[curve]]\nname = "hood"\ncenter = [-1.0, 0.0, 1.0]\nradius_start = 0.2\nradius_end = 0.3\n'
+         'start_deg = 0.0\nend_deg = 90.0\nwidth = 0.1\n')
+
+
+def test_a_curve_with_unequal_ends_given_by_one_radius_says_the_shape_changed(make_bench_page, tmp_path):
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text() + CURVE)
+    page = make_bench_page(before)
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _shaft_top(page, "curve.hood")
+    sw = "#bench-inspector select[data-switch='curve.hood.radius']"
+    assert page.input_value(sw) == "ends"
+    assert not page.query_selector("#bench-inspector .bench-given-note")
+    page.select_option(sw, "one")
+    text = _wait_file(f, lambda t: "radius = " in t)
+    hood = _entry(text, "curve", "hood")
+    assert hood["radius"] == pytest.approx(0.25) and "radius_start" not in hood and "radius_end" not in hood
+    page.wait_for_selector("#bench-inspector .bench-given-note")
+    assert "shape changed" in page.text_content("#bench-inspector .bench-given-note")
+    # back to two ends: exact, both the one radius
+    page.select_option(sw, "ends")
+    hood = _entry(_wait_file(f, lambda t: "radius_start" in t), "curve", "hood")
+    assert hood["radius_start"] == hood["radius_end"] == pytest.approx(0.25) and "radius" not in hood
+
+
+def test_a_bar_given_both_ways_shows_every_key_and_no_switch(make_bench_page):
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text().replace('b = [0.25, 0.15, -0.058]',
+                                           'b = [0.25, 0.15, -0.058]\ncenter = [0.25, 0.0, -0.058]\naxis = [0.0, 1.0, 0.0]\nlength = 0.3'))
+    page = make_bench_page(before)
+    _shaft_top(page, "bar.kicker")
+    for k in ("a", "b", "center", "axis", "length"):
+        assert _field(page, f"bar.kicker.{k}"), k
+    assert not page.query_selector("#bench-inspector select[data-switch='bar.kicker.placement']")
+
+
+def test_a_range_preset_offers_only_its_own_kind_and_shape(make_bench_page):
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text().replace('preset = "2026-fuel"', 'preset = "2024-note"'))
+    page = make_bench_page(before)
+    _shaft_top(page, "piece")
+    opts = "(s) => [...document.querySelector(s).options].map(o => o.value)"
+    assert page.evaluate(opts, "#bench-inspector select[data-key='piece.kind']") == ["", "rigid"]
+    assert page.evaluate(opts, "#bench-inspector select[data-key='piece.shape']") == ["", "ring"]
 
 
 def test_typing_in_the_inspector_over_an_outside_edit_is_refused(make_bench_page, tmp_path, units):
@@ -1693,3 +2488,462 @@ def test_put_on_a_robot_opens_after_a_refused_answer(make_bench_page, tmp_path):
         page.click("#bench-put-go")
     page.wait_for_function("window.__scrimmage && __scrimmage.mode === 'robot' && __scrimmage.state")
     page.wait_for_selector("#add-dialog[open]")
+
+
+def test_effective_of_matches_python(make_bench_page):
+    """bench_fields.js's effectiveOf and appliesOf give what fields.py's effective and applies do, from the payload's
+    rules (derived, lookups, shown_when, forms)."""
+    from scrimmage.bench.fields import FIELDS, applies, effective
+    page = make_bench_page()
+    cases = [("shaft", {}), ("shaft", {"target_rps": 40}), ("shaft", {"voltage": 6}),
+             ("shaft", {"target_rps": 40, "voltage": 6}), ("shaft", {"control": "free", "target_rps": 40}),
+             ("shaft", {"control": None, "voltage": 3}), ("shaft", {"coupled_to": "a", "motor": "KrakenX60"}),
+             ("plate", {}), ("plate", {"role": "belt"}), ("plate", {"pulley_diameter_in": 2}),
+             ("wheel", {"diameter": 0.1}),
+             ("piece", {}), ("piece", {"preset": "2026-fuel"}), ("piece", {"preset": "2024-note"}),
+             ("piece", {"preset": "2024-note", "flex": True}), ("piece", {"preset": "2026-fuel", "kind": "rigid"}),
+             ("piece", {"kind": "rigid", "shape": "ring", "flex": True}), ("piece", {"shape": "mesh"}),
+             ("piece", {"preset": "no-such-preset"}),
+             ("bar", {}), ("bar", {"a": [0, 0, 0]}), ("bar", {"center": [0, 0, 0]}), ("bar", {"a": [0, 0, 0], "length": 1}),
+             ("bar", {"spring": 100}), ("curve", {}), ("curve", {"radius": 0.3}), ("curve", {"radius_start_in": 3}),
+             ("cad", {}), ("cad", {"mesh": "x.stl"}), ("cad", {"part": "p", "mesh": "x.stl"}),
+             ("flight", {}), ("flight", {"goal": {"range": "r", "name": "g"}})]
+    keys = {s: [f.key for f in FIELDS.values() if f.section == s] for s, _ in cases}
+    got = page.evaluate("""async ([cases, keys]) => {
+        const m = await import(new URL("bench_fields.js", document.baseURI).href);
+        return cases.map(([s, v]) => [m.effectiveOf(s, v), keys[s].filter((k) => m.appliesOf(s, k, v))]);
+    }""", [cases, keys])
+    assert got == [[effective(s, v), [k for k in keys[s] if applies(s, k, v)]] for s, v in cases]
+
+
+# -- handles: drag to move, resize and turn the selected shape (bench_handles.js) ----------------------------------
+def _kinds(handles) -> list[tuple]:
+    return sorted((h["kind"], h["axis"], h.get("face")) for h in handles)
+
+
+def test_handles_for_kinds(make_bench_page):
+    """handlesFor: the handles each kind of entry gets. A wheel on a shared shaft moves only along the shaft (one
+    arrow) and resizes, but doesn't turn; the shaft's rod moves and turns all on it."""
+    page = make_bench_page()
+    cases = [["plate", {}, None], ["inlet", {}, None], ["outlet", {}, None],
+             ["wheel", {"axis": [0, 1, 0]}, {"shared": False}], ["wheel", {"axis": [0, -1, 0]}, {"shared": True}],
+             ["shaft", {}, {"axis": [0, 1, 0]}], ["bar", {"a": [0, -1, 0], "b": [0, 1, 0]}, None],
+             ["bar", {"axis": [1, 0, 0]}, None], ["curve", {}, None], ["cad", {}, None], ["piece", {}, None],
+             # ruling R13: a [[cad]] slot on the shaft ties it to the line (build._add_shafts)
+             ["shaft", {}, {"axis": [0, 1, 0], "anchored": True}], ["cad", {}, {"line": [0, -1, 0]}],
+             ["cad", {}, {"line": None}]]
+    got = page.evaluate("""async (cases) => {
+        const m = await import(new URL("bench_handles.js", document.baseURI).href);
+        return cases.map(([s, v, i]) => m.handlesFor(s, v, i));
+    }""", cases)
+    plate, inlet, outlet, wheel, shared, shaft, bar_ends, bar_center, curve, cad, piece, anchored, cad_line, cad_lines = got
+    moves = [("move", a, None) for a in "xyz"]
+    faces = [("face", a, f"{s}{a}") for a in "xyz" for s in "+-"]
+    assert _kinds(plate) == sorted(moves + faces + [("turn", a, None) for a in "xyz"])
+    assert all(h["keys"] == ["rot_deg"] for h in plate if h["kind"] == "turn")
+    assert _kinds(inlet) == _kinds(outlet) == sorted(moves + faces)
+    assert _kinds(wheel) == sorted(moves + [("face", "z", "rim"), ("face", "y", "+side"), ("face", "y", "-side"),
+                                            ("turn", "z", None), ("turn", "x", None)])
+    assert _kinds(shared) == sorted([("move", "y", None), ("face", "z", "rim"), ("face", "y", "+side"),
+                                     ("face", "y", "-side")])
+    assert not [h for h in shared if h["kind"] == "turn"]
+    assert _kinds(shaft) == sorted(moves + [("turn", "z", None), ("turn", "x", None)])
+    assert _kinds(bar_ends) == sorted(moves + [("face", "y", "+end"), ("face", "y", "-end"), ("face", "z", "rim"),
+                                               ("turn", "z", None), ("turn", "x", None)])
+    assert {h["face"]: h["keys"] for h in bar_ends if h["kind"] == "face"} == {"+end": ["b"], "-end": ["a"], "rim": ["diameter"]}
+    assert {h["face"]: h["keys"] for h in bar_center if h["kind"] == "face"}["+end"] == ["length", "center"]
+    assert _kinds(curve) == _kinds(cad) == sorted(moves + [("turn", a, None) for a in "xyz"])
+    assert piece == []
+    # a shaft a CAD slot drives: its rod moves along the shaft only (the CAD part's joint stays on the line), no ring;
+    # a CAD part whose slots drive wheeled shafts moves along their line only, or not at all when they share none
+    assert _kinds(anchored) == [("move", "y", None)] and anchored[0]["along"]
+    assert _kinds(cad_line) == [("move", "y", None)] and cad_line[0]["along"]
+    assert cad_lines == []
+
+
+def _editing_feeder(make_bench_page, units, before=None, system="metric"):
+    units(system)
+    page = make_bench_page(before)
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    page.evaluate("__scrimmageBench.select('plate.feeder')")
+    page.wait_for_function("__scrimmageBench.editor.handles.length > 0")
+    page.click("#bench-edit-zoom")   # the plate big enough on screen that its handles don't crowd
+    page.wait_for_timeout(200)
+    return page, page.evaluate("__scrimmageBench.editor.handles"), Path(page.evaluate("__scrimmageBench.state.folder")) / "bounce_bar.toml"
+
+
+def _handle(page, kind, axis=None, face=None) -> int:
+    """The index of the selected shape's handle of that kind, once it shows on screen."""
+    return page.wait_for_function("""([kind, axis, face]) => {
+        const i = __scrimmageBench.editor.handles.findIndex((h) => h.kind === kind && (axis === null || h.axis === axis)
+            && (face === null || h.face === face) && h.screen);
+        return i >= 0 ? i + 1 : 0;
+    }""", arg=[kind, axis, face]).json_value() - 1
+
+
+def _drag(page, i, amount, mods=(), during=None, steps=8):
+    """Drag handle i by `amount` (meters along it, or degrees about it); returns what `during` returned while the
+    button was still down."""
+    x, y = page.evaluate(f"__scrimmageBench.editor.handles[{i}].screen")
+    tx, ty = page.evaluate(f"__scrimmageBench.editor.handleTo({i}, {amount})")
+    return _drag_at(page, (x, y), (tx, ty), mods, during, steps)
+
+
+def _drag_at(page, start, end, mods=(), during=None, steps=8):
+    for m in mods:
+        page.keyboard.down(m)
+    page.mouse.move(*start)
+    page.mouse.down()
+    page.mouse.move(*end, steps=steps)
+    seen = during() if during else None
+    page.mouse.up()
+    for m in mods:
+        page.keyboard.up(m)
+    return seen
+
+
+def _edited(page, v):
+    """Wait for the edit after version v, drawn (the handles made again from it)."""
+    page.wait_for_function("(v) => __scrimmageBench.state.version > v && !__scrimmageBench.editor.settling", arg=v)
+
+
+def test_drag_a_face_resizes_that_side_only(make_bench_page, units):
+    """Dragging the feeder's +x face 2 cm out widens it 2 cm and moves its middle 1 cm: the -x face stays put. One
+    edit: one Undo takes both back. The live label reads the new size."""
+    page, _, f = _editing_feeder(make_bench_page, units)
+    i = _handle(page, "face", "x", "+x")
+    v = page.evaluate("__scrimmageBench.state.version")
+    label = _drag(page, i, 0.02, during=lambda: page.evaluate("__scrimmageBench.editor.dragLabel"))
+    assert label == "x 280 mm"
+    text = _wait_file(f, lambda t: _entry(t, "plate", "feeder")["size"][0] == pytest.approx(0.28))
+    plate = _entry(text, "plate", "feeder")
+    assert plate["size"] == pytest.approx([0.28, 0.2, 0.01]) and plate["center"] == pytest.approx([-0.21, 0.0, -0.08])
+    _edited(page, v)
+    page.wait_for_timeout(200)
+    assert page.evaluate("__scrimmageBench.state.version") == v + 1   # one edit
+    page.wait_for_selector("#undo:not([disabled])")
+    page.click("#undo")
+    text = _wait_file(f, lambda t: _entry(t, "plate", "feeder")["size"][0] == pytest.approx(0.26))
+    assert _entry(text, "plate", "feeder")["center"] == pytest.approx([-0.22, 0.0, -0.08])
+
+
+def test_undo_after_a_drag_restores_the_file_byte_for_byte(make_bench_page, units):
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        f.write_text("# Kai's own note: don't lose me\n" + f.read_text())
+    page, _, f = _editing_feeder(make_bench_page, units, before)
+    original = f.read_bytes()
+    v = page.evaluate("__scrimmageBench.state.version")
+    _drag(page, _handle(page, "face", "x", "+x"), 0.02)
+    _edited(page, v)
+    assert f.read_bytes() != original
+    v = page.evaluate("__scrimmageBench.state.version")
+    page.wait_for_selector("#undo:not([disabled])")
+    page.click("#undo")
+    page.wait_for_function("(v) => __scrimmageBench.state.version > v", arg=v)
+    assert f.read_bytes() == original
+
+
+def test_drag_an_arrow_moves(make_bench_page, units):
+    page, _, f = _editing_feeder(make_bench_page, units)
+    i = _handle(page, "move", "z")
+    label = _drag(page, i, -0.03, during=lambda: page.evaluate("__scrimmageBench.editor.dragLabel"))
+    assert label == "z -110 mm"
+    text = _wait_file(f, lambda t: _entry(t, "plate", "feeder")["center"][2] == pytest.approx(-0.11))
+    plate = _entry(text, "plate", "feeder")
+    assert plate["center"] == pytest.approx([-0.22, 0.0, -0.11]) and plate["size"] == pytest.approx([0.26, 0.2, 0.01])
+    page.wait_for_function("Math.abs(__scrimmageBench.editor.posOf('plate.feeder')[2] + 0.11) < 1e-6")
+
+
+def test_drag_a_ring_turns_one_component(make_bench_page, units):
+    """The y ring of a plate already turned 10 degrees about x changes rot_deg[1] only, in 5 degree steps (17 -> 15)."""
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        text = f.read_text().replace("size = [0.26, 0.2, 0.01]", "size = [0.26, 0.2, 0.01]\nrot_deg = [10.0, 0.0, 0.0]", 1)
+        f.write_text(text.replace("center = [-0.25, 0.0, 0.001]", "center = [-0.25, 0.0, 0.25]"))   # the inlet clear
+    page, _, f = _editing_feeder(make_bench_page, units, before)
+    i = _handle(page, "turn", "y")
+    label = _drag(page, i, 17, during=lambda: page.evaluate("__scrimmageBench.editor.dragLabel"))
+    assert label == "rot y 15°"
+    text = _wait_file(f, lambda t: _entry(t, "plate", "feeder")["rot_deg"][1] != 0)
+    assert _entry(text, "plate", "feeder")["rot_deg"] == pytest.approx([10.0, 15.0, 0.0])
+    assert _entry(text, "plate", "feeder")["center"] == pytest.approx([-0.22, 0.0, -0.08])
+
+
+def test_drags_snap_and_clamp(make_bench_page, units):
+    """A 13.3 mm drag with a 10 mm step writes 10 mm more (on the step); a face dragged in past zero stops at one step
+    (the size's limit is "more than 0"): nothing is refused."""
+    page, _, f = _editing_feeder(make_bench_page, units)
+    v = page.evaluate("__scrimmageBench.state.version")
+    _drag(page, _handle(page, "move", "x"), 0.0133)
+    text = _wait_file(f, lambda t: _entry(t, "plate", "feeder")["center"][0] != -0.22)
+    assert _entry(text, "plate", "feeder")["center"][0] == -0.21   # exactly, as written
+    _edited(page, v)
+    label = _drag(page, _handle(page, "face", "x", "+x"), -0.5, during=lambda: page.evaluate("__scrimmageBench.editor.dragLabel"))
+    assert label == "x 10 mm"
+    text = _wait_file(f, lambda t: _entry(t, "plate", "feeder")["size"][0] != 0.26)
+    plate = _entry(text, "plate", "feeder")
+    assert plate["size"][0] == 0.01 and plate["center"][0] == pytest.approx(-0.335)   # the -x face stayed at -0.34
+    page.wait_for_timeout(200)
+    assert page.evaluate("__scrimmageBench.bench.errors.list") == []
+
+
+def test_metric_units_drag(make_bench_page, units):
+    """The label follows the Units setting, and the written value is exact to the step: a 4 in. (101.6 mm) wheel's
+    rim dragged 1 cm out is 120 mm across (Metric); dragged 16 mm more in Imperial it is 6 in (12 half-inch steps)."""
+    page, _, f = _editing_feeder(make_bench_page, units)
+    page.evaluate("__scrimmageBench.select('wheel.top')")
+    page.wait_for_function("__scrimmageBench.editor.handles.some((h) => h.face === 'rim' && h.screen)")
+    v = page.evaluate("__scrimmageBench.state.version")
+    label = _drag(page, _handle(page, "face", face="rim"), 0.01, during=lambda: page.evaluate("__scrimmageBench.editor.dragLabel"))
+    assert label == "diameter 120 mm"
+    text = _wait_file(f, lambda t: _entry(t, "wheel", "top")["diameter"] != 0.1016)
+    assert _entry(text, "wheel", "top")["diameter"] == 0.12
+    _edited(page, v)
+    page_units(page, "imperial")
+    page.wait_for_function("__scrimmageBench.editor.handles.some((h) => h.face === 'rim' && h.screen)")
+    label = _drag(page, _handle(page, "face", face="rim"), 0.016, during=lambda: page.evaluate("__scrimmageBench.editor.dragLabel"))
+    assert label == "diameter 6 in"
+    text = _wait_file(f, lambda t: _entry(t, "wheel", "top")["diameter"] != 0.12)
+    assert _entry(text, "wheel", "top")["diameter"] == pytest.approx(0.1524, abs=1e-9)
+
+
+def _on_feeder_top(page, dx, dy):
+    """A screen point on the feeder's top face (dx, dy m from its middle) that isn't a handle."""
+    x, y = page.evaluate(f"__scrimmageBench.editor.toScreen([-0.22 + {dx}, {dy}, -0.075])")
+    assert page.evaluate(f"__scrimmageBench.editor.pickHandle({x}, {y})") is None
+    return x, y
+
+
+def test_ctrl_and_shift_face_drags(make_bench_page, units):
+    """Ctrl+drag on the feeder's top face thickens it upward; Shift+drag on it moves the plate up. Ctrl or Shift+drag
+    away from the selected shape pans the camera and leaves the file as it is."""
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text().replace("center = [-0.25, 0.0, 0.001]", "center = [-0.25, 0.0, 0.25]"))   # the inlet clear
+    page, _, f = _editing_feeder(make_bench_page, units, before)
+    p = _on_feeder_top(page, -0.08, 0.06)
+    end = page.evaluate(f"__scrimmageBench.editor.toScreen([-0.30, 0.06, -0.075 + 0.02])")
+    v = page.evaluate("__scrimmageBench.state.version")
+    _drag_at(page, p, end, mods=("Control",))
+    text = _wait_file(f, lambda t: _entry(t, "plate", "feeder")["size"][2] != 0.01)
+    plate = _entry(text, "plate", "feeder")
+    assert plate["size"] == pytest.approx([0.26, 0.2, 0.03]) and plate["center"] == pytest.approx([-0.22, 0.0, -0.07])
+    _edited(page, v)
+    page.wait_for_function("Math.abs(__scrimmageBench.editor.posOf('plate.feeder')[2] + 0.07) < 1e-6")
+    v = page.evaluate("__scrimmageBench.state.version")
+    p = page.evaluate("__scrimmageBench.editor.toScreen([-0.30, 0.06, -0.055])")
+    assert page.evaluate(f"__scrimmageBench.editor.pickHandle({p[0]}, {p[1]})") is None
+    end = page.evaluate("__scrimmageBench.editor.toScreen([-0.30, 0.06, -0.055 + 0.02])")
+    _drag_at(page, p, end, mods=("Shift",))
+    text = _wait_file(f, lambda t: _entry(t, "plate", "feeder")["center"][2] != pytest.approx(-0.07))
+    plate = _entry(text, "plate", "feeder")
+    assert plate["center"] == pytest.approx([-0.22, 0.0, -0.05]) and plate["size"] == pytest.approx([0.26, 0.2, 0.03])
+    _edited(page, v)
+    before = f.read_text()
+    box = page.evaluate("(() => { const r = document.querySelector('#bench-editor-view canvas').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
+    corner = (box[0] + box[2] * 0.85, box[1] + box[3] * 0.6)
+    assert page.evaluate(f"__scrimmageBench.editor.pickHandle({corner[0]}, {corner[1]})") is None
+    for mod in ("Control", "Shift"):
+        target = page.evaluate("__scrimmageBench.editor.target")
+        _drag_at(page, corner, (corner[0] - 60, corner[1] + 40), mods=(mod,))
+        page.wait_for_timeout(150)
+        assert page.evaluate("__scrimmageBench.editor.target") != pytest.approx(target), mod
+    assert f.read_text() == before
+
+
+SHARED = ('[[wheel]]\nname = "top2"\nshaft = "top"\ncenter = [0.0, 0.15, 0.1108]\naxis = [0.0, -1.0, 0.0]\n'
+          'diameter = 0.1016\nwidth = 0.1\ntread = "40A"\n\n[[plate]]')
+
+
+def test_drags_of_a_cad_part_on_a_skew_shaft_all_save(make_bench_page, units):
+    """A CAD part on a shaft along no bench axis moves along it drag after drag: its center is rounded as finely as a
+    wheel's, so the rounding never takes its joint off the loader's 1e-6 m line."""
+    from test_bench_view import ROLLER_CAD, write_roller
+    # the part turned 30 deg about x then 40 about z: its joint's axis (and the wheel's) is skew
+    rx, rz = math.radians(30), math.radians(40)
+    u = (-math.sin(rz) * math.cos(rx), math.cos(rz) * math.cos(rx), math.sin(rx))
+    up = (math.sin(rz) * math.sin(rx), -math.cos(rz) * math.sin(rx), math.cos(rx))   # the part's z, turned
+    wheel = (0.0, 0.0, 0.1108)
+    center = [wheel[i] + 0.3 * u[i] - 0.05 * up[i] for i in range(3)]   # the joint is 0.05 up from the center
+
+    def before(folder):
+        write_roller(folder)
+        f = folder / "bounce_bar.toml"
+        axis = ", ".join(f"{-x:.12f}" for x in u)
+        text = f.read_text().replace("axis = [0.0, -1.0, 0.0]", f"axis = [{axis}]", 1)
+        cad = ROLLER_CAD.replace("center = [0.0, 0.3, 0.0608]",
+                                 "center = [%s]\nrot_deg = [30.0, 0.0, 40.0]" % ", ".join(f"{x:.9f}" for x in center))
+        f.write_text(text + cad)
+    units("metric")
+    page = make_bench_page(before)
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    f = Path(page.evaluate("__scrimmageBench.state.folder")) / "bounce_bar.toml"
+    page.evaluate("__scrimmageBench.select('cad.box')")
+    page.wait_for_function("__scrimmageBench.editor.handles.length === 1")
+    page.click("#bench-edit-zoom")
+    page.wait_for_timeout(200)
+    for n in range(8):
+        was = _entry(f.read_text(), "cad", "box")["center"]
+        v = page.evaluate("__scrimmageBench.state.version")
+        _drag(page, _handle(page, "move"), 0.03)
+        _edited(page, v)
+        assert page.evaluate("__scrimmageBench.bench.errors.list") == [], n
+        assert page.evaluate("__scrimmageBench.bench.errors.list") == [], n
+        assert _entry(f.read_text(), "cad", "box")["center"] != was, n
+
+
+def test_shared_shaft_wheel_stays_on_axis(make_bench_page, units):
+    """A wheel sharing its shaft moves only along the shaft and resizes, so it stays on the shaft's line; the shaft's
+    rod moves (and turns) every wheel on it in one edit."""
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text().replace("[[plate]]", SHARED, 1))
+    units("metric")
+    page = make_bench_page(before)
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    f = Path(page.evaluate("__scrimmageBench.state.folder")) / "bounce_bar.toml"
+    page.evaluate("__scrimmageBench.select('wheel.top')")
+    page.wait_for_function("__scrimmageBench.editor.handles.length === 4")
+    page.click("#bench-edit-zoom")
+    page.wait_for_timeout(200)
+    hs = page.evaluate("__scrimmageBench.editor.handles")
+    assert _kinds(hs) == sorted([("move", "y", None), ("face", "z", "rim"), ("face", "y", "+side"), ("face", "y", "-side")])
+
+    def wheel(text):
+        return _entry(text, "wheel", "top")
+
+    for kind, face, amount in [("move", None, 0.02), ("face", "rim", 0.01), ("face", "+side", 0.01), ("face", "-side", 0.02)]:
+        was = wheel(f.read_text())
+        v = page.evaluate("__scrimmageBench.state.version")
+        _drag(page, _handle(page, kind, face=face), amount)
+        _edited(page, v)
+        now = wheel(f.read_text())
+        assert now != was, (kind, face)
+        assert now["center"][0] == pytest.approx(0.0) and now["center"][2] == pytest.approx(0.1108), (kind, face, now)
+        assert now["axis"] == [0.0, -1.0, 0.0]
+        assert page.evaluate("__scrimmageBench.bench.errors.list") == []
+    # the rod's z arrow raises both wheels, in one edit (one Undo)
+    page.evaluate("__scrimmageBench.select('shaft.top')")
+    page.wait_for_function("__scrimmageBench.editor.handles.length === 5")
+    v = page.evaluate("__scrimmageBench.state.version")
+    zs = [_entry(f.read_text(), "wheel", n)["center"][2] for n in ("top", "top2")]
+    _drag(page, _handle(page, "move", "z"), 0.02)
+    _edited(page, v)
+    text = f.read_text()
+    # the line's height lands on the 10 mm step, as a center moved by its arrow does: 0.1108 + 0.02 -> 0.13
+    assert [_entry(text, "wheel", n)["center"][2] for n in ("top", "top2")] == [0.13, 0.13]
+    page.click("#undo")
+    text = _wait_file(f, lambda t: _entry(t, "wheel", "top")["center"][2] == pytest.approx(zs[0]))
+    assert _entry(text, "wheel", "top2")["center"][2] == pytest.approx(zs[1])
+    # (the undo drawn first: a view drawn again under a drag ends the drag, sending nothing)
+    page.wait_for_function("(z) => Math.abs(__scrimmageBench.editor.posOf('wheel.top')[2] - z) < 1e-6", arg=zs[0])
+    # its z ring turns the shaft's line: both wheels stay on one line (the loader takes it)
+    page.wait_for_function("__scrimmageBench.editor.handles.length === 5")
+    v = page.evaluate("__scrimmageBench.state.version")
+    _drag(page, _handle(page, "turn", "z"), 15)
+    _edited(page, v)
+    text = f.read_text()
+    a, b = _entry(text, "wheel", "top"), _entry(text, "wheel", "top2")
+    assert a["axis"] == b["axis"] and abs(a["axis"][0]) == pytest.approx(math.sin(math.radians(15)), abs=1e-6)
+    assert page.evaluate("__scrimmageBench.bench.errors.list") == []
+
+
+def test_esc_cancels_a_drag(make_bench_page, units):
+    """Esc during a drag puts the shape back and sends nothing (and doesn't close the editor). Hovering a handle first
+    says what dragging it does."""
+    page, _, f = _editing_feeder(make_bench_page, units)
+    before = f.read_text()
+    v = page.evaluate("__scrimmageBench.state.version")
+    i = _handle(page, "face", "x", "+x")
+    page.mouse.move(*page.evaluate(f"__scrimmageBench.editor.handles[{i}].screen"))
+    page.wait_for_function("document.querySelector('#bench-editor-view .view-tip:not([hidden])')?.textContent === 'Drag to resize (Ctrl+drag a face)'")
+
+    def esc():
+        assert page.evaluate("__scrimmageBench.editor.dragLabel") == "x 300 mm"
+        page.keyboard.press("Escape")
+        return page.evaluate("__scrimmageBench.editor.dragLabel")
+
+    assert _drag(page, _handle(page, "face", "x", "+x"), 0.04, during=esc) is None
+    page.wait_for_timeout(400)
+    assert f.read_text() == before and page.evaluate("__scrimmageBench.state.version") == v
+    assert page.evaluate("__scrimmageBench.editor.open")   # Esc ended the drag, not the editor
+
+
+def test_no_handles_on_hidden_or_included_entries(make_bench_page, tmp_path, units):
+    page, hs, _ = _editing_feeder(make_bench_page, units)
+    assert hs
+    page.click("#bench-edit-hide")
+    page.wait_for_function("__scrimmageBench.editor.handles.length === 0")
+    page.click("#bench-edit-show-all")
+    page.wait_for_function("__scrimmageBench.editor.handles.length > 0")
+
+    def before(folder):
+        text = (folder / "bounce_bar.toml").read_text()
+        head, tail = text.split("# 4 in.")
+        (folder / "shafts.toml").write_text("[piece]" + head.split("[piece]")[1])
+        own = 'include = ["shafts.toml"]\n\n[bench]\nname = "split"\nauthor = "Kai"\nidea = "shared shafts"\n\n# 4 in.'
+        (folder / "split.toml").write_text(own + tail)
+    page = make_bench_page(before, name="split")
+    _on_stage(page, "split")
+    _open_editor(page)
+    page.evaluate("__scrimmageBench.select('wheel.top')")
+    page.wait_for_function("__scrimmageBench.editor.handles.length > 0")
+    page.evaluate("__scrimmageBench.select('shaft.top')")   # from shafts.toml: read-only here
+    page.wait_for_function("__scrimmageBench.editor.selected === 'shaft.top'")
+    page.wait_for_timeout(200)
+    assert page.evaluate("__scrimmageBench.editor.handles") == []
+
+
+def test_plain_drag_still_orbits(make_bench_page, units):
+    page, _, f = _editing_feeder(make_bench_page, units)
+    before = f.read_text()
+    p = page.evaluate("__scrimmageBench.editor.screenPos('wheel.top')")
+    assert page.evaluate(f"__scrimmageBench.editor.pickHandle({p['x']}, {p['y']})") is None
+    cam = page.evaluate("__scrimmageBench.editor.cameraPos")
+    _drag_at(page, (p["x"], p["y"]), (p["x"] + 60, p["y"] + 20))
+    page.wait_for_timeout(200)
+    assert page.evaluate("__scrimmageBench.editor.cameraPos") != pytest.approx(cam)
+    assert f.read_text() == before and _selected(page) == "plate.feeder"
+
+
+def test_a_wheel_and_a_cad_slot_on_one_shaft_stay_on_its_line(make_bench_page, units):
+    """Ruling R13: a [[cad]] roller slotted to the top shaft (on its line) makes the top wheel move along the shaft
+    only, and its rod too; both drags save, nothing refused, and the wheel stays on the line."""
+    from test_bench_view import ROLLER_CAD, write_roller
+
+    def before(folder):
+        write_roller(folder)
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text() + ROLLER_CAD)
+    units("metric")
+    page = make_bench_page(before)
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    f = Path(page.evaluate("__scrimmageBench.state.folder")) / "bounce_bar.toml"
+    for inst in ("wheel.top", "shaft.top", "cad.box"):
+        page.evaluate(f"__scrimmageBench.select('{inst}')")
+        page.wait_for_function("(i) => __scrimmageBench.editor.selected === i && __scrimmageBench.editor.handles.length", arg=inst)
+        if inst == "wheel.top":
+            assert _kinds(page.evaluate("__scrimmageBench.editor.handles")) == sorted(
+                [("move", "y", None), ("face", "z", "rim"), ("face", "y", "+side"), ("face", "y", "-side")])
+        else:
+            assert _kinds(page.evaluate("__scrimmageBench.editor.handles")) == [("move", "y", None)], inst
+    for inst, amount in (("wheel.top", 0.02), ("shaft.top", 0.03)):
+        page.evaluate(f"__scrimmageBench.select('{inst}')")
+        page.wait_for_function("(i) => __scrimmageBench.editor.selected === i && __scrimmageBench.editor.handles.length", arg=inst)
+        page.click("#bench-edit-zoom")
+        page.wait_for_timeout(200)
+        was = _entry(f.read_text(), "wheel", "top")
+        v = page.evaluate("__scrimmageBench.state.version")
+        _drag(page, _handle(page, "move", "y"), amount)
+        _edited(page, v)
+        now = _entry(f.read_text(), "wheel", "top")
+        assert now["center"][1] != was["center"][1], inst
+        assert now["center"][0] == pytest.approx(0.0) and now["center"][2] == pytest.approx(0.1108), (inst, now)
+        assert now["axis"] == [0.0, -1.0, 0.0]
+        assert _entry(f.read_text(), "cad", "box")["center"] == [0.0, 0.3, 0.0608]   # the rod doesn't carry it
+        assert page.evaluate("__scrimmageBench.bench.errors.list") == []

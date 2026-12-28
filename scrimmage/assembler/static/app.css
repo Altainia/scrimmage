@@ -76,6 +76,7 @@
   --field-grid: #e6e9ed;
   --field-axis-x: #c62828;
   --field-axis-y: #1a7f37;
+  --field-axis-z: #1864ab;   /* the Bench editor's triad */
   --field-blue: #2b6cb0;       /* the alliance halves (a tint of each) */
   --field-red: #c62828;
   --field-red-text: #a12020;   /* the BLUE label is --accent-strong */
@@ -177,6 +178,7 @@
     --field-grid: light-dark(#e6e9ed, #262c34);
     --field-axis-x: light-dark(#c62828, #ff7b72);
     --field-axis-y: light-dark(#1a7f37, #56d364);
+    --field-axis-z: light-dark(#1864ab, #74c0fc);
     --field-blue: light-dark(#2b6cb0, #4493f8);
     --field-red: light-dark(#c62828, #f85149);
     --field-red-text: light-dark(#a12020, #ff9492);
@@ -913,6 +915,24 @@ body.on-start .tab-panel, body.on-start #undo, body.on-start #redo { display: no
 .bench-field .hint { font-size: 12.5px; }
 .bench-field .field-msg { margin: 3px 0 0; }
 .bench-field.has-msg input, .bench-field.has-msg select { border-color: var(--error); }
+/* a field's label, its "?" (help as a popover) and, on the right, any switch of how it is given */
+.bench-field { position: relative; }
+.bench-label-row { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
+.bench-label-row .bench-label { margin-bottom: 0; }
+.help-wrap { display: inline-flex; }
+.bench-label-row .vmode { margin-left: auto; flex: none; }
+.bench-field .vec-readout { margin: 3px 0 0; font-variant-numeric: tabular-nums; }
+.help-q { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1.5px solid var(--muted); background: transparent;
+  color: var(--muted); font-size: 12px; font-weight: 700; line-height: 1; cursor: help; flex: none; }
+.help-q:hover, .help-q:focus-visible, .help-q[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.help-pop { position: absolute; left: 0; right: 0; top: 26px; z-index: 20; padding: 6px 9px; border-radius: var(--radius-lg);
+  background: var(--panel); border: 1px solid var(--line-strong); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  font-size: 13px; font-weight: 400; line-height: 1.35; }
+.help-pop[hidden] { display: none; }
+/* the inspector's groups: a small heading, a thin line between one and the next */
+.bench-fgroup { display: flex; flex-direction: column; gap: 12px; }
+.bench-fgroup + .bench-fgroup { border-top: 1px solid var(--line-strong); padding-top: 10px; }
+.bench-fgroup-head { margin: 0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .bench-change-buttons { gap: 8px; }
 .bench-change-buttons .btn { font-size: 15px; padding: 6px 16px; }
 .bench-all { display: flex; flex-direction: column; gap: 10px; }
@@ -967,8 +987,25 @@ body.on-start .tab-panel, body.on-start #undo, body.on-start #redo { display: no
 .bench-entry strong { font-family: var(--mono); font-size: 14px; }
 .bench-entry-from { font-size: 12px; color: var(--muted); font-style: italic; }
 .bench-entry .dot { margin-left: auto; }
+/* a row: a shaft's fold button, the entry, and the Part tab's eye button (.part-eye) on hover; a shaft's wheels and
+   belts nest under it */
+.bench-entry-row { display: flex; align-items: center; gap: 2px; }
+.bench-entry-row > .bench-entry { flex: 1; min-width: 0; }
+.bench-entry-row:hover .part-eye, .bench-entry-row .part-eye:focus-visible { opacity: 1; }
+.bench-entry-row > .part-eye { margin-left: 0; }
+.bench-fold { flex: none; width: 1.4em; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; border-radius: var(--radius-sm); }
+.bench-fold:hover { color: var(--text); background: var(--subtle); }
+.bench-sub-entries { margin-top: 3px; padding-left: 1.4em; }
+.bench-entry-item.hidden-entry > .bench-entry-row > :not(.part-eye) { opacity: 0.5; }
 .bench-editor-view { position: relative; min-height: 0; min-width: 0; }
 .bench-editor-view .view-tools .btn { font-size: 15px; padding: 6px 16px; }
+/* the axis triad's labels (bench_axes.js), over its corner of the canvas */
+.bench-triad { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.bench-triad-label { position: absolute; font-size: 12px; font-weight: 600; white-space: nowrap;
+  padding: 0 3px; border-radius: var(--radius-sm); background: var(--overlay); }
+.bench-triad-label.axis-x { color: var(--field-axis-x); }
+.bench-triad-label.axis-y { color: var(--field-axis-y); }
+.bench-triad-label.axis-z { color: var(--field-axis-z); }
 #bench-editor-empty { pointer-events: none; font-size: 17px; }
 .bench-inspector { min-height: 0; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); }
 .bench-inspector-title { font-size: 22px; padding: 12px 16px 6px; margin: 0; outline: none; }
