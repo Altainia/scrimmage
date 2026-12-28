@@ -263,15 +263,18 @@ def test_plate_roles_and_coupling():
 
 def _switched(values: dict, f, value, *, unset: bool = False) -> dict:
     """`values` with choice `f` set to `value` (None: the pseudo-value "set" of a key naming a shaft; `unset`: the
-    choice left out), as the shape editor's mode switch (bench_modes.js) writes it: the choice, its forbids removed,
-    its requires seeded (a shaft named by the first shaft) where its only_if holds on the values then."""
+    choice left out), as the shape editor's mode switch (bench_modes.js) writes it: the choice, its forbids removed
+    where its only_if holds on the values before, its requires seeded (a shaft named by the first shaft) where it holds
+    on the values then."""
     rule = f.when["unset" if unset else value if value in f.when else "set"]
-    out = {k: v for k, v in values.items() if k not in rule.get("forbids", [])}
+    only = rule.get("only_if") or {}
+    holds = lambda vals: all((k in vals) == (w == "set") for k, w in only.items())   # noqa: E731
+    forbids = rule.get("forbids", []) if holds(values) else []
+    out = {k: v for k, v in values.items() if k not in forbids}
     out.pop(f.key, None)
     if value is not None and not unset:
         out[f.key] = value
-    only = rule.get("only_if") or {}
-    if all((k in out) == (w == "set") for k, w in only.items()):
+    if holds(out):
         for k in rule.get("requires", []):
             if k not in out:
                 seed = FIELDS[f"{f.section}.{k}"]
@@ -580,8 +583,13 @@ def test_a_motor_or_no_control_never_leaves_a_refused_shaft():
     assert _switched(told_free, motor, "NEO") == {**told_free, "motor": "NEO"}
     driven = {"motor": "KrakenX60", "count": 2, "control": "speed", "target_rps": 40, "kP": 0.5, "kS": 0.1,
               "wheel_inertia": 0.001}
-    for f in (control, motor):
-        got = _switched(driven, f, None, unset=True)
-        assert got == free, (f.key, got)
-        assert not _shaft_problems(got)
-    assert not _shaft_problems(_switched(told_free, control, None, unset=True))
+    got = _switched(driven, motor, None, unset=True)
+    assert got == free and not _shaft_problems(got), got
+    # control left out with its keys still there: only control goes (worked out from them, as its label says)
+    got = _switched(driven, control, None, unset=True)
+    assert got == {k: v for k, v in driven.items() if k != "control"} and not _shaft_problems(got), got
+    volts = {"motor": "KrakenX60", "control": "voltage", "voltage": 6.0, "wheel_inertia": 0.001}
+    assert _switched(volts, control, None, unset=True) == {k: v for k, v in volts.items() if k != "control"}
+    # with none of them, a motor alone would be refused: it becomes a free roller
+    got = _switched(told_free, control, None, unset=True)
+    assert got == free and not _shaft_problems(got), got

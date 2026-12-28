@@ -177,7 +177,8 @@ a wheel or belt from an included file.
 - Choosing a mode (a shaft's control or what it is coupled to, or a plate's role) changes all the settings that go
   with it in one change. What you had typed comes back if you switch back before reloading the page. Picking a motor
   for a shaft that nothing drives also gives it a speed to hold (`target_rps` and `kP`, to change). Setting control
-  to **(not set)** with none of its settings makes the shaft a free roller, so its motor and control settings go.
+  to **(not set)** leaves it to be worked out from the settings below it (`target_rps` or `voltage`); a shaft with a
+  motor and neither of those becomes a free roller, so its motor and control settings go.
 - **Given by** switches how a shape is written: a bar by its two ends, or by its center, axis and length; a hood by
   one radius, or one at each end. It does not remember what you typed: it works the new numbers out from the current
   ones. A hood with two different radii gets their average as its one radius, which changes its shape (the page says

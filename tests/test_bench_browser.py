@@ -2105,21 +2105,34 @@ def test_a_motor_on_a_free_shaft_holds_a_speed_in_the_same_edit(make_bench_page,
     page.wait_for_selector("#bench-inspector [data-field='shaft.top.target_rps']")
 
 
-def test_control_not_set_makes_a_free_roller(make_bench_page, tmp_path):
-    """Control's "(not set)" (from the keys below) takes the motor and every control key in one edit, so the shaft is
-    a free roller and never refused; picking the motor again brings back what it had."""
+def test_control_not_set_works_it_out_from_the_keys_below(make_bench_page, tmp_path):
+    """Control's "(not set: from the keys below...)" on a shaft with its target_rps removes only control: the motor
+    and speed keys stay, and control is worked out as speed."""
     import tomllib
     page = make_bench_page(lambda folder: _set_top(folder, control="speed", kS=0.1))
     f = tmp_path / "kickoff" / "bounce_bar.toml"
     _shaft_top(page)
     _choose(page, "shaft.top.control", "")
-    top = tomllib.loads(_wait_file(f, lambda t: "kS" not in t))["shaft"]["top"]
+    top = tomllib.loads(_wait_file(f, lambda t: "control" not in t.split("[shaft.top]")[1].split("[[")[0]))["shaft"]["top"]
+    assert top == {"motor": "KrakenX60", "target_rps": 30, "kP": 0.3, "wheel_inertia": 0.001, "kS": 0.1}, top
+    assert page.evaluate("__scrimmageBench.bench.errors.list") == []
+    page.wait_for_selector("#bench-inspector [data-field='shaft.top.target_rps']")
+
+
+def test_control_not_set_with_nothing_to_drive_it_makes_a_free_roller(make_bench_page, tmp_path):
+    """With a motor and no target_rps or voltage, control left out would be refused, so "(not set)" makes the shaft a
+    free roller in the same edit (the motor goes); picking the motor again brings back what it had."""
+    import tomllib
+    page = make_bench_page(lambda folder: _set_top(folder, control="free", target_rps=None, kP=None, gearing=3.0))
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _shaft_top(page)
+    _choose(page, "shaft.top.control", "")
+    top = tomllib.loads(_wait_file(f, lambda t: "gearing" not in t))["shaft"]["top"]
     assert top == {"wheel_inertia": 0.001}, top
     assert page.evaluate("__scrimmageBench.bench.errors.list") == []
-    page.wait_for_function("!document.querySelector(\"#bench-inspector [data-field='shaft.top.target_rps']\")")
     _choose(page, "shaft.top.motor", "KrakenX60")
     top = tomllib.loads(_wait_file(f, lambda t: "KrakenX60" in t.split("[shaft.top]")[1]))["shaft"]["top"]
-    assert top["target_rps"] == 30 and top["kP"] == 0.3 and top["kS"] == 0.1, top
+    assert top["gearing"] == 3.0 and top.get("control") in (None, "free"), top
     assert page.evaluate("__scrimmageBench.bench.errors.list") == []
 
 

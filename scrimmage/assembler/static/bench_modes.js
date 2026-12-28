@@ -7,8 +7,9 @@
 //   applies(section, name, key)      whether a key applies: bench_fields.js appliesOf on the entry's values
 //   shownHere(section, name, key)    whether a key shows: it applies, or it is a virtual middle (fields.toml `virtual`)
 //   switchMode(section, name, key, value, version, file)
-//                                    sets `key` (null: leaves it out, by its `unset` rule); removes each key the value
-//                                    forbids (remembering what it held); puts back what an earlier switch removed that
+//                                    sets `key` (null: leaves it out, by its `unset` rule); where the rule's only_if
+//                                    holds before the choice, removes each key the value forbids (remembering what it
+//                                    held); puts back what an earlier switch removed that
 //                                    applies again; and, where the rule's only_if holds then, adds each key the value
 //                                    requires that has no value (the remembered value, else the seed)
 //   remembered                       "file|section.name.key" -> {key (as the file wrote it: `_in` kept), value}, kept
@@ -77,7 +78,11 @@ export async function switchMode(section, name, k, value, version = null, file =
     const put = (key, v) => { vals[key] = v == null ? undefined : v; pairs.set(dotted(section, name, key), v); };
     put(k, value);
     if (rule) {
-      const forbids = rule.forbids || [];
+      // only_if: { key: "set" | "unset" }, on the values before the choice for its forbids (control left out takes the
+      // motor only when nothing below would drive it) and on the values then for its requires (a motor seeds a speed
+      // only on a shaft nothing drives)
+      const holds = () => Object.entries(rule.only_if || {}).every(([key, want]) => isSet(vals, key) === (want === "set"));
+      const forbids = holds() ? rule.forbids || [] : [];
       for (const f of forbids) {
         for (const key of [f, `${f}_in`]) {
           if (vals[key] == null) continue;
@@ -95,10 +100,7 @@ export async function switchMode(section, name, k, value, version = null, file =
         if (!appliesOf(section, r, { ...vals, [mem.key]: mem.value })) continue;
         put(mem.key, mem.value);
       }
-      // only_if: { key: "set" | "unset" } on the values as they are now (a motor seeds a speed only on a shaft nothing
-      // drives)
-      const only = Object.entries(rule.only_if || {}).every(([key, want]) => isSet(vals, key) === (want === "set"));
-      for (const r of only ? rule.requires || [] : []) {
+      for (const r of holds() ? rule.requires || [] : []) {
         if (isSet(vals, r)) continue;
         const mem = remembered.get(memKey(target, section, name, r));
         if (mem) { put(mem.key, mem.value); continue; }
