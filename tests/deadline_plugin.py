@@ -10,7 +10,9 @@ their parents) shows what that call was waiting on. The slowest browser test tak
 Browser.close in the browser fixture's teardown once hung this way on Windows (job 161189786193). Playwright's
 Browser.close gives Chromium 30 s to close, then force-kills it (a synchronous `taskkill /T /F` on Windows) and waits,
 with no time limit, for the browser process's "close" event, which needs the process gone and every one of its pipes
-closed. The stack can't tell a hung taskkill from a child process still holding a pipe; the process list can.
+closed. The stack can't tell a hung taskkill from a child process still holding a pipe; the process list can. In
+job 161961065002 it showed Chromium's main process gone and one renderer still running, an orphan no tree kill
+reaches: the fixture now closes through browser_harness.close_browser, which ends such leftovers itself.
 $SCRIMMAGE_BROWSER_DEADLINE (seconds) overrides the default. conftest.py loads this plugin.
 """
 from __future__ import annotations
