@@ -388,6 +388,7 @@ def test_the_parked_pool_adds_only_its_rings(monkeypatch):
     assert np.array_equal(with_pool.test_range.balls._qpos, without.test_range.balls._qpos)
 
 
+@pytest.mark.realtime   # times the wall clock: tools/test_local.py runs it apart from the shards
 @pytest.mark.skipif(bool(os.environ.get("CI")), reason="timing is only meaningful on a quiet machine")
 def test_the_parked_pool_costs_little(monkeypatch):
     """The 2024 world idles 2 s with its pool and without it (the preset's `soft` left out): the least of 3 runs

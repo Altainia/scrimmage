@@ -1,0 +1,104 @@
+"""tools/test_local.py: the commands it runs (its parallel run itself is checked by running it)."""
+
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+
+import test_local  # noqa: E402
+
+
+def _opt(cmd, name):
+    """The value after the last `name` (the first -m is python's own: `python -m pytest`)."""
+    return cmd[len(cmd) - 1 - cmd[::-1].index(name) + 1]
+
+
+def test_every_shard_and_the_apart_and_realtime_runs_have_their_own_report_and_temp_folder(tmp_path):
+    runs = test_local.commands(3, tmp_path, ["-x"])
+    assert [n for n, _ in runs] == ["shard-1-of-3", "shard-2-of-3", "shard-3-of-3", "apart", "realtime"]
+    for name, cmd in runs:
+        assert _opt(cmd, "--shard-report") == str(tmp_path / f"{name}.json")
+        assert _opt(cmd, "--basetemp") == str(tmp_path / "tmp" / name)
+        assert cmd[-1] == "-x"   # the extra pytest arguments go to every run
+    assert len({_opt(c, "--basetemp") for _, c in runs}) == 5
+
+
+def test_java_and_freecad_tests_run_apart_realtime_ones_on_their_own_and_the_shards_split_the_rest(tmp_path):
+    runs = dict(test_local.commands(2, tmp_path, []))
+    assert _opt(runs["apart"], "-m") == "java or freecad" and "--shard" not in runs["apart"]
+    assert _opt(runs["realtime"], "-m") == "realtime and not (java or freecad)" and "--shard" not in runs["realtime"]
+    for k in (1, 2):
+        cmd = runs[f"shard-{k}-of-2"]
+        assert _opt(cmd, "-m") == "not (java or realtime or freecad)" and _opt(cmd, "--shard") == f"{k}/2"
+
+
+def test_each_runs_temp_folder_can_be_made_and_a_missing_shard_fails_the_run(tmp_path, monkeypatch):
+    """main starts every run with the folder its --basetemp goes in already there (pytest makes the basetemp, not its
+    parent), and a shard that wrote no report makes the summary fail."""
+    seen = []
+
+    class Done:
+        returncode = 0
+
+        def __init__(self, cmd, **kw):
+            seen.append(Path(_opt(cmd, "--basetemp")).parent.is_dir())
+
+        def poll(self):
+            return 0
+    monkeypatch.setattr(test_local.subprocess, "Popen", Done)
+    monkeypatch.setattr(test_local.time, "sleep", lambda s: None)
+    assert test_local.main(["-n", "2", "--out", str(tmp_path), "--no-isolate"]) == 1   # no shard wrote a report
+    assert seen == [True, True, True, True]
+
+
+def test_the_realtime_tests_start_only_once_every_other_run_has_finished(tmp_path, monkeypatch):
+    """The realtime tests time the wall clock: with the shards still busy they would run slow and fail."""
+    procs, running_at_start = [], {}
+
+    class Slow:
+        returncode = 0
+
+        def __init__(self, cmd, **kw):
+            self.name = Path(_opt(cmd, "--shard-report")).stem
+            self.polls = 0
+            running_at_start[self.name] = [p.name for p in procs if p.polls < 3]
+            procs.append(self)
+
+        def poll(self):
+            self.polls += 1
+            return 0 if self.polls >= 3 else None
+    monkeypatch.setattr(test_local.subprocess, "Popen", Slow)
+    monkeypatch.setattr(test_local.time, "sleep", lambda s: None)
+    test_local.main(["-n", "2", "--out", str(tmp_path), "--no-isolate"])
+    assert [p.name for p in procs][-1] == "realtime"
+    assert running_at_start["realtime"] == []
+    assert running_at_start["apart"] == ["shard-1-of-2", "shard-2-of-2"]   # the rest start together
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="network namespaces are Linux's")
+def test_with_isolation_each_shard_but_not_the_apart_or_realtime_run_gets_its_own_network(tmp_path):
+    runs = dict(test_local.commands(2, tmp_path, [], isolate=True))
+    for k in (1, 2):
+        assert runs[f"shard-{k}-of-2"][:len(test_local.isolate_prefix())] == test_local.isolate_prefix()
+    assert runs["apart"][0] == sys.executable and runs["realtime"][0] == sys.executable
+
+
+@pytest.mark.skipif(not test_local.can_isolate(), reason="no unprivileged network namespace here")
+def test_an_isolated_command_runs_as_this_user_with_its_own_loopback_and_finds_localhost():
+    import socket
+    import subprocess
+    taken = socket.socket()
+    taken.bind(("127.0.0.1", 0))
+    taken.listen()
+    port = taken.getsockname()[1]   # in use out here: free in the namespace
+    code = (f"import os, socket; s = socket.socket(); s.bind(('127.0.0.1', {port})); s.listen(); "
+            "assert socket.getaddrinfo('localhost', 1, flags=socket.AI_ADDRCONFIG); print(os.getuid())")
+    r = subprocess.run(test_local.isolate_prefix() + [sys.executable, "-c", code], capture_output=True, text=True,
+                       timeout=30)
+    taken.close()
+    assert r.returncode == 0, r.stderr
+    assert int(r.stdout) == os.getuid()
