@@ -284,6 +284,7 @@ def test_student_iterate_is_neutralized(main_run):
         notes[0]), main_run.report.notes
 
 
+@pytest.mark.realtime   # times the wall clock: tools/test_local.py runs it apart from the shards
 def test_rev_runs_in_lockstep(main_run):
     """In lockstep, not paced by the clock: on a desktop it runs faster than real time. Not on CI's runners, where
     REVLib 2027's firmware simulation (every SPARK, 1 ms at a time) takes longer than the simulated time (4.5 s

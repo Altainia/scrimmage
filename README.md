@@ -1134,10 +1134,18 @@ puts one ahead of your robot without editing the config: see [docs/test-tab.md](
 
 ```bash
 pip install -e ".[dev,nt,mcp]"
-pytest            # the whole suite, one test at a time: about 47 minutes on a fast desktop
+pytest            # the whole suite, one test at a time: about 50 minutes on a fast desktop
+python tools/test_local.py   # the whole suite in 8 shards at once, with CI's all-tests verdict (-n sets how many)
 pytest --shard 2/4   # one CI shard's share of the test files, to reproduce a shard's failure
 pytest -m java       # only the Java tests: they need WPILib 2027's JDK 25 (SCRIMMAGE_SKIP_JAVA=1 skips them)
 ```
+
+`tools/test_local.py` runs the shards side by side on this machine, each with its own pytest temp folder, and the
+tests marked `java` or `freecad` one at a time in one more process beside them (the Java tests build the examples in
+place, and FreeCAD's snap won't start in a shard's namespace). The other `realtime` tests time the wall clock, so they
+run last, on their own, once the rest have finished. On Linux each shard has a network of its own, so two robot
+programs can each serve NetworkTables on port 5810. Each process's output goes to its own log, and the summary at
+the end is the **all tests** check's. On a 24-thread desktop the whole suite takes about 11 minutes this way.
 
 **CI runs the suite in shards.** Each Linux and Windows test job runs one share of the test files
 (`--shard K/N`, balanced on the seconds per file in `tests/durations.json`), so a pull request is checked in about
