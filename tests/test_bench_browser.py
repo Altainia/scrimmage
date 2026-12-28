@@ -1245,11 +1245,15 @@ def _field(page, key):
 
 
 def _choose(page, key, value):
-    """Choose `value` in `key`'s list and wait for the edit's answer (saved or refused)."""
+    """Choose `value` in `key`'s list and wait for the edit's answer (saved or refused) and its redraw. It waits first
+    for the idea read of the latest version to be drawn, so the list chosen in isn't replaced by a late redraw."""
+    drawn = "__scrimmageBench.idea && __scrimmageBench.idea.version === __scrimmageBench.state.version"
+    page.wait_for_function(drawn)
     v = page.evaluate("[__scrimmageBench.state.version, JSON.stringify(__scrimmageBench.errors)]")
     page.select_option(f"#bench-inspector select[data-key='{key}']", value)
     page.wait_for_function("(v) => __scrimmageBench.state.version > v[0] || JSON.stringify(__scrimmageBench.errors) !== v[1]",
                            arg=v)
+    page.wait_for_function(drawn)
     page.wait_for_timeout(100)
 
 
@@ -1374,6 +1378,38 @@ def test_a_hidden_conflicting_value_shows_its_error_on_the_field_that_rules_it_o
     page.wait_for_selector("#bench-inspector [data-field='shaft.top.target_rps']")
     page.wait_for_function("!document.querySelector(\"#bench-inspector [data-field='shaft.top.control'] .field-msg\")")
     assert 'control = "speed"' in (tmp_path / "kickoff" / "bounce_bar.toml").read_text()
+
+
+def test_change_it_lists_only_settings_that_apply(make_bench_page, tmp_path):
+    """Change it's pinned numbers and Show all list only keys that apply: a speed shaft's voltage, pinned by the
+    agent, isn't shown."""
+    def before(folder):
+        _set_top(folder, target_rps=40, kP=0.5)
+        session.bump(folder, folder / "bounce_bar.toml", ["shaft.top.voltage", "shaft.top.target_rps"])
+    page = make_bench_page(before)
+    _on_stage(page, "bounce bar")
+    assert "shaft.top.voltage" in session.focus(tmp_path / "kickoff", tmp_path / "kickoff" / "bounce_bar.toml")
+    page.wait_for_selector("#bench-focus [data-field='shaft.top.target_rps']")
+    assert not page.query_selector("#bench-focus [data-field='shaft.top.voltage']")
+    page.click("#bench-showall")
+    page.wait_for_selector("#bench-all [data-field='shaft.top.target_rps']")
+    assert not page.query_selector("#bench-all [data-field='shaft.top.voltage']")
+    assert not page.query_selector("#bench-all [data-field='shaft.top.ratio']")
+
+
+def test_a_coupled_shafts_leftover_value_shows_its_error_under_coupled_to(make_bench_page):
+    page = make_bench_page(lambda folder: _set_top(folder, coupled_to="bottom", motor=None, kP=None))
+    _shaft_top(page)
+    assert not _field(page, "shaft.top.target_rps") and not _field(page, "shaft.top.control")
+    msgs = _msgs(page, "shaft.top.coupled_to")
+    assert msgs and all("target_rps" in m for m in msgs), msgs
+
+
+def test_a_bars_middle_is_labeled_as_moving_both_ends(make_bench_page):
+    page = make_bench_page()
+    _shaft_top(page, "bar.kicker")
+    label = page.text_content("#bench-inspector [data-field='bar.kicker.center'] .bench-label")
+    assert "middle (moves both ends)" in label and "center" not in label, label
 
 
 def _bar_ends(text):

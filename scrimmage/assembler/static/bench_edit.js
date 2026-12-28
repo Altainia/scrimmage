@@ -35,7 +35,7 @@ import {
   editOp, redraw, keepTyping, restoreTyping, drawnVersion, parseKey, valueOf,
 } from "./bench.js";
 import { messagesOf } from "./bench_fields.js";
-import { applies, givenBy } from "./bench_modes.js";
+import { shownHere, givenBy } from "./bench_modes.js";
 import { browseList } from "./start.js";
 import { splitPath, isWindowsPath } from "./paths.js";
 import { t, live, liveAttr } from "./i18n.js";
@@ -209,12 +209,8 @@ function drawInspector(i, readOnly) {
   // only the keys that apply (fields.toml shown_when, either/or forms), in their groups; a hidden key's messages show
   // on the field that rules it out, else at the top
   const keys = keysOf(section).filter((k) => k !== "name" || section === "bench");
-  // a bar given by its ends also shows its middle (bench_fields.js vectorOf: moving it moves both ends; it writes
-  // only a and b, so it isn't the center form)
-  const values = entryOf(bench.idea && bench.idea.merged, section, name) || {};
-  const middle = (k) => section === "bar" && k === "center" && applies(section, name, "a") && values.center == null
-    && values.center_in == null && (values.a != null || values.a_in != null) && (values.b != null || values.b_in != null);
-  const shown = keys.filter((k) => applies(section, name, k) || middle(k));
+  // (and a virtual middle: a bar given by its ends shows their middle, which moves both: shownHere)
+  const shown = keys.filter((k) => shownHere(section, name, k));
   const routed = new Map();
   for (const k of keys) {
     if (shown.includes(k)) continue;

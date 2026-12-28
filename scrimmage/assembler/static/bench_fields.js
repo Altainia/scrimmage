@@ -6,7 +6,7 @@ import { units } from "./units.js";
 import { t } from "./i18n.js";
 import { FOCUS_SHOWN, bench, SINGLE, shownIdea, parseKey, entryOf, valueOf, refuse, setKey, setKeys, leftStage,
   drawnVersion, render, emptyNote } from "./bench.js";
-import { switchMode } from "./bench_modes.js";
+import { switchMode, shownHere } from "./bench_modes.js";
 
 // -- units: a key's number in the Units setting -------------------------------------------------------------------
 // By the unit fields.toml gives a key: a length is "length" (in or mm), a flight's target "field" (ft or m). Angles,
@@ -220,17 +220,17 @@ function isVector(key) {
 }
 
 // What a vector field holds and how a new value is written: {value, base (what - and + start from), n, inches, kind,
-// write(v) -> [[key, value], ...]}, each as the file writes it. A bar given by its two ends has no center: its
-// center is their middle, and moving it moves both ends.
+// write(v) -> [[key, value], ...]}, each as the file writes it. A key with `virtual` (a bar's center) that isn't given
+// while its two `moves` keys are (the bar's ends) is their middle (`ends`), and moving it moves both.
 function vectorOf(key) {
   const { section, name, k, def } = parseKey(key);
   const { value, inches, kind } = valueOf(key);
-  if (section === "bar" && k === "center" && value === undefined) {
-    const ak = dotted(section, name, "a"), bk = dotted(section, name, "b");
+  if (def && def.virtual && value === undefined) {
+    const [ak, bk] = def.virtual.moves.map((m) => dotted(section, name, m));
     const a = valueOf(ak), b = valueOf(bk);
     if (vec3(a.value) && vec3(b.value) && a.inches === b.inches) {
       const mid = a.value.map((x, j) => round6((x + b.value[j]) / 2));
-      return { value: mid, base: mid, n: 3, inches: a.inches, kind, ends: true, write: (v) => {
+      return { value: mid, base: mid, n: 3, inches: a.inches, kind, ends: true, label: def.virtual.label, write: (v) => {
         const pairs = [[ak, a.value.map((x, j) => round6(x + v[j] - mid[j]))], [bk, b.value.map((x, j) => round6(x + v[j] - mid[j]))]];
         pairs.value = v;
         return pairs;
@@ -278,8 +278,9 @@ function stepped(def, vt, x0, sign, step) {
 }
 
 function vectorBoxes(key, id, disabled) {
-  const { k, def } = parseKey(key);
+  const { def } = parseKey(key);
   const vt = vectorOf(key);
+  const k = vt.label || parseKey(key).k;   // what the boxes are called: a virtual middle by its own label
   const step = stepOf(vt, def);   // SI for a key with a kind
   const typed = bench.typed.has(key) ? bench.typed.get(key) : undefined;
   const cur = typed !== undefined ? typed : vt.value;
@@ -372,7 +373,7 @@ function vectorBoxes(key, id, disabled) {
       vt.n === 1 ? null : h("span", { class: "vec-axis", text: AXES[j] }),
       h("div", { class: "nudge-group" }, step ? btn(-1) : null, box, step ? btn(1) : null)));
   }
-  return { control: row, unitText: unit, note: vt.ends ? t("the middle of the bar: moving it moves both ends") : null, firstId: `${id}-0` };
+  return { control: row, unitText: unit, note: vt.ends ? t("the middle of the bar: moving it moves both ends") : null, label: vt.label || null, firstId: `${id}-0` };
 }
 
 // One field: label, help (behind a "?"), the box (a list for choices, a number box with its unit, a text box; with
@@ -453,7 +454,8 @@ export function fieldRow(key, { focus = false, prefix = null, vectors = false, r
     box.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } });
   }
   if (!vec) stamp();
-  const label = name === null ? `${section}: ${k}` : `${section} ${name}: ${k}`;
+  const what = vec && vec.label ? vec.label : k;   // a virtual middle by its own label, not the key it stands in for
+  const label = name === null ? `${section}: ${what}` : `${section} ${name}: ${what}`;
   const msgs = [...messagesOf(key), ...routed.flatMap((r) => messagesOf(r, true))];
   const help = def && def.help ? helpButton(def, id) : null;
   if (help) for (const b of vec ? vec.control.querySelectorAll("input") : [box]) b.setAttribute("aria-describedby", `${id}-help`);
@@ -532,7 +534,8 @@ function drawChange() {
     $("#bench-problems").replaceChildren();
     return;
   }
-  const keys = [...new Set(i.focus)].slice(0, FOCUS_SHOWN);
+  // only keys that apply, even when pinned (an agent can pin a speed shaft's voltage)
+  const keys = [...new Set(i.focus)].filter((key) => { const p = parseKey(key); return !p.def || shownHere(p.section, p.name, p.k); }).slice(0, FOCUS_SHOWN);
   focus.replaceChildren(...(keys.length ? keys.map((k) => fieldRow(k, { focus: true }))
     : [h("p", { class: "hint bench-empty", text: t("Nothing talked about yet. Change a number in Show all, or ask the agent to pin some here.") })]));
 
@@ -551,7 +554,7 @@ function drawChange() {
       return `${key} ${def && def.help ? def.help : ""}`.toLowerCase().includes(words);
     };
     const groups = entries().map(({ section, name }) => {
-      const keys = keysOf(section).filter((k) => k !== "name" || section === "bench")
+      const keys = keysOf(section).filter((k) => (k !== "name" || section === "bench") && shownHere(section, name, k))
         .map((k) => [k, dotted(section, name, k)]).filter(([k, key]) => fits(section, key, k));
       return keys.length ? h("fieldset", { class: "bench-group", dataset: { entry: name === null ? section : `${section}.${name}` } },
         h("legend", { text: name === null ? section : `${section} ${name}` }), ...keys.map(([, key]) => fieldRow(key))) : null;

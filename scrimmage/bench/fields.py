@@ -50,6 +50,7 @@ class Field:
     derived: tuple | None = None  # rules filling it when left out: {"if_set": key, "value": v} | {"lookup": key,
     #                               "table": a LOOKUPS name} | {"value": v}, the first that gives a value
     form: dict | None = None  # {"switch": name, "value": form}: one of two ways to give the same thing (FORMS)
+    virtual: dict | None = None  # {"label", "moves": [a, b]}: the editor's box for the middle of two given keys
 
 
 def _load() -> dict[str, Field]:
@@ -65,7 +66,7 @@ def _load() -> dict[str, Field]:
                                             shown_when=v.get("shown_when"), unset=v.get("unset"), seed=v.get("seed"),
                                             when=v.get("when"), vector=v.get("vector"),
                                             derived=tuple(v["derived"]) if "derived" in v else None,
-                                            form=v.get("form"))
+                                            form=v.get("form"), virtual=v.get("virtual"))
     return out
 
 
@@ -207,12 +208,13 @@ def group_label(group: str) -> str:
 
 
 def form_label(label: str) -> str:
-    """An either/or switch's or form's words in the current language (literal t() calls, as group_label's)."""
+    """An either/or switch's or form's words, or a virtual box's label, in the current language (literal t() calls,
+    as group_label's)."""
     return {
         "Given by": i18n.t("Given by"), "its two ends": i18n.t("its two ends"),
         "center, axis and length": i18n.t("center, axis and length"), "one radius": i18n.t("one radius"),
         "a radius at each end": i18n.t("a radius at each end"), "a part folder": i18n.t("a part folder"),
-        "a mesh file": i18n.t("a mesh file"),
+        "a mesh file": i18n.t("a mesh file"), "middle (moves both ends)": i18n.t("middle (moves both ends)"),
     }[label]
 
 
@@ -232,7 +234,8 @@ def fields_payload() -> dict:
                            "group_label": group_label(f.group) if f.group else None, "axis": f.axis, "axes": f.axes,
                            "measures": f.measures, "shown_when": f.shown_when, "unset": f.unset, "seed": f.seed,
                            "when": f.when, "vector": f.vector,
-                           "derived": list(f.derived) if f.derived is not None else None, "form": f.form}
+                           "derived": list(f.derived) if f.derived is not None else None, "form": f.form,
+                           "virtual": {**f.virtual, "label": form_label(f.virtual["label"])} if f.virtual else None}
                        for d, f in FIELDS.items()},
             "groups": {s: [{"id": g, "label": group_label(g)} for g in gs] for s, gs in GROUPS.items()},
             "forms": _forms_payload(), "lookups": LOOKUPS,

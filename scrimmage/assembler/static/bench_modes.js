@@ -4,7 +4,8 @@
 // edit (one write, one Undo) that writes the new mode's keys and removes the old one's, so the idea never passes
 // through an invalid state the session would refuse.
 //
-//   applies(section, name, key)      whether a key shows: bench_fields.js appliesOf on the entry's values
+//   applies(section, name, key)      whether a key applies: bench_fields.js appliesOf on the entry's values
+//   shownHere(section, name, key)    whether a key shows: it applies, or it is a virtual middle (fields.toml `virtual`)
 //   switchMode(section, name, key, value, version, file)
 //                                    sets `key`; removes each key the value forbids (remembering what it held); puts
 //                                    back what an earlier switch removed that applies again; and adds each key the
@@ -32,16 +33,19 @@ export function applies(section, name, key) {
   return appliesOf(section, key, entryValues(section, name));
 }
 
-// What a required key with no value starts as: its fields.toml seed; a shaft (no seed) the idea's first; a belt's
-// pulley its shaft's first wheel's diameter, else the seed (2 in.).
-function seedOf(section, k, vals) {
+// Whether the inspector and Change it show a key: it applies, or it is a virtual middle (fields.toml `virtual`: a
+// bar's center while its ends are given) of two keys that are given and apply.
+export function shownHere(section, name, key) {
+  const values = entryValues(section, name);
+  if (appliesOf(section, key, values)) return true;
+  const v = (defOf(section, key) || {}).virtual;
+  return !!v && !isSet(values, key) && v.moves.every((m) => isSet(values, m) && appliesOf(section, m, values));
+}
+
+// What a required key with no value starts as: its fields.toml seed; a choice of shafts (no seed) the idea's first.
+function seedOf(section, k) {
   const def = defOf(section, k);
   const merged = (bench.idea && bench.idea.merged) || {};
-  if (section === "plate" && k === "pulley_diameter" && vals.shaft != null) {
-    const w = (merged.wheel || []).find((e) => e && e.shaft === vals.shaft);
-    if (w && typeof w.diameter === "number") return w.diameter;
-    if (w && typeof w.diameter_in === "number") return Math.round(w.diameter_in * IN * 1e6) / 1e6;
-  }
   if (def && def.seed != null) return def.seed;
   if (def && def.choices === "shafts") return Object.keys(merged.shaft || {})[0] ?? null;
   return null;
@@ -55,7 +59,7 @@ function related(def) {
   return out;
 }
 
-export function switchMode(section, name, k, value, version = null, file = null) {
+export async function switchMode(section, name, k, value, version = null, file = null) {
   const target = file || bench.shown;
   const def = defOf(section, k) || {};
   const when = def.when || {};
@@ -64,6 +68,7 @@ export function switchMode(section, name, k, value, version = null, file = null)
     : when[value] || when.set || null;
   const vals = entryValues(section, name);
   const pairs = new Map();
+  const forgot = [];   // [memory key, {key, value}]: what the forbidden keys held, kept only if the edit is saved
   const put = (key, v) => { vals[key] = v == null ? undefined : v; pairs.set(dotted(section, name, key), v); };
   put(k, value);
   if (rule) {
@@ -71,7 +76,7 @@ export function switchMode(section, name, k, value, version = null, file = null)
     for (const f of forbids) {
       for (const key of [f, `${f}_in`]) {
         if (vals[key] == null) continue;
-        remembered.set(memKey(target, section, name, f), { key, value: vals[key] });
+        forgot.push([memKey(target, section, name, f), { key, value: vals[key] }]);
         put(key, null);
       }
     }
@@ -89,13 +94,18 @@ export function switchMode(section, name, k, value, version = null, file = null)
       if (isSet(vals, r)) continue;
       const mem = remembered.get(memKey(target, section, name, r));
       if (mem) { put(mem.key, mem.value); continue; }
-      const seed = seedOf(section, r, vals);
+      const seed = seedOf(section, r);
       if (seed != null) put(r, seed);
     }
   }
   const list = [...pairs.entries()];
   list.value = value;
-  return setKeys(list, version, target, dotted(section, name, k));
+  // remembered at once (a switch back chosen while this edit is on its way reads it), and taken back if it's refused
+  const before = forgot.map(([m]) => [m, remembered.get(m)]);
+  for (const [m, v] of forgot) remembered.set(m, v);
+  const ok = await setKeys(list, version, target, dotted(section, name, k));
+  if (!ok) for (const [m, v] of before) { if (v === undefined) remembered.delete(m); else remembered.set(m, v); }
+  return ok;
 }
 
 // -- Given by: a bar's or a curve's two forms ------------------------------------------------------------------------

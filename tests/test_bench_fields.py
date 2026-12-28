@@ -493,3 +493,15 @@ def test_a_hidden_piece_key_is_refused():
             except Exception:
                 continue
             assert [p for p in problems if p.level == "error"], (piece, key)
+
+
+def test_a_virtual_middle_moves_two_keys_of_its_section():
+    """`virtual` (the editor's box for the middle of two given keys) names two keys of its own section, and its label
+    has words in the payload."""
+    from scrimmage.bench.fields import FIELDS, fields_payload
+    virtual = {d: f.virtual for d, f in FIELDS.items() if f.virtual}
+    assert virtual == {"bar.center": {"label": "middle (moves both ends)", "moves": ["a", "b"]}}
+    for d, v in virtual.items():
+        section = d.split(".")[0]
+        assert all(f"{section}.{m}" in FIELDS for m in v["moves"]) and len(v["moves"]) == 2
+    assert fields_payload()["fields"]["bar.center"]["virtual"]["label"] == "middle (moves both ends)"
