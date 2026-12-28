@@ -15,7 +15,9 @@
 #   form        { switch, value }: one of two ways to give the same thing (see [forms] at the end)
 #   unset       what leaving a choice out means, after "(not set: ...)"
 #   seed        what a mode switch writes when the key becomes required
-#   when        [section.key.when.<value>] (or .set, for any value): the keys that choice requires and forbids
+#   when        [section.key.when.<value>] (or .set, for any value; .unset, for leaving it out): the keys that choice
+#               requires and forbids; `only_if` ({ key = "set" | "unset" }, on the values as given once the forbids
+#               are gone) limits seeding the requires to when it holds
 #   vector      "velocity": the editor can show it as a speed and a direction
 #   virtual     { label, moves = [two keys] }: while the key isn't given but both `moves` keys are, the editor shows a
 #               box for their middle under `label`, and moving it moves both (it writes only those keys)
@@ -154,6 +156,13 @@ shown_when = { coupled_to = "unset" }
 unset = "no motor: a free roller"
 seed = "KrakenX60"
 
+[shaft.motor.when.set]     # a motor on a shaft nothing drives yet: it holds a speed, so the shaft is never refused
+requires = ["target_rps", "kP"]
+only_if = { control = "unset", target_rps = "unset", voltage = "unset" }
+
+[shaft.motor.when.unset]   # no motor: a free roller, with nothing to drive it
+forbids = ["count", "gearing", "control", "target_rps", "kP", "kS", "kV", "stator_limit", "supply_limit", "voltage"]
+
 [shaft.count]
 help = "how many of that motor drive the shaft"
 default = 1
@@ -198,6 +207,9 @@ forbids = ["target_rps", "kP", "kS", "kV", "stator_limit", "supply_limit"]
 
 [shaft.control.when.free]
 forbids = ["target_rps", "kP", "kS", "kV", "stator_limit", "supply_limit", "voltage"]
+
+[shaft.control.when.unset]  # left out with none of the keys below: a free roller, which takes no motor
+forbids = ["motor", "count", "gearing", "target_rps", "kP", "kS", "kV", "stator_limit", "supply_limit", "voltage"]
 
 [shaft.target_rps]
 unit = "rps"

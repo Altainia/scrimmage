@@ -7,9 +7,10 @@
 //   applies(section, name, key)      whether a key applies: bench_fields.js appliesOf on the entry's values
 //   shownHere(section, name, key)    whether a key shows: it applies, or it is a virtual middle (fields.toml `virtual`)
 //   switchMode(section, name, key, value, version, file)
-//                                    sets `key`; removes each key the value forbids (remembering what it held); puts
-//                                    back what an earlier switch removed that applies again; and adds each key the
-//                                    value requires that has no value (the remembered value, else the seed)
+//                                    sets `key` (null: leaves it out, by its `unset` rule); removes each key the value
+//                                    forbids (remembering what it held); puts back what an earlier switch removed that
+//                                    applies again; and, where the rule's only_if holds then, adds each key the value
+//                                    requires that has no value (the remembered value, else the seed)
 //   remembered                       "file|section.name.key" -> {key (as the file wrote it: `_in` kept), value}, kept
 //                                    for the editor session, so a round trip loses nothing typed
 //   givenBy(section, name, opts)     the "Given by" rows of an entry, or [] (never written to the file)
@@ -63,8 +64,8 @@ export async function switchMode(section, name, k, value, version = null, file =
   const target = file || bench.shown;
   const def = defOf(section, k) || {};
   const when = def.when || {};
-  // a value's rule; any value of a key with a `set` rule; none (left out) undoes `set`'s requires
-  const rule = value == null ? (when.set ? { requires: [], forbids: when.set.requires || [] } : null)
+  // a value's rule; any value of a key with a `set` rule; none (left out) its `unset` rule, else undoes `set`'s requires
+  const rule = value == null ? (when.unset || (when.set ? { requires: [], forbids: when.set.requires || [] } : null))
     : when[value] || when.set || null;
   let forgot = [];   // [memory key, {key, value}]: what the forbidden keys held, remembered once the edit is saved
   // worked out when the edit's turn comes (setKeys calls it then), from the file as the edits before it left it: a
@@ -94,7 +95,10 @@ export async function switchMode(section, name, k, value, version = null, file =
         if (!appliesOf(section, r, { ...vals, [mem.key]: mem.value })) continue;
         put(mem.key, mem.value);
       }
-      for (const r of rule.requires || []) {
+      // only_if: { key: "set" | "unset" } on the values as they are now (a motor seeds a speed only on a shaft nothing
+      // drives)
+      const only = Object.entries(rule.only_if || {}).every(([key, want]) => isSet(vals, key) === (want === "set"));
+      for (const r of only ? rule.requires || [] : []) {
         if (isSet(vals, r)) continue;
         const mem = remembered.get(memKey(target, section, name, r));
         if (mem) { put(mem.key, mem.value); continue; }
