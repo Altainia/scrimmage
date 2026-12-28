@@ -372,7 +372,8 @@ function angleBoxes(key, id, disabled, vt, def, k) {
     return sign > 0 ? p.min : null;
   };
   const shownPart = (p, x) => (p.name === "speed" ? x : Number(units.number(x, 1)));
-  // the parts a refused text left in the boxes changed (typed, not what was shown) and that can be sent: {name: value}
+  // the parts a refused text left in the boxes changed (typed, not what was shown) and that can be sent (numbers inside
+  // their range: a refused up of 100 or speed of -1 is never carried into the file): {name: value}
   const typedChange = (ty) => {
     const out = {};
     if (!ty) return out;
@@ -380,7 +381,7 @@ function angleBoxes(key, id, disabled, vt, def, k) {
       const x = ty.angles[j];
       if (x === "" || x === ty.origs[j]) continue;
       const r = parsePart(p, x);
-      if (r.error === undefined) out[p.name] = r.value;
+      if (r.error === undefined && inside(p, r.value)) out[p.name] = r.value;
     }
     return out;
   };

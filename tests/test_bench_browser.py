@@ -1649,6 +1649,32 @@ def test_a_step_from_refused_angles_counts_from_the_boxes(make_bench_page, tmp_p
     page.wait_for_function("(s) => !document.querySelector(s + ' .field-msg.error')", arg=VEL)
     assert [float(x) for x in _vboxes(page)] == pytest.approx([3, 90, 0])
 
+
+@pytest.mark.parametrize("bad, step, want", [
+    # up 100 refused, + on speed: speed 2.1 along the file's direction; the 100 (or its end, 80 or 90) isn't written
+    (("up", "100"), ("speed", "+"), [2.1, 0, 0]),
+    # speed -1 refused, + on up: up 5 at the file's speed 2
+    (("speed", "-1"), ("up", "+"), [1.992, 0, 0.174]),
+])
+def test_a_step_never_carries_another_boxs_refused_value(make_bench_page, tmp_path, units, bad, step, want):
+    """A refused value in one box (out of its range) isn't carried into the file by a step on another: that step uses
+    the file's value for it. The step goes through and the boxes are drawn again from the file (the refusal goes)."""
+    units("metric")
+    page = make_bench_page()
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _inlet(page)
+    _vmode(page, "angles")
+    parts = ["speed", "up", "left"]
+    _vtype(page, parts.index(bad[0]), bad[1])
+    assert _msgs(page, "inlet.feed.velocity") and _velocity(f) == [2, 0, 0]
+    _step(page, "inlet.feed.velocity", parts.index(step[0]), step[1])
+    _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"] != [2, 0, 0])
+    assert _velocity(f) == pytest.approx(want, abs=0.001)
+    page.wait_for_function("(s) => !document.querySelector(s + ' .field-msg.error')", arg=VEL)
+    x, y, z = want
+    assert [float(b) for b in _vboxes(page)] == pytest.approx(
+        [math.hypot(x, y, z), math.degrees(math.atan2(z, math.hypot(x, y))), 0], abs=0.05)
+
 def test_velocity_angles_from_and_to_components(make_bench_page):
     page = make_bench_page()
     got = page.evaluate("""async () => {
