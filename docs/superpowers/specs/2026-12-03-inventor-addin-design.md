@@ -143,7 +143,8 @@ All coordinates are in the top assembly's space, meters.
   `cylinder` axis point+direction+radius, `circle` center+normal+radius, `point`, `cone`, `sphere`, or `unknown`),
   `offset`/`angle`, `solution` (mate/flush/opposed/aligned where Inventor says), `suppressed`, and for motion
   constraints `ratio` or `distance` and direction.
-- **`joints`:** any Inventor Joints, with type, the two pieces, origin and axis, limits.
+- **`joints`:** any Inventor Joints, with type, the two pieces, origin and axis, limits (from the joint's zero),
+  `position` (where the joint is now, from its zero; null when Inventor doesn't say) and `locked` (Inventor's Lock).
 - **`dof`:** per piece, Inventor's own degrees of freedom relative to ground (`GetDegreesOfFreedom`: translation
   and rotation directions, center). Used as a cross-check, not the source of truth.
 - **`problems`:** what the add-in couldn't read (a missing reference, a constraint whose geometry it didn't
@@ -180,7 +181,10 @@ From `inventor.json` to a proposed body split, joints, couplings and loops:
    Inventor's "reverse" flag says) coupling with Inventor's ratio. Rotate-Translate → rack and pinion. A motion
    constraint between pieces that aren't on suggested joints is a note.
 6. **Inventor Joints**, when present, are taken at their word for the pair they connect (rotational → hinge,
-   slider → slide, rigid → same body; others → note).
+   slider → slide, rigid → same body; cylindrical → hinge with a note that it slides too; ball, planar → note).
+   A joint's limits become the range less its `position`, since the import file measures a range from where the
+   CAD shows the part. A locked joint still gives its hinge or slide, with a note; Inventor's `dof` is compared
+   with the motion solved with locked joints held, as Inventor holds them.
 
 Inventor's `dof` is compared with the result: where Inventor says a piece can still move and the engine made it
 rigid (or the reverse), a note says so. The builder decides whether disagreement should ever override the engine.

@@ -3,7 +3,8 @@
  "inventor_version": "2027.1",
  "assembly": {
   "name": "jointed",
-  "file": "jointed.iam"
+  "file": "jointed.iam",
+  "identity": "jointed.iam"
  },
  "units_note": "meters, kilograms, kg m^2",
  "pieces": [
@@ -162,7 +163,9 @@
     -1
    ],
    "limits": null,
-   "suppressed": false
+   "position": 0,
+   "suppressed": false,
+   "locked": false
   },
   {
    "name": "Slider:1",
@@ -180,7 +183,9 @@
     0
    ],
    "limits": null,
-   "suppressed": false
+   "position": 0,
+   "suppressed": false,
+   "locked": false
   }
  ],
  "dof": [

@@ -1,0 +1,973 @@
+{
+ "format": 1,
+ "inventor_version": "2027.1",
+ "assembly": {
+  "name": "jointbuilt",
+  "file": "jointbuilt.iam",
+  "identity": "jointbuilt.iam"
+ },
+ "units_note": "meters, kilograms, kg m^2",
+ "pieces": [
+  {
+   "key": "Base:1",
+   "name": "Base",
+   "part_file": "Base.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Base.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 1.1268748678616582,
+   "com": [
+    0.12519194558364147,
+    -6.774550010789734e-06,
+    0.005
+   ],
+   "inertia": [
+    0.001368252790714735,
+    0.011527779931367693,
+    0.01287725147428473,
+    -5.740205871700562e-07,
+    0,
+    -5.551115123125783e-24
+   ],
+   "mass_overridden": false,
+   "grounded": true,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Tower:1",
+   "name": "Tower",
+   "part_file": "Tower.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Tower.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.08215884991765361,
+   "com": [
+    2.698872119071212e-14,
+    0,
+    0.02
+   ],
+   "inertia": [
+    1.4232121147708785e-05,
+    1.4232121140862126e-05,
+    2.2986985627394012e-05,
+    0,
+    5.1698788284564234e-33,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Arm:1",
+   "name": "Arm",
+   "part_file": "Arm.ipt",
+   "group": [],
+   "transform": [
+    0.9238795325112867,
+    0.3826834323650898,
+    0,
+    0,
+    -0.3826834323650898,
+    0.9238795325112867,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0.03,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Arm.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.06731601794400445,
+   "com": [
+    0.021515331044911778,
+    0.051942604007520564,
+    0.035
+   ],
+   "inertia": [
+    7.839456775099553e-05,
+    1.5841218393300527e-05,
+    9.311385251189604e-05,
+    -3.127667467877417e-05,
+    0,
+    2.2737367544323208e-20
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Roller:1",
+   "name": "Roller",
+   "part_file": "Roller.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0.03826834323650898,
+    0,
+    1,
+    0,
+    0.09238795325112868,
+    0,
+    0,
+    1,
+    0.04,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Roller.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.06633158728789774,
+   "com": [
+    0.0382683432343767,
+    0.09238795325112868,
+    0.05
+   ],
+   "inertia": [
+    8.993456395888916e-06,
+    8.993458147749244e-06,
+    1.3564808724444902e-05,
+    0,
+    0,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Tire:1",
+   "name": "Tire",
+   "part_file": "Tire.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0.03826834323650898,
+    0,
+    -1,
+    0,
+    0.09238795325112868,
+    0,
+    0,
+    -1,
+    0.06,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Tire.stl",
+   "material": "ABS Plastic",
+   "density": 1060,
+   "mass": 0.01498539695762396,
+   "com": [
+    0.03826834323296529,
+    0.0923879532511287,
+    0.05
+   ],
+   "inertia": [
+    4.3395204584211795e-06,
+    4.339521450275527e-06,
+    7.680015444855121e-06,
+    0,
+    0,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Gear:1",
+   "name": "Gear",
+   "part_file": "Gear.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0.12,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0.01,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Gear.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.13435963460873407,
+   "com": [
+    0.11999999999577926,
+    0,
+    0.015
+   ],
+   "inertia": [
+    5.5400945488233704e-05,
+    5.540095950881296e-05,
+    0.00010856257775356753,
+    6.139089236967266e-20,
+    0,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Pinion:1",
+   "name": "Pinion",
+   "part_file": "Pinion.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0.18,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0.01,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Pinion.stl",
+   "material": "Steel",
+   "density": 7850,
+   "mass": 0.0947001689498148,
+   "com": [
+    0.17999999999783892,
+    0,
+    0.015
+   ],
+   "inertia": [
+    1.0637983737438277e-05,
+    1.0637986281337362e-05,
+    1.9697633869612036e-05,
+    5.5777604757167865e-21,
+    4.5474735088646416e-20,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Latch:1",
+   "name": "Latch",
+   "part_file": "Latch.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0.25,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0.01,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Latch.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.014140592985177648,
+   "com": [
+    0.26791777758300683,
+    8.479424221120142e-19,
+    0.015
+   ],
+   "inertia": [
+    2.9496860943402083e-07,
+    2.511657138326882e-06,
+    2.5709491980078386e-06,
+    -2.4966697713153663e-23,
+    0,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Spinner:1",
+   "name": "Spinner",
+   "part_file": "Spinner.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0.05,
+    0,
+    1,
+    0,
+    0.04,
+    0,
+    0,
+    1,
+    0.01,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Spinner.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.0077188931498704556,
+   "com": [
+    0.049999999998881925,
+    0.04,
+    0.015
+   ],
+   "inertia": [
+    2.7466390716894865e-07,
+    2.746639614986492e-07,
+    4.2067964950309144e-07,
+    0,
+    0,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Knob:1",
+   "name": "Knob",
+   "part_file": "Knob.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0.05,
+    0,
+    1,
+    0,
+    -0.03,
+    0,
+    0,
+    1,
+    0.01,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Knob.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.0046652650905810444,
+   "com": [
+    0.0499999999990779,
+    -0.03,
+    0.015
+   ],
+   "inertia": [
+    1.240182804976506e-07,
+    1.2401830248915502e-07,
+    1.7028216481045605e-07,
+    0,
+    0,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  },
+  {
+   "key": "Carriage:1",
+   "name": "Carriage",
+   "part_file": "Carriage.ipt",
+   "group": [],
+   "transform": [
+    1,
+    0,
+    0,
+    0.105,
+    0,
+    1,
+    0,
+    -0.06,
+    0,
+    0,
+    1,
+    0.01,
+    0,
+    0,
+    0,
+    1
+   ],
+   "mesh": "Carriage.stl",
+   "material": "Aluminum 6061",
+   "density": 2700,
+   "mass": 0.06480000000000001,
+   "com": [
+    0.125,
+    -0.04,
+    0.0175
+   ],
+   "inertia": [
+    9.854999999999996e-06,
+    9.854999999999929e-06,
+    1.728000000000011e-05,
+    4.5474735088646416e-20,
+    0,
+    0
+   ],
+   "mass_overridden": false,
+   "grounded": false,
+   "suppressed": false,
+   "content_center": false
+  }
+ ],
+ "groups": [],
+ "constraints": [
+  {
+   "name": "Rotation:1",
+   "type": "rotate_rotate",
+   "a": "Gear:1",
+   "b": "Pinion:1",
+   "geom_a": {
+    "kind": "cylinder",
+    "point": [
+     0.12,
+     0,
+     0.01
+    ],
+    "direction": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.04
+   },
+   "geom_b": {
+    "kind": "cylinder",
+    "point": [
+     0.18,
+     0,
+     0.01
+    ],
+    "direction": [
+     0,
+     0,
+     1
+    ],
+    "radius": 0.02
+   },
+   "offset": null,
+   "angle": null,
+   "solution": null,
+   "suppressed": false,
+   "ratio": 2,
+   "distance": null,
+   "reverse": true
+  }
+ ],
+ "joints": [
+  {
+   "name": "TowerRigid",
+   "type": "rigid",
+   "a": "Tower:1",
+   "b": "Base:1",
+   "origin": [
+    0,
+    0,
+    0.01
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "limits": null,
+   "position": null,
+   "suppressed": false,
+   "locked": false
+  },
+  {
+   "name": "ArmPivot",
+   "type": "rotational",
+   "a": "Arm:1",
+   "b": "Tower:1",
+   "origin": [
+    0,
+    0,
+    0.03
+   ],
+   "axis": [
+    0,
+    0,
+    -1
+   ],
+   "limits": [
+    0,
+    1.5707963267948966
+   ],
+   "position": 0.3926990816987242,
+   "suppressed": false,
+   "locked": false
+  },
+  {
+   "name": "RollerAxle",
+   "type": "rotational",
+   "a": "Roller:1",
+   "b": "Arm:1",
+   "origin": [
+    0.038268343237,
+    0.092387953251,
+    0.04
+   ],
+   "axis": [
+    0,
+    0,
+    -1
+   ],
+   "limits": null,
+   "position": -0.3926990816987246,
+   "suppressed": false,
+   "locked": false
+  },
+  {
+   "name": "TireOnRoller",
+   "type": "rigid",
+   "a": "Tire:1",
+   "b": "Roller:1",
+   "origin": [
+    0.038268343237,
+    0.092387953251,
+    0.06
+   ],
+   "axis": [
+    0,
+    0,
+    -1
+   ],
+   "limits": null,
+   "position": null,
+   "suppressed": false,
+   "locked": false
+  },
+  {
+   "name": "GearAxle",
+   "type": "rotational",
+   "a": "Gear:1",
+   "b": "Base:1",
+   "origin": [
+    0.12,
+    0,
+    0.01
+   ],
+   "axis": [
+    0,
+    0,
+    -1
+   ],
+   "limits": null,
+   "position": 0,
+   "suppressed": false,
+   "locked": false
+  },
+  {
+   "name": "PinionAxle",
+   "type": "rotational",
+   "a": "Pinion:1",
+   "b": "Base:1",
+   "origin": [
+    0.18,
+    0,
+    0.01
+   ],
+   "axis": [
+    0,
+    0,
+    -1
+   ],
+   "limits": null,
+   "position": 0,
+   "suppressed": false,
+   "locked": false
+  },
+  {
+   "name": "LatchPivot",
+   "type": "rotational",
+   "a": "Latch:1",
+   "b": "Base:1",
+   "origin": [
+    0.25,
+    0,
+    0.01
+   ],
+   "axis": [
+    0,
+    0,
+    -1
+   ],
+   "limits": null,
+   "position": 0,
+   "suppressed": false,
+   "locked": true
+  },
+  {
+   "name": "SpinnerCyl",
+   "type": "cylindrical",
+   "a": "Spinner:1",
+   "b": "Base:1",
+   "origin": [
+    0.05,
+    0.04,
+    0.01
+   ],
+   "axis": [
+    0,
+    0,
+    -1
+   ],
+   "limits": null,
+   "position": 0,
+   "suppressed": false,
+   "locked": false
+  },
+  {
+   "name": "KnobBall",
+   "type": "ball",
+   "a": "Knob:1",
+   "b": "Base:1",
+   "origin": [
+    0.05,
+    -0.03,
+    0.01
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "limits": null,
+   "position": null,
+   "suppressed": false,
+   "locked": false
+  },
+  {
+   "name": "CarriageSlide",
+   "type": "slider",
+   "a": "Carriage:1",
+   "b": "Base:1",
+   "origin": [
+    0.125,
+    -0.06,
+    0.01
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "limits": [
+    0,
+    0.1
+   ],
+   "position": 0,
+   "suppressed": false,
+   "locked": false
+  }
+ ],
+ "dof": [
+  {
+   "key": "Base:1",
+   "translations": [],
+   "rotations": [],
+   "center": [
+    0.125,
+    0,
+    0.005
+   ]
+  },
+  {
+   "key": "Tower:1",
+   "translations": [],
+   "rotations": [],
+   "center": [
+    0,
+    0,
+    0.02
+   ]
+  },
+  {
+   "key": "Arm:1",
+   "translations": [],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0,
+    0,
+    0.035
+   ]
+  },
+  {
+   "key": "Roller:1",
+   "translations": [
+    [
+     -1,
+     0,
+     0
+    ],
+    [
+     0,
+     1,
+     0
+    ]
+   ],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0,
+    0,
+    0.035
+   ]
+  },
+  {
+   "key": "Tire:1",
+   "translations": [
+    [
+     1,
+     0,
+     0
+    ],
+    [
+     0,
+     1,
+     0
+    ],
+    [
+     0,
+     0,
+     1
+    ]
+   ],
+   "rotations": [
+    [
+     1,
+     0,
+     0
+    ],
+    [
+     0,
+     1,
+     0
+    ],
+    [
+     0,
+     0,
+     1
+    ]
+   ],
+   "center": [
+    0.038268343237,
+    0.092387953251,
+    0.05
+   ]
+  },
+  {
+   "key": "Gear:1",
+   "translations": [],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0.12,
+    0,
+    0.01
+   ]
+  },
+  {
+   "key": "Pinion:1",
+   "translations": [],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0.18,
+    0,
+    0.01
+   ]
+  },
+  {
+   "key": "Latch:1",
+   "translations": [],
+   "rotations": [],
+   "center": [
+    0.25,
+    0,
+    0.015
+   ]
+  },
+  {
+   "key": "Spinner:1",
+   "translations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "rotations": [
+    [
+     0,
+     0,
+     -1
+    ]
+   ],
+   "center": [
+    0.05,
+    0.04,
+    0.015
+   ]
+  },
+  {
+   "key": "Knob:1",
+   "translations": [],
+   "rotations": [
+    [
+     1,
+     0,
+     0
+    ],
+    [
+     0,
+     1,
+     0
+    ],
+    [
+     0,
+     0,
+     1
+    ]
+   ],
+   "center": [
+    0.05,
+    -0.03,
+    0.01
+   ]
+  },
+  {
+   "key": "Carriage:1",
+   "translations": [
+    [
+     1,
+     0,
+     0
+    ]
+   ],
+   "rotations": [],
+   "center": [
+    0.125,
+    -0.06,
+    0.01
+   ]
+  }
+ ],
+ "problems": []
+}

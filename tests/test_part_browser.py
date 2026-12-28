@@ -1102,6 +1102,25 @@ def _open_export(browser, tmp_path, monkeypatch, name):
     return page, close
 
 
+def test_looks_right_on_a_coupling_from_its_checklist_item(browser, tmp_path, monkeypatch):
+    """The recorded gears export: the coupling's checklist item selects both gears, and the two-body inspector has
+    the coupling's Looks right, which confirms it."""
+    page, close = _open_export(browser, tmp_path, monkeypatch, "gears")
+    try:
+        item = page.locator("#part-checklist li", has_text="Check the coupling Scrimmage guessed from Inventor")
+        assert item.count() == 1
+        item.locator("button").click()
+        page.wait_for_selector("#part-inspector >> text=2 bodies")
+        confirm = page.locator("#part-inspector [id^=part-confirm-coupling-]")
+        assert confirm.count() == 1
+        assert "Scrimmage guessed this coupling from Inventor:" in page.inner_text("#part-inspector")
+        _edit(page, lambda: confirm.click())
+        page.wait_for_function("!document.querySelector('#part-checklist').textContent.includes('coupling Scrimmage guessed')")
+        assert all(not c.get("suggested") for c in page.evaluate("__scrimmagePart.store.state.couplings"))
+    finally:
+        close()
+
+
 def test_an_inventor_part_tips_setting_the_cad_folder(browser, tmp_path, monkeypatch):
     """With no CAD team folder set, the Part tab says in one line how to have Inventor parts made there."""
     page, close = _open_export(browser, tmp_path, monkeypatch, "arm")

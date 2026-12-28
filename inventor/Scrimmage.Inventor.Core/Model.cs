@@ -107,7 +107,12 @@ public sealed class ExportJoint
     [JsonPropertyName("axis")] public double[] Axis { get; set; } = { 0, 0, 1 };
     /// <summary>rad (rotational) or m (slider, cylindrical), when both ends are limited.</summary>
     [JsonPropertyName("limits")] public double[]? Limits { get; set; }
+    /// <summary>Where the joint is now, measured as its limits are (from the joint's zero): rad (rotational) or m
+    /// (slider, cylindrical); null when Inventor didn't say. The CAD shows the parts at this position.</summary>
+    [JsonPropertyName("position")] public double? Position { get; set; }
     [JsonPropertyName("suppressed")] public bool Suppressed { get; set; }
+    /// <summary>Locked in Inventor (the joint's Lock command): held still for now.</summary>
+    [JsonPropertyName("locked")] public bool Locked { get; set; }
 }
 
 /// <summary>Inventor's own count of an occurrence's remaining freedoms (unit vectors, top-assembly space).</summary>

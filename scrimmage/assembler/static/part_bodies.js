@@ -6,7 +6,7 @@ import { part, addSection, editOp, select, render, live, field, box, number, mat
   measure, shownMeasure } from "./part.js";
 import { units } from "./units.js";
 import { t, tn } from "./i18n.js";
-import { rich, placeholderMass, origin, descendants } from "./part_helpers.js";
+import { rich, placeholderMass, origin, descendants, looksRight, fmtNum } from "./part_helpers.js";
 
 // Nothing selected: the part as a whole.
 addSection({
@@ -200,14 +200,27 @@ addSection({
 });
 let askParent = null;   // the body whose "Its own part" was just unticked: which body does it hang on?
 
-// Several bodies (a checklist item names them): one button each.
+// Several bodies (a checklist item names them): one button each, and "Looks right" for a coupling or pin guessed
+// from Inventor between two of them (its checklist item selects both).
 addSection({
   id: "bodies",
   when: (c) => c.sel.kind === "body" && c.bodies.length > 1,
-  render: (c) => h("section", { class: "insp-section" },
-    h("h3", { text: tn("{count} body", "{count} bodies", c.bodies.length) }),
-    h("ul", { class: "part-body-list" }, ...c.bodies.map((b) => h("li", {},
-      h("button", { type: "button", class: "linklike", onclick: () => select("body", [b.name]) }, b.name),
-      h("span", { class: "muted", text: ` · ${kg(b.mass)}` })))),
-    h("p", { class: "hint", text: t("Pick one to change it.") })),
+  render: (c) => {
+    const names = new Set(c.bodies.map((b) => b.name)), s = c.state;
+    const guessed = [
+      ...(s.couplings || []).filter((x) => x.suggested && names.has(x.a) && names.has(x.b)).map((x) =>
+        looksRight(`part-confirm-coupling-${x.a}-${x.b}`, t("Scrimmage guessed this coupling from Inventor: {b} moves {ratio} × {a}.",
+          { a: x.a, ratio: fmtNum(x.ratio), b: x.b }), { coupling: [x.a, x.b] })),
+      ...(s.loops || []).filter((x) => x.suggested && names.has(x.body1) && names.has(x.body2)).map((x) =>
+        looksRight(`part-confirm-loop-${x.body1}-${x.body2}`, t("Scrimmage guessed this pin from Inventor: {a} and {b}.",
+          { a: x.body1, b: x.body2 }), { loop: [x.body1, x.body2] })),
+    ];
+    return h("section", { class: "insp-section" },
+      h("h3", { text: tn("{count} body", "{count} bodies", c.bodies.length) }),
+      h("ul", { class: "part-body-list" }, ...c.bodies.map((b) => h("li", {},
+        h("button", { type: "button", class: "linklike", onclick: () => select("body", [b.name]) }, b.name),
+        h("span", { class: "muted", text: ` · ${kg(b.mass)}` })))),
+      ...guessed,
+      h("p", { class: "hint", text: t("Pick one to change it.") }));
+  },
 });

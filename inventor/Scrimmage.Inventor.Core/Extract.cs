@@ -529,6 +529,8 @@ public static class Extract
                     Origin = at.Point.Select(v => Geometry.Clean(v * Cm)).ToArray(),
                     Axis = (at.Dir ?? new double[] { 0, 0, 1 }).Select(Geometry.Clean).ToArray(),
                     Limits = Limits(d, type),
+                    Position = Position(d, type),
+                    Locked = Flag(() => joint.Locked),
                 });
             }
             catch (Exception e) when (e is COMException or InvalidCastException)
@@ -600,6 +602,36 @@ public static class Extract
         {
         }
         return null;
+    }
+
+    /// <summary>Where the joint is now, measured from its zero as its limits are: rad (rotational) or m (slider,
+    /// cylindrical); null for the other kinds or when it can't be read.</summary>
+    private static double? Position(AssemblyJointDefinition d, string type)
+    {
+        try
+        {
+            if (type == "rotational")
+                return Value(d.AngularPosition);
+            if (type is "slider" or "cylindrical")
+                return Length(d.LinearPosition);
+        }
+        catch (Exception e) when (e is COMException or InvalidCastException)
+        {
+        }
+        return null;
+    }
+
+    /// <summary>A yes/no property that may fail to read (then no).</summary>
+    private static bool Flag(Func<bool> get)
+    {
+        try
+        {
+            return get();
+        }
+        catch (Exception e) when (e is COMException or InvalidCastException)
+        {
+            return false;
+        }
     }
 
     /// <summary>Inventor's own count of the occurrence's remaining freedoms.</summary>

@@ -123,7 +123,14 @@ This first version sends:
   builds and simulates as it is; the checklist item is only a reminder. What Scrimmage couldn't work out (pieces that
   move loosely, a constraint it couldn't read, a rigid subassembly with motion inside) is a **Check** item in the
   checklist too, in plain words. Nothing constrained at all: Scrimmage guesses the bodies as for a STEP file and
-  suggests no joints.
+  suggests no joints. A coupling's or loop's checklist item selects both bodies; its **Looks right** is in the
+  Inspector there.
+- **Inventor Joints**, if your team builds with them: a Rigid joint puts its two parts in one body, a Rotational joint
+  is a hinge, a Slider joint a slide, and a Cylindrical joint a hinge (with a **Check** item, since Inventor lets it
+  slide too: make it a slide if that's what it does). A joint's limits become the joint's range, measured from where
+  the part is when you send, so you can leave a joint anywhere between its limits. A joint you locked in Inventor
+  still comes across as a hinge or slide, with a **Check** item; fix the body to its parent if it shouldn't move.
+  Ball and planar joints have no Scrimmage joint: the checklist asks you to say how the part moves.
 
 ## Where the files go
 
@@ -246,6 +253,19 @@ these were what made the difference:
   shapes, and it can't read Custom motion constraints.
 - **Bolts, nuts and washers** with no constraint of their own go with the part they sit on. They don't need joints.
 
+If your team places parts with Inventor Joints instead of constraints (checked on a mechanism built only with
+Joints):
+
+- **Use a Rigid joint for every part that moves with another** (a tire on its roller, a bracket on the frame). A part
+  with no joint at all is left out of the motion and joins the nearest body, with a note.
+- **Use Rotational for things that turn and Slider for things that slide.** A Cylindrical joint comes across as a
+  hinge with a note; change it in Inventor (or in the Part tab) if the part really slides.
+- **Unlock joints before you send**, or check the note: a locked joint is still sent as a hinge or slide.
+- **Set limits on the joint** (the joint's Limits tab, Start and End) for an arm or a slide that stops: they become
+  the range in Scrimmage, wherever the part is when you send. A joint Inventor holds at a set position is held
+  still in Inventor but moves in Scrimmage; the checklist says so.
+- Gears and belts still need a **Rotate-Rotate motion constraint** between their two Rotational joints.
+
 What you still set by hand, every time: motors, sensors and mounts; which pieces really move together where the
 checklist says "moves loosely"; any coupling the CAD has no motion constraint for; and a check of each suggested
 joint (press **Looks right**).
@@ -260,8 +280,8 @@ joint (press **Looks right**).
 - Windows only (Inventor is Windows only).
 - One send is one mechanism. A full-robot assembly may be slow or fail to read; send the mechanisms one at a time.
 - Suggestions are worked out from the assembly as it stands when you send it. Inventor joint kinds Scrimmage has no
-  joint for (cylindrical, planar, ball) are a checklist note, not a joint. The checklist's notes are worked out again
-  each time the Part tab opens the export; they aren't saved in the import file.
+  joint for (planar, ball) are a checklist note, not a joint. The checklist's notes are worked out again each time
+  the Part tab opens the export; they aren't saved in the import file.
 - Scrimmage trusts every constraint, even one Inventor marks as sick (a lost reference): fix those in Inventor first.
 - A part is jointed to a part it is constrained to. A shaft held in place only through other shafts (a flush between
   two shaft ends) is "moves loosely", even when Inventor shows it turning: give it its own constraint to the frame or
