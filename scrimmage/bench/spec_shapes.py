@@ -35,6 +35,11 @@ def _parse_shaft(name: str, raw) -> Shaft:
         raise t.err(i18n.t("{table} has motor {motor} but neither target_rps nor voltage; give one, or "
                            "{control_setting}", table=t.label, motor=repr(motor),
                            control_setting="control = \"free\""))
+    if coupled is not None and (motor is not None or control != "free"):   # keyed to a key to remove (the editor hides it)
+        raise t.err(i18n.t("{table} is coupled to {shaft}, so it takes no motor or control (the coupling drives it)",
+                           table=t.label, shaft=repr(coupled)),
+                    "motor" if motor is not None else "control" if "control" in t.t
+                    else "target_rps" if target is not None else "voltage")
     if control == "speed" and target is None:
         raise t.err(i18n.t("{table} control is speed, so it needs target_rps", table=t.label), "target_rps")
     if control == "voltage" and voltage is None:
@@ -48,9 +53,6 @@ def _parse_shaft(name: str, raw) -> Shaft:
     if control == "speed" and "kP" not in t.t:
         raise t.err(i18n.t("{table} control is speed, so it needs kP (volts per rps of error); valid keys: {keys}",
                            table=t.label, keys=", ".join(_valid_keys("shaft"))))
-    if coupled is not None and (motor is not None or control != "free"):
-        raise t.err(i18n.t("{table} is coupled to {shaft}, so it takes no motor or control (the coupling drives it)",
-                           table=t.label, shaft=repr(coupled)))
     if "ratio" in t.t and coupled is None:
         raise t.err(i18n.t("{table} has a ratio but no coupled_to", table=t.label), "ratio")
     wheel_inertia = t.num("wheel_inertia", nonneg=True)
