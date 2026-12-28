@@ -117,8 +117,8 @@ goes back to the stage and runs the idea, so you see at once what the change did
 
 - Drag to turn, right-drag (or Shift or Ctrl+drag on empty space) to move, scroll to zoom. Turning and zooming go
   about the point under the pointer.
-- The three arrows in the bottom-left corner show the directions: **x forward** (red), **y across** (green),
-  **z up** (blue).
+- The three arrows in the bottom-left corner show the directions: red **x** points forward (the way pieces usually
+  go), green **y** across, blue **z** up.
 - Point at or click into a box that goes with a direction (the y of a center, a width, a diameter) and the view marks
   that direction or distance on the shape.
 - Hover a shape to see what it is; click it to select it. **Frame** fits everything; **Zoom to selected** fits the
