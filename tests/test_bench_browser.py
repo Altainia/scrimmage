@@ -1831,7 +1831,6 @@ def test_zero_velocity_has_no_nan(make_bench_page, tmp_path, units):
     assert page.eval_on_selector_all("#tab-bench input, #tab-bench .vec-readout", nan) == 0
 
 
-
 def test_speed_zero_keeps_the_direction_last_drawn_in_xyz(make_bench_page, tmp_path, units):
     """The direction a speed of 0 keeps is the last non-zero vector drawn, in whichever mode: [0, 2, 0] then
     [0, 0, 0] in X, Y, Z, then Speed + angles shows up 0 and left 90."""
@@ -1892,6 +1891,113 @@ def test_a_step_never_carries_another_boxs_refused_value(make_bench_page, tmp_pa
     x, y, z = want
     assert [float(b) for b in _vboxes(page)] == pytest.approx(
         [math.hypot(x, y, z), math.degrees(math.atan2(z, math.hypot(x, y))), 0], abs=0.05)
+
+
+def test_a_fixed_xyz_refusal_keeps_the_other_components_exact(make_bench_page, tmp_path, units):
+    """After a refused y (text), fixing it writes x and z as the file had them, not as their rounded boxes read
+    (2 m/s shows as 6.56 ft/s, which would read back as 1.9995 m/s)."""
+    units("imperial")
+    page = make_bench_page()
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _inlet(page)
+    _vtype(page, 1, "abc")
+    assert _msgs(page, "inlet.feed.velocity") and _velocity(f) == [2, 0, 0]
+    _vtype(page, 1, "1")
+    _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"][1] != 0)
+    x, y, z = _velocity(f)
+    assert x == 2.0 and z == 0.0 and y == pytest.approx(0.3048), (x, y, z)
+
+
+def test_an_emptied_speed_or_angle_box_is_refused(make_bench_page, tmp_path, units):
+    units("metric")
+    page = make_bench_page()
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _inlet(page)
+    _vmode(page, "angles")
+    _vtype(page, 1, "")
+    assert any("type a number" in m for m in _msgs(page, "inlet.feed.velocity")), _msgs(page, "inlet.feed.velocity")
+    assert _vboxes(page) == ["2", "", "0"] and _velocity(f) == [2, 0, 0]
+
+
+def test_bad_text_in_an_angle_box_is_refused_and_kept(make_bench_page, tmp_path, units):
+    units("metric")
+    page = make_bench_page()
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _inlet(page)
+    _vmode(page, "angles")
+    _vtype(page, 2, "abc")
+    assert any("type a number" in m for m in _msgs(page, "inlet.feed.velocity"))
+    assert _vboxes(page) == ["2", "0", "abc"] and _velocity(f) == [2, 0, 0]
+    _vtype(page, 2, "90")   # fixed: the speed and up as the file has them
+    _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"] != [2, 0, 0])
+    assert _velocity(f) == pytest.approx([0, 2, 0])
+
+
+def test_a_switch_of_view_clears_a_refusal_from_the_other_boxes(make_bench_page, tmp_path, units):
+    """Up 100 refused in Speed + angles, then X, Y, Z: the boxes show the file's components and no angle message."""
+    units("metric")
+    page = make_bench_page()
+    _inlet(page)
+    _vmode(page, "angles")
+    _vtype(page, 1, "100")
+    assert _msgs(page, "inlet.feed.velocity")
+    _vmode(page, "xyz")
+    assert _msgs(page, "inlet.feed.velocity") == []
+    assert [float(x) for x in _vboxes(page)] == [2, 0, 0]
+    _vmode(page, "angles")
+    assert [float(x) for x in _vboxes(page)] == [2, 0, 0]
+
+
+def test_an_angle_step_at_speed_zero_writes_nothing(make_bench_page, tmp_path, units):
+    """At speed 0 an angle's + turns the direction shown (kept for a later speed) but the file's [0, 0, 0] is
+    unchanged, so no edit (and no Undo step) is made."""
+    units("metric")
+
+    def before(folder):
+        p = folder / "bounce_bar.toml"
+        p.write_text(p.read_text().replace("velocity = [2.0, 0.0, 0.0]", "velocity = [0.0, 0.0, 0.0]"))
+    page = make_bench_page(before)
+    _inlet(page)
+    _vmode(page, "angles")
+    page.wait_for_function("__scrimmageBench.idea && __scrimmageBench.idea.version === __scrimmageBench.state.version")
+    v = page.evaluate("__scrimmageBench.state.version")
+    page.click(f"{VEL} button[data-step='+'][data-axis='1']")
+    page.wait_for_function("(s) => document.querySelectorAll(s + ' input.bench-vnum')[1].value === '5'", arg=VEL)
+    page.wait_for_timeout(300)
+    assert page.evaluate("__scrimmageBench.state.version") == v
+    _vtype(page, 0, "1")   # a speed now goes the way shown
+    assert _velocity(tmp_path / "kickoff" / "bounce_bar.toml") == pytest.approx([0.996, 0, 0.087], abs=0.001)
+
+
+def test_velocity_xyz_steps(make_bench_page, tmp_path, units):
+    units("metric")
+    page = make_bench_page()
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _inlet(page)
+    _step(page, "inlet.feed.velocity", 0, "+")
+    _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"] != [2, 0, 0])
+    assert _velocity(f) == pytest.approx([2.1, 0, 0])
+    page.wait_for_function("__scrimmageBench.idea && __scrimmageBench.idea.version === __scrimmageBench.state.version")
+    _step(page, "inlet.feed.velocity", 2, "-")
+    _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"][2] != 0)
+    assert _velocity(f) == pytest.approx([2.1, 0, -0.1])
+
+
+def test_an_included_velocity_is_read_only_in_both_views(make_bench_page, tmp_path):
+    def before(folder):
+        text = (folder / "bounce_bar.toml").read_text()
+        head, inlet = text.split("[[inlet]]")
+        inlet, tail = inlet.split("[[outlet]]")
+        (folder / "feeds.toml").write_text("[[inlet]]" + inlet)
+        (folder / "bounce_bar.toml").write_text('include = ["feeds.toml"]\n\n' + head + "[[outlet]]" + tail)
+    page = make_bench_page(before)
+    _inlet(page)
+    for mode in ("xyz", "angles"):
+        _vmode(page, mode)
+        assert all(page.eval_on_selector_all(f"{VEL} input.bench-vnum", "els => els.map(e => e.disabled)"))
+        assert all(page.eval_on_selector_all(f"{VEL} button.nudge", "els => els.map(e => e.disabled)"))
+        assert "comes from feeds.toml" in page.text_content(VEL)
+
 
 def test_velocity_angles_from_and_to_components(make_bench_page):
     page = make_bench_page()

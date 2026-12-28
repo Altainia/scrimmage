@@ -335,11 +335,21 @@ function velocityReadout(key, vt, mode) {
     : t("speed {value} {unit}", { value: speed2(Math.hypot(...v)), unit });
   return h("p", { class: "hint vec-readout", text });
 }
+// A refused value of `key` (its text in the boxes and its message) goes when the boxes are drawn the other way: the
+// new boxes show the file's value, which the message isn't about.
+function dropRefusal(key) {
+  bench.typed.delete(key);
+  bench.typedAt.delete(key);
+  if (bench.errors.list.some((e) => e.field === key)) {
+    const list = bench.errors.list.filter((e) => e.field !== key);
+    bench.errors = list.length ? { ...bench.errors, list } : { file: null, list: [] };
+  }
+}
 // The two-part switch at the right end of the label row; it only redraws (nothing is written).
 function vmodeSwitch(key, id, mode, k) {
   const b = (m, label) => h("button", { type: "button", id: `${id}-vmode-${m}`, class: "seg-btn", "aria-pressed": String(mode === m),
     dataset: { vmode: m, key: `${key}#vmode-${m}`, file: bench.shown },
-    onclick: () => { if (vmodeOf(key) !== m) { setVmode(key, m); render(); } } }, label);
+    onclick: () => { if (vmodeOf(key) !== m) { setVmode(key, m); dropRefusal(key); render(); } } }, label);
   return h("span", { class: "seg vmode", role: "group", "aria-label": t("show {what} as", { what: k }) },
     b("xyz", t("X, Y, Z")), b("angles", t("Speed + angles")));
 }
@@ -399,6 +409,7 @@ function angleBoxes(key, id, disabled, vt, def, k) {
   };
   // one edit: `change(now2)` -> {name: value} (null: nothing to send), applied to the angles of the vector as it is at
   // the edit's turn
+  let unchanged = false;
   const send = (change, version, file) => setKeys(() => {
     const now2 = vectorOf(key);
     const c = change(now2);
@@ -406,16 +417,23 @@ function angleBoxes(key, id, disabled, vt, def, k) {
     const next = { ...anglesOf(key, shownVector(key, now2)), ...c };
     lastDir.set(dirKey(key), { up: next.up, left: next.left });
     const v = fromAngles(next);
+    // the file's vector unchanged (an angle turned at speed 0): only the direction shown changes, nothing is written
+    if (vec3(now2.value) && typedBase(key, now2) == null && v.every((x, j) => x === now2.value[j])) { unchanged = true; return []; }
     return now2.write(v);
-  }, version, file, key);
+  }, version, file, key).then((ok) => { if (unchanged) { unchanged = false; render(); } return ok; });
   const commit = () => {
     if (boxes.some((b) => !live(b))) return;
     const texts = boxes.map((b) => b.value.trim());
+    if (texts.every((x) => x === "")) {   // all emptied: the key goes, as the X, Y, Z boxes do it
+      sendOnce(row, null, () => setKeys([[key, null]], Math.min(...boxes.map((b) => Number(b.dataset.typedAt || b.dataset.version))), boxes[0].dataset.file, key));
+      return;
+    }
     const change = {};
     let error = null;
     for (const [j, p] of PARTS.entries()) {
       const x = texts[j];
-      if (x === "" || x === boxes[j].dataset.orig) continue;   // unchanged: as the vector has it at the edit's turn
+      if (x === "") { error = error || t("type a number in each box"); continue; }
+      if (x === boxes[j].dataset.orig) continue;   // unchanged: as the vector has it at the edit's turn
       const r = parsePart(p, x);
       if (r.error !== undefined) error = error || r.error;
       else if (!inside(p, r.value)) {
@@ -495,7 +513,11 @@ function vectorBoxes(key, id, disabled) {
   // (a speed and angles' refused text isn't three components: the file's value shows here)
   const typed = typedRaw && typeof typedRaw === "object" && !Array.isArray(typedRaw) ? undefined : typedRaw;
   const cur = typed !== undefined ? typed : vt.value;
-  const comp = (j) => (vt.n === 1 ? (Array.isArray(cur) ? cur[0] : cur) : Array.isArray(cur) ? cur[j] : undefined);
+  const pick = (v, j) => (vt.n === 1 ? (Array.isArray(v) ? v[0] : v) : Array.isArray(v) ? v[j] : undefined);
+  const comp = (j) => pick(cur, j);
+  const fileComp = (j) => pick(vt.value, j);   // the file's own number (a refused text in another box aside)
+  // what a box shows for the file's number: a box still showing it (left as it was, after a refusal too) keeps it
+  const fileText = (j) => { const c = fileComp(j); return isNum(c) ? shownNumber(vt, c) : null; };
   const baseOf = (j) => (vt.base == null ? null : vt.n === 1 ? vt.base : vt.base[j]);
   const boxes = [];
   const row = h("div", { class: vt.n === 1 ? "vec vec-1" : "vec" });
@@ -511,7 +533,7 @@ function vectorBoxes(key, id, disabled) {
       const read = (x, j) => {
         if (x === "") return baseOf(j);
         if (!vt.kind) return NUM_RE.test(x) ? Number(x) : NaN;
-        if (x === boxes[j].dataset.orig && isNum(comp(j))) return comp(j);
+        if (x === fileText(j)) return fileComp(j);
         const v = units.parse(x, vt.kind);
         return typeof v === "object" ? v : fileOf(vt, v);
       };
