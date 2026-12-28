@@ -1,11 +1,12 @@
-"""A compiled bench as JSON for the 3D view: its shapes, inlets and outlets at their start pose (no pieces), and its
-shafts as rods."""
+"""A compiled bench as JSON for the 3D view: its shapes, inlets and outlets at their start pose (no pieces), its
+shafts as rods, and the CAD parts whose motor slots tie them to a shaft's line (for the shape editor's handles)."""
 
 from __future__ import annotations
 
 import mujoco
 import numpy as np
 
+from ..bench import cad as cadmod
 from ..bench.build import Built
 from ..bench.spec import Bench
 from .view import _TYPES, _mesh, _quat
@@ -33,9 +34,39 @@ ROD_RADIUS = 0.006   # m: a shaft's rod
 ROD_MARGIN = 0.02    # m: how far it runs past its outermost wheel faces
 
 
+def _anchors(bench: Bench) -> dict[str, list[tuple[np.ndarray, np.ndarray]]]:
+    """Per [[cad]] entry key, the joints its slots give to shafts that have a [[wheel]] (build._add_shafts holds those
+    on the wheels' line): [(a point on the joint's axis, the axis)]."""
+    wheeled = {w.shaft for w in bench.wheels}
+    out: dict[str, list] = {}
+    for c in bench.cads:
+        if not any(s in wheeled for s in c.slots.values()):
+            continue
+        out[f"cad.{c.name}"] = [(np.array(p, float), np.array(ax, float)) for shaft, _, p, ax in cadmod.place(c).anchors
+                                if shaft in wheeled]
+    return out
+
+
+def _line(joints) -> list[float] | None:
+    """The axis of the one line every joint lies on, or None when they don't share one (as _add_shafts checks)."""
+    (o, axis), rest = joints[0], joints[1:]
+    for p, ax in rest:
+        off = p - o
+        if abs(float(ax @ axis)) < 1 - 1e-9 or np.linalg.norm(off - (off @ axis) * axis) > 1e-6:
+            return None
+    return [float(v) for v in axis]
+
+
+def _cads(bench: Bench) -> dict[str, dict]:
+    """Each [[cad]] whose slots drive a wheeled shaft: {"line": the axis its joints share, or None (no handles)}."""
+    return {k: {"line": _line(j) if j else None} for k, j in _anchors(bench).items()}
+
+
 def _rods(bench: Bench) -> list[dict]:
     """Each shaft with a [[wheel]] as a rod along its wheels' common axis (the loader holds them on one line),
-    spanning the outermost wheel faces plus ROD_MARGIN each end."""
+    spanning the outermost wheel faces plus ROD_MARGIN each end; `anchored` when a [[cad]] slot also drives it (its
+    joint is on that line too, and isn't moved with the rod)."""
+    anchored = {s for c in bench.cads for s in c.slots.values()}
     out = []
     for name in bench.shafts:
         wheels = [w for w in bench.wheels if w.shaft == name]
@@ -46,7 +77,8 @@ def _rods(bench: Bench) -> list[dict]:
         lo = min(s - w.width / 2 for s, w in zip(along, wheels)) - ROD_MARGIN
         hi = max(s + w.width / 2 for s, w in zip(along, wheels)) + ROD_MARGIN
         out.append({"instance": f"shaft.{name}", "a": [float(v) for v in origin + lo * axis],
-                    "b": [float(v) for v in origin + hi * axis], "radius": ROD_RADIUS})
+                    "b": [float(v) for v in origin + hi * axis], "radius": ROD_RADIUS,
+                    "anchored": name in anchored})
     return out
 
 
@@ -82,4 +114,5 @@ def bench_view(built: Built, bench: Bench | None = None) -> dict:
                 b["lo"], b["hi"] = room
     lo, hi = lay.bounds
     return {"geoms": geoms, "meshes": meshes, "boxes": boxes, "shafts": _rods(bench) if bench is not None else [],
+            "cads": _cads(bench) if bench is not None else {},
             "bounds": {"lo": [float(v) for v in lo], "hi": [float(v) for v in hi]}}

@@ -2528,12 +2528,15 @@ def test_handles_for_kinds(make_bench_page):
     cases = [["plate", {}, None], ["inlet", {}, None], ["outlet", {}, None],
              ["wheel", {"axis": [0, 1, 0]}, {"shared": False}], ["wheel", {"axis": [0, -1, 0]}, {"shared": True}],
              ["shaft", {}, {"axis": [0, 1, 0]}], ["bar", {"a": [0, -1, 0], "b": [0, 1, 0]}, None],
-             ["bar", {"axis": [1, 0, 0]}, None], ["curve", {}, None], ["cad", {}, None], ["piece", {}, None]]
+             ["bar", {"axis": [1, 0, 0]}, None], ["curve", {}, None], ["cad", {}, None], ["piece", {}, None],
+             # ruling R13: a [[cad]] slot on the shaft ties it to the line (build._add_shafts)
+             ["shaft", {}, {"axis": [0, 1, 0], "anchored": True}], ["cad", {}, {"line": [0, -1, 0]}],
+             ["cad", {}, {"line": None}]]
     got = page.evaluate("""async (cases) => {
         const m = await import(new URL("bench_handles.js", document.baseURI).href);
         return cases.map(([s, v, i]) => m.handlesFor(s, v, i));
     }""", cases)
-    plate, inlet, outlet, wheel, shared, shaft, bar_ends, bar_center, curve, cad, piece = got
+    plate, inlet, outlet, wheel, shared, shaft, bar_ends, bar_center, curve, cad, piece, anchored, cad_line, cad_lines = got
     moves = [("move", a, None) for a in "xyz"]
     faces = [("face", a, f"{s}{a}") for a in "xyz" for s in "+-"]
     assert _kinds(plate) == sorted(moves + faces + [("turn", a, None) for a in "xyz"])
@@ -2551,6 +2554,11 @@ def test_handles_for_kinds(make_bench_page):
     assert {h["face"]: h["keys"] for h in bar_center if h["kind"] == "face"}["+end"] == ["length", "center"]
     assert _kinds(curve) == _kinds(cad) == sorted(moves + [("turn", a, None) for a in "xyz"])
     assert piece == []
+    # a shaft a CAD slot drives: its rod moves along the shaft only (the CAD part's joint stays on the line), no ring;
+    # a CAD part whose slots drive wheeled shafts moves along their line only, or not at all when they share none
+    assert _kinds(anchored) == [("move", "y", None)] and anchored[0]["along"]
+    assert _kinds(cad_line) == [("move", "y", None)] and cad_line[0]["along"]
+    assert cad_lines == []
 
 
 def _editing_feeder(make_bench_page, units, before=None, system="metric"):
@@ -2845,3 +2853,42 @@ def test_plain_drag_still_orbits(make_bench_page, units):
     page.wait_for_timeout(200)
     assert page.evaluate("__scrimmageBench.editor.cameraPos") != pytest.approx(cam)
     assert f.read_text() == before and _selected(page) == "plate.feeder"
+
+
+def test_a_wheel_and_a_cad_slot_on_one_shaft_stay_on_its_line(make_bench_page, units):
+    """Ruling R13: a [[cad]] roller slotted to the top shaft (on its line) makes the top wheel move along the shaft
+    only, and its rod too; both drags save, nothing refused, and the wheel stays on the line."""
+    from test_bench_view import ROLLER_CAD, write_roller
+
+    def before(folder):
+        write_roller(folder)
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text() + ROLLER_CAD)
+    units("metric")
+    page = make_bench_page(before)
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    f = Path(page.evaluate("__scrimmageBench.state.folder")) / "bounce_bar.toml"
+    for inst in ("wheel.top", "shaft.top", "cad.box"):
+        page.evaluate(f"__scrimmageBench.select('{inst}')")
+        page.wait_for_function("(i) => __scrimmageBench.editor.selected === i && __scrimmageBench.editor.handles.length", arg=inst)
+        if inst == "wheel.top":
+            assert _kinds(page.evaluate("__scrimmageBench.editor.handles")) == sorted(
+                [("move", "y", None), ("face", "z", "rim"), ("face", "y", "+side"), ("face", "y", "-side")])
+        else:
+            assert _kinds(page.evaluate("__scrimmageBench.editor.handles")) == [("move", "y", None)], inst
+    for inst, amount in (("wheel.top", 0.02), ("shaft.top", 0.03)):
+        page.evaluate(f"__scrimmageBench.select('{inst}')")
+        page.wait_for_function("(i) => __scrimmageBench.editor.selected === i && __scrimmageBench.editor.handles.length", arg=inst)
+        page.click("#bench-edit-zoom")
+        page.wait_for_timeout(200)
+        was = _entry(f.read_text(), "wheel", "top")
+        v = page.evaluate("__scrimmageBench.state.version")
+        _drag(page, _handle(page, "move", "y"), amount)
+        _edited(page, v)
+        now = _entry(f.read_text(), "wheel", "top")
+        assert now["center"][1] != was["center"][1], inst
+        assert now["center"][0] == pytest.approx(0.0) and now["center"][2] == pytest.approx(0.1108), (inst, now)
+        assert now["axis"] == [0.0, -1.0, 0.0]
+        assert _entry(f.read_text(), "cad", "box")["center"] == [0.0, 0.3, 0.0608]   # the rod doesn't carry it
+        assert page.evaluate("__scrimmageBench.bench.errors.list") == []

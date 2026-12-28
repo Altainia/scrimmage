@@ -78,3 +78,68 @@ def test_a_shaft_without_wheels_has_no_rod():
     bench = parse_bench(raw, p.parent)
     v = bench_view(build_bench(bench), bench)
     assert "shaft.spare" not in {r["instance"] for r in v["shafts"]}
+
+
+# A part folder with a roller on a motor slot (its hinge 5 cm above the part's origin, along y), and one with a
+# second roller 0.2216 m below it: on bounce bar's top and bottom wheel lines when placed at z 0.0608.
+ROLLER = """
+[part]
+name = "roller"
+format = 1
+
+[[body]]
+name = "frame"
+mass = 0.5
+geom = [{ box = [0.02, 0.02, 0.005], pos = [0.0, 0.0, 0.0] }]
+
+[[body]]
+name = "roller"
+parent = "frame"
+mass = 0.2
+pos = [0.0, 0.0, 0.05]
+joint = { name = "spin", hinge = "y" }
+geom = [{ cylinder = [0.03, 0.04], axis = "y" }]
+
+[[motor]]
+slot = "roller_motor"
+joint = "spin"
+motor = "NEO"
+"""
+ROLLER2 = ROLLER + """
+[[body]]
+name = "roller2"
+parent = "frame"
+mass = 0.2
+pos = [0.0, 0.0, -0.1716]
+joint = { name = "spin2", hinge = "y" }
+geom = [{ cylinder = [0.03, 0.04], axis = "y" }]
+
+[[motor]]
+slot = "roller2_motor"
+joint = "spin2"
+motor = "NEO"
+"""
+ROLLER_CAD = '\n[[cad]]\nname = "box"\npart = "parts/roller"\ncenter = [0.0, 0.3, 0.0608]\nslots = { roller_motor = "top" }\n'
+
+
+def write_roller(folder: Path, part: str = ROLLER) -> None:
+    (folder / "parts" / "roller").mkdir(parents=True, exist_ok=True)
+    (folder / "parts" / "roller" / "part.toml").write_text(part)
+
+
+def test_a_cad_slot_on_a_wheeled_shaft_is_marked(tmp_path):
+    """A shaft a [[cad]] slot drives is `anchored`; the CAD part gives the line its joints share (or None when its
+    slots drive two different lines), for the editor's handles (bench_handles.js, ruling R13)."""
+    write_roller(tmp_path)
+    raw = tomllib.loads((EXAMPLES / "bounce_bar.toml").read_text() + ROLLER_CAD)
+    bench = parse_bench(raw, tmp_path)
+    v = bench_view(build_bench(bench), bench)
+    assert {r["instance"]: r["anchored"] for r in v["shafts"]} == {"shaft.top": True, "shaft.bottom": False}
+    assert v["cads"] == {"cad.box": {"line": pytest.approx([0.0, 1.0, 0.0])}}
+    write_roller(tmp_path, ROLLER2)
+    raw = tomllib.loads((EXAMPLES / "bounce_bar.toml").read_text()
+                       + ROLLER_CAD.replace('roller_motor = "top" }', 'roller_motor = "top", roller2_motor = "bottom" }'))
+    bench = parse_bench(raw, tmp_path)
+    v = bench_view(build_bench(bench), bench)
+    assert v["cads"] == {"cad.box": {"line": None}}
+    json.dumps(v)

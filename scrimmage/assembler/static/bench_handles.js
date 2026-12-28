@@ -4,16 +4,21 @@
 //
 //   handlesFor(section, values, info) -> [{kind: "move" | "face" | "turn", axis, face?, keys}]
 //       Which handles an entry gets (pure, for tests). `values`: a wheel's {axis}, a bar's {a, b} or {axis}; `info`: a
-//       wheel's {shared} (other wheels on its shaft), a shaft's {axis} (its rod's).
+//       wheel's {shared} (other wheels, or a [[cad]] slot, on its shaft), a shaft's {axis, anchored} (its rod's; a
+//       [[cad]] slot drives it too), a CAD part's {line} when its slots drive wheeled shafts (the axis its joints
+//       share, or null). The loader holds every wheel and slotted joint of a shaft on one line (build._add_shafts),
+//       so only moves along that line are offered there (ruling R13).
 //         plate, inlet, outlet  a move arrow per axis, a square on each of six faces (size: that side only), and for
 //                               a plate a ring per rot_deg component (ringAxis: the loader's own composition)
 //         wheel                 alone on its shaft: three arrows, the rim (diameter), both sides (width) and two rings
 //                               square to its axis; sharing its shaft: one arrow along the shaft, the rim and sides,
 //                               no ring (spec call 2: wheels on one shaft stay on its axis line)
-//         shaft                 (its rod) three arrows and two rings, carrying every wheel and belt on it in one edit
+//         shaft                 (its rod) three arrows and two rings, carrying every wheel and belt on it in one edit;
+//                               with a CAD part's slot on it, one arrow along the shaft (the CAD part isn't carried)
 //         bar                   three arrows, its ends (length) and its rim (diameter), two rings square to it
 //         curve, cad            three arrows and a ring per axis (a curve's axis and zero_dir turned together; a CAD
-//                               part's rot_deg)
+//                               part's rot_deg); a CAD part whose slots drive wheeled shafts: one arrow along the line
+//                               its joints share, or nothing when they share none
 //   attachHandles(ctx) -> {update(selection), render(), dispose(), dragging, list, label, handleTo(i, amount),
 //   pickAt(x, y)}
 //       ctx: {camera, renderer, host (the view's element), view() (the /api/bench/view payload), meshesOf(instance)
@@ -73,7 +78,9 @@ export function handlesFor(section, values = {}, info = null) {
       return [...move(["center"]), ...faces, ...turn([p, q], ["axis"])];
     }
     case "shaft":
-      return info && vec3(info.axis) ? [...move(["center"]), ...turn(perps(info.axis), ["center", "axis"])] : [];
+      if (!info || !vec3(info.axis)) return [];
+      if (info.anchored) return [{ kind: "move", axis: dominant(info.axis), along: true, keys: ["center"] }];
+      return [...move(["center"]), ...turn(perps(info.axis), ["center", "axis"])];
     case "bar": {
       const ends = vec3(v.a) && vec3(v.b);
       const dir = ends ? v.b.map((x, k) => x - v.a[k]) : v.axis;
@@ -85,7 +92,9 @@ export function handlesFor(section, values = {}, info = null) {
         ...turn([p, q], ends ? ["a", "b"] : ["axis"])];
     }
     case "curve": return [...move(["center"]), ...turn(AXES, ["axis", "zero_dir"])];
-    case "cad": return [...move(["center"]), ...turn(AXES, ["rot_deg"])];
+    case "cad":
+      if (info && "line" in info) return vec3(info.line) ? [{ kind: "move", axis: dominant(info.line), along: true, keys: ["center"] }] : [];
+      return [...move(["center"]), ...turn(AXES, ["rot_deg"])];
     default: return [];
   }
 }
@@ -125,6 +134,11 @@ function stateOf(ctx, inst) {
     const rot = g("rot_deg");
     st.rot = section === "plate" || section === "cad" ? (vec3(rot) ? rot : [0, 0, 0]) : null;
     st.q = st.rot ? quatOf(st.rot) : new THREE.Quaternion();
+    const tied = section === "cad" ? ((ctx.view() || {}).cads || {})[inst] : null;   // its slots on wheeled shafts
+    if (tied) {
+      st.info = { line: vec3(tied.line) ? tied.line : null };
+      if (st.info.line) st.u = V(st.info.line).normalize();
+    }
     return st;
   }
   if (section === "wheel") {
@@ -133,7 +147,9 @@ function stateOf(ctx, inst) {
     Object.assign(st, { c: V(c), axisRaw: ax, u: V(ax).normalize(), D, W });
     st.mid = st.c;
     const shaft = (entryOf(merged(), "wheel", name) || {}).shaft;
-    st.shared = typeof shaft === "string" && listOf("wheel").some((e) => e && e.shaft === shaft && e.name !== name);
+    const rod = typeof shaft === "string" && ((ctx.view() || {}).shafts || []).find((r) => r.instance === `shaft.${shaft}`);
+    st.shared = typeof shaft === "string" && (listOf("wheel").some((e) => e && e.shaft === shaft && e.name !== name)
+      || !!(rod && rod.anchored) || listOf("cad").some((c) => c && c.slots && typeof c.slots === "object" && Object.values(c.slots).includes(shaft)));
     st.values = { axis: ax };
     st.info = { shared: st.shared };
     return st;
@@ -191,7 +207,7 @@ function stateOf(ctx, inst) {
       st.belts.push({ inst: pi, c: V(c), rot: vec3(rot) ? rot : [0, 0, 0] });
     }
     st.affected = [inst, ...st.wheels.map((w) => w.inst), ...st.belts.map((p) => p.inst)];
-    st.info = { axis: st.u.toArray() };
+    st.info = { axis: st.u.toArray(), anchored: !!rod.anchored };
     return st;
   }
   return null;

@@ -120,7 +120,10 @@ goes back to the stage and runs the idea, so you see at once what the change did
   the pointer shows the new value; drags land on the same steps as **-** and **+** (10 mm or half an inch, 5°) and
   never make a size 0 or less. Letting go saves it as one change (one **Undo**); **Esc** during a drag cancels it.
   A wheel that shares its shaft with another moves only along the shaft, and doesn't turn; select the shaft (its rod)
-  to move or turn the whole line of wheels. Hidden shapes and parts from an included file have no handles.
+  to move or turn the whole line of wheels. A shaft a CAD part's motor slot also drives keeps that line: its wheels
+  and its rod move only along the shaft (the rod doesn't carry the CAD part), and the CAD part moves only along the
+  line, or has no handles when its slots drive shafts on different lines. Hidden shapes and parts from an included
+  file have no handles.
 - **Right: the inspector** for the selected entry. Every number has its help text and unit, and a **-** and **+**
   box to nudge it (10 mm, 5° or half an inch at a time). Moving a bar given by its two ends moves both ends. A
   number you type is saved on Enter. A change the bench can't take (a size of 0, a plate tipped into an inlet's
