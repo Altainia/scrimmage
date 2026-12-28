@@ -41,8 +41,9 @@ import { meshGeometry, primitive, setPose, geomMaterial } from "./scene3d.js";
 import { theme } from "./theme.js";
 import {
   bench, stageHooks, onBench, render, fieldRow, entries, missingNote, cantRun, keysOf, dotted, included, entryOf, shownIdea,
-  editOp, redraw, keepTyping, restoreTyping, drawnVersion, parseKey, valueOf,
+  editOp, redraw, keepTyping, restoreTyping, drawnVersion, parseKey, valueOf, setKeys,
 } from "./bench.js";
+import { live as liveBox } from "./bench_fields.js";
 import { messagesOf } from "./bench_fields.js";
 import { shownHere, givenBy } from "./bench_modes.js";
 import { browseList } from "./start.js";
@@ -339,8 +340,24 @@ function drawInspector(i, readOnly) {
 // A `shaft` field (choices "shafts": a wheel's, a belt plate's) reads as a link: each shaft's option "on shaft: <name>",
 // and a ▸ that selects the chosen shaft (opening its folder); off while it names no shaft that exists.
 function shaftLink(row) {
-  const box = row.querySelector("select[data-key]");
-  if (!box) return;
+  const orig = row.querySelector("select[data-key]");
+  if (!orig) return;
+  const { section, name } = parseKey(orig.dataset.key);
+  // a wheel's change moves it onto the chosen shaft's axis in the same edit (moveWheelPairs): fieldRow's own listener
+  // goes with the clone, which keeps the box's stamps
+  const box = section === "wheel" ? orig.cloneNode(true) : orig;
+  if (box !== orig) {
+    box.value = orig.value;
+    orig.replaceWith(box);
+    box.addEventListener("input", () => { if (!box.dataset.typedAt) box.dataset.typedAt = box.dataset.version; });
+    box.addEventListener("change", () => {
+      if (!liveBox(box)) return;
+      const v = box.value === "" ? null : box.value;
+      if (box.dataset.sent === JSON.stringify(v)) return;
+      box.dataset.sent = JSON.stringify(v);
+      setKeys(() => moveWheelPairs(name, v), Number(box.dataset.typedAt || box.dataset.version), box.dataset.file, orig.dataset.key);
+    });
+  }
   for (const o of box.options) if (o.value) o.textContent = t("on shaft: {name}", { name: o.value });
   const target = () => (box.value && exists(`shaft.${box.value}`) ? `shaft.${box.value}` : null);
   const go = h("button", { type: "button", class: "btn bench-goto-shaft", disabled: !target(),
@@ -510,30 +527,49 @@ async function add(section, fields = null) {
   return ok;
 }
 
-// A new wheel's keys on shaft `shaft`: on the line of its wheels (the first one's center and axis), just past the
-// outermost wheel face on the side away from the others, as wide as Add makes a wheel. A shaft with no wheel yet:
-// only the shaft (Add's own center and axis).
+// Where a wheel `width` m wide goes on shaft `shaft`: on the line of its other wheels (the first one's center and axis;
+// `self`, a wheel being moved there, left out), just past the outermost wheel face on the side away from the others.
+// {center (m), axis}, or null when the shaft has no other wheel (no axis yet).
 const WHEEL_GAP = 0.01;   // m between the new wheel and the last one
-function wheelOn(shaft) {
+const lengthOf = (key) => { const { value, inches } = valueOf(key); return typeof value === "number" ? (inches ? value * 0.0254 : value) : null; };
+function placeOn(shaft, width, self = null) {
   const merged = (bench.idea && bench.idea.merged) || {};
-  const on = (Array.isArray(merged.wheel) ? merged.wheel : []).filter((e) => e && e.shaft === shaft && typeof e.name === "string");
-  const added = (bench.fields.added && bench.fields.added.wheel) || {};
-  const width = typeof added.width === "number" ? added.width : 0.1;
-  const len = (inst, k) => { const { value, inches } = valueOf(`${inst}.${k}`); return typeof value === "number" ? (inches ? value * 0.0254 : value) : null; };
+  const on = (Array.isArray(merged.wheel) ? merged.wheel : [])
+    .filter((e) => e && e.shaft === shaft && typeof e.name === "string" && e.name !== self);
   const first = on.length ? `wheel.${on[0].name}` : null;
   const origin = first && vectorValue(first, "center"), axis = first && vectorValue(first, "axis");
-  if (!origin || !axis || Math.hypot(...axis) < 1e-9) return { shaft };
+  if (!origin || !axis || Math.hypot(...axis) < 1e-9) return null;
   const n = Math.hypot(...axis), u = axis.map((x) => x / n);
   const spans = on.map((e) => {
     const c = vectorValue(`wheel.${e.name}`, "center") || origin;
-    const s = c.reduce((acc, x, k) => acc + (x - origin[k]) * u[k], 0), w = len(`wheel.${e.name}`, "width") || 0;
+    const s = c.reduce((acc, x, k) => acc + (x - origin[k]) * u[k], 0), w = lengthOf(`wheel.${e.name}.width`) || 0;
     return [s - w / 2, s + w / 2];
   });
   const lo = Math.min(...spans.map((p) => p[0])), hi = Math.max(...spans.map((p) => p[1]));
   // past the far end the wheels lean away from: the side beyond their middle from the first wheel (+axis on a tie)
   const s = (lo + hi) / 2 >= 0 ? hi + WHEEL_GAP + width / 2 : lo - WHEEL_GAP - width / 2;
   const round = (x) => Math.round(x * 1e7) / 1e7;   // well inside the loader's 1e-6 m on-the-axis check
-  return { shaft, center: origin.map((x, k) => round(x + s * u[k])), axis: [...axis], width };
+  return { center: origin.map((x, k) => round(x + s * u[k])), axis: [...axis] };
+}
+// A new wheel's keys on shaft `shaft`, as wide as Add makes a wheel (a shaft with no wheel yet: Add's own pose).
+function wheelOn(shaft) {
+  const added = (bench.fields.added && bench.fields.added.wheel) || {};
+  const width = typeof added.width === "number" ? added.width : 0.1;
+  const at = placeOn(shaft, width);
+  return at ? { shaft, ...at, width } : { shaft };
+}
+// Moving wheel `name` onto shaft `shaft` (its inspector's "on shaft"), as one edit: it keeps its size and goes onto
+// the shaft's axis line as Add wheel places one, turned as the shaft's wheels are (spec call 2: wheels on one shaft
+// stay on its axis); onto a shaft with no wheel yet only `shaft` changes. Pairs for setKeys, worked out at its turn.
+function moveWheelPairs(name, shaft) {
+  const key = `wheel.${name}`;
+  const pairs = [[`${key}.shaft`, shaft]];
+  const at = shaft ? placeOn(shaft, lengthOf(`${key}.width`) || 0, name) : null;
+  if (at) {
+    const inches = valueOf(`${key}.center`).inches;   // written as the file writes it (center_in in inches)
+    pairs.push([`${key}.center`, inches ? at.center.map((x) => Math.round((x / 0.0254) * 1e7) / 1e7) : at.center], [`${key}.axis`, at.axis]);
+  }
+  return pairs;
 }
 
 async function remove(section, name) {

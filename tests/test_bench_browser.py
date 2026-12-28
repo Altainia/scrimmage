@@ -1379,7 +1379,8 @@ def test_add_wheel_on_a_selected_shaft_lands_on_its_axis(make_bench_page, tmp_pa
 
 def test_wheel_inspector_links_to_its_shaft(make_bench_page, tmp_path):
     """A wheel's shaft is a select ("on shaft: top") with a ▸ that selects the shaft, opening its folder. Choosing
-    another shaft is an edit of `shaft` (a spare one: the bottom shaft's wheel is on another line, which is refused)."""
+    another shaft moves the wheel onto its axis line in the same edit, past its wheel, keeping its own size; onto a
+    shaft with no wheel (a spare one) only `shaft` changes."""
     def before(folder):
         f = folder / "bounce_bar.toml"
         f.write_text(f.read_text().replace("[shaft.top]", "[shaft.spare]\nmotor = \"KrakenX60\"\ntarget_rps = 30\n"
@@ -1401,9 +1402,22 @@ def test_wheel_inspector_links_to_its_shaft(make_bench_page, tmp_path):
     page.wait_for_selector("#bench-entries li[data-item='shaft.top'] > ul [data-entry='wheel.top']")   # unfolded
     page.evaluate("__scrimmageBench.select('wheel.top')")
     page.wait_for_selector(box)
+    _choose(page, "wheel.top.shaft", "bottom")
+    text = _wait_file(f, lambda t: _entry(t, "wheel", "top")["shaft"] == "bottom", SLOW_S)
+    w = _entry(text, "wheel", "top")
+    # bottom's axis line: through (0, 0, -0.1108) along y (its wheel leaves axis out: the default [0, 1, 0])
+    assert w["center"][0] == pytest.approx(0.0, abs=1e-9) and w["center"][2] == pytest.approx(-0.1108, abs=1e-9)
+    assert abs(w["center"][1]) >= 0.1 - 1e-9   # past the bottom wheel (0.1 m wide, centered): no overlap
+    assert w["axis"] == pytest.approx([0.0, 1.0, 0.0])
+    assert w["diameter"] == pytest.approx(0.1016) and w["width"] == pytest.approx(0.1)   # its own size
+    page.wait_for_selector("#bench-entries li[data-item='shaft.bottom'] > ul [data-entry='wheel.top']")
+    page.wait_for_function("__scrimmageBench.editor.instances.includes('wheel.top')")
+    assert page.query_selector("#bench-entries .dot-error") is None
+    # onto a shaft with no wheel: the pose stays
+    page.wait_for_selector(box)
     _choose(page, "wheel.top.shaft", "spare")
     text = _wait_file(f, lambda t: _entry(t, "wheel", "top")["shaft"] == "spare", SLOW_S)
-    assert _entry(text, "wheel", "top")["shaft"] == "spare"
+    assert _entry(text, "wheel", "top")["center"] == w["center"] and _entry(text, "wheel", "top")["axis"] == w["axis"]
     page.wait_for_selector("#bench-entries li[data-item='shaft.spare'] > ul [data-entry='wheel.top']")
     assert page.query_selector("#bench-entries .dot-error") is None
 
