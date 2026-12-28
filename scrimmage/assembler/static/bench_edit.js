@@ -256,6 +256,11 @@ function renderEntries(i) {
     return h("li", { class: `bench-entry-item${gone ? " hidden-entry" : ""}`, dataset: { item: key } }, row, sub);
   };
   $("#bench-entries").replaceChildren(...entries().filter((e) => !nested.has(entryKey(e.section, e.name))).map(item));
+  const list = $("#bench-entries");
+  if (!list.dataset.leave) {   // a hover begun on a row the list was redrawn under ends when the pointer leaves the list
+    list.dataset.leave = "1";
+    list.addEventListener("mouseleave", () => { if (ed.hoverFrom === "list") setHover(null); });
+  }
   markRowHover();
 }
 
@@ -313,7 +318,11 @@ function drawInspector(i, readOnly) {
     if (to) routed.set(to, [...(routed.get(to) || []), dotted(section, name, k)]);
     else msgs.push(...messagesOf(dotted(section, name, k), true));
   }
-  const row = (k) => markRow(fieldRow(dotted(section, name, k), { prefix: "e", vectors: true, routed: routed.get(k) || [] }));
+  const row = (k) => {
+    const r = markRow(fieldRow(dotted(section, name, k), { prefix: "e", vectors: true, routed: routed.get(k) || [] }));
+    if ((bench.fields.fields[`${section}.${k}`] || {}).choices === "shafts") shaftLink(r);
+    return r;
+  };
   const given = givenBy(section, name, { disabled: readOnly || !!inc });
   const fields = bench.fields.fields;
   const order = (bench.fields.groups[section] || []);
@@ -325,6 +334,20 @@ function drawInspector(i, readOnly) {
       h("h3", { class: "bench-fgroup-head", text: g.label }), ...extra, ...ks.map(row)) : null;
   }).filter(Boolean);
   body.replaceChildren(...head, ...msgs, h("div", { class: "bench-fields" }, ...loose.map(row), ...groups));
+}
+
+// A `shaft` field (choices "shafts": a wheel's, a belt plate's) reads as a link: each shaft's option "on shaft: <name>",
+// and a ▸ that selects the chosen shaft (opening its folder); off while it names no shaft that exists.
+function shaftLink(row) {
+  const box = row.querySelector("select[data-key]");
+  if (!box) return;
+  for (const o of box.options) if (o.value) o.textContent = t("on shaft: {name}", { name: o.value });
+  const target = () => (box.value && exists(`shaft.${box.value}`) ? `shaft.${box.value}` : null);
+  const go = h("button", { type: "button", class: "btn bench-goto-shaft", disabled: !target(),
+    title: t("Select this shaft"), "aria-label": t("Select shaft {name}", { name: box.value }),
+    onclick: () => { const k = target(); if (!k) return; ed.folded.delete(k); select(k); } }, "▸");
+  box.addEventListener("change", () => { go.disabled = !target(); });
+  box.after(go);
 }
 
 // The shown key that rules hidden key `k` out: the first of its shown_when keys (in any of its tables) that is shown,

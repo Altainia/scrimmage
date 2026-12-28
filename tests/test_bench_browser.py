@@ -1263,6 +1263,11 @@ def test_a_wheel_naming_a_missing_shaft_is_at_top_level(make_bench_page):
     assert page.query_selector(f"{row} .dot-error")   # with its usual error
     # the shaft still lists, empty
     assert page.query_selector("#bench-entries li[data-item='shaft.top'] > .bench-entry-row [data-entry='shaft.top']")
+    # its inspector keeps the error, and the link to its shaft is off
+    page.click(row)
+    page.wait_for_selector("#bench-inspector [data-field='wheel.top.shaft'] .bench-goto-shaft")
+    assert page.is_disabled("#bench-inspector [data-field='wheel.top.shaft'] .bench-goto-shaft")
+    assert page.query_selector("#bench-inspector .field-msg.error")
 
 
 def test_a_shaft_rod_is_drawn_and_selects_the_shaft(make_bench_page):
@@ -1369,6 +1374,37 @@ def test_add_wheel_on_a_selected_shaft_lands_on_its_axis(make_bench_page, tmp_pa
     assert "[shaft.wheel1]" not in text   # no shaft of its own
     page.wait_for_function("__scrimmageBench.editor.instances.includes('wheel.wheel1')")
     page.wait_for_selector("#bench-entries li[data-item='shaft.top'] > ul [data-entry='wheel.wheel1']")
+    assert page.query_selector("#bench-entries .dot-error") is None
+
+
+def test_wheel_inspector_links_to_its_shaft(make_bench_page, tmp_path):
+    """A wheel's shaft is a select ("on shaft: top") with a ▸ that selects the shaft, opening its folder. Choosing
+    another shaft is an edit of `shaft` (a spare one: the bottom shaft's wheel is on another line, which is refused)."""
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text().replace("[shaft.top]", "[shaft.spare]\nmotor = \"KrakenX60\"\ntarget_rps = 30\n"
+                                           "kP = 0.3\nwheel_inertia = 0.001\n\n[shaft.top]", 1))
+    page = make_bench_page(before)
+    page.set_default_timeout(SLOW_MS)
+    _on_stage(page, "bounce bar", timeout=SLOW_MS)
+    _open_editor(page)
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    page.click("#bench-entries li[data-item='shaft.top'] .bench-fold")   # folded first
+    page.wait_for_selector("#bench-entries li[data-item='shaft.top'] > ul", state="hidden")
+    page.evaluate("__scrimmageBench.select('wheel.top')")
+    box = "#bench-inspector select[data-key='wheel.top.shaft']"
+    page.wait_for_selector(box)
+    assert page.input_value(box) == "top"
+    assert page.evaluate("(s) => document.querySelector(s).selectedOptions[0].textContent", box) == "on shaft: top"
+    page.click("#bench-inspector [data-field='wheel.top.shaft'] .bench-goto-shaft")
+    page.wait_for_function("__scrimmageBench.editor.selected === 'shaft.top'")
+    page.wait_for_selector("#bench-entries li[data-item='shaft.top'] > ul [data-entry='wheel.top']")   # unfolded
+    page.evaluate("__scrimmageBench.select('wheel.top')")
+    page.wait_for_selector(box)
+    _choose(page, "wheel.top.shaft", "spare")
+    text = _wait_file(f, lambda t: _entry(t, "wheel", "top")["shaft"] == "spare", SLOW_S)
+    assert _entry(text, "wheel", "top")["shaft"] == "spare"
+    page.wait_for_selector("#bench-entries li[data-item='shaft.spare'] > ul [data-entry='wheel.top']")
     assert page.query_selector("#bench-entries .dot-error") is None
 
 
