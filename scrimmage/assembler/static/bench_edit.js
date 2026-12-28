@@ -1021,6 +1021,7 @@ const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 // The shape under the pointer; an inlet or outlet only where no shape is (an outlet box is big and in front).
 function hit(e, shapesOnly = false) {
+  current();
   const r = renderer.domElement.getBoundingClientRect();
   ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
@@ -1056,7 +1057,15 @@ function onUp(e) {
   if (target) select(target);
 }
 
+// The camera and shapes as they are now, though no frame has been drawn since they moved (three.js brings their
+// matrices up to date as it draws, and a busy machine draws late): a pick or a place on screen goes by these.
+function current() {
+  camera.updateMatrixWorld();
+  group.updateMatrixWorld();
+}
+
 function toScreen(v) {
+  current();
   const p = v.clone().project(camera);
   if (p.z < -1 || p.z > 1) return null;
   const r = renderer.domElement.getBoundingClientRect();
