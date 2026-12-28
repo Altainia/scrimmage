@@ -2316,6 +2316,21 @@ def test_a_choice_not_sent_can_be_chosen_again(make_bench_page, key, value, sele
     page.wait_for_function("(v) => __scrimmageBench.state.version === v + 1", arg=v)
 
 
+def test_a_send_that_throws_doesnt_block_the_same_value(make_bench_page):
+    """sendOnce: a send that throws lets go of its guard, so the same value can be sent again."""
+    page = make_bench_page()
+    got = page.evaluate("""async () => {
+        const m = await import(new URL("bench_fields.js", document.baseURI).href);
+        const el = document.createElement("select");
+        let threw = false;
+        try { await m.sendOnce(el, "voltage", async () => { throw new Error("boom"); }); } catch { threw = true; }
+        let sent = false;
+        await m.sendOnce(el, "voltage", async () => { sent = true; return true; });
+        return [threw, sent];
+    }""")
+    assert got == [True, True]
+
+
 @pytest.mark.parametrize("group", [None, "Nowhere"])
 def test_a_given_by_row_outside_the_listed_groups_is_still_drawn(make_bench_page, group):
     """A Given-by switch whose first key has no group, or one the section doesn't list, is drawn with the keys that

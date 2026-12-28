@@ -195,13 +195,17 @@ export function redraw(fn) {
 
 // One edit per value a box (or list) sends: the same value again (Chromium fires `change` on a focused box a redraw
 // removes; Enter then a change) isn't sent twice. An edit that wasn't saved and left the box in place (one for an
-// idea that has left the stage redraws nothing) lets the same value be sent again.
+// idea that has left the stage redraws nothing), or whose send threw, lets the same value be sent again.
 export async function sendOnce(el, v, send) {
   const s = JSON.stringify(v);
   if (el.dataset.sent === s) return false;
   el.dataset.sent = s;
-  const ok = await send();
-  if (!ok && el.dataset.sent === s) delete el.dataset.sent;
+  let ok = false;
+  try {
+    ok = await send();
+  } finally {
+    if (!ok && el.dataset.sent === s) delete el.dataset.sent;
+  }
   return ok;
 }
 
