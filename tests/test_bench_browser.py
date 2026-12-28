@@ -1613,6 +1613,42 @@ def test_zero_velocity_has_no_nan(make_bench_page, tmp_path, units):
     assert page.eval_on_selector_all("#tab-bench input, #tab-bench .vec-readout", nan) == 0
 
 
+
+def test_speed_zero_keeps_the_direction_last_drawn_in_xyz(make_bench_page, tmp_path, units):
+    """The direction a speed of 0 keeps is the last non-zero vector drawn, in whichever mode: [0, 2, 0] then
+    [0, 0, 0] in X, Y, Z, then Speed + angles shows up 0 and left 90."""
+    units("metric")
+    page = make_bench_page()
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _inlet(page)
+    _vtype(page, 1, "2")
+    _vtype(page, 0, "0")
+    _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"] == [0, 2, 0])
+    _vtype(page, 1, "0")
+    _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"] == [0, 0, 0])
+    _vmode(page, "angles")
+    assert [float(x) for x in _vboxes(page)] == pytest.approx([0, 0, 90])
+
+
+def test_a_step_from_refused_angles_counts_from_the_boxes(make_bench_page, tmp_path, units):
+    """Speed 3 and up 100 typed together are refused (up goes from -90 to 90) and stay in the boxes. - on up steps
+    from the 100 shown toward the range, to its end, 90, and keeps the speed 3 typed: [0, 0, 3], no error."""
+    units("metric")
+    page = make_bench_page()
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    _inlet(page)
+    _vmode(page, "angles")
+    page.evaluate("document.querySelector(\"#bench-inspector input[id$='-velocity-0']\").value = '3'")
+    _vtype(page, 1, "100")
+    assert any("from -90 to 90" in m for m in _msgs(page, "inlet.feed.velocity")), _msgs(page, "inlet.feed.velocity")
+    assert _vboxes(page) == ["3", "100", "0"] and _velocity(f) == [2, 0, 0]
+    assert page.is_disabled(f"{VEL} button[data-step='+'][data-axis='1']")   # away from the range: off
+    _step(page, "inlet.feed.velocity", 1, "-")
+    _wait_file(f, lambda t: _entry(t, "inlet", "feed")["velocity"] != [2, 0, 0])
+    assert _velocity(f) == pytest.approx([0, 0, 3])
+    page.wait_for_function("(s) => !document.querySelector(s + ' .field-msg.error')", arg=VEL)
+    assert [float(x) for x in _vboxes(page)] == pytest.approx([3, 90, 0])
+
 def test_velocity_angles_from_and_to_components(make_bench_page):
     page = make_bench_page()
     got = page.evaluate("""async () => {

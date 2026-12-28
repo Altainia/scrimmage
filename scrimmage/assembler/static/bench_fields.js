@@ -317,6 +317,7 @@ function shownVector(key, vt) {
 const speed2 = (si) => { const s = units.toDisplay(si, "speed").toFixed(2); return /^-0\.0+$/.test(s) ? s.slice(1) : s; };
 function velocityReadout(key, vt, mode) {
   const v = shownVector(key, vt), unit = units.name("speed");
+  anglesOf(key, v);   // a non-zero vector drawn in either mode is the direction a later speed of 0 keeps
   const text = mode === "angles"
     ? t("x {x}, y {y}, z {z} {unit}", { x: speed2(v[0]), y: speed2(v[1]), z: speed2(v[2]), unit })
     : t("speed {value} {unit}", { value: speed2(Math.hypot(...v)), unit });
@@ -331,11 +332,16 @@ function vmodeSwitch(key, id, mode, k) {
     b("xyz", t("X, Y, Z")), b("angles", t("Speed + angles")));
 }
 
+// The texts a refused speed-and-angles edit left in its boxes ({angles: [3 texts], origs: [what each showed]}), or null
+function typedAngles(key) {
+  const ty = bench.typed.has(key) ? bench.typed.get(key) : undefined;
+  return ty && typeof ty === "object" && !Array.isArray(ty) && Array.isArray(ty.angles) && Array.isArray(ty.origs) ? ty : null;
+}
+
 // A velocity as a speed, up and left, each with - and +: a change to one keeps the others (the speed keeps the
 // direction, an angle the speed), worked out from the vector as it is when the edit's turn comes.
 function angleBoxes(key, id, disabled, vt, def, k) {
-  const typedRaw = bench.typed.has(key) ? bench.typed.get(key) : undefined;
-  const typedTexts = typedRaw && typeof typedRaw === "object" && !Array.isArray(typedRaw) && Array.isArray(typedRaw.angles) ? typedRaw.angles : null;
+  const typed = typedAngles(key);
   const a = anglesOf(key, shownVector(key, vt));
   const speedStep = stepOf(vt, def);   // SI
   const unit = unitOf(vt, def);
@@ -349,19 +355,46 @@ function angleBoxes(key, id, disabled, vt, def, k) {
   ];
   const boxes = [];
   const row = h("div", { class: "vec vec-angles" });
-  // an angle - or + starts from what its box shows (to 0.1 degree), a speed from its exact value; either stops at its
-  // range's end
-  const stepFrom = (p, x, sign) => {
-    const from = p.name === "speed" ? x : Number(units.number(x, 1));
-    return Math.min(p.max, Math.max(p.min, round6(from + sign * p.step)));
+  const inside = (p, x) => x >= p.min && x <= p.max;
+  // a typed text as a number (a speed in the Units setting, as SI), whatever its range: {value} or {error}
+  const parsePart = (p, x) => {
+    if (p.name === "speed") { const r = units.parse(x, "speed"); return typeof r === "object" ? { error: r.error } : { value: r }; }
+    return NUM_RE.test(x) ? { value: Number(x) } : { error: t("type a number in each box") };
   };
-  const send = (change, version) => setKeys(() => {
+  // - and + start from what the box shows: an angle to 0.1 degree, a speed exactly, or a refused number still in the
+  // box. Inside the range a step stops at its end (null when already there); from outside, a step toward the range
+  // goes to its nearest end, and one away from it isn't sent (null), as the other fields' steps.
+  const stepPart = (p, from, sign) => {
+    const x = round6(from + sign * p.step);
+    if (inside(p, x)) return x;
+    if (inside(p, from)) { const end = sign > 0 ? p.max : p.min; return from === end || !isNum(end) ? null : end; }
+    if (from > p.max) return sign < 0 ? p.max : null;
+    return sign > 0 ? p.min : null;
+  };
+  const shownPart = (p, x) => (p.name === "speed" ? x : Number(units.number(x, 1)));
+  // the parts a refused text left in the boxes changed (typed, not what was shown) and that can be sent: {name: value}
+  const typedChange = (ty) => {
+    const out = {};
+    if (!ty) return out;
+    for (const [j, p] of PARTS.entries()) {
+      const x = ty.angles[j];
+      if (x === "" || x === ty.origs[j]) continue;
+      const r = parsePart(p, x);
+      if (r.error === undefined) out[p.name] = r.value;
+    }
+    return out;
+  };
+  // one edit: `change(now2)` -> {name: value} (null: nothing to send), applied to the angles of the vector as it is at
+  // the edit's turn
+  const send = (change, version, file) => setKeys(() => {
     const now2 = vectorOf(key);
-    const next = { ...anglesOf(key, shownVector(key, now2)), ...change(now2) };
+    const c = change(now2);
+    if (!c) return [];
+    const next = { ...anglesOf(key, shownVector(key, now2)), ...c };
     lastDir.set(dirKey(key), { up: next.up, left: next.left });
     const v = fromAngles(next);
     return now2.write(v);
-  }, version, bench.shown, key);
+  }, version, file, key);
   const commit = () => {
     if (boxes.some((b) => !live(b))) return;
     const texts = boxes.map((b) => b.value.trim());
@@ -370,21 +403,17 @@ function angleBoxes(key, id, disabled, vt, def, k) {
     for (const [j, p] of PARTS.entries()) {
       const x = texts[j];
       if (x === "" || x === boxes[j].dataset.orig) continue;   // unchanged: as the vector has it at the edit's turn
-      let n;
-      if (p.name === "speed") {
-        const r = units.parse(x, "speed");
-        if (typeof r === "object") { error = error || r.error; continue; }
-        n = r;
-      } else n = NUM_RE.test(x) ? Number(x) : NaN;
-      if (!isNum(n)) error = error || t("type a number in each box");
-      else if (n < p.min || n > p.max) {
+      const r = parsePart(p, x);
+      if (r.error !== undefined) error = error || r.error;
+      else if (!inside(p, r.value)) {
         error = error || (p.name === "speed" ? t("a speed can't be less than 0")
           : t("{what} goes from {min} to {max} degrees", { what: p.label, min: p.min, max: p.max }));
-      } else change[p.name] = n;
+      } else change[p.name] = r.value;
     }
     if (error) {
       refuse(bench.shown, [{ field: key, message: error }]);
-      bench.typed.set(key, { angles: texts });
+      // the texts, and what each box showed before (so a box left as it was still reads as unchanged)
+      bench.typed.set(key, { angles: texts, origs: boxes.map((b) => b.dataset.orig) });
       bench.typedAt.set(key, Math.min(...boxes.map((b) => Number(b.dataset.typedAt || b.dataset.version))));
       render();
       return;
@@ -394,20 +423,34 @@ function angleBoxes(key, id, disabled, vt, def, k) {
     row.dataset.sent = JSON.stringify(texts);
     const version = Math.min(...boxes.map((b) => Number(b.dataset.typedAt || b.dataset.version)));
     for (const b of boxes) b.dataset.orig = b.value;
-    send(() => change, version);
+    send(() => change, version, boxes[0].dataset.file);
   };
+  // where a part's - and + start: a refused number in its box, else what the box shows
+  const fromOf = (p, ty, angles) => {
+    const j = PARTS.indexOf(p);
+    if (ty && ty.angles[j] !== "" && ty.angles[j] !== ty.origs[j]) {
+      const r = parsePart(p, ty.angles[j]);
+      if (r.error === undefined) return r.value;
+    }
+    return shownPart(p, angles[p.name]);
+  };
+  // a step from refused texts keeps the others typed (those that can be sent), and is sent at the version they were
+  // refused at, so an outside change since is refused as stale, not overwritten
   let at = null;
   const nudge = (p, sign) => send((now2) => {
-    at = typedBase(key, now2) != null && bench.typedAt.has(key) ? bench.typedAt.get(key) : null;
-    return { [p.name]: stepFrom(p, anglesOf(key, shownVector(key, now2))[p.name], sign) };
-  }, () => at);
+    const ty = typedAngles(key);
+    const tied = ty || typedBase(key, now2) != null;
+    at = tied && bench.typedAt.has(key) ? bench.typedAt.get(key) : null;
+    const x = stepPart(p, fromOf(p, ty, anglesOf(key, shownVector(key, now2))), sign);
+    return x == null ? null : { ...typedChange(ty), [p.name]: x };
+  }, () => at, bench.shown);
   for (const [j, p] of PARTS.entries()) {
-    const text = typedTexts ? String(typedTexts[j] ?? "") : p.text(a[p.name]);
+    const text = typed ? String(typed.angles[j] ?? "") : p.text(a[p.name]);
     const what = `${k} ${p.label}`;
     const box = h("input", { id: `${id}-${j}`, type: "text", class: "bench-vnum", inputmode: p.name === "speed" ? null : "decimal",
       autocomplete: "off", spellcheck: "false", disabled, dataset: { key: `${key}#${p.name}` }, "aria-label": what, title: p.title || null });
     box.value = text;
-    box.dataset.orig = typedTexts ? "" : text;
+    box.dataset.orig = typed ? String(typed.origs[j] ?? "") : text;
     if (p.name === "speed") markUnits(box, vt.kind);
     box.dataset.file = bench.shown;
     box.dataset.version = String(drawnVersion());
@@ -416,9 +459,9 @@ function angleBoxes(key, id, disabled, vt, def, k) {
     box.addEventListener("change", () => { if (live(box)) commit(); });
     box.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } });
     boxes.push(box);
-    const x = a[p.name];
+    const from = fromOf(p, typed, a);
     const btn = (sign) => h("button", { type: "button", class: "nudge", dataset: { step: sign > 0 ? "+" : "-", axis: String(j) },
-      disabled: disabled || !p.step || stepFrom(p, x, sign) === x, title: `${sign > 0 ? "+" : "−"}${p.stepText}`,
+      disabled: disabled || !p.step || stepPart(p, from, sign) == null, title: `${sign > 0 ? "+" : "−"}${p.stepText}`,
       "aria-label": sign > 0 ? t("{what} plus {step}", { what, step: p.stepText }) : t("{what} minus {step}", { what, step: p.stepText }),
       onclick: () => nudge(p, sign) }, sign > 0 ? "+" : "−");
     row.append(h("div", { class: "vec-cell" }, h("span", { class: "vec-axis", text: p.label }),
