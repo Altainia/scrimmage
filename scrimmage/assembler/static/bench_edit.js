@@ -693,7 +693,7 @@ function initView() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.domElement.className = "view-canvas";
   renderer.domElement.setAttribute("role", "img");
-  liveAttr(renderer.domElement, "aria-label", () => t("3D view of the idea. Drag to turn, right-drag to pan, scroll to zoom, about the point under the pointer; click a shape to change it, and drag its handles to move, resize and turn it."));
+  liveAttr(renderer.domElement, "aria-label", () => t("3D view of the idea. Drag to turn, right-drag to pan, scroll to zoom, about the point under the pointer; click a shape to change it. On the selected shape, Ctrl+drag resizes a face, Shift+drag moves it, Ctrl+Shift+drag turns it; H shows handles to drag."));
   scene = new THREE.Scene();
   scene.background = new THREE.Color(theme.color("--watch-bg"));   // the page's theme (app.css)
   theme.onChange(() => { scene.background.set(theme.color("--watch-bg")); if (ed.marker) drawMarker(); requestRender(); });
@@ -728,13 +728,17 @@ function initView() {
       onclick: () => { if (ed.selected) setHidden(withKids(ed.selected), true); } }, live(() => t("Hide"))),
     "title", () => t("Hide the selected part in the view, to reach what's behind it")),
     liveAttr(h("button", { type: "button", class: "btn", id: "bench-edit-show-all", disabled: true, onclick: () => showAll() },
-      live(() => t("Show all"))), "title", () => t("Show the hidden parts again")));
+      live(() => t("Show all"))), "title", () => t("Show the hidden parts again")),
+    liveAttr(h("button", { type: "button", class: "btn", id: "bench-edit-handles", "aria-pressed": "false",
+      onclick: () => setHandles(!handlesOn()) }, live(() => t("Handles"))),
+    "title", () => t("Show arrows, squares and rings on the selected shape to drag (H)")));
   host.replaceChildren(renderer.domElement, tools, tip, empty);
   triad = makeTriad(renderer);
   // the selected shape's handles (bench_handles.js): their presses come before the camera's (cursorOrbit, controls)
   handles = attachHandles({ camera, renderer, controls, host, view: () => ed.view, valueOf, setKeys, requestRender,
     meshesOf: (inst) => drawnOf(inst).filter(shown), hidden: (inst) => ed.hidden.has(inst),
     tip: (text, e) => showTip(text, e), onPreview: (on) => { if (selBox) selBox.visible = !on; } });
+  setHandles(handlesOn());
   new ResizeObserver(resize).observe(host);
   resize();
   const cv = renderer.domElement;
@@ -746,6 +750,20 @@ function initView() {
   cv.addEventListener("pointerleave", () => setHover(null));
   cv.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY, button: e.button }; });
   cv.addEventListener("pointerup", onUp);
+}
+
+// Whether the selected shape's handles show (the Handles button, or H): off by default, so a press on a shape is the
+// camera's; kept for the browser tab (sessionStorage), whichever shape is selected. The Ctrl, Shift and Ctrl+Shift
+// drags on the selected shape work either way (bench_handles.js).
+const HANDLES_KEY = "scrimmage.bench.handles";
+function handlesOn() {
+  try { return sessionStorage.getItem(HANDLES_KEY) === "1"; } catch { return false; }
+}
+function setHandles(on) {
+  try { sessionStorage.setItem(HANDLES_KEY, on ? "1" : "0"); } catch { /* private mode: for this view only */ }
+  const b = document.querySelector("#bench-edit-handles");
+  if (b) b.setAttribute("aria-pressed", String(!!on));
+  if (handles) handles.setShown(on);
 }
 
 async function loadView() {
@@ -1077,7 +1095,7 @@ function buildDom() {
       // edit, then see what it does: back to the stage and the stage's own Run (its lock, errors and since line)
       h("button", { type: "button", class: "btn btn-big btn-primary", id: "bench-edit-run",
         onclick: () => { closeEditor(); $("#bench-run").click(); } }, live(() => t("Run it"))),
-      h("p", { class: "muted bench-editor-help" }, live(() => t("Drag to turn, right-drag to move, scroll to zoom. Click a shape to change it, and drag its arrows, squares and rings to move, resize and turn it. Every change is saved at once; Undo takes it back.")))),
+      h("p", { class: "muted bench-editor-help" }, live(() => t("Drag to turn, right-drag to move, scroll to zoom. Click a shape to change it. On it, Ctrl+drag resizes, Shift+drag moves and Ctrl+Shift+drag turns; Handles (H) shows arrows, squares and rings to drag. Every change is saved at once; Undo takes it back.")))),
     h("div", { class: "bench-editor-body" },
       liveAttr(h("nav", { class: "bench-editor-side" }, add,
         h("h2", { class: "bench-sub" }, live(() => t("Parts"))),
@@ -1163,6 +1181,13 @@ export function initEdit() {
   };
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && ed.open && !document.querySelector("dialog[open]") && !(e.target && e.target.tagName === "INPUT")) closeEditor();
+    // H turns the handles on or off, unless it is typed into a box
+    const typing = e.target && (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable);
+    if ((e.key === "h" || e.key === "H") && ed.open && !typing && !e.ctrlKey && !e.metaKey && !e.altKey
+        && !document.querySelector("dialog[open]")) {
+      e.preventDefault();
+      setHandles(!handlesOn());
+    }
   });
   render();
 }

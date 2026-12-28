@@ -1,6 +1,9 @@
 // The shape editor's handles (bench_edit.js): on the selected shape, arrows to move it, squares on its faces to resize
-// it and rings to turn it, each dragged. Ctrl (⌘ on macOS) + drag on a face of the selected shape resizes that face;
-// Shift + drag on one moves the shape along that face's axis. Anything else is the camera's (orbitpivot.js).
+// it and rings to turn it, each dragged. They show only while they are turned on (setShown: the view's Handles button,
+// or H), so a press on the shape is otherwise the camera's. Whether they show or not, Ctrl (⌘ on macOS) + drag on a
+// face of the selected shape resizes that face, Shift + drag on one moves the shape along that face's axis, and
+// Ctrl+Shift + drag on it turns it about the bench axis nearest the line of sight (that axis's ring). Anything else
+// is the camera's (orbitpivot.js).
 //
 //   handlesFor(section, values, info) -> [{kind: "move" | "face" | "turn", axis, face?, keys}]
 //       Which handles an entry gets (pure, for tests). `values`: a wheel's {axis}, a bar's {a, b} or {axis}; `info`: a
@@ -21,6 +24,7 @@
 //                               its joints share, or nothing when they share none
 //   attachHandles(ctx) -> {update(selection), render(), dispose(), dragging, list, label, handleTo(i, amount),
 //   pickAt(x, y)}
+//       setShown(on), shown: whether the handles are drawn and picked (the modifier drags work either way).
 //       ctx: {camera, renderer, host (the view's element), view() (the /api/bench/view payload), meshesOf(instance)
 //       (its drawn objects that show), valueOf, setKeys (bench.js), hidden(instance), tip(text | null, event),
 //       onPreview(on), requestRender()}.
@@ -491,6 +495,7 @@ export function attachHandles(ctx) {
   let drag = null;         // the drag going on
   let held = null;         // a released drag's preview, kept until its edit lands (or is refused)
   let last = {};           // what the handles were made for
+  let shown = false;       // drawn and picked (setShown); worked out either way, for the modifier drags
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
 
@@ -583,7 +588,7 @@ export function attachHandles(ctx) {
   }
 
   function pickAt(x, y) {
-    if (!handles.length) return null;
+    if (!shown || !handles.length) return null;
     place();
     rayAt(x, y);
     const hits = ray.intersectObjects(handles.map((hd) => hd.pick), false);
@@ -759,12 +764,23 @@ export function attachHandles(ctx) {
     });
   }
 
-  // A Ctrl (⌘) or Shift press on a face of the selected shape: {spec, grab} to drag, or null (the camera's).
+  // A Ctrl (⌘) or Shift press on a face of the selected shape: {spec, grab} to drag, or null (the camera's). With
+  // both, a turn about the bench axis nearest the line of sight: the ring whose axis is most along it.
   function faceDrag(e) {
     if (!handles.length) return null;
     rayAt(e.clientX, e.clientY);
     const hits = ray.intersectObjects(ctx.meshesOf(last.sel).filter((m) => m.isMesh), false).filter((x) => x.face);
     if (!hits.length) return null;
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey) {
+      place();
+      let ring = null, bd = -1;
+      for (const hd of handles) {
+        if (hd.spec.kind !== "turn") continue;
+        const d = Math.abs(hd.normal.dot(ray.ray.direction));
+        if (d > bd) { bd = d; ring = hd; }
+      }
+      return ring ? { spec: ring.spec, grab: null } : null;
+    }
     const hit = hits[0];
     const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
     if (n.dot(ray.ray.direction) > 0) n.negate();   // the side facing the camera
@@ -844,8 +860,15 @@ export function attachHandles(ctx) {
 
   return {
     update,
+    get shown() { return shown; },
+    setShown(on) {
+      if (shown === !!on) return;
+      shown = !!on;
+      if (!shown) { hot = null; canvas.style.cursor = ""; ctx.tip(null); }
+      ctx.requestRender();
+    },
     render() {
-      if (!handles.length) return;
+      if (!shown || !handles.length) return;
       place();
       const auto = renderer.autoClear;
       renderer.autoClear = false;
@@ -857,7 +880,7 @@ export function attachHandles(ctx) {
     get settling() { return !!held; },   // a released drag's edit not drawn yet
     get label() { return drag ? label.textContent : null; },
     get list() {
-      return handles.map((hd) => {
+      return !shown ? [] : handles.map((hd) => {
         const g = grabOf(hd);
         return { kind: hd.spec.kind, axis: hd.spec.axis, face: hd.spec.face || null, keys: hd.spec.keys, screen: g ? [g.screen.x, g.screen.y] : null };
       });
