@@ -797,10 +797,15 @@ def _start_page(browser, tmp_path, monkeypatch):
         close_context(ctx)
         srv.stop()
         assert not logs, f"browser errors: {logs}"
-    page.goto(srv.url)
-    page.click('#start-page [data-key="part"]')      # the Part card's chooser, then New part from CAD…
-    page.click("#chooser-new")
-    page.wait_for_selector("#start-drop")
+    try:
+        page.goto(srv.url)
+        page.click('#start-page [data-key="part"]')      # the Part card's chooser, then New part from CAD…
+        page.click("#chooser-new")
+        page.wait_for_selector("#start-drop")
+    except Exception:
+        close_context(ctx)
+        srv.stop()
+        raise
     return page, close
 
 
@@ -813,6 +818,33 @@ def _drop(page, target, files):
       el.dispatchEvent(new DragEvent("dragenter", { bubbles: true, dataTransfer: dt }));
       el.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
     }""", [target, [[n, list(b)] for n, b in files]])
+
+
+def test_a_start_page_that_fails_to_open_stops_its_server(browser, tmp_path, monkeypatch):
+    """A setup step that fails (here the Part card is missing) stops the `scrimmage edit` it started, instead of
+    leaving it running after the test."""
+    started = []
+    real = Server.__init__
+    monkeypatch.setattr(Server, "__init__", lambda self, *a, **k: (real(self, *a, **k), started.append(self))[0])
+
+    def failing_new_context(**kw):
+        ctx = browser.new_context(**kw)
+        ctx.set_default_timeout(2000)
+        orig = ctx.new_page
+
+        def new_page():
+            page = orig()
+            page.click = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no Part card"))
+            return page
+        ctx.new_page = new_page
+        return ctx
+
+    class Browser:
+        new_context = staticmethod(failing_new_context)
+    with pytest.raises(RuntimeError, match="no Part card"):
+        _start_page(Browser(), tmp_path, monkeypatch)
+    assert len(started) == 1
+    assert started[0].proc.poll() is not None, "the server is still running"
 
 
 def test_import_again_on_a_chosen_file_asks_for_the_new_export(browser, tmp_path, monkeypatch):
