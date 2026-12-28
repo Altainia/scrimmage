@@ -152,7 +152,7 @@ A wheel that shares its shaft (with another wheel or a CAD part's motor slot) mo
 turn (you can still resize it). Select the shaft (its rod) to move or turn all its wheels and belts together. A shaft
 that a CAD part's motor slot also drives keeps its line: its wheels and its rod move only along the shaft (the rod
 doesn't carry the CAD part), and the CAD part moves only along that line, or has no handles when its slots drive shafts
-on different lines. Hidden shapes and parts from an included file have no handles, and neither does a shaft that carries
+on different lines. So do two CAD parts whose motor slots drive one shaft with no wheel. Hidden shapes and parts from an included file have no handles, and neither does a shaft that carries
 a wheel or belt from an included file.
 
 ### The parts list

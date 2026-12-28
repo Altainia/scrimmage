@@ -5,8 +5,8 @@
 //   handlesFor(section, values, info) -> [{kind: "move" | "face" | "turn", axis, face?, keys}]
 //       Which handles an entry gets (pure, for tests). `values`: a wheel's {axis}, a bar's {a, b} or {axis}; `info`: a
 //       wheel's {shared} (other wheels, or a [[cad]] slot, on its shaft), a shaft's {axis, anchored} (its rod's; a
-//       [[cad]] slot drives it too), a CAD part's {line} when its slots drive wheeled shafts (the axis its joints
-//       share, or null). The loader holds every wheel and slotted joint of a shaft on one line (build._add_shafts),
+//       [[cad]] slot drives it too), a CAD part's {line} when its slots drive shafts held to a line (a wheel or another
+//       part's slot is on them: bench_view.py _anchors): the axis its joints share, or null. The loader holds every wheel and slotted joint of a shaft on one line (build._add_shafts),
 //       so only moves along that line are offered there (ruling R13).
 //         plate, inlet, outlet  a move arrow per axis, a square on each of six faces (size: that side only), and for
 //                               a plate a ring per rot_deg component (ringAxis: the loader's own composition)
@@ -17,7 +17,7 @@
 //                               with a CAD part's slot on it, one arrow along the shaft (the CAD part isn't carried)
 //         bar                   three arrows, its ends (length) and its rim (diameter), two rings square to it
 //         curve, cad            three arrows and a ring per axis (a curve's axis and zero_dir turned together; a CAD
-//                               part's rot_deg); a CAD part whose slots drive wheeled shafts: one arrow along the line
+//                               part's rot_deg); a CAD part whose slots drive held shafts: one arrow along the line
 //                               its joints share, or nothing when they share none
 //   attachHandles(ctx) -> {update(selection), render(), dispose(), dragging, list, label, handleTo(i, amount),
 //   pickAt(x, y)}
@@ -137,7 +137,7 @@ function stateOf(ctx, inst) {
     const rot = g("rot_deg");
     st.rot = section === "plate" || section === "cad" ? (vec3(rot) ? rot : [0, 0, 0]) : null;
     st.q = st.rot ? quatOf(st.rot) : new THREE.Quaternion();
-    const tied = section === "cad" ? ((ctx.view() || {}).cads || {})[inst] : null;   // its slots on wheeled shafts
+    const tied = section === "cad" ? ((ctx.view() || {}).cads || {})[inst] : null;   // its slots on shafts held to a line
     if (tied) {
       st.info = { line: vec3(tied.line) ? tied.line : null };
       if (st.info.line) st.u = V(st.info.line).normalize();

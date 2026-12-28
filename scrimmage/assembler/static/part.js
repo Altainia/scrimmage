@@ -26,6 +26,7 @@
 
 import { $, h, api, notice, serial, registerTab, setTab, showPath, sessionToken, markUnits, typedText, keptSelection } from "./app.js";
 import { uploadCad, cadFilesProblem, filesName } from "./start.js";
+import { eyeButton } from "./eye.js";
 import { units } from "./units.js";
 import { i18n, t, tn } from "./i18n.js";
 
@@ -76,17 +77,8 @@ export const showAll = () => setHidden([...part.hidden], false);
 // An eye button for a tree row: hides `keys` (or shows them, when they are all hidden already).
 function eye(keys, name) {
   const off = keys.length > 0 && keys.every((k) => part.hidden.has(k));
-  // the HTML parser puts <svg> in the SVG namespace (as step_editor.js icon()); the markup is only these constant paths
-  const tpl = document.createElement("template");
-  tpl.innerHTML = `<svg viewBox="0 0 16 16" class="icon" aria-hidden="true"><path d="${off ? EYE_OFF : EYE}"/></svg>`;
-  const svg = tpl.content.firstChild;
-  return h("button", { type: "button", class: `part-eye${off ? " off" : ""}`, tabindex: "-1", "aria-pressed": String(off),
-    "aria-label": off ? t("Show {name}", { name }) : t("Hide {name}", { name }),
-    title: off ? t("Show it in the view") : t("Hide it in the view, to reach what's behind it"),
-    onclick: (e) => { e.stopPropagation(); setHidden(keys, !off); } }, svg);
+  return eyeButton({ off, name, onToggle: (hide) => setHidden(keys, hide) });
 }
-const EYE = "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4z";
-const EYE_OFF = "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z M2.5 13.5l11-11";
 
 let busy = 0, working = "";   // working: a re-import or upload in progress ("Reading the CAD file…")
 let reveal = false;           // after the next render, scroll the selected tree row into view

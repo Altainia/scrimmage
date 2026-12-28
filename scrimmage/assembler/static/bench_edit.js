@@ -53,6 +53,7 @@ import { live as liveBox, sendOnce } from "./bench_fields.js";
 import { messagesOf } from "./bench_fields.js";
 import { shownHere, givenBy } from "./bench_modes.js";
 import { browseList } from "./start.js";
+import { eyeButton } from "./eye.js";
 import { splitPath, isWindowsPath } from "./paths.js";
 import { t, live, liveAttr } from "./i18n.js";
 
@@ -211,20 +212,10 @@ function withKids(key) {
 const drawnOf = (key) => [...built.geoms, ...built.rods, ...built.boxes].filter((m) => m.userData.instance === key);
 const shown = (m) => m.visible !== false;
 
-// The Part tab's eye button (part.js eye(), the same classes and icon): hides `keys` in the view, or shows them when
-// they are all hidden already.
-const EYE = "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4z";
-const EYE_OFF = "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z M2.5 13.5l11-11";
+// The Part tab's eye button (eye.js, as part.js eye()): hides `keys` in the view, or shows them when they are all
+// hidden already.
 function eye(keys, name) {
-  const off = keys.every((k) => ed.hidden.has(k));
-  // the HTML parser puts <svg> in the SVG namespace (as part.js eye()); the markup is only these constant paths
-  const tpl = document.createElement("template");
-  tpl.innerHTML = `<svg viewBox="0 0 16 16" class="icon" aria-hidden="true"><path d="${off ? EYE_OFF : EYE}"/></svg>`;
-  const svg = tpl.content.firstChild;
-  return h("button", { type: "button", class: `part-eye${off ? " off" : ""}`, tabindex: "-1", "aria-pressed": String(off),
-    "aria-label": off ? t("Show {name}", { name }) : t("Hide {name}", { name }),
-    title: off ? t("Show it in the view") : t("Hide it in the view, to reach what's behind it"),
-    onclick: (e) => { e.stopPropagation(); setHidden(keys, !off); } }, svg);
+  return eyeButton({ off: keys.every((k) => ed.hidden.has(k)), name, onToggle: (hide) => setHidden(keys, hide) });
 }
 
 function renderEntries(i) {
@@ -363,10 +354,15 @@ function shaftLink(row) {
   }
   for (const o of box.options) if (o.value) o.textContent = t("on shaft: {name}", { name: o.value });
   const target = () => (box.value && exists(`shaft.${box.value}`) ? `shaft.${box.value}` : null);
-  const go = h("button", { type: "button", class: "btn bench-goto-shaft", disabled: !target(),
-    title: t("Select this shaft"), "aria-label": t("Select shaft {name}", { name: box.value }),
+  const go = h("button", { type: "button", class: "btn bench-goto-shaft", title: t("Select this shaft"),
     onclick: () => { const k = target(); if (!k) return; ed.folded.delete(k); select(k); } }, "▸");
-  box.addEventListener("change", () => { go.disabled = !target(); });
+  // named for the shaft chosen now (none chosen: no name to give)
+  const follow = () => {
+    go.disabled = !target();
+    go.setAttribute("aria-label", box.value ? t("Select shaft {name}", { name: box.value }) : t("Select this shaft"));
+  };
+  follow();
+  box.addEventListener("change", follow);
   box.after(go);
 }
 
@@ -616,13 +612,19 @@ async function remove(section, name) {
 
 async function rename(section, name, newName) {
   if (!newName || newName === name) return;
-  const key = `${section}.${name}`;
+  const key = `${section}.${name}`, to = `${section}.${newName}`;
   ed.fallback = key;
-  ed.selected = `${section}.${newName}`;
+  ed.selected = to;
+  // hidden (or a folded shaft) under its new name from the first drawing of it; the old name goes once it's saved
+  const hid = ed.hidden.has(key), fold = ed.folded.has(key);
+  if (hid) setHidden([to], true);
+  if (fold) ed.folded.add(to);
   ed.busy++;
   let ok;
   try { ok = await editOp({ op: "rename", section, name, new_name: newName }, key); } finally { ed.busy--; }
-  if (!ok && ed.selected === `${section}.${newName}`) { ed.selected = key; renderEditor(); }
+  if (hid) setHidden([ok ? key : to], false);
+  if (fold) ed.folded.delete(ok ? key : to);
+  if (!ok && ed.selected === to) { ed.selected = key; renderEditor(); }
   ed.fallback = null;
   updateHighlight();
 }
@@ -982,7 +984,12 @@ function setHover(name, from = "view") {
 }
 function markRowHover() {
   for (const b of document.querySelectorAll("#bench-entries .bench-entry.hovered")) b.classList.remove("hovered");
-  if (ed.hovered && ed.hoverFrom !== "list") document.querySelector(`#bench-entries [data-entry="${CSS.escape(ed.hovered)}"]`)?.classList.add("hovered");
+  if (!ed.hovered || ed.hoverFrom === "list") return;
+  let row = document.querySelector(`#bench-entries [data-entry="${CSS.escape(ed.hovered)}"]`);
+  // inside a folded shaft: its folder's row (the entry's own isn't shown)
+  const folded = row && row.closest(".bench-sub-entries[hidden]");
+  if (folded) row = folded.closest("li[data-item]").querySelector(":scope > .bench-entry-row .bench-entry");
+  if (row) row.classList.add("hovered");
 }
 // A list row's hover: its entry, when something of it is drawn and showing (a piece or run setting has no shape).
 function listHover(key) {
