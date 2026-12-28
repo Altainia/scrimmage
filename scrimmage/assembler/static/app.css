@@ -925,9 +925,13 @@ body.on-start .tab-panel, body.on-start #undo, body.on-start #redo { display: no
 .help-q { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1.5px solid var(--muted); background: transparent;
   color: var(--muted); font-size: 12px; font-weight: 700; line-height: 1; cursor: help; flex: none; }
 .help-q:hover, .help-q:focus-visible, .help-q[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
-.help-pop { position: absolute; left: 0; right: 0; top: 26px; z-index: 20; padding: 6px 9px; border-radius: var(--radius-lg);
+/* placed by bench_fields.js placeHelp: beside the panel, level with its "?", or under the "?" where there is no room */
+.help-pop { position: fixed; z-index: 30; width: max-content; padding: 6px 10px; border-radius: var(--radius-lg);
   background: var(--panel); border: 1px solid var(--line-strong); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
   font-size: 13px; font-weight: 400; line-height: 1.35; }
+.help-pop.beside::after { content: ""; position: absolute; right: -6px; top: calc(var(--arrow-y, 14px) - 6px);
+  width: 10px; height: 10px; background: var(--panel); border: 1px solid var(--line-strong); border-left: 0; border-bottom: 0;
+  transform: rotate(45deg); }
 .help-pop[hidden] { display: none; }
 /* the inspector's groups: a small heading, a thin line between one and the next */
 .bench-fgroup { display: flex; flex-direction: column; gap: 12px; }

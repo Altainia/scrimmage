@@ -1057,7 +1057,7 @@ def test_shape_editor_shows_an_axis_triad(make_bench_page):
     _on_stage(page, "bounce bar")
     _open_editor(page)
     page.wait_for_function("__scrimmageBench.editor.triad === true")
-    assert page.evaluate("__scrimmageBench.editor.triadLabels") == ["x forward", "y across", "z up"]
+    assert page.evaluate("__scrimmageBench.editor.triadLabels") == ["x", "y", "z"]
 
 
 def test_focusing_an_axis_box_marks_that_axis_on_the_shape(make_bench_page, tmp_path):
@@ -1700,6 +1700,43 @@ def test_a_second_click_on_the_question_mark_closes_its_help(make_bench_page):
     page.click(q)
     page.wait_for_selector(pop, state="visible")
 
+
+
+def test_help_closed_by_a_click_comes_and_goes_with_hover_again(make_bench_page):
+    """After a second click closes the help, the "?" keeps focus, but that focus came from a click: hovering shows the
+    help again and moving off hides it, as before the first click."""
+    page = make_bench_page()
+    _shaft_top(page)
+    q = "#bench-inspector [data-field='shaft.top.target_rps'] button.help-q"
+    pop = "#" + page.get_attribute(q, "aria-describedby")
+    page.click(q)
+    page.click(q)
+    page.wait_for_selector(pop, state="hidden")
+    page.mouse.move(5, 5)
+    page.hover(q)
+    page.wait_for_selector(pop, state="visible")
+    page.mouse.move(5, 5)
+    page.wait_for_selector(pop, state="hidden")
+
+
+def test_help_shows_beside_the_panel_not_over_its_field(make_bench_page):
+    """The help pops up to the left of the inspector, level with its "?", as wide as its words need (up to a limit),
+    so it covers none of the field it is about."""
+    page = make_bench_page()
+    _shaft_top(page)
+    field = "#bench-inspector [data-field='shaft.top.target_rps']"
+    q = f"{field} button.help-q"
+    pop = "#" + page.get_attribute(q, "aria-describedby")
+    page.hover(q)
+    page.wait_for_selector(pop, state="visible")
+    p, b = page.locator(pop).bounding_box(), page.locator(q).bounding_box()
+    panel = page.locator("#bench-inspector").bounding_box()
+    assert p["x"] + p["width"] <= panel["x"] + 1, (p, panel)        # beside the panel
+    assert abs((p["y"] + 14) - (b["y"] + b["height"] / 2)) <= 14, (p, b)   # level with its "?"
+    assert p["width"] <= 340, p
+    words = page.evaluate("(s) => { const e = document.querySelector(s), r = document.createRange();"
+                          " r.selectNodeContents(e); return r.getBoundingClientRect().width; }", pop)
+    assert p["width"] - words <= 24, (p, words)                    # no wide empty box around short words
 
 def test_fields_are_grouped(make_bench_page):
     page = make_bench_page()
