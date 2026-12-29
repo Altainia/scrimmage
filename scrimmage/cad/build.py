@@ -16,7 +16,10 @@ the meshes only draw and collide.
 Geoms. One visual mesh per part body, `meshes/<body>.obj`, `collide = false`, in the body frame. Collision is set per
 import body over its own pieces: `wheel` (a cylinder about the body's hinge, friction 1.2, condim 4), `shaped` (the
 mesh split into convex pieces by `bench.cad.convex_pieces`; without coacd, a message and a box), `simple` (a box
-fitted to the pieces, `fit.fit_box`), or `none`.
+fitted to the pieces, `fit.fit_box`), or `none`. An import body marked `bumper` is a bumper: its pieces draw as a
+visual mesh of their own, `meshes/<body>_bumper.obj`, and every geom it makes (that mesh and its collision) says
+`bumper = true`, so inspection leaves it out of the frame and the reach; with collision `none` it touches things as
+`simple` (a bumper always touches things).
 
 Slots: `<body>_motor`, `<body>_encoder`, `<body>_gyro`. Mounts, couplings and loops map one to one, with points in
 their part body's frame. Problems that don't stop the build come back as plain-words messages.
@@ -318,11 +321,20 @@ def _build_part(imp, tree, root, heads, origin, verts, items, R, shift, msgs) ->
         members_of = [n for n in imp.bodies if tree.head(n) == h]
         geoms: list[Geom] = []
         vs = [(v - o, f) for n in members_of for v, f in verts[n]]
-        if vs:
-            meshes[f"meshes/{h}.obj"] = _join(vs)
+        looks = [(v - o, f) for n in members_of if not imp.bodies[n].bumper for v, f in verts[n]]
+        if looks:
+            meshes[f"meshes/{h}.obj"] = _join(looks)
             geoms.append(Geom("mesh", f"meshes/{h}.obj", collide=False))
+        for n in members_of:       # a bumper body's look is its own mesh, a bumper geom (inspection leaves it out)
+            if imp.bodies[n].bumper and verts[n]:
+                meshes[f"meshes/{n}_bumper.obj"] = _join([(v - o, f) for v, f in verts[n]])
+                geoms.append(Geom("mesh", f"meshes/{n}_bumper.obj", collide=False, bumper=True))
         for n in members_of:
-            geoms += _collision(imp, n, h, [(v - o, f) for v, f in verts[n]], meshes, R, msgs)
+            hits = _collision(imp, n, h, [(v - o, f) for v, f in verts[n]], meshes, R, msgs)
+            if imp.bodies[n].bumper:
+                for g in hits:
+                    g.bumper = True
+            geoms += hits
 
         inertial = combine([i for i, _ in items[h]])
         if inertial.mass > 0:
@@ -336,7 +348,7 @@ def _build_part(imp, tree, root, heads, origin, verts, items, R, shift, msgs) ->
                                "{kg} kg placeholder: type a weight for it.", body=h, kg=PLACEHOLDER_KG),
                              ("body", h), error=True))
             mass = PLACEHOLDER_KG
-            com = meshes[f"meshes/{h}.obj"][0].mean(axis=0) + o if vs else o
+            com = _join(vs)[0].mean(axis=0) + o if vs else o
             inertia, inertia_rot = [SMALL_INERTIA * mass] * 3, None
             inertials.append(Inertial(mass, com, SMALL_INERTIA * mass * np.eye(3)))
 
@@ -425,6 +437,8 @@ def coacd_note(body: str) -> str:
 def _collision(imp, n, h, vs, meshes, R, msgs) -> list[Geom]:
     """Body `n`'s collision geoms in part body `h`'s frame (vs: n's pieces in that frame)."""
     mode = imp.bodies[n].collision
+    if mode == "none" and imp.bodies[n].bumper:     # a bumper touches things: a simple box unless set otherwise
+        mode = "simple"
     if mode == "none" or not vs:
         return []
     v, f = _join(vs)

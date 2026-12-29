@@ -209,6 +209,7 @@ ALLOWED = {
     ('scrimmage/parts/stock/__init__.py', 'at most {}'): CLI + ' (`scrimmage parts describe`)',
     ('scrimmage/parts/stock/__init__.py', 'one of {}'): CLI + ' (`scrimmage parts describe`)',
     ('scrimmage/parts/stock/__init__.py', 'limited by other parameters'): CLI + ' (`scrimmage parts describe`)',
+    ('scrimmage/parts/stock/__init__.py', 'a list of { side = {}, width, offset, depth }'): CLI + ' (`scrimmage parts describe`)',
     ('scrimmage/parts/stock/__init__.py', '{}: unknown kind {}; kinds: {}'): DEV + " (a stock part definition's Param)",
     ('scrimmage/parts/stock/__init__.py', '{}: kind {} needs choices'): DEV + " (a stock part definition's Param)",
     ('scrimmage/parts/toml_writer.py', "can't write {} to part.toml"): ASSERT + ' (the TOML writer)',

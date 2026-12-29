@@ -2,9 +2,11 @@
 speeds by the built-in driver, no robot program.
 
 The stock chassis's bumpers sit 0.02 m up and reach 0.176 m past this robot's front wheel axles (bumper 0.08 m plus
-module_inset 0.096 m): an approach angle of atan(0.02 / 0.176) = 6.5 deg, under the BUMP's 15 deg, so it can't drive
-onto the BUMP. The sweeps here raise the bumpers to CLEARANCE, 0.06 m: atan(0.06 / 0.176) = 18.8 deg, which clears
-15 deg. test_default_bumpers_stop_against_the_bump pins the stock chassis's limit.
+module_inset 0.096 m): an approach angle of atan(0.02 / 0.176) = 6.5 deg. At 1 m/s they stop against the BUMP.
+The sweeps here raise the bumpers to CLEARANCE, 0.06 m: atan(0.06 / 0.176) = 18.8 deg, which clears the 15 deg ramp
+outright. test_default_bumpers_stop_against_the_bump pins the stock chassis's limit. The angle only says when the
+bumper touches the ramp: measured (docs/terrain.md), bumpers from about 0.022 m up ride up it at 1 m/s, so
+test_bumpers_under_the_geometric_angle_still_ride_up_the_ramp pins 0.03 m (9.7 deg) crossing.
 """
 
 from __future__ import annotations
@@ -118,6 +120,27 @@ def test_default_bumpers_stop_against_the_bump(tmp_path):
     assert not row.crossed and row.peak_pitch < -3.0          # nose up against the ramp, short of 15 deg
     assert not row.passes(Limits())
     assert result.limit_speed is None
+
+
+def test_the_bumpers_bottom_not_their_height_decides_whether_they_catch_on_the_ramp(tmp_path):
+    """bumper_clearance (the bumpers' vertical offset) is what meets the ramp; bumper_height only moves their top. The
+    raised test bumpers (0.06 m up) made short, 0.08 m tall, still cross at 1 m/s; the stock 0.02 m ones made tall,
+    0.16 m, still catch on the ramp."""
+    def with_height(clearance, height):
+        path = bump_config(tmp_path, clearance=clearance)
+        path.write_text(path.read_text().replace(f"bumper_clearance = {clearance}",
+                                                 f"bumper_clearance = {clearance}\nbumper_height = {height}", 1))
+        return sweep(path, "bump", [1.0], {}, Limits()).rows[0]
+    assert with_height(CLEARANCE, 0.08).crossed
+    caught = with_height(0.02, 0.16)
+    assert not caught.crossed and caught.peak_pitch < -3.0
+
+
+def test_bumpers_under_the_geometric_angle_still_ride_up_the_ramp(tmp_path):
+    """docs/terrain.md's measured table: bumpers 0.03 m up (atan(0.03 / 0.176) = 9.7 deg, under the ramp's 15 deg)
+    touch the ramp but slide up it at 1 m/s; the robot crosses."""
+    assert math.degrees(math.atan(0.03 / OVERHANG)) < BUMP_DEG
+    assert sweep(bump_config(tmp_path, clearance=0.03), "bump", [1.0], {}, Limits()).rows[0].crossed
 
 
 def test_cli_writes_csv_and_md(tmp_path, capsys):

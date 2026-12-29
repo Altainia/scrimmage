@@ -442,6 +442,8 @@ Other keys:
 | `name` | none | The geom's name in the model, after the instance's prefix (`<part>.<name>`): letters, digits, `_` and `.`, unique in the part. The climber names its hook geoms so signals can find them. Not on a `tread` geom (it is named `<body>.tread<i>`). |
 | `priority` | `0` | MuJoCo's geom priority, a whole number. In a contact, the higher-priority geom's `friction`, `condim` and `solref` are used instead of mixing the two (MuJoCo takes the larger friction otherwise). Field geoms are 0; the climber's hooks are 1, so a hook's material sets its friction on a bar. Against a [soft NOTE](test-range.md#the-soft-note) a priority geom sets the friction too, but the NOTE's own squash still applies: the world gives the geom its own contact with each soft ring segment for that. |
 | `tread` | `false` | `true` marks a drive wheel's tread: the geom touching the ground that drives the robot. Its contact is a spring of the drivetrain's `tread_stiffness` (N/m per wheel) and `tread_damping` (damping ratio), so a wheel carrying a load F rests sunk F / stiffness into the carpet. A part.toml geom uses the stock defaults, 2e5 N/m and 1.0. The stock swerve modules and differential mark their wheels. A tread geom must collide. |
+| `bumper` | `false` | `true` marks a bumper. It touches things with the stock bumpers' friction, 0.3 (fabric), unless it gives its own `friction`, and [inspection](inspection.md) leaves it out of the frame perimeter and the reach, as the rules do. It still follows `collide`: a CAD mesh drawn with `collide = false` and marked `bumper = true` is a bumper's look, counted for the height but never the reach. An unnamed bumper geom is named `<body>.bumper<i>` (its body and its index among the body's geoms). Not on a `tread` geom. The stock chassis's bumpers are marked; the [Part tab](part-tab.md#bumpers) marks a CAD body's pieces. |
+| `frame` | `false` | `true` marks a piece of the frame perimeter. When the robot's root body has frame geoms, [inspection](inspection.md) measures the frame as their outline (the smallest rectangle holding them all), instead of the root's largest box. Use it for a frame made of several boxes, as the stock chassis's notched frame plate is. An unnamed frame geom is named `<body>.frame<i>`. Not on a `bumper` or `tread` geom. |
 
 Box sizes and cylinder radius and length must be greater than 0.
 
@@ -771,13 +773,53 @@ parameters:
   mass = 46.0 kg (greater than 0): everything on the chassis that isn't another part (frame, bumpers, battery, electronics)
   frame_height = 0.12 m (greater than 0): height of the frame's middle above the floor
   bumper = 0.08 m (greater than 0): bumper thickness
-  bumper_clearance = 0.02 m (greater than 0): height of the bumpers' bottom above the carpet; with the bumpers' reach past the front wheels it sets the approach angle, the steepest ramp the robot drives onto (docs/terrain.md)
+  bumper_clearance = 0.02 m (greater than 0): height of the bumpers' bottom above the carpet (their vertical offset): bumpers near the carpet catch on a ramp, higher ones ride up it or clear it (docs/terrain.md)
+  bumper_height = 0.12 m (greater than 0): height of the bumpers from their bottom to their top
+  bumper_gaps = [] m (a list of { side = front | back | left | right, width, offset, depth }): openings in the bumpers, so a mechanism can deploy through one, each { side = "front", width = 0.3, offset = 0.0, depth = 0.25 }; offset is from the side's middle, + to the robot's left on front and back, + forward on the sides; depth (optional) cuts a notch that deep into the frame behind the gap
   module_inset = 0.0579 m (at least 0.0, limited by other parameters): distance from each frame edge to a corner mount (module center)
   com_offset = [0.0, 0.0, 0.0] m ([x, y, z]): moves the chassis's center of mass from its usual place [forward, left, up]; use it when a part you attach changes where the robot's weight sits
 
 slots: gyro
 mounts: front_left, front_right, back_left, back_right, center, top
 ```
+
+#### Bumper height and gaps
+
+`bumper_height` (0.12 m) and `bumper_clearance` (0.02 m, their bottom above the carpet) set where the bumpers are up
+and down: lower them to see whether a robot catches on a ramp, raise them to clear it ([terrain.md](terrain.md#approach-angle-and-breakover)).
+
+`bumper_gaps` opens the bumpers. The rules allow a break in a side's bumpers, so an intake can sit inside the frame
+and deploy (or take pieces in) through the opening instead of reaching over the bumper. Each gap names its `side`
+(`"front"`, `"back"`, `"left"` or `"right"`), its `width` (m) and its `offset` (m, default 0) from the side's middle
+along it: + toward the robot's left on the front and back, + toward the front on the left and right. The front and
+back bumpers cover the corners (`width + 2 * bumper` long); the sides are `length` long between them.
+
+```toml
+[[part]]
+name = "drive"
+stock = "chassis"
+bumper_gaps = [{ side = "front", width = 0.36 }]           # a 36 cm opening in the middle of the front
+```
+
+That side's bumper is built as the pieces around its gaps, and nothing is in the gap: a ball rolls through it to
+whatever is behind (see [an intake behind a gap](test-range.md#an-intake-behind-a-bumper-gap)).
+
+A gap's optional `depth` (m) also cuts a notch that deep into the frame plate behind it, as wide as the gap: a
+U-shaped frame, the opening a mechanism deploys through from inside the frame. Without it the frame plate is whole
+behind the gap, 0.10 m up at the default `frame_height`, below the top of a 0.15 m FUEL.
+
+```toml
+bumper_gaps = [{ side = "front", width = 0.36, depth = 0.3 }]   # the bumper opening and a 0.3 m deep notch behind it
+```
+
+The plate is then built as the boxes around its notches, each marked [`frame = true`](#geoms), so inspection still
+measures the frame perimeter as the whole outline (2 × (length + width)), not a piece of it. The heading marker and
+the corner mounts stay where they are. A notch as deep as the frame or deeper, or wider than the frame's side (a front
+gap reaching into the bumper's corners), is an error naming the gap. A gap reaching past
+its side's end, or overlapping another gap on the same side, is an error naming the gap (`bumper_gaps[1]`). A gap can
+reach a side's end (an opening at the corner). Every piece is a bumper geom (`bumper = true`), so inspection leaves it
+out of the frame. The Robot tab lists the gaps under the chassis's parameters, each with its side, width, offset and
+frame notch depth (empty: no notch), and an "Add a gap" button.
 
 ### climber
 

@@ -111,10 +111,26 @@ addSection({
         h("button", { type: "button", class: "btn btn-small", id: "part-collision-suggest",
           onclick: () => editOp("set_collision", { body: b.name, mode: look[2] }) }, look[3]())));
     }
+    if (!c.plugin) rows.push(bumperRow(c, b));
     if (touches(c, b)) rows.push(...gripRows(c, b));
     return h("section", { class: "insp-section" }, ...rows);
   },
 });
+
+// "It's a bumper" (import mode; the op set_bumper): its pieces are built as bumper geoms, which inspection leaves out
+// of the frame perimeter and the reach. A bumper always touches things: set to only show, it touches as a simple box.
+function bumperRow(c, b) {
+  const check = h("input", { type: "checkbox", id: "part-bumper" });
+  check.checked = !!b.bumper;
+  check.disabled = !!c.ro;
+  check.addEventListener("change", () => { if (live(check)) editOp("set_bumper", { body: b.name, bumper: check.checked }); });
+  const hint = b.bumper && (b.collision || "none") === "none"
+    ? t("It touches things as a simple box, as bumpers do. Inspection leaves it out of the frame and the reach.")
+    : t("Bumpers can stick out past the frame: inspection leaves them out of the frame and the reach.");
+  return h("div", { class: "field part-own", dataset: { field: "bumper" } },
+    h("label", { class: "part-check-label", for: "part-bumper" }, check, " " + t("It's a bumper")),
+    h("p", { class: "hint", text: hint }));
+}
 
 // A body touches things when it is set to (plugin mode: unless set to only show; the plugin's own may touch). A
 // wheel's tread keeps its own friction, so a wheel has no grip.

@@ -68,7 +68,8 @@ Unset, the battery is 12.89 lb (AndyMark's listing for the MK ES17-12 most teams
 and the bumpers 15 lb (an uncalibrated estimate with no source). Both say "estimate". **Weigh yours and set
 `battery_mass` and `bumper_mass`.** If your model leaves the battery or the bumpers out (a CAD model, say), **set them
 to 0**, or the report subtracts weight your model never had. An over-limit weight that rests on an estimate still
-exits 1, and its line says so; the report never calls an estimated weight legal.
+exits 1, and its line says so; the report never calls an estimated weight legal. Marking bumper geoms (below)
+doesn't change the weight: a body's mass isn't split among its geoms, so the report still subtracts `bumper_mass`.
 
 The bumpers are checked too, when you set `bumper_mass`: one set against the per-set limit (2013 to 2024). With the
 15 lb estimate the bumper line says it isn't checked (in 2020 to 2024 the estimate equals the limit, so comparing it
@@ -84,14 +85,20 @@ raised is out of its starting configuration, and the report says so by what it m
 - **Frame perimeter**: 2 × (length + width) of the frame, the same outline the [climb runs](climbing.md) use: the
   largest box on the robot's body, which for the stock chassis is its frame plate (so bumpers are out, as R104
   measures). A model without a box uses the outline of all the chassis's geoms, and the line says "no frame plate".
-  A frame that isn't rectangular reads as its bounding rectangle, an overestimate, never an underestimate.
+  A frame that isn't rectangular reads as its bounding rectangle, an overestimate, never an underestimate. Bumper
+  geoms (the stock chassis's bumpers, and any geom marked [`bumper = true`](parts.md#geoms), as the Part tab's
+  [It's a bumper](part-tab.md#bumpers) marks a CAD body) are never part of the frame. A robot whose body has geoms
+  marked [`frame = true`](parts.md#geoms) is measured by their outline instead of its largest box: the stock
+  chassis's frame plate is marked, so a [frame notch](parts.md#bumper-height-and-gaps) behind a bumper gap doesn't
+  shrink the perimeter (it is still 2 × (length + width), the full outer outline).
 - **Height**: the robot's height as if on a flat floor, as the rules measure it: from its lowest point to its highest
   along the chassis's up. Standing level on the carpet that is its top above the carpet; driven onto a bump, tilted
   or hanging from a chain, it stays the robot's own height, so a field element doesn't make it "over". **Every geom
   counts, colliding or not**: an elevator's stages are built `collide = false`, and the rule counts them. Bumpers
   count.
 - **Reach**: the largest horizontal distance from the frame outline to a part of a geom that isn't on the chassis's
-  body. Round parts and meshes are measured by their own shapes, not their boxes.
+  body and isn't a bumper geom (so CAD bumpers on a part of their own don't count either, as R102 allows). Round parts
+  and meshes are measured by their own shapes, not their boxes.
 - **Start reach**: the same number, which must be within the frame (0, with a 1/4 in allowance). The line names the
   part that sets it, for example `(bl.base)`.
 - **Diameter** (2013): the smallest circle holding the robot seen from above, bumpers included.
