@@ -153,7 +153,7 @@ class AttachMixin:
                     elif self.scenario is None and d is not None and "part" not in d and "model" not in d:
                         self.robot.read_only_reason = i18n.t(
                             "this config has errors; fix them in a text editor: {errors}; to start a new one, use "
-                            "scrimmage edit FILE --new swerve|differential or --new-scenario --robot CONFIG",
+                            "scrimmage edit FILE --new swerve|swerve-rev|differential or --new-scenario --robot CONFIG",
                             errors=errors)
                     else:
                         self.robot.read_only_reason = i18n.t("this config has errors; fix them in a text editor: {errors}",

@@ -85,3 +85,16 @@ def test_the_readme_shows_the_runs_console(red1):
     assert "follows WPILib's example" in readme
     for call in ("get_game_data()", "get_match_time()", "get_alliance()"):
         assert call in readme and call in (EXAMPLE / "robot.py").read_text(encoding="utf-8")
+
+
+def test_in_teleop_before_any_game_data_the_hub_is_active(tmp_path):
+    """The README: is_hub_active() says active in Teleop before any game data arrives. RobotPy 2027's get_game_data()
+    is None until the field sends some, so the robot must read it as "" and keep running."""
+    path = tmp_path / "no_game_data.scenario.toml"
+    path.write_text(f'config = "{(EXAMPLE / "hubshift.toml").as_posix()}"\n\n[match]\nstation = "red1"\ntimer = true\n\n'
+                    '[[step]]\nname = "teleop"\nmode = "teleop"\nduration = 1.0\n'
+                    '[[step.check]]\nconsole = { contains = "hub active" }\n', encoding="utf-8")
+    run = _run(path, tmp_path / "out")
+    assert run["rep"].error is None and run["rep"].passed, run["rep"].to_dict()
+    assert "Traceback" not in (tmp_path / "out" / "robot.log").read_text()
+    assert [(s, m) for _, s, m in run["flips"]] == [("active", 140.0)], run["flips"]
