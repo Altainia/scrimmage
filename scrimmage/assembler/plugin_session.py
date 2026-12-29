@@ -10,13 +10,13 @@ doesn't load makes the part read-only with the reason until it loads again. Vers
 part_session's.
 
 Each body in the state has `typed_mass` (the weight typed here, else None) and `changed` (the overlay's keys for it:
-"mass", "collision", "grip", "tread", "bumper", "frame" and the joint's "range", "spring", "damping", "frictionloss", "limit_solref"), so
-the page can show which values were changed here and which come from the plugin; `grip` is the body's grip material
-(None: the default friction). A body with a wheel cylinder (a colliding cylinder: the plugin's own, or a wheel refit
-here) has `wheel` true, `tread_auto` whether the plugin made it a drive wheel's tread (the add-on's floor rule; a refit
-here of a body the plugin made no wheel of: false), and `tread` the overlay's choice (None: the plugin's); a body with
-none has `wheel` false and `tread_auto` None. `bumper` and `frame` are whether the body is a bumper (a geom of it is
-marked) and a piece of the frame (a colliding geom is), overlay applied.
+"mass", "collision", "grip", "tread", "bumper", "frame" and the joint's "range", "spring", "damping", "frictionloss",
+"limit_solref"), so the page can show which values were changed here and which come from the plugin; `grip` is the
+body's grip material (None: the default friction). A body with a wheel cylinder (a colliding cylinder: the plugin's own,
+or a wheel refit here) has `wheel` true, `tread_auto` whether the plugin made it a drive wheel's tread (the add-on's
+floor rule; a refit here of a body the plugin made no wheel of: false), and `tread` the overlay's choice (None: the
+plugin's); a body with none has `wheel` false and `tread_auto` None. `bumper` and `frame` are whether the body is a
+bumper (a geom of it is marked) and a piece of the frame (a colliding geom is), overlay applied.
 """
 
 from __future__ import annotations
@@ -207,11 +207,12 @@ class PluginSession(_Session):
             if not isinstance(on, bool):
                 raise EditError(key, i18n.t("{key} is true or false, not {value}.", key=key, value=repr(on)))
             now = bodies.get(a.get("body"))
-            if on and now is not None and (_is_frame(now) if key == "bumper" else _is_bumper(now)):
-                raise EditError(key, i18n.t("{body} is the frame, and a bumper isn't part of the frame: untick It's the "
-                                            "frame first.", body=a["body"]) if key == "bumper" else
-                                i18n.t("{body} is a bumper, and a bumper isn't part of the frame: untick It's a bumper "
-                                       "first.", body=a["body"]))
+            if on and now is not None and key == "bumper" and _is_frame(now):
+                raise EditError(key, i18n.t("{body} is the frame, and a bumper isn't part of the frame: untick It's "
+                                            "the frame first.", body=a["body"]))
+            if on and now is not None and key == "frame" and _is_bumper(now):
+                raise EditError(key, i18n.t("{body} is a bumper, and a bumper isn't part of the frame: untick It's a "
+                                            "bumper first.", body=a["body"]))
             b = body()
             plugin = self._plugin_marks.get(a["body"], (False, False))[0 if key == "bumper" else 1]
             b.pop(key, None) if on == plugin else b.update({key: on})      # the plugin's own again: no edit
