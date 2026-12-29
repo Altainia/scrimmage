@@ -498,6 +498,84 @@ def test_the_part_tab_marks_a_plugin_body_a_bumper_or_the_frame(part_app, tmp_pa
     assert s == 400 and b["field"] == "body", b
 
 
+PLUGIN_ROBOT = """
+[part]
+name = "robot"
+format = 1
+
+[[body]]
+name = "chassis"
+mass = 20.0
+geom = [{ mesh = "meshes/chassis.obj", collide = false },
+        { mesh = "meshes/chassis.bumper.obj", collide = false, bumper = true },
+        { box = [0.8, 0.1, 0.1], pos = [0, 0.45, 0.1], bumper = true },
+        { box = [0.7, 0.05, 0.05], pos = [0, 0.3, 0.05], frame = true }]
+
+[[body]]
+name = "plate"
+parent = "chassis"
+mass = 1.0
+geom = [{ mesh = "meshes/chassis.obj", collide = false }]
+joint = { name = "plate_slide", slide = "z" }
+
+[[body]]
+name = "drive"
+parent = "chassis"
+mass = 0.3
+geom = [{ cylinder = [0.05, 0.04], axis = "y", friction = 1.2, condim = 4, tread = true }]
+joint = { name = "drive_axle", hinge = "y" }
+"""
+
+
+def _plugin_robot(tmp_path) -> Path:
+    d = tmp_path / "robot"
+    (d / "meshes").mkdir(parents=True)
+    (d / "part.toml").write_text(PLUGIN_ROBOT)
+    v = np.array([[x, y, z] for x in (0, 0.7) for y in (0, 0.6) for z in (0, 0.1)], dtype=float)
+    f = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1],
+                  [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
+    write_obj(d / "meshes" / "chassis.obj", v, f)
+    write_obj(d / "meshes" / "chassis.bumper.obj", v, f)
+    return d
+
+
+def test_a_plugin_body_marked_both_ways_piece_by_piece_shows_mixed_marks(part_app, tmp_path):
+    """The add-on marks piece by piece, so a whole robot's root can hold bumper pieces and frame rails: its bumper
+    and frame are "mixed" (the plugin's own: bumper_plugin, frame_plugin), neither refuses the other, a choice sets the
+    key for the whole body and none (the plugin's own again) takes it out; a collision edit leaves the marks alone. A
+    wheel can't be marked a bumper or the frame; set_tread none always clears the key. only_shows: nothing of the
+    body's own touches things (the plugin's, or collision none here)."""
+    d = _plugin_robot(tmp_path)
+    c, _ = part_app(d)
+    bodies = {b["name"]: b for b in _state(c)["bodies"]}
+    ch = bodies["chassis"]
+    assert (ch["bumper"], ch["frame"], ch["bumper_plugin"], ch["frame_plugin"]) == ("mixed",) * 4
+    assert ch["only_shows"] is False and bodies["plate"]["only_shows"] is True
+    assert bodies["plate"]["bumper"] is False and bodies["plate"]["frame"] is False
+    s, st = _edit(c, "set_collision", body="chassis", mode="simple")
+    assert s == 200, st
+    ch = next(b for b in st["bodies"] if b["name"] == "chassis")
+    assert (ch["bumper"], ch["frame"]) == ("mixed", "mixed")
+    s, st = _edit(c, "set_bumper", body="chassis", bumper=True)
+    assert s == 200, st
+    ch = next(b for b in st["bodies"] if b["name"] == "chassis")
+    assert ch["bumper"] is True and ch["frame"] is False and ch["changed"] == ["bumper", "collision"]
+    assert all(g.bumper for g in load_part(d).bodies[0].geoms if g.collide)
+    s, st = _edit(c, "set_bumper", body="chassis", bumper=None)
+    ch = next(b for b in st["bodies"] if b["name"] == "chassis")
+    assert s == 200 and (ch["bumper"], ch["frame"]) == ("mixed", "mixed") and ch["changed"] == ["collision"]
+    s, st = _edit(c, "set_frame_body", body="chassis", frame=True)       # a mixed bumper doesn't refuse the frame
+    ch = next(b for b in st["bodies"] if b["name"] == "chassis")
+    assert s == 200 and ch["frame"] is True and ch["bumper"] == "mixed"          # its bumper look is still marked
+    s, b = _edit(c, "set_bumper", body="drive", bumper=True)
+    assert s == 400 and b["field"] == "bumper" and "wheel" in b["message"], b
+    # a leftover tread key on a body with no wheel cylinder can still be cleared
+    (d / "scrimmage-edits.toml").write_text('[body.plate]\ntread = false\n')
+    _wait_for(c, lambda st: next(b for b in st["bodies"] if b["name"] == "plate")["changed"] == ["tread"])
+    s, st = _edit(c, "set_tread", body="plate", tread=None)
+    assert s == 200 and not (d / "scrimmage-edits.toml").exists(), st
+
+
 def test_import_made_folder_opens_its_import(part_app, tmp_path):
     c, _ = part_app()
     _built(c)

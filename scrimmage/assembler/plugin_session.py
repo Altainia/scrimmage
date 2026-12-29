@@ -15,8 +15,10 @@ Each body in the state has `typed_mass` (the weight typed here, else None) and `
 body's grip material (None: the default friction). A body with a wheel cylinder (a colliding cylinder: the plugin's own,
 or a wheel refit here) has `wheel` true, `tread_auto` whether the plugin made it a drive wheel's tread (the add-on's
 floor rule; a refit here of a body the plugin made no wheel of: false), and `tread` the overlay's choice (None: the
-plugin's); a body with none has `wheel` false and `tread_auto` None. `bumper` and `frame` are whether the body is a
-bumper (a geom of it is marked) and a piece of the frame (a colliding geom is), overlay applied.
+plugin's); a body with none has `wheel` false and `tread_auto` None. `bumper` and `frame` are True, False or "mixed"
+(the add-on marks piece by piece, so some pieces may be): the overlay's key when it has one, else what the geoms say;
+`bumper_plugin` and `frame_plugin` are the plugin's own, and `only_shows` whether nothing of the body's own touches
+things (the plugin's collision, or collision none here), so a bumper or frame mark touches as a simple box.
 """
 
 from __future__ import annotations
@@ -50,12 +52,22 @@ def _treads(part) -> dict[str, bool]:
     return {b.name: any(g.tread for g in _wheel_cylinders(b)) for b in part.bodies}
 
 
-def _is_bumper(b) -> bool:
-    return any(g.bumper for g in b.geoms)
+def _tri(marked: list[bool]):
+    """True when every one is marked, False when none is (or there are none), else "mixed"."""
+    return "mixed" if any(marked) and not all(marked) else bool(marked) and all(marked)
 
 
-def _is_frame(b) -> bool:
-    return any(g.frame for g in b.geoms if g.collide)
+def _bumper_state(b):
+    """Whether body `b` is a bumper: True, False or "mixed" (some pieces). Over all its geoms but a tread: the add-on
+    draws a bumper piece's look apart from the body's, so a body of bumper pieces only has every geom marked, and one
+    that also has other pieces has an unmarked look."""
+    return _tri([g.bumper for g in b.geoms if not g.tread])
+
+
+def _frame_state(b):
+    """Whether body `b` is the frame: True, False or "mixed", over its colliding geoms but a tread (the frame is
+    measured by collision; a frame piece's look stays in the body's)."""
+    return _tri([g.frame for g in b.geoms if g.collide and not g.tread])
 
 
 class PluginSession(_Session):
@@ -71,7 +83,7 @@ class PluginSession(_Session):
         self._problem_lang: str | None = None     # the language read_only_reason is in
         self._sig = None
         self._plugin_treads: dict[str, bool] = {}     # body -> whether the plugin's own part.toml makes it a tread
-        self._plugin_marks: dict[str, tuple[bool, bool]] = {}     # body -> the plugin's own (bumper, frame)
+        self._plugin_marks: dict[str, tuple] = {}     # body -> the plugin's own (bumper, frame, nothing touches)
         self._view_key = self._view = None
         with self._lock:
             self._sync()
@@ -105,7 +117,14 @@ class PluginSession(_Session):
     def _plugin_said(self, base) -> None:
         """Keep what the plugin's own part.toml (`base`, no overlay) says of each body's tread, bumper and frame."""
         self._plugin_treads = _treads(base)
-        self._plugin_marks = {b.name: (_is_bumper(b), _is_frame(b)) for b in base.bodies}
+        self._plugin_marks = {b.name: (_bumper_state(b), _frame_state(b), not any(g.collide for g in b.geoms))
+                              for b in base.bodies}
+
+    def _marks_of(self, b) -> tuple:
+        """Body `b`'s (of self.part) bumper and frame as the page shows them: the overlay's key when it has one (it
+        marks the whole body), else what the geoms say (the plugin's marks, piece by piece)."""
+        be = self.edits.get("body", {}).get(b.name, {})
+        return (be["bumper"] if "bumper" in be else _bumper_state(b), be["frame"] if "frame" in be else _frame_state(b))
 
     def _write(self, edits: dict) -> None:
         try:
@@ -196,26 +215,34 @@ class PluginSession(_Session):
             if on is not None and not isinstance(on, bool):
                 raise EditError("tread", i18n.t("tread is true, false or none (left out: by the floor), not {value}.",
                                                 value=repr(on)))
-            if a.get("body") in bodies and not _wheel_cylinders(bodies[a["body"]]):
+            if on is not None and a.get("body") in bodies and not _wheel_cylinders(bodies[a["body"]]):
                 raise EditError("body", i18n.t("{body} doesn't touch things as a wheel: set How it touches things to "
                                                "wheel first.", body=a["body"]))
             b = body()
             b.pop("tread", None) if on is None else b.update(tread=on)
         elif op in ("set_bumper", "set_frame_body"):
+            # true or false: the whole body (every colliding geom); none, or the plugin's own choice again: the key
+            # goes, and the plugin's marks are back piece by piece
             key = "bumper" if op == "set_bumper" else "frame"
             on = a.get(key)
-            if not isinstance(on, bool):
-                raise EditError(key, i18n.t("{key} is true or false, not {value}.", key=key, value=repr(on)))
+            if on is not None and not isinstance(on, bool):
+                raise EditError(key, i18n.t("{key} is true, false or none (the CAD plugin's), not {value}.", key=key,
+                                            value=repr(on)))
             now = bodies.get(a.get("body"))
-            if on and now is not None and key == "bumper" and _is_frame(now):
-                raise EditError(key, i18n.t("{body} is the frame, and a bumper isn't part of the frame: untick It's "
-                                            "the frame first.", body=a["body"]))
-            if on and now is not None and key == "frame" and _is_bumper(now):
-                raise EditError(key, i18n.t("{body} is a bumper, and a bumper isn't part of the frame: untick It's a "
-                                            "bumper first.", body=a["body"]))
+            if on is not None and now is not None and _wheel_cylinders(now):
+                raise EditError(key, i18n.t("{body} is a wheel, and a wheel isn't a bumper or the frame.",
+                                            body=a["body"]))
+            if on and now is not None:
+                other = self._marks_of(now)[1 if key == "bumper" else 0]
+                if other is True and key == "bumper":
+                    raise EditError(key, i18n.t("{body} is the frame, and a bumper isn't part of the frame: untick "
+                                                "It's the frame first.", body=a["body"]))
+                if other is True and key == "frame":
+                    raise EditError(key, i18n.t("{body} is a bumper, and a bumper isn't part of the frame: untick "
+                                                "It's a bumper first.", body=a["body"]))
             b = body()
-            plugin = self._plugin_marks.get(a["body"], (False, False))[0 if key == "bumper" else 1]
-            b.pop(key, None) if on == plugin else b.update({key: on})      # the plugin's own again: no edit
+            plugin = self._plugin_marks.get(a["body"], (False, False, False))[0 if key == "bumper" else 1]
+            b.pop(key, None) if on is None or on == plugin else b.update({key: on})
         elif op == "set_total":
             kg = a.get("kg")
             edits.pop("total_mass", None) if kg is None else edits.update(total_mass=number(kg, "kg",
@@ -265,6 +292,14 @@ class PluginSession(_Session):
             out[b.name] = (R0 @ _rot(b.rot), R0 @ np.asarray(b.pos, float) + p0)
         return out
 
+    def _mark_fields(self, b, be: dict) -> dict:
+        """The state's bumper and frame fields of body `b` (`be`: its overlay table)."""
+        bumper, frame = self._marks_of(b)
+        pb, pf, shows = self._plugin_marks.get(b.name, (False, False, True))
+        collision = be.get("collision")
+        return {"bumper": bumper, "frame": frame, "bumper_plugin": pb, "frame_plugin": pf,
+                "only_shows": collision == "none" or (collision is None and shows)}
+
     def _reword(self) -> None:
         """Why the part can't be edited, again in the Language setting when it changed since: the files read again
         (lock held)."""
@@ -311,7 +346,7 @@ class PluginSession(_Session):
                     "typed_mass": be.get("mass"), "grip": be.get("grip"), "changed": changed,
                     "wheel": wheel, "tread": be.get("tread"),
                     "tread_auto": self._plugin_treads.get(b.name, False) if wheel else None,
-                    "bumper": _is_bumper(b), "frame": _is_frame(b)})
+                    **self._mark_fields(b, be)})
             out["parts"] = [{"name": p.name, "folder": str(self.path), "total_mass": self.edits.get("total_mass"),
                              "mass": total, "com": _floats(moment / total) if total > 0 else None}]
             out["checklist"] = [{"level": "check", "text": w, "target": {"kind": "frame", "keys": []}}
