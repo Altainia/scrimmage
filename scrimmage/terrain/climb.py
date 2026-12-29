@@ -105,12 +105,15 @@ def robot_hooks(model: mujoco.MjModel, robot_body: int) -> dict[str, list[int]]:
     return dict(sorted(out.items()))
 
 
-def frame_outline(model: mujoco.MjModel, body: int, colliding_only: bool = True) -> tuple[float, float, float, float]:
+def frame_outline(model: mujoco.MjModel, body: int, colliding_only: bool = True,
+                  bumpers=()) -> tuple[float, float, float, float]:
     """(x min, x max, y min, y max) of the frame perimeter in the body's frame: the outline of the largest box geom
     on the body (by top-view area), or, without one, of all its geoms' bounding boxes. Only the colliding geoms
-    count unless colliding_only is False (inspection counts every geom); with none, all zeros."""
+    count unless colliding_only is False (inspection counts every geom); with none, all zeros. The geoms in
+    `bumpers` (ids: bumper_ids) never count: the frame perimeter is the frame's, without its bumpers."""
     m = model
-    own = [g for g in range(m.ngeom) if m.geom_bodyid[g] == body
+    skip = set(int(g) for g in bumpers)
+    own = [g for g in range(m.ngeom) if m.geom_bodyid[g] == body and g not in skip
            and (not colliding_only or m.geom_contype[g] or m.geom_conaffinity[g])]
     boxes = [g for g in own if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX]
     if boxes:
@@ -127,6 +130,13 @@ def frame_outline(model: mujoco.MjModel, body: int, colliding_only: bool = True)
         lo = np.minimum(lo, (center - half)[:2])
         hi = np.maximum(hi, (center + half)[:2])
     return (float(lo[0]), float(hi[0]), float(lo[1]), float(hi[1]))
+
+
+def bumper_ids(world) -> set[int]:
+    """The ids of the robot's bumper geoms (Built.bumper_geoms: a part's bumper = true geoms, the stock chassis's
+    bumpers); none for a robot not built from parts."""
+    parts = getattr(world, "parts", None)
+    return {int(world.model.geom(n).id) for n in (parts.bumper_geoms if parts is not None else ())}
 
 
 def extent(points: np.ndarray, n_reach: int, origin: np.ndarray, rot: np.ndarray, lo: np.ndarray,
@@ -228,13 +238,15 @@ class ClimbMonitor:
 
         # The robot's colliding geoms, those off the chassis body (which count for the extension) first, and the
         # corners of their bounding boxes in their own frames.
+        # A bumper never counts for the extension (it may be outside the frame perimeter), wherever it is.
         colliding = [g for g in range(m.ngeom) if robot[g] and (m.geom_contype[g] or m.geom_conaffinity[g])]
-        reach = [g for g in colliding if m.geom_bodyid[g] != self.body]
+        bumpers = bumper_ids(world)
+        reach = [g for g in colliding if m.geom_bodyid[g] != self.body and g not in bumpers]
         self._geoms = np.array(reach + [g for g in colliding if g not in reach], dtype=np.int64)
         self._reach = len(reach)        # the first _reach of _geoms count for the extension
         signs = np.array(list(np.ndindex(2, 2, 2)), dtype=float) * 2.0 - 1.0          # (8, 3)
         self._corners = m.geom_aabb[self._geoms, None, :3] + signs * m.geom_aabb[self._geoms, None, 3:]  # (n, 8, 3)
-        x0, x1, y0, y1 = frame_outline(m, self.body)
+        x0, x1, y0, y1 = frame_outline(m, self.body, bumpers=bumpers)
         self._frame_lo, self._frame_hi = np.array([x0, y0]), np.array([x1, y1])
         # Extension and height need the extent every step: on once a scenario asks for one (track_extent).
         self.extent = False

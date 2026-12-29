@@ -16,8 +16,8 @@ from ..i18n import t
 from .field import add_field
 from .ids import slot_bindings
 from ..teamfolders import TeamFolderError, expand
-from .model import (VALVE_SLOT, Body, Geom, Noted, Part, PartError, Where, load_part, model_timestep, quat_from_rpy,
-                    tread_name)
+from .model import (VALVE_SLOT, Body, Geom, Noted, Part, PartError, Where, geom_name, load_part, model_timestep,
+                    quat_from_rpy, tread_name)
 from ..pneumatics.model import ATM, MAX_WORKING_PSI, PSI, CylinderSpec
 
 if TYPE_CHECKING:
@@ -30,6 +30,8 @@ PLACEMENT_KEYS = ("name", "stock", "path", "bench", "attach", "pos", "rot", "ids
 BENCH_KEYS = ("name", "bench", "attach", "pos", "rot", "ids", "mass", "preload")   # a Bench idea's part
 ROBOT_BITS = {"contype": 2, "conaffinity": 1}
 NO_BITS = {"contype": 0, "conaffinity": 0}
+BUMPER_FRICTION = 0.3      # a bumper geom's friction unless it gives its own: the stock chassis's bumpers' (fabric over
+#                            pool noodles slides along walls and robots; docs/terrain.md, Friction)
 GEOM_TYPES = {"box": mujoco.mjtGeom.mjGEOM_BOX, "cylinder": mujoco.mjtGeom.mjGEOM_CYLINDER,
               "sphere": mujoco.mjtGeom.mjGEOM_SPHERE, "mesh": mujoco.mjtGeom.mjGEOM_MESH,
               "capsule": mujoco.mjtGeom.mjGEOM_CAPSULE}
@@ -106,6 +108,7 @@ class Built:
     range: Range | None = None          # the config's [range], its goals and balls in the model (scrimmage/testrange)
     layout: RangeLayout | None = None
     tread_geoms: list[str] = field(default_factory=list)   # every geom with tread = true, by its full name
+    bumper_geoms: list[str] = field(default_factory=list)  # every robot geom with bumper = true, by its full name
     cylinders: list[CylinderSpec] = field(default_factory=list)   # named by instance; full body names, length set
     partner: PartnerInfo | None = None      # the config's [partner] (parts/partner.py): not part of the robot
 
@@ -351,8 +354,8 @@ def _add_geom(body, g: Geom, part: Part, spec: mujoco.MjSpec, mesh_names: dict, 
                 mesh.inertia = mujoco.mjtMeshInertia.mjMESH_INERTIA_SHELL
         kw["meshname"] = mesh_names[key]
     kw["quat"] = list(quat)
-    if g.friction is not None:
-        kw["friction"] = [g.friction, 0.01, 0.001]
+    if g.friction is not None or g.bumper:
+        kw["friction"] = [g.friction if g.friction is not None else BUMPER_FRICTION, 0.01, 0.001]
     if g.color is not None:
         kw["rgba"] = list(g.color)
     if g.condim is not None:
@@ -387,7 +390,7 @@ def _fill(spec: mujoco.MjSpec, part: Part, densities: dict[str, float] | None) -
                 kw["springref"] = math.radians(j.spring[1]) if hinge else j.spring[1]
             sb.add_joint(**kw)
         geoms[b.name] = [_add_geom(sb, g, part, spec, mesh_names, looks_only=b.com is not None,
-                                   name=tread_name(b.name, i) if g.tread else g.name or "")
+                                   name=geom_name(b.name, i, g))
                         for i, g in enumerate(b.geoms)]
         if b.com is not None:
             sb.mass, sb.ipos, sb.explicitinertial = b.mass, list(b.com), True
@@ -707,6 +710,8 @@ def assemble(cfg: dict, cfg_dir: Path) -> Built:
                                tuple(_qmul(rq, quat_from_rpy(rb.rot)))),
                   range=None if section is None else section.range, layout=layout, partner=partner)
     _set_treads(built, timestep if timestep is not None else spec.option.timestep)
+    built.bumper_geoms.extend(f"{inst.name}.{geom_name(b.name, i, g)}" for inst in insts for b in inst.part.bodies
+                              for i, g in enumerate(b.geoms) if g.bumper)
     _resolve_cylinders(built, cylinders)
     from ..bindings import not_modeled
     left_out = not_modeled(cfg)[1]      # slots unbound on purpose: no "has no device ID" for them

@@ -18,10 +18,10 @@ def build(p: dict) -> dict:
     bumper_z = p["bumper_clearance"] + bumper_h / 2     # the boxes' center: their bottom is bumper_clearance up
     geoms = [
         {"box": [L, W, 0.04], "pos": [0, 0, fh], "color": GRAY},
-        {"box": [b, W + 2 * b, bumper_h], "pos": [L / 2 + b / 2, 0, bumper_z], "color": BLUE, "friction": 0.3},
-        {"box": [b, W + 2 * b, bumper_h], "pos": [-L / 2 - b / 2, 0, bumper_z], "color": BLUE, "friction": 0.3},
-        {"box": [L, b, bumper_h], "pos": [0, W / 2 + b / 2, bumper_z], "color": BLUE, "friction": 0.3},
-        {"box": [L, b, bumper_h], "pos": [0, -W / 2 - b / 2, bumper_z], "color": BLUE, "friction": 0.3},
+        {"box": [b, W + 2 * b, bumper_h], "pos": [L / 2 + b / 2, 0, bumper_z], "color": BLUE, "friction": 0.3, "bumper": True},
+        {"box": [b, W + 2 * b, bumper_h], "pos": [-L / 2 - b / 2, 0, bumper_z], "color": BLUE, "friction": 0.3, "bumper": True},
+        {"box": [L, b, bumper_h], "pos": [0, W / 2 + b / 2, bumper_z], "color": BLUE, "friction": 0.3, "bumper": True},
+        {"box": [L, b, bumper_h], "pos": [0, -W / 2 - b / 2, bumper_z], "color": BLUE, "friction": 0.3, "bumper": True},
         {"box": [0.1, 0.04, 0.01], "pos": [L / 2 - 0.1, 0, fh + 0.025], "color": YELLOW, "collide": False},
     ]
     cx, cy, cz = p["com_offset"]
