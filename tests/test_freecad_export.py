@@ -73,6 +73,9 @@ CASES = [
      "lift(doc, ALL2W, 50.8); lift(doc, ['WheelR'], 100.0); move_axle(doc, 'AxleWheelR', 'WheelR', V(0, -250, 150.8)); "
      "upright(doc, 'AxleWheelL', 'WheelL', V(0, 250, 0))"),
     ("arm_marks", "arm", dict(contact={"Base": "frame", "Arm": "bumper"}), None),
+    # a guard welded to WheelL and marked bumper: it is no part of the wheel's cylinder
+    ("base2w_guard", "base2w", dict(contact={"WheelL": "wheel", "WheelR": "wheel", "Guard": "bumper"}),
+     "lift(doc, ALL2W, 50.8); weld_box(doc, 'Guard', 'WheelL', V(-150, 230, 0), (300, 40, 200))"),
     ("arm_frame_moves", "arm", dict(contact={"Arm": "frame"}), None),
     ("arm_badmark", "arm", dict(contact={"Arm": "bumpers"}), None),
     ("bad_zero_mass", "bad_zero_mass", {}, None),
@@ -132,6 +135,23 @@ def upright(doc, joint, wheel, base):
     wf = P(base + V(0, 0, 20), R())
     j.Placement1 = plate.Placement.inverse() * wf
     j.Placement2 = w.Placement.inverse() * wf
+
+def weld_box(doc, name, to, corner, size):
+    """A box component (size mm, its corner at `corner`) welded to component `to` by a Fixed joint."""
+    import JointObject
+    asm = doc.getObject("Assembly")
+    b = asm.newObject("Part::Box", name)
+    b.Length, b.Width, b.Height = size
+    b.Placement = P(corner, R())
+    jg = next(o for o in asm.Group if o.TypeId == "Assembly::JointGroup")
+    j = jg.newObject("App::FeaturePython", "Weld" + name)
+    JointObject.Joint(j, JointObject.JointTypes.index("Fixed"))
+    j.Detach1 = j.Detach2 = True
+    w = doc.getObject(to)
+    j.Reference1, j.Reference2 = [w, ["", ""]], [b, ["", ""]]
+    j.Placement1 = w.Placement.inverse() * b.Placement
+    j.Placement2 = P()
+    doc.recompute()
 
 def copy_with_settings(key, fixture, st, mutate):
     doc = App.openDocument(paths[fixture])
@@ -604,6 +624,15 @@ def test_bumper_and_frame_marks_export_as_marked_geoms(ex):
     assert sorted(box.size) == pytest.approx([0.02, 0.3 * s15 + 0.02 * c, 0.3 * c + 0.02 * s15], abs=1e-5)
     out = Path(ex["arm_marks"]["out_dir"])
     assert (out / "meshes" / "Arm.bumper.stl").is_file() and not (out / "meshes" / "Arm.stl").exists()
+
+
+def test_a_bumper_piece_on_a_wheel_body_is_left_out_of_its_wheel_cylinder(ex):
+    p = part(ex, "base2w_guard")
+    wheel = body(p, "WheelL")
+    (cyl,) = [g for g in wheel.geoms if g.shape == "cylinder"]
+    assert cyl.size == pytest.approx((0.0508, 0.040), abs=1e-6) and cyl.tread
+    assert [g.shape for g in wheel.geoms if g.bumper] == ["mesh", "box"]
+    assert not [w for w in ok(ex, "base2w_guard")["warnings"] if w.startswith("wheel ")]     # nor of its center
 
 
 def test_a_frame_mark_on_a_moving_body_warns(ex):

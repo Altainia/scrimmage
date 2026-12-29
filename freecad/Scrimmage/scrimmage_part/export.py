@@ -289,7 +289,7 @@ def _export(doc, out_dir):
                             + ("the grounded body" if b.joint is None else f"on {b.joint.type} '{b.joint.label}'")
                             + "); mark only wheels on an axle")
         elif "wheel" in kinds:
-            ctr = _centroid_mm(bc, b.frame_world)
+            ctr = _centroid_mm([c for c in bc if marks.get(c.name) != "bumper"], b.frame_world)   # as its cylinder
             if ctr is not None and math.hypot(ctr[0], ctr[1]) > WHEEL_OFF_AXIS_MM:
                 warnings.append(f"wheel '{b.name}': its shape's center is {math.hypot(ctr[0], ctr[1]):.1f} mm off "
                                 f"its joint '{b.joint.label}' line; the collision cylinder is centered on the joint "
@@ -512,7 +512,7 @@ def _export(doc, out_dir):
                     g[kind] = True
                     geoms.append(g)
             if "wheel" in kinds:
-                radius, width, ctr = mesh.wheel_cylinder(bc, b.frame_world, (0.0, 0.0, 1.0))
+                radius, width, ctr = mesh.wheel_cylinder(looks, b.frame_world, (0.0, 0.0, 1.0))     # not bumpers
                 fr = [friction[n] for n in b.comps if n in friction]
                 g = {"cylinder": [_clean(radius), _clean(width)]}
                 if any(_clean(v) for v in ctr):
