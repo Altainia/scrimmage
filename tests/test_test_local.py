@@ -27,13 +27,43 @@ def test_every_shard_and_the_apart_and_realtime_runs_have_their_own_report_and_t
     assert len({_opt(c, "--basetemp") for _, c in runs}) == 5
 
 
-def test_java_and_freecad_tests_run_apart_realtime_ones_on_their_own_and_the_shards_split_the_rest(tmp_path):
-    runs = dict(test_local.commands(2, tmp_path, []))
+def test_java_and_freecad_tests_run_apart_realtime_ones_on_their_own_and_the_shards_split_the_rest(tmp_path,
+                                                                                                    monkeypatch):
+    monkeypatch.setattr(test_local, "isolate_prefix", lambda: ["unshare"])   # (it reads os.getuid: POSIX only)
+    runs = dict(test_local.commands(2, tmp_path, [], isolate=True))
     assert _opt(runs["apart"], "-m") == "java or freecad" and "--shard" not in runs["apart"]
     assert _opt(runs["realtime"], "-m") == "realtime and not (java or freecad)" and "--shard" not in runs["realtime"]
     for k in (1, 2):
         cmd = runs[f"shard-{k}-of-2"]
         assert _opt(cmd, "-m") == "not (java or realtime or freecad)" and _opt(cmd, "--shard") == f"{k}/2"
+
+
+def test_on_a_shared_network_tests_whose_robot_serves_every_address_run_last_alone(tmp_path):
+    """Issue 161: a robot program without the lockstep extension or the Java agent serves NetworkTables on every
+    address, so it would answer on every other run's 127.0.0.k:5810."""
+    runs = dict(test_local.commands(2, tmp_path, []))
+    assert _opt(runs["realtime"], "-m") == "(realtime and not (java or freecad)) or nt_any_address"
+    assert _opt(runs["apart"], "-m") == "(java or freecad) and not nt_any_address"
+    assert _opt(runs["shard-1-of-2"], "-m") == "not (java or realtime or freecad or nt_any_address)"
+
+
+@pytest.mark.parametrize("isolate", [True, False])
+def test_every_mix_of_markers_runs_in_exactly_one_process(tmp_path, monkeypatch, isolate):
+    monkeypatch.setattr(test_local, "isolate_prefix", lambda: ["unshare"])
+    from itertools import combinations
+
+    from _pytest.mark.expression import Expression
+    names = ["java", "freecad", "realtime", "nt_any_address", "browser"]
+    runs = test_local.commands(2, tmp_path, [], isolate=isolate)
+    exprs = {name: Expression.compile(_opt(cmd, "-m")) for name, cmd in runs if name != "shard-2-of-2"}
+    for k in range(len(names) + 1):
+        for marks in combinations(names, k):
+            def has(name, **kw):
+                return name in marks
+            chosen = [name for name, e in exprs.items() if e.evaluate(has)]
+            assert len(chosen) == 1, (marks, chosen)
+            if "nt_any_address" in marks and not isolate:
+                assert chosen == ["realtime"], marks
 
 
 def test_each_runs_temp_folder_can_be_made_and_a_missing_shard_fails_the_run(tmp_path, monkeypatch):

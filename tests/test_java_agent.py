@@ -85,6 +85,7 @@ def last_probe(out: str) -> dict:
     return dict(zip(["pos", "inv", "cc", "yaw"], map(float, m[-1])))
 
 
+@pytest.mark.nt_any_address   # no agent: the probe serves NetworkTables on every address
 @pytest.mark.usefixtures("warm_gradle")
 def test_without_agent_robot_side_writes_take_effect(tmp_path):
     p = last_probe(run_probe(tmp_path, "write", agent=False))

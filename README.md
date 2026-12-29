@@ -1152,8 +1152,9 @@ place, and FreeCAD's snap won't start in a shard's namespace). The other `realti
 run last, on their own, once the rest have finished. On Linux each shard has a network of its own, so two robot
 programs can each serve NetworkTables on port 5810. Elsewhere (Windows) the shards share the network, and each gets a
 loopback address of its own instead (127.0.0.k, in `SCRIMMAGE_NT_HOST`): the robot programs Scrimmage starts serve
-NetworkTables on port 5810 there, as the lockstep package and the Java agent start their server on it. The Driver
-Station's ports can't move, so the tests that use them take turns (a lock in `tests/fake_ds.py`). Each process's
+NetworkTables on port 5810 there, as the lockstep package and the Java agent start their server on it. A robot
+program with neither serves on every address, so its tests are marked `nt_any_address` and then run last, alone. The
+Driver Station's ports can't move, so the tests that use them take turns (a lock in `tests/fake_ds.py`). Each process's
 output goes to its own log, and the summary at the end is the **all tests** check's. On a 24-thread desktop the whole
 suite takes about 11 minutes this way; on an 8-thread Windows PC, about 30.
 
