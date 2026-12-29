@@ -148,8 +148,9 @@ rerun and tweak any of them.
   and working with an agent.
 - **The full bench guide:** [docs/bench.md](../bench.md) has every shape you can use (wheels, plates, bars, rollers,
   curved hoods, your own CAD parts), how to write a bench file from scratch, sweeps, and how accurate it is.
-- **More examples:** `examples/bench/` has a toy-car pinch, a bounce bar, a curved ramp and three hood shapes. Each
-  file starts with a comment explaining the idea.
+- **More examples:** `examples/bench/` has a toy-car pinch, a bounce bar, a curved ramp, three hood shapes, the
+  range robot's FUEL shooter and two soft NOTE ideas (a pinch shooter and a floor intake). Each file starts with a
+  comment explaining the idea.
 - **Your CAD:** a part folder exported from FreeCAD, or STL/OBJ meshes, can go straight into a bench file. See
   [CAD in the bench guide](../bench.md#cad).
 - **A shooter only:** `scrimmage launcher` is a more detailed model of a hooded ball shooter, including the flight

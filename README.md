@@ -138,15 +138,16 @@ then the robot program steps 5 ms (running any loops that fall due), and so on. 
   Robot code that reads the wall clock directly, or times things on its own threads, can still vary.
   The `odo_*` columns are sampled from NetworkTables, which isn't synchronized with the step clock, so
   they can differ between runs. Every other column repeats exactly. Devices robot code creates mid-run (a
-  SPARK in `teleopInit`, say) count too: the extension tells Scrimmage how many simulated device values exist,
-  and Scrimmage waits until it has heard from all of them before using a step's outputs. Reinstall the
-  extension (`python tools/robotpy_wheels.py lockstep`) after updating Scrimmage; it must be 0.6.0 or later for this. A robot
-  with valves on a REV Pneumatic Hub needs 0.7.0 or later, which relays the hub (see
-  [docs/pneumatics.md](docs/pneumatics.md#robot-code)); robots with valves only on a CTRE PCM keep working with 0.6.0.
+  SPARK made in `teleopStart()`, or `teleop_start` in RobotPy, say) count too: the extension tells Scrimmage
+  how many simulated device values exist, and Scrimmage waits until it has heard from all of them before using a
+  step's outputs. Reinstall the extension (`python tools/robotpy_wheels.py lockstep`) after updating Scrimmage. Every
+  robot that loads it needs 0.9.0 or later (the first built for WPILib 2027), and the extension also relays a REV
+  Pneumatic Hub (see [docs/pneumatics.md](docs/pneumatics.md#robot-code)). A RobotPy robot with REV SPARKs needs
+  0.10.0 or later, and 0.11.0 when its config names a SPARK's CAN bus ([docs/rev.md](docs/rev.md#robotpy)).
 - **The robot's clock steps the same in every run and language**, but on WPILib 2027 it doesn't start at 0: it is
   the computer's monotonic clock, paused and stepped by Scrimmage, so it starts near the computer's uptime. Time
   differences repeat exactly; use them (time since the robot started, say), not the clock's absolute value. A Java
-  robot run with an extension older than 0.9.0 stops at the start with a message to reinstall it.
+  or RobotPy robot run with an extension older than it needs stops at the start with a message to reinstall it.
 - **Fast:** `--speed max` runs as fast as both sides allow. `--speed 2` runs at twice real time.
   When a lockstep run ends, Scrimmage logs a summary line such as `lockstep: simulated 11.5 s in 0.5 s (21.9x real time)`.
 - **Safe to leave on:** if Scrimmage isn't running, the extension releases the clock after 5 s
@@ -167,9 +168,7 @@ Install it with `python tools/robotpy_wheels.py lockstep` (Linux and Windows x64
 `[lockstep] step = 0.005` in the config or with `--step`.
 Reinstall it after updating Scrimmage: if the installed extension is older than Scrimmage needs, the run stops at
 the start and says so, with the command to paste (the Python and the `lockstep` folder in full, so it works from any
-folder). On Windows no C++ compiler is needed: the package carries the extension prebuilt. It must be 0.8.0 or later
-there, the first with it; an older one still drives REV SPARKs and LaserCANs, in real time, and Scrimmage says so,
-with the command to update it.
+folder). On Windows no C++ compiler is needed: the package carries the extension prebuilt.
 
 **Changing the extension's C++** (`lockstep/src/scrimmage_lockstep.cpp` or `lockstep/CMakeLists.txt`): the Windows
 build in `lockstep/scrimmage_lockstep/lib/win_amd64` must be refreshed, or `tests/test_lockstep_windows_dll.py` fails
@@ -297,6 +296,7 @@ edit the robot code, `restart_robot()`, repeat. The agent launches your robot wi
 | `stop_session` | Stop the session and the robot program. |
 | `restart_robot` | Relaunch the robot program (after editing code, or after a crash) and reset the world to t=0. The game data stays. |
 | `session_status` | Whether a session is running, lockstep is active, and which HAL devices exist. |
+| `robot_parts` | The robot's parts (name, stock part or folder, where it attaches, its slots with their device IDs, mounts and joints), for a robot built from `[[part]]`s. |
 | `advance` | Run forward `seconds` (at most 60), then hold. Returns state and new console lines. |
 | `set_mode` | Driver Station mode: disabled, auto, teleop or utility; `opmode` names a WPILib 2027 OpModeRobot's opmode (`get_state` lists them). |
 | `set_joystick` | Set axes, buttons and POVs on a port 0-5. |
@@ -314,6 +314,8 @@ edit the robot code, `restart_robot()`, repeat. The agent launches your robot wi
 | `inspect_robot` | Inspect the session's robot against a season's size and weight rules, as `scrimmage inspect` does: built fresh from the session's config at its start pose, `season` like `--season`; each line in SI with its rule, the Not checked list and the advice, and with `[inspection]` the live session's breach notes ([docs/inspection.md](docs/inspection.md)). |
 | `bench_check`, `bench_run` | Check or run a [component bench](docs/bench.md) file: headlines, the side path picture and the pass contact sheet. No session needed; an open one is left alone. |
 | `bench_sweep`, `bench_compare`, `bench_gallery`, `bench_focus` | Sweep a bench file's `[sweep]`, compare ideas with one piece, or write a folder's gallery page; `bench_focus` pins the numbers being discussed on the [Bench tab](docs/bench-tab.md). |
+| `bench_fit` | Fit a ball shooter idea for a robot: run it at several wheel speeds (and hood angles) and write the table a robot's `[shooter] fit` reads, as `scrimmage bench fit` does ([docs/bench.md](docs/bench.md#fit-for-a-robot)). |
+| `test_run`, `test_sweep`, `test_spread` | Run a [block test](docs/test-tab.md) (`<name>.test.toml`) with no robot program, as `scrimmage test run` does; try one number in the test or the robot at several values; or try the floor ball at each placement of the test's `[setup] floor_spread`. Each run is kept beside the test file, where the Test tab can replay it. |
 
 `run_scenario` uses the open session if its config matches the scenario's (the robot is restarted).
 With no session open it runs standalone in its own session; with a session open on another config it
@@ -515,11 +517,11 @@ ones an `ids` table accepts.) `configs/kitbot.toml` is fully commented. In brief
 | `[[gyro]] studica = "NavX3:3"` | robotpy-navx's `Navx(3)`: StudicaLib's `NavX3[3]` SimDevice ([docs/parts.md](docs/parts.md#navx3)) | body yaw (unwrapped and wrapped), roll, pitch, quaternions, rates, acceleration without gravity |
 | `[[analog]] port = 0` | `AnalogInput` voltage | `offset + volts_per_unit · joint position` |
 | `[[digital]] channel = 9` | `DigitalInput`, active-low by default | true while the joint is in `[min, max]` |
-| a cylinder's `valve = "PCM:3"` (or `"PCM:4,5"`) | `Solenoid(PneumaticsModuleType.CTREPCM, 3)` (or a `DoubleSolenoid`) reads `<output`; the PCM's `<closed_loop` (on once the module is made; `Compressor.disable()` turns it off) runs the compressor | the cylinder's valve: extend, retract or hold; sends the PCM `>pressure_switch`, `>on` and `>current` |
-| a cylinder's `valve = "PH:3"` (or `"PH:4,5"`) | the same on a REV Pneumatic Hub, relayed by the lockstep extension (0.7.0 or later); `getPressure()` reads 0 | the same, into the hub's switch, compressor and current |
+| a cylinder's `valve = "PCM:3"` (or `"PCM:4,5"`) | `Solenoid(bus, PneumaticsModuleType.CTRE_PCM, 3)` (WPILib 2027: the `CANPort` first; or a `DoubleSolenoid`) reads `<output`; the PCM's `<closed_loop` (on once the module is made; `Compressor.disable()` turns it off) runs the compressor | the cylinder's valve: extend, retract or hold; sends the PCM `>pressure_switch`, `>on` and `>current` |
+| a cylinder's `valve = "PH:3"` (or `"PH:4,5"`) | the same on a REV Pneumatic Hub (`PneumaticsModuleType.REV_PH`), relayed by the lockstep extension; `getPressure()` reads 0 | the same, into the hub's switch, compressor and current |
 | `[[sensor]] kind = "beam"`, `dio = 4` | `DigitalInput(4)`, active-low by default | false while a game piece breaks the beam from `from` to `to` |
 | `[[sensor]] kind = "distance"`, `analog = 0` (or `dio`) | `AnalogInput(0)` voltage (or a `DigitalInput`) | `volts_per_m` × the distance to the first piece (or anything) it sees, 0 to 5 V (or on closer than `threshold`) |
-| `[[sensor]] kind = "color"`, `i2c = "mxp"` | REVLib's `ColorSensorV3(I2C.Port.kMXP)`: SimDevice `REV Color Sensor V3[1,82]` | the color, IR and proximity of the piece in front, within 10 cm |
+| `[[sensor]] kind = "color"`, `i2c = "port1"` | REVLib's `ColorSensorV3(I2C.Port.PORT_1)` (`"port0"` is `PORT_0`; the 2026 names `"onboard"` and `"mxp"` still work): SimDevice `REV Color Sensor V3[1,82]` | the color, IR and proximity of the piece in front, within 10 cm |
 
 `[[sensor]]` tables (beam breaks, distance sensors and color sensors that see game pieces) go in the config next to
 the `[[part]]`s, each on a robot body: see [docs/sensors.md](docs/sensors.md).
@@ -528,7 +530,7 @@ Motor types include `CIM, MiniCIM, Bag, Vex775Pro, NEO, NEO550, NeoVortex, Falco
 The constants come from WPILib's `DCMotor`. For anything else, pass a table:
 `motor = {stall_torque=, stall_current=, free_current=, free_rpm=}`.
 Brake/coast at neutral is modeled: brake shorts the motor for back-EMF braking, and coast opens it.
-Disabled robots output neutral, the same as on a real roboRIO.
+Disabled robots output neutral, the same as on a real robot controller.
 
 Four more sections tell Scrimmage how to run the robot (all optional). This is an example: the values come from `configs/kitbot.toml`, plus optional keys with their defaults (`start_timeout` 30, `nt_port` 5810, `[session] step_timeout` 10):
 
@@ -593,7 +595,7 @@ and supply voltage back into the vendor sim state:
   it: see [Java robots (Phoenix 6)](#java-robots-phoenix-6).
 
 Phoenix 6 devices (`ctre = "TalonFX:1"`, CANcoder, Pigeon 2) and REV SPARKs (`rev = "SparkMax:1"`) are bound
-directly, with no shim: Phoenix 6 for Java robots, REV for Java and RobotPy robots. See
+directly, with no shim, for Java and RobotPy robots. See
 [Java robots (Phoenix 6)](#java-robots-phoenix-6) and [REV robots](#rev-robots-spark-max-and-spark-flex).
 
 
@@ -1175,7 +1177,7 @@ The browser tests (assembler and scenario editor) need Chromium: `python -m play
 on purpose (`pytest -m browser` runs only them). `SCRIMMAGE_REQUIRE_BROWSER=1` (set on CI) makes a missing browser a
 failure instead of a skip.
 
-The end-to-end tests launch the bridge and a RobotPy program and check four things:
+The end-to-end tests launch the bridge and a RobotPy program and check, among other things:
 
 - The autonomous routine completes every step and finishes within tolerance of the intended pose.
 - Physics keeps up with real time.
@@ -1189,10 +1191,10 @@ The end-to-end tests launch the bridge and a RobotPy program and check four thin
 - **Lockstep runs on Linux and Windows x64.** On Windows the package carries the extension prebuilt (no C++
   compiler). On macOS and Windows on ARM Scrimmage runs in real time: the
   robot program runs on the wall clock and physics keeps pace (about 0.5 ms of CPU per 20 ms robot loop for
-  the kitbot). For now that is waiting too: the RobotPy 2027 beta wheels `tools/robotpy_wheels.py` installs are
-  pinned for Linux and Windows x64 only, until RobotPy publishes the beta to PyPI.
+  the kitbot). RobotPy 2027's beta has no wheels for Windows on ARM yet (it has them for Linux, macOS 13 or later
+  and Windows x64), so a RobotPy robot can't run there for now.
 - **Brownout is reported, not enforced.** Battery voltage reaches the robot code, but outputs are not
-  disabled below 6.8 V the way a roboRIO would.
+  disabled below brownout the way a real robot controller would.
 - **No faults and no CAN bus load.** A breaker can't trip, a wire or a CAN bus can't come loose, and a busy bus is
   never slower. These and other things left for later are in [docs/future-work.md](docs/future-work.md).
 - **One robot** per bridge, the same as Synthesis, and **one session per MCP server**.
@@ -1201,7 +1203,7 @@ The end-to-end tests launch the bridge and a RobotPy program and check four thin
   A session refuses to start while something already listens on that port.
 - **NT values lag at `--speed max`.** Scenario checks that read NetworkTables hold the simulation briefly
   to let them settle.
-- `AnalogGyro`, PCM and pneumatics, `DutyCycleEncoder` and cameras aren't bound yet. The protocol
+- `AnalogGyro`, `DutyCycleEncoder` and cameras aren't bound yet. The protocol
   supports all of them; each needs a small binding class in `scrimmage/bindings.py`.
 - **Viewer not tested here.** The `--viewer` window couldn't be opened in the headless environment
   this was built in. The model renders offscreen (the images above), and the viewer is MuJoCo's
@@ -1259,13 +1261,14 @@ docs/match.md      match data: [match] (station, FMS, the match timer), game dat
 docs/driver-station.md  driving with the FRC Driver Station app: turning it on, Windows setup, ports, what's off
 freecad/           the FreeCAD workbench add-on (Scrimmage/), installed by `scrimmage freecad install`
 inventor/          the Inventor add-in and exporter (C#), built into dist/ by tools/build_inventor.py
-configs/           robot configs built from parts (kitbot, swerve, elevator_arm, fastmode, disc_robot,
-                   climber_robot)
+configs/           robot configs built from parts (kitbot, java_kitbot, swerve, maxswerve, maxswerve_py,
+                   elevator_arm, range_practice, fastmode*, disc_robot, climber_robot)
 scenarios/         scenario files (steps, checks, screenshots)
 examples/          blocks/ (Test tab examples: an intake, an intake that stops on a beam break, a station, a reef
                    grabber, a ladder climber, a turret shooter, a pneumatic arm, a trench, a partner push); RobotPy
                    kitbot robot program; java_kitbot/ (the kitbot in Java, WPILib 2027); robotpy_hubshift/ (2026 hub shifts from game data);
-                   robotpy_range/ (a range practice robot, configs/range_practice.toml); Java swerve (Phoenix 6) project; Java fast-mode (AdvantageKit) project; Java
+                   robotpy_range/ (a range practice robot, configs/range_practice.toml); Java swerve (Phoenix 6) project; java_maxswerve/ and robotpy_maxswerve/ (REV's MAXSwerve, Java and
+                   RobotPy); robotpy_elevator_arm/; Java fast-mode (AdvantageKit) project; Java
                    build.gradle notes; launcher/ and disc/ setups; measure/ measurement files; climb/ scripts
 shims/             CANMotor/CANEncoder shims for vendor controllers (Python tested, Java template)
 tools/plot_run.py  plots a --log CSV
