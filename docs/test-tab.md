@@ -1008,6 +1008,11 @@ Open one with `scrimmage edit examples/blocks/intake/intake.test.toml`.
   stock `cylinder` part on the robot.
 - **"drive works on a tank or swerve drive; spin the drive motors instead".** The robot's drivetrain is neither (a
   mecanum drive, say). Use **spin** blocks on the drive motors.
+- **"drive needs a drivetrain" on a CAD drivetrain.** The drive and turn blocks know only the stock drivetrains. Spin
+  the CAD wheels' joints instead: a spin block's volts turn a joint its own way, past an inverted motor, so both
+  sides of a tank drive whose wheels all turn about +y (left) roll forward at the same positive volts.
+- **"[range] doesn't go in a test file".** The field is the robot's: put the `[range]` in the robot file, or pick the
+  field in Setup.
 - **A station run ends "timed out ... its release point stayed blocked".** A ball is sitting at the station's
   release point (the chute's low end is jammed). Look at the replay for what stopped it.
 - **"tick what holds a piece in Setup".** A block counts pieces in the hopper but no body is ticked under
