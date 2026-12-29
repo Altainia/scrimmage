@@ -1,12 +1,13 @@
 // The plumbing the app's 3D views share: the Robot tab's (view3d.js), the bench shape editor's (bench_edit.js, its
-// handles in bench_handles.js) and the Part tab's (part3d.js), and in time the live view's (live3d.js). Each view
-// keeps what is its own (what it draws, what a hover lights, what a click selects, its tools); this is what was
-// written four times before.
+// handles in bench_handles.js), the Part tab's (part3d.js) and the live view's (live3d.js: the Drive tab's, the Test
+// tab's replay, Setup's start preview, the Scenario tab's Watch view; several at once, each disposed when done). Each
+// view keeps what is its own (what it draws, what a hover lights, what a click selects, its tools, the live view's
+// camera modes); this is what was written four times before.
 //
 // createView(host, opts) makes a three.js renderer, a scene with the page's theme as its background and the usual two
 // lights (a sky-and-ground light and a sun), a camera whose up is +z (MuJoCo's: scenes keep its frame, scene3d.js) and
 // OrbitControls on the canvas. When the browser gives no WebGL it puts opts.noWebGL in the host (when given) and
-// returns null. opts:
+// returns null (with throwNoWebGL, throws the renderer's error instead). opts:
 //   label()           the canvas's aria-label, in the words of the moment (i18n.js liveAttr)
 //   noWebGL           the words shown when there is no WebGL (null: the host is left as it is)
 //   lost              the words shown, as an alert in place of the view, when the graphics context is lost (null:
@@ -15,7 +16,16 @@
 //   fov, near, far    the camera's (40 degrees, 0.01 m, 200 m); position: its start [x, y, z]
 //   sun, sunIntensity the sun's position (from the target at the origin) and strength ([3, -2, 6], 1.6)
 //   onTheme()         called on a theme change, after the background follows and before the view is drawn again
+//   antialias, pixelRatio  the renderer's (true; the screen's devicePixelRatio): the live view turns antialiasing
+//                     off and draws at half resolution where WebGL is software (SwiftShader, llvmpipe)
+//   minInterval       ms that at least pass between two drawings (0: one each animation frame), the live view's
+//                     throttle where WebGL is software, so drawing doesn't starve the page
+//   onResize(view)    called on each resize, after the camera's aspect is the host's and before the view is drawn
+//   beforeRender(view) called just before each drawing; when it returns true another drawing is asked for after
+//                     this one (the live view's follow camera easing in); may be set later on the view
 //   afterRender(view) called after each drawing (an overlay scene drawn over the view); may be set later on the view
+//   throwNoWebGL      throw the renderer's error when there is no WebGL rather than return null (the live view's
+//                     callers show its reason)
 //
 // The view it returns: {host, renderer, canvas, scene, camera, controls, and}
 //   mount(...els)     puts the canvas and then els in the host, and starts following the host's size and the
@@ -49,16 +59,18 @@ export const CLICK_SLOP = 5;   // px a press may move and still count as a click
 export function createView(host, {
   label = null, noWebGL = null, lost = null, background = "--watch-bg",
   fov = 40, near = 0.01, far = 200, position = null, sun = [3, -2, 6], sunIntensity = 1.6,
-  onTheme = null, afterRender = null,
+  onTheme = null, antialias = true, pixelRatio = null, minInterval = 0, onResize = null, beforeRender = null,
+  afterRender = null, throwNoWebGL = false,
 } = {}) {
   let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: true });
-  } catch {
+    renderer = new THREE.WebGLRenderer({ antialias });
+  } catch (e) {
+    if (throwNoWebGL) throw e;
     if (noWebGL != null) host.replaceChildren(h("p", { class: "view-placeholder" }, noWebGL));
     return null;
   }
-  renderer.setPixelRatio(window.devicePixelRatio || 1);
+  renderer.setPixelRatio(pixelRatio ?? (window.devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const canvas = renderer.domElement;
   canvas.className = "view-canvas";
@@ -78,13 +90,13 @@ export function createView(host, {
   if (position) camera.position.set(...position);
   const controls = new OrbitControls(camera, canvas);
 
-  let pending = false, disposed = false, observer = null;
+  let pending = false, disposed = false, observer = null, lastDraw = 0;
   const offs = [];
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
 
   const view = {
-    host, renderer, canvas, scene, camera, controls, afterRender,
+    host, renderer, canvas, scene, camera, controls, beforeRender, afterRender,
 
     mount(...els) {
       host.replaceChildren(canvas, ...els);
@@ -102,12 +114,17 @@ export function createView(host, {
     requestRender() {
       if (pending || disposed) return;
       pending = true;
-      requestAnimationFrame(() => {
+      const wait = minInterval > 0 ? Math.max(0, lastDraw + minInterval - performance.now()) : 0;
+      const draw = () => requestAnimationFrame(() => {
         pending = false;
         if (disposed) return;
+        const again = view.beforeRender ? view.beforeRender(view) : false;
         renderer.render(scene, camera);
+        lastDraw = performance.now();
         if (view.afterRender) view.afterRender(view);
+        if (again) view.requestRender();
       });
+      if (wait > 0) setTimeout(draw, wait); else draw();
     },
 
     resize() {
@@ -118,6 +135,7 @@ export function createView(host, {
       canvas.style.height = "100%";
       camera.aspect = w / hgt;
       camera.updateProjectionMatrix();
+      if (onResize) onResize(view);
       view.requestRender();
     },
 
