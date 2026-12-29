@@ -139,7 +139,7 @@ Python (RobotPy):
 ```python
 from wpilib import Alliance, MatchState, RobotState
 
-game_data = MatchState.get_game_data()               # "" until the field sends it
+game_data = MatchState.get_game_data() or ""         # None until the field sends it
 alliance = MatchState.get_alliance()                 # Alliance.RED or BLUE, or None
 match_time = MatchState.get_match_time()             # seconds left in the phase, or -1
 fms = RobotState.is_fms_attached()
