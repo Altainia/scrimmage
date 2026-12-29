@@ -8,8 +8,9 @@ notch. The intake is a CAD roller and tray in the notch. One robot config puts t
 examples/robotpy_range (WPILib only: PWM 0/1 drive, 5 intake) drives it in teleop on the intake range: it drives at
 the ball, the CAD roller pulls the ball through the bumper gap onto the CAD tray, and it turns.
 
-Needs RobotPy, robotpy-halsim-ws, the lockstep extension (python tools/robotpy_wheels.py lockstep) and the cad extra
-(cascadio, trimesh). FreeCAD is only needed to remake the STEP files.
+The drive test needs RobotPy, robotpy-halsim-ws and the lockstep extension (python tools/robotpy_wheels.py lockstep);
+every test needs the cad extra (cascadio, trimesh). The Test tab's drive and turn blocks drive the same robot with no
+robot program. FreeCAD is only needed to remake the STEP files.
 """
 
 from __future__ import annotations
@@ -22,8 +23,6 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-pytest.importorskip("wpilib")
-pytest.importorskip("halsim_ws")
 pytest.importorskip("cascadio")
 pytest.importorskip("trimesh")
 
@@ -206,6 +205,8 @@ def test_the_cad_robot_drives_and_its_cad_intake_takes_a_ball_through_the_bumper
     the 1 key) runs the intake. The robot drives on its CAD wheels to the ball 1.5 m ahead; the CAD roller pulls the
     ball in through the bumper gap and up onto the CAD tray, 3 cm off the carpet and inside the frame. Then the right
     stick turns it."""
+    pytest.importorskip("wpilib")
+    pytest.importorskip("halsim_ws")
     pytest.importorskip("scrimmage_lockstep")
     from scrimmage.session import Session
 
@@ -237,3 +238,36 @@ def test_the_cad_robot_drives_and_its_cad_intake_takes_a_ball_through_the_bumper
         finally:
             await s.stop()
     asyncio.run(main())
+
+
+# ------------------------------------------------------------------- the Test tab's drive and turn blocks on it
+
+def _block_run(cad_robot, blocks: str):
+    """A block test on the CAD robot (no robot program), and the robot's (forward, left, yaw degrees) from the run's
+    start to its end, in its start frame, as tests/test_blocks_drive.py measures the stock drivetrains."""
+    from scrimmage.blocks.program import loads
+    from scrimmage.blocks.run import TestRun
+    from scrimmage.world import World
+    from test_blocks_drive import moved
+
+    cfg = tomllib.loads(cad_robot.read_text(encoding="utf-8"))
+    world = World(cfg, cfg_dir=cad_robot.parent)
+    r = TestRun(world, loads(f'[test]\nrobot = "robot.toml"\n{blocks}', "t.test.toml")).run()
+    assert r.status == "finished", r.outcome
+    return moved(world, r)
+
+
+def test_the_drive_block_drives_the_cad_drivetrain_its_distance_straight_ahead(cad_robot):
+    """drive forward 0.5 m on the CAD wheels (its tread wheels make it a tank drive: the front wheels' motors, their
+    radius and places from the CAD) ends 0.5 m ahead, within the stock drivetrains' tolerance (8 cm), straight."""
+    dx, dy, dyaw = _block_run(cad_robot, '[[block]]\ndo = "drive"\ndirection = "forward"\ndistance = 0.5\n')
+    assert dx == pytest.approx(0.5, abs=0.08) and abs(dy) < 0.1 and abs(dyaw) < 5, (dx, dy, dyaw)
+
+
+@pytest.mark.parametrize("degrees", [90, -90])
+def test_the_turn_block_turns_the_cad_drivetrain_its_angle_and_holds_it(cad_robot, degrees):
+    """turn 90 degrees either way, then wait 2 s: the CAD robot has turned its angle within 3 degrees, as the stock
+    tank and swerve drives do (it slows into its angle rather than coasting past)."""
+    _, _, dyaw = _block_run(cad_robot, f'[[block]]\ndo = "turn"\ndegrees = {degrees}\n'
+                                       '[[block]]\ndo = "wait"\nseconds = 2\n')
+    assert dyaw == pytest.approx(degrees, abs=3)

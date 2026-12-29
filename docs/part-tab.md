@@ -330,9 +330,9 @@ robot itself, in place of the stock chassis and drivetrain: press **Looks right*
 is the root. Your robot code drives the wheels through their motor slots (`ids = { wheel_left_motor = "PWM:0" }`).
 Other CAD parts drawn in the same coordinates attach to its frame body (`attach = "<part>.<body>"`) and sit where the
 CAD has them. `tests/test_cad_robot_e2e.py` builds one from two STEP files (a drivetrain with a bumper gap and a frame
-notch, and an intake in that notch) and drives it with `examples/robotpy_range`. The Test tab's **drive** and
-**turn** blocks know only the stock drivetrains: on a CAD drivetrain, **spin** its driven wheels (see [the Test tab's
-troubleshooting](test-tab.md#troubleshooting)).
+notch, and an intake in that notch) and drives it with `examples/robotpy_range`. Its wheels rest on the floor, so they are
+[drive wheels](#drive-wheels), and the Test tab's **drive** and **turn** blocks drive and turn it as they do a stock
+drivetrain (the same test drives it 0.5 m and turns it 90°).
 
 ## Testing the part
 
