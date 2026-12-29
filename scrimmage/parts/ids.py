@@ -110,19 +110,21 @@ def _device(kind: str, slot: str, value, where: str) -> dict:
             if k in PART_KEYS:
                 raise _ids_error(where, slot, t("{where}: ids: {slot}: {key} comes from the part; leave it out",
                                                 where=where, slot=slot, key=repr(k)))
-        vendor = next((k for k in ("ctre", "rev") if isinstance(value.get(k), str)), None)
+        vendor = next((k for k in ("ctre", "rev", "studica") if isinstance(value.get(k), str)), None)
         if "bus" in value:      # a binding's bus goes in its ctre/rev string, so it is never silently ignored
             if vendor is None:      # a pwm, channel_a, can or other table: no ID here can take a bus
-                raise _ids_error(where, slot, t("{where}: ids: {slot}: a table takes no {key}, and only a {ctre_key} or "
-                                                "{rev_key} ID takes one ({suffix} after it): leave it out",
-                                                where=where, slot=slot, key=repr("bus"), ctre_key="ctre",
-                                                rev_key="rev", suffix="@<bus>"))
+                raise _ids_error(where, slot, t("{where}: ids: {slot}: a table takes no {key}, and only a {ctre_key}, "
+                                                "{rev_key} or {studica_key} ID takes one ({suffix} after it): leave it "
+                                                "out", where=where, slot=slot, key=repr("bus"), ctre_key="ctre",
+                                                rev_key="rev", studica_key="studica", suffix="@<bus>"))
             kind, n, _ = split_spec(value[vendor])
             example = f'{vendor} = "{kind}:{n}@{value["bus"]}"'
             raise _ids_error(where, slot, t("{where}: ids: {slot}: a table takes no {key}; write the bus in the ID: "
                                             "{example}", where=where, slot=slot, key=repr("bus"), example=example))
-        for key in ("ctre", "rev"):     # checked here, as the short form's is, so the message names the slot
+        for key in ("ctre", "rev", "studica"):     # checked here, as the short form's is, so the message names the slot
             spec = value.get(key)
+            if key == "studica" and isinstance(spec, str) and spec.partition(":")[2].strip().startswith("/"):
+                continue    # a serial device's path: no bus
             if isinstance(spec, str) and (bus_text := split_spec(spec)[2]) is not None:
                 try:
                     parse_bus(bus_text, phoenix=key == "ctre")

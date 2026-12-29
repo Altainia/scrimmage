@@ -310,3 +310,10 @@ def test_a_java_robot_is_told_a_navx3_is_simulated_for_robotpy_only():
 
 def test_a_navx3_bound_without_a_bus_is_named_when_it_is_on_two():
     assert busless_bindings(navx_world("NavX3:3"))["NavX3[3]"] == ("gyro drive.gyro", "NavX3:3")
+
+
+def test_a_navx3_table_s_bus_is_checked_where_the_slot_is_named():
+    with pytest.raises(PartError, match="ids: gyro: studica = 'NavX3:7@canivore': .*isn't a CAN port"):
+        assemble(chassis({"studica": "NavX3:7@canivore"}), ROOT / "tests")
+    with pytest.raises(PartError, match=re.escape('write the bus in the ID: studica = "NavX3:7@CAN_S1"')):
+        assemble(chassis({"studica": "NavX3:7", "bus": "CAN_S1"}), ROOT / "tests")
