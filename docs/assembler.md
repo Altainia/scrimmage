@@ -30,6 +30,9 @@ It prints a link like `http://127.0.0.1:41873/#token=...` and opens it in your d
 on 127.0.0.1 only, and every request needs the token in that link, so other programs and web pages on the machine
 can't edit your file.
 
+The first time, while there is no settings file yet, the page asks for your units and language, starting from your
+browser's locale ([The first time](settings.md#the-first-time)).
+
 With no file, the page shows **Pick where to start**: a card per group of tabs, each opening that group's chooser (see
 [The tab bar](#the-tab-bar)), and your recent files and folders. **Open ▾** in the top bar lists the recent files and
 folders from any page, and its **Browse…** clicks through folders for a robot config, scenario, bench file, folder of

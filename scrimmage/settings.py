@@ -6,7 +6,8 @@
 
 The file is `<config dir>/scrimmage/settings.toml`: `$XDG_CONFIG_HOME` (else `~/.config`) on Linux, `%APPDATA%` on
 Windows, `~/Library/Application Support` on macOS. `$SCRIMMAGE_CONFIG` names the folder instead (the tests use it).
-A missing file is the defaults. A file that can't be read, isn't TOML or has a bad value is the defaults too, with
+A missing file is the defaults, and the first run: the web app then asks for Units and Language once (first_run()).
+A file that can't be read, isn't TOML or has a bad value is the defaults too, with
 one warning, never an error: settings are a convenience (a bad value is the default for that setting only). load()
 reads the file again when it changes on disk, so an edit from another editor, the CLI or by hand applies at once.
 `scrimmage --units` and `--language` override the file for one run (set_override, set_language_override);
@@ -80,6 +81,21 @@ def cache_dir() -> Path:
 
 def settings_path() -> Path:
     return settings_dir() / FILE
+
+
+def first_run() -> bool:
+    """Whether the web app should ask for Units and Language (static/firstrun.js): there is no settings file yet. Not
+    when `--units` or `--language` already said, nor with `$SCRIMMAGE_FIRST_RUN=0` (the tests, and anything else that
+    drives the page on a computer with no settings). A file that is there but broken has been chosen once: no."""
+    if os.environ.get("SCRIMMAGE_FIRST_RUN") == "0" or overridden() or language_overridden():
+        return False
+    try:
+        settings_path().stat()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return False
 
 
 def check_units(value) -> str:

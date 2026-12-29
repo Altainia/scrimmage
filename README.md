@@ -872,7 +872,8 @@ errors, or hand-written MJCF robots, open read-only. A range file (a season's fi
 walkthrough, shortcuts and troubleshooting. Part folders changing on disk aren't watched: re-open the page or
 make an edit to refresh the library.
 
-**Units.** The page's **Settings** menu picks **Units: Imperial** (the default) or **Metric** for every tab and for the
+**Units.** The first time you open it, the page asks for units and language, starting from your browser's locale
+([The first time](docs/settings.md#the-first-time)). After that the page's **Settings** menu picks **Units: Imperial** (the default) or **Metric** for every tab and for the
 command line's printed text; files keep their own units. `scrimmage --units metric <command>` (or `imperial`) uses
 one system for that run only. MCP results, `report.json` and JSON and CSV numbers keep fixed units whatever the
 setting. See [docs/settings.md](docs/settings.md).
