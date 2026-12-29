@@ -1723,7 +1723,6 @@ def test_a_second_click_on_the_question_mark_closes_its_help(make_bench_page):
     page.wait_for_selector(pop, state="visible")
 
 
-
 def test_help_closed_by_a_click_comes_and_goes_with_hover_again(make_bench_page):
     """After a second click closes the help, the "?" keeps focus, but that focus came from a click: hovering shows the
     help again and moving off hides it, as before the first click."""
@@ -2962,20 +2961,6 @@ def test_the_strip_scrolls_sideways_with_a_visible_scrollbar_and_the_wheel(make_
                            " const c = document.querySelector(\"#bench-strip [data-file='pinch_00.toml']\").getBoundingClientRect();"
                            " return c.left >= s.left && c.right <= s.right; })()")
 
-@pytest.mark.skipif(not os.environ.get("SCRIMMAGE_BENCH_SHOT"), reason="set SCRIMMAGE_BENCH_SHOT=<png> to write docs/img/bench-tab.png")
-def test_bench_tab_screenshot(make_bench_page):
-    """The Stage after a real run, at a projector size, for docs/bench-tab.md."""
-    page = make_bench_page()
-    page.set_viewport_size({"width": 1920, "height": 1080})
-    _on_stage(page, "bounce bar")
-    page.click("#bench-run")
-    page.wait_for_function("document.querySelector('#bench-headlines').textContent.includes('left through')", timeout=90000)
-    page.wait_for_function("document.querySelector('#bench-picture').naturalWidth > 100")
-    page.wait_for_timeout(800)
-    page.screenshot(path=os.environ["SCRIMMAGE_BENCH_SHOT"])
-
-
-
 def _two_reads(page, folder, then):
     """Two idea reads on their way at once, held: the poll's (the talked-about list changed, which bumps the state
     without changing the idea; the poll waits on its read) and, after `then()` (an edit, whose refresh reads again),
@@ -4032,7 +4017,6 @@ def test_a_ring_seen_edge_on_turns_along_its_tangent_on_screen(make_bench_page, 
     assert rot[:2] == [0.0, 0.0] and abs(rot[2]) == pytest.approx(20.0), rot
 
 
-
 def test_a_refused_shaft_goes_when_the_role_that_needed_it_goes(make_bench_page, tmp_path):
     """A belt's shaft set to none is refused (a belt needs one). Choosing floor then takes the shaft key out with the
     role, so that refusal is about nothing the file has: it goes, instead of staying on a hidden field."""
@@ -4066,7 +4050,6 @@ def test_a_worked_out_choice_left_out_says_what_it_works_out_to(make_bench_page)
     want = "speed" if ctl.get("target_rps") is not None else "voltage" if ctl.get("voltage") is not None else "free"
     if ctl.get("control") is None:
         assert page.text_content(empty.replace("shaft.top", "shaft.bottom")) == f"(not set: same as {want})"
-
 
 
 def test_handles_show_only_while_turned_on(make_bench_page, units):
