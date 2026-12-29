@@ -218,6 +218,23 @@ too ([`bumper_gaps`](parts.md#bumper-height-and-gaps)); a CAD robot that sits on
 chassis's bumpers, so give the chassis the same gaps, or take its bumpers away with a gap as long as each side
 (`width` = the frame's width + 2 × `bumper` on the front and back, its `length` on the sides).
 
+### The frame
+
+Tick **It's the frame** under Touching things for a body that is your robot's frame (its rails, its frame tubes) in a
+CAD drawing of the whole robot. Its collision is built as [frame geoms](parts.md#geoms) (`frame = true` in part.toml),
+and [inspection](inspection.md) measures the frame perimeter around them instead of around the largest box on the
+robot's body: without a mark, a belly pan, an electronics board or a bracket welded to the root can be that box, or
+widen the outline, and the perimeter comes out wrong. Mark every body of the frame (a frame of four rails is four
+bodies, or merge them into one): inspection measures the outline of all of them together. Set to **Only shows**, a
+frame body touches as a simple box, so there is something to measure; its look doesn't change. The import file keeps
+`frame = true` on the body.
+
+A body is a bumper or the frame, not both: while one box is ticked, the other is grayed out and says why. The frame
+is measured on the robot's own body, so a frame body must be welded to the part's root (one that moves gets a
+message in the checklist), and the part must be the robot itself, not a part on the stock chassis (the chassis's frame
+plate is the frame then). (A part made by a CAD plugin can't be marked here: give its geoms `frame = true` in
+part.toml.)
+
 ## The checklist
 
 **Still needed** lists what is left, and clicking an item selects what it is about. The mark tells you how serious it

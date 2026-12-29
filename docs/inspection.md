@@ -90,7 +90,9 @@ raised is out of its starting configuration, and the report says so by what it m
   [It's a bumper](part-tab.md#bumpers) marks a CAD body) are never part of the frame. A robot whose body has geoms
   marked [`frame = true`](parts.md#geoms) is measured by their outline instead of its largest box: the stock
   chassis's frame plate is marked, so a [frame notch](parts.md#bumper-height-and-gaps) behind a bumper gap doesn't
-  shrink the perimeter (it is still 2 × (length + width), the full outer outline).
+  shrink the perimeter (it is still 2 × (length + width), the full outer outline). In a CAD robot, the Part tab's
+  [It's the frame](part-tab.md#the-frame) marks a body's collision, so a belly pan or a bracket welded to the root
+  isn't taken for the frame; several marked bodies (a frame of rails) are measured together.
 - **Height**: the robot's height as if on a flat floor, as the rules measure it: from its lowest point to its highest
   along the chassis's up. Standing level on the carpet that is its top above the carpet; driven onto a bump, tilted
   or hanging from a chain, it stays the robot's own height, so a field element doesn't make it "over". **Every geom
