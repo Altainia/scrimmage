@@ -101,7 +101,8 @@ guessed.
 drive motor on each module. The drive wheels are the robot's tread wheels: the stock drivetrains' wheels, and a CAD
 drivetrain's wheels that rest on the floor ([Drive wheels](part-tab.md#drive-wheels)), so a robot built on a CAD
 drivetrain drives and turns with these blocks too (a CAD tank drive needs a motor on a wheel of each side; a CAD
-swerve drive needs a steer motor above each drive wheel, on a joint about the vertical). A tank drive can drive **forward** and **back** only (for left and right it says "a tank
+swerve drive needs a steer motor above each drive wheel, on a joint about the vertical: see
+[A CAD swerve drivetrain](part-tab.md#using-the-parts-in-a-robot)). A tank drive can drive **forward** and **back** only (for left and right it says "a tank
 drive can't drive sideways; turn, then drive forward"). A swerve drive can go in all four directions: it points the
 modules first (up to a second), then drives the wheels at the block's volts. **turn** spins the robot on the spot:
 a tank drive runs its two sides in opposite directions, a swerve drive points its modules around the robot's center.
