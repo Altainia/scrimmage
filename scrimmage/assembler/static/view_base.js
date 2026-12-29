@@ -1,6 +1,7 @@
-// The plumbing the app's 3D views share: the Robot tab's (view3d.js), and in time the Part tab's (part3d.js), the
-// bench shape editor's (bench_edit.js) and the live view's (live3d.js). Each view keeps what is its own (what it
-// draws, what a hover lights, what a click selects, its tools); this is what was written four times before.
+// The plumbing the app's 3D views share: the Robot tab's (view3d.js) and the bench shape editor's (bench_edit.js, its
+// handles in bench_handles.js), and in time the Part tab's (part3d.js) and the live view's (live3d.js). Each view
+// keeps what is its own (what it draws, what a hover lights, what a click selects, its tools); this is what was
+// written four times before.
 //
 // createView(host, opts) makes a three.js renderer, a scene with the page's theme as its background and the usual two
 // lights (a sky-and-ground light and a sun), a camera whose up is +z (MuJoCo's: scenes keep its frame, scene3d.js) and
