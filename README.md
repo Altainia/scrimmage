@@ -138,15 +138,16 @@ then the robot program steps 5 ms (running any loops that fall due), and so on. 
   Robot code that reads the wall clock directly, or times things on its own threads, can still vary.
   The `odo_*` columns are sampled from NetworkTables, which isn't synchronized with the step clock, so
   they can differ between runs. Every other column repeats exactly. Devices robot code creates mid-run (a
-  SPARK in `teleopInit`, say) count too: the extension tells Scrimmage how many simulated device values exist,
-  and Scrimmage waits until it has heard from all of them before using a step's outputs. Reinstall the
-  extension (`python tools/robotpy_wheels.py lockstep`) after updating Scrimmage; it must be 0.6.0 or later for this. A robot
-  with valves on a REV Pneumatic Hub needs 0.7.0 or later, which relays the hub (see
-  [docs/pneumatics.md](docs/pneumatics.md#robot-code)); robots with valves only on a CTRE PCM keep working with 0.6.0.
+  SPARK made in `teleopStart()`, or `teleop_start` in RobotPy, say) count too: the extension tells Scrimmage
+  how many simulated device values exist, and Scrimmage waits until it has heard from all of them before using a
+  step's outputs. Reinstall the extension (`python tools/robotpy_wheels.py lockstep`) after updating Scrimmage. Every
+  robot that loads it needs 0.9.0 or later (the first built for WPILib 2027), and the extension also relays a REV
+  Pneumatic Hub (see [docs/pneumatics.md](docs/pneumatics.md#robot-code)). A RobotPy robot with REV SPARKs needs
+  0.10.0 or later, and 0.11.0 when its config names a SPARK's CAN bus ([docs/rev.md](docs/rev.md#robotpy)).
 - **The robot's clock steps the same in every run and language**, but on WPILib 2027 it doesn't start at 0: it is
   the computer's monotonic clock, paused and stepped by Scrimmage, so it starts near the computer's uptime. Time
   differences repeat exactly; use them (time since the robot started, say), not the clock's absolute value. A Java
-  robot run with an extension older than 0.9.0 stops at the start with a message to reinstall it.
+  or RobotPy robot run with an extension older than it needs stops at the start with a message to reinstall it.
 - **Fast:** `--speed max` runs as fast as both sides allow. `--speed 2` runs at twice real time.
   When a lockstep run ends, Scrimmage logs a summary line such as `lockstep: simulated 11.5 s in 0.5 s (21.9x real time)`.
 - **Safe to leave on:** if Scrimmage isn't running, the extension releases the clock after 5 s
@@ -167,9 +168,7 @@ Install it with `python tools/robotpy_wheels.py lockstep` (Linux and Windows x64
 `[lockstep] step = 0.005` in the config or with `--step`.
 Reinstall it after updating Scrimmage: if the installed extension is older than Scrimmage needs, the run stops at
 the start and says so, with the command to paste (the Python and the `lockstep` folder in full, so it works from any
-folder). On Windows no C++ compiler is needed: the package carries the extension prebuilt. It must be 0.8.0 or later
-there, the first with it; an older one still drives REV SPARKs and LaserCANs, in real time, and Scrimmage says so,
-with the command to update it.
+folder). On Windows no C++ compiler is needed: the package carries the extension prebuilt.
 
 **Changing the extension's C++** (`lockstep/src/scrimmage_lockstep.cpp` or `lockstep/CMakeLists.txt`): the Windows
 build in `lockstep/scrimmage_lockstep/lib/win_amd64` must be refreshed, or `tests/test_lockstep_windows_dll.py` fails
@@ -518,11 +517,11 @@ ones an `ids` table accepts.) `configs/kitbot.toml` is fully commented. In brief
 | `[[gyro]] studica = "NavX3:3"` | robotpy-navx's `Navx(3)`: StudicaLib's `NavX3[3]` SimDevice ([docs/parts.md](docs/parts.md#navx3)) | body yaw (unwrapped and wrapped), roll, pitch, quaternions, rates, acceleration without gravity |
 | `[[analog]] port = 0` | `AnalogInput` voltage | `offset + volts_per_unit · joint position` |
 | `[[digital]] channel = 9` | `DigitalInput`, active-low by default | true while the joint is in `[min, max]` |
-| a cylinder's `valve = "PCM:3"` (or `"PCM:4,5"`) | `Solenoid(PneumaticsModuleType.CTREPCM, 3)` (or a `DoubleSolenoid`) reads `<output`; the PCM's `<closed_loop` (on once the module is made; `Compressor.disable()` turns it off) runs the compressor | the cylinder's valve: extend, retract or hold; sends the PCM `>pressure_switch`, `>on` and `>current` |
-| a cylinder's `valve = "PH:3"` (or `"PH:4,5"`) | the same on a REV Pneumatic Hub, relayed by the lockstep extension (0.7.0 or later); `getPressure()` reads 0 | the same, into the hub's switch, compressor and current |
+| a cylinder's `valve = "PCM:3"` (or `"PCM:4,5"`) | `Solenoid(bus, PneumaticsModuleType.CTRE_PCM, 3)` (WPILib 2027: the `CANPort` first; or a `DoubleSolenoid`) reads `<output`; the PCM's `<closed_loop` (on once the module is made; `Compressor.disable()` turns it off) runs the compressor | the cylinder's valve: extend, retract or hold; sends the PCM `>pressure_switch`, `>on` and `>current` |
+| a cylinder's `valve = "PH:3"` (or `"PH:4,5"`) | the same on a REV Pneumatic Hub, (`PneumaticsModuleType.REV_PH`), relayed by the lockstep extension; `getPressure()` reads 0 | the same, into the hub's switch, compressor and current |
 | `[[sensor]] kind = "beam"`, `dio = 4` | `DigitalInput(4)`, active-low by default | false while a game piece breaks the beam from `from` to `to` |
 | `[[sensor]] kind = "distance"`, `analog = 0` (or `dio`) | `AnalogInput(0)` voltage (or a `DigitalInput`) | `volts_per_m` × the distance to the first piece (or anything) it sees, 0 to 5 V (or on closer than `threshold`) |
-| `[[sensor]] kind = "color"`, `i2c = "mxp"` | REVLib's `ColorSensorV3(I2C.Port.kMXP)`: SimDevice `REV Color Sensor V3[1,82]` | the color, IR and proximity of the piece in front, within 10 cm |
+| `[[sensor]] kind = "color"`, `i2c = "mxp"` | REVLib's `ColorSensorV3(I2C.Port.PORT_1)` (`"onboard"` is `PORT_0`): SimDevice `REV Color Sensor V3[1,82]` | the color, IR and proximity of the piece in front, within 10 cm |
 
 `[[sensor]]` tables (beam breaks, distance sensors and color sensors that see game pieces) go in the config next to
 the `[[part]]`s, each on a robot body: see [docs/sensors.md](docs/sensors.md).
