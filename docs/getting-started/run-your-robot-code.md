@@ -32,7 +32,7 @@ Each runs the example robot's autonomous routine with no window and ends with a 
 
 ```
 PASS  java_kitbot_auto.toml
-  ok   [auto] pose within 0.2043 m and 1.6° of target (x=4.3551 m, y=-0.8143 m, heading=-91.6°)
+  ok   [auto] pose within 0.67 ft and 1.6° of target (x=14.288 ft, y=-2.672 ft, heading=-91.6°)
   ...
 report: runs/java_kitbot_auto-20261221-114318/report.md
 ```
@@ -56,7 +56,7 @@ which CAN ID each part has. Where it lives depends on your team:
 
 - **Your team uses team folders** (the usual way when CAD and programming share files): robot files live in the
   team's **CAD folder**, and robot projects in its **code folder**. On each computer, set both once: run
-  `scrimmage edit`, and on the start page find **This computer's team folders** (see
+  `scrimmage edit`, open **Settings**, and press **Where the CAD and code folders are…** (see
   [the install, step 3](install.md#3-install-the-parts-you-need)). Then make or open the robot file in the CAD
   folder, and point it at your project in the code folder (below): the file says "the code folder" instead of this
   laptop's path, so it works on every computer.
@@ -97,8 +97,8 @@ another file or run a scenario).
 **Do the devices match?** After a few seconds a table appears: one row per motor, encoder or gyro in the model, with
 **Model part**, **Model expects**, **Your code made** and a status: matches, nothing with this ID, not in the model, or
 another type. **Not checked yet** means Scrimmage doesn't compare that kind of device yet: PWM motors, DIO and
-analog encoders and sensors (the kitbot's motors are PWM, for example). Only Phoenix 6 (Talon FX, CANcoder, Pigeon 2)
-and REV SPARK devices are matched, so check the others' ports in your code by hand. Wrong CAN IDs are the first thing
+analog encoders and sensors (the kitbot's motors are PWM, for example). Only Phoenix 6 (Talon FX, CANcoder, Pigeon 2),
+REV SPARK and Studica NavX3 devices are matched, so check the others' ports in your code by hand. Wrong CAN IDs are the first thing
 a team gets wrong, so look here. On a row that has no match, a
 **Use TalonFX 13**-style button picks the device your code made instead. Press **Apply the matches and restart** (it reads **Apply the matches** while the robot isn't running) to
 write them all to the robot file (one **Undo** takes them back). The **Drive** tab also says how many devices don't
@@ -165,7 +165,7 @@ To check your robot automatically every time the code changes, go on to
   time on a computer. Close the other one (the browser's Drive tab, an agent session or a terminal).
 - **The robot program crashed**: the error is in the run's `robot.log`, or shown in the Drive tab. Fix the code and
   run again.
-- **Windows** (x64; on ARM, real time only): runs are faster than real time and repeat, as on Linux (tested on CI only so far), except that a
+- **Windows** (x64; on ARM, real time only): runs are faster than real time and repeat, as on Linux, except that a
   RobotPy robot with REV SPARKs doesn't repeat exactly. **macOS**: runs are always real time, and untested so far.
 - More in the README: [Java robots](../../README.md#java-robots-phoenix-6),
   [REV robots](../rev.md) and [troubleshooting](../../README.md#sessions-environment-and-troubleshooting).
