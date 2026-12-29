@@ -281,6 +281,7 @@ Each slot in a part (listed by `scrimmage parts <name>` and by the `robot_parts`
 | `"DIO:4"` | encoder | `[[encoder]] channel_a = 4` (the first DIO channel of a quadrature `Encoder(4, 5)`) |
 | `"CANcoder:9"` | encoder | `[[encoder]] ctre = "CANcoder:9"` |
 | `"Pigeon2:13"` | gyro | `[[gyro]] ctre = "Pigeon2:13"` |
+| `"NavX3:3"`, `"NavX3:7@CAN_S1"`, `"NavX3:USB1"`, `"NavX3:USB"`, `"NavX3:/dev/ttyACM0"` | gyro | `[[gyro]] studica = "NavX3:3"`, a Studica NavX3 (RobotPy only; see [NavX3](#navx3)) |
 | `"SparkMax:3"`, `"SparkFlex:3"` | motor | `[[motor]] rev = "SparkMax:3"` (REV; see [rev.md](rev.md)) |
 | `"SparkMaxAbs:3"`, `"SparkFlexAbs:3"` | encoder | `[[encoder]] rev = "SparkMaxAbs:3"`, the absolute encoder on that SPARK's data port |
 | `{ ... }` | any | a table of binding keys for anything else |
@@ -576,6 +577,41 @@ A gyro slot's ID is a table of binding keys. Systemcore's own IMU (WPILib 2027's
 SimDevice gyro, `device` is its name and `axis` picks the value names (`angle_<axis>` and `rate_<axis>`). Devices
 with other value names take `angle` and `rate` to name them outright, e.g.
 `{ device = "MyGyro[0]", angle = "gyro_angle_z", rate = "gyro_rate_z", cw_positive = false }`.
+
+#### NavX3
+
+Studica's NavX3 (robotpy-navx 2027.1.1b1, which comes with Scrimmage's `robotpy` extra and the installer's Robot code)
+takes the ID the way the robot code opens it:
+
+| Robot code | Gyro slot's ID | SimDevice StudicaLib registers |
+|---|---|---|
+| `navx.Navx(3)` (CAN id 3 on CAN_S0, the constructor's default bus) | `"NavX3:3"` (or `"NavX3:3@CAN_S0"`) | `NavX3[3]` |
+| `navx.Navx(7, wpilib.CANPort.CAN_S1)` | `"NavX3:7@CAN_S1"` | `NavX3[1:7]` |
+| `navx.Navx.usb(navx.UsbPort.USB1)` | `"NavX3:USB1"` (`USB0` to `USB3`) | `NavX3[USB port 1]` |
+| `navx.Navx.usb()` (any USB port) | `"NavX3:USB"` | `NavX3[USB]` |
+| `navx.Navx.fromSerialDevice("/dev/ttyACM0")` | `"NavX3:/dev/ttyACM0"` | `NavX3[/dev/ttyACM0]` |
+
+A CAN NavX3 takes a CAN port after `@` (`CAN_S0` to `CAN_S4`, `CAN_D0` to `CAN_D19`), as StudicaLib does; without one
+it binds the NavX3 with that ID on whichever port the robot code opened it, as a Talon FX or a SPARK does. A USB or
+serial one takes no bus. Every step Scrimmage writes all of the NavX3's values from the gyro's body, which StudicaLib
+returns unchanged:
+
+- `getAngle()`: the heading in degrees, counterclockwise positive, from 0 wherever the robot pointed when the gyro
+  started, continuous (it goes on past 360). `getYaw()` is the same wrapped to -180 to 180, and `getRotation2d()` is
+  made from it.
+- `getPitch()`, `getRoll()`: the body's, as for a Pigeon 2 (X forward, Y left, Z up; nose down is positive pitch, left
+  side up positive roll). `getQuaternion6d()` (and `getRotation3d()`, made from it) is the same attitude, its heading
+  counted as `getYaw()`'s; `getQuaternion9d()` is the same quaternion, since the compass isn't modeled.
+- `getAngularVelocity()`: rad/s about the NavX3's own X, Y and Z.
+- `getLinearAcceleration()`: m/s² along its own axes, with gravity left out (it reads 0 at rest), the body's own
+  acceleration: how its velocity changed since the last step. The name says linear acceleration, which IMUs use for
+  acceleration with gravity taken out, and StudicaLib's documentation calls it the accelerometer's reading "when not at
+  rest"; we have no NavX3 to check it on.
+- `isConnected()` is true. `getMagneticField()` and `getTemperature()` are constants, not modeled: 20 µT along X and
+  40 µT down (a mid-latitude field, whatever the heading), and 25 °C.
+
+There is no Java NavX3 vendordep for WPILib 2027 yet, so a NavX3 is simulated for RobotPy robots only; a Java robot
+whose config binds one is told so. `tests/navx_probe_py` is a small RobotPy robot that opens three NavX3s.
 
 ### `[[mount]]`
 

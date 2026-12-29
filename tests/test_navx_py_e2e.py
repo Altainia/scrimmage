@@ -13,7 +13,6 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip("navx")
 pytest.importorskip("scrimmage_lockstep")
 
 from scrimmage.session import Session  # noqa: E402

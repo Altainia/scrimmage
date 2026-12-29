@@ -13,7 +13,7 @@ VENDORS = "REV|CTRE Phoenix 6|Grapple|PhotonVision|Studica|AdvantageKit|PathPlan
 REASON = re.compile(rf"waiting for ({VENDORS})'s WPILib 2027 release"
                     r"|the FRC Driver Station 2027 link is checked by hand "
                     r"\(its protocol is in mrclib, which isn.t published\)")
-VENDOR_IMPORT = re.compile(r"""importorskip\(["'](rev|phoenix6|libgrapplefrc|photonlibpy)["']\)""")
+VENDOR_IMPORT = re.compile(r"""importorskip\(["'](rev|phoenix6|navx|libgrapplefrc|photonlibpy)["']\)""")
 
 
 def test_every_vendor_test_names_its_wait():
