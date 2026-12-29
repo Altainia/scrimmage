@@ -74,8 +74,28 @@ save and export; the exporter reads the saved placements and warns when joints d
   (`collide = false`); mark a component in the panel to change that:
   - **wheel**: the body also gets a collision cylinder about its joint axis (radius and width from the shape) with
     friction 1.2 unless you set another. The body must turn on a Revolute joint. If the wheel's shape is more than
-    1 mm off the joint axis the exporter warns that the cylinder is centered on the axis.
+    1 mm off the joint axis the exporter warns that the cylinder is centered on the axis. A wheel that rests on the
+    floor is a drive wheel: its cylinder gets `tread = true`, the stock drivetrains' tread contact
+    ([Drive wheels](part-tab.md#drive-wheels)). **The floor is z = 0 of the Assembly** (its own coordinates, which
+    are the root body's frame, and a robot's root part stands on the carpet by that frame). A wheel rests on it when
+    its axle lies within 15 degrees of flat and its lowest point is at most 1/4 in above z = 0, or anywhere below
+    it: the rule a CAD import uses. So draw a drivetrain with its wheels on z = 0, and an intake roller above it. A
+    part that hangs on another (an intake on a mount) has its own z = 0, wherever the mount is; a roller drawn near
+    it would count, so set it to No in the Part tab (below).
   - **collide**: the mesh collides, as its convex hull.
+  - **bumper**: the component is a bumper ([bumper geoms](parts.md#geoms)): its look is a mesh of its own
+    (`meshes/<body>.bumper.stl`, `bumper = true`), counted for the bumper height, and it touches things by a box
+    about it (along its body's axes) marked `bumper = true`, with the bumpers' low friction. [Inspection](inspection.md)
+    leaves both out of the frame perimeter and the reach. Mark each bumper piece; a bumper with a gap is two pieces. A bumper piece on a wheel's body is
+    left out of the wheel's cylinder. A piece with nothing to draw (no solid or face) adds nothing.
+  - **frame**: the component is a piece of the frame perimeter: it touches things by a box about it marked
+    `frame = true`, and inspection measures the frame as the outline of all of them. Its look stays in the body's
+    mesh. Mark frame pieces on the grounded body only: a frame piece on a body that moves gets a warning, as
+    inspection measures the frame on the robot's own body.
+
+  The marks are per component, as the panel lists them under their body. The Part tab can change a wheel's drive
+  wheel choice and a body's bumper and frame marks afterwards, without touching the CAD
+  ([Parts made by a CAD plugin](part-tab.md#parts-made-by-a-cad-plugin)).
 - **Mounts** are the places other parts attach (`attach = "<instance>.<mount>"`). Add one by picking a face, edge or
   cylinder in the 3D view (below), or by adding a coordinate system (LCS) whose label starts with `mount_`, such as
   `mount_top`; the part after the prefix is the mount's name. Mount names are letters, digits and `_`, unique in the
@@ -86,8 +106,8 @@ save and export; the exporter reads the saved placements and warns when joints d
 Switch to the **Scrimmage** workbench and click **Scrimmage part**. A panel opens in the Tasks tab with five
 sections (the [checklist](#panel-checklist) walks through each):
 
-- **Bodies**: the rigid bodies and their computed masses. Per component: Override kg, Contact (`—`, wheel or
-  collide) and wheel Friction. Selecting a row selects the component in the 3D view.
+- **Bodies**: the rigid bodies and their computed masses. Per component: Override kg, Contact (`—`, wheel,
+  collide, bumper or frame) and wheel Friction. Selecting a row selects the component in the 3D view.
 - **Joints**: every joint, its type, its role (tree, loop, coupling, fixed, suppressed or broken) and its limits.
   Add **motor** slots (fields Slot, Joint, Motor, Motors, Gear ratio, Spool/pulley radius mm (Slider joints only), Inverted,
   Efficiency) and **encoder** slots (Slot, Joint, Measures "the joint" or "the motor shaft", Inverted).
@@ -223,7 +243,9 @@ slot names from your file.
 - `<part> has faces or shells that aren't closed solids, so it adds no mass; give it a mass override, or repair it into
   a closed solid` and `<part> has a solid with no volume (inside out or broken), so it adds no mass; ...` (warnings).
 - `mass override of <part> must be a number of kg greater than 0, not <v>`.
-- `contact mark of <part> must be "wheel" or "collide", not <v>`.
+- `contact mark of <part> must be "wheel", "collide", "bumper" or "frame", not <v>`.
+- `<part> is marked as the frame, but it moves (its body '<b>' turns or slides on joint '<j>'), and inspection measures
+  the frame on the robot's own body only: mark the frame on the grounded body's parts` (warning).
 - `wheel friction of <part> must be a number greater than 0, not <v>`.
 - `body '<b>' is marked as a wheel but doesn't turn on a Revolute joint (it is the grounded body | on <T> '<j>'); mark only wheels on an axle`.
 - `wheel '<b>': its shape's center is <n> mm off its joint '<j>' line; the collision cylinder is centered on the joint axis` (warning).

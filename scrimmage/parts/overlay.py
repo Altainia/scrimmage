@@ -6,6 +6,9 @@ again on every export; the overlay holds the student's edits and survives that).
     mass = 2.5                         # kg; the body's inertia scales with it (center of mass kept)
     collision = "wheel"                # none | wheel | shaped | simple, as in the CAD import
     grip = "nitrile"                   # the body's grip material, or a measured friction (parts/grip.py)
+    tread = true                       # its wheel cylinder is a drive wheel's tread (false: not); unset: the plugin's
+    bumper = true                      # it's a bumper (false: not); unset: the plugin's (a bumper or the frame, not both)
+    frame = true                       # its collision is a piece of the frame perimeter (false: not); unset: the plugin's
     [body.<name>.joint]                # range, spring, damping, frictionloss, limit_solref, as in part.toml
     [[motor]] [[encoder]] [[gyro]] [[mount]]     # added to the part, same shape as in part.toml
 
@@ -27,7 +30,7 @@ from .model import Part, PartError, part_from_dict, part_to_dict, quat_from_rpy
 
 OVERLAY = "scrimmage-edits.toml"
 COLLISION = ("none", "wheel", "shaped", "simple")
-BODY_KEYS = ("mass", "collision", "joint", "grip")
+BODY_KEYS = ("mass", "collision", "joint", "grip", "tread", "bumper", "frame")
 JOINT_KEYS = ("range", "spring", "damping", "frictionloss", "limit_solref")
 TOP_KEYS = ("total_mass", "body", "motor", "encoder", "gyro", "mount")
 
@@ -59,13 +62,14 @@ def _rot(rpy) -> np.ndarray:
 
 
 def _mesh(b, base_dir: Path | None) -> tuple[np.ndarray, np.ndarray] | None:
-    """The vertices and triangles of all the body's mesh geoms, in the body's frame, or None."""
+    """The vertices and triangles of the body's unmarked mesh geoms (not a bumper's look or a frame mesh: a refit
+    leaves the plugin's marked pieces alone), in the body's frame, or None."""
     from ..bench.cad import read_mesh          # not at the top: it pulls in mujoco
     if base_dir is None:
         return None
     vs, fs, n = [], [], 0
     for g in b.geoms:
-        if g.shape != "mesh":
+        if g.shape != "mesh" or g.bumper or g.frame:
             continue
         v, f = read_mesh(Path(base_dir) / g.size)
         vs.append(v @ _rot(g.rot).T + np.array(g.pos))
@@ -74,9 +78,77 @@ def _mesh(b, base_dir: Path | None) -> tuple[np.ndarray, np.ndarray] | None:
     return (np.vstack(vs), np.vstack(fs)) if vs else None
 
 
+def _wheel_cylinders(b: dict) -> list[dict]:
+    """Body `b`'s (a part.toml dict) wheel cylinders: its colliding cylinder geoms."""
+    return [g for g in b["geom"] if "cylinder" in g and g.get("collide", True)]
+
+
+def _set_tread(g: dict, on: bool) -> None:
+    """Mark wheel cylinder `g` (a part.toml geom dict) a drive wheel's tread, or not. A tread is never a bumper or a
+    piece of the frame, and is named by its body and index (<body>.tread<i>), so those marks and its name go."""
+    if on:
+        g["tread"] = True
+        for k in ("bumper", "frame", "name"):
+            g.pop(k, None)
+    else:
+        g.pop("tread", None)
+
+
+def _flag(e: dict, key: str, name: str):
+    """[body.<name>]'s `key` (true or false), or None when it isn't set."""
+    if key in e and not isinstance(e[key], bool):
+        raise _err(i18n.t("{body_name_table} {key} must be true or false, not {value}",
+                          body_name_table="[body.{}]".format(name), key=key, value=repr(e[key])))
+    return e.get(key)
+
+
+def _marked(g: dict) -> bool:
+    return bool(g.get("bumper") or g.get("frame"))
+
+
+def _marks(b: dict, orig, e: dict, root: str, base_dir, warn: list[str]) -> None:
+    """Body `b`'s (a part.toml dict) bumper and frame keys of [body.<name>] `e`. A key set true marks the body's
+    unmarked colliding geoms (a tread never) and keeps those already carrying it; geoms carrying the other mark are left
+    as they are, so the plugin's bumper pieces never join the frame perimeter, nor its frame rails the bumpers. A key
+    set false clears that mark from every geom carrying it (they become unmarked). Left out, the plugin's marks stay
+    exactly as they are, geom by geom (the add-on marks piece by piece, so one body can hold bumper pieces, frame
+    rails and unmarked ones). A marked body that touches nothing touches as a simple box, as a CAD import's does
+    (cad/build.py). A wheel (a body with a wheel cylinder) is never marked: its keys are warned about and ignored."""
+    name = orig.name
+    bumper, frame = _flag(e, "bumper", name), _flag(e, "frame", name)
+    if bumper is None and frame is None:
+        return
+    if bumper and frame:
+        raise _err(i18n.t("{body_name_table} is marked a bumper and the frame: a body is a bumper or the frame, not "
+                          "both; set one of them to false", body_name_table="[body.{}]".format(name)))
+    if _wheel_cylinders(b):
+        for key in ("bumper", "frame"):
+            if key in e:
+                warn.append(i18n.t("{overlay}: body {name} is a wheel (it has a wheel cylinder), so {key} was "
+                                   "ignored: a wheel isn't a bumper or the frame", overlay=OVERLAY, name=name, key=key))
+        return
+    if frame and orig.parent is not None:
+        warn.append(i18n.t("{overlay}: body {name} is marked as the frame, but it isn't the part's first body, {root}, "
+                           "and inspection measures the frame on the robot's own body only: take frame off it, or "
+                           "mark the frame on {root}", overlay=OVERLAY, name=name, root=root))
+    if (bumper or frame) and not any(g.get("collide", True) for g in b["geom"]):
+        _collision(b, orig, "simple", base_dir, warn)
+    for key, on in (("bumper", bumper), ("frame", frame)):      # false first: what it clears can be marked below
+        if on is False:
+            for g in b["geom"]:
+                g.pop(key, None)
+    for key, on in (("bumper", bumper), ("frame", frame)):
+        if on:
+            for g in b["geom"]:
+                if g.get("collide", True) and not g.get("tread") and not _marked(g):
+                    g[key] = True
+
+
 def _collision(b: dict, orig, mode: str, base_dir, warn: list[str]) -> None:
-    """Replace body `b`'s (a part.toml dict) colliding geoms by `mode`'s, fitted to its mesh geoms."""
-    keep = [g for g in b["geom"] if not g.get("collide", True)]
+    """Replace body `b`'s (a part.toml dict) unmarked colliding geoms by `mode`'s, fitted to its unmarked mesh geoms;
+    the plugin's bumper and frame geoms stay as they are. A wheel refit is a tread when the plugin's own wheel
+    cylinder was one (a `tread` edit then sets it either way)."""
+    keep = [g for g in b["geom"] if not g.get("collide", True) or _marked(g)]
     if mode == "none":
         b["geom"] = keep
         return
@@ -101,6 +173,8 @@ def _collision(b: dict, orig, mode: str, base_dir, warn: list[str]) -> None:
             g: dict = {"cylinder": [radius, length], "friction": WHEEL_FRICTION, "condim": WHEEL_CONDIM}
             if np.any(center):
                 g["pos"] = [float(x) for x in center]
+            if any(x.tread for x in orig.geoms if x.shape == "cylinder" and x.collide):
+                g["tread"] = True
             big = int(np.argmax(np.abs(axis)))
             if abs(axis[big]) > 1 - 1e-9:
                 if big != 2:
@@ -199,6 +273,17 @@ def apply_overlay(part: Part, edits: dict, source: str) -> tuple[Part, list[str]
                                     overlay=OVERLAY, name=name))
             else:
                 b["joint"].update(je)
+        _marks(b, orig[name], e, part.bodies[0].name, part.base_dir, warns)
+        if "tread" in e:
+            if not isinstance(e["tread"], bool):
+                raise _err(i18n.t("{body_name_table} tread must be true or false, not {value}",
+                                  body_name_table="[body.{}]".format(name), value=repr(e["tread"])))
+            cyls = _wheel_cylinders(b)
+            if not cyls:
+                warns.append(i18n.t("{overlay}: body {name} has no wheel cylinder (one that touches things), so tread "
+                                    "was ignored; set it to touch things as a wheel first", overlay=OVERLAY, name=name))
+            for g in cyls:
+                _set_tread(g, e["tread"])
     if "total_mass" in edits:
         total = _number(edits["total_mass"], "total_mass")
         free = [b for b in d["body"] if b["name"] not in fixed]

@@ -299,7 +299,8 @@ class ScrimmagePanel:
         t.itemSelectionChanged.connect(self._select_in_3d)
         lay.addWidget(t)
         lay.addWidget(_note("Mass is from the material's density (aluminum when none). Mark wheels (a collision "
-                            "cylinder about their axle) and parts that should collide."))
+                            "cylinder about their axle), parts that should collide, the bumpers and the frame's "
+                            "pieces."))
         return w
 
     def _override_editor(self, comp):
@@ -317,8 +318,12 @@ class ScrimmagePanel:
 
     def _contact_editor(self, comp):
         ed = QtWidgets.QComboBox()
-        for text, value in (("—", None), ("wheel", "wheel"), ("collide", "collide")):
-            ed.addItem(text, value)
+        ed.addItem("—", None)
+        for value in exporter.CONTACT:                  # wheel, collide, bumper, frame
+            ed.addItem(value, value)
+        ed.setToolTip("wheel: a collision cylinder about its axle (a drive wheel when it rests on the floor, z = 0); "
+                      "collide: touches things by its shape; bumper: a bumper, left out of the frame and the reach; "
+                      "frame: a piece of the frame perimeter inspection measures")
         ed.setCurrentIndex(max(ed.findData(self.st.contact.get(comp)), 0))
         ed.activated.connect(lambda i, c=comp, e=ed: self.set_contact(c, e.itemData(i)))
         return ed

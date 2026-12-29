@@ -28,8 +28,43 @@ their axis (degrees in files) or slide along it (meters). Coordinates are x forw
 **From CAD.** You don't have to write a `part.toml` by hand. The Part tab (`scrimmage edit my_robot.step`; see
 [the Part tab](part-tab.md)) turns a STEP, STL or OBJ export into part folders in this format, and its choices are
 kept in a `<name>.import.toml` next to them. For a part folder made by a CAD plugin, edits made in the Part tab (weight,
-joint range, spring, damping, friction, collision, mounts) go in `scrimmage-edits.toml` inside the folder, never in
-`part.toml`. Scrimmage applies that file when it loads the part; `part.toml` stays format 1.
+joint range, spring, damping, friction, collision, grip, drive wheels, bumpers, the frame, mounts) go in
+`scrimmage-edits.toml` inside the folder, never in `part.toml`. Scrimmage applies that file when it loads the part;
+`part.toml` stays format 1. A body's table takes:
+
+```toml
+# parts/drivetrain/scrimmage-edits.toml (written by the Part tab)
+total_mass = 12.0          # kg: scales the bodies whose mass isn't set below
+[body.wheel_fl]
+mass = 0.25                # kg; its inertia scales with it
+collision = "wheel"        # none | wheel | shaped | simple: fitted again to its mesh
+grip = "nitrile"           # see Grip, below
+tread = false              # its wheel cylinder isn't a drive wheel's tread (true: it is); unset: the plugin's
+[body.bumper_front]
+bumper = true              # it's a bumper (false: it isn't); unset: the plugin's
+[body.chassis]
+frame = true               # its collision is a piece of the frame perimeter (false: it isn't); unset: the plugin's
+[body.arm.joint]           # range, spring, damping, frictionloss, limit_solref, as in part.toml
+range = [-10, 45]
+```
+
+`tread`, `bumper` and `frame` follow the [geoms](#geoms) table's rules. `tread` sets or clears the mark on the body's
+wheel cylinders (its colliding cylinders); on a body with none it is a warning and is ignored. A `collision = "wheel"`
+refit keeps whether the plugin's wheel cylinder was a tread.
+
+The FreeCAD add-on marks bumpers and the frame piece by piece, so one body (a whole robot's root, say) can hold bumper
+pieces, frame rails and unmarked pieces. Left out, `bumper` and `frame` keep the plugin's marks exactly, geom by geom.
+`collision` refits only the body's unmarked pieces: it fits the unmarked looks (not a bumper's look) and replaces only
+the unmarked colliding geoms, so the plugin's bumper and frame geoms stay as they are. `bumper = true` marks the
+body's unmarked colliding geoms a bumper (those already a bumper stay so), and `frame = true` marks them the frame;
+geoms carrying the other mark are left as they are, so the plugin's bumper pieces never join the frame perimeter, nor
+its frame rails the bumpers. `bumper = false` or `frame = false` clears that mark from every geom carrying it, its
+looks too; they become unmarked. A body the key marks that touches nothing touches as a simple box, as a CAD import's
+does. Both set true in one body's
+table is an error; a body the plugin marked both ways piece by piece always loads. A wheel's tread is never marked,
+and on a body with a wheel cylinder `bumper` and `frame` are warnings and are ignored. `frame` on a body other than
+the part's first is a warning: inspection measures the frame on the robot's own body only. A body no longer in the
+part is a warning; its edits are dropped.
 
 **Grip.** A body's pads can be given a grip material for testing a grabber ("would grip tape help?"). The overlay's body
 table has a `grip` key, and a config's `[[part]]` has `grip` for the same thing:
@@ -441,7 +476,7 @@ Other keys:
 | `solref` | MuJoCo's default | `[timeconst, dampratio]`, the contact softness. On a `tread` geom it replaces the tread's solref, but the geom keeps solmix 1, so it is still blended 50/50 with the carpet's. |
 | `name` | none | The geom's name in the model, after the instance's prefix (`<part>.<name>`): letters, digits, `_` and `.`, unique in the part. The climber names its hook geoms so signals can find them. Not on a `tread` geom (it is named `<body>.tread<i>`). |
 | `priority` | `0` | MuJoCo's geom priority, a whole number. In a contact, the higher-priority geom's `friction`, `condim` and `solref` are used instead of mixing the two (MuJoCo takes the larger friction otherwise). Field geoms are 0; the climber's hooks are 1, so a hook's material sets its friction on a bar. Against a [soft NOTE](test-range.md#the-soft-note) a priority geom sets the friction too, but the NOTE's own squash still applies: the world gives the geom its own contact with each soft ring segment for that. |
-| `tread` | `false` | `true` marks a drive wheel's tread: the geom touching the ground that drives the robot. Its contact is a spring of the drivetrain's `tread_stiffness` (N/m per wheel) and `tread_damping` (damping ratio), so a wheel carrying a load F rests sunk F / stiffness into the carpet. A part.toml geom uses the stock defaults, 2e5 N/m and 1.0. The stock swerve modules and differential mark their wheels, and a CAD import marks every wheel that rests on the floor ([Drive wheels](part-tab.md#drive-wheels)). A tread geom must collide. |
+| `tread` | `false` | `true` marks a drive wheel's tread: the geom touching the ground that drives the robot. Its contact is a spring of the drivetrain's `tread_stiffness` (N/m per wheel) and `tread_damping` (damping ratio), so a wheel carrying a load F rests sunk F / stiffness into the carpet. A part.toml geom uses the stock defaults, 2e5 N/m and 1.0. The stock swerve modules and differential mark their wheels, a CAD import and the [FreeCAD add-on](freecad.md#prepare-the-assembly) mark every wheel that rests on the floor ([Drive wheels](part-tab.md#drive-wheels)). A tread geom must collide. |
 | `bumper` | `false` | `true` marks a bumper. It touches things with the stock bumpers' friction, 0.3 (fabric), unless it gives its own `friction`, and [inspection](inspection.md) leaves it out of the frame perimeter and the reach, as the rules do. It still follows `collide`: a CAD mesh drawn with `collide = false` and marked `bumper = true` is a bumper's look, counted for the height but never the reach. An unnamed bumper geom is named `<body>.bumper<i>` (its body and its index among the body's geoms). Not on a `tread` geom. The stock chassis's bumpers are marked; the [Part tab](part-tab.md#bumpers) marks a CAD body's pieces. |
 | `frame` | `false` | `true` marks a piece of the frame perimeter. When the robot's root body has frame geoms, [inspection](inspection.md) measures the frame as their outline (the smallest rectangle holding them all), instead of the root's largest box. Use it for a frame made of several boxes, as the stock chassis's notched frame plate is; the [Part tab](part-tab.md#the-frame) marks a CAD body's collision. An unnamed frame geom is named `<body>.frame<i>`. Not on a `bumper` or `tread` geom. |
 
