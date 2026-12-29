@@ -456,6 +456,48 @@ def test_the_part_tab_sets_a_plugin_wheels_drive_wheel_choice(part_app, tmp_path
     assert s == 200 and next(b for b in st["bodies"] if b["name"] == "arm")["changed"] == ["collision", "tread"]
 
 
+PLUGIN_BUMPER = """
+[[body]]
+name = "bump"
+parent = "base"
+mass = 0.4
+geom = [{ mesh = "meshes/arm.obj", collide = false, bumper = true }, { box = [0.4, 0.1, 0.05], bumper = true }]
+joint = { name = "bump_slide", slide = "x" }
+"""
+
+
+def test_the_part_tab_marks_a_plugin_body_a_bumper_or_the_frame(part_app, tmp_path):
+    """Plugin mode: bodies carry bumper and frame (the part's, overlay applied); set_bumper and set_frame_body write
+    the overlay's bumper and frame, a choice that is the plugin's own again taking the key out; Undo takes an edit
+    back; a body is a bumper or the frame, not both, and the choice is true or false."""
+    d = _plugin_folder(tmp_path)
+    (d / "part.toml").write_text(PLUGIN + PLUGIN_BUMPER)
+    c, _ = part_app(d)
+    bodies = {b["name"]: b for b in _state(c)["bodies"]}
+    assert bodies["bump"]["bumper"] is True and bodies["bump"]["frame"] is False
+    assert bodies["base"]["bumper"] is False and bodies["base"]["frame"] is False
+    s, st = _edit(c, "set_frame_body", body="base", frame=True)
+    assert s == 200, st
+    assert tomllib.loads((d / "scrimmage-edits.toml").read_text()) == {"body": {"base": {"frame": True}}}
+    base = next(b for b in st["bodies"] if b["name"] == "base")
+    assert base["frame"] is True and base["changed"] == ["frame"]
+    assert [g.frame for g in load_part(d).bodies[0].geoms] == [True]
+    s, b = _edit(c, "set_bumper", body="base", bumper=True)
+    assert s == 400 and b["field"] == "bumper" and "untick It's the frame" in b["message"], b
+    s, st = _edit(c, "set_bumper", body="bump", bumper=False)
+    assert s == 200 and tomllib.loads((d / "scrimmage-edits.toml").read_text())["body"]["bump"] == {"bumper": False}
+    bump = next(b for b in st["bodies"] if b["name"] == "bump")
+    assert bump["bumper"] is False and bump["changed"] == ["bumper"]
+    s, st = _edit(c, "set_bumper", body="bump", bumper=True)          # the plugin's own again: the key goes
+    assert s == 200 and "bump" not in tomllib.loads((d / "scrimmage-edits.toml").read_text())["body"]
+    s, st = _post(c, "/api/part/undo", {"version": st["version"]})
+    assert s == 200 and tomllib.loads((d / "scrimmage-edits.toml").read_text())["body"]["bump"] == {"bumper": False}
+    s, b = _edit(c, "set_frame_body", body="base", frame="yes")
+    assert s == 400 and b["field"] == "frame", b
+    s, b = _edit(c, "set_frame_body", body="nope", frame=True)
+    assert s == 400 and b["field"] == "body", b
+
+
 def test_import_made_folder_opens_its_import(part_app, tmp_path):
     c, _ = part_app()
     _built(c)

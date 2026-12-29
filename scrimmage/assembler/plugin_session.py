@@ -2,19 +2,21 @@
 
 Its part.toml is never written (the add-on writes it again on every export); the edits go in the overlay
 (`scrimmage-edits.toml`, scrimmage/parts/overlay.py), and only body-level ones: a body's weight, collision, joint
-limits, grip material (parts/grip.py) and drive wheel (tread) choice, and the part's total weight. Piece edits are refused: the folder has no
+limits, grip material (parts/grip.py), drive wheel (tread) choice and bumper and frame marks, and the part's total
+weight. Piece edits are refused: the folder has no
 pieces, only the bodies the add-on merged them into. Each edit is checked by applying it to the part before it is
 written. A poll every 0.25 s picks up outside writes of part.toml or the overlay (a re-export, a hand edit); one that
 doesn't load makes the part read-only with the reason until it loads again. Versions, history and the 409 rule are
 part_session's.
 
 Each body in the state has `typed_mass` (the weight typed here, else None) and `changed` (the overlay's keys for it:
-"mass", "collision", "grip", "tread" and the joint's "range", "spring", "damping", "frictionloss", "limit_solref"), so
+"mass", "collision", "grip", "tread", "bumper", "frame" and the joint's "range", "spring", "damping", "frictionloss", "limit_solref"), so
 the page can show which values were changed here and which come from the plugin; `grip` is the body's grip material
 (None: the default friction). A body with a wheel cylinder (a colliding cylinder: the plugin's own, or a wheel refit
 here) has `wheel` true, `tread_auto` whether the plugin made it a drive wheel's tread (the add-on's floor rule; a refit
 here of a body the plugin made no wheel of: false), and `tread` the overlay's choice (None: the plugin's); a body with
-none has `wheel` false and `tread_auto` None.
+none has `wheel` false and `tread_auto` None. `bumper` and `frame` are whether the body is a bumper (a geom of it is
+marked) and a piece of the frame (a colliding geom is), overlay applied.
 """
 
 from __future__ import annotations
@@ -48,6 +50,14 @@ def _treads(part) -> dict[str, bool]:
     return {b.name: any(g.tread for g in _wheel_cylinders(b)) for b in part.bodies}
 
 
+def _is_bumper(b) -> bool:
+    return any(g.bumper for g in b.geoms)
+
+
+def _is_frame(b) -> bool:
+    return any(g.frame for g in b.geoms if g.collide)
+
+
 class PluginSession(_Session):
     mode = "plugin"
 
@@ -61,6 +71,7 @@ class PluginSession(_Session):
         self._problem_lang: str | None = None     # the language read_only_reason is in
         self._sig = None
         self._plugin_treads: dict[str, bool] = {}     # body -> whether the plugin's own part.toml makes it a tread
+        self._plugin_marks: dict[str, tuple[bool, bool]] = {}     # body -> the plugin's own (bumper, frame)
         self._view_key = self._view = None
         with self._lock:
             self._sync()
@@ -79,7 +90,7 @@ class PluginSession(_Session):
         try:
             edits = tomltext.loads(self._overlay.read_text(encoding="utf-8")) if self._overlay.is_file() else {}
             part = load_part(self.path)
-            treads = _treads(self._base())
+            base = self._base()
         except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, PartError) as e:
             self.read_only_reason = i18n.t("{why}; fix it in a text editor", why=e)
             self._problem_lang = i18n.current_language()
@@ -87,8 +98,14 @@ class PluginSession(_Session):
             return
         if self.part is not None and edits != old:
             self._push(old)
-        self.edits, self.part, self.read_only_reason, self._plugin_treads = edits, part, None, treads
+        self.edits, self.part, self.read_only_reason = edits, part, None
+        self._plugin_said(base)
         self._bump(changed=True)
+
+    def _plugin_said(self, base) -> None:
+        """Keep what the plugin's own part.toml (`base`, no overlay) says of each body's tread, bumper and frame."""
+        self._plugin_treads = _treads(base)
+        self._plugin_marks = {b.name: (_is_bumper(b), _is_frame(b)) for b in base.bodies}
 
     def _write(self, edits: dict) -> None:
         try:
@@ -113,7 +130,8 @@ class PluginSession(_Session):
         if push:
             self._push(self.edits)
         self._write(edits)
-        self.edits, self.part, self._messages, self._plugin_treads = edits, part, [], _treads(base)
+        self.edits, self.part, self._messages = edits, part, []
+        self._plugin_said(base)
         self._sig = _sig(self.path / "part.toml", self._overlay)
         self._bump(changed=True)
         return 200, self.state()
@@ -183,6 +201,20 @@ class PluginSession(_Session):
                                                "wheel first.", body=a["body"]))
             b = body()
             b.pop("tread", None) if on is None else b.update(tread=on)
+        elif op in ("set_bumper", "set_frame_body"):
+            key = "bumper" if op == "set_bumper" else "frame"
+            on = a.get(key)
+            if not isinstance(on, bool):
+                raise EditError(key, i18n.t("{key} is true or false, not {value}.", key=key, value=repr(on)))
+            now = bodies.get(a.get("body"))
+            if on and now is not None and (_is_frame(now) if key == "bumper" else _is_bumper(now)):
+                raise EditError(key, i18n.t("{body} is the frame, and a bumper isn't part of the frame: untick It's the "
+                                            "frame first.", body=a["body"]) if key == "bumper" else
+                                i18n.t("{body} is a bumper, and a bumper isn't part of the frame: untick It's a bumper "
+                                       "first.", body=a["body"]))
+            b = body()
+            plugin = self._plugin_marks.get(a["body"], (False, False))[0 if key == "bumper" else 1]
+            b.pop(key, None) if on == plugin else b.update({key: on})      # the plugin's own again: no edit
         elif op == "set_total":
             kg = a.get("kg")
             edits.pop("total_mass", None) if kg is None else edits.update(total_mass=number(kg, "kg",
@@ -261,7 +293,7 @@ class PluginSession(_Session):
                 joints = {j.name} if j else set()
                 be = bes.get(b.name, {})
                 # what was changed here (in the overlay), as the GUI's field names; the rest is the plugin's
-                changed = sorted({k for k in ("mass", "collision", "grip", "tread") if k in be}
+                changed = sorted({k for k in ("mass", "collision", "grip", "tread", "bumper", "frame") if k in be}
                                  | set(be.get("joint", {})))
                 wheel = bool(_wheel_cylinders(b))
                 out["bodies"].append({
@@ -277,7 +309,8 @@ class PluginSession(_Session):
                     "collision": be.get("collision"), "mass": float(b.mass), "com": _floats(com),
                     "typed_mass": be.get("mass"), "grip": be.get("grip"), "changed": changed,
                     "wheel": wheel, "tread": be.get("tread"),
-                    "tread_auto": self._plugin_treads.get(b.name, False) if wheel else None})
+                    "tread_auto": self._plugin_treads.get(b.name, False) if wheel else None,
+                    "bumper": _is_bumper(b), "frame": _is_frame(b)})
             out["parts"] = [{"name": p.name, "folder": str(self.path), "total_mass": self.edits.get("total_mass"),
                              "mass": total, "com": _floats(moment / total) if total > 0 else None}]
             out["checklist"] = [{"level": "check", "text": w, "target": {"kind": "frame", "keys": []}}
