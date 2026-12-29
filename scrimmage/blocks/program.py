@@ -24,8 +24,9 @@ and start (where the robot starts: `{ hook = "climber.hook_A", bar = "rung1" }` 
 field's start until that hook touches that bar, then forward_in, left_in and turn_deg move it from there, or from the
 field's start without a hook and bar: placement.py).
 
-A `repeat` block holds its blocks as `[[block.body]]` tables (`[[block.body.body]]` one level in). Only the file's
-shape is checked here (kinds, types, ranges); names are checked against the robot elsewhere.
+A `repeat` block holds its blocks as `[[block.body]]` tables (`[[block.body.body]]` one level in). Anything else at
+the top of the file is refused, naming it: a `[range]` (the field is the robot config's) says to put it in the robot
+file. Only the file's shape is checked here (kinds, types, ranges); names are checked against the robot elsewhere.
 """
 
 from __future__ import annotations
@@ -680,6 +681,16 @@ def _program(data: dict, path: Path, head: str = "[test]") -> Program:
     if not isinstance(robot, str) or not robot:
         raise TestFileError(i18n.t("{head} robot must be the robot file's name in quotes, like \"{my_robot_toml}\"",
                                    head=head, my_robot_toml="my_robot.toml"))
+    for k in data:
+        # a [range] here was once dropped without a word, so the test ran on the plain field
+        if k == "range":
+            raise TestFileError(i18n.t("{range_table} doesn't go in a test file: the field is the robot's, so put it "
+                                       "in the robot file, {robot} (or pick the field in Setup)",
+                                       range_table="[range]", robot=robot))
+        if k not in ("test", "setup", "block"):
+            raise TestFileError(i18n.t("{key} isn't something a test file has: it has {test_table}, {setup_table} "
+                                       "and {block_table} tables", key=f"[{k}]" if isinstance(data[k], dict) else k,
+                                       test_table="[test]", setup_table="[setup]", block_table="[[block]]"))
     hooks = _strings(test.get("hooks", []), head, "hooks")
     hopper = _strings(test["hopper"], head, "hopper") if "hopper" in test else None
     chart = _strings(test["chart"], head, "chart") if "chart" in test else None
