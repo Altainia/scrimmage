@@ -34,7 +34,7 @@ A scenario step can also have:
 
 | Key | Default | What it does | Robot code reads it with |
 |---|---|---|---|
-| `game_data` | (keep) | the field's game data, sent when the step starts, such as `"R"`; `""` clears it | `getGameSpecificMessage()` |
+| `game_data` | (keep) | the field's game data, sent when the step starts, such as `"R"`; `""` clears it | `getGameData()` |
 
 ```toml
 config = "hubshift.toml"
@@ -83,7 +83,7 @@ With `timer = true`, the match time is the seconds left in the current phase, Au
   after a disable. Choosing the same mode again while it is already in it doesn't restart it.
 - **While enabled:** it counts down in simulated time and stops at 0 (it never goes below 0).
 - **While disabled:** it holds where it was.
-- **When it is -1:** in Test, with the timer off, and before the robot has been in Auto or Teleop.
+- **When it is -1:** in Utility (2026's Test), with the timer off, and before the robot has been in Auto or Teleop.
 - **Turning it on part way through a phase** starts it at that phase's full length. A changed `auto_seconds` or
   `teleop_seconds` counts from the next time that phase starts.
 - **Its precision:** the value is the phase's length minus the enabled time since the phase started, rounded to
