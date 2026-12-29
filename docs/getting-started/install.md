@@ -231,7 +231,7 @@ that doesn't ask again for this folder, so the questions don't interrupt the roo
 | | Linux | Windows | macOS |
 |---|---|---|---|
 | Component bench, launcher model | tested | tested (Windows 10 x64) | should work; untested |
-| Robot code, by hand or headless | tested, repeatable, faster than real time | x64: tested, repeatable (RobotPy REV robots: not exactly) and faster than real time; ARM: real time only | real time only; untested |
+| Robot code, by hand or headless | tested, repeatable, faster than real time | x64: tested, repeatable and faster than real time; ARM: real time only | real time only; untested |
 | Agents, the browser editor and Bench tab | tested | tested (Windows 10 x64) | untested |
 | The FreeCAD add-on | tested | tested with FreeCAD 1.1 | untested |
 

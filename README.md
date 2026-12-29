@@ -596,7 +596,7 @@ and supply voltage back into the vendor sim state:
   it: see [Java robots (Phoenix 6)](#java-robots-phoenix-6).
 
 Phoenix 6 devices (`ctre = "TalonFX:1"`, CANcoder, Pigeon 2) and REV SPARKs (`rev = "SparkMax:1"`) are bound
-directly, with no shim: Phoenix 6 for Java robots, REV for Java and RobotPy robots. See
+directly, with no shim, for Java and RobotPy robots. See
 [Java robots (Phoenix 6)](#java-robots-phoenix-6) and [REV robots](#rev-robots-spark-max-and-spark-flex).
 
 
