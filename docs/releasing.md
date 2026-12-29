@@ -13,8 +13,8 @@ Students then download `ScrimmageSetup-<version>.exe` from the
    A pre-release such as `0.2.0rc1` works too: the installer is `ScrimmageSetup-0.2.0rc1.exe`, and its Windows file
    version (which takes only numbers) is `0.2.0`.
 2. **If `lockstep/` changed, bump its version** in `lockstep/pyproject.toml`, and the lockstep versions in
-   `scrimmage/session.py` (`LOCKSTEP_VERSION`) when Scrimmage now
-   needs the newer one. The installer builds the lockstep wheel from whatever `lockstep/` holds at the tag.
+   `scrimmage/session.py` (`LOCKSTEP_VERSION`, and `REV_HELPER_VERSION` or `REV_BUS_HELPER_VERSION` for
+   the REV helper) when Scrimmage now needs the newer one. The installer builds the lockstep wheel from whatever `lockstep/` holds at the tag.
 3. **Update the pinned packages only on purpose.** `tools/installer/constraints.txt` pins every package the installer
    carries (the steps to regenerate it are in its header), and `tools/installer/wheels.sha256` pins each of those
    wheels by its SHA-256: the build stops if a downloaded wheel doesn't match. After changing `constraints.txt`, run
@@ -59,8 +59,8 @@ account (no administrator):
 - **SmartScreen:** "Windows protected your PC" appears. **More info > Run anyway** gets past it.
 - **Install without an administrator password**, with **Robot code** and **Inventor add-in** ticked.
 - **The Scrimmage shortcut:** Start menu > **Scrimmage** opens a window that says "Scrimmage is running. Keep this
-  window open while you use it; close it to stop Scrimmage." and a browser tab. **Browse…** starts in
-  `Documents\Scrimmage`.
+  window open while you use it; close it to stop Scrimmage." and a browser tab. **Open ▾ > Browse…** starts
+  in `Documents\Scrimmage`.
 - **Scrimmage terminal:** `scrimmage bench run examples/bench/pinch_car.toml` works there.
 - **The Inventor box:** it was offered and ticked. After restarting Inventor, **Send to Scrimmage** is on the
   **Assemble** tab and opens the Part tab.
