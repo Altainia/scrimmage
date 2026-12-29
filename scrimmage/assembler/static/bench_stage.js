@@ -1,9 +1,10 @@
-// The Bench tab's stage (the idea or result shown, its picture, headlines and table) and the strip of the other ideas
-// (bench.js is the tab's store).
+// The Bench tab's stage (the idea or result shown, its picture, headlines and table); the strip under it is
+// bench_strip.js (bench.js is the tab's store).
 
 import { $, h, apiFile } from "./app.js";
 import { units } from "./units.js";
-import { t, i18n } from "./i18n.js";
+import { t } from "./i18n.js";
+import { renderStrip } from "./bench_strip.js";
 import { bench, stageHooks, who, DID, JOB, changes, jobFailures, ideaOf, shownIdea, base, ideaName, ago, parseKey,
   applyState, emptyNote, missingNote, cantRun } from "./bench.js";
 import { kindOf } from "./bench_fields.js";
@@ -15,7 +16,7 @@ function ticks(text) {
 
 // -- pictures (token-protected files, fetched into blob: URLs) ----------------------------------------
 const pics = new Map();   // path -> {stamp, url, waiting}
-function picture(path, stamp) {
+export function picture(path, stamp) {
   if (!path) return null;
   const have = pics.get(path);
   if (have && have.stamp === stamp) return have.url;
@@ -110,7 +111,7 @@ export function sinceLine(now, was) {
   return parts.length ? t("Since the last run: {changes}", { changes: parts.join("; ") }) : t("The same as the last run.");
 }
 
-const listOf = (xs) => (xs.length < 2 ? xs.join("") : t("{list} and {last}", { list: xs.slice(0, -1).join(", "), last: xs[xs.length - 1] }));
+export const listOf = (xs) => (xs.length < 2 ? xs.join("") : t("{list} and {last}", { list: xs.slice(0, -1).join(", "), last: xs[xs.length - 1] }));
 
 // The stage's words for the session's result: {name, author, idea, changed, failed}.
 export function resultWords(r) {
@@ -286,77 +287,5 @@ export function cardResult(n) {
   return t("{out}, {speed} {unit}", { out, speed, unit: units.name("speed") });
 }
 
-// When a result was made, for its card: "Dec 28, 10:15 AM" in the page's language.
-function when(r) {
-  if (typeof r.t !== "number") return "";
-  return new Date(r.t * 1000).toLocaleString(i18n.lang, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-}
-
-// A card for each kept sweep and compare (state.results, newest first): its chart, its idea (or ideas), what it swept
-// and when. The one on stage stays, marked as the current one (aria-current), like an idea's.
-function resultCard(r) {
-  const url = picture((r.pictures || [])[0] || null, `${r.t}`);
-  const names = r.files.map(ideaName);
-  const keys = r.kind === "sweep" && r.table ? r.table.columns.filter((c) => !COLUMN[c]) : [];
-  const here = !!bench.result && bench.result.id === r.id;
-  return h("button", { type: "button", class: "bench-card bench-card-result", dataset: { result: r.kind, id: `${r.id}` },
-    title: r.kind === "compare" ? t("Show this comparison on the stage") : t("Show this sweep on the stage"),
-    "aria-current": here ? "true" : null,
-    onclick: () => { bench.pick = null; bench.pickResult = r.id; applyState(bench.state, true); } },
-  url ? h("img", { class: "bench-thumb", src: url, alt: "" })
-    : h("span", { class: "bench-thumb bench-thumb-empty", text: r.kind === "compare" ? t("comparison") : t("sweep") }),
-  h("strong", { class: "bench-card-name", text: r.kind === "compare" ? (names.length ? t("Comparing {names}", { names: listOf(names) }) : t("The comparison"))
-    : names[0] ? t("{name}, swept", { name: names[0] }) : t("The sweep") }),
-  keys.length ? h("span", { class: "bench-card-result-line", text: listOf(keys) }) : null,
-  h("span", { class: "bench-card-author", text: when(r) }),
-  r.ok === false ? h("span", { class: "dot dot-error", title: r.kind === "compare" ? t("the comparison failed") : t("the sweep failed") }) : null);
-}
-
-let currentKey = null;   // the strip's current card when it was last drawn: a new one is scrolled into view
-
-export function renderStrip() {
-  const s = bench.state;
-  if (!s) return;
-  const strip = $("#bench-strip");
-  const cards = (s.results || []).map(resultCard);
-  // every idea, the one on stage too (marked: you are here), so the strip is the same list wherever you are
-  strip.replaceChildren(...cards, ...(s.ideas.length ? s.ideas.map((i) => {
-    const lt = i.latest;
-    const url = picture(lt && lt.pictures ? lt.pictures.path_side : null, lt ? `${lt.t}` : "");
-    const here = !bench.resultShown && i.file === bench.shown;
-    const line = lt && lt.ok !== false ? cardResult(lt.numbers) : "";
-    return h("button", { type: "button", class: "bench-card", dataset: { file: i.file }, title: i.idea || i.name,
-      "aria-current": here ? "true" : null,
-      onclick: () => { bench.pick = i.file; bench.pickResult = null; applyState(bench.state, true); } },
-      url ? h("img", { class: "bench-thumb", src: url, alt: "" }) : h("span", { class: "bench-thumb bench-thumb-empty", text: lt ? "" : t("not run") }),
-      h("strong", { class: "bench-card-name", text: i.name }),
-      line ? h("span", { class: "bench-card-result-line", text: line }) : null,
-      h("span", { class: "bench-card-author", text: i.author || "" }),
-      i.problems.some((p) => p.level === "error") ? h("span", { class: "dot dot-error", title: t("has problems") }) : null);
-  }) : [h("p", { class: "hint", text: t("Other ideas in this folder show here.") })]));
-  // a new current card (a new sweep on stage, an idea moved to the front) is scrolled into view; the same one
-  // redrawn (a picture arriving) leaves the strip where it was scrolled to
-  const here = strip.querySelector('.bench-card[aria-current="true"]');
-  const key = here ? here.dataset.id || here.dataset.file : null;
-  if (here && key !== currentKey) {
-    // only the strip scrolls, never the page (scrollIntoView would bring the strip into view too)
-    const sr = strip.getBoundingClientRect(), cr = here.getBoundingClientRect();
-    if (cr.left < sr.left) strip.scrollLeft -= sr.left - cr.left + 8;
-    else if (cr.right > sr.right) strip.scrollLeft += cr.right - sr.right + 8;
-  }
-  currentKey = key;
-}
-
-// The strip scrolls sideways with an up-and-down mouse wheel too (a sideways wheel or trackpad already does; Ctrl +
-// wheel zooms). At either end, and when everything fits, the wheel scrolls the page as usual.
-export function initStrip() {
-  const strip = $("#bench-strip");
-  strip.addEventListener("wheel", (e) => {
-    if (e.ctrlKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
-    const max = strip.scrollWidth - strip.clientWidth;
-    if (max <= 0 || (e.deltaY < 0 && strip.scrollLeft <= 0) || (e.deltaY > 0 && strip.scrollLeft >= max - 1)) return;
-    e.preventDefault();
-    const step = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? strip.clientWidth : 1;   // lines, pages, pixels
-    strip.scrollLeft += e.deltaY * step;
-  }, { passive: false });
-}
+// What a sweep swept: the CSV's columns that aren't its numbers (the swept keys), [] for a compare or without a table.
+export const sweptKeys = (r) => (r.kind === "sweep" && r.table ? r.table.columns.filter((c) => !COLUMN[c]) : []);

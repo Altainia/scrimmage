@@ -957,6 +957,19 @@ body.on-start .tab-panel, body.on-start #undo, body.on-start #redo { display: no
 .bench-card-name { font-size: 15px; }
 .bench-card-author { font-size: 13px; color: var(--muted); }
 .bench-card .dot { position: absolute; top: 8px; right: 8px; }
+.bench-card-count { font-size: 13px; font-weight: 700; color: var(--accent-strong); }
+/* the list an idea's card (or the Compares card) opens, just above it */
+.bench-strip-list { position: fixed; z-index: 25; width: 340px; max-width: calc(100vw - 16px); overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); box-shadow: 0 6px 24px rgb(0 0 0 / 0.25); }
+.bench-strip-list[hidden] { display: none; }
+.bench-list-item { display: flex; align-items: center; gap: 4px; }
+.bench-list-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; text-align: left; font: inherit; color: var(--text); background: none; border: 1px solid transparent; border-radius: var(--radius); padding: 4px; cursor: pointer; position: relative; }
+.bench-list-row:hover, .bench-list-row:focus-visible { border-color: var(--accent); }
+.bench-list-row[aria-current="true"] { border: 2px solid var(--accent); padding: 3px; background: var(--accent-soft); }
+.bench-list-row .bench-thumb { width: 72px; flex: none; height: 40px; }
+.bench-list-text { display: flex; flex-direction: column; min-width: 0; }
+.bench-list-text strong { font-size: 14px; overflow-wrap: anywhere; }
+.bench-list-row .dot { position: absolute; top: 4px; right: 4px; }
+.bench-list-redo, .bench-list-remove { flex: none; font-size: 13px; padding: 3px 8px; }
 .bench-sweep-range { gap: 10px; align-items: flex-start; }
 .bench-sweep-range input { width: 7em; }
 .bench-compare-list { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; }

@@ -26,14 +26,15 @@
 // says how). What is typed is written in the form the file already has, `diameter_in` in inches, else meters (U3).
 //
 // The field helpers, the field rows and the Change it panel are in bench_fields.js, the stage, its pictures and table
-// and the strip in bench_stage.js, the session tools' dialogs in bench_dialogs.js.
+// in bench_stage.js, the strip and its lists in bench_strip.js, the session tools' dialogs in bench_dialogs.js.
 
 import { $, api, apiFile, notice, serial, registerTab, setTab, showPath } from "./app.js";
 import { units } from "./units.js";
 import { baseName } from "./paths.js";
 import { t, onChange } from "./i18n.js";
 import { kindOf, meters, renderChange } from "./bench_fields.js";
-import { resultWords, changedLine, renderStage, renderStrip, initStrip } from "./bench_stage.js";
+import { resultWords, changedLine, renderStage } from "./bench_stage.js";
+import { renderStrip, initStrip } from "./bench_strip.js";
 import { initDialogs } from "./bench_dialogs.js";
 
 export { included, live, redraw, fieldRow, entries, keysOf, dotted, keepTyping, restoreTyping } from "./bench_fields.js";
