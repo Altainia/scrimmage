@@ -22,6 +22,8 @@ ntcore's of "localhost") with no address at all. The apart and realtime processe
 --no-isolate, the shards share the network, and each shard (and the apart process) gets a loopback address of its own
 instead, 127.0.0.k in $SCRIMMAGE_NT_HOST: the robot programs scrimmage starts serve NetworkTables there, still on port
 5810 (scrimmage's helpers in the robot program start the server, scrimmage.nt_reader), and scrimmage reads them there.
+A robot program without those helpers (no lockstep extension, no Java agent) serves on every address, which would
+take port 5810 on every 127.0.0.k: its tests are marked nt_any_address and then run last, alone.
 Windows answers on every 127.x.y.z with no setup; Linux does too (macOS only on 127.0.0.1, unless aliased). The
 Driver Station's ports (UDP 1110, TCP 1740) are the protocol's and can't move: the tests that use them take a lock
 first (tests/fake_ds.py), so they wait for each other while everything else runs on.
@@ -51,6 +53,9 @@ from shard_plugin import platform_name  # noqa: E402
 NT_HOST_ENV = "SCRIMMAGE_NT_HOST"   # scrimmage.nt_reader.NT_HOST_ENV (this script imports nothing of scrimmage's)
 APART = "java or freecad"         # beside the shards
 LAST = "realtime and not (java or freecad)"   # after everything else, alone
+# Robot programs that serve NetworkTables on every address (no lockstep extension, no Java agent): on a shared
+# network one answers on every 127.0.0.k:5810, so the other runs' sessions find their port taken (issue 161).
+ANY_ADDRESS = "nt_any_address"
 
 
 def isolate_prefix() -> list[str]:
@@ -79,13 +84,17 @@ def can_isolate() -> bool:
 def commands(n: int, out: Path, extra: list[str], isolate: bool = False) -> list[tuple[str, list[str]]]:
     """(name, command) for the N shards, the apart process and, last, the realtime one, each with its own report and
     temp folder; with `isolate`, each shard in its own network namespace (isolate_prefix). All but the last run at
-    once; the last runs once they have all finished."""
+    once; the last runs once they have all finished. Without `isolate` the runs share the network, and the tests
+    marked nt_any_address run in the last one too: their robot program would take port 5810 on every address."""
     base = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-r", "fE"]
     shard = isolate_prefix() if isolate else []
-    runs = [(f"shard-{k}-of-{n}", shard + base + ["-m", "not (java or realtime or freecad)", "--shard", f"{k}/{n}"])
-            for k in range(1, n + 1)]
-    runs.append(("apart", base + ["-m", APART]))
-    runs.append(("realtime", base + ["-m", LAST]))
+    together, apart, last = "not (java or realtime or freecad)", APART, LAST
+    if not isolate:
+        together = f"not (java or realtime or freecad or {ANY_ADDRESS})"
+        apart, last = f"({APART}) and not {ANY_ADDRESS}", f"({LAST}) or {ANY_ADDRESS}"
+    runs = [(f"shard-{k}-of-{n}", shard + base + ["-m", together, "--shard", f"{k}/{n}"]) for k in range(1, n + 1)]
+    runs.append(("apart", base + ["-m", apart]))
+    runs.append(("realtime", base + ["-m", last]))
     return [(name, cmd + ["--shard-report", str(out / f"{name}.json"), "--basetemp", str(out / "tmp" / name), *extra])
             for name, cmd in runs]
 

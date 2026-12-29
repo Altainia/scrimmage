@@ -79,6 +79,8 @@ def test_runs_are_repeatable(tmp_path):
     assert len(logs[0]) > 200 and logs[0] == logs[1]
 
 
+@pytest.mark.realtime         # it asserts the robot keeps up with the wall clock
+@pytest.mark.nt_any_address   # no lockstep extension: the robot serves NetworkTables on every address
 def test_realtime_scenario_without_extension(tmp_path):
     """Without the lockstep extension the robot runs in real time. The onboard IMU is fed only through the extension
     (WPILib 2027's WebSocket protocol has no IMU), so this drives straight in teleop rather than running the auto,
@@ -111,6 +113,8 @@ axes = {{ 0 = [0.0, -0.6] }}
     assert float(rows[0]["x"]) - float(rows[-1]["x"]) > 1.0, (rows[0], rows[-1])   # toward red: -x
 
 
+@pytest.mark.realtime         # speed 1 without the lockstep extension: the robot runs at wall-clock speed
+@pytest.mark.nt_any_address   # tests/can_robot.toml has no lockstep flag: NetworkTables on every address
 def test_can_shim_round_trip_via_session():
     async def main():
         s = Session(ROOT / "tests" / "can_robot.toml", speed=1.0, nt=False)
