@@ -14,7 +14,7 @@ from .frame import AXES, RobotFrame
 from .settings import (COLLISIONS, BodySettings, EncoderSettings, ImportFile, JointSettings, MotorSettings,
                        MountSettings, PartSettings, _mentions, body_things, drop_couplings, remove_empty_bodies)
 from .source import STEP_SUFFIXES, UNITS
-from .. import i18n
+from .. import i18n, units
 from ..motors import MOTORS
 
 
@@ -180,7 +180,8 @@ def _set_material(imp, a):
     infill, custom = a.get("infill"), a.get("custom_density")
     if mat == "custom":
         if custom is None:
-            _fail("custom_density", i18n.t("A custom material needs a density above zero (kg per cubic meter): enter one."))
+            _fail("custom_density", i18n.t("A custom material needs a density above zero, in {unit}: enter one.",
+                                           unit=units.unit_name("density")))     # the Density box's unit
     else:
         custom = None
     try:

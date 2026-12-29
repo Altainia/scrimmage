@@ -13,6 +13,7 @@ from typing import NamedTuple
 
 import numpy as np
 
+from .. import units
 from ..i18n import N_, t
 from . import CadError
 
@@ -46,8 +47,9 @@ def density(material: str, infill: float | None = None, custom: float | None = N
     materials are `rho * (0.25 + 0.75 * infill)`, with infill (0 to 1) defaulting to 0.4."""
     if material == "custom":
         if custom is None or not math.isfinite(custom) or custom <= 0:
-            raise CadError(t("A custom material needs a density above zero (kg per cubic meter): enter one."),
-                           field="custom_density")
+            # in the unit the Part tab's Density box is in (the Units setting's: g/cm³ or lb/in³)
+            raise CadError(t("A custom material needs a density above zero, in {unit}: enter one.",
+                             unit=units.unit_name("density")), field="custom_density")
         return float(custom)
     mat = MATERIALS.get(material)
     if mat is None:
