@@ -377,6 +377,8 @@ class World:
     def _read_sensors(self) -> None:
         """Read the sensors again after a poke moved the robot or a piece (mj_forward has run): a reading is otherwise
         taken only after a physics step, so it would describe the pose before the poke until the next step."""
+        for g in self.gyros:
+            g.poked()       # a NavX3's acceleration: the velocity changed without a force
         if getattr(self, "sensors", None) is not None:
             self.sensors.update(self.data, force=True)     # a camera too, between its frames
 

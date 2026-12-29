@@ -599,16 +599,28 @@ returns unchanged:
 - `getAngle()`: the heading in degrees, counterclockwise positive, from 0 wherever the robot pointed when the gyro
   started, continuous (it goes on past 360). `getYaw()` is the same wrapped to -180 to 180, and `getRotation2d()` is
   made from it.
-- `getPitch()`, `getRoll()`: the body's, as for a Pigeon 2 (X forward, Y left, Z up; nose down is positive pitch, left
-  side up positive roll). `getQuaternion6d()` (and `getRotation3d()`, made from it) is the same attitude, its heading
-  counted as `getYaw()`'s; `getQuaternion9d()` is the same quaternion, since the compass isn't modeled.
-- `getAngularVelocity()`: rad/s about the NavX3's own X, Y and Z.
-- `getLinearAcceleration()`: m/s² along its own axes, with gravity left out (it reads 0 at rest), the body's own
-  acceleration: how its velocity changed since the last step. The name says linear acceleration, which IMUs use for
-  acceleration with gravity taken out, and StudicaLib's documentation calls it the accelerometer's reading "when not at
-  rest"; we have no NavX3 to check it on.
+- `resetYaw()`: StudicaLib's simulation takes it as an offset on `getYaw()` (and so `getRotation2d()`) alone, in the
+  robot process; Scrimmage doesn't see the call. After it, `getAngle()` and the quaternions still count from where the
+  robot pointed when the gyro started.
+- `getPitch()`, `getRoll()`: the body's, in the Pigeon 2's convention (X forward, Y left, Z up; nose down is positive
+  pitch, left side up positive roll). `getQuaternion6d()` (and `getRotation3d()`, made from it) is the same attitude,
+  its heading counted as `getYaw()`'s before any `resetYaw()`; `getQuaternion9d()` is the same quaternion, since the
+  compass isn't modeled.
+- `getAngularVelocity()`: rad/s about the NavX3's X, Y and Z, taken as the body's own X forward, Y left, Z up.
+- `getLinearAcceleration()`: m/s² along those axes, with gravity left out (it reads 0 at rest), the body's own
+  acceleration: how its velocity changed since the last step. A poke that moves the robot outside physics (a set pose,
+  a reset) reads 0 for that step, not the jump in speed. Gravity is left out because the name says linear
+  acceleration, which IMUs use for acceleration with gravity taken out.
 - `isConnected()` is true. `getMagneticField()` and `getTemperature()` are constants, not modeled: 20 µT along X and
   40 µT down (a mid-latitude field, whatever the heading), and 25 °C.
+
+The signs and axes above (pitch and roll, the angular velocity's and the linear acceleration's axes, gravity left
+out) are Scrimmage's choice, not checked on a real NavX3: StudicaLib's simulation returns whatever is written, and we
+have no NavX3 to compare with. Yaw, Angle and the units are StudicaLib's own (measured in its simulation).
+
+A NavX3 the robot code opens after it connects (in `teleop_init`, say) gets all its values as soon as StudicaLib makes
+its SimDevice. A NavX3 the config doesn't bind goes in `[robot_program] not_modeled` as its ID: `"NavX3:7@CAN_S1"`,
+`"NavX3:USB1"`, `"NavX3:/dev/ttyACM0"`.
 
 There is no Java NavX3 vendordep for WPILib 2027 yet, so a NavX3 is simulated for RobotPy robots only; a Java robot
 whose config binds one is told so. `tests/navx_probe_py` is a small RobotPy robot that opens three NavX3s.

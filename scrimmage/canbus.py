@@ -33,6 +33,8 @@ _NAVX_SHORT = re.compile(r"NavX3\[(?P<id>\d+)\]")
 # as type "NavX3[1", device "7]"
 _NAVX_SPLIT_TYPE = re.compile(r"NavX3\[\d+")
 _NAVX_SPLIT_DEVICE = re.compile(r"\d+\]")
+# ... and a serial device's path with a colon in it (/dev/serial/by-path/pci-0000:00:14.0-usb-0:1:1.0) at the first
+_NAVX_SPLIT_PATH = re.compile(r"NavX3\[/[^\]]*")
 _REV_KIND = {"SparkMax": "SparkMax", "SparkFlex": "SparkFlex", "SPARK MAX ": "SparkMax", "SPARK Flex ": "SparkFlex"}
 _BUS_NAME = re.compile(r"[A-Za-z0-9_-]+")
 # Looks like a CANPort but isn't one (can_s5, can_d20, can_s01): refused for Phoenix kinds too, as a likely typo that
@@ -102,7 +104,8 @@ def navx_canonical(typ: str, device: str) -> tuple[str, str, str]:
     """A message's (type, device) -> (type, the name the robot program gave, the name HalState keeps) for a NavX3:
     halsim_ws_client's split name joined back (("NavX3[1", "7]") -> "NavX3[1:7]", type "SimDevice"), and one on
     CAN_S0, named without its port, kept on can_s0 ("NavX3[3]" -> "NavX3[0:3]"). Anything else as given."""
-    if _NAVX_SPLIT_TYPE.fullmatch(typ) and _NAVX_SPLIT_DEVICE.fullmatch(device):
+    if (_NAVX_SPLIT_TYPE.fullmatch(typ) and _NAVX_SPLIT_DEVICE.fullmatch(device)) \
+            or (_NAVX_SPLIT_PATH.fullmatch(typ) and device.endswith("]")):
         typ, device = "SimDevice", f"{typ}:{device}"
     if typ == "SimDevice" and _NAVX_NO_BUS.match(device):
         return typ, device, with_bus(device, "can_s0")

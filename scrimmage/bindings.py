@@ -158,6 +158,17 @@ def navx_short(device: str) -> str | None:
     return f"{NAVX_KIND}:" + m["where"].replace("USB port ", "USB")
 
 
+def navx_not_on_can(spec: str) -> str | None:
+    """What follows "NavX3:" in a USB or serial NavX3's ID ("USB1", "USB", "/dev/ttyACM0"), checked as _studica_device
+    checks it (a ValueError for a bad one); None for an ID that isn't one (a CAN NavX3's, another kind's)."""
+    kind, sep, rest = spec.partition(":")
+    rest = rest.strip()
+    if kind.strip() != NAVX_KIND or not sep or not (rest.startswith("/") or rest.startswith("USB")):
+        return None
+    _studica_device({"studica": spec})
+    return rest if rest.startswith("/") else rest.partition("@")[0].strip()
+
+
 def _studica_device(cfg: dict) -> str:
     """The SimDevice name for `studica = "NavX3:3"` -> "NavX3[3]", `"NavX3:7@CAN_S1"` -> "NavX3[1:7]", `"NavX3:USB1"`
     -> "NavX3[USB port 1]", `"NavX3:USB"` -> "NavX3[USB]", `"NavX3:/dev/ttyACM0"` -> "NavX3[/dev/ttyACM0]"."""
@@ -170,9 +181,10 @@ def _studica_device(cfg: dict) -> str:
     usb = _NAVX_USB.fullmatch(ident)
     if name != NAVX_KIND or not sep or not (ident.isdigit() or usb):
         raise ValueError(i18n.t("{studica_setting}: expected \"{can_form}\" (a CAN ID 0-62, \"{bus_form}\" on another CAN "
-                                "port), \"{usb_form}\" or a serial device's path (e.g. \"{example}\")",
-                                studica_setting=setting, can_form="NavX3:<id>", bus_form="NavX3:<id>@CAN_S1",
-                                usb_form="NavX3:USB<n>", example="NavX3:3"))
+                                "port), \"{usb_form}\" (USB port n), \"{any_usb_form}\" (any USB port) or a serial "
+                                "device's path, \"{serial_form}\"", studica_setting=setting, can_form="NavX3:<id>",
+                                bus_form="NavX3:<id>@CAN_S1", usb_form="NavX3:USB<n>", any_usb_form="NavX3:USB",
+                                serial_form="NavX3:/dev/ttyACM0"))
     if usb:
         if bus_text is not None:
             raise ValueError(i18n.t("{studica_setting}: a NavX3 on USB takes no CAN bus; leave out {suffix}",
@@ -209,8 +221,8 @@ def _one_of(cfg: dict, keys: tuple[str, ...], what: str) -> None:
 # the config doesn't model gets no "nothing in the config binds it" warning or note; a part's slot left unbound
 # ("elevator.encoder": the robot reads the motor's own sensor) gets no "has no device ID" warning. Devices take the
 # ids' short forms: "SimMotor:<name>" (and SimEncoder, SimGyro), "TalonFX:<id>" (and CANcoder, Pigeon2, CANrange),
-# "SparkMax:<id>", "SparkFlex:<id>", "LaserCAN:<id>", "NavX3:<id>", a CAN device with an optional "@<bus>"; a slot is
-# "<part>.<slot>".
+# "SparkMax:<id>", "SparkFlex:<id>", "LaserCAN:<id>", "NavX3:<id>", a CAN device with an optional "@<bus>", and a NavX3
+# on USB or a serial device ("NavX3:USB1", "NavX3:USB", "NavX3:/dev/ttyACM0"); a slot is "<part>.<slot>".
 _NOT_MODELED_SIM = {"SimMotor": "ScrimmageMotor", "SimEncoder": "ScrimmageEncoder", "SimGyro": "ScrimmageGyro"}
 _NOT_MODELED_CAN = {"TalonFX": "TalonFX", "CANcoder": "CANcoder", "Pigeon2": "Pigeon2", "CANrange": "CANrange",
                     "SparkMax": "SPARK MAX", "SparkFlex": "SPARK Flex", "LaserCAN": "LaserCAN", "NavX3": "NavX3"}
@@ -235,7 +247,13 @@ def parse_not_modeled(value) -> tuple[set[tuple[str, object, str | None]], set[s
     for v in value:
         kind, sep, ident = v.partition(":")
         can_kind, can_ident, bus_text = split_spec(v)
-        if sep and ident and kind in _NOT_MODELED_SIM and not any(c.isspace() for c in ident):
+        try:
+            other = navx_not_on_can(v)      # a NavX3 on USB or a serial device: no CAN id
+        except ValueError as e:
+            raise ValueError(i18n.t("{where}: {problem}", where=f"{where}: {v!r}", problem=str(e))) from None
+        if other is not None:
+            devices.add((NAVX_KIND, other, None))
+        elif sep and ident and kind in _NOT_MODELED_SIM and not any(c.isspace() for c in ident):
             devices.add((_NOT_MODELED_SIM[kind], ident, None))
         elif sep and can_ident.isdigit() and can_kind in _NOT_MODELED_CAN:
             label = _NOT_MODELED_CAN[can_kind]
@@ -262,6 +280,8 @@ def device_key_of(kind: str, cfg: dict) -> tuple[str, object, str | None] | None
     if "scrimmage" in cfg:
         return ({"motor": "ScrimmageMotor", "encoder": "ScrimmageEncoder", "gyro": "ScrimmageGyro"}[kind],
                 str(cfg["scrimmage"]), None)
+    if isinstance(cfg.get("studica"), str) and (other := navx_not_on_can(cfg["studica"])) is not None:
+        return NAVX_KIND, other, None
     for key in ("ctre", "rev", "studica"):
         if key not in cfg:
             continue
@@ -798,6 +818,12 @@ class GyroBinding:
     def reset(self) -> None:
         self._last_yaw = None
         self._unwrapped = 0.0
+        self._last_velocity = None
+        self._last_accel = np.zeros(3)
+
+    def poked(self) -> None:
+        """The robot was moved outside physics (set_pose, move_body, a reset): its velocity changed without a force, so
+        a NavX3's next acceleration reads 0 and counts from there, not the jump in one step."""
         self._last_velocity = None
         self._last_accel = np.zeros(3)
 

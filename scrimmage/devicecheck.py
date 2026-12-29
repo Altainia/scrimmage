@@ -172,8 +172,8 @@ def check_devices(world, hal: HalState, robot_time: float) -> list[DeviceRow]:
             rows.append(DeviceRow(None, label, None, device, "extra", [], note,
                                   made_id=_config_id(label, ident, bus, several)))
     for key in sorted(d for d in hal.devices if _navx_other(d) is not None):    # a USB or serial NavX3
-        if key not in bound_keys:
-            device = _navx_other(key)
+        device = _navx_other(key)
+        if key not in bound_keys and not is_left_out(left_out, NAVX_KIND, device.partition(":")[2], None):
             rows.append(DeviceRow(None, NAVX_KIND, None, device, "extra", [],
                                   i18n.t("the robot code made {device}, but nothing in the config uses it",
                                          device=device), made_id=device))

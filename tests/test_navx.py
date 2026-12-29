@@ -219,7 +219,7 @@ def test_not_modeled_and_device_keys_know_a_navx3_on_can():
     devices, _ = parse_not_modeled(["NavX3:3", "NavX3:7@CAN_S1"])
     assert devices == {("NavX3", 3, None), ("NavX3", 7, "can_s1")}
     assert device_key_of("gyro", {"studica": "NavX3:7@CAN_S1"}) == ("NavX3", 7, "can_s1")
-    assert device_key_of("gyro", {"studica": "NavX3:USB1"}) is None
+    assert device_key_of("gyro", {"studica": "NavX3:USB1"}) == ("NavX3", "USB1", None)    # not on CAN: no bus
     with pytest.raises(ValueError, match="isn't a CAN port"):
         parse_not_modeled(["NavX3:3@canivore"])
 
@@ -317,3 +317,99 @@ def test_a_navx3_table_s_bus_is_checked_where_the_slot_is_named():
         assemble(chassis({"studica": "NavX3:7@canivore"}), ROOT / "tests")
     with pytest.raises(PartError, match=re.escape('write the bus in the ID: studica = "NavX3:7@CAN_S1"')):
         assemble(chassis({"studica": "NavX3:7", "bus": "CAN_S1"}), ROOT / "tests")
+
+
+# ------------------------------------------------------------------ review fixes
+
+SERIAL = "/dev/serial/by-path/pci-0000:00:14.0-usb-0:1:1.0"     # a by-path name: colons in it
+
+
+def test_a_busless_navx3_open_on_two_ports_is_left_to_the_ambiguity_warning():
+    hal = made(("SimDevice", "NavX3[3]"), ("NavX3[1", "3]"))
+    assert missing_navx_warnings(hal, navx_devices(navx_world("NavX3:3")), "python") == []
+
+
+def test_a_bad_navx3_binding_s_message_gives_each_form_and_a_path_as_the_path_s_example():
+    with pytest.raises(ValueError) as e:
+        _studica_device({"studica": "NavX3:-1"})
+    said = str(e.value)
+    assert '"NavX3:USB"' in said and '"NavX3:/dev/ttyACM0"' in said and '(e.g. "NavX3:3")' not in said
+
+
+@pytest.mark.parametrize("entry,key", [("NavX3:USB1", ("NavX3", "USB1", None)), ("NavX3:USB", ("NavX3", "USB", None)),
+                                       (f"NavX3:{SERIAL}", ("NavX3", SERIAL, None))])
+def test_not_modeled_takes_a_usb_or_serial_navx3(entry, key):
+    assert parse_not_modeled([entry])[0] == {key}
+    assert device_key_of("gyro", {"studica": entry}) == key
+
+
+def test_a_usb_navx3_left_out_on_purpose_is_no_extra_row():
+    w = navx_world("NavX3:3")
+    hal = made(("SimDevice", "NavX3[3]"), ("SimDevice", "NavX3[USB port 1]"))
+    assert any(r.status == "extra" for r in check_devices(w, hal, robot_time=5))
+    w.not_modeled = parse_not_modeled(["NavX3:USB1"])[0]
+    assert not [r for r in check_devices(w, hal, robot_time=5) if r.status == "extra"]
+
+
+def test_a_serial_navx3_whose_path_has_colons_is_found():
+    """halsim_ws_client splits the name at its first colon, in the path: HalState joins it back, so the device check
+    and the warnings find it, and frames to it are split the same way."""
+    wire = ("NavX3[/dev/serial/by-path/pci-0000", "00:14.0-usb-0:1:1.0]")
+    hal = made(wire)
+    assert ("SimDevice", f"NavX3[{SERIAL}]") in hal.devices
+    w = navx_world(f"NavX3:{SERIAL}")
+    (r,) = check_devices(w, hal, robot_time=5)
+    assert r.status == "ok" and r.expected == f"NavX3:{SERIAL}"
+    assert missing_navx_warnings(hal, navx_devices(w), "python") == []
+    f = json.loads(frame("SimDevice", f"NavX3[{SERIAL}]", {}))
+    assert (f["type"], f["device"]) == wire
+
+
+def test_a_teleport_writes_no_acceleration_spike():
+    """set_pose zeroes the robot's velocity outside physics: the step after reads 0, not the jump from the speed it had
+    to rest over one step."""
+    w = world_with(NAVX.format(spec="NavX3:3"))
+    w.set_robot_pose(2.0, 1.0, 180.0)
+    d = w.free_dadr
+    w.data.qvel[d:d + 3] = [3.0, 0.0, 0.0]
+    mujoco.mj_forward(w.model, w.data)
+    navx_values(w)
+    w.data.time += 0.005
+    w.set_robot_pose(0.0, 0.0, 180.0)        # at rest at once
+    v = navx_values(w)
+    assert [v[f">Acceleration {c}"] for c in "XYZ"] == pytest.approx([0.0, 0.0, 0.0], abs=1e-6)
+    w.data.time += 0.005
+    w.data.qvel[d:d + 3] = [0.05, 0.0, 0.0]  # then physics again: 10 m/s^2 along world +x, the robot's -X
+    mujoco.mj_forward(w.model, w.data)
+    v = navx_values(w)
+    assert v[">Acceleration X"] == pytest.approx(-10.0, abs=1e-3)
+
+
+def test_a_navx3_opened_after_connecting_is_written_at_once():
+    """StudicaLib registers its SimDevice with no <init, and halsim_ws_client drops values for a device that doesn't
+    exist yet: on first sight scrimmage resends all of the NavX3's values, not up to FULL_REFRESH later."""
+    import asyncio
+    from fake_robot import FakeRobot, next_port, running, wait_until
+    from scrimmage.bridge import Bridge
+
+    key = ("SimDevice", "NavX3[3]")
+
+    def navx_frames(robot, start):
+        return [m["data"] for m in robot.frames[start:] if (m["type"], m["device"]) == key]
+
+    async def main():
+        port = next_port()
+        bridge = Bridge(navx_world("NavX3:3"), "127.0.0.1", port, nt=False, speed=None, held=True)
+        async with running(bridge):
+            async with FakeRobot(port, lockstep=True) as robot:
+                await wait_until(lambda: bridge.driver is not None)
+                for _ in range(2):
+                    assert await bridge.driver.step_once() == "ok"
+                assert any(">Temperature" in d for d in navx_frames(robot, 0))   # sent before it existed: lost
+                await robot.ws.send(frame(*key, {">Yaw": 0.0}))
+                await wait_until(lambda: ("SimDevice", "NavX3[0:3]") in bridge.hal.devices)
+                mark = len(robot.frames)
+                assert await bridge.driver.step_once() == "ok"
+                sent = {k for d in navx_frames(robot, mark) for k in d}
+                assert {">Temperature", ">Connected", ">Compass X"} <= sent, sent
+    asyncio.run(main())

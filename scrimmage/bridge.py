@@ -266,6 +266,8 @@ def missing_navx_warnings(hal: HalState, expected: list[DeviceKey], language: st
         elsewhere = sorted(b for d in made if (other := split_bus(d))[0] == name and (b := other[1]) is not None)
         if bus is not None and elsewhere and NAVX_CAN_NAME.fullmatch(name):
             out.append(wrong_bus_message(device, elsewhere[0]))
+        elif bus is None and elsewhere:
+            continue    # opened on several ports: ambiguous_message says how to choose
         else:
             missing.append(_navx_said(device))
     if not missing:
@@ -516,6 +518,7 @@ class Bridge:
         self._color_expected = set(world.sensors.color_sensors()) if world.sensors is not None else set()
         self._color_present: set[DeviceKey] = set()
         self._grapple_present: set[DeviceKey] = set()   # ScrimmageGrapple devices (LaserCANs) seen this connection
+        self._navx_present: set[DeviceKey] = set()      # NavX3 SimDevices (StudicaLib's) seen this connection
         self._rev_checked = False        # REV sim availability reported for the current connection
         self.rev_state: Callable[[], str | None] = lambda: None  # "unavailable: <reason>" per the agent (console)
         # "unavailable: <reason>" per the Grapple LaserCAN helper (Java agent or RobotPy lockstep), from the console
@@ -597,6 +600,11 @@ class Bridge:
                     # The helper creates it with the robot's LaserCAN, with no <init: resend the LaserCAN's values
                     self._grapple_present.add(got[0])
                     self.cache.forget(*got[0])
+                if got[0][0] == "SimDevice" and got[0][1].startswith("NavX3[") and got[0] not in self._navx_present:
+                    # StudicaLib creates it with the robot's NavX3, with no <init: resend the NavX3's values (under the
+                    # bus-less name too, which a binding without a bus sends them under)
+                    self._navx_present.add(got[0])
+                    self._forget(got[0])
                 if got[0] in self._color_expected and got[0] not in self._color_present:
                     # REVLib creates it with the ColorSensorV3, with no <init: resend the color sensor's values
                     self._color_present.add(got[0])
@@ -903,6 +911,7 @@ class Bridge:
         self._ph_present = set()
         self._color_present = set()
         self._grapple_present = set()
+        self._navx_present = set()
         self._rev_checked = False
         self._ticks = _Ticks()
         self.recorder.reset()

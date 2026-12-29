@@ -564,7 +564,7 @@ that binds the fast-mode devices (`scrimmage = "<name>"` below) expects such cod
 `not_modeled` lists what the config leaves out on purpose, so the warnings and report notes about it don't bury the
 ones that matter: devices the robot code makes for a mechanism the config doesn't model (`"SimMotor:<name>"`,
 `"SimEncoder:<name>"`, `"SimGyro:<name>"`, `"TalonFX:<id>"`, `"CANcoder:<id>"`, `"Pigeon2:<id>"`, `"SparkMax:<id>"`,
-`"SparkFlex:<id>"`, `"NavX3:<id>"`) get no "nothing in the config binds it" warning or note, and a part's slot left unbound
+`"SparkFlex:<id>"`, `"NavX3:<id>"`, `"NavX3:USB1"`) get no "nothing in the config binds it" warning or note, and a part's slot left unbound
 (`"<part>.<slot>"`, say an encoder slot when the robot reads the motor's own sensor) gets no "has no device ID"
 warning. Everything not listed is still reported, and an entry that leaves nothing out (a part or slot the robot
 hasn't, a slot that has a device ID, a device the config binds) is a warning itself. `configs/fastmode.toml` uses it for the shooter its robot code
