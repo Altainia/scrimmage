@@ -88,6 +88,8 @@ Everything written for people to read, at the moment it is written:
   gravity, the Drive tab's readouts and push force, the Scenario tab's checks and report, the Test tab's blocks,
   Setup, chart titles and failure text, its sweep and floor spread tables, the Bench tab's boxes and stage table (a
   swept key's values too), and the Measure tab's new columns;
+- the lengths and weights in the Measure tab's instructions and pictures, a printed measurement form, and the examples
+  in a new measurement file ([measuring.md](measuring.md#the-forms));
 - a run kept by a sweep, a floor spread or an agent's MCP `test_run`, opened in the Test tab: its outcome and check
   lines are kept in every setting when the run is made, so it shows yours, and switches when you change it;
 - `report.md` beside a scenario run, a bench run's `summary.txt`, its charts (a bench sweep chart's swept-key axis

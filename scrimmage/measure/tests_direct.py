@@ -25,6 +25,7 @@ import math
 import re
 
 from .. import i18n
+from .. import units
 from ..launcher.inputs import PRESETS
 from .file import MeasureError, MeasureFile
 from .stats import Summary, summary, why
@@ -155,6 +156,14 @@ def _size(t: _Test) -> dict:
     return out
 
 
+def _length(meters: float) -> str:
+    """A length in a message about the file's readings: inches in Imperial, the unit a ball is measured in (as these
+    messages always read), else the Units setting's (mm)."""
+    if units.current_system() == "imperial":
+        return f"{meters / 0.0254:.3g} in"
+    return units.fmt(meters, "length")
+
+
 def _preset(mf: MeasureFile) -> dict:
     return PRESETS["ball"].get(mf.base, {}) if mf.base else {}
 
@@ -195,9 +204,9 @@ def _squeeze(t: _Test, size: tuple[Summary, list[float]] | None) -> dict:
                                    "{size_table} trials or a base preset in {measure_table}", where=t.where(i),
                                    size_table="[[size]]", measure_table="[measure]"))
             if height >= diameter:
-                raise t.err(i18n.t("{where} is squeezed to {height} in, which isn't less than the ball's diameter "
-                                   "({diameter} in): measure the gap between the boards", where=t.where(i),
-                                   height=f"{height / 0.0254:.3g}", diameter=f"{diameter / 0.0254:.3g}"))
+                raise t.err(i18n.t("{where} is squeezed to {height}, which isn't less than the ball's diameter "
+                                   "({diameter}): measure the gap between the boards", where=t.where(i),
+                                   height=_length(height), diameter=_length(diameter)))
             force *= (IDEAL_SQUEEZE / (1.0 - height / diameter)) ** exponent
             heights_used = True
         values.append(force)
@@ -211,17 +220,26 @@ def _drop(t: _Test) -> dict:
         if drop <= 0:
             raise t.err(i18n.t("{where} has a drop height of 0: measure from the floor to the bottom of the ball "
                                "before you let go ({drop_in_setting})", where=t.where(i),
-                               drop_in_setting="drop_in = 18"))
+                               drop_in_setting="drop_mm = 460" if units.current_system() == "metric"
+                               else "drop_in = 18"))
         if bounce > drop:
             raise t.err(i18n.t("{where} bounces higher than the drop: measure both to the bottom of the ball",
                                where=t.where(i)))
         values.append(math.sqrt(bounce / drop))
         heights.append(drop)
     warnings = []
-    off = sorted({round(h / 0.0254, 1) for h in heights if abs(h / DROP_HEIGHT - 1) > DROP_TOLERANCE})
+    metric = units.current_system() == "metric"
+    unit, factor = ("cm", 0.01) if metric else ("in", 0.0254)
+    off = sorted({round(h / factor, 1) for h in heights if abs(h / DROP_HEIGHT - 1) > DROP_TOLERANCE})
     if off:
-        warnings.append(i18n.t("the ball was dropped from {heights} in: the model's foam is tuned for an 18 in drop, "
-                               "so drop it from 18 in if you can", heights=" and ".join(f"{h:g}" for h in off)))
+        dropped = f"{' and '.join(f'{h:g}' for h in off)} {unit}"
+        # two sentences: the article before the tuned height differs ("an 18 in drop", "a 46 cm drop")
+        if metric:
+            warnings.append(i18n.t("the ball was dropped from {heights}: the model's foam is tuned for a {tuned} drop, "
+                                   "so drop it from {tuned} if you can", heights=dropped, tuned="46 cm"))
+        else:
+            warnings.append(i18n.t("the ball was dropped from {heights}: the model's foam is tuned for an {tuned} "
+                                   "drop, so drop it from {tuned} if you can", heights=dropped, tuned="18 in"))
     floor = t.text("floor", required=False)
     if floor is None:
         warnings.append(i18n.t("say what floor it bounced on ({floor_setting} in {drop_setup_table}): the model "
@@ -241,7 +259,8 @@ def _sled(t: _Test) -> dict:
         weight = t.setting(i, "sled")
         if weight <= 0:
             raise t.err(i18n.t("{where} has a sled weight of 0: weigh the sled with its load on a scale "
-                               "({sled_lb_setting})", where=t.where(i), sled_lb_setting="sled_lb = 5"))
+                               "({sled_lb_setting})", where=t.where(i),
+                               sled_lb_setting="sled_n = 22" if units.current_system() == "metric" else "sled_lb = 5"))
         values.append(t.trial(i, "pull") / weight)
     return {"friction": (summary(values), values)}
 

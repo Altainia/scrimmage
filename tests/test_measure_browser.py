@@ -95,7 +95,7 @@ def test_the_tab_opens_on_the_file_and_shows_its_tests(measure_page):
     assert page.inner_text("#measure-title") == forms.TEST["squeeze"].title
     assert page.locator("#measure-picture svg").count() == 1
     steps = page.locator("#measure-steps li").all_inner_texts()
-    assert steps == list(forms.TEST["squeeze"].steps)
+    assert steps == [forms.text(s) for s in forms.TEST["squeeze"].steps]
     assert page.input_value("#measure-by") == "J. Smith" and page.input_value("#measure-date") == "2026-11-10"
     assert page.input_value("#measure-base") == "2026-fuel"
     assert not page.locator("#measure-fit").is_visible()   # a squeeze is averaged, not fit
@@ -152,6 +152,28 @@ def test_a_new_columns_unit_follows_the_units_setting(measure_page):
     page.wait_for_function("document.querySelector('#measure-summary').textContent.includes('average 0.476 lb')")
     page.evaluate("__scrimmageMeasure.saved")
     assert tomllib.loads(path.read_text(encoding="utf-8"))["size"] == [{"mass_kg": 0.215}, {"mass_kg": 0.217}]
+
+
+def test_the_instructions_follow_the_units_setting_at_once(measure_page):
+    """A Units change shows the test's steps, needs, setup words and picture in the new units, without a reload, and
+    keeps a half-typed box."""
+    from browser_harness import page_units
+    page, _ = measure_page()
+    _pick(page, "drop")
+    steps = page.locator("#measure-steps")
+    expect(steps).to_contain_text("with its bottom at 18 in.")
+    page.fill("#measure-setup input[data-reading=floor]", "concrete")
+    page.locator("#measure-setup input[data-reading=floor]").focus()
+    page_units(page, "metric")
+    expect(steps).to_contain_text("with its bottom at 46 cm.")
+    expect(steps).not_to_contain_text("18 in")
+    expect(page.locator("#measure-need")).to_contain_text("46 cm or more")
+    expect(page.locator("#measure-setup")).to_contain_text("(460 mm)")
+    assert "46 cm" in page.locator("#measure-picture").inner_html()
+    assert page.input_value("#measure-setup input[data-reading=floor]") == "concrete"
+    assert page.evaluate("document.activeElement.dataset.reading") == "floor"
+    page_units(page, "imperial")
+    expect(steps).to_contain_text("with its bottom at 18 in.")
 
 
 def _saved_on_its_own(page):

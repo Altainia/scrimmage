@@ -8,6 +8,7 @@ import urllib.request
 import pytest
 
 from measure_helpers import WITH_BALL, ball_file, measure_file, frames, synthetic
+from scrimmage import settings
 from scrimmage.assembler import recent
 from scrimmage.assembler.server import App, classify
 from scrimmage.measure import cli, fit_cylinder, fit_launcher, forms, stats
@@ -104,13 +105,32 @@ def test_the_server_opens_each_kind_and_lists_its_tests(tmp_path, measure_app, k
         # the readings come from the same list the printed forms use
         assert [r["name"] for r in t["trial"]] == [r.name for r in form.trial]
         assert [r["name"] for r in t["setup"]] == [r.name for r in form.setup]
-        assert t["steps"] == list(form.steps) and t["picture"].startswith("<svg")
+        assert t["steps"] == [forms.text(s) for s in form.steps] and t["picture"].startswith("<svg")
         assert t["fit"] == (t["name"] in ("shot", "stroke"))
     # the other routes refuse while it's open
     assert c.get("/api/robot/state")[0] == 404 and c.get("/api/test/state")[0] == 404
     # opening it again from the start page remembers it as a measurement
     assert c.post("/api/app/open", {"path": str(p)})[0] == 200
     assert recent.recent()[0] == {**recent.recent()[0], "path": str(p.resolve()), "kind": "measure"}
+
+
+def test_the_tests_words_and_warnings_follow_the_units_setting(tmp_path, measure_app):
+    drop = "\n[drop_setup]\ndrop_in = 36\nfloor = \"concrete\"\n" + "\n[[drop]]\nbounce_in = 6\n" * 3
+    c = measure_app(_ball(tmp_path, BALL + drop))
+
+    def seen():
+        st = _state(c)
+        test = next(t for t in st["tests"] if t["name"] == "drop")
+        (field,) = st["summary"]["drop"]["fields"]
+        return " ".join(test["steps"]), test["setup"][0]["what"], " ".join(field["warnings"]), test["picture"]
+
+    settings.set_override("imperial")
+    steps, label, warnings, picture = seen()
+    assert "bottom at 18 in" in steps and "(18 in)" in label and "dropped from 36 in" in warnings
+    settings.set_override("metric")   # the same file and version: the words are not cached by language alone
+    steps, label, warnings, picture = seen()
+    assert "bottom at 46 cm" in steps and "(460 mm)" in label and "dropped from 91.4 cm" in warnings
+    assert "46 cm" in picture
 
 
 def test_each_reading_offers_the_units_the_file_reads(tmp_path, measure_app):

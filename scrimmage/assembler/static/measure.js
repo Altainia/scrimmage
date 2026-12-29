@@ -83,8 +83,8 @@ function columnUnits(test) {
   }
   return out;
 }
-// The Units setting changed (from `was`): an empty column still on the old default takes the new one; the summary's
-// numbers and the fit's speeds are shown again in the new units. A box being typed in keeps its focus and caret.
+// The Units setting changed (from `was`): an empty column still on the old default takes the new one, and the server's
+// words (the tests' lengths and weights, the summary, the fit) are asked for again in the new units.
 let unitsWas = null;
 function unitsChanged(sys) {
   const was = unitsWas;
@@ -97,32 +97,28 @@ function unitsChanged(sys) {
       if (r.units.length && !usedUnits(tst.name, r.name).size && cols[r.name] === defaultUnit(r, was)) cols[r.name] = defaultUnit(r, sys);
     }
   }
-  const act = document.activeElement;
-  const keep = act && act.closest && act.closest("#tab-measure") && act.getAttribute("aria-label")
-    ? { label: act.getAttribute("aria-label"), start: act.selectionStart, end: act.selectionEnd } : null;
-  renderSetup();
-  renderTrials();
-  renderFit();
-  if (keep) {
-    const el = [...document.querySelectorAll("#tab-measure [aria-label]")].find((x) => x.getAttribute("aria-label") === keep.label);
-    if (el) { el.focus(); try { el.setSelectionRange(keep.start, keep.end); } catch { /* not a text box */ } }
-  }
-  if (editable()) summarizing = summarize();
-  refit();
+  wordsChanged();
 }
-// The Language setting changed: the page's words again, and the server's (the tests' words, the summary's and the
-// fit's) asked for again; a box being typed in keeps its text, focus and caret (its value is in m.file already).
-async function languageChanged() {
+// The Language or Units setting changed: the page's words again, and the server's (the tests' words, the summary's and
+// the fit's) asked for again; a box being typed in keeps its text, focus and caret (its value is in m.file already).
+let wordsSeq = 0;
+async function wordsChanged() {
   if (!m.state) return;
-  const act = document.activeElement;
-  const keep = act && act.closest && act.closest("#tab-measure") && act.dataset && (act.dataset.reading || act.id)
-    ? { id: act.id, reading: act.dataset.reading, trial: act.closest("tr[data-trial]")?.dataset.trial, value: act.value,
-      start: act.selectionStart, end: act.selectionEnd } : null;
+  const seq = ++wordsSeq;
   const { status, data } = await api("GET", "/api/measure/state");
-  if (status === 200 && data.version === m.state.version) m.state = { ...data, file: m.state.file };   // the tests' words; the file as typed here
+  if (seq !== wordsSeq) return;   // a newer change is being asked for
+  // the tests' words whatever the version; the file as typed here
+  if (status === 200) m.state = data.version === m.state.version ? { ...data, file: m.state.file } : { ...m.state, tests: data.tests };
+  const act = document.activeElement;
+  // found again by id or data-*, never by its words (its aria-label is translated)
+  const keep = act && act.closest && act.closest("#tab-measure") && act.dataset && (act.dataset.reading || act.dataset.unit || act.id)
+    ? { id: act.id, reading: act.dataset.reading, unit: act.dataset.unit, trial: act.closest("tr[data-trial]")?.dataset.trial, value: act.value,
+      start: act.selectionStart, end: act.selectionEnd } : null;
   render();
   if (keep) {
-    const sel = keep.id ? `#${CSS.escape(keep.id)}` : `#measure-trials tr[data-trial="${keep.trial}"] [data-reading="${CSS.escape(keep.reading)}"], #measure-setup [data-reading="${CSS.escape(keep.reading)}"]`;
+    const sel = keep.id ? `#${CSS.escape(keep.id)}`
+      : keep.unit ? `#measure-trials [data-unit="${CSS.escape(keep.unit)}"], #measure-setup [data-unit="${CSS.escape(keep.unit)}"]`
+        : `#measure-trials tr[data-trial="${keep.trial}"] [data-reading="${CSS.escape(keep.reading)}"], #measure-setup [data-reading="${CSS.escape(keep.reading)}"]`;
     const el = document.querySelector(sel);
     if (el) {
       if (el.tagName === "INPUT") el.value = keep.value;   // as typed ("9." is 9 in the file)
@@ -580,7 +576,7 @@ export async function initMeasure() {
   window.addEventListener("pagehide", saveOnLeaving);
   unitsWas = units.system;
   units.onChange(unitsChanged);
-  onChange(languageChanged);
+  onChange(wordsChanged);
   const app = await api("GET", "/api/app/state");
   if (app.status === 200) m.appPath = app.data.display_path || app.data.path || "";
   await pollLoop();

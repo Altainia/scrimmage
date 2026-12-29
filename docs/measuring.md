@@ -67,6 +67,12 @@ scrimmage measure form shot                           # or print the page's HTML
 The tests are `size`, `squeeze`, `drop`, `sled`, `shot` and `stroke`. The Measure tab's **Print a blank form** button
 opens the same form. Fill it in by hand, bring it back, and type it in.
 
+**The forms follow the [Units setting](settings.md).** So do the Measure tab's instructions and pictures, and the
+examples in a new file. In Imperial they say what this page says (an 18 in drop, marks 24 in apart); in Metric they say
+the same steps in round metric numbers: a 15 cm ball squeezed to 11 cm, a 46 cm (460 mm) drop, marks 80 cm apart at
+240 fps (61 cm at 960 fps), and examples in mm, kg and N. The keys and units a file may use are the same either way.
+This page gives the Imperial numbers.
+
 ## The Measure tab
 
 `scrimmage edit fuel.measure.toml` opens a measurement file in the browser, in the **Measure tab**. To start a new

@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from scrimmage import settings, units
 from scrimmage.measure import file, fit_cylinder, fit_launcher, forms, tests_direct
 from scrimmage.measure.file import KIND_TESTS
 from scrimmage.measure.units import UNITS
@@ -55,7 +56,7 @@ def test_an_averaged_form_has_the_summary_boxes_and_the_value_formula(test):
     page = forms.form_html(test)
     t = forms.TEST[test]
     assert t.value and t.formula
-    assert f'<th>{t.value}<br><span class="small">{t.formula}</span></th>' in page
+    assert f'<th>{t.value}<br><span class="small">{forms.text(t.formula)}</span></th>' in page
     for name in t.summaries:
         assert f'<div class="name">{name}</div>' in page
     for box in ("average", "lowest", "highest", "spread %"):
@@ -101,7 +102,7 @@ TEACHES = {
 
 @pytest.mark.parametrize("test", forms.TESTS)
 def test_a_form_teaches_its_test(test):
-    steps = " ".join(forms.TEST[test].steps)
+    steps = " ".join(forms.text(s) for s in forms.TEST[test].steps)
     for words in TEACHES[test]:
         assert words in steps, words
 
@@ -191,6 +192,129 @@ def test_a_starter_file_is_dated_and_names_its_kind():
     text = forms.starter_toml("sled", datetime.date(2026, 11, 10))
     assert 'kind = "friction"' in text and "date = 2026-11-10" in text
     assert "# pull_lb = 4.1" in text and "pull_n" in text  # the units it may be written in
+
+
+# --------------------------------------------------------------------------------------- the Units setting (metric)
+
+# a length or weight in imperial units, in words for people: "18 in", "5.0 lb", "24 inches", "a few inches"
+IMPERIAL = re.compile(r"\d\s*(?:in|inch|inches|lb|lbs|oz|ft)\b(?!\s*,)|\binch(?:es)?\b")
+
+
+def _words(test: str) -> list[str]:
+    """Every sentence a test shows, filled for the Units setting now."""
+    t = forms.TEST[test]
+    return [forms.text(x) for x in (t.title, t.gives, *t.need, *t.steps, t.value, t.formula, *(r.what for r in
+            (*t.setup, *t.trial))) if x] + ([forms.text(t.note)] if t.note else [])
+
+
+# what the metric words of each test that has a length or weight must say
+METRIC = {
+    "squeeze": ("a 15 cm ball, 11 cm",),
+    "drop": ("46 cm or more", "about 17 cm up", "its bottom at 46 cm", "bottom of the ball (460 mm)"),
+    "shot": ("a few centimeters behind", "80 cm at 240 fps (61 cm at 960 fps gives far more)",
+             "about 9 m/s across", "10% or more apart", "(mm, cm, m) per second"),
+}
+
+
+@pytest.mark.parametrize("test", forms.TESTS)
+def test_metric_instructions_have_no_imperial_lengths_or_weights(test):
+    settings.set_override("metric")
+    words = _words(test)
+    for sentence in words:
+        assert not IMPERIAL.search(sentence), sentence
+        assert "{" not in sentence, sentence
+    for expected in METRIC.get(test, ()):
+        assert any(expected in s for s in words), expected
+
+
+def test_imperial_instructions_read_as_they_did():
+    words = " ".join(s for test in forms.TESTS for s in _words(test))
+    for expected in ("(diameter × 0.75: a 5.9 in ball, 4.4 in)", "18 in or more", "(about 6.5 in up)",
+                     "with its bottom at 18 in.", "bottom of the ball (18 in)", "a few inches behind the ball's path",
+                     "Space them for 20 or more frames: for a shot about 9 m/s across, 30 in at 240 fps (24 in at 960 "
+                     "fps gives far more).", "Shoot at two or more wheel speeds, 10% or more apart.",
+                     "the marks' unit (in, mm, cm, m) per second"):
+        assert expected in words, expected
+
+
+@pytest.mark.parametrize("test", forms.TESTS)
+def test_a_metric_form_prints_metric_words_and_picture(test):
+    settings.set_override("metric")
+    page = forms.form_html(test)
+    body = page[page.index("<body>"):]
+    words = re.sub(r"<span class=\"small\">[^<]*  [^<]*</span>", "", body)   # the units to circle: all a file reads
+    words = re.sub(r"<svg.*?</svg>", "", words, flags=re.S)
+    assert not IMPERIAL.search(re.sub(r"<[^>]+>", " ", words))
+    drawn = " ".join(ET.fromstring(forms.picture(test)).itertext())
+    assert not IMPERIAL.search(drawn) and ">in</text>" not in forms.picture(test), drawn   # the ruler's unit
+    assert forms.picture(test) in page
+
+
+def test_the_metric_pictures_say_metric_values():
+    settings.set_override("metric")
+    drop = [e.text for e in ET.fromstring(forms.picture("drop")).iter() if e.tag.endswith("text")]
+    assert {"15", "30", "46", "cm"} <= set(drop) and "let go beside the ruler: 46 cm" in drop
+    assert "61 cm at 960 fps" in forms.picture("shot")
+    assert ">44</text>" in forms.picture("squeeze")
+    for test, swaps in forms.METRIC_PICTURE.items():
+        for old, _ in swaps:
+            assert old in forms.picture(test, "imperial"), (test, old)   # a redrawn picture can't skip one
+
+
+METRIC_EXAMPLES = {
+    "size": ("circumference_mm = 470", "or diameter_mm = 150, read across"),
+    "squeeze": ("tare_n = 5.3", "squeezed_to_mm = 110", "force_n = 44"),
+    "drop": ("drop_mm = 460", "bounce_mm = 165", "(460 mm)"),
+    "sled": ("sled_n = 22", "pull_n = 18"),
+    "shot": ("marks_mm = 610",),
+    "stroke": ("bore_mm = 27", "rod_mm = 8", "stroke_mm = 150", "load_mass_kg = 1"),
+}
+
+
+@pytest.mark.parametrize("test", forms.TESTS)
+def test_a_metric_starter_file_has_metric_examples_that_read(tmp_path, test):
+    settings.set_override("metric")
+    text = forms.starter_toml(test)
+    for line in METRIC_EXAMPLES[test]:
+        assert line in text, (line, text)
+    assert not re.search(r"_(in|lb) = ", text)
+    if test == "shot":
+        return   # its example fit: below
+    p = tmp_path / f"{test}.measure.toml"
+    p.write_text(_uncommented(text), encoding="utf-8")
+    mf = file.load(p)
+    if test == "stroke":
+        assert fit_cylinder.fit(mf).model_time > 0
+    else:
+        assert tests_direct.values(mf)
+
+
+def test_the_metric_shot_starters_examples_fit_when_uncommented(tmp_path):
+    from measure_helpers import SETUP
+    settings.set_override("metric")
+    (tmp_path / "shooter.toml").write_text(SETUP, encoding="utf-8")
+    p = tmp_path / "shots.measure.toml"
+    p.write_text(_uncommented(forms.starter_toml("shot"), drop=("ball =",)), encoding="utf-8")
+    assert fit_launcher.fit(file.load(p)).fitted == ("stiffness_n",)
+
+
+def test_the_new_sentences_are_translated(tmp_path, monkeypatch):
+    """The shot's spacing sentence and the lengths' sentences are one msgid each, filled per units."""
+    import json
+
+    from scrimmage import i18n
+    (tmp_path / "xx.json").write_text(json.dumps({
+        "Space them for {frames} or more frames: for a shot about {speed} across, {spacing} at 240 fps ({wide_spacing} at "
+        "960 fps gives far more).": "XX {frames} {speed} {spacing} {wide_spacing}"}), encoding="utf-8")
+    monkeypatch.setattr(i18n, "LOCALES", tmp_path)
+    i18n.reload()
+    try:
+        settings.set_override("metric")
+        with i18n.fixed("xx"):
+            assert "XX 20 9 m/s 80 cm 61 cm" in [forms.text(s) for s in forms.TEST["shot"].steps]
+    finally:
+        monkeypatch.undo()
+        i18n.reload()
 
 
 # --------------------------------------------------------------------------------------------------- the pictures
@@ -285,7 +409,7 @@ def test_the_shot_pictures_path_rises_across_vertical_marks():
 
 
 def test_the_shot_forms_spacing_example_gives_enough_frames_but_not_far_more():
-    step = forms.TEST["shot"].steps[1]
+    step = forms.text(forms.TEST["shot"].steps[1])
     assert f"about {forms.TYPICAL_SPEED:g} m/s across, {forms.spacing_in(240)} in at 240 fps" in step
     frames = forms.spacing_in(240) * INCH * 240 / forms.TYPICAL_SPEED
     assert fit_launcher.GOOD_FRAMES <= frames <= 1.5 * fit_launcher.GOOD_FRAMES
@@ -300,4 +424,4 @@ def test_the_drop_picture_step_and_example_agree_on_the_bounce():
     floor, per_inch = 280.0, 11.0  # the picture's ruler: 0 at the floor line, 11 units to the inch
     example = next(r for r in forms.TEST["drop"].trial if r.name == "bounce").example
     assert (floor - bottom) / per_inch == pytest.approx(example)
-    assert f"about {example:g} in up" in " ".join(forms.TEST["drop"].steps)
+    assert f"about {example:g} in up" in " ".join(forms.text(s) for s in forms.TEST["drop"].steps)
