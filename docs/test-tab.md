@@ -108,7 +108,8 @@ a tank drive runs its two sides in opposite directions, a swerve drive points it
 It slows down as it nears its angle (the block's volts are the most it uses) and pushes back if the robot swings
 past, so it ends within 2° of the angle and nearly still, instead of coasting on after the wheels stop. If the robot
 stalls short of its angle (wheels that scrub hard as it turns), it pushes harder the longer it stays stuck, up to the
-block's volts.
+block's volts, and keeps that push until it gets there, so a robot that breaks free and sticks again doesn't start
+from nothing each time.
 Any other robot (mecanum, say) has no **drive** or **turn** block: spin the drive motors one by one instead. The
 problem text on such a robot is "drive works on a tank or swerve drive; spin the drive motors instead". A robot with
 no drivetrain at all gets the problem "drive needs a drivetrain".

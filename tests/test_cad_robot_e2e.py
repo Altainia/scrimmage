@@ -267,7 +267,10 @@ def test_the_drive_block_drives_the_cad_drivetrain_its_distance_straight_ahead(c
 @pytest.mark.parametrize("degrees", [90, -90])
 def test_the_turn_block_turns_the_cad_drivetrain_its_angle_and_holds_it(cad_robot, degrees):
     """turn 90 degrees either way, then wait 2 s: the CAD robot has turned its angle within 3 degrees, as the stock
-    tank and swerve drives do (it slows into its angle rather than coasting past)."""
-    _, _, dyaw = _block_run(cad_robot, f'[[block]]\ndo = "turn"\ndegrees = {degrees}\n'
+    tank and swerve drives do (it slows into its angle rather than coasting past). Its wheels scrub hard, so it
+    stalls a few degrees short and its stall push (blocks/run.py, TURN_PUSH_V_S) has to carry it in: within 7 s, not
+    the default 10, so a push that creeps up on the angle half a degree a stall (it took 10.3 s, and ran out at 87
+    degrees on CI) fails here rather than by a hair on a slower or differently rounding machine."""
+    _, _, dyaw = _block_run(cad_robot, f'[[block]]\ndo = "turn"\ndegrees = {degrees}\ntimeout = 7\n'
                                        '[[block]]\ndo = "wait"\nseconds = 2\n')
     assert dyaw == pytest.approx(degrees, abs=3)
