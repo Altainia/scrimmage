@@ -305,12 +305,19 @@ again. If an edit is about a body that has since gone from the CAD, you get a wa
 
 **Drive wheel (tread)** shows on a body with a wheel cylinder (the plugin's, or one set to touch things as a wheel
 here). Its first choice is what the plugin wrote: the FreeCAD add-on makes a wheel resting on the floor, z = 0 of the
-Assembly, a drive wheel ([Prepare the Assembly](freecad.md#prepare-the-assembly)), so it reads **From the CAD plugin: yes (it rests on the
-floor)** or **From the CAD plugin: no**. **Yes** or **No** saves `tread = true` or `false` in the body's table; picking
+Assembly, a drive wheel ([Prepare the Assembly](freecad.md#prepare-the-assembly)), so it reads **From the CAD plugin:
+yes (it rests on the floor)** or **From the CAD plugin: no**. **Yes** or **No** saves `tread = true` or `false` in the body's table; picking
 the plugin's choice again takes it out. A wheel you set to touch things as a wheel here keeps the plugin's answer.
 **It's a bumper** and **It's the frame** start from the plugin's marks (the add-on's **bumper** and **frame** contact
-marks) and save `bumper` and `frame` the same way; ticking a box back to what the plugin wrote takes the key out. Each
-of these rows says **Changed here** or **From the CAD plugin**, and **Undo** takes a change back.
+marks). The add-on marks piece by piece, so a body can be partly a bumper or partly the frame (a whole robot's root
+with its bumpers and frame rails): the box then shows a dash and **Some pieces: from the CAD plugin**, and a
+partly-marked box doesn't gray out the other. Ticking a box saves `bumper = true` (or `frame = true`) in the body's
+table, which marks the whole body's collision; ticking it again saves `false`, and once more takes the key out, back
+to the plugin's pieces. On a box the plugin ticked or left clear, ticking it back to the plugin's choice takes the key
+out. A changed **How it touches things** refits only the unmarked pieces, so the plugin's bumper and frame pieces stay.
+A wheel can't be a bumper or the frame: both boxes are grayed out on it, and a drive wheel has no **Grip** (its tread
+keeps its own friction). Each of these rows says **Changed here** or **From the CAD plugin**, and **Undo** takes a
+change back.
 
 A known limit: parts made by a plugin get no **Try it** slider.
 

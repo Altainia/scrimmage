@@ -50,12 +50,19 @@ range = [-10, 45]
 
 `tread`, `bumper` and `frame` follow the [geoms](#geoms) table's rules. `tread` sets or clears the mark on the body's
 wheel cylinders (its colliding cylinders); on a body with none it is a warning and is ignored. A `collision = "wheel"`
-refit keeps whether the plugin's wheel cylinder was a tread. `bumper = true` marks every geom of the body (its looks
-too, which count for the bumper height); `frame = true` marks its colliding geoms. A marked body that touches nothing
-touches as a simple box, as a CAD import's does. A body is a bumper or the frame, not both (an error), a tread is
-never either, and `frame` on a body other than the part's first is a warning: inspection measures the frame on the
-robot's own body only. Left out, the plugin's marks stay, a collision refit included. A body no longer in the part is
-a warning; its edits are dropped.
+refit keeps whether the plugin's wheel cylinder was a tread.
+
+The FreeCAD add-on marks bumpers and the frame piece by piece, so one body (a whole robot's root, say) can hold bumper
+pieces, frame rails and unmarked pieces. Left out, `bumper` and `frame` keep the plugin's marks exactly, geom by geom.
+`collision` refits only the body's unmarked pieces: it fits the unmarked looks (not a bumper's look) and replaces only
+the unmarked colliding geoms, so the plugin's bumper and frame geoms stay as they are. `bumper = true` or `false`
+sets or clears the bumper mark on every colliding geom of the body, and `frame = true` or `false` the frame mark;
+setting one true takes the other off those geoms (a geom is a bumper or the frame). Looks keep their marks. A body
+the key marks that touches nothing touches as a simple box, as a CAD import's does. Both set true in one body's
+table is an error; a body the plugin marked both ways piece by piece always loads. A wheel's tread is never marked,
+and on a body with a wheel cylinder `bumper` and `frame` are warnings and are ignored. `frame` on a body other than
+the part's first is a warning: inspection measures the frame on the robot's own body only. A body no longer in the
+part is a warning; its edits are dropped.
 
 **Grip.** A body's pads can be given a grip material for testing a grabber ("would grip tape help?"). The overlay's body
 table has a `grip` key, and a config's `[[part]]` has `grip` for the same thing:

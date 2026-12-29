@@ -86,7 +86,8 @@ save and export; the exporter reads the saved placements and warns when joints d
   - **bumper**: the component is a bumper ([bumper geoms](parts.md#geoms)): its look is a mesh of its own
     (`meshes/<body>.bumper.stl`, `bumper = true`), counted for the bumper height, and it touches things by a box
     about it (along its body's axes) marked `bumper = true`, with the bumpers' low friction. [Inspection](inspection.md)
-    leaves both out of the frame perimeter and the reach. Mark each bumper piece; a bumper with a gap is two pieces.
+    leaves both out of the frame perimeter and the reach. Mark each bumper piece; a bumper with a gap is two pieces. A bumper piece on a wheel's body is
+    left out of the wheel's cylinder. A piece with nothing to draw (no solid or face) adds nothing.
   - **frame**: the component is a piece of the frame perimeter: it touches things by a box about it marked
     `frame = true`, and inspection measures the frame as the outline of all of them. Its look stays in the body's
     mesh. Mark frame pieces on the grounded body only: a frame piece on a body that moves gets a warning, as
