@@ -518,7 +518,7 @@ ones an `ids` table accepts.) `configs/kitbot.toml` is fully commented. In brief
 | `[[analog]] port = 0` | `AnalogInput` voltage | `offset + volts_per_unit · joint position` |
 | `[[digital]] channel = 9` | `DigitalInput`, active-low by default | true while the joint is in `[min, max]` |
 | a cylinder's `valve = "PCM:3"` (or `"PCM:4,5"`) | `Solenoid(bus, PneumaticsModuleType.CTRE_PCM, 3)` (WPILib 2027: the `CANPort` first; or a `DoubleSolenoid`) reads `<output`; the PCM's `<closed_loop` (on once the module is made; `Compressor.disable()` turns it off) runs the compressor | the cylinder's valve: extend, retract or hold; sends the PCM `>pressure_switch`, `>on` and `>current` |
-| a cylinder's `valve = "PH:3"` (or `"PH:4,5"`) | the same on a REV Pneumatic Hub, (`PneumaticsModuleType.REV_PH`), relayed by the lockstep extension; `getPressure()` reads 0 | the same, into the hub's switch, compressor and current |
+| a cylinder's `valve = "PH:3"` (or `"PH:4,5"`) | the same on a REV Pneumatic Hub (`PneumaticsModuleType.REV_PH`), relayed by the lockstep extension; `getPressure()` reads 0 | the same, into the hub's switch, compressor and current |
 | `[[sensor]] kind = "beam"`, `dio = 4` | `DigitalInput(4)`, active-low by default | false while a game piece breaks the beam from `from` to `to` |
 | `[[sensor]] kind = "distance"`, `analog = 0` (or `dio`) | `AnalogInput(0)` voltage (or a `DigitalInput`) | `volts_per_m` × the distance to the first piece (or anything) it sees, 0 to 5 V (or on closer than `threshold`) |
 | `[[sensor]] kind = "color"`, `i2c = "mxp"` | REVLib's `ColorSensorV3(I2C.Port.PORT_1)` (`"onboard"` is `PORT_0`): SimDevice `REV Color Sensor V3[1,82]` | the color, IR and proximity of the piece in front, within 10 cm |
@@ -530,7 +530,7 @@ Motor types include `CIM, MiniCIM, Bag, Vex775Pro, NEO, NEO550, NeoVortex, Falco
 The constants come from WPILib's `DCMotor`. For anything else, pass a table:
 `motor = {stall_torque=, stall_current=, free_current=, free_rpm=}`.
 Brake/coast at neutral is modeled: brake shorts the motor for back-EMF braking, and coast opens it.
-Disabled robots output neutral, the same as on a real roboRIO.
+Disabled robots output neutral, the same as on a real robot controller.
 
 Four more sections tell Scrimmage how to run the robot (all optional). This is an example: the values come from `configs/kitbot.toml`, plus optional keys with their defaults (`start_timeout` 30, `nt_port` 5810, `[session] step_timeout` 10):
 
@@ -1194,7 +1194,7 @@ The end-to-end tests launch the bridge and a RobotPy program and check, among ot
   the kitbot). RobotPy 2027's beta has no wheels for Windows on ARM yet (it has them for Linux, macOS 13 or later
   and Windows x64), so a RobotPy robot can't run there for now.
 - **Brownout is reported, not enforced.** Battery voltage reaches the robot code, but outputs are not
-  disabled below 6.8 V the way a roboRIO would.
+  disabled below brownout the way a real robot controller would.
 - **No faults and no CAN bus load.** A breaker can't trip, a wire or a CAN bus can't come loose, and a busy bus is
   never slower. These and other things left for later are in [docs/future-work.md](docs/future-work.md).
 - **One robot** per bridge, the same as Synthesis, and **one session per MCP server**.
