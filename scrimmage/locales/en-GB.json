@@ -48,7 +48,6 @@
     "one": "{count} piece in {body} is still guessed as aluminium",
     "other": "{count} pieces in {body} are still guessed as aluminium"
   },
-  "A custom material needs a density above zero (kg per cubic meter): enter one.": "A custom material needs a density above zero (kg per cubic metre): enter one.",
   "A motor on a slide needs a spool diameter (meters): enter one.": "A motor on a slide needs a spool diameter (metres): enter one.",
   "The floor must be a number (CAD meters along up): enter one.": "The floor must be a number (CAD metres along up): enter one.",
   "Aluminum 6061": "Aluminium 6061",
