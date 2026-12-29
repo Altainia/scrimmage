@@ -150,57 +150,72 @@ function treadRow(c, b) {
 
 // Plugin mode: say on a choice's row whether it was changed here (the overlay has `key` for the body) or is the CAD
 // plugin's, as data-from="here" | "plugin" and a line (a choice has no box to empty, so not part_helpers' origin()).
-function markOrigin(c, b, key, row) {
+// `mixed`: the plugin's choice is "some pieces" (it marks piece by piece), and the line says so.
+function markOrigin(c, b, key, row, mixed = false) {
   if (!c.plugin) return row;
   const here = (b.changed || []).includes(key);
   row.dataset.from = here ? "here" : "plugin";
-  row.append(h("p", { class: "hint part-origin", text: here ? t("Changed here.") : t("From the CAD plugin.") }));
+  row.append(h("p", { class: "hint part-origin", text: here ? t("Changed here.")
+    : mixed ? t("Some pieces: from the CAD plugin.") : t("From the CAD plugin.") }));
   return row;
 }
 
-// Set to only show (a plugin part's body: only when set so here; the plugin's own collision may touch).
-const onlyShows = (c, b) => (c.plugin ? b.collision : b.collision || "none") === "none";
+// Set to only show: nothing of the body's own touches things (a plugin part's body: its plugin collision, or none
+// set here; the state's only_shows).
+const onlyShows = (c, b) => (c.plugin ? !!b.only_shows : (b.collision || "none") === "none");
 
-// "It's a bumper" (the op set_bumper; plugin mode too, marked as its other rows): its pieces are built as bumper geoms, which inspection leaves out
-// of the frame perimeter and the reach. A bumper always touches things: set to only show, it touches as a simple box.
-// A body is a bumper or the frame, never both (the ops refuse it): while one is ticked the other is grayed out and its
-// hint says why.
-function bumperRow(c, b) {
-  const check = h("input", { type: "checkbox", id: "part-bumper" });
-  check.checked = !!b.bumper;
-  check.disabled = !!c.ro || (!b.bumper && !!b.frame);
-  check.addEventListener("change", () => { if (live(check)) editOp("set_bumper", { body: b.name, bumper: check.checked }); });
-  const hint = !b.bumper && b.frame
-    ? t("It's the frame, and a bumper isn't part of the frame: untick It's the frame to make it a bumper.")
-    : b.bumper && onlyShows(c, b)
-      ? t("It touches things as a simple box, as bumpers do. Inspection leaves it out of the frame and the reach.")
-      : t("Bumpers can stick out past the frame: inspection leaves them out of the frame and the reach.");
-  return markOrigin(c, b, "bumper", h("div", { class: "field part-own", dataset: { field: "bumper" } },
-    h("label", { class: "part-check-label", for: "part-bumper" }, check, " " + t("It's a bumper")),
-    h("p", { class: "hint", text: hint })));
+// Plugin mode: the bumper and frame choice a click on the box makes. The plugin's marks may be "mixed" (some pieces of
+// the body marked: the add-on marks piece by piece); a tick then cycles some pieces -> all -> none -> some pieces
+// again (null: the key goes, back to the plugin's own). A plain choice just flips; picking the plugin's own again takes
+// the key out on the server.
+function nextMark(now, plugin) {
+  if (plugin === "mixed") return now === "mixed" ? true : now === true ? false : null;
+  return now !== true;
 }
 
-// "It's the frame" (the op set_frame_body; plugin mode too): its collision is built as frame geoms, and inspection measures
-// the frame perimeter by the outline of every frame geom on the robot's body (rails marked one by one are outlined
-// together), not by the largest box there (a belly pan, say). Set to only show, it touches as a simple box.
-function frameRow(c, b) {
-  const check = h("input", { type: "checkbox", id: "part-frame" });
-  check.checked = !!b.frame;
-  check.disabled = !!c.ro || (!b.frame && !!b.bumper);
-  check.addEventListener("change", () => { if (live(check)) editOp("set_frame_body", { body: b.name, frame: check.checked }); });
-  const hint = !b.frame && b.bumper
-    ? t("It's a bumper, and a bumper isn't part of the frame: untick It's a bumper to make it the frame.")
-    : b.frame && onlyShows(c, b)
-      ? t("It touches things as a simple box, so inspection can measure the frame perimeter by it.")
-      : t("Inspection measures the frame perimeter around every body marked as the frame, not the largest plate.");
-  return markOrigin(c, b, "frame", h("div", { class: "field part-own", dataset: { field: "frame" } },
-    h("label", { class: "part-check-label", for: "part-frame" }, check, " " + t("It's the frame")),
-    h("p", { class: "hint", text: hint })));
+// "It's a bumper" (the op set_bumper) and "It's the frame" (set_frame_body), one checkbox row each. A bumper's pieces
+// are built as bumper geoms, which inspection leaves out of the frame perimeter and the reach; a frame body's
+// collision is built as frame geoms, and inspection measures the frame perimeter by the outline of every frame geom
+// on the robot's body (rails marked one by one are outlined together), not by the largest box there (a belly pan,
+// say). Set to only show, either touches as a simple box. A body is a bumper or the frame, never both (the ops refuse
+// it): while one is ticked the other is grayed out and its hint says why. Plugin mode: a mark may be "mixed" (an
+// indeterminate box, which doesn't gray out the other), and a wheel can't be either (both grayed, saying why).
+function markRow(c, b, key) {
+  const bumper = key === "bumper";
+  const other = bumper ? "frame" : "bumper";
+  const id = bumper ? "part-bumper" : "part-frame";
+  const now = b[key], otherOn = b[other] === true || (!c.plugin && !!b[other]);
+  const wheel = c.plugin && !!b.wheel;
+  const check = h("input", { type: "checkbox", id });
+  check.checked = now === true || (!c.plugin && !!now);
+  check.indeterminate = now === "mixed";
+  check.disabled = !!c.ro || wheel || (!check.checked && otherOn);
+  check.addEventListener("change", () => {
+    if (!live(check)) return;
+    const on = c.plugin ? nextMark(now, b[`${key}_plugin`]) : check.checked;
+    editOp(bumper ? "set_bumper" : "set_frame_body", { body: b.name, [key]: on });
+  });
+  const hint = wheel ? t("It's a wheel, and a wheel isn't a bumper or the frame.")
+    : !check.checked && otherOn
+      ? (bumper ? t("It's the frame, and a bumper isn't part of the frame: untick It's the frame to make it a bumper.")
+        : t("It's a bumper, and a bumper isn't part of the frame: untick It's a bumper to make it the frame."))
+      : check.checked && onlyShows(c, b)
+        ? (bumper ? t("It touches things as a simple box, as bumpers do. Inspection leaves it out of the frame and the reach.")
+          : t("It touches things as a simple box, so inspection can measure the frame perimeter by it."))
+        : (bumper ? t("Bumpers can stick out past the frame: inspection leaves them out of the frame and the reach.")
+          : t("Inspection measures the frame perimeter around every body marked as the frame, not the largest plate."));
+  return markOrigin(c, b, key, h("div", { class: "field part-own", dataset: { field: key } },
+    h("label", { class: "part-check-label", for: id }, check, " " + (bumper ? t("It's a bumper") : t("It's the frame"))),
+    h("p", { class: "hint", text: hint })), b[`${key}_plugin`] === "mixed");
 }
+const bumperRow = (c, b) => markRow(c, b, "bumper");
+const frameRow = (c, b) => markRow(c, b, "frame");
 
 // A body touches things when it is set to (plugin mode: unless set to only show; the plugin's own may touch). A
-// wheel's tread keeps its own friction, so a wheel has no grip.
-const touches = (c, b) => (c.plugin ? (b.collision || "plugin") : b.collision || "none") !== "none" && b.collision !== "wheel";
+// wheel's tread keeps its own friction, so a wheel has no grip (plugin mode: a drive wheel, its tread the overlay's
+// choice or else the plugin's).
+const touches = (c, b) => (c.plugin ? (b.collision || "plugin") : b.collision || "none") !== "none" && b.collision !== "wheel"
+  && !(c.plugin && b.wheel && (b.tread ?? b.tread_auto));
 let gripOwnAsked = null;    // the body whose Grip picker shows "My own number…" before a number is typed
 onPart(() => { if (part.sel.kind !== "body") gripOwnAsked = null; });
 
