@@ -2,7 +2,7 @@
 // buttons. Loaded on its own by bench.js (a failure here leaves the stage working). See /api/bench/* in the docstring
 // of scrimmage/assembler/server.py for the API contract.
 //
-//   View        /api/bench/view of the idea in three.js (as the Robot tab's view3d.js draws a robot): turn, pan and
+//   View        /api/bench/view of the idea in three.js, on view_base.js as the Robot tab's view3d.js: turn, pan and
 //               zoom about the shape under the pointer (orbitpivot.js), an axis triad in the corner and, while the
 //               pointer is over or focus is in a field tied to an axis, its marker on the shape (bench_axes.js);
 //               the selected shape's handles, dragged to move, resize and turn it (bench_handles.js; their presses
@@ -38,16 +38,15 @@
 // or null} each), dragLabel (the live label while a drag goes on, else null), settling (a released drag's edit not
 // drawn yet), handleTo(i, amount) (where to drag handle i to move it by meters or degrees), pickHandle(x, y),
 // toScreen([x, y, z]), target (the camera's), cameraPos, lookFrom([x, y, z]) (the camera from that direction of its
-// target)}.
+// target), viewBase (the view: view_base.js createView's, null before the editor first opens or without WebGL)}.
 
 import * as THREE from "three";
-import { OrbitControls } from "./vendor/OrbitControls.js";
 import { cursorOrbit } from "./orbitpivot.js";
 import { makeTriad, showMarker, clearMarker, markerColor, markerEnds } from "./bench_axes.js";
 import { attachHandles } from "./bench_handles.js";
 import { $, h, api, notice } from "./app.js";
 import { meshGeometry, primitive, setPose, geomMaterial } from "./scene3d.js";
-import { theme } from "./theme.js";
+import { createView } from "./view_base.js";
 import {
   bench, stageHooks, onBench, render, fieldRow, entries, missingNote, cantRun, keysOf, dotted, included, entryOf, shownIdea,
   editOp, redraw, keepTyping, restoreTyping, drawnVersion, parseKey, valueOf, setKeys,
@@ -69,7 +68,6 @@ const HOVER = new THREE.Color(0x5b8fd6);
 const SELECTED = new THREE.Color(0x1d6fd6);
 const OUTLINE = new THREE.LineBasicMaterial({ color: 0x1d6fd6, depthTest: false, transparent: true, opacity: 0.95 });
 const BOX_COLOR = { inlet: 0x2f9e44, outlet: 0xe8590c };
-const CLICK_SLOP = 5;
 
 const ed = {
   open: false,
@@ -86,12 +84,12 @@ const ed = {
   hidden: new Set(),   // entries hidden in the view (never written to the file; per idea in sessionStorage)
   folded: new Set(),   // shaft folders folded in the list
 };
-let renderer = null, scene, camera, controls, group, shapes, rooms, orbit = null, triad = null, handles = null, tip, empty;
+// base: the view (view_base.js createView), null until the editor first opens, false when there is no WebGL
+let base = null, scene, camera, controls, group, shapes, rooms, orbit = null, triad = null, handles = null, tip, empty;
 let built = { geoms: [], boxes: [], spawns: [], rods: [] };
 const ROD_RGBA = [0.62, 0.64, 0.68, 1];
 const SPAWN_MIN = 0.004;   // m: the smallest an inlet's spawn box is drawn
 let disposables = [];
-let pending = false, down = null;
 let selBox = null;   // a box around the selected shapes, in the accent color (smooth shapes show few edges)
 
 // -- opening and closing --------------------------------------------------------------------------------------------
@@ -106,8 +104,8 @@ function openEditor(file) {
   $(".bench-layout").hidden = true;
   $(".bench-foot").hidden = true;
   $("#bench-editor").hidden = false;
-  if (renderer === null) initView();
-  else resize();
+  if (base === null) initView();
+  else if (base) base.resize();
   render();
   $("#bench-editor-name").focus();
 }
@@ -447,12 +445,12 @@ function markAxis(key, component) {
 function unmarkAxis() {
   if (!ed.marker) return;
   ed.marker = null;
-  if (renderer) { clearMarker(); requestRender(); }
+  if (base) { clearMarker(); requestRender(); }
   if (ed.hoverFrom === "marker") setHover(null);
 }
 
 function drawMarker() {
-  if (!renderer || !ed.marker) return;
+  if (!base || !ed.marker) return;
   const { instance, kind, axis, measures, own, key } = ed.marker;
   const frame = frameOf(instance, key);
   if (!frame) { unmarkAxis(); return; }   // its shape is gone (removed, renamed, or the idea has errors)
@@ -678,35 +676,21 @@ async function addCad(e) {
   await add("cad", fields);
 }
 
-// -- the 3D view (as view3d.js) ---------------------------------------------------------------------------------------
+// -- the 3D view (view_base.js, as the Robot tab's view3d.js) ---------------------------------------------------------
 function initView() {
   const host = $("#bench-editor-view");
-  try {
-    renderer = new THREE.WebGLRenderer({ antialias: true });
-  } catch {
-    renderer = false;
-    host.replaceChildren(h("p", { class: "view-placeholder" },
-      t("The 3D view needs WebGL, which this browser didn't provide. The list of parts and the fields still work.")));
-    return;
-  }
-  renderer.setPixelRatio(window.devicePixelRatio || 1);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.domElement.className = "view-canvas";
-  renderer.domElement.setAttribute("role", "img");
-  liveAttr(renderer.domElement, "aria-label", () => t("3D view of the idea. Drag to turn, right-drag to pan, scroll to zoom, about the point under the pointer; click a shape to change it. On the selected shape, Ctrl+drag resizes a face, Shift+drag moves it, Ctrl+Shift+drag turns it; H shows handles to drag."));
-  scene = new THREE.Scene();
-  scene.background = new THREE.Color(theme.color("--watch-bg"));   // the page's theme (app.css)
-  theme.onChange(() => { scene.background.set(theme.color("--watch-bg")); if (ed.marker) drawMarker(); requestRender(); });
-  const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8f96, 2.0);
-  hemi.position.set(0, 0, 1);
-  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-  sun.position.set(2, -3, 5);
-  scene.add(hemi, sun, sun.target);
-  camera = new THREE.PerspectiveCamera(40, 1, 0.01, 200);
-  camera.up.set(0, 0, 1);   // MuJoCo's +z is up; before OrbitControls, which reads camera.up once
-  camera.position.set(0.5, -2, 0.6);
-  controls = new OrbitControls(camera, renderer.domElement);
-  controls.addEventListener("change", requestRender);
+  base = createView(host, {
+    label: () => t("3D view of the idea. Drag to turn, right-drag to pan, scroll to zoom, about the point under the pointer; click a shape to change it. On the selected shape, Ctrl+drag resizes a face, Shift+drag moves it, Ctrl+Shift+drag turns it; H shows handles to drag."),
+    noWebGL: t("The 3D view needs WebGL, which this browser didn't provide. The list of parts and the fields still work."),
+    lost: t("The 3D view lost its graphics context — reload the page. The fields still work."),
+    position: [0.5, -2, 0.6],
+    sun: [2, -3, 5],
+    onTheme: () => { if (ed.marker) drawMarker(); },
+    // the selected shape's handles and the corner's axis triad, each drawn over the view
+    afterRender: () => { if (handles) handles.render(); if (triad) triad.render(camera); },
+  }) || false;
+  if (!base) return;
+  ({ scene, camera, controls } = base);
   // the shapes, and the inlets' and outlets' boxes apart: a turn or zoom is about the shape under the pointer, not a
   // see-through outlet box in front of it (the floor plane where there is none)
   group = new THREE.Group();
@@ -732,24 +716,17 @@ function initView() {
     liveAttr(h("button", { type: "button", class: "btn", id: "bench-edit-handles", "aria-pressed": "false",
       onclick: () => setHandles(!handlesOn()) }, live(() => t("Handles"))),
     "title", () => t("Show arrows, squares and rings on the selected shape to drag (H)")));
-  host.replaceChildren(renderer.domElement, tools, tip, empty);
-  triad = makeTriad(renderer);
+  base.mount(tools, tip, empty);
+  triad = makeTriad(base.renderer);
   // the selected shape's handles (bench_handles.js): their presses come before the camera's (cursorOrbit, controls)
-  handles = attachHandles({ camera, renderer, controls, host, view: () => ed.view, valueOf, setKeys, requestRender,
+  handles = attachHandles({ base, view: () => ed.view, valueOf, setKeys, requestRender,
     meshesOf: (inst) => drawnOf(inst).filter(shown), hidden: (inst) => ed.hidden.has(inst),
     tip: (text, e) => showTip(text, e), onPreview: (on) => { if (selBox) selBox.visible = !on; } });
   setHandles(handlesOn());
-  new ResizeObserver(resize).observe(host);
-  resize();
-  const cv = renderer.domElement;
-  cv.addEventListener("webglcontextlost", (e) => {
-    e.preventDefault();
-    host.replaceChildren(h("p", { class: "view-placeholder", role: "alert" }, t("The 3D view lost its graphics context — reload the page. The fields still work.")));
-  });
+  const cv = base.canvas;
   cv.addEventListener("pointermove", onMove);
   cv.addEventListener("pointerleave", () => setHover(null));
-  cv.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY, button: e.button }; });
-  cv.addEventListener("pointerup", onUp);
+  base.onClick(onClick);
 }
 
 // Whether the selected shape's handles show (the Handles button, or H): off by default, so a press on a shape is the
@@ -809,7 +786,7 @@ function clear() {
 function build(view) {
   clear();
   view = view || {};
-  if (renderer) {
+  if (base) {
     const meshGeoms = (view.meshes || []).map(() => null);
     for (const gd of view.geoms || []) {
       if (gd.rgba && gd.rgba[3] <= 0) continue;
@@ -902,7 +879,7 @@ const instances = () => [...new Set(built.geoms.map((g) => g.userData.instance))
 // box can be a meter wide and dwarf the mechanism); or an instance: the selected entry's shapes.
 const SHAPES = Symbol("shapes");
 function frame(target = null) {
-  if (!renderer) return;
+  if (!base) return;
   const only = typeof target === "string" ? target : null;
   const bd = ed.view && ed.view.bounds;
   const box = new THREE.Box3();
@@ -915,38 +892,15 @@ function frame(target = null) {
   if (box.isEmpty()) return;
   const sphere = box.getBoundingSphere(new THREE.Sphere());
   const r = Math.max(sphere.radius, only ? 0.05 : 0.1) * (only ? 1.6 : target === SHAPES ? 1.15 : 1);
-  const fov = THREE.MathUtils.degToRad(camera.fov);
-  const fit = Math.min(fov, 2 * Math.atan(Math.tan(fov / 2) * camera.aspect));
-  const dist = (r / Math.sin(fit / 2)) * 1.05;
   // from the side (-y), a little ahead and above; a zoom to the selection keeps the direction it is seen from
   const dir = only ? camera.position.clone().sub(controls.target) : new THREE.Vector3(0.35, -1, 0.35);
   if (dir.lengthSq() < 1e-12) dir.set(0.35, -1, 0.35);
-  dir.normalize();
-  controls.target.copy(sphere.center);
-  camera.position.copy(sphere.center).addScaledVector(dir, dist);
-  camera.near = Math.max(0.005, dist / 200);
-  camera.far = dist * 100 + 50;
-  camera.updateProjectionMatrix();
-  controls.update();
-  requestRender();
-}
-
-function resize() {
-  if (!renderer) return;
-  const host = $("#bench-editor-view");
-  const w = Math.max(1, host.clientWidth), hgt = Math.max(1, host.clientHeight);
-  renderer.setSize(w, hgt, false);
-  renderer.domElement.style.width = "100%";
-  renderer.domElement.style.height = "100%";
-  camera.aspect = w / hgt;
-  camera.updateProjectionMatrix();
-  requestRender();
+  // closer than the other views (a bench is small and seen whole) and a nearer near plane, for the small parts
+  base.frame(sphere.center, r, dir, { margin: 1.05, nearMin: 0.005, nearShare: 1 / 200 });
 }
 
 function requestRender() {
-  if (pending || !renderer) return;
-  pending = true;
-  requestAnimationFrame(() => { pending = false; renderer.render(scene, camera); if (handles) handles.render(); triad.render(camera); });
+  if (base) base.requestRender();
 }
 
 // The entries highlighted as hovered: the hovered one, and a shaft's wheels and belts with it.
@@ -960,7 +914,7 @@ function updateHighlight() {
   if (hide) hide.disabled = !ed.selected || !withKids(ed.selected).some((k) => drawnOf(k).length && !ed.hidden.has(k));
   const all = document.getElementById("bench-edit-show-all");
   if (all) all.disabled = !ed.hidden.size;
-  if (!renderer) return;
+  if (!base) return;
   const lit = litSet();
   for (const m of [...built.geoms, ...built.rods]) {
     const inst = m.userData.instance, mat = m.material;
@@ -998,7 +952,7 @@ function setHover(name, from = "view") {
   if (ed.hovered === name && ed.hoverFrom === by) return;
   ed.hovered = name;
   ed.hoverFrom = by;
-  if (renderer) renderer.domElement.style.cursor = name && by === "view" ? "pointer" : "";
+  if (base) base.canvas.style.cursor = name && by === "view" ? "pointer" : "";
   if (!name && tip) tip.hidden = true;
   markRowHover();
   updateHighlight();
@@ -1017,14 +971,11 @@ function listHover(key) {
   setHover(withKids(key).some((k) => drawnOf(k).some(shown)) ? key : null, "list");
 }
 
-const raycaster = new THREE.Raycaster();
-const ndc = new THREE.Vector2();
-// The shape under the pointer; an inlet or outlet only where no shape is (an outlet box is big and in front).
+// The shape under the pointer; an inlet or outlet only where no shape is (an outlet box is big and in front). The
+// base's ray goes by the camera and shapes as they are now, though no frame has been drawn since they moved (#126).
 function hit(e, shapesOnly = false) {
-  current();
-  const r = renderer.domElement.getBoundingClientRect();
-  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-  raycaster.setFromCamera(ndc, camera);
+  const raycaster = base.ray(e.clientX, e.clientY);
+  if (!raycaster) return null;
   const hits = raycaster.intersectObjects([...built.geoms, ...built.rods].filter(shown), false);
   if (hits.length) return hits[0].object.userData.instance;
   if (shapesOnly) return null;
@@ -1049,33 +1000,19 @@ function showTip(text, e) {
   tip.style.top = `${e.clientY - r.top + 12}px`;
 }
 
-function onUp(e) {
-  const d = down;
-  down = null;
-  if (!d || d.button !== 0 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > CLICK_SLOP) return;
+// A click (a press that didn't turn the view): selects the shape under it.
+function onClick(e) {
   const target = hit(e);
   if (target) select(target);
 }
 
-// The camera and shapes as they are now, though no frame has been drawn since they moved (three.js brings their
-// matrices up to date as it draws, and a busy machine draws late): a pick or a place on screen goes by these.
-function current() {
-  camera.updateMatrixWorld();
-  group.updateMatrixWorld();
-}
-
-function toScreen(v) {
-  current();
-  const p = v.clone().project(camera);
-  if (p.z < -1 || p.z > 1) return null;
-  const r = renderer.domElement.getBoundingClientRect();
-  return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
-}
+// Where world point v is drawn (client {x, y}), by the camera and shapes as they are now; null behind the camera.
+const toScreen = (v) => base.toScreen(v);
 
 // Where an instance shows on screen: the first of its shapes whose middle isn't hidden behind another shape (a rod's
 // middle is in its wheels: the first point along it that shows); null when hidden.
 function screenPos(name) {
-  if (!renderer) return null;
+  if (!base) return null;
   for (const g of built.geoms.filter((x) => x.userData.instance === name && shown(x))) {
     const p = toScreen(g.getWorldPosition(new THREE.Vector3()));
     if (p && hit({ clientX: p.x, clientY: p.y }, true) === name) return p;
@@ -1178,9 +1115,10 @@ export function initEdit() {
     get settling() { return !!(handles && handles.settling); },
     handleTo: (i, amount) => (handles ? handles.handleTo(i, amount) : null),
     pickHandle: (x, y) => (handles ? handles.pickAt(x, y) : null),
-    toScreen: (p) => { const s = renderer ? toScreen(new THREE.Vector3(...p)) : null; return s ? [s.x, s.y] : null; },
+    toScreen: (p) => { const s = base ? toScreen(new THREE.Vector3(...p)) : null; return s ? [s.x, s.y] : null; },
     get target() { return controls ? controls.target.toArray() : null; },
     get cameraPos() { return camera ? camera.position.toArray() : null; },
+    get viewBase() { return base || null; },
     lookFrom: (dir) => {   // the camera from direction `dir` of its target, as far away as it is
       if (!camera) return;
       const d = camera.position.distanceTo(controls.target);

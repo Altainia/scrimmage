@@ -1,6 +1,6 @@
 """Browser tests of view_base.js, the plumbing the app's 3D views share (renderer, scene and lights, the theme's
 background, resizing, drawing on demand, picking and places on screen, framing, click-or-drag), and of the Robot
-tab's view (view3d.js) on it.
+tab's view (view3d.js) and the bench shape editor's (bench_edit.js, bench_handles.js) on it.
 
 Most tests import the module in the Robot tab's page and make a view of their own in a box added to the page, so
 they see the shared pieces apart from any one tab.
@@ -11,6 +11,7 @@ import pytest
 
 from test_assembler_browser import Server, browser, make_page  # noqa: F401  (fixtures)
 from test_theme_browser import _save_theme, WATCH_LIGHT, WATCH_DARK
+from test_bench_browser import make_bench_page, _on_stage, _open_editor, _handles_on  # noqa: F401  (fixtures)
 
 pytestmark = pytest.mark.browser
 
@@ -194,3 +195,32 @@ def test_a_drag_on_a_part_turns_the_view_and_selects_nothing(make_page):
     page.mouse.move(pos["x"] + 3, pos["y"] + 3)
     page.mouse.up()
     page.wait_for_function("(n) => __scrimmage.store.selected === n", arg=other)
+
+
+# -- the bench shape editor's view, on the base ----------------------------------------------------------------------
+def test_the_bench_editors_picks_and_handles_follow_a_camera_move_before_a_frame(make_bench_page):
+    """The shape editor's view is the base's, and so are its handles' picks and places on screen: turning the camera
+    to another side and asking at once where a shape and each handle show (no frame drawn in between) gives where
+    they show from the new side, and each handle's grab point picks that handle."""
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    _handles_on(page, True)
+    page.evaluate("__scrimmageBench.select('plate.feeder')")
+    page.wait_for_function("__scrimmageBench.editor.handles.some((h) => h.screen)")
+    r = page.evaluate("""() => {
+      const ed = __scrimmageBench.editor, v = ed.viewBase;
+      const canvas = document.querySelector('#bench-editor-view canvas');
+      ed.lookFrom([0.8, 0.5, 0.6]);   // from ahead on the left, above
+      const handles = ed.handles.filter((h) => h.screen);
+      return { same: !!v && v.canvas === canvas, wheel: ed.screenPos('wheel.top'), origin: ed.toScreen([0, 0, 0]),
+               handles: handles.map((h) => h.screen),
+               picked: handles.every((h) => { const p = ed.pickHandle(...h.screen);
+                                              return p && p.kind === h.kind && p.axis === h.axis && p.face === h.face; }) };
+    }""")
+    assert r["same"] and r["picked"] and r["wheel"] and r["handles"], r
+    page.evaluate("() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    assert page.evaluate("__scrimmageBench.editor.toScreen([0, 0, 0])") == pytest.approx(r["origin"], abs=0.5)
+    assert page.evaluate("__scrimmageBench.editor.screenPos('wheel.top')") == pytest.approx(r["wheel"], abs=0.5)
+    after = page.evaluate("__scrimmageBench.editor.handles.filter((h) => h.screen).map((h) => h.screen)")
+    assert [c for p in after for c in p] == pytest.approx([c for p in r["handles"] for c in p], abs=0.5)
