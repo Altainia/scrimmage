@@ -113,10 +113,19 @@ class BodySettings:
     # its pieces are a bumper: built as bumper geoms (parts/model.py Geom.bumper), touching things as a simple box
     # when its collision is none; written to the import file only while true
     bumper: bool = False
+    # its pieces are the robot's frame: built as frame geoms (parts/model.py Geom.frame), which inspection measures the
+    # frame perimeter by, touching things as a simple box when its collision is none; written only while true. Not a
+    # bumper too (a bumper is never part of the frame)
+    frame: bool = False
 
     def __post_init__(self):
         if not isinstance(self.bumper, bool):
             raise CadError(i18n.t("bumper is true or false, not {value}.", value=repr(self.bumper)))
+        if not isinstance(self.frame, bool):
+            raise CadError(i18n.t("frame is true or false, not {value}.", value=repr(self.frame)))
+        if self.bumper and self.frame:
+            raise CadError(i18n.t("A body is a bumper or the frame, not both: a bumper isn't part of the frame. "
+                                  "Remove {setting} or {other}.", setting="bumper = true", other="frame = true"))
         if self.collision not in COLLISIONS:
             raise CadError(i18n.t("Collision is one of {collisions}, not {collision}.",
                                   collisions=', '.join(COLLISIONS), collision=repr(self.collision)))
@@ -161,11 +170,12 @@ class ImportFile:
     def to_dict(self) -> dict:
         """Plain data in the file's layout (no None values; tuples as lists)."""
         top = _plain(self)
-        for b in top.get("bodies", {}).values():        # suggested, bumper: written only while true (absent: false)
+        for b in top.get("bodies", {}).values():    # suggested, bumper, frame: written only while true (absent: false)
             if not b.get("joint", {}).get("suggested", True):
                 del b["joint"]["suggested"]
-            if b.get("bumper") is False:
-                del b["bumper"]
+            for flag in ("bumper", "frame"):
+                if b.get(flag) is False:
+                    del b[flag]
         for c in top.get("couplings", []) + top.get("loops", []):
             if c.get("suggested") is False:
                 del c["suggested"]

@@ -111,7 +111,7 @@ addSection({
         h("button", { type: "button", class: "btn btn-small", id: "part-collision-suggest",
           onclick: () => editOp("set_collision", { body: b.name, mode: look[2] }) }, look[3]())));
     }
-    if (!c.plugin) rows.push(bumperRow(c, b));
+    if (!c.plugin) rows.push(bumperRow(c, b), frameRow(c, b));
     if (touches(c, b)) rows.push(...gripRows(c, b));
     return h("section", { class: "insp-section" }, ...rows);
   },
@@ -119,16 +119,38 @@ addSection({
 
 // "It's a bumper" (import mode; the op set_bumper): its pieces are built as bumper geoms, which inspection leaves out
 // of the frame perimeter and the reach. A bumper always touches things: set to only show, it touches as a simple box.
+// A body is a bumper or the frame, never both (the ops refuse it): while one is ticked the other is grayed out and its
+// hint says why.
 function bumperRow(c, b) {
   const check = h("input", { type: "checkbox", id: "part-bumper" });
   check.checked = !!b.bumper;
-  check.disabled = !!c.ro;
+  check.disabled = !!c.ro || (!b.bumper && !!b.frame);
   check.addEventListener("change", () => { if (live(check)) editOp("set_bumper", { body: b.name, bumper: check.checked }); });
-  const hint = b.bumper && (b.collision || "none") === "none"
-    ? t("It touches things as a simple box, as bumpers do. Inspection leaves it out of the frame and the reach.")
-    : t("Bumpers can stick out past the frame: inspection leaves them out of the frame and the reach.");
+  const hint = !b.bumper && b.frame
+    ? t("It's the frame, and a bumper isn't part of the frame: untick It's the frame to make it a bumper.")
+    : b.bumper && (b.collision || "none") === "none"
+      ? t("It touches things as a simple box, as bumpers do. Inspection leaves it out of the frame and the reach.")
+      : t("Bumpers can stick out past the frame: inspection leaves them out of the frame and the reach.");
   return h("div", { class: "field part-own", dataset: { field: "bumper" } },
     h("label", { class: "part-check-label", for: "part-bumper" }, check, " " + t("It's a bumper")),
+    h("p", { class: "hint", text: hint }));
+}
+
+// "It's the frame" (import mode; the op set_frame_body): its collision is built as frame geoms, and inspection measures
+// the frame perimeter by the outline of every frame geom on the robot's body (rails marked one by one are outlined
+// together), not by the largest box there (a belly pan, say). Set to only show, it touches as a simple box.
+function frameRow(c, b) {
+  const check = h("input", { type: "checkbox", id: "part-frame" });
+  check.checked = !!b.frame;
+  check.disabled = !!c.ro || (!b.frame && !!b.bumper);
+  check.addEventListener("change", () => { if (live(check)) editOp("set_frame_body", { body: b.name, frame: check.checked }); });
+  const hint = !b.frame && b.bumper
+    ? t("It's a bumper, and a bumper isn't part of the frame: untick It's a bumper to make it the frame.")
+    : b.frame && (b.collision || "none") === "none"
+      ? t("It touches things as a simple box, so inspection can measure the frame perimeter by it.")
+      : t("Inspection measures the frame perimeter around every body marked as the frame, not the largest plate.");
+  return h("div", { class: "field part-own", dataset: { field: "frame" } },
+    h("label", { class: "part-check-label", for: "part-frame" }, check, " " + t("It's the frame")),
     h("p", { class: "hint", text: hint }));
 }
 

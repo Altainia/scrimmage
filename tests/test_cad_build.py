@@ -750,3 +750,76 @@ def test_a_bumper_body_keeps_its_own_collision_and_refuses_a_non_flag(tmp_path, 
     from scrimmage.cad.edits import EditError
     with pytest.raises(EditError, match="bumper is true or false"):
         edit(imp, "set_bumper", body="arm_A", bumper="yes")
+
+
+# ---------------------------------------------------------------- the frame
+
+def test_a_body_marked_frame_is_built_as_frame_geoms_and_kept_in_the_import_file(tmp_path, src):
+    """arm_A (welded to base_plate) marked the frame: with no collision set it touches things as a simple box (so
+    inspection and the climb runs, which count only colliding geoms, have an outline to measure), and that box says
+    frame = true. Its look stays in base_plate's visual mesh, which isn't a frame geom. The import file keeps
+    frame = true on arm_A, through a write and a read, and leaves it out for the other bodies; cleared, it is gone."""
+    from scrimmage.cad.settings import read_import, write_import
+    imp = edit(make(src, tmp_path), "set_frame_body", body="arm_A", frame=True)
+    assert imp.to_dict()["bodies"]["arm_A"]["frame"] is True
+    assert "frame" not in imp.to_dict()["bodies"]["arm_B"]
+    write_import(imp, tmp_path / "climber.import.toml")
+    assert read_import(tmp_path / "climber.import.toml").bodies["arm_A"].frame is True
+    (base,) = build_parts(imp, src).parts["climber"].part.bodies
+    assert [g.size for g in base.geoms if g.shape == "mesh"] == ["meshes/base_plate.obj"]
+    assert not any(g.frame for g in base.geoms if g.shape == "mesh")
+    (box,) = [g for g in base.geoms if g.collide]
+    assert box.shape == "box" and box.frame and not box.bumper
+    arm = [p for p in src.pieces if imp.pieces[p.key].body == "arm_A"]
+    lo = np.min([p.v.min(axis=0) for p in arm], axis=0)
+    hi = np.max([p.v.max(axis=0) for p in arm], axis=0)
+    assert max(box.size) == pytest.approx(float(max(hi - lo)), rel=0.05)     # arm_A's box, not the plate's
+    # in part.toml, read back as a frame geom
+    (folder,) = write_parts(build_parts(imp, src), imp, tmp_path / "climber.import.toml")
+    assert [g.frame for g in load_part(folder).bodies[0].geoms if g.collide] == [True]
+    # cleared again: as before, one visual mesh and nothing touching
+    cleared = edit(imp, "set_frame_body", body="arm_A", frame=False)
+    assert "frame" not in cleared.to_dict()["bodies"]["arm_A"]
+    plain = build_parts(cleared, src).parts["climber"].part.bodies[0]
+    assert [g.size for g in plain.geoms] == ["meshes/base_plate.obj"] and not any(g.frame for g in plain.geoms)
+
+
+def test_a_frame_body_keeps_its_own_collision_and_every_collision_geom_is_marked(tmp_path, src):
+    imp = edit(make(src, tmp_path), "set_collision", body="arm_A", mode="simple")
+    imp = edit(edit(imp, "set_frame_body", body="arm_A", frame=True), "set_collision", body="base_plate",
+               mode="simple")
+    base = build_parts(imp, src).parts["climber"].part.bodies[0]
+    boxes = [g for g in base.geoms if g.collide]
+    assert sorted(g.frame for g in boxes) == [False, True]       # base_plate's own box isn't the frame
+
+
+def test_a_body_is_not_both_the_frame_and_a_bumper(tmp_path, src):
+    from scrimmage.cad import CadError
+    from scrimmage.cad.edits import EditError
+    from scrimmage.cad.settings import BodySettings
+    imp = edit(make(src, tmp_path), "set_bumper", body="arm_A", bumper=True)
+    with pytest.raises(EditError, match="arm_A is a bumper, and a bumper isn't part of the frame") as e:
+        edit(imp, "set_frame_body", body="arm_A", frame=True)
+    assert e.value.field == "frame"
+    framed = edit(make(src, tmp_path), "set_frame_body", body="arm_A", frame=True)
+    with pytest.raises(EditError, match="arm_A is the frame, and a bumper isn't part of the frame") as e:
+        edit(framed, "set_bumper", body="arm_A", bumper=True)
+    assert e.value.field == "bumper"
+    # clearing either is always allowed, and a non-flag is refused
+    assert not edit(framed, "set_bumper", body="arm_A", bumper=False).bodies["arm_A"].bumper
+    with pytest.raises(EditError, match="frame is true or false"):
+        edit(framed, "set_frame_body", body="arm_A", frame="yes")
+    # a hand-edited import file with both
+    with pytest.raises(CadError, match="a bumper isn't part of the frame"):
+        BodySettings(bumper=True, frame=True)
+
+
+def test_a_frame_body_that_moves_gets_a_message(tmp_path, src):
+    """Inspection measures the frame on the robot's own body, so a frame body with a joint of its own (or welded to
+    one) doesn't count: the build says so, about that body."""
+    imp, _, _ = hinge_on_hook(make(src, tmp_path), src)
+    imp = edit(imp, "set_frame_body", body="hook_assy", frame=True)
+    notes = [m for m in build_parts(imp, src).messages if m.about == ("body", "hook_assy")]
+    assert any("moves" in m and "frame" in m for m in notes), notes
+    still = edit(make(src, tmp_path), "set_frame_body", body="arm_A", frame=True)
+    assert not [m for m in build_parts(still, src).messages if m.about == ("body", "arm_A")]

@@ -1326,3 +1326,35 @@ def test_the_part_tab_marks_a_body_as_a_bumper(part_page):
     expect(page.locator('[data-field="bumper"] .hint')).to_contain_text("touches things as a simple box")
     _edit(page, lambda: page.locator("#part-bumper").uncheck())
     assert "bumper" not in tomllib.loads(imp.read_text())["bodies"]["arm_A"]
+
+
+def test_the_part_tab_marks_a_body_as_the_frame(part_page):
+    """'It's the frame' (Touching things) writes frame = true to the body in the import file, and the build makes its
+    collision frame geoms in part.toml (with no collision set, a simple box), which inspection measures the frame
+    perimeter by. A bumper can't be the frame: while one box is ticked the other is grayed out and says why. Undo takes
+    the mark back."""
+    page, imp = part_page
+    page.wait_for_function("__scrimmagePart.store.state.build.state === 'idle'")
+    _pick_body(page, "arm_A")
+    box = page.locator("#part-frame")
+    assert box.get_attribute("type") == "checkbox" and not box.is_checked()
+    _edit(page, lambda: box.check())
+    assert _body(page, "arm_A")["frame"] is True
+    assert tomllib.loads(imp.read_text())["bodies"]["arm_A"]["frame"] is True
+    page.wait_for_function("__scrimmagePart.store.state.build.state === 'idle'", timeout=60000)
+    geoms = tomllib.loads((imp.parent / "climber" / "part.toml").read_text())["body"][0]["geom"]
+    assert [g for g in geoms if g.get("frame") and "box" in g]
+    expect(page.locator('[data-field="frame"] .hint')).to_contain_text("touches things as a simple box")
+    # the frame isn't a bumper: It's a bumper is grayed out and says why
+    expect(page.locator("#part-bumper")).to_be_disabled()
+    expect(page.locator('[data-field="bumper"] .hint')).to_contain_text("isn't part of the frame")
+    with page.expect_response(lambda r: r.url.split("?")[0].endswith("/api/part/undo")):
+        page.click("#undo")
+    page.wait_for_function("!__scrimmagePart.store.state.bodies.find(b => b.name === 'arm_A').frame")
+    assert "frame" not in tomllib.loads(imp.read_text())["bodies"]["arm_A"]
+    expect(page.locator("#part-frame")).not_to_be_checked()
+    expect(page.locator("#part-bumper")).to_be_enabled()
+    # and a bumper can't be the frame
+    _edit(page, lambda: page.locator("#part-bumper").check())
+    expect(page.locator("#part-frame")).to_be_disabled()
+    expect(page.locator('[data-field="frame"] .hint')).to_contain_text("isn't part of the frame")
