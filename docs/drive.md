@@ -31,7 +31,7 @@ station: Start uses the one the Station menu shows.
 
 The Robot tab's **Robot code** panel can start the session too: its **Drive** button asks where the robot starts
 (there is no default), then opens this tab and starts. Where the robot code panel's device check finds devices that don't
-match the robot file, a line under the status says how many, with a link back to the panel. See
+match the robot file, a line at the top of the tab says how many, with a link back to the panel. See
 [the robot code panel](assembler.md#the-robot-code-panel).
 
 **Start** is disabled, with the reason beside it, when the robot config doesn't load (fix it in the Robot tab) or has
@@ -161,7 +161,7 @@ heading turns toward +y, counterclockwise seen from above).
 
 - **Drag on the field** to put the robot there, facing the way you dragged. A plain click keeps its heading.
 - **Drag a game piece** (any free body in the world) to move it. Walls and other fixed obstacles can't be dragged.
-- **Push** applies a force (N) in a field direction (0 degrees is +x, 90 degrees is +y) for a number of seconds.
+- **Push** applies a force (in N or lbf, as your [Units setting](settings.md#units) says) in a field direction (0 degrees is +x, 90 degrees is +y) for a number of seconds.
 - **Reset robot** puts the robot back at its start pose.
 - **Reset all** puts the robot back at its start pose and the field as the run began: the balls where they started
   (the preload, the floor balls, each source's first fill, with the same seed), the score and the counts at 0. The
