@@ -941,7 +941,12 @@ def test_a_wheel_body_says_what_the_floor_makes_of_it_beside_its_own_tread_choic
     assert next(b for b in st["bodies"] if b["name"] == "arm_A")["tread_auto"] is None
     s, st = _edit(c, "set_tread", body="hook_assy", tread=True)
     assert s == 200, st
-    st = _wait_for(c, lambda st: st["build"]["state"] == "idle")
+    # Waits for the rebuilt part.toml itself: right after the edit the state still says "idle" until the build worker
+    # takes the edit up, so waiting for "idle" alone could read the folder from before the edit.
+    def rebuilt(st):
+        return st["build"]["state"] == "idle" and [g.tread for g in next(
+            b for b in load_part(tmp_path / "parts" / "climber").bodies if b.name == "hook_assy").geoms if g.collide] == [True]
+    st = _wait_for(c, rebuilt)
     hook = next(b for b in st["bodies"] if b["name"] == "hook_assy")
     assert hook["tread"] is True and hook["tread_auto"] is False
     assert read_import(tmp_path / "parts" / "climber.import.toml").bodies["hook_assy"].tread is True
