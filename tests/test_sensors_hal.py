@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from range_fixtures import KITBOT, range_cfg, shooter_cfg, spares_world  # noqa: E402
 from scrimmage.protocol import HalState  # noqa: E402
 from scrimmage.sensors.runtime import color_values  # noqa: E402
-from scrimmage.sensors.spec import color_device, parse_sensors, sensor_devices  # noqa: E402
+from scrimmage.sensors.spec import SensorError, color_device, parse_sensors, sensor_devices  # noqa: E402
 from scrimmage.testrange.build import BALL_BITS  # noqa: E402
 from scrimmage.world import World  # noqa: E402
 
@@ -116,10 +116,26 @@ def test_the_world_sends_the_sensors_with_everything_else():
 
 
 def test_color_devices_are_named_as_revlib_names_them():
-    assert color_device("onboard") == ("SimDevice", "REV Color Sensor V3[0,82]")
-    assert color_device("mxp") == ("SimDevice", "REV Color Sensor V3[1,82]")
+    assert color_device("port0") == ("SimDevice", "REV Color Sensor V3[0,82]")
+    assert color_device("port1") == ("SimDevice", "REV Color Sensor V3[1,82]")
     keys = [d.device_key for d in sensor_devices(parse_sensors([BEAM, RANGE, EYE]))]
     assert keys == [("DIO", "0"), ("AI", "1"), ("DIO", "2"), ("SimDevice", "REV Color Sensor V3[1,82]")]
+
+
+@pytest.mark.parametrize("given, port, device", [
+    ("port0", "port0", "REV Color Sensor V3[0,82]"), ("port1", "port1", "REV Color Sensor V3[1,82]"),
+    ("onboard", "port0", "REV Color Sensor V3[0,82]"), ("mxp", "port1", "REV Color Sensor V3[1,82]")])
+def test_i2c_takes_wpilib_2027s_port_names_and_the_roborio_names_as_aliases(given, port, device):
+    """WPILib 2027's I2C.Port is PORT_0 and PORT_1; the roboRIO's kOnboard (0) and kMXP (1) are still accepted."""
+    (spec,) = parse_sensors([{**EYE, "i2c": given}])
+    assert spec.i2c == port
+    assert [d.device_key for d in sensor_devices([spec])] == [("SimDevice", device)]
+
+
+def test_a_wrong_i2c_port_lists_the_2027_names():
+    with pytest.raises(SensorError) as e:
+        parse_sensors([{**EYE, "i2c": "usb"}])
+    assert str(e.value) == '[[sensor]] "eye": i2c must be "port0" or "port1", not "usb"'
 
 
 # ------------------------------------------------------------------------------------- Review Focus 3: channels
@@ -206,8 +222,8 @@ def test_a_color_sensor_the_robot_never_created_is_reported(caplog, tmp_path):
         await bridge._on_tick(2.5)
     asyncio.run(main())
     msgs = [r.getMessage() for r in caplog.records if "Color Sensor" in r.getMessage()]
-    assert msgs == ['[[sensor]] "eye" is a REV Color Sensor V3 on the MXP I2C port, but the robot program hasn\'t '
-                    "created one there 2 s after connecting (it has one on the onboard port); check the port the "
+    assert msgs == ['[[sensor]] "eye" is a REV Color Sensor V3 on I2C port 1, but the robot program hasn\'t '
+                    "created one there 2 s after connecting (it has one on I2C port 0); check the port the "
                     "robot code gives ColorSensorV3 and the sensor's i2c"], msgs
     assert msgs[0] in bridge.world.warnings
 

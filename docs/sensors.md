@@ -60,7 +60,7 @@ kind = "color"                    # a REV Color Sensor V3
 body = "drive.chassis"
 at = [0.30, 0.0, 0.20]
 toward = [0, 0, -1]               # looking down
-i2c = "mxp"                       # ColorSensorV3 on I2C port 1 (I2C.Port.PORT_1)
+i2c = "port1"                     # ColorSensorV3 on I2C port 1 (I2C.Port.PORT_1)
 ```
 
 In a body's frame, x is the body's forward, y its left and z up, as in its part's `part.toml`. For the stock
@@ -115,7 +115,7 @@ A color sensor (`kind = "color"`):
 | `toward` | required | which way it looks, as for a distance sensor |
 | `max_range` (or `max_range_in`) | 0.10 m | how far it sees. 0.10 m (10 cm) is the most: past that a REV Color Sensor V3 reads nothing ([the readings](#the-color-sensor)) |
 | `sees` | `"pieces"` | as for a distance sensor. With `"anything"`, something that isn't a piece gives an IR and a proximity reading but no color |
-| `i2c` | none | `"onboard"` (WPILib 2027's `I2C.Port.PORT_0`) or `"mxp"` (`PORT_1`): the I2C port the robot code gives `ColorSensorV3` |
+| `i2c` | none | `"port0"` or `"port1"`: the I2C port the robot code gives `ColorSensorV3`, WPILib 2027's `I2C.Port.PORT_0` or `PORT_1`. The roboRIO's names still work: `"onboard"` is `"port0"` and `"mxp"` is `"port1"` |
 
 A camera (`kind = "camera"`):
 
@@ -456,9 +456,11 @@ on `channel_a = 0` (`"DIO:0"` in a part's `ids`) is `Encoder(0, 1)` and takes DI
 error. A robot's other `DigitalInput`s use DIO channels too: pick a channel your robot code doesn't use for anything
 else.
 
-**The color sensor's port.** The I2C port is `I2C.Port.PORT_0` (0) for `i2c = "onboard"` and `I2C.Port.PORT_1` (1) for
-`i2c = "mxp"` (the names are the roboRIO's ports; WPILib 2027 numbers them). Scrimmage writes the values of REVLib's simulated device, `REV Color Sensor V3[1,82]` on port 1
-(`[0,82]` on port 0; 82 is the sensor's I2C address, 0x52), so the color sensor needs no extra setup. If the
+**The color sensor's port.** The I2C port is `I2C.Port.PORT_0` (0) for `i2c = "port0"` and `I2C.Port.PORT_1` (1) for
+`i2c = "port1"`. A config written for the roboRIO's ports keeps working: `"onboard"` (WPILib 2026's `kOnboard`, port 0)
+is `"port0"`, and `"mxp"` (`kMXP`, port 1) is `"port1"`. Scrimmage writes the values of REVLib's simulated device,
+`REV Color Sensor V3[1,82]` on port 1 (`[0,82]` on port 0; 82 is the sensor's I2C address, 0x52), so the color sensor
+needs no extra setup. If the
 robot program hasn't made a `ColorSensorV3` on the sensor's port 2 s after it connects, the run's notes say so, and
 name the other port if the program used that one.
 
@@ -479,7 +481,7 @@ class MyRobot(wpilib.TimedRobot):
         super().__init__()
         self.bin_beam = wpilib.DigitalInput(4)                  # kind = "beam", dio = 4
         self.range = wpilib.AnalogInput(0)                      # kind = "distance", analog = 0
-        self.eye = rev.ColorSensorV3(wpilib.I2C.Port.PORT_1)    # kind = "color", i2c = "mxp"
+        self.eye = rev.ColorSensorV3(wpilib.I2C.Port.PORT_1)    # kind = "color", i2c = "port1"
         self.matcher = rev.ColorMatch()
         self.matcher.add_color_match(RED)
         self.matcher.add_color_match(BLUE)
@@ -508,7 +510,7 @@ private static final Color BLUE = new Color(0.08, 0.2, 0.72);
 
 private final DigitalInput binBeam = new DigitalInput(4);              // kind = "beam", dio = 4
 private final AnalogInput range = new AnalogInput(0);                  // kind = "distance", analog = 0
-private final ColorSensorV3 eye = new ColorSensorV3(I2C.Port.PORT_1);  // kind = "color", i2c = "mxp"
+private final ColorSensorV3 eye = new ColorSensorV3(I2C.Port.PORT_1);  // kind = "color", i2c = "port1"
 private final ColorMatch matcher = new ColorMatch();
 
 public Robot() {
