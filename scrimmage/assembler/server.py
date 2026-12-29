@@ -122,7 +122,9 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
         older than its results.csv; [] when it failed or wrote none], table: {columns: [the swept keys (a
         compare: idea), then out, jammed, exit_speed, elevation_deg, spin_rps, speed_drop_pct, peak_load_n as the
         CSV has them], rows: [[text cells]] (the first 40)} from results.csv / compare.csv, null when it failed or
-        has none, id: the event's place in the log (its seq), on_stage: true while nothing has moved the stage
+        has none, id: the event's place in the log (its seq), own: true when its folder is a dated one the page made
+        for it alone (Remove deletes it), swept: a sweep of one number's {key (meters key), column (the CSV's),
+        values: [every row's, as the file writes the key]} (what Redo fills the dialog with), else null, on_stage: true while nothing has moved the stage
         since it (an edit or a run of any idea, by anyone, turns it false; after a restart, true when no idea's
         file or run is newer)}. results: every kept sweep and compare, newest first (result is the first), each as
         result is (on_stage false but for the first): one per results folder (the newest event that wrote it), the
@@ -173,7 +175,11 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
   POST /api/bench/sweep            -> body {file, key, values}: runs the idea once per value of `key` (a dotted
         key, checked against the idea) in place of its own [sweep] (its [[chart]]s are dropped; the chart is exit
         speed against `key`); results.csv and the chart in a new dated folder, <folder>/<stem>-sweep/<YYYYMMDD-HHMMSS>[-n]/ (the oldest such
-        folders past 10 deleted). values a non-empty list. The
+        folders past 10 deleted). With replaces: <a kept sweep's id> (a redo), the new sweep takes that sweep's
+        place: once it is done the old one is taken off the list (a "remove" log event; its folder deleted when its
+        own) before the new one is logged, so it never pushes another sweep past the 10; a failed or stopped redo
+        leaves the old one and nothing of its own (refused, field replaces, when it isn't a kept sweep of this
+        idea). values a non-empty list. The
         file is never changed. {ok: true, id}; 200 {ok: false, errors} (field key or values) as for run.
   POST /api/bench/fit              -> body {file, speeds?: [rps...], shaft?, hood?: {curve, angles: [deg...]},
         pieces?}: as `bench fit` (the idea at each wheel speed, and hood angle with `hood`); the fit in
@@ -196,6 +202,10 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
   POST /api/bench/compare          -> body {files: [two or more different ideas]}: as `bench compare` (the first
         idea's piece, each idea's own feed); compare.csv and compare.png in a new dated folder in <folder>/compare-results/ (as a sweep's). {ok: true, id}; 200
         {ok: false, errors} as for run.
+  POST /api/bench/remove_result    -> body {id: a kept result's id}: takes that sweep or compare off the list (a
+        "remove" event in the session log, so it no longer counts toward the 10) and deletes its folder when it is
+        its own (a dated folder the page made); a terminal's or the agent's folder is left. {ok: true, deleted};
+        404 for an id that isn't a kept result (only kept results' folders can be deleted); 409 while a job runs.
   POST /api/bench/gallery          -> body {}: as `bench gallery` on the folder; writes <folder>/gallery.html.
         {ok: true, id}.
         Jobs run one at a time, in order, on one worker thread of this editor, each holding the editor's

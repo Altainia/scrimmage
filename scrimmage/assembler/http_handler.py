@@ -303,6 +303,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return bench.history(path.rsplit("/", 1)[1], body)
             if path == "/api/bench/new_idea":
                 return bench.new_idea(body)
+            if path == "/api/bench/remove_result":
+                return self.app.bench_jobs.remove(bench, body)
             if path in ("/api/bench/run", "/api/bench/sweep", "/api/bench/fit", "/api/bench/compare",
                         "/api/bench/gallery"):
                 return self.app.bench_jobs.submit(bench, path.rsplit("/", 1)[1], body)

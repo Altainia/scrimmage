@@ -90,9 +90,10 @@ def _log_lines(folder: Path) -> list[dict]:
     return events
 
 
-def log_event(folder: Path, kind: Literal["run", "sweep", "compare", "gallery", "fit"], files: list[Path], out: Path,
+def log_event(folder: Path, kind: Literal["run", "sweep", "compare", "gallery", "fit", "remove"], files: list[Path], out: Path,
               source: Literal["cli", "agent", "page"], ok: bool, error: str | None = None) -> None:
-    """Append one event to the run log. Call it after the results folder is complete."""
+    """Append one event to the run log. Call it after the results folder is complete. A "remove" event takes the
+    sweep or compare that wrote `out` off the Bench tab's list (its Remove, or a redo that replaced it)."""
     with _short_lock(folder, "log.lock"):
         events = _log_lines(folder)
         seq = events[-1]["seq"] + 1 if events else 0

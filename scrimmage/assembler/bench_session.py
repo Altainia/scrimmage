@@ -17,6 +17,7 @@ the file writes `diameter_in`. `file` is an idea's file name inside the folder.
 
 from __future__ import annotations
 
+import csv
 import logging
 import re
 import threading
@@ -28,6 +29,7 @@ from pathlib import Path
 from .. import i18n, tomltext
 from ..bench import session
 from ..bench.build import build_bench, empty_words
+from ..bench.compare import BENCH_METRICS
 from ..bench.fields import fields_payload
 from ..bench.pictures import picture_line
 from ..bench.problems import collect_problems
@@ -43,6 +45,7 @@ from .edits import EditError
 
 POLL_PERIOD = 0.25
 KEEP_RESULTS = 10   # the strip's result cards: the newest sweeps of each idea, and the newest compares of the session
+_DATED = re.compile(r"(\d{8}-\d{6})(?:-(\d+))?")   # a page sweep's or compare's own folder: 20261228-101500[-2]
 POLL_SECONDS = 25.0
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "bench"
 _ENTRY_SECTIONS = (*_LISTS, "shaft", *_SINGLES)   # what an include can supply
@@ -222,7 +225,8 @@ class BenchSession:
         self._latest: dict[str, dict] = {}         # file -> the newest run event naming it (its own result)
         self._last_t: dict[str, float] = {}        # file -> when the newest event naming it was logged
         self._result: dict | None = None           # the newest sweep or compare event (the session's result)
-        self._results: list[dict] = []             # the kept sweep and compare events, oldest first (_keep)
+        self._results: list[dict] = []             # the sweep and compare events not removed, oldest first (_keep
+                                                   # picks the kept ones)
         self._result_on_stage = False              # nothing moved the stage since that result
         self._outs: set[Path] = set()              # every results folder the log names (served by file())
         self._focus_sig = _sig(self.folder / session.STATE_DIR / "focus.json")
@@ -381,7 +385,12 @@ class BenchSession:
             if kind in ("sweep", "compare"):   # the session's result, shown on stage until the next edit or run
                 self._result, self._result_on_stage = e, True
                 self._results.append(e)
-        self._results = self._keep(self._results)
+            elif kind == "remove":   # a kept result taken off the list (Remove, or a redo replacing it)
+                gone = [r for r in self._results if r.get("out") == e.get("out")]
+                self._results = [r for r in self._results if r not in gone]
+                if self._result in gone:   # it was the newest: the one before it is, off the stage
+                    self._result = self._results[-1] if self._results else None
+                    self._result_on_stage = False
         if events and not initial:
             self._bump()
 
@@ -474,6 +483,22 @@ class BenchSession:
                 "energy_failed": _energy_failed(out), "numbers": numbers, "previous": previous,
                 "pictures": {"path_side": pic("path_side.png"), "pass_gif": pic("pass.gif")}}
 
+    def own_folder(self, out) -> bool:
+        """Whether a result's folder is one the page made for it alone, which Remove deletes: a dated folder
+        (_DATED) in `<idea>-sweep/` or `compare-results/` in the session folder, not a link. A terminal's or the
+        agent's folder (perhaps shared with the idea's runs, perhaps anywhere) is only taken off the list."""
+        if not isinstance(out, str) or not out:
+            return False
+        p = Path(out)
+        return (p.parent.parent == self.folder and bool(_DATED.fullmatch(p.name)) and not p.is_symlink()
+                and (p.parent.name == "compare-results" or p.parent.name.endswith("-sweep")))
+
+    def kept_result(self, rid) -> dict | None:
+        """The kept sweep or compare event with log seq `rid`, None when there is none (or it isn't kept)."""
+        with self._lock:
+            return next((e for e in self._keep(self._results) if e.get("seq") == rid and isinstance(rid, int)
+                         and not isinstance(rid, bool)), None)
+
     def _result_state(self, e: dict) -> dict:
         """A sweep's or compare's result for the page, from its log event: `id` (its place in the log) tells the
         strip's cards apart; `on_stage` is true only for the session's newest, while nothing moved the stage since."""
@@ -486,8 +511,33 @@ class BenchSession:
             else picture_line()   # never a result without its UNCALIBRATED line
         return {"kind": kind, "files": files, "ok": e.get("ok"), "error": e.get("error"), "t": e.get("t"),
                 "source": e.get("source"), "out": e.get("out"), "uncalibrated": unc, "pictures": pictures,
-                "table": _table(table), "id": e.get("seq"),
+                "table": _table(table), "id": e.get("seq"), "own": self.own_folder(e.get("out")),
+                "swept": self._swept(table) if kind == "sweep" else None,
                 "on_stage": e is self._result and self._result_on_stage}
+
+    @staticmethod
+    def _swept(table: Path | None) -> dict | None:
+        """What a sweep of one number swept, for Redo: {key: its meters key, column: the CSV's column (the key as
+        sent, `_in` and all), values: [every row's value, as the file writes it]}; None for several keys, or without
+        a readable results.csv."""
+        if table is None:
+            return None
+        try:
+            with open(table, newline="", encoding="utf-8") as f:
+                rows = list(csv.reader(f))
+        except (OSError, UnicodeDecodeError, csv.Error):
+            return None
+        if not rows:
+            return None
+        swept = [i for i, c in enumerate(rows[0]) if c not in BENCH_METRICS]
+        if len(swept) != 1:
+            return None
+        col = swept[0]
+        try:
+            values = [float(r[col]) for r in rows[1:] if col < len(r) and r[col] != ""]
+        except ValueError:
+            return None
+        return {"key": _meters(rows[0][col]), "column": rows[0][col], "values": values} if values else None
 
     def _idea_state(self, idea: _Idea) -> dict:
         if idea.lang != i18n.current_language():
@@ -568,7 +618,7 @@ class BenchSession:
         with self._lock:
             ideas = sorted(self.ideas.values(), key=lambda i: -i.touched)
             # every kept sweep and compare, newest first: the newest of them is the session's `result`
-            results = [self._result_state(e) for e in reversed(self._results)]
+            results = [self._result_state(e) for e in reversed(self._keep(self._results))]
             return {"version": self.version, "folder": str(self.folder), "display_folder": self._display(self.folder),
                     "stage": self.stage, "lock": self.lock_holder, "ideas": [self._idea_state(i) for i in ideas],
                     "result": results[0] if results else None, "results": results}

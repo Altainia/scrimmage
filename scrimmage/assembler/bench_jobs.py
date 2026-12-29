@@ -11,7 +11,6 @@ import dataclasses
 import logging
 import math
 import os
-import re
 import shutil
 import threading
 import time
@@ -24,12 +23,11 @@ from ..bench import session
 from ..bench.build import empty_words
 from ..bench.fields import key_kind
 from ..bench.spec import BenchError, _check_path
-from .bench_session import KEEP_RESULTS, POLL_SECONDS, BenchSession, SessionError, _Idea, _refused
+from .bench_session import _DATED, KEEP_RESULTS, POLL_SECONDS, BenchSession, SessionError, _Idea, _refused
 from .simlock import SimBusy, SimLock
 
 
 KEEP_JOBS = 10
-_DATED = re.compile(r"(\d{8}-\d{6})(?:-(\d+))?")   # a page sweep's or compare's own folder: 20261228-101500[-2]
 
 
 def _dated_key(name: str) -> tuple:
@@ -133,12 +131,19 @@ class BenchJobs:
                         errs.append({"field": "key", "message": str(e)})
                 if not isinstance(values, list) or not values:
                     errs.append({"field": "values", "message": i18n.t("values must be a non-empty list")})
+                old = None
+                if "replaces" in body:   # a redo: this sweep takes a kept sweep of the idea's place
+                    old = s.kept_result(body.get("replaces"))
+                    if old is None or old.get("kind") != "sweep" or not old.get("files") \
+                            or Path(old["files"][0]) != idea.doc.path.resolve():
+                        errs.append({"field": "replaces",
+                                     "message": i18n.t("that sweep of {idea} is no longer kept", idea=idea.file)})
                 if errs:
                     return 200, {"ok": False, "errors": errs}
                 path = idea.doc.path
                 # each sweep its own folder, so the strip's older sweep cards keep their numbers
                 files, out = [path], _dated_folder(folder / f"{path.stem}-sweep")
-                work = lambda: _kept(lambda: _sweep_job(path, {key: list(values)}, out), out)   # noqa: E731
+                work = _redo_work(s, path, {key: list(values)}, out, old)
             elif kind == "fit":
                 idea, errs = self._runnable(s, body.get("file"))
                 args, more = _fit_args(idea, body)
@@ -185,6 +190,25 @@ class BenchJobs:
                 self._thread = threading.Thread(target=self._work, daemon=True, name="bench-jobs")
                 self._thread.start()
         return 200, {"ok": True, "id": job["id"]}
+
+    def remove(self, s: BenchSession, body: dict) -> tuple[int, dict]:
+        """POST /api/bench/remove_result {id}: take a kept sweep or compare off the list (a "remove" event in the
+        session log), deleting its folder when the page made it for it alone (own_folder). Only an id of a kept
+        result is taken: 404 for anything else, nothing deleted; 409 while a job is queued or running."""
+        with self._cond:
+            if self._busy:
+                raise SessionError(409, i18n.t("a bench run is in progress; wait for it to finish"))
+            with s._lock:
+                s._check_open()
+                e = s.kept_result(body.get("id"))
+                if e is None:
+                    raise SessionError(404, i18n.t("that result is no longer kept"))
+                out, own = e["out"], s.own_folder(e["out"])
+                if own:
+                    shutil.rmtree(out, ignore_errors=True)
+                session.log_event(s.folder, "remove", [Path(f) for f in e.get("files") or []], Path(out), "page", True)
+        s.sync()
+        return 200, {"ok": True, "deleted": own}
 
     @contextlib.contextmanager
     def gate(self):
@@ -301,9 +325,15 @@ class BenchJobs:
         self._wait(self._take_simlock)
         try:
             self._wait(free)
-            with session.recorded(folder, job["kind"], files, out, "page"):
-                self._set(job, state="running")
-                work()
+            try:
+                with session.recorded(folder, job["kind"], files, out, "page"):
+                    self._set(job, state="running")
+                    work()
+            except BaseException:
+                failed = getattr(work, "on_fail", None)   # a redo: nothing of the failed run is kept
+                if failed is not None:
+                    failed()
+                raise
         finally:
             self._simlock.release("bench")
 
@@ -316,6 +346,27 @@ class BenchJobs:
                 s.sync()
             except Exception:
                 logging.getLogger("scrimmage.assembler").exception("bench session sync after a job")
+
+
+def _redo_work(s: BenchSession, path: Path, sweep: dict, out: Path, old: dict | None) -> Callable[[], None]:
+    """A page sweep's work. With `old` (a redo), once the new run is done the old sweep is taken off the list (its
+    own folder deleted) before the new one is logged, so the count never passes the ten; `on_fail` (run by
+    BenchJobs._execute after a failed or stopped run is logged) takes the failed run off and deletes its folder, and
+    the old one stays."""
+    def work():
+        def job():
+            _sweep_job(path, sweep, out)
+            if old is not None:
+                if s.own_folder(old["out"]):
+                    shutil.rmtree(old["out"], ignore_errors=True)
+                session.log_event(s.folder, "remove", [path], Path(old["out"]), "page", True)
+        _kept(job, out)
+    if old is not None:
+        def on_fail():
+            shutil.rmtree(out, ignore_errors=True)
+            session.log_event(s.folder, "remove", [path], out, "page", True)
+        work.on_fail = on_fail
+    return work
 
 
 def _kept(job: Callable[[], None], out: Path) -> None:
