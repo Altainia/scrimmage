@@ -122,8 +122,8 @@ advice for a shot falling short is to try more RPM, and to add compression.
 
 **Where the knee falls depends most of all on the ball's stiffness (`stiffness_n`)**, which is why it is the first
 thing to measure. For `hooded.toml` with the estimated 60 N Power Cell, the knee is near 50 rps: at 66.7 rps
-(4000 rpm) the exit speed is about 7.4 m/s with 26% slip, the same as at 50 rps. With a 120 N ball the same launcher
-grips to past 66.7 rps and launches at about 9.7 m/s.
+(4000 rpm) the exit speed is about 7.4 m/s with 27% slip, about the same as at 50 rps (7.3 m/s). With a 120 N ball the same launcher
+grips to past 66.7 rps and launches at about 9.8 m/s.
 
 **A known shortfall.** With the estimated 60 N ball, `hooded.toml` launches at about 7.4 m/s. That is below the 8 to
 20 m/s sanity range the model is checked against, and likely below what 2020 teams got from similar shooters (we
