@@ -67,8 +67,9 @@ example from 0 to 12 V in steps of 2. Each value is one run, with a row in the t
 At 3 V the ball is in only after the robot stops (4.3 s instead of 3.3 s). To change the voltage for good, type it
 into the block, or edit `volts` in the first block of `intake.test.toml`.
 
-**How high the intake is.** In the Setup column, the intake's row has its position: `z (m)` is how far it is moved
-up. Type a number to move it, or press **Try values…** on that row and choose "up (z)". At 6 V on the roller:
+**How high the intake is.** In the Setup tab, under **Where the parts are mounted**, the intake's row has its
+position: `z (in)` (`z (mm)` in Metric) is how far it is moved up. Type a number to move it, or press **Try values…**
+on that row and choose "up (z)". At 6 V on the roller (0.01 m is about 0.4 in):
 
 | moved up | result |
 |---|---|
@@ -77,8 +78,8 @@ up. Type a number to move it, or press **Try values…** on that row and choose 
 
 That's the same as `pos = [0.43, 0.0, 0.0]` in `intake-standin.toml`'s intake part (the last number is up).
 
-**Something else to try.** The drive's voltage (the drive block's **Try values…**): from 2 V to 8 V the ball is
-taken (at 6 V on the roller). The roller's position, size or grip (`pos`, `cylinder` and `friction` in `parts/intake/part.toml`), or the lip,
+**Something else to try.** The drive's voltage (the drive block's **Block settings…**, **Drive at**): from 2 V to
+8 V the ball is taken (at 6 V on the roller). The roller's position, size or grip (`pos`, `cylinder` and `friction` in `parts/intake/part.toml`), or the lip,
 are part changes: edit the file and run the test again.
 
 ## Where the ball can be: a floor spread

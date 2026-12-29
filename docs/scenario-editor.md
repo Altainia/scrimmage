@@ -27,7 +27,7 @@ a 5 s auto step) and needs `--robot`; it refuses to overwrite an existing file. 
 only. Stop it with Ctrl+C.
 
 A scenario opens on the **Scenario** tab; the **Robot** tab (the assembler) edits the robot that scenario uses.
-The tabs only show when a scenario is open; a robot-only session shows just the robot.
+The Scenario tab only shows when a scenario is open (see [the tab bar](assembler.md#the-tab-bar)).
 
 ## The page
 
@@ -38,7 +38,7 @@ The tabs only show when a scenario is open; a robot-only session shows just the 
 - **Steps (left):** each step with its name, mode, duration and start time, a bar drawn to scale, icons for
   checks and screenshots, and a pass/fail dot from the latest run. **Add step** inserts after the selected step;
   the buttons below move, duplicate and delete it, and steps can be dragged to reorder.
-- **Step editor (center):** name, mode (disabled, auto, teleop, test), duration and game data; joystick inputs;
+- **Step editor (center):** name, mode (disabled, auto, teleop, utility: a file's `test` shows as utility), duration and game data; joystick inputs;
   checks; screenshots and an optional contact sheet. An empty Game data box keeps what the step before left (the box
   shows it, such as `keeps "R"`), and **Clear it here** clears it for this step and the ones after.
 - **Run (right):** Run, Stop, a speed override, live progress, the report and recent runs.

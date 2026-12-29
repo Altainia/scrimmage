@@ -59,8 +59,9 @@ drive has two CIM motors a side through 10.71 to 1, and brake mode resists turni
 
 ## Change it and run it again
 
-**The voltage.** Open the drive block's menu and choose **Try values…** for its volts. At 8 V the braked partner
-moves 86 in; at 4 V only 40 in, and the check fails.
+**The voltage.** Open the drive block's menu, choose **Block settings…** and change **Drive at**. At 8 V the braked
+partner moves 86 in; at 4 V only 40 in, and the check fails. (**Try values…** on a drive block tries its seconds or
+distance, not its volts.)
 
 **Where the partner is.** In Setup, change the partner's distance ahead or its heading (`heading_deg`, turned from
 the robot's heading). Turned 90°, the robot pushes it sideways, so its wheels have to slide across the carpet: it

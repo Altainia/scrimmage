@@ -19,7 +19,7 @@ A browser tab opens on the **Test** tab. On the left are the blocks. In the midd
 ## 2. Run it
 
 Press the blue **Run**. In a few seconds the right side says what happened in one sentence, here
-"Every block played.", then the check: "passed: a ball reaches intake.hopper at 3.3 s (block 5)". Below it are a replay and a chart.
+"1 of 1 made it in (100%).", then the check: "passed: a ball reaches intake.hopper at 3.3 s (block 5)". Below it are a replay and a chart.
 
 Press **Play** under the picture to watch the robot drive at the ball and the roller pull it into the bin.
 
@@ -37,7 +37,8 @@ Open the Part tab on your CAD ([Bring your CAD in](bring-your-cad-in.md)). When 
 date**, press **Test it**. Scrimmage puts your part on a stand-in robot (the kitbot's frame and drive), gives its motors
 free IDs, and opens the Test tab with a test to start from. Change the blocks and press **Run**.
 
-You can also start from the start page (`scrimmage edit` with no file) with **Test a mechanism**.
+You can also start from the start page (`scrimmage edit` with no file): press **A test…** on the **Part, Setup and
+Test** card, then **New test…**.
 
 ## 5. Feed it from a human player station
 
@@ -47,8 +48,8 @@ Many games have a human player who feeds pieces to the robot through a chute. To
 scrimmage edit examples/blocks/station/feed.test.toml
 ```
 
-Open **Setup**. The **Field** is the human player station, and **Where a piece should end up** has the bin ticked: that
-is where a ball counts as "in". A **Piece** picker lets you try a different ball, or a piece that isn't a ball. The test has three blocks: start feeding from the
+Open the **Setup** tab. **The field** is the human player station, and **What holds a piece** has the bin ticked:
+that is where a ball counts as "in". A **Piece** picker lets you try a different ball, or a piece that isn't a ball. The test has three blocks: start feeding from the
 station, wait until 5 balls are in the hopper, stop feeding, and a check that at least 80% of the balls fed made it in.
 Press **Run**. The sentence on the right says how many: "5 of 5 made it in (100%)". A ball that lodged inside the robot
 but outside the hopper is counted as "stuck", and one that bounced away is "missed".

@@ -76,7 +76,7 @@ MAX_VOLTS = 5.0     # an AnalogInput reads 0 to 5 V
 LASERCAN_STATUS_VALID = 0
 LASERCAN_STATUS_NO_TARGET = 2
 CAN_SUPPLY_VOLTS = 12.0     # a CANrange's supplyVoltage: the battery, as the simulated robot's is nominal
-PORT_WORDS = {"onboard": "onboard", "mxp": "MXP"}
+PORT_WORDS = {"port0": "0", "port1": "1"}    # I2C port <n>
 
 
 def _lockstep_install(python: str | None) -> str:
@@ -136,11 +136,11 @@ def _missing_color_words(name: str, port: str, after: float, other: str | None):
     p = dict(sensor_table="[[sensor]]", name=name, device="REV Color Sensor V3", port=port, after=f"{after:g}",
              class_name="ColorSensorV3", i2c_key="i2c")
     if other is None:
-        return lambda: i18n.t('{sensor_table} "{name}" is a {device} on the {port} I2C port, but the robot program '
+        return lambda: i18n.t('{sensor_table} "{name}" is a {device} on I2C port {port}, but the robot program '
                               "hasn't created one there {after} s after connecting; check the port the robot code "
                               "gives {class_name} and the sensor's {i2c_key}", **p)
-    return lambda: i18n.t('{sensor_table} "{name}" is a {device} on the {port} I2C port, but the robot program '
-                          "hasn't created one there {after} s after connecting (it has one on the {other} port); "
+    return lambda: i18n.t('{sensor_table} "{name}" is a {device} on I2C port {port}, but the robot program '
+                          "hasn't created one there {after} s after connecting (it has one on I2C port {other}); "
                           "check the port the robot code gives {class_name} and the sensor's {i2c_key}", other=other,
                           **p)
 GRAY_REFLECTANCE = 0.3  # estimate: how much IR something that isn't a piece (the carpet, a wall) returns, of a piece's
@@ -417,9 +417,9 @@ class SensorRuntime:
             if key in hal.devices:
                 continue
             others = [p for p in I2C_PORTS if p != s.i2c and color_device(p) in hal.devices]
-            text = (f'[[sensor]] "{s.name}" is a REV Color Sensor V3 on the {PORT_WORDS[s.i2c]} I2C port, but the robot '
+            text = (f'[[sensor]] "{s.name}" is a REV Color Sensor V3 on I2C port {PORT_WORDS[s.i2c]}, but the robot '
                     f"program hasn't created one there {after:g} s after connecting"
-                    + (f" (it has one on the {PORT_WORDS[others[0]]} port)" if others else "")
+                    + (f" (it has one on I2C port {PORT_WORDS[others[0]]})" if others else "")
                     + "; check the port the robot code gives ColorSensorV3 and the sensor's i2c")
             msg = Said(text, _missing_color_words(s.name, PORT_WORDS[s.i2c], after,
                                                   PORT_WORDS[others[0]] if others else None))

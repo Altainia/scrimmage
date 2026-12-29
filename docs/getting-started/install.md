@@ -41,8 +41,8 @@ add-in, restart Inventor to see **Send to Scrimmage**.
 Open the Start menu and look under **Scrimmage**:
 
 - **Scrimmage** starts Scrimmage. A window opens and says "Scrimmage is running", and a page opens in your browser.
-  **Keep that window open while you use Scrimmage. Close it to stop Scrimmage.** On the start page, press
-  **Browse…** to open a file: it starts in `Documents\Scrimmage`, where the installer put the `examples`, `scenarios` and `configs` folders.
+  **Keep that window open while you use Scrimmage. Close it to stop Scrimmage.** On the page, press **Open ▾**,
+  then **Browse…** to open a file: it starts in `Documents\Scrimmage`, where the installer put the `examples`, `scenarios` and `configs` folders.
 - **Scrimmage terminal** opens a window where Scrimmage's commands work, such as `scrimmage bench run
   examples/bench/pinch_car.toml`. The guides say "type in a terminal": on Windows, use this one. You don't need to
   turn anything on first.
@@ -62,13 +62,14 @@ scrimmage bench run examples/bench/pinch_car.toml
 In about a second you should see lines ending like this:
 
 ```
-3 of 3 left through `shot` at 22.7 ft/s ± 0.0, 5° down
+3 of 3 left through `shot` at 20.0 ft/s ± 0.0, 5° down
 ...
 wrote examples/bench/pinch_car-results/ (summary.txt, the CSVs, path_side.png, pass.png, pass.gif)
 ```
 
-Then open **Scrimmage** from the Start menu. A browser tab opens on a start page. Press **Browse…**, go into
-`examples`, `bench`, and open `pinch_car.toml`. You should see the Bench tab with "pinch car" at the top. The page is
+Then open **Scrimmage** from the Start menu. A browser tab opens on a start page, **Pick where to start**. Press
+**Open ▾** at the top right, then **Browse…**, go into `examples`, `bench`, and open `pinch_car.toml`. You should see
+the Bench tab with "pinch car" at the top. The page is
 explained in [Try a mechanism idea](try-a-mechanism.md) and [the Bench tab guide](../bench-tab.md). Next: pick the
 guide for what you want to do in [Getting started](README.md).
 
@@ -159,8 +160,8 @@ scrimmage java build
 Run `scrimmage java build` again whenever you update scrimmage.
 
 **Team folders (optional).** If your team shares robot files, each computer says where the team's folders are, once:
-run `scrimmage edit`, and on the start page find **This computer's team folders**. **Browse…** sets the **CAD
-folder** (robot files and parts) and the **code folder** (the programmers' projects). A robot file then says "the code
+run `scrimmage edit`, open **Settings** at the top right, and press **Where the CAD and code folders are…**. **Browse…**
+sets the **CAD folder** (robot files and parts) and the **code folder** (the programmers' projects). A robot file then says "the code
 folder" instead of one laptop's path, so the same file works on every computer. If you open a file that needs a
 folder this computer hasn't set, the page asks for it. (`SCRIMMAGE_CAD` and `SCRIMMAGE_CODE` set them from the terminal
 instead and win over the page.)
@@ -174,7 +175,7 @@ scrimmage bench run examples/bench/pinch_car.toml
 In about a second you should see lines ending like this:
 
 ```
-3 of 3 left through `shot` at 22.7 ft/s ± 0.0, 5° down
+3 of 3 left through `shot` at 20.0 ft/s ± 0.0, 5° down
 ...
 wrote examples/bench/pinch_car-results/ (summary.txt, the CSVs, path_side.png, pass.png, pass.gif)
 ```
@@ -188,8 +189,8 @@ Now open the page you'll use for ideas (it shows the same picture, and lets you 
 scrimmage edit
 ```
 
-A browser tab opens on a start page. Press **Browse…**, go into `examples`, `bench`, and open `pinch_car.toml`. You
-should see the Bench tab with "pinch car" at the top, a **Run** button and a **Change it** panel. Press Ctrl+C in the
+A browser tab opens on a start page, **Pick where to start**. Press **Open ▾** at the top right, then **Browse…**, go
+into `examples`, `bench`, and open `pinch_car.toml`. You should see the Bench tab with "pinch car" at the top, a **Run** button and a **Change it** panel. Press Ctrl+C in the
 terminal to stop it. (If no tab opens, copy the link the command printed into a browser.) The page is explained in
 [Try a mechanism idea](try-a-mechanism.md) and [the Bench tab guide](../bench-tab.md).
 
@@ -230,7 +231,7 @@ that doesn't ask again for this folder, so the questions don't interrupt the roo
 | | Linux | Windows | macOS |
 |---|---|---|---|
 | Component bench, launcher model | tested | tested (Windows 10 x64) | should work; untested |
-| Robot code, by hand or headless | tested, repeatable, faster than real time | x64: tested, repeatable (RobotPy REV robots: not exactly) and faster than real time; ARM: real time only | real time only; untested |
+| Robot code, by hand or headless | tested, repeatable, faster than real time | x64: tested, repeatable and faster than real time; ARM: real time only | real time only; untested |
 | Agents, the browser editor and Bench tab | tested | tested (Windows 10 x64) | untested |
 | The FreeCAD add-on | tested | tested with FreeCAD 1.1 | untested |
 

@@ -37,7 +37,7 @@ The pitch tilts the view up toward the tags. They are 1.45 m above the carpet, h
 ## Change it and see
 
 Lower the camera. Change `at = [0.25, 0.0, 0.90]` to `at = [0.25, 0.0, 0.25]` in the robot file and run the test
-again. It fails: "front_cam sees tag 7". `tests/test_range_2024.py` checks this on every run.
+again. It fails: "expected front_cam to see tag 7, but it saw no tags". `tests/test_range_2024.py` checks this on every run.
 
 Other things to try:
 

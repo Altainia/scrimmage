@@ -25,7 +25,7 @@ def is_hub_active() -> bool:
         return False
 
     match_time = MatchState.get_match_time()
-    game_data = MatchState.get_game_data()
+    game_data = MatchState.get_game_data() or ""   # None until the field sends it
     if game_data == "":           # no game data yet: it is likely early in Teleop, when both hubs are active
         return True
     if game_data[0] == "R":
@@ -61,7 +61,7 @@ class MyRobot(wpilib.TimedRobot):
         self.game_data = ""
 
     def robot_periodic(self) -> None:
-        game_data = MatchState.get_game_data()
+        game_data = MatchState.get_game_data() or ""
         if game_data != self.game_data:
             self.game_data = game_data
             print(f"game data {game_data!r}", flush=True)

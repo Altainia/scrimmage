@@ -65,6 +65,9 @@ It finishes at 3.0 s with the ball counted as in (the test names a hopper) and b
 1 of 1 made it in (100%)
   passed: bin is on at 3.0 s (block 7)
   passed: a ball reaches intake.hopper at 3.0 s (block 8)
+  pieces:
+    #  kind       from   fired s  exit m/s  outcome  where
+    0  2026-fuel  floor  -        -         in       in intake.hopper
 ```
 
 The run's clock starts at 0.3 s (the robot settles on its wheels first). The roller reaches the ball at about 1.0 s.
@@ -83,16 +86,18 @@ broken, as an IR beam-break receiver does ([sensors.md](../../../docs/sensors.md
 
 ```python
 import wpilib
+from wpilib_drivers import PWMSparkMax
 
 
 class MyRobot(wpilib.TimedRobot):
-    def robotInit(self):
+    def __init__(self):
+        super().__init__()
         self.bin_beam = wpilib.DigitalInput(4)
-        self.roller = wpilib.PWMSparkMax(2)
+        self.roller = PWMSparkMax(2)
 
-    def teleopPeriodic(self):
-        ball_in = not self.bin_beam.get()           # false while broken: a ball is in the bin
-        self.roller.set(0.0 if ball_in else 0.5)    # 0.5 is about 6 V on a full battery
+    def teleop_periodic(self):
+        ball_in = not self.bin_beam.get()                   # false while broken: a ball is in the bin
+        self.roller.set_throttle(0.0 if ball_in else 0.5)   # 0.5 is about 6 V on a full battery
 ```
 
 ## Change it and run it again

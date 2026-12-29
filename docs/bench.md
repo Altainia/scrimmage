@@ -67,11 +67,13 @@ The examples in `examples/bench/` are each written as a student's idea:
 
 | File | Who | The idea |
 |---|---|---|
-| `hooded.toml` | | the launcher model's hooded shooter, rebuilt on the bench (the reference check) |
+| `hooded.toml` | Maya | the launcher model's hooded shooter, rebuilt on the bench (the reference check) |
+| `hooded_fuel.toml` | Maya | the range robot's hooded wheel throwing FUEL; `hooded_fuel.fit.toml` beside it is its [fit for a robot](#fit-for-a-robot) |
 | `pinch_car.toml` | Maya | two wheels pinch a toy car down a track (a rigid piece) |
 | `bounce_bar.toml` | Priya | shoot flat between two wheels, a springy bar bounces the ball up |
 | `curved_ramp.toml` | Diego | a roller pushes balls up a curved ramp, over the top into a hopper |
 | `hood_shapes/*.toml` | Sam, Aisha, Leo | three hood shapes on one launcher, for `bench compare` and `bench gallery` |
+| `note_pinch_flex.toml` | Jordan | the soft NOTE squeezed a quarter between two wheels ([Flex NOTE](#flex-note-experimental)) |
 | `note_intake_flex.toml` | Ava | the note-intake example's over-under nip, with the flex NOTE fed in on a moving carpet (`surface_speed`) |
 
 ## A first bench file
@@ -147,6 +149,7 @@ pounds-force unless you pick Metric):
 
 ```
 5 of 5 left through `shot` at 7.4 m/s ± 0.0, 6° down
+the balls are still slipping on the wheels when they leave (21% slip): more wheel speed won't make them much faster; more grip will (more squeeze, more or wider wheels, a longer wrap)
 the `top` shaft drops 14% and recovers in 0.05 s (the worse of 2 shafts)
 a piece takes 0.19 s from the inlet to the outlet
 UNCALIBRATED: estimates from preset numbers, not measurements (ball stiffness, tread friction); measure the ball's
@@ -212,7 +215,7 @@ This section is for the agent (and anyone writing a file by hand).
    touched. If nothing gets out, look at where the paths stop (see [Troubleshooting](#troubleshooting)).
 7. **Speeds, heights and lengths are coupled.** Two rules of thumb for a first guess:
    - A pinched or rolled ball leaves at about **80 to 90% of the wheels' surface speed** (surface speed = pi x
-     diameter x rps) while the treads grip: the pinch shooter below gives 87% at 20 rps, Maya's car 92%. Once the ball
+     diameter x rps) while the treads grip: the pinch shooter below gives 87% at 20 rps, Maya's car 81%. Once the ball
      slips, more speed buys little: the same shooter gives 77% at 30 rps and no faster above that.
    - To rise a height h (m) after leaving the wheels, a piece needs a speed v (m/s) with **v² > 2 g h**, about
      v > 4.4 sqrt(h): 1.4 m/s for 0.1 m, 2.0 m/s for 0.2 m, 3.1 m/s for 0.5 m, more against friction on a ramp.
@@ -371,7 +374,7 @@ The piece decides how every contact it has is worked out.
   built from 24 slices, as on the range. `shape = "ring"` with `size = [diameter, inner_diameter, length]` and a
   `mass` builds your own ring the same way. On the bench the 2024 NOTE is a rigid stand-in unless the piece says
   `flex = true` (below): the real one is soft foam and squashes. It brings its own contact `stiffness` (2000 N/m, an
-  estimate), as on the range. A ring touches a wheel at many MuJoCo contact points (8 per wheel for the NOTE's face),
+  estimate), as on the range. A ring touches a wheel at many MuJoCo contact points (16 per wheel for the NOTE's face),
   and the bench spreads the stiffness over them, so held between wheels the NOTE is squeezed as hard as its
   `stiffness` says, no harder. Going through a pinch it still doesn't behave like foam (see [Known
   limits](#known-limits)); `flex = true` makes it a soft body instead (below).
@@ -446,8 +449,8 @@ be, so the bench shows the nip at its 1.4 in gap, not how the arm opens.
 - On the soft-note spike's pinch (1.5 in gap, 3000 and 5000 rpm), the flex leaves within 4% of the launcher
   model's pinch (`launcher/pinch.py`) fed the same squeeze.
 
-Discs (the 2013 Frisbee and an Ultra-Star preset, with their own flight) come in a later step, once the disc launcher
-model is merged. A custom rigid `shape = "disc"` (a short cylinder) works now.
+There is no disc preset on the bench yet (the 2013 Frisbee and its flight are the disc launcher model's, a command of
+its own: [disc.md](disc.md)). A custom rigid `shape = "disc"` (a short cylinder) works.
 
 Ball presets come from `scrimmage/launcher/presets.toml`; their sources are in
 [docs/launcher.md](launcher.md#presets-and-their-sources), and how to measure your own ball in
@@ -575,7 +578,7 @@ center = [0.3, 0.0, 0.0]
 size = [0.6, 0.3, 0.01]
 ```
 
-On a robot (Bench ideas on a robot, coming), a belt's shaft is a motor the robot code drives, a `floor` plate is left
+On a robot ([On a robot](#on-a-robot)), a belt's shaft is a motor the robot code drives, a `floor` plate is left
 off because the real carpet is there, and a `part` plate is built as it is, still, with a warning if it has a
 `surface_speed`.
 
@@ -732,7 +735,7 @@ comes up short here: the drag numbers are estimates, and the result is UNCALIBRA
 | `ring_diameter` | a ring at the target: shots through it count (a rigid piece's: all of its outline inside the ring as it comes down through it, the rule a `goal` uses) | none |
 | `air` | an air preset | `default` |
 | `goal` | rigid pieces: `{ range = "<range file>", name = "<goal>" }`, a goal from a range file (relative to the bench file, or a built-in range's name) | none |
-| `at` | with `goal`: where the bench origin stands on that field, `[x, y, height]`, m (its height replaces `height`) | required with `goal` |
+| `at` | with `goal`: where the bench origin stands on that field, `[x, y, height]`, m, in the range file's own coordinates (the `2024` range's put the blue alliance wall at x = 0); its height replaces `height` | required with `goal` |
 | `heading_deg` | with `goal`: which way the bench's +x faces on that field, from the field's +x | required with `goal` |
 
 With a `goal`, the bench stands on the range's field and each shot says `scored` or `missed` (a `goal` column in the
@@ -891,7 +894,7 @@ first swept key. Charts need matplotlib; without it the table and CSV are still 
 | File | What |
 |---|---|
 | `summary.txt` | the headlines and every table below |
-| `summary.json` | no words: how many lines the title block of `summary.txt` takes, how many headline lines follow it, that the last is the UNCALIBRATED line, and whether the energy check failed (the Bench tab reads the headlines from `summary.txt` by position; a results folder from before `summary.json` shows its headlines, but no failed energy check) |
+| `summary.json` | no words: how many lines the title block of `summary.txt` takes, how many headline lines follow it, that the last is the UNCALIBRATED line, whether the energy check failed, and the run's main numbers in SI with the last run's beside them (the Bench tab reads the headlines from `summary.txt` by position; a results folder from before `summary.json` shows its headlines, but no failed energy check) |
 | `pieces.csv` | each piece: outcome, outlet, times, exit speed, elevation, yaw, spin, tilt, exit slip, peak force, the energy check |
 | `shafts.csv` | each shaft: target, lowest speed, worst drop (%), recovery time, back to speed before the next piece, peak current, energy per piece |
 | `loads.csv` | each shape: peak contact force (N), peak impulse in one pass (N s), and where |
@@ -967,7 +970,7 @@ scrimmage bench gallery examples/bench/hood_shapes                # one HTML pag
   feed. It prints each idea's headlines and one table, and writes `compare.csv` and `compare.png` (the side
   pictures side by side, three to a row) to `<first file's folder>/compare-results/` or `--out`. Each picture keeps
   its own scale bar.
-- **gallery** runs every `*.toml` in the folder once (not subfolders; `[sweep]` is ignored) and writes
+- **gallery** runs every `*.toml` in the folder once (not subfolders, nor a `.fit.toml`; `[sweep]` is ignored) and writes
   `<folder>/gallery.html` (or `--out`): each idea's author, idea line, picture and headlines, then a table of them
   all. The pictures are inside the file, so it opens with no server and can be emailed on its own. A file that
   doesn't run is listed with its problem instead of stopping the gallery.

@@ -541,7 +541,7 @@ def test_empty_or_unrelated_toml_says_how_to_start(served, text):
     c, _ = served(text=text)
     s = c.get("/api/robot/state")[1]
     assert s["read_only"] and "--new-scenario --robot CONFIG" in s["read_only_reason"]
-    assert "--new swerve|differential" in s["read_only_reason"]
+    assert "--new swerve|swerve-rev|differential" in s["read_only_reason"]   # every --new robot (scrimmage edit -h)
 
 
 # ---------------------------------------------------------------- the robot's CG and parts placed by their CAD

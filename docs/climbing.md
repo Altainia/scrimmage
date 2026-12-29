@@ -1,6 +1,7 @@
 # Climbing: bars, hooks and climbers
 
-A range file can hold **bars to climb** (2022's HANGAR rungs, 2013's PYRAMID, 2020's GENERATOR SWITCH). A robot
+A range file can hold **bars to climb** (2022's HANGAR rungs, 2013's PYRAMID, 2020's GENERATOR SWITCH, 2024's
+CHAINS). A robot
 carries **stock climbers**: telescopes with J hooks that hold a bar by contact, not by a weld, so a hook can miss,
 slip, swing and let go. **Climb signals** tell a scenario whether the robot hangs, what it scores, how far it swings
 and how hard its hooks work. **`scrimmage climb run`** plays a scripted climb with no robot program and reports a
@@ -54,8 +55,8 @@ Library ranges:
 |---|---|---|
 | `2024` | the 2024 CRESCENDO field, with the two STAGES' six CHAINS as chains (ONSTAGE 3 points, HARMONY 2), `rule = "off-carpet"` ([docs/test-range.md](test-range.md#the-2024-field)) | `blue_chain_center` |
 | `2022-hangar` | the four 2022 rungs (LOW, MID, HIGH, TRAVERSAL: 4, 6, 10, 15 points), the trusses and the floor protection, from drawing GE-22100 | `under_mid` |
-| `2020-switch` | the 2020 GENERATOR SWITCH: ±14.5°, about 42 kg, LEVEL within 8° | |
-| `2013-pyramid` | the 2013 PYRAMID's rungs at 30, 60 and 90 in, as bars (its legs aren't built) | |
+| `2020-switch` | the 2020 GENERATOR SWITCH: ±14.5°, about 42 kg, LEVEL within 8° | `approach` |
+| `2013-pyramid` | the 2013 PYRAMID's rungs at 30, 60 and 90 in, as bars (its legs aren't built) | `approach` |
 | `ladder`, `ladder-square` | a generic ladder (the [Test tab](test-tab.md)'s field choice puts a robot in front of it), not a game's field: rungs `rung1` to `rung4` with tops at 24, 36, 48 and 60 in, round or (`ladder-square`) 1.5 in square, nothing scores | `below` |
 
 To climb the 2013 PYRAMID use `2013-pyramid`. The built-in `2013` is the disc range ([docs/disc.md](disc.md)): its
@@ -358,7 +359,7 @@ hand-over (see [The examples](#the-examples)); high.toml now has margin at both.
 | Latch inertia and stop | armature 2e-4 kg m², stop solref 4 ms | `LATCH_ARMATURE`, `LATCH_STOP_SOLREF` | The armature stands in for the release gearbox; time the latch shutting on video (the model: 34 ms coast). |
 | Telescope stops | solref 3 ms, damping ratio 2 | `TELESCOPE_STOP_SOLREF` | Not a physical property: stiff enough that 60 kg sags 1.3 mm; overdamped because a critically damped 4 ms stop kept a 12 mm bounce going against the rung's spring (measured). |
 | Hit force | 200 N | `HIT_FORCE` (scrimmage/climb/script.py) | A judgment: about a third of a 60 kg robot's weight. Raise it in `[limits]` for a design that rests a tube on a rung. |
-| Position loop gains | 400 V/m, 60 V/rad | `KP_SLIDE`, `KP_HINGE` (scrimmage/climb/run.py) | A team's own kP: replace by driving voltages from a script. |
+| Position loop gains | 400 V/m, 60 V/rad | `KP_SLIDE`, `KP_HINGE` (scrimmage/hal_drive.py) | A team's own kP: replace by driving voltages from a script. |
 | Climber masses and gearing | 0.6 kg a stage, 0.8 kg tip, 20:1 on a 15 mm spool (the example: 12:1, two motors) | stock parameters | Weigh the parts; read the gearbox. |
 
 ## Validation anchors

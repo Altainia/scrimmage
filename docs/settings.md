@@ -1,7 +1,9 @@
 # Settings
 
 The editor's top bar has a **Settings** button. It opens a small menu of choices that apply to every tab, and to
-every editor and command on this computer. It has three settings: **Units**, **Language** and **Theme**.
+every editor and command on this computer. It has three settings: **Units**, **Language** and **Theme**. Its last
+row, **Team folders**, is where this computer keeps the team's CAD and code folders: **Where the CAD and code folders
+are…** opens them ([the assembler guide](assembler.md#the-robot-code-panel) says how robot files use them).
 
 Contents: [The first time](#the-first-time), [Units](#units), [What each quantity is shown in](#what-each-quantity-is-shown-in),
 [Typing a value](#typing-a-value), [Your files don't change](#your-files-dont-change),

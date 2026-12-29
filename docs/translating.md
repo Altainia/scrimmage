@@ -38,7 +38,7 @@ These stay in American English for now:
    scrimmage i18n template --out scrimmage/locales/fr.json
    ```
 
-   This writes every piece of text the code wraps (over 4,000 of them), each with an empty translation. Without
+   This writes every piece of text the code wraps (over 5,000 of them), each with an empty translation. Without
    `--out`, `scrimmage i18n template` just lists them, each with the `file:line` that uses it, which helps when you
    want to see where a piece of text appears.
 
