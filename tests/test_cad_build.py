@@ -823,3 +823,97 @@ def test_a_frame_body_that_moves_gets_a_message(tmp_path, src):
     assert any("moves" in m and "frame" in m for m in notes), notes
     still = edit(make(src, tmp_path), "set_frame_body", body="arm_A", frame=True)
     assert not [m for m in build_parts(still, src).messages if m.about == ("body", "arm_A")]
+
+
+# ---------------------------------------------------------------- drive wheels: treads
+
+def _cart_geoms(imp, src) -> dict:
+    """Each part body's one collision geom (a wheel's cylinder), by body."""
+    from cad_helpers import CART_WHEELS  # noqa: F401  (the cart's helper module)
+    result = build_parts(imp, src)
+    out = {}
+    for b in result.parts["cart"].part.bodies:
+        hits = [g for g in b.geoms if g.collide]
+        if hits:
+            (out[b.name],) = hits
+    return out, result
+
+
+def test_a_cad_wheel_on_the_floor_is_a_tread_and_a_raised_flywheel_is_not(tmp_path):
+    """A body set to touch things as a wheel whose cylinder reaches the floor (z = 0 in the robot frame) builds as a
+    drive wheel's tread (tread = true, so the assembler gives it the stock drivetrains' tread contact); a flywheel
+    0.4 m up stays a plain wheel. The build says which wheels it made treads by itself (BuildResult.treads), for the
+    Part tab's Drive wheel (tread) choice to show."""
+    from cad_helpers import CART_WHEELS, cad_cart
+    src, imp = cad_cart(tmp_path)
+    geoms, result = _cart_geoms(imp, src)
+    assert {n: g.tread for n, g in geoms.items()} == {**{w: True for w in CART_WHEELS}, "flywheel": False}
+    assert all(g.shape == "cylinder" and g.friction == 1.2 and g.condim == 4 for g in geoms.values())
+    assert result.treads == {**{w: True for w in CART_WHEELS}, "flywheel": False}
+    # written to part.toml and read back
+    (folder,) = write_parts(result, imp, tmp_path / "cart.import.toml")
+    assert {b.name: [g.tread for g in b.geoms if g.collide] for b in load_part(folder).bodies if b.joint} == {
+        **{w: [True] for w in CART_WHEELS}, "flywheel": [False]}
+
+
+@pytest.mark.parametrize("lift, tread", [(0.003, True), (0.006, True), (0.008, False), (-0.004, True)])
+def test_a_wheel_counts_as_on_the_floor_within_a_quarter_inch(tmp_path, lift, tread):
+    """A drop-center wheel 3 mm below the others (so the others are 3 mm up, with the floor under the lowest) still
+    rests on the floor, and so does one a little below the floor set in the robot frame; one 8 mm up (a ground intake's
+    roller rides higher still) doesn't touch it at rest: the rule is within FLOOR_TOUCH (1/4 in) of the floor."""
+    from cad_helpers import cad_cart
+    src, imp = cad_cart(tmp_path, lift={"wheel_lb": lift})
+    if lift < 0:      # the floor stays where the other wheels stand: the frame's floor is typed, a little high
+        imp = edit(imp, "set_frame", floor=0.0)
+    geoms, _ = _cart_geoms(imp, src)
+    assert geoms["wheel_lb"].tread is tread
+    assert geoms["wheel_lf"].tread
+
+
+def test_a_wheel_on_the_floor_with_an_upright_axle_is_not_a_tread(tmp_path):
+    """A wheel whose axle stands upright lies on its flat side: it can't roll on the floor, so it isn't a drive wheel
+    (a turntable, a spinner), even though its lowest point is on the floor."""
+    from cad_helpers import cad_cart
+    src, imp = cad_cart(tmp_path, vertical=True)
+    geoms, result = _cart_geoms(imp, src)
+    assert geoms["wheel_lf"].tread is False and result.treads["wheel_lf"] is False
+    assert geoms["wheel_rf"].tread
+
+
+def test_set_tread_makes_a_wheel_a_tread_or_not_either_way_and_the_import_file_keeps_it(tmp_path):
+    """Drive wheel (tread) set by hand overrides the floor rule either way, through a write and a read of the import
+    file; set back to automatic (none) it is gone from the file and the floor decides again. BuildResult.treads
+    still says what the floor rule would make, so the Part tab can show it beside the choice."""
+    from cad_helpers import cad_cart
+    from scrimmage.cad.edits import EditError
+    from scrimmage.cad.settings import read_import, write_import
+    src, imp = cad_cart(tmp_path)
+    imp = edit(edit(imp, "set_tread", body="flywheel", tread=True), "set_tread", body="wheel_lf", tread=False)
+    assert imp.to_dict()["bodies"]["flywheel"]["tread"] is True
+    assert imp.to_dict()["bodies"]["wheel_lf"]["tread"] is False
+    assert "tread" not in imp.to_dict()["bodies"]["wheel_rf"]
+    write_import(imp, tmp_path / "cart.import.toml")
+    back = read_import(tmp_path / "cart.import.toml")
+    assert back.bodies["flywheel"].tread is True and back.bodies["wheel_lf"].tread is False
+    assert back.bodies["wheel_rf"].tread is None
+    geoms, result = _cart_geoms(back, src)
+    assert geoms["flywheel"].tread and not geoms["wheel_lf"].tread and geoms["wheel_rf"].tread
+    assert result.treads["flywheel"] is False and result.treads["wheel_lf"] is True     # the floor rule's own
+    auto = edit(back, "set_tread", body="wheel_lf", tread=None)
+    assert "tread" not in auto.to_dict()["bodies"]["wheel_lf"]
+    assert _cart_geoms(auto, src)[0]["wheel_lf"].tread
+    with pytest.raises(EditError, match="tread is true, false or none") as e:
+        edit(imp, "set_tread", body="wheel_lf", tread="yes")
+    assert e.value.field == "tread"
+    with pytest.raises(CadError, match="tread is true, false or none"):
+        from scrimmage.cad.settings import BodySettings
+        BodySettings(tread="yes")
+
+
+def test_a_tread_set_on_a_body_that_isnt_a_wheel_makes_nothing_a_tread(tmp_path):
+    """Only a wheel's cylinder can be a tread: set on the pan (a simple box), the choice is kept but builds nothing."""
+    from cad_helpers import cad_cart
+    src, imp = cad_cart(tmp_path)
+    imp = edit(edit(imp, "set_collision", body="pan", mode="simple"), "set_tread", body="pan", tread=True)
+    geoms, result = _cart_geoms(imp, src)
+    assert geoms["pan"].shape == "box" and not geoms["pan"].tread and "pan" not in result.treads

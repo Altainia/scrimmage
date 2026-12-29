@@ -117,8 +117,15 @@ class BodySettings:
     # frame perimeter by, touching things as a simple box when its collision is none; written only while true. Not a
     # bumper too (a bumper is never part of the frame)
     frame: bool = False
+    # a wheel's Drive wheel (tread) choice: True or False set by hand, None (not written) to let the build decide by
+    # the floor (cad/build.py, a wheel that rests on the floor is a drive wheel's tread). Only a wheel's cylinder is
+    # ever a tread
+    tread: bool | None = None
 
     def __post_init__(self):
+        if self.tread is not None and not isinstance(self.tread, bool):
+            raise CadError(i18n.t("tread is true, false or none (left out: by the floor), not {value}.",
+                                  value=repr(self.tread)))
         if not isinstance(self.bumper, bool):
             raise CadError(i18n.t("bumper is true or false, not {value}.", value=repr(self.bumper)))
         if not isinstance(self.frame, bool):

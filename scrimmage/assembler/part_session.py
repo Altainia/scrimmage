@@ -647,6 +647,8 @@ class PartSession(_Session):
             out["couplings"] = copy.deepcopy(imp.couplings)
             out["loops"] = copy.deepcopy(imp.loops)
             grips = self._grips()
+            # a wheel's automatic Drive wheel (tread) choice, from the last build (cad/build.py's floor rule)
+            treads = self._result.treads if self._result is not None else {}
             for name, bs in imp.bodies.items():
                 got = sums[name]
                 total = sum(m for m, _ in got)
@@ -656,7 +658,7 @@ class PartSession(_Session):
                 d["mounts"] = [dataclasses.asdict(m) for m in bs.mounts]
                 d["typed_mass"] = d.pop("mass")
                 out["bodies"].append({"name": name, **d, "mass": float(bs.mass) if bs.mass else total, "com": com,
-                                      "grip": grips.get(name)})
+                                      "grip": grips.get(name), "tread_auto": treads.get(name)})
             built = self._result.parts if self._result is not None else {}
             for name, ps in imp.parts.items():
                 b = built.get(name)

@@ -169,6 +169,11 @@ TURN_RATE_TOL = 10.0      # deg/s: ... and turns slower than this, our call
 TURN_KP = 0.25            # V per degree still to turn, our call (tuned on the stand-in and the swerve template)
 TURN_KD = 0.02            # V per deg/s of turning, our call
 TURN_MIN_VOLTS = 1.0      # V: a turn short of its angle pushes at least this hard (the wheels' static friction)
+TURN_PUSH_V_S = 4.0       # V/s: a turn short of its angle that has stalled (turning slower than TURN_RATE_TOL) pushes
+#                           this much harder each second it stays stalled, up to its volts, our call; the push is kept
+#                           until the robot turns past its angle (_steer_turn). A robot whose wheels scrub hard as it
+#                           turns (a CAD 4-wheel tank drive with grippy wheels, a long wheelbase) stalled a few degrees
+#                           short, where TURN_KP x the angle left can't turn it
 EPS = 1e-9
 MOVING_DEG_S = 5.0        # a joint turning faster than this (a hinge), our call, was moving at a slip
 MOVING_IN_S = 0.5         # ... or sliding faster than this (a slide), our call
@@ -958,9 +963,10 @@ class TestRun(_FailureWords):
     def _steer_turn(self, b, t: float) -> bool:
         """A turn block's wheels this step, once they roll, and whether it is done. The volts follow the heading still
         to go and the turn rate (TURN_KP, TURN_KD, up to the block's volts, at least TURN_MIN_VOLTS while it is off by
-        more than turn_tolerance), so the robot slows into its angle and pushes back when it coasts past, rather than
-        coasting past it after the wheels stop (it went about 120° for 90). Done, once its wheels have started, within
-        turn_tolerance and turning slower than TURN_RATE_TOL."""
+        more than turn_tolerance, and harder the longer it stalls short of it: TURN_PUSH_V_S), so the robot slows into
+        its angle and pushes back when it coasts past, rather than coasting past it after the wheels stop (it went
+        about 120° for 90). Done, once its wheels have started, within turn_tolerance and turning slower than
+        TURN_RATE_TOL."""
         act, a = self.active, b.args
         prev = act.get("rate_at")
         rate = 0.0 if prev is None or t <= prev[0] + EPS else (act["turned"] - prev[1]) / (t - prev[0])
@@ -973,8 +979,20 @@ class TestRun(_FailureWords):
         if act["rolling"] is not None:
             cap = abs(a.get("volts", DRIVE_VOLTS))
             v = max(-cap, min(cap, TURN_KP * err - TURN_KD * rate))
-            if abs(err) > tol and abs(v) < TURN_MIN_VOLTS:
-                v = math.copysign(min(TURN_MIN_VOLTS, cap), err)
+            # stalled short of its angle: push harder the longer it has stalled (TURN_PUSH_V_S). The push is kept while
+            # the robot moves, so the next stall starts from the push that last broke it free (rather than from 0,
+            # which let a robot whose wheels scrub hard creep up on its angle half a degree at a time, the push
+            # building again from nothing after each lurch, and run out of time a few degrees short); it starts over
+            # only once the robot has turned past its angle (its error changed sign)
+            push = act.get("push", 0.0)
+            if act.get("err_sign", 0.0) * err < 0:
+                push = 0.0
+            act["err_sign"] = math.copysign(1.0, err) if err else 0.0
+            if abs(err) > tol and abs(rate) < TURN_RATE_TOL and prev is not None:
+                push += TURN_PUSH_V_S * (t - prev[0])
+            act["push"] = push
+            if abs(err) > tol and abs(v) < TURN_MIN_VOLTS + push:
+                v = math.copysign(min(TURN_MIN_VOLTS + push, cap), err)
             for j, volts in self.drivetrain.wheel_volts(None, math.copysign(1.0, v), abs(v)).items():
                 self.drives[j] = ("volts", volts)
         return False

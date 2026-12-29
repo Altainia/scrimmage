@@ -1358,3 +1358,38 @@ def test_the_part_tab_marks_a_body_as_the_frame(part_page):
     _edit(page, lambda: page.locator("#part-bumper").check())
     expect(page.locator("#part-frame")).to_be_disabled()
     expect(page.locator('[data-field="frame"] .hint')).to_contain_text("isn't part of the frame")
+
+
+def test_the_part_tab_sets_a_wheel_as_a_drive_wheel_or_not(part_page):
+    """A body set to touch things as a wheel gets Drive wheel (tread) under Touching things: Automatic first, saying
+    what the floor makes of it (the hook, up at the top of the climber, doesn't touch the floor: not a drive wheel).
+    Yes writes tread = true to the body in the import file, and the build makes its cylinder a tread in part.toml; Undo
+    takes it back to Automatic. A body that isn't a wheel has no such choice."""
+    page, imp = part_page
+    page.wait_for_function("__scrimmagePart.store.state.build.state === 'idle'")
+    _pick_body(page, "hook_assy_2")
+    assert page.locator("#part-tread").count() == 0
+    page.select_option("#part-joint-kind", "hinge")
+    _edit(page, lambda: page.click("#part-snap-x"))
+    _edit(page, lambda: page.select_option("#part-collision", "wheel"))
+    page.wait_for_function("__scrimmagePart.store.state.bodies.find(b => b.name === 'hook_assy_2').tread_auto === false",
+                           timeout=60000)
+    sel = page.locator("#part-tread")
+    expect(sel).to_have_value("auto")
+    expect(sel.locator("option[value=auto]")).to_contain_text("Automatic: no")
+    expect(page.locator('[data-field="tread"] .hint')).to_contain_text("doesn't rest on the floor")
+    _edit(page, lambda: page.select_option("#part-tread", "yes"))
+    assert _body(page, "hook_assy_2")["tread"] is True
+    assert tomllib.loads(imp.read_text())["bodies"]["hook_assy_2"]["tread"] is True
+    page.wait_for_function("__scrimmagePart.store.state.build.state === 'idle'", timeout=60000)
+    text = _wait_file(lambda: next(iter(sorted(imp.parent.glob("*/part.toml"))), None), lambda t: "tread = true" in t)
+    body = next(b for b in tomllib.loads(text)["body"] if b["name"] == "hook_assy_2")
+    assert [g.get("tread") for g in body["geom"] if "cylinder" in g] == [True]
+    expect(page.locator('[data-field="tread"] .hint')).to_contain_text("tread contact")
+    with page.expect_response(lambda r: r.url.split("?")[0].endswith("/api/part/undo")):
+        page.click("#undo")
+    page.wait_for_function("__scrimmagePart.store.state.bodies.find(b => b.name === 'hook_assy_2').tread == null")
+    assert "tread" not in tomllib.loads(imp.read_text())["bodies"]["hook_assy_2"]
+    expect(page.locator("#part-tread")).to_have_value("auto")
+    _edit(page, lambda: page.select_option("#part-tread", "no"))
+    assert tomllib.loads(imp.read_text())["bodies"]["hook_assy_2"]["tread"] is False

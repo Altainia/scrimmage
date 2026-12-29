@@ -149,9 +149,10 @@ def _robot_signal(name: str, world) -> Signal:
     if field in WHEEL_SIGNALS and not (world.parts is not None and world.parts.tread_geoms):
         raise ScenarioError(t("{signal} reads the drive wheels, but this robot has no tread wheels (a hand-written "
                               "{model_table} mjcf robot, or parts without {tread_setting} geoms): build it from "
-                              "{part_table} with a stock drivetrain, or use robot.tilt, pitch, roll, z, air_time or "
-                              "tipped", signal=name, model_table="[model]", tread_setting="tread = true",
-                              part_table="[[part]]"))
+                              "{part_table} with a stock drivetrain or CAD wheels that rest on the floor (the Part "
+                              "tab's {drive_wheel}), or use robot.tilt, pitch, roll, z, air_time or tipped",
+                              signal=name, model_table="[model]", tread_setting="tread = true",
+                              part_table="[[part]]", drive_wheel=t("Drive wheel (tread)")))
     make()
     return Signal(name, lambda s: s.world.terrain.sample()[name])
 
