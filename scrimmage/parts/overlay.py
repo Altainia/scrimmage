@@ -62,13 +62,14 @@ def _rot(rpy) -> np.ndarray:
 
 
 def _mesh(b, base_dir: Path | None) -> tuple[np.ndarray, np.ndarray] | None:
-    """The vertices and triangles of all the body's mesh geoms, in the body's frame, or None."""
+    """The vertices and triangles of the body's unmarked mesh geoms (not a bumper's look or a frame mesh: a refit
+    leaves the plugin's marked pieces alone), in the body's frame, or None."""
     from ..bench.cad import read_mesh          # not at the top: it pulls in mujoco
     if base_dir is None:
         return None
     vs, fs, n = [], [], 0
     for g in b.geoms:
-        if g.shape != "mesh":
+        if g.shape != "mesh" or g.bumper or g.frame:
             continue
         v, f = read_mesh(Path(base_dir) / g.size)
         vs.append(v @ _rot(g.rot).T + np.array(g.pos))
@@ -101,47 +102,54 @@ def _flag(e: dict, key: str, name: str):
     return e.get(key)
 
 
+def _marked(g: dict) -> bool:
+    return bool(g.get("bumper") or g.get("frame"))
+
+
 def _marks(b: dict, orig, e: dict, root: str, base_dir, warn: list[str]) -> None:
-    """Body `b`'s (a part.toml dict) bumper and frame marks by [body.<name>] `e`. Unset, a mark is the plugin's (a
-    bumper: any geom of it; the frame: a colliding one), applied again to the geoms a collision refit made. A bumper
-    marks every geom of the body, its looks too (inspection counts a bumper's look for the height); the frame marks
-    the colliding ones. A marked body that touches nothing touches as a simple box, as a CAD import's does
-    (cad/build.py). A tread is left alone: it is never a bumper or the frame."""
+    """Body `b`'s (a part.toml dict) bumper and frame keys of [body.<name>] `e`. A key set to true or false sets or
+    clears that mark on every colliding geom of the body (a geom is a bumper or the frame, so setting one takes the
+    other off it); left out, the plugin's marks stay exactly as they are, geom by geom (the add-on marks piece by
+    piece, so one body can hold bumper pieces, frame rails and unmarked ones). A marked body that touches nothing
+    touches as a simple box, as a CAD import's does (cad/build.py). A wheel (a body with a wheel cylinder) is never
+    marked: its keys are warned about and ignored."""
     name = orig.name
     bumper, frame = _flag(e, "bumper", name), _flag(e, "frame", name)
-    plugin_bumper = any(g.bumper for g in orig.geoms)
-    plugin_frame = any(g.frame for g in orig.geoms if g.collide)
-    if "collision" not in e and bumper is None and frame is None:
+    if bumper is None and frame is None:
         return
-    bumper = plugin_bumper if bumper is None else bumper
-    frame = plugin_frame if frame is None else frame
     if bumper and frame:
         raise _err(i18n.t("{body_name_table} is marked a bumper and the frame: a body is a bumper or the frame, not "
                           "both; set one of them to false", body_name_table="[body.{}]".format(name)))
-    if frame and orig.parent is not None and "frame" in e:
+    if _wheel_cylinders(b):
+        for key in ("bumper", "frame"):
+            if key in e:
+                warn.append(i18n.t("{overlay}: body {name} is a wheel (it has a wheel cylinder), so {key} was "
+                                   "ignored: a wheel isn't a bumper or the frame", overlay=OVERLAY, name=name, key=key))
+        return
+    if frame and orig.parent is not None:
         warn.append(i18n.t("{overlay}: body {name} is marked as the frame, but it isn't the part's first body, {root}, "
                            "and inspection measures the frame on the robot's own body only: take frame off it, or "
                            "mark the frame on {root}", overlay=OVERLAY, name=name, root=root))
-    if (bumper or frame) and not any(g.get("collide", True) and not g.get("tread") for g in b["geom"]):
-        treads = [g for g in b["geom"] if g.get("tread")]
-        b["geom"] = [g for g in b["geom"] if not g.get("tread")]
+    if (bumper or frame) and not any(g.get("collide", True) for g in b["geom"]):
         _collision(b, orig, "simple", base_dir, warn)
-        b["geom"] += treads
     for g in b["geom"]:
-        if g.get("tread"):
+        if not g.get("collide", True) or g.get("tread"):
             continue
-        g.pop("bumper", None)
-        g.pop("frame", None)
-        if bumper:
-            g["bumper"] = True
-        if frame and g.get("collide", True):
-            g["frame"] = True
+        for key, on, other in (("bumper", bumper, "frame"), ("frame", frame, "bumper")):
+            if on is None:
+                continue
+            if on:
+                g[key] = True
+                g.pop(other, None)
+            else:
+                g.pop(key, None)
 
 
 def _collision(b: dict, orig, mode: str, base_dir, warn: list[str]) -> None:
-    """Replace body `b`'s (a part.toml dict) colliding geoms by `mode`'s, fitted to its mesh geoms. A wheel refit is
-    a tread when the plugin's own wheel cylinder was one (a `tread` edit then sets it either way)."""
-    keep = [g for g in b["geom"] if not g.get("collide", True)]
+    """Replace body `b`'s (a part.toml dict) unmarked colliding geoms by `mode`'s, fitted to its unmarked mesh geoms;
+    the plugin's bumper and frame geoms stay as they are. A wheel refit is a tread when the plugin's own wheel
+    cylinder was one (a `tread` edit then sets it either way)."""
+    keep = [g for g in b["geom"] if not g.get("collide", True) or _marked(g)]
     if mode == "none":
         b["geom"] = keep
         return

@@ -333,6 +333,23 @@ geom = [{ mesh = "meshes/arm.obj", collide = false, bumper = true }, { box = [0.
 joint = { name = "bump_slide", slide = "x" }
 """
 
+# what the FreeCAD add-on writes for a whole-robot Assembly's root body: its look (the unmarked pieces), the bumper
+# pieces' look and box, and two frame rails' boxes (marks are per component, so one body holds all three kinds)
+ROBOT = """
+[part]
+name = "robot"
+format = 1
+
+[[body]]
+name = "chassis"
+mass = 20.0
+geom = [{ mesh = "meshes/chassis.obj", collide = false },
+        { mesh = "meshes/chassis.bumper.obj", collide = false, bumper = true },
+        { box = [0.8, 0.1, 0.1], pos = [0, 0.45, 0.1], bumper = true },
+        { box = [0.7, 0.05, 0.05], pos = [0, 0.3, 0.05], frame = true },
+        { box = [0.7, 0.05, 0.05], pos = [0, -0.3, 0.05], frame = true }]
+"""
+
 
 @pytest.fixture
 def marked(folder):
@@ -341,52 +358,90 @@ def marked(folder):
     return folder
 
 
-def test_bumper_marks_a_bodys_geoms_and_a_body_that_only_shows_touches_as_a_box(marked):
+@pytest.fixture
+def robot(tmp_path):
+    d = tmp_path / "robot"
+    (d / "meshes").mkdir(parents=True)
+    (d / "part.toml").write_text(ROBOT)
+    write_obj(d / "meshes" / "chassis.obj", *cuboid(0.7, 0.6, 0.1))
+    write_obj(d / "meshes" / "chassis.bumper.obj", *cuboid(0.8, 0.1, 0.1))
+    return d
+
+
+def marks(part, name):
+    return [(g.shape, g.collide, g.bumper, g.frame) for g in body(part, name).geoms]
+
+
+PLUGIN_MARKS = [("mesh", False, False, False), ("mesh", False, True, False), ("box", True, True, False),
+                ("box", True, False, True), ("box", True, False, True)]
+
+
+def test_unset_keys_keep_the_plugins_marks_geom_by_geom(robot):
+    """A body the plugin marked both ways piece by piece always loads, and with no bumper or frame key its marks stay
+    exactly, a collision refit included: the refit fits only the unmarked look and replaces only unmarked colliding
+    geoms."""
+    part, w = edit(robot, "[body.chassis]\nmass = 21.0\n")
+    assert w == [] and marks(part, "chassis") == PLUGIN_MARKS
+    part, w = edit(robot, '[body.chassis]\ncollision = "simple"\n')
+    assert w == [] and marks(part, "chassis") == PLUGIN_MARKS + [("box", True, False, False)]
+    assert sorted(body(part, "chassis").geoms[-1].size) == pytest.approx([0.1, 0.6, 0.7])    # chassis.obj only
+    part, w = edit(robot, '[body.chassis]\ncollision = "none"\n')
+    assert w == [] and marks(part, "chassis") == PLUGIN_MARKS
+
+
+def test_frame_or_bumper_false_clears_only_that_mark_on_the_colliding_geoms(robot):
+    part, w = edit(robot, "[body.chassis]\nframe = false\n")
+    assert w == [] and marks(part, "chassis") == PLUGIN_MARKS[:3] + [("box", True, False, False)] * 2
+    part, w = edit(robot, "[body.chassis]\nbumper = false\n")
+    assert w == [] and marks(part, "chassis") == PLUGIN_MARKS[:2] + [("box", True, False, False)] + PLUGIN_MARKS[3:]
+
+
+def test_bumper_or_frame_true_marks_every_colliding_geom(robot):
+    part, w = edit(robot, "[body.chassis]\nbumper = true\nframe = false\n")
+    assert w == [] and marks(part, "chassis") == PLUGIN_MARKS[:2] + [("box", True, True, False)] * 3
+    part, w = edit(robot, "[body.chassis]\nframe = true\nbumper = false\n")
+    assert w == [] and marks(part, "chassis") == PLUGIN_MARKS[:2] + [("box", True, False, True)] * 3
+    # set true, the one mark takes the other's place on each colliding geom (a geom is a bumper or the frame)
+    part, w = edit(robot, "[body.chassis]\nframe = true\n")
+    assert w == [] and marks(part, "chassis") == PLUGIN_MARKS[:2] + [("box", True, False, True)] * 3
+
+
+def test_a_marked_body_that_only_shows_touches_as_a_simple_box(marked):
     part, w = edit(marked, "[body.base]\nbumper = true\n[body.arm]\nbumper = true\n")
     assert w == []
-    assert [(g.shape, g.collide, g.bumper) for g in body(part, "base").geoms] == [("box", True, True)]
-    arm = body(part, "arm").geoms
-    assert [(g.shape, g.collide, g.bumper) for g in arm] == [("mesh", False, True), ("box", True, True)]
-    assert sorted(arm[1].size) == pytest.approx([0.05, 0.1, 0.4])          # fitted to its mesh, as collision simple
+    assert marks(part, "base") == [("box", True, True, False)]
+    assert marks(part, "arm") == [("mesh", False, False, False), ("box", True, True, False)]
+    assert sorted(body(part, "arm").geoms[1].size) == pytest.approx([0.05, 0.1, 0.4])   # fitted to its mesh
 
 
-def test_bumper_false_takes_the_plugins_bumper_off(marked):
-    part, w = edit(marked, "[body.bump]\nbumper = false\n")
-    assert w == [] and not any(g.bumper for g in body(part, "bump").geoms)
-    assert [g.collide for g in body(part, "bump").geoms] == [False, True]
-
-
-def test_frame_marks_the_colliding_geoms_and_warns_on_a_moving_body(marked):
-    part, w = edit(marked, "[body.base]\nframe = true\n[body.wrist]\nframe = true\n[body.bump]\nframe = true\n"
-                           "bumper = false\n")
+def test_a_frame_key_on_a_body_other_than_the_first_warns(marked):
+    part, w = edit(marked, "[body.base]\nframe = true\n[body.wrist]\nframe = true\n")
     assert [g.frame for g in body(part, "base").geoms] == [True]
-    (bump_look, bump_box) = body(part, "bump").geoms
-    assert not bump_look.frame and not bump_look.bumper and bump_box.frame and not bump_box.bumper
-    assert w == [f"scrimmage-edits.toml: body {n} is marked as the frame, but it isn't the part's first body, base, "
+    assert w == ["scrimmage-edits.toml: body wrist is marked as the frame, but it isn't the part's first body, base, "
                  "and inspection measures the frame on the robot's own body only: take frame off it, or mark the frame "
-                 "on base" for n in ("wrist", "bump")]
-    part2, _ = edit(marked, "[body.base]\nframe = false\n")
-    assert [g.frame for g in body(part2, "base").geoms] == [False]
+                 "on base"]
 
 
-def test_a_body_is_a_bumper_or_the_frame_not_both(marked):
+def test_the_overlay_setting_a_body_a_bumper_and_the_frame_is_an_error(marked):
     (marked / "scrimmage-edits.toml").write_text("[body.base]\nbumper = true\nframe = true\n")
     with pytest.raises(PartError, match="bumper or the frame"):
         load_part(marked)
-    # the plugin's bumper, marked the frame here without bumper = false: the same
-    (marked / "scrimmage-edits.toml").write_text("[body.bump]\nframe = true\n")
-    with pytest.raises(PartError, match="bumper or the frame"):
-        load_part(marked)
+    part, w = edit(marked, "[body.bump]\nframe = true\n")        # the plugin's bumper: the frame takes its place
+    assert marks(part, "bump") == [("mesh", False, True, False), ("box", True, False, True)]
+    assert len(w) == 1 and "body bump is marked as the frame, but it isn't the part's first body" in w[0]
     (marked / "scrimmage-edits.toml").write_text('[body.base]\nbumper = "yes"\n')
     with pytest.raises(PartError, match="bumper must be true or false"):
         load_part(marked)
 
 
-def test_a_collision_refit_keeps_the_plugins_bumper(marked):
+def test_a_collision_refit_keeps_the_plugins_bumper_geoms(marked):
     part, w = edit(marked, '[body.bump]\ncollision = "none"\n')
-    assert w == []
-    # a bumper always touches things: with collision none it touches as a simple box (as a CAD import's does)
-    assert [(g.shape, g.collide, g.bumper) for g in body(part, "bump").geoms] == [("mesh", False, True),
-                                                                                  ("box", True, True)]
-    part, w = edit(marked, '[body.bump]\ncollision = "wheel"\n')         # no hinge: a simple box, still a bumper
-    assert [g.bumper for g in body(part, "bump").geoms if g.collide] == [True]
+    assert w == [] and marks(part, "bump") == [("mesh", False, True, False), ("box", True, True, False)]
+
+
+def test_a_wheel_cant_be_marked_a_bumper_or_the_frame(wheels):
+    part, w = edit(wheels, "[body.drive]\nbumper = true\n[body.roller]\nframe = true\n")
+    assert w == [f"scrimmage-edits.toml: body {n} is a wheel (it has a wheel cylinder), so {k} was ignored: a wheel "
+                 "isn't a bumper or the frame" for n, k in (("drive", "bumper"), ("roller", "frame"))]
+    assert not any(g.bumper or g.frame for n in ("drive", "roller") for g in body(part, n).geoms)
+    assert len(body(part, "drive").geoms) == 2
