@@ -1,6 +1,7 @@
 """Makes the CAD robot fixtures in tests/data/cad: robot2026_drivetrain.step and robot2026_intake.step, the two CAD
-files tests/test_cad_robot_e2e.py imports and drives as one robot. Outputs are committed; only re-run this to change
-them:
+files tests/test_cad_robot_e2e.py imports and drives as one robot, and robot2026_swerve.step, the CAD swerve
+drivetrain tests/test_cad_swerve_e2e.py drives. Outputs are committed; only re-run this to change them (each re-run
+rewrites all three; restore the ones you didn't mean to change with git checkout):
 
     freecad.cmd tests/make_cad_robot.py
 
@@ -17,6 +18,12 @@ Both are drawn in robot coordinates: x forward, y left, z up, the floor under th
   round lip in front of the tray, a back plate and a lid over the tray) and a 60 mm roller (sub-assembly roller: its tube and axle) across the bumper gap,
   its underside 140 mm up: it pulls a 150 mm FUEL in under it and up over the lip onto the tray
   (examples/blocks/intake's geometry).
+- The swerve (top assembly Swerve) is a whole robot too: the same 27 x 27 in frame of 2 x 1 in tube, 60 mm off the
+  carpet, with a belly pan between the modules, and four modules (sub-assemblies module_<end>_<side>), each a housing
+  (a top plate, two fork plates and a steer shaft standing up from the top plate, the shaft's axis vertical through
+  the module's center) and, inside the fork, its 4 in wheel (a sub-assembly of its own, wheel_<end>_<side>: a tread
+  and an axle across the fork). The modules sit 255 mm from the center each way, so a wheel steered any way clears
+  the rails. No bumpers: the tank fixture has those.
 """
 import math
 import os
@@ -129,5 +136,48 @@ def intake():
     export(doc, top, "robot2026_intake.step")
 
 
+SW_TUBE_Z = 60.0                   # the swerve frame's rails: bottom 60 mm up, 2 in tall
+SW_WHEEL_R, SW_WHEEL_W = 50.8, 38.1    # a 4 in wheel, 1.5 in wide
+SW_MODULE = 255.0                  # each module's center, this far from the frame's center in x and in y
+SW_HOUSING = 40.0                  # half the housing's top plate
+SW_FORK_GAP = 5.0                  # between the wheel's sides and the fork plates
+SW_FORK_T = 6.0                    # the fork plates' thickness
+SW_TOP_Z = 106.0                   # the top plate's underside, 4 mm over the wheel
+SW_PAN = 200.0                     # the belly pan reaches this far forward and back: clear of the modules
+
+
+def cyl_z(doc, parent, name, r, z0, z1, x, y):
+    """A cylinder along z from z0 to z1, its axis at (x, y)."""
+    return solid(doc, parent, name, Part.makeCylinder(r, z1 - z0, V(x, y, z0), V(0, 0, 1)))
+
+
+def swerve():
+    doc, top = new("Swerve")
+    fr = group(doc, top, "frame")
+    z0, z1 = SW_TUBE_Z, SW_TUBE_Z + TUBE_H
+    inner = HALF - TUBE_W
+    box(doc, fr, "rail_left", -HALF, HALF, inner, HALF, z0, z1)
+    box(doc, fr, "rail_right", -HALF, HALF, -HALF, -inner, z0, z1)
+    box(doc, fr, "rail_front", inner, HALF, -inner, inner, z0, z1)
+    box(doc, fr, "rail_back", -HALF, -inner, -inner, inner, z0, z1)
+    box(doc, fr, "belly_pan", -SW_PAN, SW_PAN, -inner, inner, z0, z0 + 4.0)
+    fork = SW_WHEEL_W / 2 + SW_FORK_GAP
+    for end, sx in (("front", 1), ("back", -1)):
+        for side, sy in (("left", 1), ("right", -1)):
+            x, y = sx * SW_MODULE, sy * SW_MODULE
+            mod = group(doc, top, f"module_{end}_{side}")
+            box(doc, mod, f"housing_top_{end}_{side}", x - SW_HOUSING, x + SW_HOUSING, y - SW_HOUSING,
+                y + SW_HOUSING, SW_TOP_Z, SW_TOP_Z + 6.0)
+            for k, s in (("a", 1), ("b", -1)):
+                ys = sorted((y + s * fork, y + s * (fork + SW_FORK_T)))
+                box(doc, mod, f"fork_{k}_{end}_{side}", x - 30.0, x + 30.0, ys[0], ys[1], SW_WHEEL_R - 10.0, SW_TOP_Z)
+            cyl_z(doc, mod, f"steer_shaft_{end}_{side}", 12.0, SW_TOP_Z + 6.0, SW_TOP_Z + 30.0, x, y)
+            w = group(doc, mod, f"wheel_{end}_{side}")
+            cyl_y(doc, w, f"tread_{end}_{side}", SW_WHEEL_R, y - SW_WHEEL_W / 2, y + SW_WHEEL_W / 2, x, SW_WHEEL_R)
+            cyl_y(doc, w, f"axle_{end}_{side}", 6.35, y - fork - SW_FORK_T, y + fork + SW_FORK_T, x, SW_WHEEL_R)
+    export(doc, top, "robot2026_swerve.step")
+
+
 drivetrain()
 intake()
+swerve()
