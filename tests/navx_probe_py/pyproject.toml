@@ -1,0 +1,11 @@
+# RobotPy project file for scrimmage's NavX3 test robot (see robot.py).
+
+[tool.robotpy]
+
+robotpy_version = "2027.1.0b1"
+
+components = [
+    "sim",
+]
+
+requires = ["robotpy-navx==2027.1.1b1"]

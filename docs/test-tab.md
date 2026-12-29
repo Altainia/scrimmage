@@ -98,12 +98,19 @@ guessed.
 
 **Drive and turn work on a tank drive or a swerve drive.** A tank drive (the kitbot's kind of drivetrain,
 `differential` in the parts list) is a wheel on each side with its own motor. A swerve drive has a steer motor and a
-drive motor on each module. A tank drive can drive **forward** and **back** only (for left and right it says "a tank
+drive motor on each module. The drive wheels are the robot's tread wheels: the stock drivetrains' wheels, and a CAD
+drivetrain's wheels that rest on the floor ([Drive wheels](part-tab.md#drive-wheels)), so a robot built on a CAD
+drivetrain drives and turns with these blocks too (a CAD tank drive needs a motor on a wheel of each side; a CAD
+swerve drive needs a steer motor above each drive wheel, on a joint about the vertical: see
+[A CAD swerve drivetrain](part-tab.md#using-the-parts-in-a-robot)). A tank drive can drive **forward** and **back** only (for left and right it says "a tank
 drive can't drive sideways; turn, then drive forward"). A swerve drive can go in all four directions: it points the
 modules first (up to a second), then drives the wheels at the block's volts. **turn** spins the robot on the spot:
 a tank drive runs its two sides in opposite directions, a swerve drive points its modules around the robot's center.
 It slows down as it nears its angle (the block's volts are the most it uses) and pushes back if the robot swings
-past, so it ends within 2° of the angle and nearly still, instead of coasting on after the wheels stop.
+past, so it ends within 2° of the angle and nearly still, instead of coasting on after the wheels stop. If the robot
+stalls short of its angle (wheels that scrub hard as it turns), it pushes harder the longer it stays stuck, up to the
+block's volts, and keeps that push until it gets there, so a robot that breaks free and sticks again doesn't start
+from nothing each time.
 Any other robot (mecanum, say) has no **drive** or **turn** block: spin the drive motors one by one instead. The
 problem text on such a robot is "drive works on a tank or swerve drive; spin the drive motors instead". A robot with
 no drivetrain at all gets the problem "drive needs a drivetrain".
@@ -1008,6 +1015,12 @@ Open one with `scrimmage edit examples/blocks/intake/intake.test.toml`.
   stock `cylinder` part on the robot.
 - **"drive works on a tank or swerve drive; spin the drive motors instead".** The robot's drivetrain is neither (a
   mecanum drive, say). Use **spin** blocks on the drive motors.
+- **"drive needs a drivetrain" on a CAD drivetrain.** The drive and turn blocks find the drive wheels by their treads,
+  and a CAD wheel is one only when it rests on the floor. Check the robot's floor in the Part tab's **Where's the
+  robot?**, or set the wheels' **Drive wheel (tread)** to **Yes** ([Drive wheels](part-tab.md#drive-wheels)); and
+  give a wheel on each side a motor.
+- **"[range] doesn't go in a test file".** The field is the robot's: put the `[range]` in the robot file, or pick the
+  field in Setup.
 - **A station run ends "timed out ... its release point stayed blocked".** A ball is sitting at the station's
   release point (the chute's low end is jammed). Look at the replay for what stopped it.
 - **"tick what holds a piece in Setup".** A block counts pieces in the hopper but no body is ticked under

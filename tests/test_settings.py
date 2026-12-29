@@ -338,3 +338,54 @@ def test_a_settings_problem_is_worded_in_the_language_when_shown(monkeypatch, te
     with i18n.fixed("en-GB"):
         words = settings.problem_words()
     assert words == "; ".join("XX " + text for text, _ in settings._current()[1]), words   # each one sentence
+
+
+# -- the first run ---------------------------------------------------------------------------------------------------
+@pytest.fixture
+def first_run_allowed(monkeypatch):
+    """conftest turns the first-run question off for the whole suite; these tests are about it."""
+    monkeypatch.delenv("SCRIMMAGE_FIRST_RUN")
+
+
+def test_it_is_the_first_run_while_there_is_no_settings_file(first_run_allowed):
+    assert settings.first_run()
+    save(units="metric")
+    assert not settings.first_run()
+
+
+def test_a_broken_settings_file_is_not_a_first_run(first_run_allowed):
+    (settings_dir() / "settings.toml").mkdir(parents=True)     # there, but it can't be read
+    assert not settings.first_run()
+
+
+def test_scrimmage_first_run_0_never_asks():
+    assert os.environ["SCRIMMAGE_FIRST_RUN"] == "0"     # as conftest sets it
+    assert not (settings_dir() / "settings.toml").exists() and not settings.first_run()
+
+
+@pytest.mark.parametrize("override", [lambda: set_override("metric"), lambda: settings.set_language_override("en-GB")])
+def test_units_or_language_on_the_command_line_means_no_question(first_run_allowed, override):
+    override()
+    assert not settings.first_run()
+
+
+def test_api_says_first_run_until_a_choice_is_saved(first_run_allowed, api):
+    assert api("GET")[1]["first_run"] is True
+    st, r = api("POST", {"units": "imperial", "language": "en-US"})    # the defaults, chosen: still saved
+    assert st == 200 and r["first_run"] is False
+    assert (settings_dir() / "settings.toml").is_file()
+    assert api("GET")[1]["first_run"] is False
+
+
+def test_api_ask_later_stops_asking_this_run_only(first_run_allowed, api):
+    st, r = api("POST", {"ask_later": True})
+    assert st == 200 and r["first_run"] is False
+    assert api("GET")[1]["first_run"] is False
+    assert not (settings_dir() / "settings.toml").exists()      # nothing chosen: the next run asks again
+    from scrimmage.assembler.server import App
+    assert App(None, open_browser=False).settings_state()["first_run"] is True
+    assert api("POST", {"ask_later": False})[0] == 400
+
+
+def test_api_first_run_is_false_in_the_suite(api):
+    assert api("GET")[1]["first_run"] is False

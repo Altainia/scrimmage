@@ -26,6 +26,9 @@ def pytest_configure(config):
     # likewise the user settings (Units): never the user's own; each test then gets a fresh folder (_settings below)
     import tempfile
     os.environ["SCRIMMAGE_CONFIG"] = tempfile.mkdtemp(prefix="scrimmage-config-")
+    # every test starts with no settings file, which the web app takes for a first run: no test's page is to see that
+    # question (tests/test_first_run_browser.py asks for it)
+    os.environ["SCRIMMAGE_FIRST_RUN"] = "0"
     config.addinivalue_line("markers", "java: needs the WPILib 2027 JDK (25) and Gradle (skipped when SCRIMMAGE_SKIP_JAVA=1)")
     config.addinivalue_line("markers", "vendor(name): needs a vendor library that has no WPILib 2027 release yet (skipped)")
     config.addinivalue_line("markers", "real_ds: talks to the FRC Driver Station socket (skipped: checked by hand with the FRC Driver Station 2027, docs/driver-station.md)")

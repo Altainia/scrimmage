@@ -69,10 +69,10 @@ def test_list_of_ids_makes_one_binding_per_controller(tmp_path):
     ({"roller": {"rev": "SparkMax:3", "bus": "CAN_S2"}},
      r"ids: roller: a table takes no 'bus'; write the bus in the ID: rev = \"SparkMax:3@CAN_S2\"$"),
     ({"roller": {"pwm": 1, "bus": "CAN_S1"}},
-     r"ids: roller: a table takes no 'bus', and only a ctre or rev ID takes one \(@<bus> after it\): leave it "
+     r"ids: roller: a table takes no 'bus', and only a ctre, rev or studica ID takes one \(@<bus> after it\): leave it "
      r"out$"),
     ({"roller": {"can": "VictorSPX[3]", "bus": "CAN_S1"}},
-     r"ids: roller: a table takes no 'bus', and only a ctre or rev ID takes one \(@<bus> after it\): leave it "
+     r"ids: roller: a table takes no 'bus', and only a ctre, rev or studica ID takes one \(@<bus> after it\): leave it "
      r"out$"),
     # a table's bad bus is refused here, naming the slot, not only once the world is built
     ({"roller": {"ctre": "TalonFX:5@can_s9"}}, r"ids: roller: ctre = 'TalonFX:5@can_s9': \"@can_s9\" isn't a CAN port"),

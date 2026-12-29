@@ -202,3 +202,46 @@ def test_smallest_circle_holds_every_point():
     # and it's the smallest: some 2 or 3 points sit on it
     on = np.sum(np.abs(np.linalg.norm(pts - c, axis=1) - r) < 1e-9)
     assert on >= 2
+
+
+# ------------------------------------------------------------------ a CAD robot whose frame is marked (Part tab)
+
+def _cad_robot(tmp_path, frame_bodies=()):
+    """A CAD robot's import, built and written: a 0.9 m square belly pan (wider than the frame, as a careless CAD's
+    is), two side rails 0.6 m long at y = +-0.3 (0.05 wide) and a cross rail between them, all welded to the pan (the
+    root body). `frame_bodies` are marked It's the frame. Returns the World of a robot that is just that part."""
+    from scrimmage.cad.build import build_parts, write_parts
+    from scrimmage.cad.edits import apply_edit
+    from scrimmage.cad.settings import new_import
+    from scrimmage.cad.source import Piece, Source
+
+    def box(lo, hi):
+        v = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])], float)
+        f = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6],
+                      [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
+        return v, f
+    shapes = {"pan": box([-0.45, -0.45, 0.02], [0.45, 0.45, 0.025]),
+              "rail_left": box([-0.3, 0.275, 0.025], [0.3, 0.325, 0.075]),
+              "rail_right": box([-0.3, -0.325, 0.025], [0.3, -0.275, 0.075]),
+              "cross": box([-0.025, -0.275, 0.025], [0.025, 0.275, 0.075])}
+    src = Source("mesh", tmp_path / "robot.stl", "m", [Piece(k, k, (), v, f) for k, (v, f) in shapes.items()], [])
+    imp = new_import(src, "robot", tmp_path / "robot.stl", tmp_path)
+    assert next(iter(imp.bodies)) == "pan" and {b.parent for n, b in imp.bodies.items() if n != "pan"} == {"pan"}
+    for name in frame_bodies:
+        imp = apply_edit(imp, "set_frame_body", {"body": name, "frame": True})[0]
+    (folder,) = write_parts(build_parts(imp, src), imp, tmp_path / "robot.import.toml")
+    return World({"part": [{"name": "r", "path": str(folder)}]}, cfg_dir=tmp_path)
+
+
+def test_a_cad_robots_frame_marked_in_the_part_tab_sets_the_perimeter_not_its_belly_pan(tmp_path):
+    """Unmarked, the robot's root body (the pan, with the rails welded to it) has no box, so the perimeter is the
+    outline of all its geoms: the pan's 0.9 m square. With the two side rails and the cross rail marked It's the
+    frame, the perimeter is the outline of all three together: 0.6 m long, 0.65 m wide (y -0.325 to 0.325)."""
+    plain = measure(_cad_robot(tmp_path / "plain"))
+    assert plain.perimeter == pytest.approx(4 * 0.9, abs=1e-3)
+    marked = measure(_cad_robot(tmp_path / "marked", ("rail_left", "rail_right", "cross")))
+    assert marked.frame_plate
+    assert marked.perimeter == pytest.approx(2 * (0.6 + 0.65), abs=1e-3)
+    # one rail alone is a narrow outline: several frame bodies are outlined together, not one of them
+    one = measure(_cad_robot(tmp_path / "one", ("rail_left",)))
+    assert one.perimeter == pytest.approx(2 * (0.6 + 0.05), abs=1e-3)

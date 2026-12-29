@@ -26,24 +26,25 @@
 // zooming about the point under the pointer: orbitpivot.js; with the `orbit` option, as the Test tab's replay, the view
 // starts in follow's framing and is then free about the robot). Rendering is
 // on demand. The follow camera tracks view.root_mover (-1: it looks at the floor center instead).
+// The renderer, the scene with its theme background and lights, resizing and drawing on demand are the shared base's
+// (view_base.js: this.base); placing the camera for its mode runs just before each drawing and after each resize.
 // Where WebGL is software (SwiftShader, llvmpipe: no GPU acceleration) the view draws at half resolution without
 // antialiasing and at most every SOFTWARE_MS, so drawing doesn't starve the page.
 // For tests: window.__scrimmage.live3d = {groups, lastSeq, camera, root, follow, software, tagLabels, background (#rrggbb:
 // --watch-bg in the page's theme), hiddenMovers() (how many movers the last frame hid: parked under PARK_Z_HIDE),
 // station and look (the driver camera's: setStation's, and its head turn {yaw, pitch}), fov (the camera's, degrees),
 // pivot (the free orbit's last picked point, [x, y, z] or null), screenOf([x, y, z]) (that world point's client
-// [x, y] on the canvas)} of the
-// newest live view not yet
+// [x, y] on the canvas, or null behind the camera), base (the view_base.js view)} of the newest live view not yet
 // disposed (the Drive tab's, or the Scenario run panel's Watch view while it is shown). tagLabels is how many AprilTag
 // ID labels (sprites, one per view.apriltags entry, 3 cm out from the tag's face) the view draws.
 
 import * as THREE from "three";
-import { OrbitControls } from "./vendor/OrbitControls.js";
+import { createView } from "./view_base.js";
 import { cursorOrbit } from "./orbitpivot.js";
 import { driverEye, startLook, turnLook, FOV as DRIVER_FOV } from "./driverview.js";
 import { meshGeometry, primitive, setPose, geomMaterial, buildFloor } from "./scene3d.js";
 import { theme } from "./theme.js";
-import { t, liveAttr } from "./i18n.js";
+import { t } from "./i18n.js";
 
 const FOLLOW_BACK = 2.2, FOLLOW_UP = 1.4, FOLLOW_LOOK_UP = 0.25, FOLLOW_SMOOTH = 0.18;
 const VIEW_FOV = 50;   // degrees, vertical: every camera but the driver's (driverview.js)
@@ -88,7 +89,7 @@ function hook() {
                   software: v.software, tagLabels: v.tagLabels.length, background: `#${v.scene.background.getHexString()}`,
                   hiddenMovers: () => v.groups.filter((g) => !g.visible).length,
                   station: v.station, look: { ...v.look }, fov: v.camera.fov,
-                  pivot: v.orbit.pivot() ? v.orbit.pivot().toArray() : null, screenOf: (p) => v.screenOf(p) }),
+                  pivot: v.orbit.pivot() ? v.orbit.pivot().toArray() : null, screenOf: (p) => v.screenOf(p), base: v.base }),
   });
 }
 
@@ -118,33 +119,21 @@ export class LiveView {
     this.orbitStart = orbit;
     this.framed = false;
     this.software = isSoftwareGL();
-    this.renderer = new THREE.WebGLRenderer({ antialias: !this.software });
-    this.renderer.setPixelRatio(this.software ? 0.5 : window.devicePixelRatio || 1);
-    this.lastDraw = 0;
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.domElement.className = "view-canvas";
-    this.renderer.domElement.setAttribute("role", "img");
-    liveAttr(this.renderer.domElement, "aria-label", () => t("3D view of the field and robot"));
-
-    this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(theme.color("--watch-bg"));   // the page's theme (app.css)
-    this.offTheme = theme.onChange(() => {
-      this.scene.background.set(theme.color("--watch-bg"));
-      for (const l of this.tagLabels) paintLabel(l.canvas, l.id);
-      for (const l of this.tagLabels) l.texture.needsUpdate = true;
-      this.requestRender();
+    // The base's renderer, scene and lights, theme background, resizing and drawing on demand (view_base.js); what
+    // stays here is what the live view draws and its camera modes. No WebGL: the renderer's error is thrown (the
+    // callers show its reason in the box). A lost context shows the base's words in the box, as every view's does.
+    this.base = createView(container, {
+      label: () => t("3D view of the field and robot"), throwNoWebGL: true, background: "--watch-bg",
+      fov: VIEW_FOV, near: 0.02, far: 200, position: [-2, -3, 3],
+      antialias: !this.software, pixelRatio: this.software ? 0.5 : null, minInterval: this.software ? SOFTWARE_MS : 0,
+      onTheme: () => {   // the tag labels are drawn in the page's text color
+        for (const l of this.tagLabels) paintLabel(l.canvas, l.id);
+        for (const l of this.tagLabels) l.texture.needsUpdate = true;
+      },
+      onResize: () => this.placeCamera(true),
+      beforeRender: () => this.placeCamera(false),   // true while a smoothed follow camera is still moving
     });
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8f96, 2.0);
-    hemi.position.set(0, 0, 1);
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-    sun.position.set(3, -2, 6);
-    this.scene.add(hemi, sun, sun.target);
-
-    this.camera = new THREE.PerspectiveCamera(VIEW_FOV, 1, 0.02, 200);
-    this.camera.up.set(0, 0, 1);   // before OrbitControls, which reads camera.up once
-    this.camera.position.set(-2, -3, 3);
-    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.addEventListener("change", () => this.requestRender());
+    ({ renderer: this.renderer, scene: this.scene, camera: this.camera, controls: this.controls } = this.base);
 
     this.model = new THREE.Group();
     this.scene.add(this.model);
@@ -166,23 +155,16 @@ export class LiveView {
     this.lastSeq = -1;
     this.followYaw = null;
     this.followTarget = new THREE.Vector3();
-    this.pending = false;
-    this.disposed = false;
 
     this.score = document.createElement("div");
     this.score.className = "view-score";
     this.score.hidden = true;
-    container.replaceChildren(this.renderer.domElement, this.score);
     this.offLook = this.lookListeners();
-    this.observer = new ResizeObserver(() => this.resize());
-    this.observer.observe(container);
-    this.onLost = (e) => e.preventDefault();
-    this.renderer.domElement.addEventListener("webglcontextlost", this.onLost);
 
     if (listed) views.push(this);
     hook();
     this.setCamera("follow");
-    this.resize();
+    this.base.mount(this.score);   // the canvas and the score in the box; fits them to it (placeCamera(true))
   }
 
   clear() {
@@ -437,11 +419,9 @@ export class LiveView {
     this.score.hidden = false;
   }
 
-  screenOf([x, y, z]) {   // a world point's client coordinates on the canvas (for tests)
-    const r = this.renderer.domElement.getBoundingClientRect();
-    this.camera.updateMatrixWorld();
-    const p = new THREE.Vector3(x, y, z).project(this.camera);
-    return [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height];
+  screenOf([x, y, z]) {   // a world point's client coordinates on the canvas, or null behind the camera (for tests)
+    const p = this.base.toScreen(new THREE.Vector3(x, y, z));
+    return p && [p.x, p.y];
   }
 
   // The driver camera's station; a new one starts the look straight out again.
@@ -556,44 +536,17 @@ export class LiveView {
     return false;
   }
 
-  resize() {
-    if (this.disposed) return;
-    const w = Math.max(1, this.container.clientWidth), hgt = Math.max(1, this.container.clientHeight);
-    this.renderer.setSize(w, hgt, false);
-    this.renderer.domElement.style.width = "100%";
-    this.renderer.domElement.style.height = "100%";
-    this.camera.aspect = w / hgt;
-    this.camera.updateProjectionMatrix();
-    this.placeCamera(true);
-    this.requestRender();
-  }
+  resize() { this.base.resize(); }   // the base fits the canvas and the aspect, then places the camera (onResize)
 
-  requestRender() {
-    if (this.pending || this.disposed) return;
-    this.pending = true;
-    const wait = this.software ? Math.max(0, this.lastDraw + SOFTWARE_MS - performance.now()) : 0;
-    const go = () => requestAnimationFrame(() => {
-      this.pending = false;
-      if (this.disposed) return;
-      const moving = this.placeCamera(false);
-      this.renderer.render(this.scene, this.camera);
-      this.lastDraw = performance.now();
-      if (moving) this.requestRender();
-    });
-    if (wait > 0) setTimeout(go, wait); else go();
-  }
+  // On the next animation frame (at most every SOFTWARE_MS where WebGL is software): the camera placed for its mode,
+  // then drawn, and again while a smoothed follow camera is still moving (the base's beforeRender).
+  requestRender() { this.base.requestRender(); }
 
   dispose() {
-    this.disposed = true;
-    this.offTheme();
-    this.observer.disconnect();
-    this.renderer.domElement.removeEventListener("webglcontextlost", this.onLost);
     this.orbit.off();
     this.offLook();
-    this.controls.dispose();
     this.clear();
-    this.renderer.dispose();
-    this.renderer.domElement.remove();
+    this.base.dispose();   // its theme listener, the box's size, the context-lost handler, the controls, the renderer
     const k = views.indexOf(this);
     if (k >= 0) views.splice(k, 1);
     hook();

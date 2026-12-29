@@ -4,12 +4,14 @@
 //   Stage        the idea on stage (the one edited or run last by anyone, or one clicked in the strip): author,
 //                name, idea, its own newest run's side path picture (or the pass GIF) and headlines in large type
 //                and, whenever a result is shown, its UNCALIBRATED line; who changed it last; who holds the run lock.
-//                While the session's newest sweep or compare (the state's `result`) is on stage, the stage shows it
-//                in place of an idea's run: its chart and a table of its numbers, with its UNCALIBRATED line.
+//                While a sweep or compare is on stage (the session's newest, the state's `result`, until the next
+//                edit or run; or a kept one, from `results`, clicked in the strip), the stage shows it in place of
+//                an idea's run: its chart and a table of its numbers, with its UNCALIBRATED line.
 //   Change it    the first FOCUS_SHOWN talked-about keys as fields, Show all (every key of every entry), Run, and
 //                the idea's problems beside their fields and in a list.
-//   Strip        every other idea, newest first (every idea while the result is on stage, and a card for the
-//                result while it isn't); a click puts it on stage until the next edit, run, sweep or compare.
+//   Strip        a card for each kept sweep and compare (newest first), then every idea, newest first; the card
+//                of what is on stage stays, marked (aria-current). A click puts it on stage until the next edit,
+//                run, sweep or compare. The wheel scrolls the strip sideways.
 //   Tools        New idea, Sweep, Compare, Gallery (dialogs in index.html).
 //
 // The shape editor (bench_edit.js, loaded on its own): `stageHooks.edit` set to a function enables the Edit button,
@@ -24,14 +26,15 @@
 // says how). What is typed is written in the form the file already has, `diameter_in` in inches, else meters (U3).
 //
 // The field helpers, the field rows and the Change it panel are in bench_fields.js, the stage, its pictures and table
-// and the strip in bench_stage.js, the session tools' dialogs in bench_dialogs.js.
+// in bench_stage.js, the strip and its lists in bench_strip.js, the session tools' dialogs in bench_dialogs.js.
 
 import { $, api, apiFile, notice, serial, registerTab, setTab, showPath } from "./app.js";
 import { units } from "./units.js";
 import { baseName } from "./paths.js";
 import { t, onChange } from "./i18n.js";
 import { kindOf, meters, renderChange } from "./bench_fields.js";
-import { resultWords, changedLine, renderStage, renderStrip } from "./bench_stage.js";
+import { resultWords, changedLine, renderStage } from "./bench_stage.js";
+import { renderStrip, initStrip } from "./bench_strip.js";
 import { initDialogs } from "./bench_dialogs.js";
 
 export { included, live, redraw, fieldRow, entries, keysOf, dotted, keepTyping, restoreTyping } from "./bench_fields.js";
@@ -43,8 +46,9 @@ export const bench = {
   fields: null,      // /api/bench/fields
   examples: [],      // /api/app/state examples (stems)
   pick: null,        // a file clicked in the strip (local only), or null to follow the server's stage
-  pickResult: false, // the session's result card clicked in the strip (local only)
-  resultShown: false,  // the stage shows the session's result (state.result) in place of an idea's run
+  pickResult: null,  // the id of a result card (state.results) clicked in the strip (local only), or null
+  result: null,      // the sweep or compare the stage shows in place of an idea's run (one of state.results), or null
+  resultShown: false,  // !!result
   shown: null,       // the file on stage
   idea: null,        // /api/bench/idea for `shown` ({file, own, included, merged})
   jobs: [],          // /api/bench/jobs .jobs
@@ -336,16 +340,20 @@ export async function applyState(s, force = false) {
   const rt = (st) => (st && st.result ? `${st.result.t}` : "");
   const moved = !prev || s.stage !== prev.stage || JSON.stringify(a || null) !== JSON.stringify(b || null)
     || rt(prev) !== rt(s) || !!(prev.result && prev.result.on_stage) !== !!(s.result && s.result.on_stage);
-  if (moved) { bench.pick = null; bench.pickResult = false; }
+  if (moved) { bench.pick = null; bench.pickResult = null; }
   const files = new Set(s.ideas.map((i) => i.file));
   if (bench.pick && !files.has(bench.pick)) bench.pick = null;
-  if (!s.result) bench.pickResult = false;
+  const results = s.results || [];
+  const picked = results.find((r) => r.id === bench.pickResult) || null;
+  if (!picked) bench.pickResult = null;   // no longer kept
   const old = bench.shown;
   bench.state = s;
   if (bench.editing && !files.has(bench.editing)) bench.editing = null;   // deleted outside: the editor closes
-  // the session's newest sweep or compare is on stage until an edit or run moves it, or an idea is clicked
-  bench.resultShown = !!s.result && !bench.editing && !bench.pick && (s.result.on_stage || bench.pickResult);
-  const about = bench.resultShown ? s.result.files.find((f) => files.has(f)) : null;
+  // the session's newest sweep or compare is on stage until an edit or run moves it, or an idea is clicked; a kept
+  // one clicked in the strip, until the same
+  bench.result = bench.editing || bench.pick ? null : picked || (s.result && s.result.on_stage ? s.result : null);
+  bench.resultShown = !!bench.result;
+  const about = bench.result ? bench.result.files.find((f) => files.has(f)) : null;
   bench.shown = bench.editing || bench.pick || about || (files.has(s.stage) ? s.stage : (s.ideas[0] ? s.ideas[0].file : null));
   if (old && !files.has(old)) {
     notice(bench.shown ? t("{file} was deleted or renamed outside; showing {name}", { file: old, name: ideaName(bench.shown) })
@@ -499,6 +507,7 @@ export async function initBench() {
   $("#bench-all-filter").addEventListener("input", () => renderChange());
   $("#bench-edit").addEventListener("click", () => { if (stageHooks.edit && bench.shown) stageHooks.edit(bench.shown); });
   initDialogs();
+  initStrip();
   units.onChange(() => render());   // a half-typed box keeps its text (keepTyping), then read in the new units
   onChange(() => { render(); refresh(); });   // likewise; the server's words (problems, refusals) asked for again
   $("#bench-change").dataset.benchFields = "";
@@ -508,7 +517,7 @@ export async function initBench() {
   if (app.status === 200) bench.examples = app.data.examples || [];
   setInterval(() => {   // keep "... ago" current
     const i = shownIdea();
-    if (i) $("#bench-changed").textContent = bench.resultShown && bench.state.result ? resultWords(bench.state.result).changed : changedLine(i);
+    if (i) $("#bench-changed").textContent = bench.result ? resultWords(bench.result).changed : changedLine(i);
   }, 1000);
   // the shape editor: loaded on its own, so a failure there leaves the stage working (Edit stays off)
   import("./bench_edit.js").then((m) => m.initEdit()).catch((e) => {

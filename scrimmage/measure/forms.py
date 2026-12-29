@@ -14,8 +14,13 @@ The readings' names and quantities come from the modules that read them (tests_d
 fit_cylinder.py), so a form can't ask for a reading the file doesn't take; this module adds their words.
 
 Language: the tests' words are marked with N_() where TEST defines them (data, read at import) and translated where
-they are shown (form_html(), and the Measure tab's test_json()), in the Language setting of the moment. The few built
-from numbers (f-strings) and the starter file's comments, which name the file's keys, stay American English.
+they are shown (form_html(), and the Measure tab's test_json()), in the Language setting of the moment. The starter
+file's comments, which name the file's keys, stay American English.
+
+Units: a length or a weight in those words is a {placeholder}, filled by text() in the Units setting of the moment
+(VALUES: round numbers a person would use in each system, not conversions to many places), so a translator sees one
+sentence whatever the units. The pictures' labels (METRIC_PICTURE) and the examples (Reading.metric) follow the
+setting too. The file's keys and the units it reads are the same in both.
 """
 
 import datetime
@@ -29,6 +34,7 @@ from .file import KIND_TESTS, TEST_KIND
 from .stats import MAX_SPREAD, MIN_TRIALS, OUTLIER_DISTANCES
 from .units import UNITS
 from .. import i18n
+from .. import units as display
 from ..i18n import N_, t as _t, translated as _tr
 
 TESTS = tuple(test for tests in KIND_TESTS.values() for test in tests)  # size, squeeze, drop, sled, shot, stroke
@@ -54,6 +60,7 @@ class Reading:
     example: object = None  # the starter file's example value; None leaves it out of the starter
     unit: str = ""  # the example's unit (for a quantity)
     optional: bool = False
+    metric: tuple | None = None  # (example, unit) in Metric, when the example above is in Imperial units
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -70,11 +77,14 @@ class Test:
     note: str = ""  # printed under the trials table
     example_note: str = ""  # a comment under the starter's example trial (N_(): its placeholders from example_keys)
     example_keys: tuple = ()  # (placeholder, what the student types) pairs for example_note
+    metric_keys: tuple = ()  # example_keys in Metric, when they differ
 
 
-def _r(quantities: dict, name: str, what: str, example=None, unit: str = "", optional: bool = False) -> Reading:
+def _r(quantities: dict, name: str, what: str, example=None, unit: str = "", optional: bool = False,
+       metric: tuple | None = None) -> Reading:
     """A reading `name` whose quantity is found in `quantities` (a module's own table), so the form uses its key."""
-    return Reading(name=name, quantity=quantities[name], what=what, example=example, unit=unit, optional=optional)
+    return Reading(name=name, quantity=quantities[name], what=what, example=example, unit=unit, optional=optional,
+                   metric=metric)
 
 
 def _plain(names, name: str, what: str, example=None, optional: bool = False) -> Reading:
@@ -88,6 +98,58 @@ def spacing_in(fps: float) -> int:
     """The mark spacing (in, rounded up to 6 in) that a shot TYPICAL_SPEED across crosses in GOOD_FRAMES frames at
     `fps`: the shot form's example."""
     return math.ceil(fit_launcher.GOOD_FRAMES * TYPICAL_SPEED / fps / 0.0254 / 6) * 6
+
+
+def spacing_cm(fps: float) -> int:
+    """spacing_in() for Metric: the same crossing, rounded up to 10 cm."""
+    return math.ceil(fit_launcher.GOOD_FRAMES * TYPICAL_SPEED / fps * 10) * 10
+
+
+def _same(values: dict) -> dict:
+    """VALUES' numbers that don't change with the Units setting."""
+    return {"frames": str(fit_launcher.GOOD_FRAMES), "apart": f"{fit_launcher.SECOND_SPEED - 1:.0%}",
+            "speed": f"{TYPICAL_SPEED:g} m/s", **values}
+
+
+# What fills the {placeholders} in TEST's words, by Units setting. `drop_label` is next to a box, so it is in that
+# box's unit (mm for a length in Metric: measure.js defaultUnit); the others are prose, in what a tape measure reads.
+# `mark_gap` holds words, so text() translates it.
+VALUES = {
+    "imperial": _same({"ball": "5.9 in", "gap": "4.4 in", "ruler": "18 in", "bounce_top": "6.5 in", "drop": "18 in",
+                       "drop_label": "18 in", "mark_gap": N_("a few inches"), "spacing": f"{spacing_in(240)} in",
+                       "wide_spacing": "24 in", "mark_units": ", ".join(UNITS["length"])}),
+    "metric": _same({"ball": "15 cm", "gap": "11 cm", "ruler": "46 cm", "bounce_top": "17 cm", "drop": "46 cm",
+                     "drop_label": "460 mm", "mark_gap": N_("a few centimeters"),
+                     "spacing": f"{spacing_cm(240)} cm", "wide_spacing": "61 cm",
+                     "mark_units": ", ".join(u for u in UNITS["length"] if u != "in")}),
+}
+
+# The labels in a picture (img/<test>.svg, drawn in Imperial) that Metric replaces: (as drawn, in Metric) pairs. The
+# drop's ruler marks are at 0, 6, 12 and 18 in: 0, 15, 30 and 46 cm.
+METRIC_PICTURE = {
+    "drop": (("dropped from 18 in", "dropped from 46 cm"), (">6</text>", ">15</text>"), (">12</text>", ">30</text>"), (">18</text>", ">46</text>"),
+             (">in</text>", ">cm</text>"), (": 18 in</text>", ": 46 cm</text>")),
+    "shot": (("24 in at", "61 cm at"),),
+    "squeeze": ((">9.8</text>", ">44</text>"),),  # the scale's reading: 9.8 lb, or 44 N
+}
+
+
+def text(source: str, *, lang: str | None = None) -> str:
+    """One of TEST's sentences as shown: translated, its lengths and weights in the Units setting."""
+    if not source:
+        return source
+    values = dict(VALUES[display.current_system()])
+    values["mark_gap"] = _tr(values["mark_gap"], lang=lang)
+    return _tr(source, lang=lang, **values)
+
+
+def _metric() -> bool:
+    return display.current_system() == "metric"
+
+
+def example_of(r: Reading) -> tuple[object, str]:
+    """A reading's example value and its unit in the Units setting."""
+    return r.metric if r.metric and _metric() else (r.example, r.unit)
 
 
 _T, _S, _TEXT = tests_direct.TRIAL, tests_direct.SETTING, tests_direct.SETUP_TEXT
@@ -105,13 +167,15 @@ TEST: dict[str, Test] = {
                N_("Work out each trial's diameter, then fill in the boxes at the bottom.")),
         setup=(),
         trial=(_r(_T["size"], "mass", N_("the scale's reading"), 142, "g"),
-               _r(_T["size"], "circumference", N_("the tape around the widest part"), 18.5, "in"),
+               _r(_T["size"], "circumference", N_("the tape around the widest part"), 18.5, "in",
+                  metric=(470, "mm")),
                _r(_T["size"], "diameter", N_("or across, with calipers"), optional=True)),
         value=N_("diameter worked out"), formula=N_("circumference ÷ 3.1416, or the diameter read across"),
         summaries=(N_("mass"), N_("diameter")),
         example_note=N_("or {diameter_in_setting}, read across with calipers: a circumference or a diameter, not "
                         "both"),
-        example_keys=(("diameter_in_setting", "diameter_in = 5.9"),)),
+        example_keys=(("diameter_in_setting", "diameter_in = 5.9"),),
+        metric_keys=(("diameter_in_setting", "diameter_mm = 150"),)),
     "squeeze": Test(
         title=N_("Ball squeeze"),
         gives=N_("the ball's stiffness: the force that squeezes it by 25% of its diameter"),
@@ -121,32 +185,35 @@ TEST: dict[str, Test] = {
                   "zeroed, write its reading as the tare."),
                N_("Put the top board on the ball."),
                N_("Press the top board down, level, until the gap between the boards is 75% of the ball's diameter "
-                  "(diameter × 0.75: a 5.9 in ball, 4.4 in)."),
+                  "(diameter × 0.75: a {ball} ball, {gap})."),
                N_("Hold it there and read the scale: write the force."),
                N_("Let go, turn the ball, and repeat for the next trial.")),
         setup=(_r(_S["squeeze"], "tare", N_("the scale's reading with the bottom board and the ball on it, if it "
-                  "couldn't be zeroed"), 1.2, "lb", optional=True),
+                  "couldn't be zeroed"), 1.2, "lb", optional=True, metric=(5.3, "n")),
                _r(_S["squeeze"], "squeezed_to", N_("the gap you pressed to, if it wasn't 75% of the diameter "
-                  "(Scrimmage converts the force)"), 4.4, "in", optional=True)),
-        trial=(_r(_T["squeeze"], "force", N_("the scale's reading, pressed"), 9.8, "lb"),),
+                  "(Scrimmage converts the force)"), 4.4, "in", optional=True, metric=(110, "mm"))),
+        trial=(_r(_T["squeeze"], "force", N_("the scale's reading, pressed"), 9.8, "lb",
+                  metric=(44, "n")),),
         value=N_("squeeze force"), formula=N_("force − tare (no tare if the scale was zeroed)"),
         summaries=(N_("squeeze force"),)),
     "drop": Test(
         title=N_("Ball drop"),
         gives=N_("the ball's bounce (its restitution)"),
-        need=(N_("a ruler or tape measure, 18 in or more, upright against a wall"),
+        need=(N_("a ruler or tape measure, {ruler} or more, upright against a wall"),
               N_("a phone that films slow motion"), N_("a hard floor: concrete, tile or wood, not carpet")),
         steps=(N_("Tape the ruler upright against the wall, its zero on a hard floor (not carpet)."),
-               N_("Set the phone square-on to the ruler, level with where the top of the bounce will be (about 6.5 in "
-                  "up), and start filming."),
-               N_("Hold the ball against the ruler with its bottom at 18 in."),
+               N_("Set the phone square-on to the ruler, level with where the top of the bounce will be (about "
+                  "{bounce_top} up), and start filming."),
+               N_("Hold the ball against the ruler with its bottom at {drop}."),
                N_("Let go without pushing it."),
                N_("In the video, find the top of the first bounce and read the ruler at the bottom of the ball: "
                   "write the bounce."),
                N_("Repeat for the next trial.")),
-        setup=(_r(_S["drop"], "drop", N_("the drop, floor to the bottom of the ball (18 in)"), 18, "in"),
+        setup=(_r(_S["drop"], "drop", N_("the drop, floor to the bottom of the ball ({drop_label})"), 18, "in",
+                  metric=(460, "mm")),
                _plain(_TEXT["drop"], "floor", N_("what the floor is"), "concrete")),
-        trial=(_r(_T["drop"], "bounce", N_("the top of the bounce, floor to the bottom of the ball"), 6.5, "in"),),
+        trial=(_r(_T["drop"], "bounce", N_("the top of the bounce, floor to the bottom of the ball"), 6.5,
+                  "in", metric=(165, "mm")),),
         value=N_("restitution"), formula=N_("√(bounce ÷ drop)"),
         summaries=(N_("restitution"),)),
     "sled": Test(
@@ -161,10 +228,11 @@ TEST: dict[str, Test] = {
                N_("Read the scale while the sled slides at a steady speed, not the first jerk that starts it moving: "
                   "write the pull."),
                N_("Repeat for the next trial.")),
-        setup=(_r(_S["sled"], "sled", N_("the sled and its load, weighed"), 5.0, "lb"),
+        setup=(_r(_S["sled"], "sled", N_("the sled and its load, weighed"), 5.0, "lb", metric=(22, "n")),
                _plain(_TEXT["sled"], "sliding", N_("the material on the sled's bottom"), "wheel tread: 40A"),
                _plain(_TEXT["sled"], "on", N_("what it slides on"), "FUEL")),
-        trial=(_r(_T["sled"], "pull", N_("the spring scale at a steady slide"), 4.1, "lb"),),
+        trial=(_r(_T["sled"], "pull", N_("the spring scale at a steady slide"), 4.1, "lb",
+                  metric=(18, "n")),),
         value=N_("friction"), formula=N_("pull ÷ sled weight (both in the same unit)"),
         summaries=(N_("friction"),)),
     "shot": Test(
@@ -173,20 +241,20 @@ TEST: dict[str, Test] = {
                  "launcher model"),
         need=(N_("a phone that films slow motion"), N_("a board and tape"), N_("a tachometer or the robot's log"),
               N_("the launcher's setup file")),
-        steps=(N_("Tape two vertical marks on a board a few inches behind the ball's path, the first near the exit."),
-               f"Space them for {fit_launcher.GOOD_FRAMES} or more frames: for a shot about {TYPICAL_SPEED:g} m/s "
-               f"across, {spacing_in(240)} in at 240 fps (24 in at 960 fps gives far more).",
+        steps=(N_("Tape two vertical marks on a board {mark_gap} behind the ball's path, the first near the exit."),
+               N_("Space them for {frames} or more frames: for a shot about {speed} across, {spacing} at 240 fps "
+                  "({wide_spacing} at 960 fps gives far more)."),
                N_("Set the phone to its highest frame rate, square-on, 10 or more times as far in front of the path as "
                   "the board is behind it."),
                N_("Let the wheel settle; write the speed you measured, not the setpoint."),
                N_("Feed ONE ball and film it."),
                N_("Count the frames from mark to mark (its speed across, not up)."),
-               f"Shoot at two or more wheel speeds, {fit_launcher.SECOND_SPEED - 1:.0%} or more apart."),
+               N_("Shoot at two or more wheel speeds, {apart} or more apart.")),
         setup=(_plain(fit_launcher.SETUP_TEXT, "setup", N_("the launcher setup file the shots were taken on"),
                       "shooter.toml"),
                _plain(fit_launcher.SETUP_TEXT, "ball", N_("the ball's file: its squeeze fits the wheel's friction"),
                       "fuel.measure.toml", optional=True),
-               _r(_SHOT, "marks", N_("the tape marks' spacing"), 24, "in"),
+               _r(_SHOT, "marks", N_("the tape marks' spacing"), 24, "in", metric=(610, "mm")),
                _plain(fit_launcher.SETUP_NUMBERS, "fps", N_("the camera's frame rate"), 960),
                _plain(fit_launcher.SETUP_NUMBERS, "hood_deg", N_("the hood's exit angle, if not the setup's"), 45,
                       optional=True)),
@@ -194,7 +262,7 @@ TEST: dict[str, Test] = {
                _plain(fit_launcher.SHOT_NUMBERS, "hood_deg", N_("only if not the setup box's"), optional=True),
                _r(_SHOT, "frames", N_("frames from one mark to the next"), 70)),
         value=N_("speed across"),
-        formula=f"marks × fps ÷ frames: the marks' unit ({', '.join(UNITS['length'])}) per second",
+        formula=N_("marks × fps ÷ frames: the marks' unit ({mark_units}) per second"),
         summaries=(),
         note=N_("Scrimmage fits the shots to the launcher model: they aren't averaged. Shots at two or more wheel "
                 "speeds check the fit.")),
@@ -210,10 +278,11 @@ TEST: dict[str, Test] = {
                N_("A quick stroke (under 0.2 s) needs filming: count the frames from the light coming on to the rod "
                   "stopping. A stopwatch can't time it closely enough."),
                N_("Repeat for the next trial.")),
-        setup=(_r(_CYL, "bore", N_("the piston's diameter"), 1.0625, "in"),
-               _r(_CYL, "rod", N_("the rod's diameter"), 0.3125, "in"),
-               _r(_CYL, "stroke", N_("how far the rod travels"), 6, "in"),
-               _r(_CYL, "load_mass", N_("what the rod moves, besides itself"), 2, "lb", optional=True),
+        setup=(_r(_CYL, "bore", N_("the piston's diameter"), 1.0625, "in", metric=(27, "mm")),
+               _r(_CYL, "rod", N_("the rod's diameter"), 0.3125, "in", metric=(8, "mm")),
+               _r(_CYL, "stroke", N_("how far the rod travels"), 6, "in", metric=(150, "mm")),
+               _r(_CYL, "load_mass", N_("what the rod moves, besides itself"), 2, "lb", optional=True,
+                  metric=(1, "kg")),
                _r(_CYL, "rod_mass", N_("the rod's own mass (else 100 g)"), 100, "g", optional=True),
                _r(_CYL, "friction", N_("the seals' friction (else 8 N)"), 8, "n", optional=True),
                _plain(fit_cylinder.SETUP_ONLY, "vertical", N_("true if the rod lifts its load straight up (else "
@@ -231,11 +300,15 @@ TEST: dict[str, Test] = {
 }
 
 
-def picture(test: str) -> str:
-    """The test's SVG picture, as text to put inline in a page."""
+def picture(test: str, system: str | None = None) -> str:
+    """The test's SVG picture, as text to put inline in a page, its labels in `system` (default: the Units setting)."""
     if test not in TEST:
         raise ValueError(f"no test {test!r}; one of {', '.join(TESTS)}")
-    return resources.files(__package__).joinpath("img", f"{test}.svg").read_text(encoding="utf-8").strip()
+    svg = resources.files(__package__).joinpath("img", f"{test}.svg").read_text(encoding="utf-8").strip()
+    if (system or display.current_system()) == "metric":
+        for drawn, metric in METRIC_PICTURE.get(test, ()):
+            svg = svg.replace(drawn, metric)
+    return svg
 
 
 def units(r: Reading) -> list[str]:
@@ -302,7 +375,7 @@ def _label(r: Reading) -> str:
     if r.optional:
         extra.append(_t("if needed"))
     bits = f' <span class="small">{_e(", ".join(extra))}</span>' if extra else ""
-    return f'<b>{_e(r.name)}</b>{bits}<br><span class="small">{_e(_tr(r.what))}</span>'
+    return f'<b>{_e(r.name)}</b>{bits}<br><span class="small">{_e(text(r.what))}</span>'
 
 
 def _setup_table(test: str, t: Test) -> str:
@@ -341,10 +414,10 @@ def form_html(test: str) -> str:
     if test not in TEST:
         raise ValueError(f"no test {test!r}; one of {', '.join(TESTS)}")
     t = TEST[test]
-    # the form is for people: in the Language setting (_tr: TEST's words, marked with N_())
-    steps = "".join(f"<li>{_e(_tr(s))}</li>" for s in t.steps)
+    # the form is for people: in the Language and Units settings (text(): TEST's words, marked with N_())
+    steps = "".join(f"<li>{_e(text(s))}</li>" for s in t.steps)
     head = "".join(f"<th>{_label(r)}</th>" for r in t.trial)
-    value_head = f'<th>{_e(_tr(t.value))}<br><span class="small">{_e(_tr(t.formula))}</span></th>'
+    value_head = f'<th>{_e(_tr(t.value))}<br><span class="small">{_e(text(t.formula))}</span></th>'
     cells = "<td></td>" * (len(t.trial) + 1)
     body = "".join(f'<tr><td class="n">{i}</td>{cells}</tr>' for i in range(1, ROWS + 1))
     averaging = ("" if not t.summaries else
@@ -368,7 +441,7 @@ def form_html(test: str) -> str:
 </head>
 <body>
 <h1>{_e(title)}</h1>
-<p>{gives} <b>{_e(_t("You need:"))}</b> {_e("; ".join(_tr(x) for x in t.need))}.</p>
+<p>{gives} <b>{_e(_t("You need:"))}</b> {_e("; ".join(text(x) for x in t.need))}.</p>
 <div class="top"><figure>{picture(test)}</figure><ol>{steps}</ol></div>
 <div class="fields"><div class="blank">{by}</div><div class="blank">{when}</div>
 <div class="blank">{tools}</div><div class="blank">{what}</div></div>
@@ -401,16 +474,18 @@ def _commented(text: str, comment: str) -> str:
 
 
 def _line(r: Reading) -> str:
-    words = ("optional: " if r.optional else "") + r.what
-    others = [k for u in UNITS[r.quantity] if (k := key(r, u)) != key(r)] if r.quantity else []
+    example, unit = example_of(r)
+    mine = key(r, unit)
+    words = ("optional: " if r.optional else "") + text(r.what, lang=i18n.SOURCE)
+    others = [k for u in UNITS[r.quantity] if (k := key(r, u)) != mine] if r.quantity else []
     if others:
         words += f" (or {', '.join(others)})"
-    return _commented(f"# {key(r)} = {_toml(r.example)}", words)
+    return _commented(f"# {mine} = {_toml(example)}", words)
 
 
 def starter_toml(test: str, date: datetime.date | None = None) -> str:
     """A starter `<name>.measure.toml` for one test: its header to fill in, and its setup and one example trial as
-    comments (uncommented, they make a file that reads)."""
+    comments (uncommented, they make a file that reads), the examples in the Units setting's units."""
     if test not in TEST:
         raise ValueError(f"no test {test!r}; one of {', '.join(TESTS)}")
     t = TEST[test]
@@ -419,7 +494,7 @@ def starter_toml(test: str, date: datetime.date | None = None) -> str:
     lines = [f"# {t.title}: gives {t.gives}.",
              f"# Print a form to write the trials on: scrimmage measure form {test} -o {test}-form.html",
              f"# Then type them in here, one [[{test}]] table per trial, and check them: scrimmage measure <this file>",
-             "# Every reading's key ends in the unit you read it in: force_lb, drop_mm.",
+             f"# Every reading's key ends in the unit you read it in: {'force_n' if _metric() else 'force_lb'}, drop_mm.",
              "",
              "[measure]",
              f'kind = "{kind}"',
@@ -437,5 +512,6 @@ def starter_toml(test: str, date: datetime.date | None = None) -> str:
                 "at two or more wheel speeds")
     lines += ["", f"# One [[{test}]] table per trial: {how_many}.", f"# [[{test}]]", *(_line(r) for r in trial)]
     if t.example_note:
-        lines.append("# " + _tr(t.example_note, lang=i18n.SOURCE, **dict(t.example_keys)))   # as written
+        keys = t.metric_keys if t.metric_keys and _metric() else t.example_keys
+        lines.append("# " + _tr(t.example_note, lang=i18n.SOURCE, **dict(keys)))   # as written
     return "\n".join(lines) + "\n"

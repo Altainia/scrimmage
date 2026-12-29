@@ -75,8 +75,9 @@ If an idea has never been run, the stage says so and shows no picture: press **R
 **A sweep or a comparison** (from this page, the agent or a terminal) takes the stage when it finishes: a table of its
 numbers (one row per value or per idea), its `UNCALIBRATED` line and its chart (a sweep's exit speed against the
 number swept, or a comparison's side views side by side). It stays there until the next edit or run of any idea. Each
-idea keeps its own last run: click an idea in the strip to see it, and the card named **The comparison** (or **The sweep**,
-with a small copy of its chart) in the strip to bring the result back. The table's headings wrap so every column fits.
+idea keeps its own last run: click an idea in the strip to see it. Every sweep and comparison is kept (see
+[below](#other-ideas-and-session-tools)): an idea's card lists its sweeps, the **Compares** card the comparisons; pick
+one to bring that result back, an older sweep's numbers included. The table's headings wrap so every column fits.
 
 ## Change it
 
@@ -141,9 +142,10 @@ on the shape turns the view again. It stays on or off as you pick other shapes. 
 
 Not every shape has all three: an inlet or outlet has no rings, and a hood or CAD part has no squares.
 
-Three shortcuts work on the selected shape whether the handles show or not: **Ctrl+drag** (⌘ on a Mac) a face resizes
-it, **Shift+drag** a face moves the shape along that face's axis, and **Ctrl+Shift+drag** turns it about the axis
-closest to the way you are looking (as dragging that ring would). A plain drag that doesn't start on a handle turns
+Three shortcuts work on the selected shape whether the handles show or not, each going by the face you press:
+**Ctrl+drag** (⌘ on a Mac) a face resizes it (anywhere on a wheel's or bar's round side, its diameter),
+**Shift+drag** a face moves the shape along that face's axis, and **Ctrl+Shift+drag** a face turns the shape about
+that face's axis (as dragging that ring would): press the top to turn it like a turntable. A plain drag that doesn't start on a handle turns
 the view.
 
 A label beside the pointer shows the new value. Drags land on the same steps as **-** and **+** (10 mm or half an
@@ -189,6 +191,12 @@ a wheel or belt from an included file.
 - **Velocity** (an inlet's) has a switch on the right of its name: **X, Y, Z**, or **Speed + angles** (speed; up, in
   degrees above level; left, in degrees left of forward). The line underneath shows the total speed with **X, Y, Z**,
   and x, y and z with **Speed + angles**. The file always stores x, y and z.
+- A **direction** with no unit (a wheel's axis, which is its shaft's line; a bar's axis or `spring_axis`; a hood's
+  axis or `zero_dir`) has the same switch: **X, Y, Z**, or **Angles** (up and left, as a velocity's, with no speed).
+  Angles you type are saved as a direction of length 1, each part to 6 decimals, so `[0, 2, 0]` becomes `[0, 1, 0]`
+  once you change an angle; **-** and **+** turn it 5°. The line underneath shows the angles with **X, Y, Z**, and x, y
+  and z with **Angles**. Turning the shape with its ring updates the angles too. `[0, 0, 0]` points no way, so it
+  always shows x, y and z.
 - A **-** and **+** box beside a number nudges it (10 mm, 5° or half an inch at a time; a velocity's speed by 0.1 m/s or
   0.5 ft/s). Moving a bar given by its two ends moves both ends. A number you type is saved on Enter. A change the bench
   can't take (a size of 0, a plate tipped into an inlet's room) is refused under the number you changed, and the box
@@ -203,9 +211,34 @@ While the editor is open, the idea stays put even if the agent works on another 
 
 ## Other ideas and session tools
 
-Under the stage is a strip with every idea in the folder, newest first: a small picture, its name, how its last run
-went ("3 of 3 out, 16.0 ft/s") and who it is from. The idea on stage has a blue border. Click one to look at it (the
-page puts the newest idea back on stage when it changes). A red dot means the file has a problem.
+Under the stage is a strip with a card for every idea in the folder, newest first: a small picture, its name, how its
+last run went ("3 of 3 out, 16.0 ft/s"), who it is from and, when it has kept sweeps, how many ("3 sweeps"). A red dot
+means the file has a problem. Click an idea with no sweeps to put it on stage (the page puts the newest idea back on
+stage when one changes).
+
+Click an idea that has sweeps and a list opens just above its card: first the idea itself (its last run), then its
+sweeps, newest first, each with a small copy of its chart, the number swept and when it was made. Pick a row to put it
+on stage; the list closes. Escape, a click elsewhere or its card again closes it too. From the keyboard: Enter on a
+card opens the list, the arrow keys (and Home, End) move between rows, Tab reaches each row's buttons, Enter picks.
+
+Comparisons span several ideas, so they have one card of their own at the front, **Compares · 2** (how many are kept),
+which opens the same kind of list of them.
+
+Whatever is on stage keeps its card marked with a blue border: the idea, the idea of the sweep on stage, or the
+Compares card while a comparison is; in an open list, its row is marked too.
+
+The last 10 sweeps of each idea and the last 10 comparisons are kept, wherever they were made (this page, the agent or
+a terminal), so you can look back at an earlier sweep of the same idea. In the list:
+
+- **Redo…** on a sweep opens the Sweep dialog filled with its number, its first and last values and its number of
+  steps. Change them and press **Redo**: the new sweep takes that sweep's place (the old one's results are deleted once
+  the new run is done), so it never pushes another sweep off the list. If the new run fails, the old sweep stays.
+- **×** removes a sweep or a comparison, after asking: its results folder is deleted and it no longer counts toward the
+  10. One the agent or a terminal wrote (its folder may hold the idea's run too) only comes off the list; its files
+  stay. If it was on stage, its idea takes the stage. The idea's own row has no ×.
+
+When there are more cards than fit, the strip scrolls sideways: drag its scrollbar, or turn the mouse wheel over it.
+A card that becomes current (a new sweep on stage, say) is scrolled into view.
 
 The buttons above the strip:
 
@@ -218,7 +251,7 @@ The buttons above the strip:
   **Add** says what is still missing (an inlet, an outlet); Run comes on once something comes in.
 - **Sweep**: try one number at several values and see exit speed against it. Pick the number (the talked-about ones
   are listed first), from, to and how many steps. The bench file is not changed. The chart goes on stage and the
-  results in `<idea>-sweep/`.
+  results in a folder of their own, `<idea>-sweep/<date>-<time>/` (for example `bounce_bar-sweep/20261228-101500/`).
 - **Fit for a robot…**: run the idea at several wheel speeds (rps, as the idea's `target_rps` is written) and make
   the table a robot's shooter can shoot from (see [Fit for a robot](bench.md#fit-for-a-robot)). Pick the shaft the
   robot's shooter motor drives (asked only when several have a speed), from, to and how many speeds, and how many
@@ -236,7 +269,7 @@ The buttons above the strip:
   [parts.md](parts.md#bench-ideas-on-a-robot)), so it isn't asked again. **Open in the Robot tab** opens the robot
   with the Add dialog filled in for the idea: pick where it attaches and press OK. The button is off, saying why,
   for an idea with problems or one tried with a piece that isn't a ball.
-- **Compare**: tick two or more ideas, press **Compare** and they run side by side with the same game piece (the first ticked idea's), each fed its own way: one picture and a table on the stage (`compare-results/`). The dialog opens with the last comparison's ideas and the idea on stage already ticked, so comparing again after a tweak is one click.
+- **Compare**: tick two or more ideas, press **Compare** and they run side by side with the same game piece (the first ticked idea's), each fed its own way: one picture and a table on the stage (`compare-results/<date>-<time>/`). The dialog opens with the last comparison's ideas and the idea on stage already ticked, so comparing again after a tweak is one click.
 - **Gallery**: writes `gallery.html` for the folder and opens it in a new window: every idea with its author,
   picture and numbers. It also works emailed, with no server.
 
@@ -262,7 +295,10 @@ Nobody has to ask the agent to open pictures any more. The room sees what the ag
 - Your ideas are the `.toml` files in the folder, exactly as the page or the agent wrote them. Open them in any text
   editor; the page picks up your changes.
 - Results go beside each file: `<idea>-results/` (summary, CSVs, pictures), `<idea>-sweep/`, `compare-results/`, and
-  `gallery.html`. A rerun overwrites its folder.
+  `gallery.html`. A rerun overwrites its folder, except the page's sweeps and comparisons: each gets a dated folder of
+  its own inside `<idea>-sweep/` or `compare-results/`, and only the newest 10 there are kept (older dated folders
+  are deleted; anything else in the folder is left alone). Remove and Redo delete a dated folder too. A sweep or comparison the agent or a terminal writes again
+  into the same folder replaces its card, since its old numbers are gone.
 - A hidden `.scrimmage-bench/` folder in the session folder holds what the page, the agent and the command line share: a
   log of runs, the pinned numbers and who is running now. It is safe to delete when nothing is running; you only lose
   the "latest run" history on the page. Don't put it in git (add `.scrimmage-bench/` to `.gitignore`).

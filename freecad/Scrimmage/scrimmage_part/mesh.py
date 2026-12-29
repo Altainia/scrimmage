@@ -57,6 +57,17 @@ def write_body_stl(comps, body_frame, path_stl):
     return len(tris)
 
 
+def bounding_box(comps, body_frame):
+    """(full sizes m, center m) of the box about the components' shapes, along the body frame's axes, or None (no
+    geometry). Taken from tessellation vertices, which lie on the surface."""
+    pts, _ = _triangles(comps, body_frame)
+    if not pts:
+        return None
+    lo = [min(p[i] for p in pts) for i in range(3)]
+    hi = [max(p[i] for p in pts) for i in range(3)]
+    return [(h - l) * 1e-3 for l, h in zip(lo, hi)], [(h + l) / 2 * 1e-3 for l, h in zip(lo, hi)]
+
+
 def wheel_cylinder(comps, body_frame, axis_body):
     """(radius m, width m, center m) of the cylinder enclosing the body's shape about the line through the body
     origin along `axis_body` (a direction in the body frame: the wheel's joint axis). The center lies on that line,

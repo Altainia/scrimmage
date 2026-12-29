@@ -20,7 +20,12 @@ const nudgeStep = (key) => (key === "pos" ? NUDGE.pos[units.system] ?? 0.01 : NU
 // (kg*m^2, N*m/rad, m^3/(s*Pa)) are shown as the part declares them.
 const PARAM_KIND = { m: "length", kg: "mass", N: "force", "N*m": "torque", "N/m": "spring", deg: "angle" };
 const SHORT = { TalonFX: ["motor", "ctre"], CANcoder: ["encoder", "ctre"], Pigeon2: ["gyro", "ctre"], PWM: ["motor", "pwm"], DIO: ["encoder", "channel_a"],
-  SparkMax: ["motor", "rev"], SparkFlex: ["motor", "rev"], SparkMaxAbs: ["encoder", "rev"], SparkFlexAbs: ["encoder", "rev"] };
+  SparkMax: ["motor", "rev"], SparkFlex: ["motor", "rev"], SparkMaxAbs: ["encoder", "rev"], SparkFlexAbs: ["encoder", "rev"],
+  NavX3: ["gyro", "studica"] };
+// A NavX3 not on CAN (scrimmage/bindings.py's _studica_device): "NavX3:USB1" (SystemCore's USB ports 0 to 3), "NavX3:USB"
+// (any port), "NavX3:/dev/ttyACM0" (a serial device)
+const NAVX_OTHER_RE = /^NavX3:(?:USB(\d+)?|(\/\S*))$/;
+const ID_KEYS = ["ctre", "rev", "studica"];     // the binding keys whose value is the whole "<Kind>:<id>" text
 // A short form with its CAN bus: "TalonFX:1", "TalonFX:1@CAN_S2" (scrimmage/canbus.py's split_spec)
 const SHORT_RE = /^([A-Za-z0-9]+):(\d+)(?:@(.*))?$/;
 const PORTS_S = [0, 1, 2, 3, 4].map((n) => `CAN_S${n}`);                 // canbus.PORTS: WPILib 2027's CANPorts
@@ -504,6 +509,7 @@ function hintFor(p) {
   const bits = [];
   const k = paramKind(p);
   const num = k ? (v) => units.shown(v, k, 0) : fmt;   // as fmt rounds it, without the unit (it follows once)
+  if (p.kind === "gaps") return t("default: none (no gaps)");
   const d = p.kind === "pair" ? t("{low} to {high}", { low: num(p.default[0]), high: num(p.default[1]) })
     : p.kind === "vec3" ? `[${p.default.map(num).join(", ")}]` : p.kind === "bool" ? (p.default ? t("on") : t("off")) : num(p.default);
   bits.push(t("default {value}", { value: `${d}${p.unit && p.kind !== "bool" ? " " + paramUnit(p) : ""}` }));
@@ -598,6 +604,8 @@ function paramField(n, p, value) {
     };
     for (const b of boxes) onCommit(b, commit);
     control = h("div", { class: "with-unit" }, ...boxes, unitSpan(), reset);
+  } else if (p.kind === "gaps") {   // openings along a side (the chassis's bumper gaps): a row each, sent as one list
+    control = gapsControl(id, p, Array.isArray(cur) ? cur : [], send, reset);
   } else {   // float, int
     const isInt = p.kind === "int";
     const inp = numberInput(id, `param:${p.name}`, cur, { kind });
@@ -613,6 +621,66 @@ function paramField(n, p, value) {
     control = withUnit(inp);
   }
   return field(fid, id, p.name, control, { doc: p.doc, hint: hintFor(p) });
+}
+
+// A "gaps" parameter (parts/stock: [{ side, width, offset, depth? }]): a row per gap, its side a choice and its width
+// and offset lengths in the chosen units, with Remove, and under it the frame notch's depth (empty: no notch); "Add a gap" adds a 0.3 m one in the middle of the first side that
+// has none (front, back, left, right; the front again when all have one, which then overlaps and is refused). Every
+// change sends the whole list (none left: the default). The Add button carries `id`, so the field's label names it.
+const NEW_GAP_WIDTH = 0.3;   // m
+function gapsControl(id, p, gaps, send, reset) {
+  const kind = "length";
+  const sideWord = (s) => ({ front: t("front"), back: t("back"), left: t("left"), right: t("right") })[s] || s;
+  const rows = gaps.map((g, k) => {
+    const n = k + 1;
+    const side = h("select", { id: `${id}-${k}-side`, dataset: { key: `param:${p.name}:${k}:side` },
+      "aria-label": t("gap {n} side", { n }) }, (p.choices || []).map((c) => h("option", { value: c }, sideWord(c))));
+    side.value = g.side;
+    const width = numberInput(`${id}-${k}-width`, `param:${p.name}:${k}:width`, g.width,
+      { kind, label: t("gap {n} width ({unit})", { n, unit: units.name(kind) }) });
+    const offset = numberInput(`${id}-${k}-offset`, `param:${p.name}:${k}:offset`, g.offset ?? 0,
+      { kind, label: t("gap {n} offset ({unit})", { n, unit: units.name(kind) }) });
+    const depth = numberInput(`${id}-${k}-depth`, `param:${p.name}:${k}:depth`, g.depth ?? "",
+      { kind, label: t("gap {n} frame notch depth ({unit})", { n, unit: units.name(kind) }) });
+    if (g.depth == null) { depth.value = ""; depth.dataset.shown = ""; delete depth.dataset.si; }
+    const remove = h("button", { type: "button", class: "btn btn-small btn-ghost", id: `${id}-${k}-remove`,
+      "aria-label": t("Remove gap {n}", { n }), onclick: () => {
+        const rest = gaps.filter((_, j) => j !== k);
+        send(rest.length ? rest : null);
+      } }, t("Remove"));
+    return { side, width, offset, depth, el: h("div", { class: "gap" },
+      h("div", { class: "with-unit gap-row" },
+        side, h("span", { class: "muted" }, t("width")), width, h("span", { class: "muted" }, t("offset")), offset,
+        h("span", { class: "unit" }, units.name(kind)), remove),
+      h("div", { class: "with-unit gap-row" }, h("span", { class: "muted" }, t("frame notch depth")), depth,
+        h("span", { class: "unit" }, units.name(kind)), h("span", { class: "muted" }, t("(empty: no notch)")))) };
+  });
+  const commit = (box) => {
+    const out = [];
+    for (const [k, r] of rows.entries()) {
+      const [w, o, d] = [readNumber(r.width, kind), readNumber(r.offset, kind), readNumber(r.depth, kind)];
+      const bad = measureError(w) || measureError(o) || measureError(d);
+      if (bad) return localError(box.closest(".field"), bad);
+      if (w === null || !isFinite(w) || (o !== null && !isFinite(o)) || (d !== null && !isFinite(d))) {
+        return localError(box.closest(".field"), t("Enter gap {n}'s width.", { n: k + 1 }));
+      }
+      out.push({ side: r.side.value, width: w, offset: o ?? 0, ...(d !== null ? { depth: d } : {}) });
+    }
+    clean(...rows.flatMap((r) => [r.width, r.offset, r.depth]));
+    send(out);
+  };
+  for (const r of rows) {
+    r.side.addEventListener("change", () => commit(r.side));
+    onCommit(r.width, () => commit(r.width));
+    onCommit(r.offset, () => commit(r.offset));
+    onCommit(r.depth, () => commit(r.depth));
+  }
+  const sides = p.choices || ["front"];
+  const add = h("button", { type: "button", class: "btn btn-small", id, onclick: () => {
+    send([...gaps.map((g) => ({ side: g.side, width: g.width, offset: g.offset ?? 0, ...(g.depth != null ? { depth: g.depth } : {}) })),
+      { side: sides.find((s) => !gaps.some((g) => g.side === s)) || sides[0], width: NEW_GAP_WIDTH, offset: 0 }]);
+  } }, t("Add a gap"));
+  return h("div", { class: "gaps" }, ...rows.map((r) => r.el), h("div", { class: "with-unit" }, add, reset));
 }
 
 // -- device IDs ---------------------------------------------------------------------------------
@@ -644,7 +712,7 @@ function idsSection(part, meta) {
   const slots = slotsOf(part, meta);
   const sec = h("section", { class: "insp-section", dataset: { field: `${n}/ids` } },
     h("h3", {}, t("Device IDs")),
-    h("p", { class: "hint" }, t("Short form: PWM:0, DIO:4, TalonFX:3, CANcoder:9, Pigeon2:13. Use a table for other devices and extra keys. Leave empty to leave the slot unbound.")),
+    h("p", { class: "hint" }, t("Short form: PWM:0, DIO:4, TalonFX:3, CANcoder:9, Pigeon2:13, NavX3:3. Use a table for other devices and extra keys. Leave empty to leave the slot unbound.")),
     h("div", { class: "field-msgs" }));
   if (!slots.length) sec.append(h("p", { class: "muted" }, meta || !store.library ? t("This part has no device slots.") : t("Loading…")));
   const count = motorCount(part, meta);
@@ -654,6 +722,13 @@ function idsSection(part, meta) {
 
 function shortProblem(v, kind) {
   if (v === "") return null;
+  const usb = NAVX_OTHER_RE.exec(v);
+  if (usb) {
+    if (kind && kind !== "gyro") return t("{device} is {what}; this is {slot} slot", { device: "NavX3", what: withArticle("gyro"), slot: withArticle(kind) });
+    if (usb[1] !== undefined && Number(usb[1]) > 3) return t("SystemCore's USB ports are {first} to {last}", { first: "USB0", last: "USB3" });
+    return null;
+  }
+  if (/^NavX3:USB\d*@/.test(v)) return t("a NavX3 on USB takes no CAN bus; leave out {suffix}", { suffix: v.slice(v.indexOf("@")) });
   const m = SHORT_RE.exec(v);
   if (!m) return t("Expected Kind:number, e.g. TalonFX:3");
   if (!SHORT[m[1]]) return t("Kind is one of {kinds} (other devices: use a table)", { kinds: Object.keys(SHORT).join(", ") });
@@ -665,8 +740,8 @@ function shortProblem(v, kind) {
   return busProblem(m[3], isPhoenix(m[1]));
 }
 
-// CAN kinds of the short form: Phoenix 6's take any bus name, REV's only a CANPort.
-const isCan = (kind) => !!SHORT[kind] && ["ctre", "rev"].includes(SHORT[kind][1]);
+// CAN kinds of the short form: Phoenix 6's take any bus name, REV's and the NavX3's only a CANPort.
+const isCan = (kind) => !!SHORT[kind] && ID_KEYS.includes(SHORT[kind][1]);
 const isPhoenix = (kind) => !!SHORT[kind] && SHORT[kind][1] === "ctre";
 
 // What canbus.parse_bus says of the bus written after "@" (its words, so they read as the server's), or null.
@@ -684,8 +759,9 @@ function busProblem(text, phoenix) {
 function toTable(v) {
   if (v && typeof v === "object" && !Array.isArray(v)) return { ...v };
   if (typeof v === "string") {
+    if (NAVX_OTHER_RE.test(v)) return { studica: v };
     const m = SHORT_RE.exec(v);
-    if (m && SHORT[m[1]]) return { [SHORT[m[1]][1]]: ["ctre", "rev"].includes(SHORT[m[1]][1]) ? v : Number(m[2]) };
+    if (m && SHORT[m[1]]) return { [SHORT[m[1]][1]]: ID_KEYS.includes(SHORT[m[1]][1]) ? v : Number(m[2]) };
   }
   return {};
 }
@@ -706,7 +782,8 @@ function shortOf(v) {
   const dev = Object.keys(v).filter((k) => !SETTINGS.includes(k));
   if (dev.length !== 1) return null;
   const [k] = dev, d = v[k];
-  if ((k === "ctre" || k === "rev") && typeof d === "string" && SHORT_RE.test(d) && SHORT[d.split(":")[0]]) return d;
+  if (ID_KEYS.includes(k) && typeof d === "string" && SHORT_RE.test(d) && SHORT[d.split(":")[0]]) return d;
+  if (k === "studica" && typeof d === "string" && NAVX_OTHER_RE.test(d)) return d;
   if (k === "pwm" && Number.isInteger(d)) return `PWM:${d}`;
   return null;
 }
@@ -786,7 +863,7 @@ function slotField(part, slot, kind, count, known) {
   const id = `insp-id-${slot}`;
   if (mode === "short") {
     const text = typeof value === "string" ? value : short || "";
-    const inp = markDirty(h("input", { id, value: text, placeholder: kind === "motor" ? t("e.g. TalonFX:3, SparkMax:5 or PWM:0") : kind === "encoder" ? t("e.g. CANcoder:9, SparkMaxAbs:5 or DIO:4") : t("e.g. Pigeon2:13"), autocomplete: "off", spellcheck: "false", dataset: { key: `ids:${slot}` } }));
+    const inp = markDirty(h("input", { id, value: text, placeholder: kind === "motor" ? t("e.g. TalonFX:3, SparkMax:5 or PWM:0") : kind === "encoder" ? t("e.g. CANcoder:9, SparkMaxAbs:5 or DIO:4") : t("e.g. Pigeon2:13, NavX3:3 or NavX3:USB1"), autocomplete: "off", spellcheck: "false", dataset: { key: `ids:${slot}` } }));
     const live = h("p", { class: "hint live", "aria-live": "polite" });
     const bus = busPicker(inp, slot, mkey);
     const hint = () => {

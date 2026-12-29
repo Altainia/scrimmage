@@ -401,6 +401,37 @@ def _set_collision(imp, a):
     _body(imp, a.get("body")).collision = mode
 
 
+def _set_bumper(imp, a):
+    on = a.get("bumper")
+    if not isinstance(on, bool):
+        _fail("bumper", i18n.t("bumper is true or false, not {value}.", value=repr(on)))
+    b = _body(imp, a.get("body"))
+    if on and b.frame:
+        _fail("bumper", i18n.t("{body} is the frame, and a bumper isn't part of the frame: untick It's the frame "
+                               "first.", body=a.get("body")))
+    b.bumper = on
+
+
+def _set_frame_body(imp, a):
+    """Mark a body as (part of) the robot's frame, or not: its pieces build as frame geoms (cad/build.py)."""
+    on = a.get("frame")
+    if not isinstance(on, bool):
+        _fail("frame", i18n.t("frame is true or false, not {value}.", value=repr(on)))
+    b = _body(imp, a.get("body"))
+    if on and b.bumper:
+        _fail("frame", i18n.t("{body} is a bumper, and a bumper isn't part of the frame: untick It's a bumper "
+                              "first.", body=a.get("body")))
+    b.frame = on
+
+
+def _set_tread(imp, a):
+    """A wheel's Drive wheel (tread) choice: true or false by hand, none to let the floor decide (cad/build.py)."""
+    on = a.get("tread")
+    if on is not None and not isinstance(on, bool):
+        _fail("tread", i18n.t("tread is true, false or none (left out: by the floor), not {value}.", value=repr(on)))
+    _body(imp, a.get("body")).tread = on
+
+
 def _set_part(imp, a):
     name = a.get("body")
     b = _body(imp, name)
@@ -559,7 +590,8 @@ _OPS = {
     "set_material": _set_material, "set_mass": _set_mass, "move_pieces": _move_pieces, "new_body": _new_body,
     "merge_bodies": _merge_bodies, "rename_body": _rename_body, "leave_out": _leave_out, "set_joint": _set_joint,
     "set_motor": _set_motor, "set_encoder": _set_encoder, "set_gyro": _set_gyro, "add_mount": _add_mount,
-    "remove_mount": _remove_mount, "set_collision": _set_collision, "set_part": _set_part,
+    "remove_mount": _remove_mount, "set_collision": _set_collision, "set_bumper": _set_bumper,
+    "set_frame_body": _set_frame_body, "set_tread": _set_tread, "set_part": _set_part,
     "add_coupling": _add_coupling, "remove_coupling": _remove_coupling, "add_loop": _add_loop,
     "remove_loop": _remove_loop, "set_frame": _set_frame, "set_total": _set_total, "set_units": _set_units,
     "confirm": _confirm,

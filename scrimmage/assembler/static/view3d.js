@@ -13,11 +13,15 @@
 // For tests: window.__scrimmage.scene is {instances, meshes, mounts, cg (the CG marker is shown), background, ideaBoxes
 // (the idea boxes drawn), ideaBoxColors ([{instance, kind, name, color: "#rrggbb", visible}])}; window.__scrimmage.screenPos(name) gives the
 // client {x, y} of a mount ("<instance>.<mount>") or of an instance's center, or null when off screen;
-// window.__scrimmage.gpuMemory() is three's count of live GPU geometries and textures.
+// window.__scrimmage.gpuMemory() is three's count of live GPU geometries and textures; window.__scrimmage.viewBase is
+// the view's shared plumbing (view_base.js: its renderer, camera, controls).
+//
+// The renderer, scene, lights, theme background, resizing, drawing on demand, picking, places on screen, framing and
+// click-or-drag are view_base.js's; what is drawn, hovered and selected is this file's.
 
 import * as THREE from "three";
-import { OrbitControls } from "./vendor/OrbitControls.js";
 import { cursorOrbit } from "./orbitpivot.js";
+import { createView } from "./view_base.js";
 import { $, h, store, select, attachGroups } from "./app.js";
 import { meshGeometry, primitive, setPose, geomMaterial, buildFloor } from "./scene3d.js";
 import { theme } from "./theme.js";
@@ -27,9 +31,8 @@ const HOVER = new THREE.Color(0x5b8fd6);     // emissive tints
 const SELECTED = new THREE.Color(0x1d6fd6);
 const PICK = new THREE.Color(0xe8590c);       // pickable mount markers
 const CG = new THREE.Color(0xff8c1a);         // the center of gravity marker
-const CLICK_SLOP = 5;                          // px a press may move and still count as a click
 
-let renderer, scene, camera, controls, robot, floor, tip;
+let view, renderer, scene, camera, controls, robot, floor, tip;   // view: view_base.js's; the rest are its parts
 let built = { geoms: [], mounts: [], instances: [], triad: 0.1, cg: null, boxes: [] };   // what the current view drew
 let disposables = [];                                    // geometries/materials of the current view
 let hovered = null;            // {kind: "instance"|"mount", name}
@@ -37,40 +40,18 @@ let picking = false;
 let showMounts = true;
 let showCg = false;
 let framed = false;            // the camera has been fitted to a non-empty robot once
-let pending = false;           // a render is scheduled
-let down = null;               // pointerdown position, to tell clicks from orbit drags
 
 export function initView() {
   const host = $("#view");
-  try {
-    renderer = new THREE.WebGLRenderer({ antialias: true });
-  } catch (e) {
-    host.replaceChildren(h("p", { class: "view-placeholder" },
-      t("The 3D view needs WebGL, which this browser didn't provide. Everything else still works.")));
-    return false;
-  }
-  renderer.setPixelRatio(window.devicePixelRatio || 1);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.domElement.className = "view-canvas";
-  liveAttr(renderer.domElement, "aria-label", () => t("3D view of the robot. Drag to turn, right-drag to pan, scroll to zoom, about the point under the pointer; click a part to select it."));
-  renderer.domElement.setAttribute("role", "img");
-
-  scene = new THREE.Scene();
-  scene.background = new THREE.Color(theme.color("--watch-bg"));   // the page's theme (app.css)
-  theme.onChange(() => { scene.background.set(theme.color("--watch-bg")); updateBoxColors(); requestRender(); });
-  const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8f96, 2.0);
-  hemi.position.set(0, 0, 1);                  // sky is +z
-  scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-  sun.position.set(3, -2, 6);
-  scene.add(sun, sun.target);
-
-  camera = new THREE.PerspectiveCamera(40, 1, 0.01, 200);
-  camera.up.set(0, 0, 1);                      // before OrbitControls, which reads camera.up once
-  camera.position.set(3.5, 2.5, 2);
-  controls = new OrbitControls(camera, renderer.domElement);
+  view = createView(host, {
+    label: () => t("3D view of the robot. Drag to turn, right-drag to pan, scroll to zoom, about the point under the pointer; click a part to select it."),
+    noWebGL: t("The 3D view needs WebGL, which this browser didn't provide. Everything else still works."),
+    position: [3.5, 2.5, 2],
+    onTheme: () => updateBoxColors(),
+  });
+  if (!view) return false;
+  ({ renderer, scene, camera, controls } = view);
   controls.target.set(2, 4, 0);
-  controls.addEventListener("change", requestRender);
 
   robot = new THREE.Group();
   scene.add(robot);
@@ -90,20 +71,12 @@ export function initView() {
       "title", () => t("Fit the robot in the view")),
     mountsBtn, cgBtn);
   const empty = h("p", { class: "view-placeholder", id: "view-empty", hidden: true });
-  host.replaceChildren(renderer.domElement, tools, tip, empty);
-
-  new ResizeObserver(resize).observe(host);
-  resize();
+  view.mount(tools, tip, empty);
 
   const cv = renderer.domElement;
-  cv.addEventListener("webglcontextlost", (e) => {
-    e.preventDefault();
-    host.replaceChildren(h("p", { class: "view-placeholder", role: "alert" }, t("3D view lost its graphics context — reload the page")));
-  });
   cv.addEventListener("pointermove", onMove);
   cv.addEventListener("pointerleave", () => setHover(null));
-  cv.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY, button: e.button }; });
-  cv.addEventListener("pointerup", onUp);
+  view.onClick(onClick);
 
   window.addEventListener("scrimmage:view", () => build(store.view));
   window.addEventListener("scrimmage:state", () => { updateEmpty(); updateMountVisibility(); });
@@ -131,6 +104,7 @@ export function initView() {
   window.__scrimmage.screenOf = (p) => toScreen(new THREE.Vector3(...p));
   window.__scrimmage.frameRobot = frameRobot;
   window.__scrimmage.gpuMemory = () => ({ ...renderer.info.memory });   // {geometries, textures}: leak checks
+  window.__scrimmage.viewBase = view;
 
   store.view3d = true;
   if (store.view) build(store.view);
@@ -289,38 +263,14 @@ export function frameRobot() {
   const box = robotBox();
   if (box.isEmpty()) return;
   const sphere = box.getBoundingSphere(new THREE.Sphere());
-  const r = Math.max(sphere.radius, 0.1);
-  const fov = THREE.MathUtils.degToRad(camera.fov);
-  const fit = Math.min(fov, 2 * Math.atan(Math.tan(fov / 2) * camera.aspect));
-  const dist = (r / Math.sin(fit / 2)) * 1.1;
   // keep the current viewing direction, but never look from below the floor
   const dir = camera.position.clone().sub(controls.target);
   if (!framed || dir.lengthSq() < 1e-9 || dir.z <= 0) dir.set(1.3, -1.0, 0.9);   // front-right, above (+x is forward)
-  dir.normalize();
-  controls.target.copy(sphere.center);
-  camera.position.copy(sphere.center).addScaledVector(dir, dist);
-  camera.near = Math.max(0.01, dist / 100);
-  camera.far = dist * 100 + 50;
-  camera.updateProjectionMatrix();
-  controls.update();
-  requestRender();
-}
-
-function resize() {
-  const host = $("#view");
-  const w = Math.max(1, host.clientWidth), hgt = Math.max(1, host.clientHeight);
-  renderer.setSize(w, hgt, false);
-  renderer.domElement.style.width = "100%";
-  renderer.domElement.style.height = "100%";
-  camera.aspect = w / hgt;
-  camera.updateProjectionMatrix();
-  requestRender();
+  view.frame(sphere.center, Math.max(sphere.radius, 0.1), dir);
 }
 
 function requestRender() {
-  if (pending || !renderer) return;
-  pending = true;
-  requestAnimationFrame(() => { pending = false; renderer.render(scene, camera); });
+  if (view) view.requestRender();
 }
 
 // -- mounts -----------------------------------------------------------------------------------
@@ -376,13 +326,10 @@ function setHover(next, announce = true) {
 }
 
 // -- picking ----------------------------------------------------------------------------------
-const raycaster = new THREE.Raycaster();
-const ndc = new THREE.Vector2();
-
+// What is under client point (e.clientX, e.clientY): {kind: "instance" | "mount", name}, or null.
 function hit(e, partsOnly = false) {
-  const r = renderer.domElement.getBoundingClientRect();
-  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-  raycaster.setFromCamera(ndc, camera);
+  const raycaster = view.ray(e.clientX, e.clientY);
+  if (!raycaster) return null;
   if (picking && !partsOnly) {
     // mount markers draw on top of everything, so they are hit regardless of what is in front
     const dots = built.mounts.filter((g) => g.visible && g.userData.dot.visible).map((g) => g.userData.dot);
@@ -416,10 +363,7 @@ function onMove(e) {
   }
 }
 
-function onUp(e) {
-  const d = down;
-  down = null;
-  if (!d || d.button !== 0 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > CLICK_SLOP) return;
+function onClick(e) {
   const target = hit(e);
   if (picking) {
     if (target && target.kind === "mount") {
@@ -445,12 +389,7 @@ function updateEmpty() {
 }
 
 // -- test helpers -----------------------------------------------------------------------------
-function toScreen(v) {
-  const p = v.clone().project(camera);
-  if (p.z < -1 || p.z > 1) return null;
-  const r = renderer.domElement.getBoundingClientRect();
-  return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
-}
+const toScreen = (v) => view.toScreen(v);
 
 function screenPos(name) {
   if (!renderer) return null;

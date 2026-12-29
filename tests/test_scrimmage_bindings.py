@@ -115,5 +115,5 @@ def test_one_device_name_one_binding(tmp_path):
                                          ('scrimmage = "imu"\ndevice = "ADXRS450[0]"\n', "scrimmage and device"),
                                          ('ctre = "Pigeon2:1"\ndevice = "ADXRS450[0]"\n', "ctre and device")])
 def test_gyro_takes_one_of_ctre_scrimmage_device(tmp_path, keys, named):
-    with pytest.raises(ValueError, match=f"gyro sets {named}: give only one of ctre, scrimmage, device"):
+    with pytest.raises(ValueError, match=f"gyro sets {named}: give only one of ctre, studica, scrimmage, device"):
         world(tmp_path, '[[gyro]]\n' + keys + 'body = "arm"\n', YAW_XML)

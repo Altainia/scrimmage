@@ -737,6 +737,169 @@ def test_plugin_part_shows_and_clears_what_was_changed_here(browser, tmp_path, m
     assert not logs, f"browser errors: {logs}"
 
 
+def test_plugin_wheel_shows_the_plugins_drive_wheel_answer_and_a_choice_marks_it_changed_here(browser, tmp_path,
+                                                                                               monkeypatch):
+    """A copy of tests/parts/intake with two plugin wheels: `drive` (the add-on made its cylinder a tread) and `idler`
+    (not one). Drive wheel (tread) shows on both, its first choice the plugin's answer, marked From the CAD plugin;
+    choosing No writes tread = false in scrimmage-edits.toml and marks it Changed here. The roller (no wheel cylinder)
+    has no such row."""
+    monkeypatch.setenv("SCRIMMAGE_RECENT", str(tmp_path / "recent.json"))
+    monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("SCRIMMAGE_FOLDERS", str(tmp_path / "folders.json"))
+    folder = tmp_path / "intake"
+    shutil.copytree(Path(__file__).resolve().parent / "parts" / "intake", folder)
+    with open(folder / "part.toml", "a") as f:
+        for name, tread in (("drive", "true"), ("idler", "false")):
+            f.write(f'\n[[body]]\nname = "{name}"\nparent = "frame"\nmass = 0.2\n'
+                    f'geom = [{{ cylinder = [0.05, 0.04], axis = "y", friction = 1.2, condim = 4, tread = {tread} }}]\n'
+                    f'joint = {{ name = "{name}", hinge = "y" }}\n')
+    overlay = folder / "scrimmage-edits.toml"
+    srv = Server(folder, cwd=tmp_path)
+    ctx = browser.new_context(viewport={"width": 1500, "height": 950})
+    logs = []
+    try:
+        page = ctx.new_page()
+        page.set_default_timeout(30000)
+        page.on("pageerror", lambda e: logs.append(f"pageerror: {e}"))
+        page.goto(srv.url)
+        page.wait_for_function("window.__scrimmagePart && __scrimmagePart.store.state"
+                               " && __scrimmagePart.store.state.mode === 'plugin'")
+        _pick_body(page, "roller")
+        page.locator('#part-inspector [data-field="kg"]').wait_for()
+        assert page.locator("#part-tread").count() == 0
+        _pick_body(page, "idler")
+        sel = page.locator("#part-tread")
+        expect(sel).to_have_value("auto")
+        expect(sel.locator("option[value=auto]")).to_have_text("From the CAD plugin: no")
+        expect(page.locator('#part-inspector [data-field="tread"] .hint').first).to_contain_text(
+            "The CAD plugin didn't make it a drive wheel")
+        _pick_body(page, "drive")
+        expect(sel.locator("option[value=auto]")).to_have_text("From the CAD plugin: yes (it rests on the floor)")
+        expect(sel).to_have_value("auto")
+        row = page.locator('#part-inspector [data-field="tread"]')
+        assert row.get_attribute("data-from") == "plugin" and "From the CAD plugin." in row.inner_text()
+        expect(row.locator(".hint").first).to_contain_text("rests on the floor")
+        _edit(page, lambda: page.select_option("#part-tread", "no"))
+        assert tomllib.loads(overlay.read_text()) == {"body": {"drive": {"tread": False}}}
+        assert _body(page, "drive")["tread"] is False and _body(page, "drive")["changed"] == ["tread"]
+        page.wait_for_function("document.querySelector('#part-inspector [data-field=\"tread\"]').dataset.from === 'here'")
+        expect(sel).to_have_value("no")
+        assert "Changed here." in row.inner_text()
+    finally:
+        close_context(ctx)
+        srv.stop()
+    assert not logs, f"browser errors: {logs}"
+
+
+def test_plugin_body_is_marked_a_bumper_or_the_frame_here(browser, tmp_path, monkeypatch):
+    """A copy of tests/parts/intake: its frame body shows It's a bumper and It's the frame, From the CAD plugin;
+    ticking It's the frame writes frame = true in scrimmage-edits.toml, marks it Changed here and grays out It's a
+    bumper; Undo takes it back."""
+    monkeypatch.setenv("SCRIMMAGE_RECENT", str(tmp_path / "recent.json"))
+    monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("SCRIMMAGE_FOLDERS", str(tmp_path / "folders.json"))
+    folder = tmp_path / "intake"
+    shutil.copytree(Path(__file__).resolve().parent / "parts" / "intake", folder)
+    overlay = folder / "scrimmage-edits.toml"
+    srv = Server(folder, cwd=tmp_path)
+    ctx = browser.new_context(viewport={"width": 1500, "height": 950})
+    logs = []
+    try:
+        page = ctx.new_page()
+        page.set_default_timeout(30000)
+        page.on("pageerror", lambda e: logs.append(f"pageerror: {e}"))
+        page.goto(srv.url)
+        page.wait_for_function("window.__scrimmagePart && __scrimmagePart.store.state"
+                               " && __scrimmagePart.store.state.mode === 'plugin'")
+        _pick_body(page, "frame")
+        page.locator("#part-frame").wait_for()
+        bumper_row = page.locator('#part-inspector [data-field="bumper"]')
+        frame_row = page.locator('#part-inspector [data-field="frame"]')
+        assert bumper_row.get_attribute("data-from") == "plugin" and frame_row.get_attribute("data-from") == "plugin"
+        assert "From the CAD plugin." in frame_row.inner_text()
+        assert not page.is_checked("#part-frame") and not page.is_checked("#part-bumper")
+        _edit(page, lambda: page.check("#part-frame"))
+        assert tomllib.loads(overlay.read_text()) == {"body": {"frame": {"frame": True}}}
+        assert _body(page, "frame")["frame"] is True and _body(page, "frame")["changed"] == ["frame"]
+        page.wait_for_function("document.querySelector('#part-inspector [data-field=\"frame\"]').dataset.from === 'here'")
+        assert "Changed here." in frame_row.inner_text()
+        assert page.is_checked("#part-frame") and page.is_disabled("#part-bumper")
+        with page.expect_response(lambda r: r.url.split("?")[0].endswith("/api/part/undo")):
+            page.click("#undo")
+        page.wait_for_function("__scrimmagePart.store.state.bodies.find(b => b.name === 'frame').frame === false")
+        assert not overlay.exists()
+    finally:
+        close_context(ctx)
+        srv.stop()
+    assert not logs, f"browser errors: {logs}"
+
+
+def test_plugin_body_with_mixed_marks_shows_them_and_a_tick_sets_the_whole_body(browser, tmp_path, monkeypatch):
+    """A copy of tests/parts/intake whose frame body the plugin marked piece by piece (a bumper box and a frame box)
+    and a drive wheel: on the frame body both boxes are indeterminate, "Some pieces: from the CAD plugin", neither
+    grayed; ticking It's a bumper sets bumper = true for the whole body (It's the frame then grayed), again false, and
+    again back to the plugin's (the key goes). The wheel can't be either, and has no Grip."""
+    monkeypatch.setenv("SCRIMMAGE_RECENT", str(tmp_path / "recent.json"))
+    monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("SCRIMMAGE_FOLDERS", str(tmp_path / "folders.json"))
+    folder = tmp_path / "intake"
+    shutil.copytree(Path(__file__).resolve().parent / "parts" / "intake", folder)
+    text = (folder / "part.toml").read_text().replace(
+        "geom = [{ box = [0.3, 0.4, 0.05] }]",
+        "geom = [{ box = [0.3, 0.4, 0.05], collide = false }, { box = [0.3, 0.05, 0.05], pos = [0, 0.2, 0], "
+        "bumper = true }, { box = [0.3, 0.02, 0.02], frame = true }]", 1)
+    text += ('\n[[body]]\nname = "drive"\nparent = "frame"\nmass = 0.2\n'
+             'geom = [{ cylinder = [0.05, 0.04], axis = "y", friction = 1.2, condim = 4, tread = true }]\n'
+             'joint = { name = "drive", hinge = "y" }\n')
+    (folder / "part.toml").write_text(text)
+    overlay = folder / "scrimmage-edits.toml"
+    srv = Server(folder, cwd=tmp_path)
+    ctx = browser.new_context(viewport={"width": 1500, "height": 950})
+    logs = []
+    indeterminate = "document.querySelector('{}').indeterminate"
+    try:
+        page = ctx.new_page()
+        page.set_default_timeout(30000)
+        page.on("pageerror", lambda e: logs.append(f"pageerror: {e}"))
+        page.goto(srv.url)
+        page.wait_for_function("window.__scrimmagePart && __scrimmagePart.store.state"
+                               " && __scrimmagePart.store.state.mode === 'plugin'")
+        _pick_body(page, "frame")
+        page.locator("#part-frame").wait_for()
+        assert page.evaluate(indeterminate.format("#part-bumper")) and page.evaluate(indeterminate.format("#part-frame"))
+        assert not page.is_disabled("#part-bumper") and not page.is_disabled("#part-frame")
+        row = page.locator('#part-inspector [data-field="bumper"]')
+        assert "Some pieces: from the CAD plugin." in row.inner_text()
+        _edit(page, lambda: page.click("#part-bumper"))
+        assert tomllib.loads(overlay.read_text()) == {"body": {"frame": {"bumper": True}}}
+        page.wait_for_function("document.querySelector('#part-bumper').checked && "
+                               "!document.querySelector('#part-bumper').indeterminate")
+        assert page.is_disabled("#part-frame") and "Changed here." in row.inner_text()
+        _edit(page, lambda: page.click("#part-bumper"))
+        assert tomllib.loads(overlay.read_text()) == {"body": {"frame": {"bumper": False}}}
+        page.wait_for_function("!document.querySelector('#part-bumper').checked && "
+                               "!document.querySelector('#part-bumper').indeterminate")
+        _edit(page, lambda: page.click("#part-bumper"))
+        assert not overlay.exists()
+        page.wait_for_function(indeterminate.format("#part-bumper"))
+        # It's the frame for the rest of the body: the plugin's bumper pieces stay bumpers, and the box says so
+        _edit(page, lambda: page.click("#part-frame"))
+        assert tomllib.loads(overlay.read_text()) == {"body": {"frame": {"frame": True}}}
+        page.wait_for_function("document.querySelector('#part-frame').checked")
+        assert page.evaluate(indeterminate.format("#part-bumper")) and page.is_disabled("#part-bumper")
+        expect(page.locator('#part-inspector [data-field="frame"] .hint').first).to_contain_text(
+            "the CAD plugin marked as bumpers stay bumpers")
+        _pick_body(page, "drive")
+        page.locator("#part-tread").wait_for()
+        assert page.is_disabled("#part-bumper") and page.is_disabled("#part-frame")
+        expect(page.locator('#part-inspector [data-field="bumper"] .hint').first).to_contain_text("It's a wheel")
+        assert page.locator("#part-grip").count() == 0
+    finally:
+        close_context(ctx)
+        srv.stop()
+    assert not logs, f"browser errors: {logs}"
+
+
 def test_stops_picker_stiffens_a_joints_range(browser, tmp_path, monkeypatch):
     """The joint's Stops picker (under More): offered once the joint has a range; Stiff writes limit_solref
     (to scrimmage-edits.toml in plugin mode), Normal takes it out again."""
@@ -1324,3 +1487,91 @@ def test_a_click_on_the_pick_hint_words_reaches_the_view(part_page):
     expect(page.locator("#part-pick-cancel")).to_be_enabled()
     page.click("#part-pick-cancel")
     page.wait_for_selector("#part-pick-hint", state="hidden")
+
+
+def test_the_part_tab_marks_a_body_as_a_bumper(part_page):
+    """'It's a bumper' (Touching things) writes bumper = true to the body in the import file, and the build makes its
+    pieces bumper geoms in part.toml: a visual mesh of their own and, with no collision set, a simple box. Unticked,
+    the key is gone again."""
+    page, imp = part_page
+    page.wait_for_function("__scrimmagePart.store.state.build.state === 'idle'")
+    _pick_body(page, "arm_A")
+    box = page.locator("#part-bumper")
+    assert box.get_attribute("type") == "checkbox" and not box.is_checked()
+    _edit(page, lambda: box.check())
+    assert _body(page, "arm_A")["bumper"] is True
+    assert tomllib.loads(imp.read_text())["bodies"]["arm_A"]["bumper"] is True
+    page.wait_for_function("__scrimmagePart.store.state.build.state === 'idle'", timeout=60000)
+    geoms = tomllib.loads((imp.parent / "climber" / "part.toml").read_text())["body"][0]["geom"]
+    assert {"mesh": "meshes/arm_A_bumper.obj", "collide": False, "bumper": True} in geoms
+    assert [g for g in geoms if g.get("bumper") and "box" in g]
+    expect(page.locator('[data-field="bumper"] .hint')).to_contain_text("touches things as a simple box")
+    _edit(page, lambda: page.locator("#part-bumper").uncheck())
+    assert "bumper" not in tomllib.loads(imp.read_text())["bodies"]["arm_A"]
+
+
+def test_the_part_tab_marks_a_body_as_the_frame(part_page):
+    """'It's the frame' (Touching things) writes frame = true to the body in the import file, and the build makes its
+    collision frame geoms in part.toml (with no collision set, a simple box), which inspection measures the frame
+    perimeter by. A bumper can't be the frame: while one box is ticked the other is grayed out and says why. Undo takes
+    the mark back."""
+    page, imp = part_page
+    page.wait_for_function("__scrimmagePart.store.state.build.state === 'idle'")
+    _pick_body(page, "arm_A")
+    box = page.locator("#part-frame")
+    assert box.get_attribute("type") == "checkbox" and not box.is_checked()
+    _edit(page, lambda: box.check())
+    assert _body(page, "arm_A")["frame"] is True
+    assert tomllib.loads(imp.read_text())["bodies"]["arm_A"]["frame"] is True
+    page.wait_for_function("__scrimmagePart.store.state.build.state === 'idle'", timeout=60000)
+    geoms = tomllib.loads((imp.parent / "climber" / "part.toml").read_text())["body"][0]["geom"]
+    assert [g for g in geoms if g.get("frame") and "box" in g]
+    expect(page.locator('[data-field="frame"] .hint')).to_contain_text("touches things as a simple box")
+    # the frame isn't a bumper: It's a bumper is grayed out and says why
+    expect(page.locator("#part-bumper")).to_be_disabled()
+    expect(page.locator('[data-field="bumper"] .hint')).to_contain_text("isn't part of the frame")
+    with page.expect_response(lambda r: r.url.split("?")[0].endswith("/api/part/undo")):
+        page.click("#undo")
+    page.wait_for_function("!__scrimmagePart.store.state.bodies.find(b => b.name === 'arm_A').frame")
+    assert "frame" not in tomllib.loads(imp.read_text())["bodies"]["arm_A"]
+    expect(page.locator("#part-frame")).not_to_be_checked()
+    expect(page.locator("#part-bumper")).to_be_enabled()
+    # and a bumper can't be the frame
+    _edit(page, lambda: page.locator("#part-bumper").check())
+    expect(page.locator("#part-frame")).to_be_disabled()
+    expect(page.locator('[data-field="frame"] .hint')).to_contain_text("isn't part of the frame")
+
+
+def test_the_part_tab_sets_a_wheel_as_a_drive_wheel_or_not(part_page):
+    """A body set to touch things as a wheel gets Drive wheel (tread) under Touching things: Automatic first, saying
+    what the floor makes of it (the hook, up at the top of the climber, doesn't touch the floor: not a drive wheel).
+    Yes writes tread = true to the body in the import file, and the build makes its cylinder a tread in part.toml; Undo
+    takes it back to Automatic. A body that isn't a wheel has no such choice."""
+    page, imp = part_page
+    page.wait_for_function("__scrimmagePart.store.state.build.state === 'idle'")
+    _pick_body(page, "hook_assy_2")
+    assert page.locator("#part-tread").count() == 0
+    page.select_option("#part-joint-kind", "hinge")
+    _edit(page, lambda: page.click("#part-snap-x"))
+    _edit(page, lambda: page.select_option("#part-collision", "wheel"))
+    page.wait_for_function("__scrimmagePart.store.state.bodies.find(b => b.name === 'hook_assy_2').tread_auto === false",
+                           timeout=60000)
+    sel = page.locator("#part-tread")
+    expect(sel).to_have_value("auto")
+    expect(sel.locator("option[value=auto]")).to_contain_text("Automatic: no")
+    expect(page.locator('[data-field="tread"] .hint')).to_contain_text("doesn't rest on the floor")
+    _edit(page, lambda: page.select_option("#part-tread", "yes"))
+    assert _body(page, "hook_assy_2")["tread"] is True
+    assert tomllib.loads(imp.read_text())["bodies"]["hook_assy_2"]["tread"] is True
+    page.wait_for_function("__scrimmagePart.store.state.build.state === 'idle'", timeout=60000)
+    text = _wait_file(lambda: next(iter(sorted(imp.parent.glob("*/part.toml"))), None), lambda t: "tread = true" in t)
+    body = next(b for b in tomllib.loads(text)["body"] if b["name"] == "hook_assy_2")
+    assert [g.get("tread") for g in body["geom"] if "cylinder" in g] == [True]
+    expect(page.locator('[data-field="tread"] .hint')).to_contain_text("tread contact")
+    with page.expect_response(lambda r: r.url.split("?")[0].endswith("/api/part/undo")):
+        page.click("#undo")
+    page.wait_for_function("__scrimmagePart.store.state.bodies.find(b => b.name === 'hook_assy_2').tread == null")
+    assert "tread" not in tomllib.loads(imp.read_text())["bodies"]["hook_assy_2"]
+    expect(page.locator("#part-tread")).to_have_value("auto")
+    _edit(page, lambda: page.select_option("#part-tread", "no"))
+    assert tomllib.loads(imp.read_text())["bodies"]["hook_assy_2"]["tread"] is False

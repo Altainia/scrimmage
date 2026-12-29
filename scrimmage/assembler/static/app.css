@@ -372,6 +372,10 @@ body.picking .col-view #view { outline: 2px solid #e8590c; outline-offset: -2px;
 #insp-name { width: 100%; font-family: var(--mono); font-weight: 600; }
 .with-unit { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .with-unit select { max-width: 60%; }
+.gap { margin-bottom: 8px; }
+.gap-row { flex-wrap: nowrap; gap: 4px; margin-bottom: 4px; }
+.gap-row input { width: 3.8em; min-width: 0; }
+.gap-row select { max-width: none; flex: none; }
 .unit { color: var(--muted); font-size: 12.5px; font-weight: 500; font-family: var(--font); }
 .reset { margin-left: auto; }
 #insp-attach { width: 100%; }
@@ -948,7 +952,7 @@ body.on-start .tab-panel, body.on-start #undo, body.on-start #redo { display: no
 .bench-foot { border-top: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; gap: 8px; padding: 8px 16px 10px; }
 .bench-tools { display: flex; gap: 8px; flex-wrap: wrap; }
 .bench-tools .btn { font-size: 15px; padding: 6px 16px; }
-.bench-strip { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 2px; }
+.bench-strip { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 10px; scrollbar-width: auto; scrollbar-color: var(--line-strong) transparent; overscroll-behavior-x: contain; }
 .bench-card { flex: none; width: 170px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); padding: 6px; cursor: pointer; position: relative; }
 .bench-card:hover { border-color: var(--accent); }
 .bench-card[aria-current="true"] { border: 2px solid var(--accent); padding: 5px; background: var(--accent-soft); }
@@ -957,6 +961,19 @@ body.on-start .tab-panel, body.on-start #undo, body.on-start #redo { display: no
 .bench-card-name { font-size: 15px; }
 .bench-card-author { font-size: 13px; color: var(--muted); }
 .bench-card .dot { position: absolute; top: 8px; right: 8px; }
+.bench-card-count { font-size: 13px; font-weight: 700; color: var(--accent-strong); }
+/* the list an idea's card (or the Compares card) opens, just above it */
+.bench-strip-list { position: fixed; z-index: 25; width: 340px; max-width: calc(100vw - 16px); overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); box-shadow: 0 6px 24px rgb(0 0 0 / 0.25); }
+.bench-strip-list[hidden] { display: none; }
+.bench-list-item { display: flex; align-items: center; gap: 4px; }
+.bench-list-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; text-align: left; font: inherit; color: var(--text); background: none; border: 1px solid transparent; border-radius: var(--radius); padding: 4px; cursor: pointer; position: relative; }
+.bench-list-row:hover, .bench-list-row:focus-visible { border-color: var(--accent); }
+.bench-list-row[aria-current="true"] { border: 2px solid var(--accent); padding: 3px; background: var(--accent-soft); }
+.bench-list-row .bench-thumb { width: 72px; flex: none; height: 40px; }
+.bench-list-text { display: flex; flex-direction: column; min-width: 0; }
+.bench-list-text strong { font-size: 14px; overflow-wrap: anywhere; }
+.bench-list-row .dot { position: absolute; top: 4px; right: 4px; }
+.bench-list-redo, .bench-list-remove { flex: none; font-size: 13px; padding: 3px 8px; }
 .bench-sweep-range { gap: 10px; align-items: flex-start; }
 .bench-sweep-range input { width: 7em; }
 .bench-compare-list { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; }

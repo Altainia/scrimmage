@@ -22,10 +22,11 @@ def test_recorder_paths_and_decimation():
     assert r.paths() == {"truth": [], "odometry": []}
 
 
-def wait_for(pred, timeout=5.0):
+def wait_for(pred, timeout=5.0, why=None):
+    """Waits until pred() is true; past `timeout` s, fails with "timed out" and what why() says, when given."""
     t0 = time.monotonic()
     while not pred():
-        assert time.monotonic() - t0 < timeout, "timed out"
+        assert time.monotonic() - t0 < timeout, "timed out" + (f": {why()}" if why else "")
         time.sleep(0.05)
 
 
@@ -237,15 +238,29 @@ def test_a_closed_link_freed_later_leaves_new_instances_alone(tmp_path):
         ntcore.NetworkTableInstance.destroy(srv)
 
 
+# A robot program's NT server in a process of its own: prints "ready" once it listens, then how many ball poses it
+# got, BALL_WAIT s after its first client connected (or 0 when no client came in CONNECT_WAIT s). The wait starts at
+# the connection, not at "ready": a client's reconnect can come seconds later on a busy machine, and a server that
+# gave up at a fixed time after "ready" closed that late connection (the shard 7 failure of 2026-12-29). Each
+# connection event goes to stderr with its time since "ready", so a failure shows what the server saw.
 NT_SERVER = """
 import sys, time, ntcore
 import wpimath as geometry
+CONNECT_WAIT, BALL_WAIT = 60, 8
 srv = ntcore.NetworkTableInstance.create()
+t0 = None
+def seen(e):
+    kind = "connected" if e.is_(ntcore.EventFlags.CONNECTED) else "disconnected"
+    print(f"server: {kind} at {time.monotonic() - (t0 or time.monotonic()):.2f} s", file=sys.stderr, flush=True)
+srv.add_connection_listener(False, seen)
 srv.start_server(sys.argv[2], "", "", int(sys.argv[1]))
 sub = srv.get_struct_array_topic("/MuJoCo/Balls", geometry.Pose3d).subscribe([])
+t0 = time.monotonic()
 print("ready", flush=True)
+while time.monotonic() - t0 < CONNECT_WAIT and not srv.get_connections():
+    time.sleep(0.05)
 t = time.monotonic()
-while time.monotonic() - t < 8 and not sub.get():
+while srv.get_connections() and time.monotonic() - t < BALL_WAIT and not sub.get():
     time.sleep(0.05)
 print(len(sub.get()), flush=True)
 """
@@ -269,7 +284,8 @@ def test_ball_poses_reach_a_new_server(tmp_path):
                 # the connect wait starts once the server listens: starting Python and importing ntcore and wpimath
                 # took over 10 s on a loaded Windows runner (2026-12-22), and then the wait timed out
                 assert srv.stdout.readline().strip() == "ready", f"server {k} didn't start"
-                wait_for(lambda: link.connected, timeout=10)
+                wait_for(lambda: link.connected, timeout=30,
+                         why=lambda: f"server {k}: the link's connections {link.inst.get_connections()}")
                 wait_for(lambda: link._last_balls is None)     # the connection listener forgot the last poses
                 link.publish_balls(poses)       # the same poses both times
                 assert srv.stdout.readline().strip() == "2", f"server {k} didn't get the balls"

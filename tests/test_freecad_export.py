@@ -66,6 +66,18 @@ CASES = [
                               gyros=[dict(slot="gyro", body_comp="Plate")]), None),
     ("base2w_side", "base2w", dict(contact={"WheelL": "wheel", "WheelR": "wheel"}),
      "move_axle(doc, 'AxleWheelL', 'WheelL', V(0, 270, 0)); move_axle(doc, 'AxleWheelR', 'WheelR', V(0, -250, 5))"),
+    # the plate lifted so the wheels rest on z = 0 of the Assembly: drive wheels
+    ("base2w_floor", "base2w", dict(contact={"WheelL": "wheel", "WheelR": "wheel"}), "lift(doc, ALL2W, 50.8)"),
+    # the same, with WheelR raised 100 mm (a roller) and WheelL turned upright on a vertical axle, touching z = 0
+    ("base2w_off_floor", "base2w", dict(contact={"WheelL": "wheel", "WheelR": "wheel"}),
+     "lift(doc, ALL2W, 50.8); lift(doc, ['WheelR'], 100.0); move_axle(doc, 'AxleWheelR', 'WheelR', V(0, -250, 150.8)); "
+     "upright(doc, 'AxleWheelL', 'WheelL', V(0, 250, 0))"),
+    ("arm_marks", "arm", dict(contact={"Base": "frame", "Arm": "bumper"}), None),
+    # a guard welded to WheelL and marked bumper: it is no part of the wheel's cylinder
+    ("base2w_guard", "base2w", dict(contact={"WheelL": "wheel", "WheelR": "wheel", "Guard": "bumper"}),
+     "lift(doc, ALL2W, 50.8); weld_box(doc, 'Guard', 'WheelL', V(-150, 230, 0), (300, 40, 200))"),
+    ("arm_frame_moves", "arm", dict(contact={"Arm": "frame"}), None),
+    ("arm_badmark", "arm", dict(contact={"Arm": "bumpers"}), None),
     ("bad_zero_mass", "bad_zero_mass", {}, None),
     ("bad_root_wheel", "base2w", dict(contact={"Plate": "wheel"}), None),
     ("arm_named", "arm", ARM_SETTINGS, "doc.getObject('Arm').Label = 'Long Arm'; doc.getObject('Hinge').Label = 'Main Pivot'"),
@@ -107,6 +119,39 @@ def move_axle(doc, joint, wheel, at):
     wf = P(at, Z_TO_Y)
     j.Placement1 = plate.Placement.inverse() * wf
     j.Placement2 = w.Placement.inverse() * wf
+
+ALL2W = ["Plate", "WheelL", "WheelR"]
+
+def lift(doc, names, dz):
+    """Move the objects `dz` mm up the Assembly's z (their joints' ends, kept on each object, go with them)."""
+    for n in names:
+        o = doc.getObject(n)
+        o.Placement = P(V(0, 0, dz), R()) * o.Placement
+
+def upright(doc, joint, wheel, base):
+    """Stand a 50.8 mm x 40 mm wheel on its side face at `base`, on a vertical axle (both joint ends at its middle)."""
+    j, w, plate = doc.getObject(joint), doc.getObject(wheel), doc.getObject("Plate")
+    w.Placement = P(base, R())
+    wf = P(base + V(0, 0, 20), R())
+    j.Placement1 = plate.Placement.inverse() * wf
+    j.Placement2 = w.Placement.inverse() * wf
+
+def weld_box(doc, name, to, corner, size):
+    """A box component (size mm, its corner at `corner`) welded to component `to` by a Fixed joint."""
+    import JointObject
+    asm = doc.getObject("Assembly")
+    b = asm.newObject("Part::Box", name)
+    b.Length, b.Width, b.Height = size
+    b.Placement = P(corner, R())
+    jg = next(o for o in asm.Group if o.TypeId == "Assembly::JointGroup")
+    j = jg.newObject("App::FeaturePython", "Weld" + name)
+    JointObject.Joint(j, JointObject.JointTypes.index("Fixed"))
+    j.Detach1 = j.Detach2 = True
+    w = doc.getObject(to)
+    j.Reference1, j.Reference2 = [w, ["", ""]], [b, ["", ""]]
+    j.Placement1 = w.Placement.inverse() * b.Placement
+    j.Placement2 = P()
+    doc.recompute()
 
 def copy_with_settings(key, fixture, st, mutate):
     doc = App.openDocument(paths[fixture])
@@ -448,6 +493,29 @@ def test_two_wheel_base_rests_on_its_wheel_cylinders(ex):
     assert abs(w.data.xpos[w.robot_body][2] - z0) < 0.005
 
 
+def test_a_wheel_resting_on_the_assemblys_floor_is_a_drive_wheel(ex):
+    """A wheel whose cylinder rests on z = 0 of the Assembly (axle within 15 deg of flat, lowest point at most 1/4 in
+    above it, or below) exports a tread, keeping its friction; a roller raised off it and an upright wheel touching it
+    don't (cad/build.py's rule, on_floor)."""
+    def treads(key):
+        p = part(ex, key)
+        return {b.name: [g.tread for g in b.geoms if g.shape == "cylinder"] for b in p.bodies}
+    assert treads("base2w_floor") == {"Plate": [], "WheelL": [True], "WheelR": [True]}
+    assert treads("base2w") == {"Plate": [], "WheelL": [True], "WheelR": [True]}       # its axles at z = 0: below
+    assert treads("base2w_off_floor") == {"Plate": [], "WheelL": [False], "WheelR": [False]}
+    # the moves took: the plate is 50.8 mm up the root frame (the Assembly origin), WheelR's axle 150.8 mm up it,
+    # WheelL's axle (its body's z) vertical
+    assert body(part(ex, "base2w_floor"), "Plate").com[2] == pytest.approx(0.0508, abs=1e-6)
+    off = part(ex, "base2w_off_floor")
+    assert body(off, "WheelR").pos[2] == pytest.approx(0.1508, abs=1e-6)
+    assert body(off, "WheelL").rot == pytest.approx((0, 0, 0), abs=1e-6)
+    assert body(part(ex, "base2w"), "WheelL").rot != pytest.approx((0, 0, 0), abs=1e-6)
+    (cyl,) = [g for g in body(part(ex, "base2w_floor"), "WheelL").geoms if g.shape == "cylinder"]
+    assert cyl.friction == 1.2 and cyl.condim == 4 and cyl.collide and cyl.name is None
+    assert not any(g.tread for b in part(ex, "base2w_floor").bodies for g in b.geoms if g.shape == "mesh")
+    assert "tread = true" in (Path(ex["base2w_floor"]["out_dir"]) / "part.toml").read_text()
+
+
 def test_wheel_cylinder_follows_a_side_face_joint_and_off_axis_wheels_warn(ex):
     s = ok(ex, "base2w_side")
     p = part(ex, "base2w_side")
@@ -533,6 +601,52 @@ def test_collide_mark_and_no_density_warning_skipped_under_an_override(ex):
     (g,) = body(p, "Arm").geoms
     assert g.shape == "mesh" and g.collide
     assert not body(p, "Base").geoms[0].collide
+
+
+def test_bumper_and_frame_marks_export_as_marked_geoms(ex):
+    """A component marked frame gets a box about it (in its body's frame) marked frame = true, its look staying in the
+    body's mesh; one marked bumper has its look as its own mesh (collide = false, bumper = true), left out of the
+    body's mesh, and a box about it marked bumper = true to touch things by (a CAD import's bumper set to only show
+    touches as a simple box too)."""
+    s = ok(ex, "arm_marks")
+    assert not [w for w in s["warnings"] if "frame" in w]
+    p = part(ex, "arm_marks")
+    look, box = body(p, "Base").geoms
+    assert look.shape == "mesh" and look.size == "meshes/Base.stl" and not look.collide and not look.frame
+    assert box.shape == "box" and box.collide and box.frame and not box.bumper
+    assert box.size == pytest.approx((0.1, 0.04, 0.02), abs=1e-6) and box.pos == pytest.approx((0.05, 0.02, 0.01),
+                                                                                                 abs=1e-6)
+    look, box = body(p, "Arm").geoms
+    assert look.shape == "mesh" and look.size == "meshes/Arm.bumper.stl" and not look.collide and look.bumper
+    assert box.shape == "box" and box.collide and box.bumper and not box.frame
+    # the 300 x 20 x 20 mm arm, yawed 15 deg in the plane across its hinge frame: its box there
+    c, s15 = math.cos(math.radians(15)), math.sin(math.radians(15))
+    assert sorted(box.size) == pytest.approx([0.02, 0.3 * s15 + 0.02 * c, 0.3 * c + 0.02 * s15], abs=1e-5)
+    out = Path(ex["arm_marks"]["out_dir"])
+    assert (out / "meshes" / "Arm.bumper.stl").is_file() and not (out / "meshes" / "Arm.stl").exists()
+
+
+def test_a_bumper_piece_on_a_wheel_body_is_left_out_of_its_wheel_cylinder(ex):
+    p = part(ex, "base2w_guard")
+    wheel = body(p, "WheelL")
+    (cyl,) = [g for g in wheel.geoms if g.shape == "cylinder"]
+    assert cyl.size == pytest.approx((0.0508, 0.040), abs=1e-6) and cyl.tread
+    assert [g.shape for g in wheel.geoms if g.bumper] == ["mesh", "box"]
+    assert not [w for w in ok(ex, "base2w_guard")["warnings"] if w.startswith("wheel ")]     # nor of its center
+
+
+def test_a_frame_mark_on_a_moving_body_warns(ex):
+    s = ok(ex, "arm_frame_moves")
+    (w,) = [w for w in s["warnings"] if "frame" in w]
+    assert w == ("Arm is marked as the frame, but it moves (its body 'Arm' turns or slides on joint 'Hinge'), and "
+                 "inspection measures the frame on the robot's own body only: mark the frame on the grounded body's "
+                 "parts")
+    assert [g.frame for g in body(part(ex, "arm_frame_moves"), "Arm").geoms] == [False, True]
+
+
+def test_an_unknown_contact_mark_is_a_problem(ex):
+    (p,) = bad(ex, "arm_badmark")
+    assert p == 'contact mark of Arm must be "wheel", "collide", "bumper" or "frame", not \'bumpers\''
 
 
 # ---------------------------------------------------------------- final review fixes

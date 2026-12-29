@@ -1,15 +1,39 @@
 // The Bench tab's session tools: the New idea, Sweep and Compare dialogs and the Gallery button (bench.js is the tab;
-// Put on a robot… is bench_put.js).
+// Put on a robot… is bench_put.js), and the strip's Redo… (the Sweep dialog filled from a kept sweep: openSweep) and
+// Remove (askRemove, after asking).
 
 import { $, h, api, notice, fmt } from "./app.js";
 import { units } from "./units.js";
 import { t } from "./i18n.js";
 import { color } from "./theme.js";
-import { bench, now, changes, shownIdea, parseKey, valueOf, failed, job, refresh, fitHooks, stageHooks } from "./bench.js";
+import { bench, now, changes, shownIdea, parseKey, valueOf, failed, job, refresh, fitHooks, stageHooks, applyState } from "./bench.js";
 import { siOf, fileOf, unitOf, entries, keysOf, dotted } from "./bench_fields.js";
 import { initPut } from "./bench_put.js";
 
 // -- session tools ----------------------------------------------------------------------------------------
+let redoOf = null;   // the kept sweep the Sweep dialog redoes (its new run takes that sweep's place), or null
+
+// Redo…: the Sweep dialog for the idea on stage (the sweep's: bench_strip puts it there first), filled with the
+// sweep's number, its first and last values (in the Units setting) and how many; its run replaces that sweep.
+export function openSweep(r = null) {
+  sweepHooks.open(r);
+}
+
+// Remove a kept sweep or comparison after asking: its folder is deleted when the page made it (r.own), else it only
+// comes off the list. If it was on stage, the stage shows its idea.
+export function askRemove(r) {
+  const d = $("#bench-remove-dialog");
+  const compare = r.kind === "compare";
+  $("#bench-remove-title").textContent = compare ? t("Remove this comparison?") : t("Remove this sweep?");
+  $("#bench-remove-why").textContent = r.own ? t("Its results are deleted.")
+    : t("It comes off the list; its results stay in {folder}.", { folder: r.out });
+  dialogErrors("#bench-remove-errors", []);
+  removing = r;
+  d.showModal();
+}
+let removing = null;
+const sweepHooks = { open: () => {} };
+
 function dialogErrors(sel, errors) {
   const ul = $(sel);
   ul.replaceChildren(...errors.map((e) => h("li", { text: e.message })));
@@ -17,7 +41,7 @@ function dialogErrors(sel, errors) {
 }
 
 export function initDialogs() {
-  for (const d of document.querySelectorAll("#bench-new-dialog, #bench-sweep-dialog, #bench-fit-dialog, #bench-compare-dialog")) {
+  for (const d of document.querySelectorAll("#bench-new-dialog, #bench-sweep-dialog, #bench-fit-dialog, #bench-compare-dialog, #bench-remove-dialog")) {
     for (const b of d.querySelectorAll("[data-close]")) b.addEventListener("click", () => d.close());
   }
   // New idea
@@ -89,14 +113,40 @@ export function initDialogs() {
     $("#bench-sweep-to").value = fmt(+(now * 1.2).toPrecision(4));
     $("#bench-sweep-unit").textContent = `${t("Now {value}.", { value: vt.kind ? units.fmt(siOf(vt, vt.value), vt.kind) : `${fmt(vt.value)} ${unitOf(vt, def)}` })} ${def ? def.help : ""}`;
   };
-  $("#bench-sweep").addEventListener("click", () => {
+  sweepHooks.open = (r) => {
+    redoOf = r && r.swept ? r : null;
     const keys = sweepKeys();
+    if (redoOf && !keys.includes(redoOf.swept.key)) keys.unshift(redoOf.swept.key);
     // named as Show all labels a field ("wheel top: diameter"); the value is the dotted key the server takes
     const label = (k) => { const { section, name, k: key } = parseKey(k); return name === null ? `${section}: ${key}` : `${section} ${name}: ${key}`; };
     $("#bench-sweep-key").replaceChildren(...keys.map((k) => h("option", { value: k }, label(k))));
     dialogErrors("#bench-sweep-errors", keys.length ? [] : [{ message: t("This idea has no numbers to sweep.") }]);
-    fillRange();
+    $("#bench-sweep-title").textContent = redoOf ? t("Redo the sweep with new numbers, in its place") : t("Sweep: try a number at several values");
+    $("#bench-sweep-go").textContent = redoOf ? t("Redo") : t("Sweep");
+    if (redoOf) {
+      $("#bench-sweep-key").value = redoOf.swept.key;
+      fillRange();
+      const vs = redoOf.swept.values, vt = valueOf(redoOf.swept.key);
+      const shown = (v) => fmt(+(vt.kind ? units.toDisplay(siOf(vt, v), vt.kind) : v).toPrecision(6));
+      $("#bench-sweep-from").value = shown(vs[0]);
+      $("#bench-sweep-to").value = shown(vs[vs.length - 1]);
+      $("#bench-sweep-steps").value = String(Math.max(2, Math.min(25, vs.length)));
+    } else fillRange();
     $("#bench-sweep-dialog").showModal();
+  };
+  $("#bench-sweep").addEventListener("click", () => sweepHooks.open(null));
+  $("#bench-remove-dialog form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const r = removing;
+    if (!r) return;
+    const { status, data } = await api("POST", "/api/bench/remove_result", { id: r.id });
+    if (status !== 200) { dialogErrors("#bench-remove-errors", failed(data, status)); return; }
+    removing = null;
+    $("#bench-remove-dialog").close();
+    // it was on stage: its idea now
+    if (bench.result && bench.result.id === r.id) { bench.pick = r.files[0] || null; bench.pickResult = null; }
+    await refresh();
+    applyState(bench.state, true);
   });
   $("#bench-sweep-key").addEventListener("change", fillRange);
   units.onChange(() => { if ($("#bench-sweep-dialog").open) fillRange(); });   // From and To in the new units
@@ -124,7 +174,9 @@ export function initDialogs() {
     });
     const sendKey = vt.sendKey;
     const file = bench.shown;
-    const r = await job("/api/bench/sweep", { file, key: sendKey, values }, { kind: "sweep", files: [file], key: sendKey });
+    const body = { file, key: sendKey, values };
+    if (redoOf) body.replaces = redoOf.id;   // its place, not a new one
+    const r = await job("/api/bench/sweep", body, { kind: "sweep", files: [file], key: sendKey });
     if (r === true) $("#bench-sweep-dialog").close();
     else dialogErrors("#bench-sweep-errors", r);
   });
@@ -136,8 +188,8 @@ export function initDialogs() {
   // after a tweak (or with a new idea) is one click.
   $("#bench-compare").addEventListener("click", () => {
     const list = $("#bench-compare-list");
-    const r = bench.state.result;
-    const last = new Set(r && r.kind === "compare" ? r.files : []);
+    const r = (bench.state.results || []).find((x) => x.kind === "compare");   // the newest kept comparison
+    const last = new Set(r ? r.files : []);
     list.replaceChildren(...bench.state.ideas.map((i) => h("label", { class: "bench-compare-item" },
       h("input", { type: "checkbox", value: i.file, checked: i.file === bench.shown || last.has(i.file) }),
       h("strong", { text: i.name }), h("span", { class: "muted", text: ` ${i.author || ""} · ${i.file}` }))));

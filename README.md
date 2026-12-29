@@ -440,8 +440,9 @@ ids = { drive = "TalonFX:3", steer = "TalonFX:4", encoder = "CANcoder:10" }
   `[robot] start_pose` places it (default `[6.27, 0.0, 180.0]`, on the blue side facing the red wall). The chassis origin is on the floor and its corner mounts are at the module
   centers, so modules sit with their wheels on the carpet.
 - **`ids`** gives each of the part's slots a device. The short forms are `"PWM:0"`, `"TalonFX:3"`,
-  `"CANcoder:9"`, `"Pigeon2:13"`, `"DIO:4"` (the first channel of an `Encoder(4, 5)`) and REV's `"SparkMax:3"`,
-  `"SparkFlex:3"`, `"SparkMaxAbs:3"`, `"SparkFlexAbs:3"` (see [docs/rev.md](docs/rev.md)), and for a cylinder's
+  `"CANcoder:9"`, `"Pigeon2:13"`, `"DIO:4"` (the first channel of an `Encoder(4, 5)`), REV's `"SparkMax:3"`,
+  `"SparkFlex:3"`, `"SparkMaxAbs:3"`, `"SparkFlexAbs:3"` (see [docs/rev.md](docs/rev.md)), Studica's `"NavX3:3"` or
+  `"NavX3:USB1"` (RobotPy; see [docs/parts.md](docs/parts.md#navx3)), and for a cylinder's
   valve `"PCM:3"` or `"PH:3,4"` (a single or a double solenoid; see
   [docs/parts.md](docs/parts.md#valve-ids)). A slot with more than
   one motor takes a list, `["TalonFX:3", "TalonFX:4"]`. For anything else (the onboard IMU, `counts_per_rev`,
@@ -511,6 +512,7 @@ ones an `ids` table accepts.) `configs/kitbot.toml` is fully commented. In brief
 | `[[encoder]] can = "TalonFX[3]"` | `CANEncoder` `>position` (rot) and `>velocity` (rps) | joint angle × `ratio` |
 | `[[gyro]] onboard = true` | `OnboardIMU`: the lockstep extension's `ScrimmageIMU` device (rad, rad/s, m/s²) | body yaw (unwrapped), roll, pitch, rates, gravity |
 | `[[gyro]] device = "<name>"` | a `Gyro` SimDevice's angle/rate (CW+ by default) | body yaw, unwrapped |
+| `[[gyro]] studica = "NavX3:3"` | robotpy-navx's `Navx(3)`: StudicaLib's `NavX3[3]` SimDevice ([docs/parts.md](docs/parts.md#navx3)) | body yaw (unwrapped and wrapped), roll, pitch, quaternions, rates, acceleration without gravity |
 | `[[analog]] port = 0` | `AnalogInput` voltage | `offset + volts_per_unit · joint position` |
 | `[[digital]] channel = 9` | `DigitalInput`, active-low by default | true while the joint is in `[min, max]` |
 | a cylinder's `valve = "PCM:3"` (or `"PCM:4,5"`) | `Solenoid(PneumaticsModuleType.CTREPCM, 3)` (or a `DoubleSolenoid`) reads `<output`; the PCM's `<closed_loop` (on once the module is made; `Compressor.disable()` turns it off) runs the compressor | the cylinder's valve: extend, retract or hold; sends the PCM `>pressure_switch`, `>on` and `>current` |
@@ -562,7 +564,7 @@ that binds the fast-mode devices (`scrimmage = "<name>"` below) expects such cod
 `not_modeled` lists what the config leaves out on purpose, so the warnings and report notes about it don't bury the
 ones that matter: devices the robot code makes for a mechanism the config doesn't model (`"SimMotor:<name>"`,
 `"SimEncoder:<name>"`, `"SimGyro:<name>"`, `"TalonFX:<id>"`, `"CANcoder:<id>"`, `"Pigeon2:<id>"`, `"SparkMax:<id>"`,
-`"SparkFlex:<id>"`) get no "nothing in the config binds it" warning or note, and a part's slot left unbound
+`"SparkFlex:<id>"`, `"NavX3:<id>"`, `"NavX3:USB1"`) get no "nothing in the config binds it" warning or note, and a part's slot left unbound
 (`"<part>.<slot>"`, say an encoder slot when the robot reads the motor's own sensor) gets no "has no device ID"
 warning. Everything not listed is still reported, and an entry that leaves nothing out (a part or slot the robot
 hasn't, a slot that has a device ID, a device the config binds) is a warning itself. `configs/fastmode.toml` uses it for the shooter its robot code
@@ -716,11 +718,12 @@ both when it launches the robot for you. Without `SCRIMMAGE_AGENT_JAR` the scrip
   Scrimmage can't read it from your code.
 - **Several CAN buses: an ID can name its bus.** SystemCore has five CAN buses of its own, so the same kind and ID can
   be on more than one (four swerve modules with IDs 1 and 2 each, say). Write the bus after the ID:
-  `ids = { drive = "TalonFX:1@CAN_S1" }`, `ctre = "TalonFX:1@CAN_S1"`, `rev = "SparkMax:2@CAN_S3"`; `not_modeled`
+  `ids = { drive = "TalonFX:1@CAN_S1" }`, `ctre = "TalonFX:1@CAN_S1"`, `rev = "SparkMax:2@CAN_S3"`,
+  `studica = "NavX3:7@CAN_S1"`; `not_modeled`
   entries and a `[[sensor]]`'s CANrange take it too.
   - The buses are WPILib 2027's `CANPort` names, `CAN_S0` to `CAN_S4` and `CAN_D0` to `CAN_D19`, in any case. A Phoenix
     device also takes `@default` (Phoenix's default bus, `new CANBus()`) or a CANivore's name (`@canivore`); a REV SPARK
-    takes only the port names. A name that looks like a port and isn't one (`@CAN_S5`) is refused, and so is a number
+    and a NavX3 take only the port names. A name that looks like a port and isn't one (`@CAN_S5`) is refused, and so is a number
     (`@1`). In simulation Phoenix's default bus is a bus of its own: Scrimmage doesn't assume it is `CAN_S0`.
   - An ID without a bus binds that kind and ID on whichever bus your robot code puts it. If the code makes it on two
     buses, Scrimmage won't guess: it warns, naming the buses and the `@` to add, and leaves the binding unbound. If the
@@ -872,7 +875,8 @@ errors, or hand-written MJCF robots, open read-only. A range file (a season's fi
 walkthrough, shortcuts and troubleshooting. Part folders changing on disk aren't watched: re-open the page or
 make an edit to refresh the library.
 
-**Units.** The page's **Settings** menu picks **Units: Imperial** (the default) or **Metric** for every tab and for the
+**Units.** The first time you open it, the page asks for units and language, starting from your browser's locale
+([The first time](docs/settings.md#the-first-time)). After that the page's **Settings** menu picks **Units: Imperial** (the default) or **Metric** for every tab and for the
 command line's printed text; files keep their own units. `scrimmage --units metric <command>` (or `imperial`) uses
 one system for that run only. MCP results, `report.json` and JSON and CSV numbers keep fixed units whatever the
 setting. See [docs/settings.md](docs/settings.md).

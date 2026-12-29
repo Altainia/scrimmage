@@ -410,6 +410,173 @@ def test_plugin_folder_mode_edits_overlay(part_app, tmp_path):
     assert _post(c, "/api/part/reimport", {"version": st["version"]})[0] == 400
 
 
+PLUGIN_WHEEL = """
+[[body]]
+name = "drive"
+parent = "base"
+mass = 0.3
+geom = [{ mesh = "meshes/arm.obj", collide = false },
+        { cylinder = [0.05, 0.04], axis = "y", friction = 1.2, condim = 4, tread = true }]
+joint = { name = "drive_axle", hinge = "y" }
+"""
+
+
+def test_the_part_tab_sets_a_plugin_wheels_drive_wheel_choice(part_app, tmp_path):
+    """Plugin mode: a body with a wheel cylinder says so (wheel), with the plugin's own answer (tread_auto: its
+    cylinder's tread) and the overlay's (tread, None when unset); set_tread writes the overlay's tread (none clears it),
+    Undo takes it back, and a body with no wheel cylinder or a tread that isn't true, false or none is refused."""
+    d = _plugin_folder(tmp_path)
+    (d / "part.toml").write_text(PLUGIN + PLUGIN_WHEEL)
+    c, _ = part_app(d)
+    bodies = {b["name"]: b for b in _state(c)["bodies"]}
+    assert bodies["drive"]["wheel"] and bodies["drive"]["tread_auto"] is True and bodies["drive"]["tread"] is None
+    assert not bodies["arm"]["wheel"] and bodies["arm"]["tread_auto"] is None
+    s, st = _edit(c, "set_tread", body="drive", tread=False)
+    assert s == 200, st
+    assert tomllib.loads((d / "scrimmage-edits.toml").read_text()) == {"body": {"drive": {"tread": False}}}
+    drive = next(b for b in st["bodies"] if b["name"] == "drive")
+    assert drive["tread"] is False and drive["tread_auto"] is True and drive["changed"] == ["tread"]
+    assert not any(g.tread for g in load_part(d).bodies[2].geoms)
+    s, st = _edit(c, "set_tread", body="drive", tread=None)
+    assert s == 200 and not (d / "scrimmage-edits.toml").exists()
+    s, st = _post(c, "/api/part/undo", {"version": st["version"]})
+    assert s == 200 and tomllib.loads((d / "scrimmage-edits.toml").read_text()) == {"body": {"drive": {"tread": False}}}
+    s, st = _post(c, "/api/part/undo", {"version": st["version"]})
+    assert s == 200 and not (d / "scrimmage-edits.toml").exists()
+    assert any(g.tread for g in load_part(d).bodies[2].geoms)
+    s, b = _edit(c, "set_tread", body="arm", tread=True)
+    assert s == 400 and b["field"] == "body" and "wheel" in b["message"], b
+    s, b = _edit(c, "set_tread", body="drive", tread="yes")
+    assert s == 400 and b["field"] == "tread", b
+    # set to touch things as a wheel here, the arm has a wheel cylinder: the plugin made no tread of it
+    s, st = _edit(c, "set_collision", body="arm", mode="wheel")
+    arm = next(b for b in st["bodies"] if b["name"] == "arm")
+    assert s == 200 and arm["wheel"] and arm["tread_auto"] is False
+    s, st = _edit(c, "set_tread", body="arm", tread=True)
+    assert s == 200 and next(b for b in st["bodies"] if b["name"] == "arm")["changed"] == ["collision", "tread"]
+
+
+PLUGIN_BUMPER = """
+[[body]]
+name = "bump"
+parent = "base"
+mass = 0.4
+geom = [{ mesh = "meshes/arm.obj", collide = false, bumper = true }, { box = [0.4, 0.1, 0.05], bumper = true }]
+joint = { name = "bump_slide", slide = "x" }
+"""
+
+
+def test_the_part_tab_marks_a_plugin_body_a_bumper_or_the_frame(part_app, tmp_path):
+    """Plugin mode: bodies carry bumper and frame (the part's, overlay applied); set_bumper and set_frame_body write
+    the overlay's bumper and frame, a choice that is the plugin's own again taking the key out; Undo takes an edit
+    back; a body is a bumper or the frame, not both, and the choice is true or false."""
+    d = _plugin_folder(tmp_path)
+    (d / "part.toml").write_text(PLUGIN + PLUGIN_BUMPER)
+    c, _ = part_app(d)
+    bodies = {b["name"]: b for b in _state(c)["bodies"]}
+    assert bodies["bump"]["bumper"] is True and bodies["bump"]["frame"] is False
+    assert bodies["base"]["bumper"] is False and bodies["base"]["frame"] is False
+    s, st = _edit(c, "set_frame_body", body="base", frame=True)
+    assert s == 200, st
+    assert tomllib.loads((d / "scrimmage-edits.toml").read_text()) == {"body": {"base": {"frame": True}}}
+    base = next(b for b in st["bodies"] if b["name"] == "base")
+    assert base["frame"] is True and base["changed"] == ["frame"]
+    assert [g.frame for g in load_part(d).bodies[0].geoms] == [True]
+    s, b = _edit(c, "set_bumper", body="base", bumper=True)
+    assert s == 400 and b["field"] == "bumper" and "untick It's the frame" in b["message"], b
+    s, st = _edit(c, "set_bumper", body="bump", bumper=False)
+    assert s == 200 and tomllib.loads((d / "scrimmage-edits.toml").read_text())["body"]["bump"] == {"bumper": False}
+    bump = next(b for b in st["bodies"] if b["name"] == "bump")
+    assert bump["bumper"] is False and bump["changed"] == ["bumper"]
+    s, st = _edit(c, "set_bumper", body="bump", bumper=True)          # the plugin's own again: the key goes
+    assert s == 200 and "bump" not in tomllib.loads((d / "scrimmage-edits.toml").read_text())["body"]
+    s, st = _post(c, "/api/part/undo", {"version": st["version"]})
+    assert s == 200 and tomllib.loads((d / "scrimmage-edits.toml").read_text())["body"]["bump"] == {"bumper": False}
+    s, b = _edit(c, "set_frame_body", body="base", frame="yes")
+    assert s == 400 and b["field"] == "frame", b
+    s, b = _edit(c, "set_frame_body", body="nope", frame=True)
+    assert s == 400 and b["field"] == "body", b
+
+
+PLUGIN_ROBOT = """
+[part]
+name = "robot"
+format = 1
+
+[[body]]
+name = "chassis"
+mass = 20.0
+geom = [{ mesh = "meshes/chassis.obj", collide = false },
+        { mesh = "meshes/chassis.bumper.obj", collide = false, bumper = true },
+        { box = [0.8, 0.1, 0.1], pos = [0, 0.45, 0.1], bumper = true },
+        { box = [0.7, 0.05, 0.05], pos = [0, 0.3, 0.05], frame = true }]
+
+[[body]]
+name = "plate"
+parent = "chassis"
+mass = 1.0
+geom = [{ mesh = "meshes/chassis.obj", collide = false }]
+joint = { name = "plate_slide", slide = "z" }
+
+[[body]]
+name = "drive"
+parent = "chassis"
+mass = 0.3
+geom = [{ cylinder = [0.05, 0.04], axis = "y", friction = 1.2, condim = 4, tread = true }]
+joint = { name = "drive_axle", hinge = "y" }
+"""
+
+
+def _plugin_robot(tmp_path) -> Path:
+    d = tmp_path / "robot"
+    (d / "meshes").mkdir(parents=True)
+    (d / "part.toml").write_text(PLUGIN_ROBOT)
+    v = np.array([[x, y, z] for x in (0, 0.7) for y in (0, 0.6) for z in (0, 0.1)], dtype=float)
+    f = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1],
+                  [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
+    write_obj(d / "meshes" / "chassis.obj", v, f)
+    write_obj(d / "meshes" / "chassis.bumper.obj", v, f)
+    return d
+
+
+def test_a_plugin_body_marked_both_ways_piece_by_piece_shows_mixed_marks(part_app, tmp_path):
+    """The add-on marks piece by piece, so a whole robot's root can hold bumper pieces and frame rails: its bumper
+    and frame are "mixed" (the plugin's own: bumper_plugin, frame_plugin), neither refuses the other, a choice sets the
+    key for the whole body and none (the plugin's own again) takes it out; a collision edit leaves the marks alone. A
+    wheel can't be marked a bumper or the frame; set_tread none always clears the key. only_shows: nothing of the
+    body's own touches things (the plugin's, or collision none here)."""
+    d = _plugin_robot(tmp_path)
+    c, _ = part_app(d)
+    bodies = {b["name"]: b for b in _state(c)["bodies"]}
+    ch = bodies["chassis"]
+    assert (ch["bumper"], ch["frame"], ch["bumper_plugin"], ch["frame_plugin"]) == ("mixed",) * 4
+    assert ch["only_shows"] is False and bodies["plate"]["only_shows"] is True
+    assert bodies["plate"]["bumper"] is False and bodies["plate"]["frame"] is False
+    s, st = _edit(c, "set_collision", body="chassis", mode="simple")
+    assert s == 200, st
+    ch = next(b for b in st["bodies"] if b["name"] == "chassis")
+    assert (ch["bumper"], ch["frame"]) == ("mixed", "mixed")
+    s, st = _edit(c, "set_bumper", body="chassis", bumper=True)
+    assert s == 200, st
+    ch = next(b for b in st["bodies"] if b["name"] == "chassis")
+    # the whole body but the plugin's frame rail, which stays the frame: the frame box still reads some pieces
+    assert ch["bumper"] is True and ch["frame"] == "mixed" and ch["changed"] == ["bumper", "collision"]
+    assert all(g.bumper != g.frame for g in load_part(d).bodies[0].geoms if g.collide)
+    s, st = _edit(c, "set_bumper", body="chassis", bumper=None)
+    ch = next(b for b in st["bodies"] if b["name"] == "chassis")
+    assert s == 200 and (ch["bumper"], ch["frame"]) == ("mixed", "mixed") and ch["changed"] == ["collision"]
+    s, st = _edit(c, "set_frame_body", body="chassis", frame=True)       # a mixed bumper doesn't refuse the frame
+    ch = next(b for b in st["bodies"] if b["name"] == "chassis")
+    assert s == 200 and ch["frame"] is True and ch["bumper"] == "mixed"          # its bumper look is still marked
+    s, b = _edit(c, "set_bumper", body="drive", bumper=True)
+    assert s == 400 and b["field"] == "bumper" and "wheel" in b["message"], b
+    # a leftover tread key on a body with no wheel cylinder can still be cleared
+    (d / "scrimmage-edits.toml").write_text('[body.plate]\ntread = false\n')
+    _wait_for(c, lambda st: next(b for b in st["bodies"] if b["name"] == "plate")["changed"] == ["tread"])
+    s, st = _edit(c, "set_tread", body="plate", tread=None)
+    assert s == 200 and not (d / "scrimmage-edits.toml").exists(), st
+
+
 def test_import_made_folder_opens_its_import(part_app, tmp_path):
     c, _ = part_app()
     _built(c)
@@ -756,3 +923,27 @@ def test_an_import_grip_waits_for_the_build(part_app):
                              "args": {"body": "base_plate", "grip": "nitrile"}})
         session._build = {"state": "idle", "message": None}
     assert s == 400 and b["field"] == "body" and "wait for the build" in b["message"], b
+
+
+def test_a_wheel_body_says_what_the_floor_makes_of_it_beside_its_own_tread_choice(part_app, tmp_path):
+    """Each body's state carries its Drive wheel (tread) choice (`tread`: None while automatic) and, once built as a
+    wheel, `tread_auto`: what the floor rule makes of it (the hook, 0.8 m up, isn't a drive wheel). A choice set by
+    hand changes `tread` and the part.toml geom, not `tread_auto`; a body that isn't a wheel has no `tread_auto`."""
+    c, _ = part_app()
+    _built(c)
+    joint = {"kind": "hinge", "anchor": [0.06, 0.1, 0.818], "axis": [1.0, 0.0, 0.0]}
+    assert _edit(c, "set_joint", body="hook_assy", parent="base_plate", joint=joint)[0] == 200
+    assert _edit(c, "set_collision", body="hook_assy", mode="wheel")[0] == 200
+    st = _wait_for(c, lambda st: st["build"]["state"] == "idle"
+                   and next(b for b in st["bodies"] if b["name"] == "hook_assy")["tread_auto"] is not None)
+    hook = next(b for b in st["bodies"] if b["name"] == "hook_assy")
+    assert hook["tread"] is None and hook["tread_auto"] is False
+    assert next(b for b in st["bodies"] if b["name"] == "arm_A")["tread_auto"] is None
+    s, st = _edit(c, "set_tread", body="hook_assy", tread=True)
+    assert s == 200, st
+    st = _wait_for(c, lambda st: st["build"]["state"] == "idle")
+    hook = next(b for b in st["bodies"] if b["name"] == "hook_assy")
+    assert hook["tread"] is True and hook["tread_auto"] is False
+    assert read_import(tmp_path / "parts" / "climber.import.toml").bodies["hook_assy"].tread is True
+    body = next(b for b in load_part(tmp_path / "parts" / "climber").bodies if b.name == "hook_assy")
+    assert [g.tread for g in body.geoms if g.collide] == [True]

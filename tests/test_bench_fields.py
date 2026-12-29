@@ -341,7 +341,16 @@ def test_axes_marked():
     for f in FIELDS.values():
         assert f.axis in (None, "x", "y", "z") and not (f.axis and f.axes)
         assert f.measures in (None, "diameter", "width", "length", "radius", "thickness")
-        assert f.vector in (None, "velocity")
+        assert f.vector in (None, "velocity", "direction")
+
+
+def test_every_unitless_direction_offers_angles():
+    """A direction with no unit (an axis, spring_axis, zero_dir: a point, a size, an angle or a velocity has one) is
+    marked `vector = "direction"`, so the editor offers it as two angles; nothing else is."""
+    dirs = {d for d, f in FIELDS.items() if f.axes and not f.unit}
+    assert dirs == {"wheel.axis", "bar.axis", "bar.spring_axis", "curve.axis", "curve.zero_dir"}
+    assert {d for d, f in FIELDS.items() if f.vector == "direction"} == dirs
+    assert fields_payload()["fields"]["bar.spring_axis"]["vector"] == "direction"
 
 
 def test_payload_carries_metadata():

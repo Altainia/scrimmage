@@ -268,7 +268,7 @@ def test_the_comparison_card_shows_its_chart(make_bench_page):
     _on_stage(page, "Comparing bounce bar and pinch car", timeout=5000)
     page.click("#bench-strip [data-file='bounce_bar.toml']")
     _on_stage(page, "bounce bar")
-    page.wait_for_function("document.querySelector(\"#bench-strip [data-result='compare'] img.bench-thumb\")"
+    page.wait_for_function("document.querySelector(\"#bench-strip [data-result='compares'] img.bench-thumb\")"
                            "?.naturalWidth === 80")
 
 
@@ -1506,9 +1506,17 @@ def test_a_hidden_entry_renamed_stays_hidden_under_its_new_name(make_bench_page,
     page.evaluate("__scrimmageBench.select('bar.kicker')")
     page.wait_for_selector("#bench-rename-name")
     page.fill("#bench-rename-name", "flipper")
+
+    def slow_reply(route):   # the redraw under the new name can come before the rename's own reply (as on CI)
+        response = route.fetch()
+        time.sleep(1.0)
+        route.fulfill(response=response)
+    page.route("**/api/bench/edit", slow_reply)
     page.click("#bench-rename")
     _wait_file(tmp_path / "kickoff" / "bounce_bar.toml", lambda t: 'name = "flipper"' in t)
     page.wait_for_function("__scrimmageBench.editor.instances.includes('bar.flipper')")
+    page.wait_for_function("__scrimmageBench.editor.busy === 0")   # the old name goes once the rename's reply is in
+    page.unroute("**/api/bench/edit")
     assert page.evaluate("__scrimmageBench.editor.hidden") == ["bar.flipper"]
     assert "bar.flipper" not in page.evaluate("__scrimmageBench.editor.visible")
     assert "hidden-entry" in page.get_attribute("#bench-entries li[data-item='bar.flipper']", "class")
@@ -2065,6 +2073,161 @@ def test_velocity_angles_from_and_to_components(make_bench_page):
     assert got[5] == pytest.approx({"speed": 2, "up": 0, "left": 180})
 
 
+# -- a direction (an axis, spring_axis, zero_dir) as components or two angles ------------------------------------
+
+def _dir_field(page, key):
+    """Open the editor on bounce bar and select the entry of `key` (wheel.top.axis, bar.kicker.spring_axis)."""
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    inst = key.rsplit(".", 1)[0]
+    page.evaluate("(k) => __scrimmageBench.select(k)", inst)
+    page.wait_for_selector(f"#bench-inspector [data-field='{key}']")
+
+
+def _dboxes(page, key) -> list[str]:
+    return page.eval_on_selector_all(f"#bench-inspector [data-field='{key}'] input.bench-vnum", "els => els.map(e => e.value)")
+
+
+def _dmode(page, key, which):
+    sel = f"#bench-inspector [data-field='{key}'] .vmode button[data-vmode='{which}']"
+    page.click(sel)
+    page.wait_for_selector(f"{sel}[aria-pressed='true']")
+
+
+def _dtype(page, key, part, text):
+    """Type `text` in the direction box `part` (0 up, 1 left; 0-2 in X, Y, Z) and wait for the answer and its redraw."""
+    v = page.evaluate("[__scrimmageBench.state.version, JSON.stringify(__scrimmageBench.bench.errors)]")
+    box = f"#bench-inspector [data-field='{key}'] input.bench-vnum >> nth={part}"
+    page.fill(box, text)
+    page.press(box, "Enter")
+    page.wait_for_function("(v) => __scrimmageBench.state.version > v[0] || JSON.stringify(__scrimmageBench.bench.errors) !== v[1]",
+                           arg=v)
+    page.wait_for_function("__scrimmageBench.idea && __scrimmageBench.idea.version === __scrimmageBench.state.version")
+    page.wait_for_timeout(100)
+
+
+def _dreadout(page, key) -> str:
+    return page.text_content(f"#bench-inspector [data-field='{key}'] .vec-readout").strip()
+
+
+def test_a_wheels_axis_typed_as_angles_writes_a_unit_vector(make_bench_page, tmp_path):
+    """A wheel's axis (its shaft's line) has the velocity's switch: X, Y, Z, or Angles, two boxes (up, left) and no
+    speed, in velocity's convention. The top wheel's [0, -1, 0] reads up 0, left -90; up 30 typed writes the unit
+    vector, to 1e-6 as the turn rings write a direction; X, Y, Z again shows the components written."""
+    page = make_bench_page()
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    key = "wheel.top.axis"
+    _dir_field(page, key)
+    assert page.get_attribute(f"#bench-inspector [data-field='{key}'] .vmode button[data-vmode='xyz']", "aria-pressed") == "true"
+    assert _dreadout(page, key) == "up 0°, left -90°"
+    _dmode(page, key, "angles")
+    assert page.evaluate("sessionStorage.getItem('bench-vmode:wheel.axis')") == "angles"
+    assert [float(x) for x in _dboxes(page, key)] == [0, -90]   # up, left: no speed box
+    assert "(°)" in page.text_content(f"#bench-inspector [data-field='{key}'] .bench-label")
+    _dtype(page, key, 0, "30")
+    text = _wait_file(f, lambda t: _entry(t, "wheel", "top")["axis"][2] != 0)
+    axis = _entry(text, "wheel", "top")["axis"]
+    assert axis == [0, -0.866025, 0.5], axis
+    assert [float(x) for x in _dboxes(page, key)] == pytest.approx([30, -90], abs=0.05)
+    assert _dreadout(page, key) == "x 0, y -0.866, z 0.5"
+    _dtype(page, key, 1, "180")   # left 180 keeps up 30
+    text = _wait_file(f, lambda t: _entry(t, "wheel", "top")["axis"][0] != 0)
+    assert _entry(text, "wheel", "top")["axis"] == [-0.866025, 0, 0.5]
+    # switching back keeps the value: the components as written
+    _dmode(page, key, "xyz")
+    assert [float(x) for x in _dboxes(page, key)] == [-0.866025, 0, 0.5]
+    assert _entry(f.read_text(), "wheel", "top")["axis"] == [-0.866025, 0, 0.5]
+    assert page.evaluate("__scrimmageBench.bench.errors.list") == []
+
+
+def test_a_direction_not_of_unit_length_shows_its_angles(make_bench_page, tmp_path):
+    """A file's [2, 2, 0] (any length points the same way) shows as up 0, left 45; switching modes alone writes nothing."""
+    def before(folder):
+        p = folder / "bounce_bar.toml"
+        p.write_text(p.read_text().replace("spring_axis = [0.0, 0.0, 1.0]", "spring_axis = [2.0, 2.0, 0.0]"))
+    page = make_bench_page(before)
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    key = "bar.kicker.spring_axis"
+    _dir_field(page, key)
+    v = page.evaluate("__scrimmageBench.state.version")
+    _dmode(page, key, "angles")
+    assert [float(x) for x in _dboxes(page, key)] == [0, 45]
+    _dmode(page, key, "xyz")
+    assert [float(x) for x in _dboxes(page, key)] == [2, 2, 0]
+    page.wait_for_timeout(200)
+    assert page.evaluate("__scrimmageBench.state.version") == v and _entry(f.read_text(), "bar", "kicker")["spring_axis"] == [2, 2, 0]
+
+
+def test_a_bars_spring_axis_steps_by_five_degrees(make_bench_page, tmp_path):
+    """spring_axis offers the angles too: straight up is up 90, left 0, and - on up tips it 5 degrees toward +x."""
+    page = make_bench_page()
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    key = "bar.kicker.spring_axis"
+    _dir_field(page, key)
+    _dmode(page, key, "angles")
+    assert [float(x) for x in _dboxes(page, key)] == [90, 0]
+    assert page.is_disabled(f"#bench-inspector [data-field='{key}'] button[data-step='+'][data-axis='0']")   # up is at its end
+    _step(page, key, 0, "-")
+    text = _wait_file(f, lambda t: _entry(t, "bar", "kicker")["spring_axis"][0] != 0)
+    assert _entry(text, "bar", "kicker")["spring_axis"] == [0.087156, 0, 0.996195]
+    page.wait_for_function("__scrimmageBench.idea && __scrimmageBench.idea.version === __scrimmageBench.state.version")
+    assert [float(x) for x in _dboxes(page, key)] == pytest.approx([85, 0], abs=0.05)
+    # an up out of its range is refused and stays in its box
+    _dtype(page, key, 0, "95")
+    assert any("from -90 to 90" in m for m in _msgs(page, key)), _msgs(page, key)
+    assert _dboxes(page, key)[0] == "95"
+
+
+def test_a_zero_direction_shows_its_components(make_bench_page, tmp_path):
+    """[0, 0, 0] points no way (the loader refuses it) and has no angles: while it is refused in the x y z boxes, the
+    Angles button is off, and there is no read-out (no NaN anywhere)."""
+    page = make_bench_page()
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    key = "bar.kicker.spring_axis"
+    _dir_field(page, key)
+    _dtype(page, key, 2, "0")
+    assert _msgs(page, key), "a zero spring_axis is refused"
+    assert [float(x) for x in _dboxes(page, key)] == [0, 0, 0]
+    assert _entry(f.read_text(), "bar", "kicker")["spring_axis"] == [0, 0, 1]
+    assert page.is_disabled(f"#bench-inspector [data-field='{key}'] .vmode button[data-vmode='angles']")
+    assert not page.query_selector(f"#bench-inspector [data-field='{key}'] .vec-readout")
+    nan = "els => els.filter(e => /NaN/.test(e.value || e.textContent)).length"
+    assert page.eval_on_selector_all(f"#bench-inspector [data-field='{key}'] *", nan) == 0
+    # fixed in the boxes: the angles come back
+    _dtype(page, key, 0, "1")
+    _wait_file(f, lambda t: _entry(t, "bar", "kicker")["spring_axis"] == [1, 0, 0])
+    _dmode(page, key, "angles")
+    assert [float(x) for x in _dboxes(page, key)] == [0, 0]
+
+
+def test_a_ring_drag_shows_in_the_angle_boxes(make_bench_page, units):
+    """The top wheel's z ring turns its axis (its shaft's line) 15 degrees: the Angles boxes are drawn from the turned
+    axis at once, left -90 + 15."""
+    units("metric")
+    page = make_bench_page()
+    key = "wheel.top.axis"
+    _dir_field(page, key)
+    _dmode(page, key, "angles")
+    _handles_on(page)
+    page.click("#bench-edit-zoom")
+    page.wait_for_timeout(200)
+    v = page.evaluate("__scrimmageBench.state.version")
+    _drag(page, _handle(page, "turn", "z"), 15)
+    _edited(page, v)
+    page.wait_for_function("__scrimmageBench.idea && __scrimmageBench.idea.version === __scrimmageBench.state.version")
+    up, left = (float(x) for x in _dboxes(page, key))
+    assert up == pytest.approx(0, abs=0.05) and abs(left + 90) == pytest.approx(15, abs=0.05), (up, left)
+
+
+def test_direction_angles_from_angles_to_a_unit_vector(make_bench_page):
+    page = make_bench_page()
+    got = page.evaluate("""async () => {
+        const m = await import(new URL("bench_fields.js", document.baseURI).href);
+        return [m.unitFromAngles({up: 0, left: 90}), m.unitFromAngles({up: -90, left: 0}), m.unitFromAngles({up: 30, left: -90})];
+    }""")
+    assert got == [[0, 1, 0], [0, 0, -1], [0, -0.866025, 0.5]]   # 1e-6, no -0 or float noise
+
+
 def test_only_settings_that_apply_show(make_bench_page, tmp_path):
     page = make_bench_page(lambda folder: _set_top(folder, target_rps=40, kP=0.5))
     _shaft_top(page)
@@ -2490,8 +2653,10 @@ def test_agent_sweep_and_compare_show_on_stage(make_bench_page, tmp_path):
     assert page.text_content("#bench-run").strip() == "Run bounce bar"
     assert page.text_content("#bench-change-run").strip() == "Run bounce bar"
     assert page.text_content("#bench-change-title").strip() == "Change it: bounce bar"
-    # every idea is in the strip; a click shows that idea's own run, its headlines kept through the compare
+    # every idea is in the strip; bounce bar has a sweep, so its card opens its list, whose first row is the idea's
+    # own run, its headlines kept through the compare
     page.click("#bench-strip [data-file='bounce_bar.toml']")
+    page.click("#bench-strip-list .bench-list-row >> nth=0")
     _on_stage(page, "bounce bar")
     assert page.text_content("#bench-run").strip() == "Run"
     assert page.text_content("#bench-change-title").strip() == "Change it"
@@ -2499,8 +2664,9 @@ def test_agent_sweep_and_compare_show_on_stage(make_bench_page, tmp_path):
     page.wait_for_function("document.querySelector('#bench-picture').naturalWidth === 40")
     assert not page.is_visible("#bench-table")
     assert page.is_visible("#bench-uncalibrated")
-    # the result's card puts it back
-    page.click("#bench-strip [data-result='compare']")
+    # the Compares card's list puts it back
+    page.click("#bench-strip [data-result='compares']")
+    page.click("#bench-strip-list .bench-list-row >> nth=0")
     _on_stage(page, "Comparing bounce bar and pinch car")
     # a reload shows it too (the server says it is on stage)
     page.reload()
@@ -2513,6 +2679,288 @@ def test_agent_sweep_and_compare_show_on_stage(make_bench_page, tmp_path):
     _on_stage(page, "pinch car", timeout=5000)
     assert not page.is_visible("#bench-table")
 
+
+def _fake_sweep_folder(out: Path, rows: str, width: int) -> Path:
+    """A sweep's results folder: results.csv (the given rows of bar.kicker.spring, out, jammed, exit_speed) and its
+    chart, `width` pixels wide so the test can tell which one the stage shows."""
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "results.csv").write_text("bar.kicker.spring,out,jammed,exit_speed\n" + rows)
+    _png(out / "line-exit_speed-vs-bar.kicker.spring.png", width)
+    return out
+
+
+def _cards(page) -> list[list]:
+    """The strip's cards in order: [data-result (the Compares card) or data-file, aria-current]."""
+    return page.eval_on_selector_all("#bench-strip .bench-card", "cs => cs.map(c => [c.dataset.result || c.dataset.file,"
+                                     " c.getAttribute('aria-current')])")
+
+
+def _rows(page) -> list[list]:
+    """The open list's rows in order: [data-file (the idea's own row) or data-id, aria-current]."""
+    return page.eval_on_selector_all("#bench-strip-list .bench-list-row", "rs => rs.map(r => [r.dataset.file || r.dataset.id,"
+                                     " r.getAttribute('aria-current')])")
+
+
+def _list_open(page, is_open=True):
+    page.wait_for_function("(o) => !!document.querySelector('#bench-strip-list:not([hidden])') === o", arg=is_open)
+
+
+def _two_sweeps(folder):
+    old = _fake_sweep_folder(folder / "bounce_bar-sweep" / "20261228-100000", "2000,3,0,7.5\n", 60)
+    session.log_event(folder, "sweep", [folder / "bounce_bar.toml"], old, "page", True)
+    new = _fake_sweep_folder(folder / "bounce_bar-sweep" / "20261228-110000", "4000,2,1,6.25\n", 70)
+    session.log_event(folder, "sweep", [folder / "bounce_bar.toml"], new, "agent", True)
+
+
+def test_an_ideas_card_counts_its_sweeps_and_opens_a_list_of_them(make_bench_page):
+    """One card per idea, none per sweep: an idea with kept sweeps says how many, and is marked current while one of
+    them is on stage. Its card opens a list above it: the idea itself, then its sweeps, newest first, the one on stage
+    marked; choosing an older sweep shows its own numbers and closes the list, the card still marked."""
+    page = make_bench_page(_two_sweeps)
+    _on_stage(page, "bounce bar, swept", timeout=5000)
+    page_units(page, "metric")
+    page.wait_for_function("document.querySelector('#bench-table tbody td')?.textContent === '4000'")
+    cards = _cards(page)
+    assert sorted(c[0] for c in cards) == ["bounce_bar.toml", "pinch_car.toml"], cards   # no per-sweep cards
+    assert dict(cards)["bounce_bar.toml"] == "true" and dict(cards)["pinch_car.toml"] is None
+    card = "#bench-strip [data-file='bounce_bar.toml']"
+    assert "2 sweeps" in page.text_content(card)
+    assert "sweep" not in page.text_content("#bench-strip [data-file='pinch_car.toml']")
+    assert page.get_attribute(card, "aria-expanded") == "false"
+    page.click(card)
+    _list_open(page)
+    assert page.get_attribute(card, "aria-expanded") == "true"
+    rows = _rows(page)
+    assert rows[0] == ["bounce_bar.toml", None] and [r[1] for r in rows[1:]] == ["true", None], rows
+    assert int(rows[1][0]) > int(rows[2][0])   # newest first
+    texts = page.eval_on_selector_all("#bench-strip-list .bench-list-row", "rs => rs.map(r => r.textContent)")
+    assert "bounce bar" in texts[0] and all("bar.kicker.spring" in x for x in texts[1:]), texts
+    # above the card, on screen
+    lb, cb = page.query_selector("#bench-strip-list").bounding_box(), page.query_selector(card).bounding_box()
+    assert lb["y"] + lb["height"] <= cb["y"] + 1 and lb["y"] >= 0 and lb["x"] >= 0 and lb["x"] + lb["width"] <= 1400, (lb, cb)
+    # the older sweep: its own chart and numbers; the list closes, focus back on the card, the card still current
+    page.click("#bench-strip-list .bench-list-row >> nth=2")
+    page.wait_for_function("document.querySelector('#bench-table tbody td')?.textContent === '2000'")
+    page.wait_for_function("document.querySelector('#bench-picture').naturalWidth === 60")
+    _list_open(page, False)
+    assert page.evaluate("document.activeElement.dataset.file") == "bounce_bar.toml"
+    assert dict(_cards(page))["bounce_bar.toml"] == "true"
+    page.click(card)
+    _list_open(page)
+    assert [r[1] for r in _rows(page)] == [None, None, "true"]
+    # the idea's own row: its latest run on stage, as the card did before
+    page.click("#bench-strip-list .bench-list-row >> nth=0")
+    _on_stage(page, "bounce bar")
+    _list_open(page, False)
+    assert dict(_cards(page))["bounce_bar.toml"] == "true"
+    page.click(card)
+    _list_open(page)
+    assert [r[1] for r in _rows(page)] == ["true", None, None]
+
+
+def test_an_idea_without_sweeps_goes_on_stage_in_one_click(make_bench_page):
+    page = make_bench_page(_two_sweeps)
+    _on_stage(page, "bounce bar, swept", timeout=5000)
+    card = "#bench-strip [data-file='pinch_car.toml']"
+    assert page.get_attribute(card, "aria-expanded") is None
+    page.click(card)
+    _on_stage(page, "pinch car")
+    assert not page.is_visible("#bench-strip-list")
+    assert dict(_cards(page)) == {"bounce_bar.toml": None, "pinch_car.toml": "true"}
+
+
+def test_the_list_closes_on_escape_outside_or_its_card_and_works_from_the_keyboard(make_bench_page):
+    page = make_bench_page(_two_sweeps)
+    _on_stage(page, "bounce bar, swept", timeout=5000)
+    page_units(page, "metric")
+    card = "#bench-strip [data-file='bounce_bar.toml']"
+    focused = "document.activeElement.dataset.file || document.activeElement.dataset.id || ''"
+    page.click(card)
+    _list_open(page)
+    assert page.evaluate("document.activeElement.closest('#bench-strip-list') !== null")   # focus moves into the list
+    page.keyboard.press("Escape")
+    _list_open(page, False)
+    assert page.evaluate(focused) == "bounce_bar.toml"
+    page.click(card)
+    _list_open(page)
+    page.click("#bench-author")   # outside
+    _list_open(page, False)
+    page.click(card)
+    _list_open(page)
+    page.click(card)            # the card again
+    _list_open(page, False)
+    # the keyboard: Enter opens it on the row on stage, the arrows move, Enter chooses
+    page.focus(card)
+    page.keyboard.press("Enter")
+    _list_open(page)
+    on = _rows(page)[1][0]
+    assert page.evaluate(focused) == on
+    page.keyboard.press("ArrowDown")
+    older = _rows(page)[2][0]
+    assert page.evaluate(focused) == older
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("ArrowUp")
+    assert page.evaluate(focused) == "bounce_bar.toml"
+    page.keyboard.press("End")
+    assert page.evaluate(focused) == older
+    page.keyboard.press("Enter")
+    page.wait_for_function("document.querySelector('#bench-table tbody td')?.textContent === '2000'")
+    _list_open(page, False)
+    assert page.evaluate(focused) == "bounce_bar.toml"
+
+
+def test_the_compares_card_lists_the_kept_compares(make_bench_page):
+    """Compares, which span several ideas, have one card of their own at the front: "Compares · N", marked current
+    while one is on stage, opening the list of them, newest first."""
+    def before(folder):
+        for n, (rows, w) in enumerate([("bounce bar,3,0,9.5\npinch car,2,1,6\n", 80),
+                                       ("bounce bar,1,0,4\npinch car,3,0,8\n", 90)]):
+            out = folder / "compare-results" / f"20261228-1{n}0000"
+            out.mkdir(parents=True)
+            (out / "compare.csv").write_text("idea,out,jammed,exit_speed\n" + rows)
+            _png(out / "compare.png", w)
+            session.log_event(folder, "compare", [folder / "bounce_bar.toml", folder / "pinch_car.toml"], out, "agent", True)
+    page = make_bench_page(before)
+    _on_stage(page, "Comparing bounce bar and pinch car", timeout=5000)
+    page.wait_for_function("document.querySelector('#bench-picture').naturalWidth === 90")
+    cards = _cards(page)
+    assert cards[0] == ["compares", "true"] and len(cards) == 3, cards
+    assert "Compares · 2" in page.text_content("#bench-strip [data-result='compares']")
+    page.click("#bench-strip [data-result='compares']")
+    _list_open(page)
+    rows = _rows(page)
+    assert [r[1] for r in rows] == ["true", None] and int(rows[0][0]) > int(rows[1][0]), rows
+    assert all("bounce bar" in x and "pinch car" in x
+               for x in page.eval_on_selector_all("#bench-strip-list .bench-list-row", "rs => rs.map(r => r.textContent)"))
+    page.click("#bench-strip-list .bench-list-row >> nth=1")
+    page.wait_for_function("document.querySelector('#bench-picture').naturalWidth === 80")
+    _list_open(page, False)
+    assert _cards(page)[0] == ["compares", "true"]
+    page.click("#bench-strip [data-file='pinch_car.toml']")   # an idea: the Compares card is no longer current
+    _on_stage(page, "pinch car")
+    assert _cards(page)[0] == ["compares", None]
+
+
+def test_remove_asks_then_deletes_a_sweep_and_its_folder(make_bench_page, tmp_path):
+    """The × on a sweep's row asks first; then its folder is deleted and it leaves the list and the count. The idea's
+    own row has none. Removing the sweep on stage puts the idea itself there."""
+    page = make_bench_page(_two_sweeps)
+    folder = tmp_path / "kickoff"
+    _on_stage(page, "bounce bar, swept", timeout=5000)
+    card = "#bench-strip [data-file='bounce_bar.toml']"
+    page.click(card)
+    _list_open(page)
+    items = page.eval_on_selector_all("#bench-strip-list .bench-list-item",
+                                      "is => is.map(i => !!i.querySelector('.bench-list-remove'))")
+    assert items == [False, True, True]
+    assert page.get_attribute("#bench-strip-list .bench-list-remove >> nth=0", "aria-label") == "Remove this sweep"
+    # the older one: asked, cancelled, nothing gone
+    page.click("#bench-strip-list .bench-list-remove >> nth=1")
+    page.wait_for_selector("#bench-remove-dialog[open]")
+    text = page.text_content("#bench-remove-dialog")
+    assert "Remove this sweep?" in text and "Its results are deleted." in text
+    page.click("#bench-remove-dialog [data-close]")
+    assert (folder / "bounce_bar-sweep" / "20261228-100000").is_dir()
+    page.click(card)
+    page.click("#bench-strip-list .bench-list-remove >> nth=1")
+    page.click("#bench-remove-go")
+    page.wait_for_function("(c) => document.querySelector(c).textContent.includes('1 sweep')", arg=card)
+    assert not (folder / "bounce_bar-sweep" / "20261228-100000").exists()
+    assert (folder / "bounce_bar-sweep" / "20261228-110000").is_dir()
+    assert "1 sweeps" not in page.text_content(card)
+    # the one on stage: the idea itself takes the stage, and the card no longer counts sweeps
+    page.click(card)
+    _list_open(page)
+    assert len(_rows(page)) == 2
+    page.click("#bench-strip-list .bench-list-remove >> nth=0")
+    page.click("#bench-remove-go")
+    _on_stage(page, "bounce bar", timeout=5000)
+    page.wait_for_function("(c) => !document.querySelector(c).textContent.includes('sweep')", arg=card)
+    assert not (folder / "bounce_bar-sweep" / "20261228-110000").exists()
+    assert dict(_cards(page))["bounce_bar.toml"] == "true"
+
+
+def test_redo_fills_the_sweep_dialog_and_the_new_run_takes_its_place(make_bench_page, tmp_path):
+    """Redo… opens the Sweep dialog with the sweep's number, first and last values and steps; with new numbers its run
+    replaces that sweep: the count stays, the old folder goes, its row shows the new numbers."""
+    def before(folder):
+        old = _fake_sweep_folder(folder / "bounce_bar-sweep" / "20261228-100000", "2000,3,0,7.5\n3000,3,0,7\n4000,2,1,6.25\n", 60)
+        session.log_event(folder, "sweep", [folder / "bounce_bar.toml"], old, "page", True)
+        other = _fake_sweep_folder(folder / "bounce_bar-sweep" / "20261228-110000", "1,3,0,7.5\n", 70)
+        session.log_event(folder, "sweep", [folder / "bounce_bar.toml"], other, "page", True)
+    page = make_bench_page(before)
+    folder = tmp_path / "kickoff"
+    page_units(page, "metric")
+    _on_stage(page, "bounce bar, swept", timeout=5000)
+    card = "#bench-strip [data-file='bounce_bar.toml']"
+    page.click(card)
+    _list_open(page)
+    page.click("#bench-strip-list .bench-list-redo >> nth=1")   # the older sweep (spring 2000 to 4000, 3 steps)
+    page.wait_for_selector("#bench-sweep-dialog[open]")
+    assert page.input_value("#bench-sweep-key") == "bar.kicker.spring"
+    assert [page.input_value(f"#bench-sweep-{x}") for x in ("from", "to", "steps")] == ["2000", "4000", "3"]
+    assert page.text_content("#bench-sweep-go").strip() == "Redo"
+    page.fill("#bench-sweep-from", "1000")
+    page.fill("#bench-sweep-to", "3000")
+    page.click("#bench-sweep-go")
+    page.wait_for_function("document.querySelector('#bench-table tbody td')?.textContent === '1000'", timeout=90000)
+    assert len(page.query_selector_all("#bench-table tbody tr")) == 3
+    page.wait_for_function("() => !document.querySelector('#bench-sweep-dialog').open")
+    assert "2 sweeps" in page.text_content(card)
+    assert not (folder / "bounce_bar-sweep" / "20261228-100000").exists()
+    assert (folder / "bounce_bar-sweep" / "20261228-110000").is_dir()
+    page.click(card)
+    _list_open(page)
+    rows = _rows(page)
+    assert len(rows) == 3 and rows[1][1] == "true"   # the redone sweep, newest now, on stage
+    # the plain Sweep button is a new sweep again, not a redo
+    page.keyboard.press("Escape")
+    page.click("#bench-sweep")
+    page.wait_for_selector("#bench-sweep-dialog[open]")
+    assert page.text_content("#bench-sweep-go").strip() == "Sweep"
+
+def test_a_result_without_table_rows_names_its_folder_from_the_session(make_bench_page):
+    """A sweep with no rows to show says where its numbers are, as the session folder sees the folder: a page
+    sweep's dated folder alone wouldn't say which idea it is."""
+    def before(folder):
+        out = _fake_sweep_folder(folder / "bounce_bar-sweep" / "20261228-100000", "", 60)
+        session.log_event(folder, "sweep", [folder / "bounce_bar.toml"], out, "page", True)
+    page = make_bench_page(before)
+    _on_stage(page, "bounce bar, swept", timeout=5000)
+    page.wait_for_function("document.querySelector('#bench-headlines').textContent.includes('Its numbers are in')")
+    note = page.text_content("#bench-headlines")
+    assert re.search(r"Its numbers are in bounce_bar-sweep[/\\]20261228-100000\.", note), note
+
+def test_the_strip_scrolls_sideways_with_a_visible_scrollbar_and_the_wheel(make_bench_page, tmp_path):
+    """More cards than fit: the strip has a scrollbar with room under the cards, the mouse wheel over it scrolls it
+    sideways, and a new result going on stage scrolls its card back into view."""
+    def before(folder):
+        for n in range(14):
+            text = (folder / "pinch_car.toml").read_text().replace('name = "pinch car"', f'name = "pinch {n}"')
+            (folder / f"pinch_{n:02d}.toml").write_text(text)
+    page = make_bench_page(before)
+    folder = tmp_path / "kickoff"
+    page.wait_for_function("document.querySelectorAll('#bench-strip .bench-card').length === 16")
+    strip = page.query_selector("#bench-strip")
+    css = page.evaluate("(() => { const s = getComputedStyle(document.querySelector('#bench-strip'));"
+                        " return [s.overflowX, s.scrollbarWidth, parseFloat(s.paddingBottom)]; })()")
+    assert css[0] in ("auto", "scroll") and css[1] != "none" and css[2] >= 6, css
+    assert page.evaluate("(() => { const s = document.querySelector('#bench-strip'); return s.scrollWidth > s.clientWidth; })()")
+    box = strip.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.wheel(0, 400)   # an up-and-down wheel: sideways here
+    page.wait_for_function("document.querySelector('#bench-strip').scrollLeft > 100")
+    page.mouse.wheel(0, 5000)
+    page.wait_for_function("(() => { const s = document.querySelector('#bench-strip');"
+                           " return s.scrollLeft + s.clientWidth >= s.scrollWidth - 1; })()")
+    # a sweep goes on stage: its idea's card, now current, is scrolled into view
+    out = _fake_sweep_folder(folder / "pinch_00-sweep" / "20261228-110000", "4000,2,1,6.25\n", 70)
+    session.log_event(folder, "sweep", [folder / "pinch_00.toml"], out, "agent", True)
+    _on_stage(page, "pinch 0, swept", timeout=5000)
+    assert dict(_cards(page))["pinch_00.toml"] == "true"
+    page.wait_for_function("(() => { const s = document.querySelector('#bench-strip').getBoundingClientRect();"
+                           " const c = document.querySelector(\"#bench-strip [data-file='pinch_00.toml']\").getBoundingClientRect();"
+                           " return c.left >= s.left && c.right <= s.right; })()")
 
 @pytest.mark.skipif(not os.environ.get("SCRIMMAGE_BENCH_SHOT"), reason="set SCRIMMAGE_BENCH_SHOT=<png> to write docs/img/bench-tab.png")
 def test_bench_tab_screenshot(make_bench_page):
@@ -3649,9 +4097,9 @@ def test_handles_show_only_while_turned_on(make_bench_page, units):
     assert page.get_attribute(btn, "aria-pressed") == "false"
 
 
-def test_ctrl_shift_drag_turns_the_shape_about_the_axis_nearest_the_view(make_bench_page, units):
-    """With the handles off, Ctrl+Shift+drag on the selected shape turns it about the bench axis nearest the line of
-    sight, as dragging that ring would: seen from above, about z only."""
+def test_ctrl_shift_drag_turns_the_shape_about_the_pressed_faces_axis(make_bench_page, units):
+    """With the handles off, Ctrl+Shift+drag on the selected shape's top face turns it about z only, as dragging that
+    ring would."""
     def before(folder):
         f = folder / "bounce_bar.toml"
         f.write_text(f.read_text().replace("center = [-0.25, 0.0, 0.001]", "center = [-0.25, 0.0, 0.25]"))   # the inlet clear
@@ -3665,4 +4113,40 @@ def test_ctrl_shift_drag_turns_the_shape_about_the_axis_nearest_the_view(make_be
     text = _wait_file(f, lambda t: "rot_deg" in t.split("name = \"feeder\"")[1].split("[[")[0])
     rot = _entry(text, "plate", "feeder")["rot_deg"]
     assert rot[0] == pytest.approx(0) and rot[1] == pytest.approx(0) and rot[2] == pytest.approx(90, abs=5), rot
+    _edited(page, v)
+
+
+def test_ctrl_shift_drag_goes_by_the_face_pressed_not_the_view(make_bench_page, units):
+    """Seen from low on the +x side, a Ctrl+Shift+drag on the top face still turns the plate about z (the face's
+    axis), not about x (the axis nearest the line of sight)."""
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text().replace("center = [-0.25, 0.0, 0.001]", "center = [-0.25, 0.0, 0.25]"))   # the inlet clear
+    page, _, f = _editing_feeder(make_bench_page, units, before, handles=False)
+    page.evaluate("__scrimmageBench.editor.lookFrom([1, -0.25, 0.45])")
+    page.wait_for_timeout(150)
+    start = _on_feeder_top(page, 0.08, 0.0)
+    end = page.evaluate("__scrimmageBench.editor.toScreen([-0.22, 0.08, -0.075])")
+    v = page.evaluate("__scrimmageBench.state.version")
+    _drag_at(page, start, end, mods=("Control", "Shift"), steps=12)
+    text = _wait_file(f, lambda t: "rot_deg" in t.split("name = \"feeder\"")[1].split("[[")[0])
+    rot = _entry(text, "plate", "feeder")["rot_deg"]
+    assert rot[0] == pytest.approx(0) and rot[1] == pytest.approx(0) and rot[2] == pytest.approx(90, abs=5), rot
+    _edited(page, v)
+
+
+def test_ctrl_drag_anywhere_on_a_wheels_rim_resizes_its_diameter(make_bench_page, units):
+    """A wheel's one diameter square is on top of its rim; a Ctrl+drag on the rim's +x side, away from it, still
+    makes the wheel bigger, out the way that side faces."""
+    page, _, f = _editing_feeder(make_bench_page, units, handles=False)
+    page.evaluate("__scrimmageBench.select('wheel.top')")
+    page.wait_for_function("__scrimmageBench.editor.selected === 'wheel.top'")
+    page.evaluate("__scrimmageBench.editor.lookFrom([0.6, -0.8, 0.3])")
+    page.wait_for_timeout(150)
+    start = page.evaluate("__scrimmageBench.editor.toScreen([0.0508, 0.0, 0.1108])")
+    end = page.evaluate("__scrimmageBench.editor.toScreen([0.0608, 0.0, 0.1108])")
+    v = page.evaluate("__scrimmageBench.state.version")
+    _drag_at(page, start, end, mods=("Control",))
+    text = _wait_file(f, lambda t: _entry(t, "wheel", "top")["diameter"] != 0.1016)
+    assert _entry(text, "wheel", "top")["diameter"] == 0.12   # 1 cm out on each side, to the 1 cm step
     _edited(page, v)

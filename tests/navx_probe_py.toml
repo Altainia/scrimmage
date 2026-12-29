@@ -1,0 +1,22 @@
+# tests/navx_probe_py (RobotPy, robotpy-navx) under scrimmage: a chassis whose gyro slot is bound to one of the three
+# NavX3s the robot opens (tests/test_navx_py_e2e.py writes the ID in place of NAVX_ID).
+[model]
+timestep = 0.001
+
+[robot]
+start_pose = [0.0, 0.0, 90.0]
+
+[lockstep]
+step = 0.005
+
+[robot_program]
+command = ["{python}", "-m", "robotpy", "sim", "--nogui", "--ws-client", "--scrimmage-lockstep"]
+cwd = "navx_probe_py"
+
+[[part]]
+name = "drive"
+stock = "chassis"
+length = 0.66
+width = 0.6
+mass = 47.0
+ids = { gyro = "NAVX_ID" }

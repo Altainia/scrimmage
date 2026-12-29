@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Literal
 
 from . import i18n
-from .bindings import CTRE_DEVICES, is_left_out
+from .bindings import CTRE_DEVICES, NAVX_CAN_NAME, NAVX_KIND, is_left_out, navx_short
 from .canbus import bus_label, bus_suffix, buses_said, on_bus, split_bus, suffixes_said
 from .bridge import (MISSING_AFTER, PHOENIX_NAME, REV_LABEL, REV_NAME, REV_OWN_NAME, REV_TYPE, SCRIMMAGE_TYPES,
                      rev_unhelped, scrimmage_sensor_devices)
@@ -78,7 +78,15 @@ def _made_devices(hal: HalState) -> dict[Can, set[str]]:
             made.setdefault(("LaserCAN", int(m["id"]), bus), set()).add("helper")
         elif m := REV_OWN_NAME.fullmatch(name):
             made.setdefault((m["label"], int(m["id"]), bus), set()).add("own")
+        elif typ == "SimDevice" and (m := NAVX_CAN_NAME.fullmatch(name)):     # StudicaLib's own, per NavX3 on CAN
+            made.setdefault((NAVX_KIND, int(m["id"]), bus), set()).add("own")
     return made
+
+
+def _navx_other(key: tuple[str, str]) -> str | None:
+    """A USB or serial NavX3's device key as a config writes it ("NavX3:USB1"); None for any other key."""
+    typ, name = key
+    return navx_short(name) if typ == "SimDevice" and isinstance(name, str) else None
 
 
 def _expected_can(key: tuple[str, str]) -> Can | None:
@@ -89,6 +97,8 @@ def _expected_can(key: tuple[str, str]) -> Can | None:
         return _PHOENIX_LABEL[m["kind"]], int(m["id"]), bus
     if typ == REV_TYPE and (m := REV_NAME.fullmatch(name)):
         return REV_LABEL[m["kind"]], int(m["id"]), bus
+    if typ == "SimDevice" and (m := NAVX_CAN_NAME.fullmatch(name)):
+        return NAVX_KIND, int(m["id"]), bus
     return None
 
 
@@ -142,10 +152,12 @@ def check_devices(world, hal: HalState, robot_time: float) -> list[DeviceRow]:
                 kept.setdefault(can[:2], (slot, on))
         elif typ in SCRIMMAGE_TYPES:
             rows.append(_scrimmage_row(slot, key, hal, bound_keys, robot_time))
+        elif _navx_other(key) is not None:
+            rows.append(_navx_row(slot, key, hal, bound_keys, robot_time))
         else:
             rows.append(DeviceRow(slot, _plain_kind(b, what), None, None, "not_checked", [],
-                                  i18n.t("{slot} is not checked: scrimmage only checks Phoenix 6, REV SPARK and "
-                                         "fast-mode devices", slot=slot)))
+                                  i18n.t("{slot} is not checked: scrimmage only checks Phoenix 6, REV SPARK, NavX3 "
+                                         "and fast-mode devices", slot=slot)))
     left_out = getattr(world, "not_modeled", set())     # [robot_program] not_modeled: on purpose, not "extra"
     for label, ident, bus in sorted(made, key=lambda c: (c[0], c[1], _bus_order(c[2]))):
         if (label, ident, bus) not in bound_can and not is_left_out(left_out, label, ident, bus):
@@ -159,6 +171,12 @@ def check_devices(world, hal: HalState, robot_time: float) -> list[DeviceRow]:
                 note = i18n.t("the robot code made {device}, but nothing in the config uses it", device=device)
             rows.append(DeviceRow(None, label, None, device, "extra", [], note,
                                   made_id=_config_id(label, ident, bus, several)))
+    for key in sorted(d for d in hal.devices if _navx_other(d) is not None):    # a USB or serial NavX3
+        device = _navx_other(key)
+        if key not in bound_keys and not is_left_out(left_out, NAVX_KIND, device.partition(":")[2], None):
+            rows.append(DeviceRow(None, NAVX_KIND, None, device, "extra", [],
+                                  i18n.t("the robot code made {device}, but nothing in the config uses it",
+                                         device=device), made_id=device))
     for typ, name in sorted(d for d in hal.devices if d[0] in SCRIMMAGE_TYPES):
         if (typ, name) not in bound_keys and (typ, name, None) not in left_out:
             rows.append(DeviceRow(None, _scrimmage_kind(typ), None, f"{typ}:{name}", "extra", [],
@@ -266,6 +284,24 @@ def _scrimmage_row(slot, key, hal, bound_keys, robot_time) -> DeviceRow:
         note = i18n.t("{slot} expects {device}, but the robot code never made it (the fast simulation devices)",
                       slot=slot, device=want)
     return DeviceRow(slot, kind, want, None, "missing", suggest, note, suggest_ids=list(suggest))
+
+
+def _navx_row(slot, key, hal, bound_keys, robot_time) -> DeviceRow:
+    """A USB or serial NavX3's row: it has no CAN id, so it is there under its own name or not at all."""
+    want = _navx_other(key)
+    if key in hal.devices:
+        return DeviceRow(slot, NAVX_KIND, want, want, "ok", [], i18n.t("{slot}: {device} is there", slot=slot,
+                                                                      device=want), made_id=want)
+    if robot_time < MISSING_AFTER - 1e-6:
+        return DeviceRow(slot, NAVX_KIND, want, None, "waiting", [],
+                         i18n.t("{slot} expects {device}; the robot code has not made it yet", slot=slot, device=want))
+    suggest = sorted(other for d in hal.devices if d not in bound_keys and (other := _navx_other(d)) is not None)
+    if suggest:
+        note = i18n.t("{slot} expects {device}, but the robot code made no {device}; it made {made}, which nothing "
+                      "uses", slot=slot, device=want, made=_join(suggest))
+    else:
+        note = i18n.t("{slot} expects {device}, but the robot code made no {device}", slot=slot, device=want)
+    return DeviceRow(slot, NAVX_KIND, want, None, "missing", suggest, note, suggest_ids=list(suggest))
 
 
 def _join(names: list[str], most: int = 3) -> str:

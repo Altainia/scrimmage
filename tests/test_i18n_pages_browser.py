@@ -29,7 +29,10 @@ def catalog(page, entries):
             route.continue_()
             return
         data.update(language="en-GB", catalog=entries, catalog_version="test-" + str(len(entries)))
-        route.fulfill(response=res, body=json.dumps(data))
+        try:
+            route.fulfill(response=res, body=json.dumps(data))
+        except Exception:      # noqa: BLE001 - english() unrouted while this fetch was out: the request went on as
+            pass               # it was; raised here it would fail the next call ("Route is already handled")
     page.route("**/api/settings*", answer)
     # not awaiting load(): page.evaluate has no timeout, so a request never answered would hang the test (once 26
     # minutes on a Windows runner); the wait below gives up after the page's timeout instead

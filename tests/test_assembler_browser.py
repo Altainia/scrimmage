@@ -29,9 +29,10 @@ class Server:
     test that started it never got to its own stop()."""
     running: set = set()
 
-    def __init__(self, cfg: Path | None, *extra: str, cwd: Path | None = None):
+    def __init__(self, cfg: Path | None, *extra: str, cwd: Path | None = None, before: tuple = ()):
+        """`before`: options that go ahead of the command (--units, --language)."""
         self.proc = subprocess.Popen(
-            [sys.executable, "-m", "scrimmage", "edit", *([str(cfg)] if cfg else []), "--no-browser", *extra],
+            [sys.executable, "-m", "scrimmage", *before, "edit", *([str(cfg)] if cfg else []), "--no-browser", *extra],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=cwd or cfg.parent)
         Server.running.add(self)
         lines: queue.Queue = queue.Queue()
@@ -443,7 +444,7 @@ def test_pick_mode_cancels_when_config_goes_read_only(make_page):
 def test_context_loss_message(make_page):
     page, _ = make_page("kitbot.toml")
     page.evaluate("document.querySelector('#view canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()")
-    page.wait_for_function("document.querySelector('#view').textContent.includes('3D view lost its graphics context')")
+    page.wait_for_function("document.querySelector('#view').textContent.includes('The 3D view lost its graphics context: reload the page.')")
     assert "reload the page" in page.inner_text("#view")
 
 
@@ -831,6 +832,72 @@ push_pos = [0.2, 0.0, 0.0]
     assert cfg.read_bytes() == before
 
 
+def test_bumper_gaps_are_rows_added_edited_and_removed(make_page, tmp_path):
+    """The chassis's bumper_gaps (a list of { side, width, offset, depth? }) shows a row per gap: "Add a gap" adds a 0.3 m one
+    at the front's middle, a row's side, width and offset save the whole list, Remove takes the row out, and with none
+    left the key is gone from the file (the default: no gaps). A refused width isn't sent. The frame notch's depth
+box starts empty (no notch); a depth typed saves it, emptied it is gone."""
+    import tomllib
+    from playwright.sync_api import expect
+    from scrimmage.assembler.templates import new_config
+    (tmp_path / "robot.toml").write_text(new_config("standin"), encoding="utf-8")
+    page, cfg = make_page(None)
+    page_units(page, "metric")      # the boxes below are millimeters
+
+    def gaps():
+        [drive] = [x for x in tomllib.loads(cfg.read_text())["part"] if x["name"] == "drive"]
+        return drive.get("bumper_gaps")
+
+    def state_gaps(js):
+        page.wait_for_function("JSON.stringify(__scrimmage.state.parts.find(p => p.name === 'drive')"
+                               f".params.bumper_gaps ?? null) === '{js}'")
+
+    page.evaluate("__scrimmage.select('drive')")
+    page.wait_for_selector("#insp-p-bumper_gaps")
+    assert not page.locator("#insp-p-bumper_gaps-0-side").count()
+    page.click("#insp-p-bumper_gaps")
+    state_gaps('[{"side":"front","width":0.3,"offset":0}]')
+    assert gaps() == [{"side": "front", "width": 0.3, "offset": 0}]
+    assert page.input_value("#insp-p-bumper_gaps-0-width") == "300"
+    page.fill("#insp-p-bumper_gaps-0-offset", "50")
+    page.keyboard.press("Enter")
+    state_gaps('[{"side":"front","width":0.3,"offset":0.05}]')
+    page.click("#insp-p-bumper_gaps")       # a second one goes on the first side with none
+    state_gaps('[{"side":"front","width":0.3,"offset":0.05},{"side":"back","width":0.3,"offset":0}]')
+    page.click("#insp-p-bumper_gaps-1-remove")
+    state_gaps('[{"side":"front","width":0.3,"offset":0.05}]')
+    page.select_option("#insp-p-bumper_gaps-0-side", "left")
+    state_gaps('[{"side":"left","width":0.3,"offset":0.05}]')
+    assert gaps() == [{"side": "left", "width": 0.3, "offset": 0.05}]
+    expect(page.locator("#saved")).to_have_text("✓ All changes saved")
+    before = cfg.read_bytes()
+    page.fill("#insp-p-bumper_gaps-0-width", "")
+    page.type("#insp-p-bumper_gaps-0-width", "1-")
+    page.keyboard.press("Enter")
+    expect(page.locator('[data-field="drive/param:bumper_gaps"] .error')).to_have_text(
+        re.compile("isn't a unit for this: type a number in mm"))
+    page.wait_for_timeout(500)
+    assert cfg.read_bytes() == before
+    page.fill("#insp-p-bumper_gaps-0-width", "1000")     # past the left side's end: the server's error, by the field
+    page.keyboard.press("Enter")
+    expect(page.locator('[data-field="drive/param:bumper_gaps"] .error')).to_contain_text(
+        "bumper_gaps[0] reaches past the left bumper's end")
+    page.fill("#insp-p-bumper_gaps-0-width", "300")
+    page.keyboard.press("Enter")
+    state_gaps('[{"side":"left","width":0.3,"offset":0.05}]')
+    assert page.input_value("#insp-p-bumper_gaps-0-depth") == ""      # no notch
+    page.fill("#insp-p-bumper_gaps-0-depth", "200")
+    page.keyboard.press("Enter")
+    state_gaps('[{"side":"left","width":0.3,"offset":0.05,"depth":0.2}]')
+    assert gaps() == [{"side": "left", "width": 0.3, "offset": 0.05, "depth": 0.2}]
+    page.fill("#insp-p-bumper_gaps-0-depth", "")
+    page.keyboard.press("Enter")
+    state_gaps('[{"side":"left","width":0.3,"offset":0.05}]')
+    page.click("#insp-p-bumper_gaps-0-remove")
+    state_gaps("null")
+    assert gaps() is None
+
+
 def test_collide_is_a_checkbox_saved_as_true(make_page, tmp_path):
     """A stock mechanism's collide is a checkbox, off by default; ticking it saves collide = true."""
     from scrimmage.assembler.templates import new_config
@@ -972,6 +1039,38 @@ def test_a_spark_bus_picker_has_ports_only(make_page):
     page.fill("#insp-id-drive", "SparkMax:15")
     assert page.input_value("#insp-bus-drive") == ""
     assert "typed" not in page.eval_on_selector("#insp-bus-drive", "s => [...s.options].map(o => o.value)")
+
+
+def test_a_navx3_in_the_gyro_slot_takes_a_can_port_or_usb(make_page):
+    """NavX3 is a gyro short form: on CAN it gets the ports-only bus picker (StudicaLib takes a CANPort, like REVLib),
+    on USB or a serial device it has none, and a mistake is said as it is typed."""
+    page, cfg = make_page(None, "--new", "swerve")
+    page.evaluate("__scrimmage.select('drive')")
+    page.wait_for_selector("#insp-id-gyro")
+    page.fill("#insp-id-gyro", "NavX3:3")
+    page.keyboard.press("Enter")
+    page.wait_for_function("__scrimmage.state.parts.find(p => p.name === 'drive').ids.gyro === 'NavX3:3'")
+    assert 'gyro = "NavX3:3"' in cfg.read_text()
+    values = page.eval_on_selector("#insp-bus-gyro", "s => [...s.options].map(o => o.value)")
+    assert values == ["", *[f"CAN_S{n}" for n in range(5)], *[f"CAN_D{n}" for n in range(20)]]
+    page.select_option("#insp-bus-gyro", "CAN_S1")
+    page.wait_for_function("__scrimmage.state.parts.find(p => p.name === 'drive').ids.gyro === 'NavX3:3@CAN_S1'")
+    page.fill("#insp-id-gyro", "NavX3:3@canivore")
+    assert "isn't a CAN port" in page.inner_text('[data-field="drive/ids:gyro"] .live')
+    page.fill("#insp-id-gyro", "NavX3:USB1")
+    assert page.inner_text('[data-field="drive/ids:gyro"] .live') == ""
+    assert not page.locator("#insp-bus-gyro").is_visible()
+    page.keyboard.press("Enter")
+    page.wait_for_function("__scrimmage.state.parts.find(p => p.name === 'drive').ids.gyro === 'NavX3:USB1'")
+    assert not page.locator('[data-field="drive/ids:gyro"] .error').count()
+    page.fill("#insp-id-gyro", "NavX3:USB7")
+    assert "USB0" in page.inner_text('[data-field="drive/ids:gyro"] .live')
+    page.fill("#insp-id-gyro", "NavX3:/dev/ttyACM0")
+    assert page.inner_text('[data-field="drive/ids:gyro"] .live') == ""
+    page.evaluate("__scrimmage.select('fl')")
+    page.wait_for_selector("#insp-id-drive")
+    page.fill("#insp-id-drive", "NavX3:3")
+    assert "a gyro" in page.inner_text('[data-field="fl/ids:drive"] .live')
 
 
 # -- every screen, in the light and the dark theme ------------------------------------------------------------------

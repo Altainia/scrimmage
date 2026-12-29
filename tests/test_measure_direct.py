@@ -2,6 +2,7 @@
 import pytest
 
 from scrimmage.launcher.inputs import PRESETS
+from scrimmage import settings
 from scrimmage.measure import file, stats, tests_direct, units
 from scrimmage.measure.file import MeasureError, Provenance
 
@@ -339,6 +340,18 @@ def test_a_drop_on_carpet_or_from_another_height_warns(tmp_path):
     p = _write(tmp_path, BALL_HEADER + "\n[drop_setup]\ndrop_in = 36\nfloor = \"concrete\"\n" + rows)
     summary, _ = tests_direct.values(file.load(p))["restitution"]
     assert any("dropped from 36 in" in w and "18 in" in w for w in summary.warnings)
+
+
+def test_the_drop_and_squeeze_messages_follow_the_units_setting(tmp_path):
+    settings.set_override("metric")
+    rows = "".join("\n[[drop]]\nbounce_in = 6.48\n" for _ in range(3))
+    p = _write(tmp_path, BALL_HEADER + "\n[drop_setup]\ndrop_mm = 900\nfloor = \"concrete\"\n" + rows)
+    summary, _ = tests_direct.values(file.load(p))["restitution"]
+    assert ("the ball was dropped from 90 cm: the model's foam is tuned for a 46 cm drop, so drop it from 46 cm if "
+            "you can") in summary.warnings
+    p = _write(tmp_path, BALL_HEADER + "[[squeeze]]\nforce_n = 40\nsqueezed_to_mm = 200\n")
+    with pytest.raises(file.MeasureError, match=r"squeezed to 200 mm, .*ball's diameter \(150.1 mm\)"):
+        tests_direct.values(file.load(p))
 
 
 def test_a_bounce_higher_than_the_drop_is_an_error(tmp_path):

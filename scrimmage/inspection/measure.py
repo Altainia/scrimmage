@@ -5,7 +5,10 @@ root), colliding or not: an elevator's stages are built collide = false, and the
 - mass: the robot's subtree mass (the root's), everything the model weighs.
 - perimeter: 2 x (length + width) of the frame outline (terrain.climb.frame_outline over every geom): the largest box
   on the robot body by top-view area (the stock chassis's frame plate, so bumpers are out, as R104 measures), or,
-  without a box (`frame_plate` False), the outline of all the body's geoms.
+  without a box (`frame_plate` False), the outline of all the body's geoms. Bumper geoms (a part's `bumper = true`,
+  the stock chassis's bumpers: Built.bumper_geoms) are never in the outline. A root body with frame geoms
+  (`frame = true`: the stock chassis's frame plate, in pieces when a bumper gap notches it) is measured as their
+  outline instead of its largest box, so a notch doesn't shrink the perimeter.
 - The geoms are measured by points on their own shapes (shape_points: a box's corners, a round geom's rings, a mesh's
   vertices), not their bounding boxes: a round part's square box would overstate its reach (a swerve module's
   azimuth cylinder, 4 cm past the frame corner by its box, under 2 cm by its shape). A ring of RING points sits
@@ -16,8 +19,8 @@ root), colliding or not: an elevator's stages are built collide = false, and the
   floor"). Standing level on the floor it is the highest point above z = 0; lifted onto a bump, tilted or hanging, it
   doesn't change. Bumpers count (answer 7).
 - reach: the largest horizontal distance, in the robot body's own x-y plane, from the frame outline to a point of a
-  geom not on the robot body itself (so its frame, bumpers and heading marker never count), the climb runs'
-  extension (terrain.climb.extent) over every geom's shape. `reach_geom` names the geom setting it.
+  geom not on the robot body itself (so its frame, bumpers and heading marker never count) and not a bumper geom
+  (a CAD bumper on a part of its own doesn't either), the climb runs' extension (terrain.climb.extent) over every geom's shape. `reach_geom` names the geom setting it.
 - diameter: the smallest circle holding every point projected on the floor, bumpers included (2013).
 
 All of it at the world's current state: `measure(world)` right after building is the start configuration (answer 4).
@@ -30,7 +33,7 @@ from dataclasses import dataclass
 import mujoco
 import numpy as np
 
-from ..terrain.climb import extent, frame_outline
+from ..terrain.climb import bumper_ids, extent, frame_ids, frame_outline
 
 
 @dataclass(frozen=True)
@@ -94,15 +97,17 @@ class Extent:
         self.model, self.data, self.body = m, world.data, world.robot_body
         root = m.body_rootid[self.body]
         mine = [g for g in range(m.ngeom) if m.body_rootid[m.geom_bodyid[g]] == root]
-        reach = [g for g in mine if m.geom_bodyid[g] != self.body]
-        geoms = reach + [g for g in mine if m.geom_bodyid[g] == self.body]
+        bumpers = bumper_ids(world)       # never reach, wherever they are (R102: "with the exception of its BUMPERS")
+        reach = [g for g in mine if m.geom_bodyid[g] != self.body and g not in bumpers]
+        geoms = reach + [g for g in mine if g not in reach]
         shapes = [shape_points(m, g) for g in geoms]
         counts = [len(p) for p in shapes]
         self._geoms = np.array(geoms, dtype=np.int64)
         self._local = np.concatenate(shapes) if shapes else np.zeros((0, 3))           # (n, 3)
         self._of = np.repeat(self._geoms, counts)                                      # each point's geom
         self._reach = sum(counts[:len(reach)])        # the first _reach points count for the reach
-        x0, x1, y0, y1 = frame_outline(m, self.body, colliding_only=False)
+        x0, x1, y0, y1 = frame_outline(m, self.body, colliding_only=False, bumpers=bumpers,
+                                       frames=frame_ids(world))
         self.outline = (x0, x1, y0, y1)
         self._lo, self._hi = np.array([x0, y0]), np.array([x1, y1])
 
@@ -142,14 +147,15 @@ def measure(world) -> Measures:
     pts = ext.points()
     return Measures(mass=float(m.body_subtreemass[m.body_rootid[world.robot_body]]),
                     perimeter=2.0 * ((x1 - x0) + (y1 - y0)),
-                    frame_plate=_has_box(m, world.robot_body),
+                    frame_plate=_has_box(m, world.robot_body, bumper_ids(world)) or bool(frame_ids(world)),
                     height=height, reach=reach,
                     diameter=smallest_circle(pts[:, :2]) if len(pts) else 0.0,
                     reach_geom=geom_label(m, where) if where >= 0 else "")
 
 
-def _has_box(model, body: int) -> bool:
-    return any(model.geom_bodyid[g] == body and model.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX
+def _has_box(model, body: int, bumpers=()) -> bool:
+    """The body has a box that isn't a bumper (frame_outline measures the frame by it)."""
+    return any(model.geom_bodyid[g] == body and model.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX and g not in bumpers
                for g in range(model.ngeom))
 
 

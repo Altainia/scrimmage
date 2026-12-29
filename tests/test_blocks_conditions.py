@@ -423,6 +423,30 @@ def test_a_bounce_shorter_than_the_grace_doesnt_count(tmp_path):
         assert not watch.holds(cond)
 
 
+def test_a_rolling_ball_on_a_low_tray_is_off_the_carpet_at_any_turn(tmp_path):
+    # a FUEL resting on an intake's tray 40 mm up, rolled so its geom's own box stands corner-up: the box's lowest
+    # corner reaches 0.075 * sqrt(3) below its center, within CARPET_TOL of the carpet, but the ball is a sphere and
+    # its lowest point is 40 mm up. It read as on the carpet now and then as it rolled, and dropped out of the hopper
+    w = bin_world(tmp_path)
+    m, d = w.model, w.data
+    watch = Watch(w, program())
+    under = d.xpos[m.body("bin.open").id].copy()
+    w.test_range.balls.put(0, [under[0], under[1], 0.075 + 0.04], BALL_BITS)
+    q = int(m.jnt_qposadr[m.body_jntadr[m.body(w.parts.layout.ball_names[0]).id]])
+    # world z turned onto the ball's (1, 1, 1) / sqrt(3): about the axis z x (1, 1, 1), by acos(1 / sqrt(3))
+    axis = [1.0 / math.sqrt(2.0), -1.0 / math.sqrt(2.0), 0.0]
+    half = math.acos(1.0 / math.sqrt(3.0)) / 2
+    d.qpos[q + 3:q + 7] = [math.cos(half), *(math.sin(half) * a for a in axis)]
+    mujoco.mj_forward(m, d)
+    watch.update()
+    assert watch.carried()[0]
+    w.test_range.balls.put(0, [under[0], under[1], 0.0751], BALL_BITS)       # on the carpet: still seen there
+    d.qpos[q + 3:q + 7] = [math.cos(half), *(math.sin(half) * a for a in axis)]
+    mujoco.mj_forward(m, d)
+    watch.update()
+    assert not watch.carried()[0]
+
+
 def test_a_piece_put_in_play_from_the_park_counts_at_once(tmp_path):
     # review M7: a piece fed from the park straight into a bin never touched the carpet, so it is in from the start
     w = bin_world(tmp_path)

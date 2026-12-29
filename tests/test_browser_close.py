@@ -9,7 +9,7 @@ import browser_harness
 # A "browser" process that starts a "renderer" and exits at once, leaving it an orphan: its parent's id is all that
 # ties it to the browser (as on Windows, where the orphan keeps its dead parent's id; on Linux it is re-parented, so
 # the fake names the renderer itself, as Chromium's process list does).
-SPAWN = ("import subprocess, sys; r = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'], "
+SPAWN = ("import subprocess, sys; r = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600)'], "
          "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); "
          "print(r.pid, flush=True)")
 
@@ -60,7 +60,9 @@ def test_a_close_still_waiting_after_the_grace_ends_the_processes_it_waits_on(ca
     renderer = _orphan()
     start = time.monotonic()
     browser_harness.close_browser(FakeBrowser(renderer), grace=1.0)
-    assert time.monotonic() - start < 20
+    # the orphan would live 600 s: a close back well before that was let go by its end, not by waiting it out (on a
+    # Windows runner listing the processes through PowerShell alone can take 20 s)
+    assert time.monotonic() - start < 300
     assert not _alive(renderer)
     assert f"ending Chromium's processes left running: [{renderer}]" in capfd.readouterr().err
 
@@ -77,7 +79,7 @@ def test_a_close_that_finishes_in_time_ends_nothing():
 
 def test_the_processes_children_are_ended_with_it():
     """Chromium's crash handler is a child of the browser process Chromium's list doesn't name."""
-    parent = subprocess.Popen([sys.executable, "-c", SPAWN + "; import time; time.sleep(120)"], stdout=subprocess.PIPE,
+    parent = subprocess.Popen([sys.executable, "-c", SPAWN + "; import time; time.sleep(600)"], stdout=subprocess.PIPE,
                               text=True)
     child = int(parent.stdout.readline())
     try:

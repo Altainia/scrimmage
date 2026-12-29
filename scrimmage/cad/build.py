@@ -14,9 +14,19 @@ a 0.001 kg placeholder and a message. `com`, `inertia` (principal moments) and `
 the meshes only draw and collide.
 
 Geoms. One visual mesh per part body, `meshes/<body>.obj`, `collide = false`, in the body frame. Collision is set per
-import body over its own pieces: `wheel` (a cylinder about the body's hinge, friction 1.2, condim 4), `shaped` (the
+import body over its own pieces: `wheel` (a cylinder about the body's hinge, friction 1.2, condim 4; one that rests on
+the floor is a drive wheel's tread, `tread = true`, unless the body's Drive wheel (tread) choice says otherwise: see
+FLOOR_TOUCH), `shaped` (the
 mesh split into convex pieces by `bench.cad.convex_pieces`; without coacd, a message and a box), `simple` (a box
-fitted to the pieces, `fit.fit_box`), or `none`.
+fitted to the pieces, `fit.fit_box`), or `none`. An import body marked `bumper` is a bumper: its pieces draw as a
+visual mesh of their own, `meshes/<body>_bumper.obj`, and every geom it makes (that mesh and its collision) says
+`bumper = true`, so inspection leaves it out of the frame and the reach; with collision `none` it touches things as
+`simple` (a bumper always touches things). An import body marked `frame` is (a piece of) the robot's frame: every
+collision geom it makes says `frame = true`, so inspection measures the frame perimeter by the outline of all the
+frame geoms on the robot's body (not the largest box, which may be a belly pan); with collision `none` it touches
+things as `simple`, so the climb runs, which count colliding geoms only, have it too. Its look stays in its part
+body's mesh. A frame body that moves (its part body has a joint) gets a message: the frame is measured on the robot's
+own body only.
 
 Slots: `<body>_motor`, `<body>_encoder`, `<body>_gyro`. Mounts, couplings and loops map one to one, with points in
 their part body's frame. Problems that don't stop the build come back as plain-words messages.
@@ -84,6 +94,9 @@ class BuiltPart:
 class BuildResult:
     parts: dict[str, BuiltPart] = field(default_factory=dict)
     messages: list[str] = field(default_factory=list)
+    # every import body built as a wheel's cylinder -> whether the floor rule (on_floor) makes it a drive wheel's
+    # tread, whatever its own Drive wheel (tread) choice says: what the Part tab shows as the automatic choice
+    treads: dict[str, bool] = field(default_factory=dict)
 
 
 def _floats(x) -> list[float]:
@@ -267,11 +280,12 @@ def build_parts(imp: ImportFile, src: Source) -> BuildResult:
 
     result = BuildResult(messages=msgs)
     for root in tree.roots:
-        result.parts[tree.part_name(root)] = _build_part(imp, tree, root, heads, origin, verts, items, R, shift, msgs)
+        result.parts[tree.part_name(root)] = _build_part(imp, tree, root, heads, origin, verts, items, R, shift, msgs,
+                                                         result.treads)
     return result
 
 
-def _build_part(imp, tree, root, heads, origin, verts, items, R, shift, msgs) -> BuiltPart:
+def _build_part(imp, tree, root, heads, origin, verts, items, R, shift, msgs, treads) -> BuiltPart:
     name = tree.part_name(root)
     members = [h for h in heads if tree.part_root(h) == root]
     order: list[str] = []
@@ -318,11 +332,31 @@ def _build_part(imp, tree, root, heads, origin, verts, items, R, shift, msgs) ->
         members_of = [n for n in imp.bodies if tree.head(n) == h]
         geoms: list[Geom] = []
         vs = [(v - o, f) for n in members_of for v, f in verts[n]]
-        if vs:
-            meshes[f"meshes/{h}.obj"] = _join(vs)
+        looks = [(v - o, f) for n in members_of if not imp.bodies[n].bumper for v, f in verts[n]]
+        if looks:
+            meshes[f"meshes/{h}.obj"] = _join(looks)
             geoms.append(Geom("mesh", f"meshes/{h}.obj", collide=False))
+        for n in members_of:       # a bumper body's look is its own mesh, a bumper geom (inspection leaves it out)
+            if imp.bodies[n].bumper and verts[n]:
+                meshes[f"meshes/{n}_bumper.obj"] = _join([(v - o, f) for v, f in verts[n]])
+                geoms.append(Geom("mesh", f"meshes/{n}_bumper.obj", collide=False, bumper=True))
         for n in members_of:
-            geoms += _collision(imp, n, h, [(v - o, f) for v, f in verts[n]], meshes, R, msgs)
+            hits = _collision(imp, n, h, [(v - o, f) for v, f in verts[n]], meshes, R, msgs)
+            if imp.bodies[n].collision == "wheel" and len(hits) == 1 and hits[0].shape == "cylinder":
+                treads[n] = on_floor(hits[0], R @ _direction(imp.bodies[n].joint.axis, n), o)
+                hits[0].tread = treads[n] if imp.bodies[n].tread is None else imp.bodies[n].tread
+            if imp.bodies[n].bumper:
+                for g in hits:
+                    g.bumper = True
+            if imp.bodies[n].frame:
+                for g in hits:
+                    g.frame = True
+                if h != root:
+                    msgs.append(Note(t("{body} is marked as the frame, but it moves (it is part of {moving}, which has "
+                                       "a joint), and inspection measures the frame on the robot's own body only: "
+                                       "untick It's the frame, or weld it to {root}.", body=n, moving=h, root=root),
+                                     ("body", n)))
+            geoms += hits
 
         inertial = combine([i for i, _ in items[h]])
         if inertial.mass > 0:
@@ -336,7 +370,7 @@ def _build_part(imp, tree, root, heads, origin, verts, items, R, shift, msgs) ->
                                "{kg} kg placeholder: type a weight for it.", body=h, kg=PLACEHOLDER_KG),
                              ("body", h), error=True))
             mass = PLACEHOLDER_KG
-            com = meshes[f"meshes/{h}.obj"][0].mean(axis=0) + o if vs else o
+            com = _join(vs)[0].mean(axis=0) + o if vs else o
             inertia, inertia_rot = [SMALL_INERTIA * mass] * 3, None
             inertials.append(Inertial(mass, com, SMALL_INERTIA * mass * np.eye(3)))
 
@@ -384,6 +418,30 @@ def _build_part(imp, tree, root, heads, origin, verts, items, R, shift, msgs) ->
                      attach)
 
 
+# A drive wheel. A body set to touch things as a wheel is built as a cylinder; when it rests on the floor it is a drive
+# wheel, and its cylinder says tread = true, so the assembler gives it the stock drivetrains' tread contact
+# (parts/assemble.py, _set_treads) and the blocks, the terrain runs and the checks count it as a drive wheel. It rests on
+# the floor when its axle lies within FLAT_AXLE of flat and its lowest point (in the robot frame, as the CAD has it) is
+# at most FLOOR_TOUCH above the floor, z = 0, or anywhere below it. 1/4 in takes in a drop-center wheel (stock
+# differential: 3 mm) and a floor typed a little low, and leaves out a ground intake's roller, which rides higher. A
+# wheel's own Drive wheel (tread) choice (BodySettings.tread) overrides the rule either way.
+FLOOR_TOUCH = 0.00635       # m (1/4 in)
+FLAT_AXLE = math.radians(15.0)
+
+
+def on_floor(g: Geom, axis, origin) -> bool:
+    """Whether wheel cylinder `g` (about `axis`, in the robot frame; in its body's frame, the body at `origin` in the
+    robot frame, unturned) rests on the floor: its axle near flat and its lowest point within FLOOR_TOUCH of z = 0, or
+    below it (see FLOOR_TOUCH)."""
+    radius, length = g.size
+    a = np.asarray(axis, float)
+    up = abs(float(a[2])) / float(np.linalg.norm(a))
+    if up > math.sin(FLAT_AXLE):
+        return False
+    lowest = float(origin[2]) + float(g.pos[2]) - radius * math.sqrt(max(0.0, 1.0 - up * up)) - length / 2 * up
+    return lowest <= FLOOR_TOUCH
+
+
 def _join(vs: list[tuple[np.ndarray, np.ndarray]]) -> tuple[np.ndarray, np.ndarray]:
     out_v, out_f, n = [], [], 0
     for v, f in vs:
@@ -425,6 +483,8 @@ def coacd_note(body: str) -> str:
 def _collision(imp, n, h, vs, meshes, R, msgs) -> list[Geom]:
     """Body `n`'s collision geoms in part body `h`'s frame (vs: n's pieces in that frame)."""
     mode = imp.bodies[n].collision
+    if mode == "none" and (imp.bodies[n].bumper or imp.bodies[n].frame):
+        mode = "simple"     # a bumper touches things, and the frame needs an outline: a simple box unless set otherwise
     if mode == "none" or not vs:
         return []
     v, f = _join(vs)

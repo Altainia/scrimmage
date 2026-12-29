@@ -203,6 +203,58 @@ mount with its remove button.
 touch things as shaped. A wheel needs a joint that turns. When a body looks like a wheel or a box, Scrimmage offers
 the matching choice with a "Yes" button.
 
+### Drive wheels
+
+A body set to touch things as **A wheel** touches as a cylinder about its hinge. When that wheel rests on the floor it
+is a **drive wheel**: its cylinder is built as a [tread](parts.md#geoms) (`tread = true` in part.toml), so it touches
+the carpet with the same tread contact as the stock swerve modules' and tank drive's wheels (a spring of 2e5 N/m per
+wheel, critically damped: a 40 kg robot on four wheels sinks half a millimeter at rest), and the blocks' drive, the
+[terrain signals](terrain.md#the-terrain-signals) and the tipping notes count it as a drive wheel. A robot built on a CAD
+drivetrain then rides, lands and grips like the same robot on a stock drivetrain. A wheel that doesn't rest on the floor
+(a flywheel, an intake roller) stays a plain wheel with MuJoCo's own contact.
+
+A wheel rests on the floor when its axle lies within 15 degrees of flat and its lowest point, where the CAD has it, is
+at most 1/4 in above the floor you set in **Where's the robot?** (or anywhere below it). That takes in a drop-center
+wheel a few millimeters below the others and a floor set a little low, and leaves out a ground intake's roller, which
+rides higher. **Drive wheel (tread)** under Touching things shows what the floor makes of the wheel
+(**Automatic: yes (it rests on the floor)** or **Automatic: no**) and lets you say **Yes** or **No** yourself: a part
+you import on its own (a swerve module drawn with its wheel off the floor) or a roller that does touch the carpet. The
+import file keeps `tread = true` or `false` on the body only while you have set it; Automatic leaves it out. On a part
+made by a CAD plugin the first choice is the plugin's answer instead (**From the CAD plugin: yes (it rests on the
+floor)** or **From the CAD plugin: no**; see [Parts made by a CAD plugin](#parts-made-by-a-cad-plugin)).
+
+### Bumpers
+
+Tick **It's a bumper** under Touching things for a body that is your robot's bumpers (in a CAD drawing of the whole
+robot, or a bumper part of its own). Its pieces are built as [bumper geoms](parts.md#geoms) (`bumper = true` in
+part.toml): they draw as a mesh of their own, touch things with the bumpers' low friction, and
+[inspection](inspection.md) leaves them out of the frame perimeter and the reach, as the rules do. A bumper always
+touches things: set to **Only shows**, it touches as a simple box (pick **as shaped** for bumpers with a gap or a
+curve). The import file keeps `bumper = true` on the body. A part made by a CAD plugin
+can be marked here too ([Parts made by a CAD plugin](#parts-made-by-a-cad-plugin)).
+
+Bumpers with a gap: draw them with the gap, so each piece is where it is. The stock chassis's bumpers can have gaps
+too ([`bumper_gaps`](parts.md#bumper-height-and-gaps)); a CAD robot that sits on the stock chassis still has the
+chassis's bumpers, so give the chassis the same gaps, or take its bumpers away with a gap as long as each side
+(`width` = the frame's width + 2 × `bumper` on the front and back, its `length` on the sides).
+
+### The frame
+
+Tick **It's the frame** under Touching things for a body that is your robot's frame (its rails, its frame tubes) in a
+CAD drawing of the whole robot. Its collision is built as [frame geoms](parts.md#geoms) (`frame = true` in part.toml),
+and [inspection](inspection.md) measures the frame perimeter around them instead of around the largest box on the
+robot's body: without a mark, a belly pan, an electronics board or a bracket welded to the root can be that box, or
+widen the outline, and the perimeter comes out wrong. Mark every body of the frame (a frame of four rails is four
+bodies, or merge them into one): inspection measures the outline of all of them together. Set to **Only shows**, a
+frame body touches as a simple box, so there is something to measure; its look doesn't change. The import file keeps
+`frame = true` on the body.
+
+A body is a bumper or the frame, not both: while one box is ticked, the other is grayed out and says why. The frame
+is measured on the robot's own body, so a frame body must be welded to the part's root (one that moves gets a
+message in the checklist), and the part must be the robot itself, not a part on the stock chassis (the chassis's frame
+plate is the frame then). A part made by a CAD plugin can be marked here too
+([Parts made by a CAD plugin](#parts-made-by-a-cad-plugin)).
+
 ## The checklist
 
 **Still needed** lists what is left, and clicking an item selects what it is about. The mark tells you how serious it
@@ -245,10 +297,28 @@ Your choices are stored in CAD coordinates, so re-importing does not move your a
 The FreeCAD add-on ([freecad.md](freecad.md)) writes part folders with their own `part.toml`. Open one with
 `scrimmage edit parts/arm`. The tab still shows the bodies, but there are no pieces to move, the frame is whatever the
 plugin wrote, and the joints, slots and axes come from the plugin and cannot be changed here. What you can change is
-the weight, the joint's range, spring, damping, friction and stops, how it touches things, and mounts. Those edits go in
-`scrimmage-edits.toml` inside the part folder, never in `part.toml`. A value you changed here says **Changed here**;
+the weight, the joint's range, spring, damping, friction and stops, how it touches things, the grip, whether a wheel is
+a [drive wheel](#drive-wheels), whether a body is a [bumper](#bumpers) or [the frame](#the-frame), and mounts. Those
+edits go in `scrimmage-edits.toml` inside the part folder, never in `part.toml`. A value you changed here says **Changed here**;
 the rest say **From the CAD plugin**. Empty a changed box to go back to what the plugin wrote. The FreeCAD add-on keeps that file when you export
 again. If an edit is about a body that has since gone from the CAD, you get a warning and the edit is ignored.
+
+**Drive wheel (tread)** shows on a body with a wheel cylinder (the plugin's, or one set to touch things as a wheel
+here). Its first choice is what the plugin wrote: the FreeCAD add-on makes a wheel resting on the floor, z = 0 of the
+Assembly, a drive wheel ([Prepare the Assembly](freecad.md#prepare-the-assembly)), so it reads **From the CAD plugin:
+yes (it rests on the floor)** or **From the CAD plugin: no**. **Yes** or **No** saves `tread = true` or `false` in the body's table; picking
+the plugin's choice again takes it out. A wheel you set to touch things as a wheel here keeps the plugin's answer.
+**It's a bumper** and **It's the frame** start from the plugin's marks (the add-on's **bumper** and **frame** contact
+marks). The add-on marks piece by piece, so a body can be partly a bumper or partly the frame (a whole robot's root
+with its bumpers and frame rails): the box then shows a dash and **Some pieces: from the CAD plugin**, and a
+partly-marked box doesn't gray out the other. Ticking a box saves `bumper = true` (or `frame = true`) in the body's
+table, which marks the rest of the body's collision: pieces the plugin marked the other way keep their mark (its
+bumpers stay out of the frame perimeter), and the box's hint says so. Ticking it again saves `false`, which unmarks
+every piece carrying that mark, and once more takes the key out, back to the plugin's pieces. On a box the plugin ticked or left clear, ticking it back to the plugin's choice takes the key
+out. A changed **How it touches things** refits only the unmarked pieces, so the plugin's bumper and frame pieces stay.
+A wheel can't be a bumper or the frame: both boxes are grayed out on it, and a drive wheel has no **Grip** (its tread
+keeps its own friction). Each of these rows says **Changed here** or **From the CAD plugin**, and **Undo** takes a
+change back.
 
 A known limit: parts made by a plugin get no **Try it** slider.
 
@@ -271,6 +341,29 @@ in the library and can be added like any other part. For a part made from a CAD 
   it back.
 - **CG:** the bottom bar shows the robot's whole center of gravity ("CG: 12.2 in up, 0.8 in forward", in the [Units setting](settings.md)), and the **CG**
   button over the 3D view shows it as an orange ball with a line down to the floor.
+
+**A CAD drivetrain as the robot.** A drawing of the whole robot's base (its frame, wheels and bumpers) can be the
+robot itself, in place of the stock chassis and drivetrain: press **Looks right** for its frame, give each wheel
+**Turns** about its axle and **A wheel** under Touching things, put a motor on a driven wheel (a chained wheel
+**Turns with another joint**), tick **It's a bumper** for the bumpers, and leave `attach` out of its `[[part]]`, so it
+is the root. Your robot code drives the wheels through their motor slots (`ids = { wheel_left_motor = "PWM:0" }`).
+Other CAD parts drawn in the same coordinates attach to its frame body (`attach = "<part>.<body>"`) and sit where the
+CAD has them. `tests/test_cad_robot_e2e.py` builds one from two STEP files (a drivetrain with a bumper gap and a frame
+notch, and an intake in that notch) and drives it with `examples/robotpy_range`. Its wheels rest on the floor, so they are
+[drive wheels](#drive-wheels), and the Test tab's **drive** and **turn** blocks drive and turn it as they do a stock
+drivetrain (the same test drives it 0.5 m and turns it 90°).
+
+**A CAD swerve drivetrain.** A swerve drawing is a frame and four modules, each a housing that turns about the
+vertical and its wheel inside it. A module drawn as a sub-assembly comes in as one body, its wheel and all: select the
+wheel's pieces and press **New body from selection**, so the wheel turns apart from its housing. Then give each housing **Turns** about the
+vertical, on its steer shaft (its parent is the frame), and each wheel **Turns** about its axle (its parent is the
+housing), and **A wheel** under Touching things. Put a motor on both: the steer motor on the housing's joint, the drive
+motor on the wheel's. For the blocks either way along an axis will do (they sign each joint by the way its own axis
+points); to your robot code, a joint whose axis points the other way is a motor turning the other way.
+Its wheels rest on the floor, so they are drive wheels, and since each hangs from a joint about the vertical with a
+motor on it, the Test tab's **drive** and **turn** blocks drive it as a swerve: forward, back, and **left** and
+**right** too, and they turn it on the spot. `tests/test_cad_swerve_e2e.py` builds one from a STEP file (a 27 in frame
+and four modules with 4 in wheels), drives it 0.5 m ahead and 0.5 m left, turns it 90° each way, and inspects it.
 
 ## Testing the part
 

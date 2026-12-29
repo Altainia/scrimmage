@@ -2,7 +2,7 @@
 // it and rings to turn it, each dragged. They show only while they are turned on (setShown: the view's Handles button,
 // or H), so a press on the shape is otherwise the camera's. Whether they show or not, Ctrl (⌘ on macOS) + drag on a
 // face of the selected shape resizes that face, Shift + drag on one moves the shape along that face's axis, and
-// Ctrl+Shift + drag on it turns it about the bench axis nearest the line of sight (that axis's ring). Anything else
+// Ctrl+Shift + drag on one turns it about that face's axis (the ring most along it). Anything else
 // is the camera's (orbitpivot.js).
 //
 //   handlesFor(section, values, info) -> [{kind: "move" | "face" | "turn", axis, face?, keys}]
@@ -25,9 +25,9 @@
 //   attachHandles(ctx) -> {update(selection), render(), dispose(), dragging, list, label, handleTo(i, amount),
 //   pickAt(x, y)}
 //       setShown(on), shown: whether the handles are drawn and picked (the modifier drags work either way).
-//       ctx: {camera, renderer, host (the view's element), view() (the /api/bench/view payload), meshesOf(instance)
-//       (its drawn objects that show), valueOf, setKeys (bench.js), hidden(instance), tip(text | null, event),
-//       onPreview(on), requestRender()}.
+//       ctx: {base (the editor's view, view_base.js createView's: its camera, renderer, host, pick and places on
+//       screen), view() (the /api/bench/view payload), meshesOf(instance) (its drawn objects that show), valueOf,
+//       setKeys (bench.js), hidden(instance), tip(text | null, event), onPreview(on), requestRender()}.
 //       Handles are drawn after the view in their own scene, over everything, a constant size on screen. A press on
 //       one is seen before the camera's listeners (the host's capture phase) and stops there. A drag follows the
 //       pointer along the handle's line (move, resize) or about its ring (turn), snaps in SI to the field's step
@@ -258,7 +258,7 @@ function geom(spec, st) {
   if (spec.kind === "face") {
     const sign = spec.face[0] === "-" ? -1 : 1;
     if (spec.face === "rim") {   // a bar's part way along it, clear of the arrows at its middle
-      const dir = perpDir(st.u, spec.axis), along = st.section === "bar" ? st.L * 0.3 : 0;
+      const dir = spec.dir ? V(spec.dir).normalize() : perpDir(st.u, spec.axis), along = st.section === "bar" ? st.L * 0.3 : 0;
       return { origin: st.mid.clone().addScaledVector(st.u, along).addScaledVector(dir, st.D / 2), dir };
     }
     if (spec.face.endsWith("side")) { const dir = st.u.clone().multiplyScalar(sign); return { origin: st.c.clone().addScaledVector(dir, st.W / 2), dir }; }
@@ -475,8 +475,8 @@ function tipOf(spec) {
 }
 
 export function attachHandles(ctx) {
-  const { camera, renderer } = ctx;
-  const canvas = renderer.domElement;
+  const { base } = ctx;
+  const { camera, renderer, canvas, host } = base;
   const overlay = new THREE.Scene();
   const geoms = {
     shaft: new THREE.CylinderGeometry(0.035, 0.035, 0.78, 8).translate(0, 0.39, 0),
@@ -489,30 +489,22 @@ export function attachHandles(ctx) {
   };
   const pickMat = new THREE.MeshBasicMaterial({ visible: false });
   const label = h("div", { class: "view-tip bench-drag-label", hidden: true });
-  ctx.host.append(label);
+  host.append(label);
   let handles = [];        // {spec, origin, dir | normal, obj, pick, mat}
   let hot = null;          // the handle under the pointer
   let drag = null;         // the drag going on
   let held = null;         // a released drag's preview, kept until its edit lands (or is refused)
   let last = {};           // what the handles were made for
   let shown = false;       // drawn and picked (setShown); worked out either way, for the modifier drags
-  const ray = new THREE.Raycaster();
-  const ndc = new THREE.Vector2();
+  let ray = null;          // the base's raycaster, from the last rayAt
 
+  // the base's pick and place on screen: by the camera and shapes as they are now, though no frame has been drawn
+  // since they moved
   function rayAt(x, y) {
-    const r = canvas.getBoundingClientRect();
-    ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
-    camera.updateMatrixWorld();
-    ray.setFromCamera(ndc, camera);
-    return ray.ray;
+    ray = base.ray(x, y);
+    return ray && ray.ray;
   }
-  function toScreen(v) {
-    camera.updateMatrixWorld();
-    const p = v.clone().project(camera);
-    if (p.z < -1 || p.z > 1) return null;
-    const r = canvas.getBoundingClientRect();
-    return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
-  }
+  const toScreen = (v) => base.toScreen(v);
   // world length of one pixel at point p
   function pxAt(p) {
     camera.updateMatrixWorld();
@@ -590,7 +582,7 @@ export function attachHandles(ctx) {
   function pickAt(x, y) {
     if (!shown || !handles.length) return null;
     place();
-    rayAt(x, y);
+    if (!rayAt(x, y)) return null;
     const hits = ray.intersectObjects(handles.map((hd) => hd.pick), false);
     return hits.length ? handles.find((hd) => hd.pick === hits[0].object) : null;
   }
@@ -641,6 +633,7 @@ export function attachHandles(ctx) {
     if (!st) return false;
     const g = geom(spec, st);
     const r = rayAt(e.clientX, e.clientY);
+    if (!r) return false;
     const dr = { spec, st, version: drawnVersion(), id: e.pointerId, s: 0, cur: null, x0: e.clientX, y0: e.clientY };
     if (spec.kind === "turn") {
       dr.pivot = g.origin;
@@ -682,6 +675,7 @@ export function attachHandles(ctx) {
   function follow(e) {
     const dr = drag;
     const r = rayAt(e.clientX, e.clientY);
+    if (!r) return;
     if (dr.spec.kind === "turn") {
       if (dr.tangent) dr.s = (((e.clientX - dr.x0) * dr.tangent[0] + (e.clientY - dr.y0) * dr.tangent[1]) / PX.turn) / DEG;
       else {
@@ -702,7 +696,7 @@ export function attachHandles(ctx) {
     dr.cur = compute(ctx, dr.spec, dr.st, dr.s);
     // (a lone wheel's rod with a move or turn; resized, the rod isn't stretched with it)
     preview(dr.spec.kind === "face" ? dr.st.affected : [...dr.st.affected, ...(dr.st.carries || [])], dr.cur.M);
-    const box = ctx.host.getBoundingClientRect();
+    const box = host.getBoundingClientRect();
     label.textContent = dr.cur.label;
     label.style.left = `${e.clientX - box.left + 14}px`;
     label.style.top = `${e.clientY - box.top + 14}px`;
@@ -765,28 +759,39 @@ export function attachHandles(ctx) {
   }
 
   // A Ctrl (⌘) or Shift press on a face of the selected shape: {spec, grab} to drag, or null (the camera's). With
-  // both, a turn about the bench axis nearest the line of sight: the ring whose axis is most along it.
+  // both, a turn about the pressed face's axis: the ring whose axis is most along the face's normal.
   function faceDrag(e) {
     if (!handles.length) return null;
-    rayAt(e.clientX, e.clientY);
+    if (!rayAt(e.clientX, e.clientY)) return null;
     const hits = ray.intersectObjects(ctx.meshesOf(last.sel).filter((m) => m.isMesh), false).filter((x) => x.face);
     if (!hits.length) return null;
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey) {
+    const hit = hits[0];
+    const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+    if (n.dot(ray.ray.direction) > 0) n.negate();   // the side facing the camera
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey) {   // turn about the pressed side's normal: the ring most along it
       place();
       let ring = null, bd = -1;
       for (const hd of handles) {
         if (hd.spec.kind !== "turn") continue;
-        const d = Math.abs(hd.normal.dot(ray.ray.direction));
+        const d = Math.abs(hd.normal.dot(n));
         if (d > bd) { bd = d; ring = hd; }
       }
       return ring ? { spec: ring.spec, grab: null } : null;
     }
-    const hit = hits[0];
-    const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
-    if (n.dot(ray.ray.direction) > 0) n.negate();   // the side facing the camera
     let best = null, bd = 0.6;
     for (const hd of handles) if (hd.spec.kind === "face" && hd.dir.dot(n) > bd) { bd = hd.dir.dot(n); best = hd; }
-    if (e.ctrlKey || e.metaKey) return best ? { spec: best.spec, grab: hit.point.clone() } : null;
+    if (e.ctrlKey || e.metaKey) {
+      // a wheel's or bar's round side, wherever it is pressed: its diameter, out the way the press faces (its one
+      // square is on one side only)
+      const rim = handles.find((hd) => hd.spec.kind === "face" && hd.spec.face === "rim");
+      const st = rim && stateOf(ctx, last.sel);
+      if (rim && st && Math.abs(n.dot(st.u)) < 0.5) {
+        const out = hit.point.clone().sub(st.mid);
+        out.addScaledVector(st.u, -out.dot(st.u));
+        if (out.lengthSq() > 1e-12) return { spec: { ...rim.spec, dir: out.normalize().toArray() }, grab: hit.point.clone() };
+      }
+      return best ? { spec: best.spec, grab: hit.point.clone() } : null;
+    }
     const moves = handles.filter((hd) => hd.spec.kind === "move");
     if (!moves.length) return null;
     if (moves.length === 1) {   // a wheel sharing its shaft: along the shaft only
@@ -851,8 +856,8 @@ export function attachHandles(ctx) {
     ctx.requestRender();
   }
 
-  ctx.host.addEventListener("pointerdown", onDown, true);
-  ctx.host.addEventListener("pointermove", onHover, true);
+  host.addEventListener("pointerdown", onDown, true);
+  host.addEventListener("pointermove", onHover, true);
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerup", onUp, true);
   canvas.addEventListener("pointercancel", onCancel);
@@ -906,8 +911,8 @@ export function attachHandles(ctx) {
       for (const g of Object.values(geoms)) g.dispose();
       pickMat.dispose();
       label.remove();
-      ctx.host.removeEventListener("pointerdown", onDown, true);
-      ctx.host.removeEventListener("pointermove", onHover, true);
+      host.removeEventListener("pointerdown", onDown, true);
+      host.removeEventListener("pointermove", onHover, true);
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerup", onUp, true);
       canvas.removeEventListener("pointercancel", onCancel);

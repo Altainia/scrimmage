@@ -523,17 +523,18 @@ def test_sweep_and_compare_and_gallery(bench):
     assert s == 200 and ga["ok"], ga
     job = _wait_job(c, sw["id"])
     assert job["state"] == "done", job
-    out = folder / "pinch_car-sweep"
-    assert job["out"] == str(out) and (out / "results.csv").is_file()
+    out = Path(job["out"])   # its own dated folder in <idea>-sweep/
+    assert out.parent == folder / "pinch_car-sweep" and (out / "results.csv").is_file()
     assert len((out / "results.csv").read_text().splitlines()) == 3
     job = _wait_job(c, cm["id"])
     assert job["state"] == "done" and job["files"] == ["pinch_car.toml", "pinch_car2.toml"], job
-    assert (folder / "compare-results" / "compare.csv").is_file()
-    assert (folder / "compare-results" / "compare.png").is_file()
+    cmp = Path(job["out"])
+    assert cmp.parent == folder / "compare-results"
+    assert (cmp / "compare.csv").is_file() and (cmp / "compare.png").is_file()
     job = _wait_job(c, ga["id"])
     assert job["state"] == "done" and job["out"] == str(folder / "gallery.html"), job
     assert (folder / "gallery.html").is_file()
-    s, raw = c.get(f"/api/bench/file?path={folder / 'compare-results' / 'compare.png'}")
+    s, raw = c.get(f"/api/bench/file?path={cmp / 'compare.png'}")
     assert s == 200
     jobs = c.get("/api/bench/jobs")[1]["jobs"]
     assert [j["kind"] for j in jobs] == ["gallery", "compare", "sweep"]   # newest first
@@ -541,8 +542,9 @@ def test_sweep_and_compare_and_gallery(bench):
     assert _idea(st, "pinch_car2.toml")["latest"] is None   # a compare is the session's result, not an idea's run
     r = st["result"]
     assert r["kind"] == "compare" and r["files"] == ["pinch_car.toml", "pinch_car2.toml"] and r["on_stage"]
-    assert r["pictures"] == [str(folder / "compare-results" / "compare.png")]
+    assert r["pictures"] == [str(cmp / "compare.png")]
     assert [row[0] for row in r["table"]["rows"]] == ["pinch car", "pinch two"]
+    assert [x["kind"] for x in st["results"]] == ["compare", "sweep"]   # both kept for the strip
     kinds = [e["kind"] for e in session.read_events(folder)]
     assert kinds == ["sweep", "compare", "gallery"]
     assert (folder / "pinch_car.toml").read_text().count("[sweep]") == 0   # the file is never touched
@@ -874,6 +876,24 @@ def test_an_ideas_latest_run_carries_its_numbers_and_the_last_runs(bench):
     assert lt["previous"] == first and lt["numbers"]["exit_speed"] < first["exit_speed"]
 
 
+def test_a_run_reads_the_idea_as_it_is_now_not_as_the_poll_last_saw_it(bench, monkeypatch):
+    """A run takes the idea file as it is on disk when the page asks, not the session's last poll of it. An editor's
+    save empties the file before it writes it (write_text truncates); a poll that reads it in that moment saw an
+    empty idea, and a run asked for before the next poll was refused for it ("nothing to run", no job id): the
+    intermittent failure of test_an_ideas_latest_run_carries_its_numbers_and_the_last_runs. The poll is slowed
+    here so only the run's own read can pick the file up."""
+    from scrimmage.assembler import bench_session
+    monkeypatch.setattr(bench_session, "POLL_PERIOD", 3600.0)
+    c, folder = bench()
+    text = (folder / "pinch_car.toml").read_text(encoding="utf-8")
+    (folder / "pinch_car.toml").write_text("", encoding="utf-8")   # the poll catches the save half done
+    c.app.bench.sync()
+    (folder / "pinch_car.toml").write_text(text.replace("target_rps = 40", "target_rps = 20"), encoding="utf-8")
+    s, body = c.call("POST", "/api/bench/run", {"file": "pinch_car.toml"})
+    assert s == 200 and body.get("ok") is True, body
+    assert _wait_job(c, body["id"])["state"] == "done"
+
+
 def test_a_page_edit_is_one_change_not_two(tmp_path):
     """The edit writes the talked-about keys (focus.json) itself: the next look at the folder doesn't count that
     write as someone else's and change the version again (the page would redraw for nothing; on a slow runner the
@@ -1084,3 +1104,231 @@ def test_robots_are_listed_by_their_content_not_their_name(tmp_path):
         assert names == ["mjcf bot.toml", "Zz Second try (old).toml", "robot.toml"], names
     finally:
         s.close()
+
+
+# ----------------------------------------------------------------------------------------------------- kept results
+
+def _fake_sweep(out, value):
+    """A sweep's results folder as `bench sweep` writes it: results.csv (one row, exit speed `value`) and a chart."""
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "results.csv").write_text(f"shaft.top.target_rps,out,jammed,exit_speed\n30,3,0,{value}\n")
+    (out / "line-exit_speed-vs-shaft.top.target_rps.png").write_bytes(b"\x89PNG chart")
+
+
+def test_every_kept_sweep_and_compare_is_listed_newest_first(bench):
+    """`results` lists each sweep and compare the log names, newest first, each with its own folder's table and an
+    id; `result` is the newest of them, and only it can be on stage."""
+    c, folder = bench()
+    a, b = folder / "a-sweep", folder / "b-sweep"
+    _fake_sweep(a, 7.5)
+    session.log_event(folder, "sweep", [folder / "pinch_car.toml"], a, "cli", True)
+    _fake_sweep(b, 9.25)
+    session.log_event(folder, "sweep", [folder / "pinch_car.toml"], b, "agent", True)
+    st = _wait_for(c, lambda st: len(st["results"]) == 2)
+    new, old = st["results"]
+    assert new["out"] == str(b) and old["out"] == str(a)
+    assert new["table"]["rows"][0][-1] == "9.25" and old["table"]["rows"][0][-1] == "7.5"
+    assert new["id"] != old["id"] and st["result"]["id"] == new["id"]
+    assert new["on_stage"] and not old["on_stage"]
+    assert old["files"] == ["pinch_car.toml"] and old["source"] == "cli"
+
+
+def test_a_folder_written_again_is_one_card(bench):
+    """Two sweeps into the same folder (a terminal's fixed --out): only the newest is listed, as the older one's
+    numbers are gone."""
+    c, folder = bench()
+    out = folder / "pinch_car-results"
+    for v in (7.5, 9.25):
+        _fake_sweep(out, v)
+        session.log_event(folder, "sweep", [folder / "pinch_car.toml"], out, "cli", True)
+    st = _wait_for(c, lambda st: st["result"] and st["result"]["table"]["rows"][0][-1] == "9.25")
+    time.sleep(0.4)
+    st = _state(c)
+    assert len(st["results"]) == 1 and st["results"][0]["id"] == st["result"]["id"]
+
+
+def test_ten_sweeps_are_kept_per_idea_and_ten_compares_per_session(bench):
+    from scrimmage.assembler.bench_session import KEEP_RESULTS
+    assert KEEP_RESULTS == 10
+    c, folder = bench()
+    for n in range(12):
+        session.log_event(folder, "sweep", [folder / "pinch_car.toml"], folder / f"p{n}", "cli", True)
+        session.log_event(folder, "sweep", [folder / "bounce_bar.toml"], folder / f"b{n}", "cli", True)
+        session.log_event(folder, "compare", [folder / "pinch_car.toml", folder / "bounce_bar.toml"],
+                          folder / f"c{n}", "cli", True)
+    st = _wait_for(c, lambda st: st["result"] and st["result"]["out"] == str(folder / "c11"))
+    outs = [Path(r["out"]).name for r in st["results"]]
+    assert [o for o in outs if o[0] == "p"] == [f"p{n}" for n in range(11, 1, -1)]
+    assert [o for o in outs if o[0] == "b"] == [f"b{n}" for n in range(11, 1, -1)]
+    assert [o for o in outs if o[0] == "c"] == [f"c{n}" for n in range(11, 1, -1)]
+    assert outs[:3] == ["c11", "b11", "p11"]   # newest first, kinds mixed
+    c.app.stop()
+    c2, _ = bench()   # a restart reads the same list back from the log
+    assert [Path(r["out"]).name for r in _state(c2)["results"]] == outs
+
+
+def test_page_sweeps_and_compares_each_get_a_dated_folder_and_the_oldest_go(bench, monkeypatch):
+    """The page's sweep writes `<idea>-sweep/<date-time>/` (a compare `compare-results/<date-time>/`), so each kept
+    result keeps its own numbers; past KEEP_RESULTS the oldest dated folders are deleted, and anything else in
+    `<idea>-sweep/` (an older sweep written straight into it) is left as it was."""
+    from scrimmage.assembler import bench_jobs
+    c, folder = bench()
+    parent = folder / "pinch_car-sweep"
+    parent.mkdir()
+    (parent / "results.csv").write_text("x,out\n1,3\n")   # the old layout: one sweep straight in the folder
+    for n in range(10):
+        (parent / f"20200101-0000{n:02d}").mkdir()        # ten older page sweeps
+    (parent / "notes").mkdir()                            # not a dated folder: never touched
+    monkeypatch.setattr(bench_jobs, "_sweep_job", lambda path, sweep, out: _fake_sweep(out, 8.0))
+    s, sw = c.call("POST", "/api/bench/sweep", {"file": "pinch_car.toml", "key": "shaft.top.target_rps",
+                                                "values": [30, 40]})
+    assert s == 200 and sw["ok"], sw
+    job = _wait_job(c, sw["id"])
+    assert job["state"] == "done", job
+    out = Path(job["out"])
+    assert out.parent == parent and bench_jobs._DATED.fullmatch(out.name), out
+    kept = sorted(p.name for p in parent.iterdir() if p.is_dir() and bench_jobs._DATED.fullmatch(p.name))
+    assert len(kept) == 10 and "20200101-000000" not in kept and out.name in kept
+    assert (parent / "results.csv").is_file() and (parent / "notes").is_dir()
+    # a second sweep in the same second still gets its own folder
+    s, sw2 = c.call("POST", "/api/bench/sweep", {"file": "pinch_car.toml", "key": "shaft.top.target_rps",
+                                                 "values": [30, 40]})
+    out2 = Path(_wait_job(c, sw2["id"])["out"])
+    assert out2 != out and out2.parent == parent and (out / "results.csv").is_file()
+    st = _state(c)
+    assert [r["out"] for r in st["results"]][:2] == [str(out2), str(out)]
+    # a compare: its own dated folder in compare-results/
+    monkeypatch.setattr(bench_jobs, "_compare_job", lambda files, out: _fake_sweep(out, 1.0))
+    s, cm = c.call("POST", "/api/bench/compare", {"files": ["pinch_car.toml", "bounce_bar.toml"]})
+    out3 = Path(_wait_job(c, cm["id"])["out"])
+    assert out3.parent == folder / "compare-results" and bench_jobs._DATED.fullmatch(out3.name)
+
+
+def test_dated_folders_sort_by_their_number_after_the_same_second():
+    from scrimmage.assembler.bench_jobs import _dated_key
+    names = ["20261228-101500-10", "20261228-101500", "20261228-101500-2", "20261228-101459"]
+    assert sorted(names, key=_dated_key) == ["20261228-101459", "20261228-101500", "20261228-101500-2",
+                                             "20261228-101500-10"]
+
+
+def _fake_sweep_job(path, sweep, out):
+    """bench_jobs._sweep_job's stand-in: results.csv with the swept key's values (exit speed = the value / 10)."""
+    (key, values), = sweep.items()
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "results.csv").write_text(f"{key},out,jammed,exit_speed\n" + "".join(f"{v},3,0,{v / 10}\n" for v in values))
+    (out / f"line-exit_speed-vs-{key}.png").write_bytes(b"\x89PNG chart")
+
+
+def _page_sweep(c, values, replaces=None):
+    body = {"file": "pinch_car.toml", "key": "shaft.top.target_rps", "values": values}
+    if replaces is not None:
+        body["replaces"] = replaces
+    s, sw = c.call("POST", "/api/bench/sweep", body)
+    assert s == 200, sw
+    return sw if not sw["ok"] else _wait_job(c, sw["id"])
+
+
+def test_a_kept_result_says_what_it_swept_and_whether_its_folder_is_its_own(bench, monkeypatch):
+    from scrimmage.assembler import bench_jobs
+    monkeypatch.setattr(bench_jobs, "_sweep_job", _fake_sweep_job)
+    c, folder = bench()
+    _page_sweep(c, [30, 35, 40])
+    _fake_sweep(folder / "pinch_car-results", 7.5)   # a terminal's sweep into the run's folder
+    session.log_event(folder, "sweep", [folder / "pinch_car.toml"], folder / "pinch_car-results", "cli", True)
+    st = _wait_for(c, lambda st: len(st["results"]) == 2)
+    cli, page = st["results"]
+    assert page["own"] and not cli["own"]
+    assert page["swept"] == {"key": "shaft.top.target_rps", "column": "shaft.top.target_rps", "values": [30, 35, 40]}
+
+
+def test_remove_deletes_a_page_results_folder_and_takes_it_off_the_list(bench, monkeypatch):
+    """Remove: the page's own (dated) folder is deleted and its entry goes, so it no longer counts toward the ten; a
+    terminal's folder is only taken off the list; anything that isn't a kept result is refused, nothing deleted."""
+    from scrimmage.assembler import bench_jobs
+    monkeypatch.setattr(bench_jobs, "_sweep_job", _fake_sweep_job)
+    c, folder = bench()
+    first = Path(_page_sweep(c, [30, 40])["out"])
+    second = Path(_page_sweep(c, [20, 50])["out"])
+    cli = folder / "pinch_car-results"
+    _fake_sweep(cli, 7.5)
+    session.log_event(folder, "sweep", [folder / "pinch_car.toml"], cli, "cli", True)
+    st = _wait_for(c, lambda st: len(st["results"]) == 3)
+    ids = {r["out"]: r["id"] for r in st["results"]}
+    # refused: an id that isn't a kept result (a run's, one never logged, not a number, a path)
+    run = folder / "elsewhere"
+    run.mkdir()
+    session.log_event(folder, "run", [folder / "pinch_car.toml"], run, "cli", True)
+    run_id = session.read_events(folder)[-1]["seq"]
+    for bad in (run_id, 999, "0", str(first), None):
+        s, err = c.call("POST", "/api/bench/remove_result", {"id": bad})
+        assert s == 404, (bad, s, err)
+    s, err = c.call("POST", "/api/bench/remove_result", {"out": str(run)})
+    assert s == 404
+    assert run.is_dir() and first.is_dir() and second.is_dir() and cli.is_dir()
+    # the page's own sweep: deleted from disk and the list
+    s, body = c.call("POST", "/api/bench/remove_result", {"id": ids[str(first)]})
+    assert s == 200 and body == {"ok": True, "deleted": True}, body
+    assert not first.exists() and second.is_dir()
+    st = _wait_for(c, lambda st: len(st["results"]) == 2)
+    assert str(first) not in [r["out"] for r in st["results"]]
+    # the terminal's: off the list, its folder (shared with the idea's runs) left as it is
+    s, body = c.call("POST", "/api/bench/remove_result", {"id": ids[str(cli)]})
+    assert s == 200 and body == {"ok": True, "deleted": False}
+    assert (cli / "results.csv").is_file()
+    st = _wait_for(c, lambda st: len(st["results"]) == 1)
+    assert st["result"]["out"] == str(second) and not st["result"]["on_stage"]   # the newest went: off the stage
+    c.app.stop()
+    c2, _ = bench()   # a restart reads the removals back from the log
+    assert [r["out"] for r in _state(c2)["results"]] == [str(second)]
+
+
+def test_a_removal_lets_an_older_result_back_within_the_ten(bench):
+    from scrimmage.assembler.bench_session import KEEP_RESULTS
+    c, folder = bench()
+    for n in range(KEEP_RESULTS + 1):
+        session.log_event(folder, "sweep", [folder / "pinch_car.toml"], folder / f"p{n}", "cli", True)
+    st = _wait_for(c, lambda st: st["result"] and st["result"]["out"] == str(folder / f"p{KEEP_RESULTS}"))
+    assert len(st["results"]) == KEEP_RESULTS and str(folder / "p0") not in [r["out"] for r in st["results"]]
+    assert c.call("POST", "/api/bench/remove_result", {"id": st["results"][0]["id"]})[0] == 200
+    st = _wait_for(c, lambda st: str(folder / "p0") in [r["out"] for r in st["results"]])
+    assert len(st["results"]) == KEEP_RESULTS
+
+
+def test_a_redo_replaces_its_sweep_and_a_failed_one_keeps_it(bench, monkeypatch):
+    """A sweep run again with new numbers (`replaces`) takes the old one's place: the old folder is deleted once the
+    new run is done, the count stays, and it never pushes another sweep out. A redo that fails leaves the old one as
+    it was, and leaves nothing of its own behind."""
+    from scrimmage.assembler import bench_jobs
+    monkeypatch.setattr(bench_jobs, "_sweep_job", _fake_sweep_job)
+    c, folder = bench()
+    old = Path(_page_sweep(c, [30, 40])["out"])
+    keep = Path(_page_sweep(c, [10, 20])["out"])
+    st = _state(c)
+    old_id = next(r["id"] for r in st["results"] if r["out"] == str(old))
+    job = _page_sweep(c, [25, 30, 35, 40, 45], replaces=old_id)
+    assert job["state"] == "done", job
+    new = Path(job["out"])
+    assert new != old and new.parent == old.parent and not old.exists() and keep.is_dir()
+    st = _wait_for(c, lambda st: str(new) in [r["out"] for r in st["results"]])
+    assert [r["out"] for r in st["results"]] == [str(new), str(keep)]
+    assert st["results"][0]["swept"]["values"] == [25, 30, 35, 40, 45] and st["results"][0]["on_stage"]
+    # a failed redo: the one it would replace stays, its id too; the failed run leaves no card and no folder
+    def boom(path, sweep, out):
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "results.csv").write_text("half")
+        raise RuntimeError("boom")
+    monkeypatch.setattr(bench_jobs, "_sweep_job", boom)
+    new_id = st["results"][0]["id"]
+    before = sorted(p.name for p in old.parent.iterdir())
+    job = _page_sweep(c, [1, 2], replaces=new_id)
+    assert job["state"] == "failed" and "boom" in job["error"]
+    st = _wait_for(c, lambda st: [r["out"] for r in st["results"]] == [str(new), str(keep)])
+    assert st["results"][0]["id"] == new_id and (new / "results.csv").is_file()
+    assert sorted(p.name for p in old.parent.iterdir()) == before
+    # refused: replacing what isn't a kept sweep of this idea
+    session.log_event(folder, "sweep", [folder / "bounce_bar.toml"], folder / "bb", "cli", True)
+    st = _wait_for(c, lambda st: len(st["results"]) == 3)
+    other = next(r["id"] for r in st["results"] if r["files"] == ["bounce_bar.toml"])
+    for bad in (other, 999, "x"):
+        r = _page_sweep(c, [1, 2], replaces=bad)
+        assert r["ok"] is False and r["errors"][0]["field"] == "replaces", r

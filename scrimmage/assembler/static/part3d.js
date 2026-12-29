@@ -37,15 +37,19 @@
 // normal is across it: a round side), or null when it isn't drawn or is hidden behind others; screenPoint(pieceKey) is
 // where the piece's first vertex is drawn (it follows Try it); scene is {drawn, faint, meshes, triangles, arrows
 // (bodies whose joint axis is drawn), dashed (those drawn dashed: suggested), mounts, lowest (the drawn pieces' lowest
-// robot z at zero pose), background (#rrggbb: --sunken in the page's theme)}.
+// robot z at zero pose), background (#rrggbb: --sunken in the page's theme)}; viewBase is the view's shared plumbing.
+//
+// The renderer, the scene's background and lights, the camera and its controls, resizing, drawing on demand, a pick's
+// ray, places on screen, framing and click-or-drag are view_base.js's (with the Part tab's own background, sun and
+// camera constants). What is this file's own, on purpose: the merged meshes and their vertex-color tints, and the
+// hover pick once a frame (both for large imports).
 
 import * as THREE from "three";
-import { OrbitControls } from "./vendor/OrbitControls.js";
+import { createView } from "./view_base.js";
 import { cursorOrbit } from "./orbitpivot.js";
 import { $, h, notice } from "./app.js";
 import { part, onPart, onView, select, bodyColor, view3d, render, selectedKeys, setHidden, showAll } from "./part.js";
 import { decode } from "./scene3d.js";
-import { theme } from "./theme.js";
 import { t, live as L, liveAttr } from "./i18n.js";
 import { toRobot, cadToRobot, dirToRobot, normalize, bodyPoses, apply } from "./part_frame.js";
 
@@ -53,16 +57,13 @@ const SELECTED = new THREE.Color(0x2f7ff0);
 const HOVER = new THREE.Color(0x8fb8f5), HOVER_MIX = 0.55;   // a hovered piece: its color this far toward HOVER
 const COG = 0xe8590c;
 const TURNS = 0xd58a3a, SLIDES = 0x3a7bd5, MOUNT = 0x2a9d55, FRONT = 0xc62828;
-const CLICK_SLOP = 5;
 
-let renderer, scene, camera, controls, root, cogs, grid;
+let view, scene, camera, controls, root, cogs, grid;   // view: view_base.js's; scene, camera, controls are its
 export const overlay = new THREE.Group();
 let pieces = new Map();        // key -> {pos: Float32Array, idx: Uint32Array}
 let meshes = [];               // [{mesh, keys, triPiece, triStart, vStart, faint, body}]
 let mergedSig = null;          // which pieces each merged mesh holds
 let framed = false;
-let pending = false;
-let down = null;
 let hovered = null;            // {kind: "piece"|"body", key}: what is lit, from the 3D view or the tree
 let orbit = null;
 let disposables = [];
@@ -76,33 +77,16 @@ let frameKey = null;
 
 export function initPartView() {
   const host = $("#part-view");
-  try {
-    renderer = new THREE.WebGLRenderer({ antialias: true });
-  } catch (e) {
-    host.replaceChildren(h("p", { class: "view-placeholder" },
-      t("The 3D view needs WebGL, which this browser didn't provide. The list and the inspector still work.")));
-    return false;
-  }
-  renderer.setPixelRatio(window.devicePixelRatio || 1);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  const cv = renderer.domElement;
-  cv.className = "view-canvas";
-  cv.setAttribute("role", "img");
-  liveAttr(cv, "aria-label", () => t("3D view of the part. Drag to turn, right-drag to pan, scroll to zoom, about the point under the pointer; click a piece to select it, click it again to select its body, Shift-click to add one. The list on the left does the same."));
-
-  scene = new THREE.Scene();
-  setBackground();
-  const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8f96, 2.0);
-  hemi.position.set(0, 0, 1);
-  const sun = new THREE.DirectionalLight(0xffffff, 1.5);
-  sun.position.set(3, -2, 6);
-  scene.add(hemi, sun, sun.target);
-
-  camera = new THREE.PerspectiveCamera(40, 1, 0.005, 100);
-  camera.up.set(0, 0, 1);
-  camera.position.set(1.2, -1, 0.9);
-  controls = new OrbitControls(camera, cv);
-  controls.addEventListener("change", requestRender);
+  // the Part tab's own look, kept from before the shared base: the --sunken background and a nearer near plane (a part is
+  // small)
+  view = createView(host, {
+    label: () => t("3D view of the part. Drag to turn, right-drag to pan, scroll to zoom, about the point under the pointer; click a piece to select it, click it again to select its body, Shift-click to add one. The list on the left does the same."),
+    noWebGL: t("The 3D view needs WebGL, which this browser didn't provide. The list and the inspector still work."),
+    background: "--sunken", near: 0.005, far: 100, position: [1.2, -1, 0.9],
+  });
+  if (!view) return false;
+  ({ scene, camera, controls } = view);
+  const cv = view.canvas;
 
   root = new THREE.Group();
   orbit = cursorOrbit(controls, root);
@@ -133,16 +117,9 @@ export function initPartView() {
     h("span", { class: "part-pick-words" }, h("span", { id: "part-pick-text" }),
       h("span", { id: "part-pick-list", hidden: true }, L(() => t("Or click a pin or a shaft in the list: its center line.")))),
     h("button", { type: "button", class: "btn btn-small", id: "part-pick-cancel", onclick: () => cancelPick() }, L(() => t("Cancel (Esc)"))));
-  host.replaceChildren(cv, tools, legend, empty, hint);
+  view.mount(tools, legend, empty, hint);
 
-  new ResizeObserver(resize).observe(host);
-  resize();
-  cv.addEventListener("webglcontextlost", (e) => {
-    e.preventDefault();
-    host.replaceChildren(h("p", { class: "view-placeholder", role: "alert" }, t("The 3D view lost its graphics context: reload the page.")));
-  });
-  cv.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY, button: e.button }; });
-  cv.addEventListener("pointerup", onUp);
+  view.onClick(onClick);
   cv.addEventListener("pointermove", onMove);
   cv.addEventListener("pointerleave", () => setHover(null));
   const treeBox = $("#part-tree");
@@ -154,7 +131,6 @@ export function initPartView() {
   document.addEventListener("keydown", (e) => {
     if (pick && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancelPick(); }
   }, true);
-  theme.onChange(() => { setBackground(); requestRender(); });
 
   const hook = window.__scrimmagePart;
   hook.screenPos = screenPos;
@@ -163,6 +139,7 @@ export function initPartView() {
   hook.pivot = () => { const p = orbit.pivot(); return p ? p.toArray() : null; };
   hook.screenOf = (p) => toScreen(new THREE.Vector3(...p));
   hook.screenPoint = screenPoint;
+  hook.viewBase = view;
   Object.assign(view3d, { startPick, cancelPick, pickPiece, picking: () => !!pick, pickOwner: () => (pick ? pick.owner || null : null),
     pose: () => { applyPoses(); updateCogs(); drawOverlay(); requestRender(); }, solidBox });
 
@@ -172,15 +149,11 @@ export function initPartView() {
   return true;
 }
 
-function setBackground() {
-  scene.background = new THREE.Color(theme.color("--sunken"));
-}
-
 // -- building ---------------------------------------------------------------------------------------------
-function build(view) {
-  if (!renderer) return;
+function build(data) {
+  if (!view) return;
   pieces = new Map();
-  for (const p of (view && view.pieces) || []) {
+  for (const p of (data && data.pieces) || []) {
     pieces.set(p.key, { pos: decode(p.vert, Float32Array), idx: new Uint32Array(decode(p.face, Int32Array)) });
   }
   mergedSig = null;
@@ -245,7 +218,7 @@ function merge(keys, faint, body) {
 
 // After every render of the tab: re-merge when pieces moved, else recolor; the centers of gravity.
 function update() {
-  if (!renderer || !part.state) return;
+  if (!view || !part.state) return;
   const where = placement();
   const sig = JSON.stringify([...where].map(([k, w]) => [k, w.body, w.faint]));
   if (sig !== mergedSig) {
@@ -549,51 +522,20 @@ function frameAll() {
   const box = drawnBox();
   if (box.isEmpty()) return;
   const sphere = box.getBoundingSphere(new THREE.Sphere());
-  const r = Math.max(sphere.radius, 0.05);
-  const fov = THREE.MathUtils.degToRad(camera.fov);
-  const fit = Math.min(fov, 2 * Math.atan(Math.tan(fov / 2) * camera.aspect));
-  const dist = (r / Math.sin(fit / 2)) * 1.1;
   const dir = camera.position.clone().sub(controls.target);
   if (!framed || dir.lengthSq() < 1e-12 || dir.z <= 0) dir.set(1.3, -1.0, 0.9);
-  dir.normalize();
-  controls.target.copy(sphere.center);
-  camera.position.copy(sphere.center).addScaledVector(dir, dist);
-  camera.near = Math.max(0.001, dist / 100);
-  camera.far = dist * 100 + 10;
-  camera.updateProjectionMatrix();
-  controls.update();
-  requestRender();
-}
-
-function resize() {
-  const host = $("#part-view");
-  const w = Math.max(1, host.clientWidth), hgt = Math.max(1, host.clientHeight);
-  renderer.setSize(w, hgt, false);
-  renderer.domElement.style.width = "100%";
-  renderer.domElement.style.height = "100%";
-  camera.aspect = w / hgt;
-  camera.updateProjectionMatrix();
-  requestRender();
+  // the Part tab's constants: a part may be a few centimeters across
+  view.frame(sphere.center, Math.max(sphere.radius, 0.05), dir, { nearMin: 0.001, farPad: 10 });
 }
 
 export function requestRender() {
-  if (pending || !renderer) return;
-  pending = true;
-  requestAnimationFrame(() => { pending = false; renderer.render(scene, camera); });
+  if (view) view.requestRender();
 }
 
 // -- picking ----------------------------------------------------------------------------------------------
-const raycaster = new THREE.Raycaster();
-const ndc = new THREE.Vector2();
-
 export function pickAt(clientX, clientY) {
-  if (!renderer) return null;
-  const r = renderer.domElement.getBoundingClientRect();
-  if (!r.width || !r.height) return null;
-  ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
-  camera.updateMatrixWorld();
-  root.updateMatrixWorld(true);
-  raycaster.setFromCamera(ndc, camera);
+  const raycaster = view && view.ray(clientX, clientY);   // the camera's and the meshes' matrices brought up to date
+  if (!raycaster) return null;
   const shown = meshes.filter((m) => m.mesh.visible);
   const hits = raycaster.intersectObjects(shown.map((m) => m.mesh), false);
   // a solid piece wins over a faint (left-out) one in front of it
@@ -605,10 +547,7 @@ export function pickAt(clientX, clientY) {
   return { key: m.keys[j], triangle: best.faceIndex - m.triStart[j], point: best.point.toArray(), rest: rest.toArray() };
 }
 
-function onUp(e) {
-  const d = down;
-  down = null;
-  if (!d || d.button !== 0 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > CLICK_SLOP) return;
+function onClick(e) {
   if (pick) { pickClick(e); return; }
   const t = pickAt(e.clientX, e.clientY);
   const kind = part.state && part.state.mode === "plugin" ? "body" : "piece";
@@ -621,20 +560,15 @@ function onUp(e) {
 }
 
 // -- test hook --------------------------------------------------------------------------------------------
-function toScreen(v) {
-  const p = v.clone().project(camera);
-  if (p.z < -1 || p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return null;
-  const r = renderer.domElement.getBoundingClientRect();
-  return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
-}
+// Where world point v is drawn, or null when it isn't on the canvas (the base brings the matrices up to date first).
+const toScreen = (v) => view.toScreen(v, { inside: true });
 
 // A spot on the piece that a click there would hit: some of its triangles' centers, tried in turn. With `across`
 // (a robot-frame direction), only triangles whose normal is across it (within about 10 degrees); with `along`, only
 // those whose normal is along it (a flat face facing that way, or the opposite way).
 function screenPos(key, { across = null, along = null } = {}) {
-  if (!renderer) return null;
-  camera.updateMatrixWorld();
-  root.updateMatrixWorld(true);
+  if (!view) return null;
+  view.current();
   const ax = across ? new THREE.Vector3(...across).normalize() : null;
   const al = along ? new THREE.Vector3(...along).normalize() : null;
   for (const m of meshes) {
@@ -666,14 +600,13 @@ function screenPos(key, { across = null, along = null } = {}) {
 
 // Where the piece's first vertex is drawn (it moves with Try it; maybe off screen), or null.
 function screenPoint(key) {
-  if (!renderer) return null;
-  camera.updateMatrixWorld();
-  root.updateMatrixWorld(true);
+  if (!view) return null;
+  view.current();
   for (const m of meshes) {
     const j = m.keys.indexOf(key);
     if (j < 0) continue;
     const v = new THREE.Vector3().fromBufferAttribute(m.mesh.geometry.getAttribute("position"), m.vStart[j]).applyMatrix4(m.mesh.matrixWorld);
-    const q = v.project(camera), r = renderer.domElement.getBoundingClientRect();   // off screen too
+    const q = v.project(camera), r = view.canvas.getBoundingClientRect();   // off screen too
     return { x: r.left + ((q.x + 1) / 2) * r.width, y: r.top + ((1 - q.y) / 2) * r.height };
   }
   return null;

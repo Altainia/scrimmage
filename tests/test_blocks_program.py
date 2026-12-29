@@ -190,6 +190,15 @@ def test_bad_inputs_name_the_block():
     err(HEAD + "robot = 3\n", "isn't valid TOML")
 
 
+def test_a_table_a_test_file_doesnt_use_is_refused_and_a_range_is_sent_to_the_robot_file():
+    """A [range] written in the test file used to be dropped without a word, so the test ran on the plain field: the
+    field goes in the robot file, and the error says so, naming it. Any other table or key a test file doesn't have
+    is refused too, naming it."""
+    err(HEAD + '\n[range]\nfile = "2026-bump"\n', r'\[range\].*robot file, r\.toml')
+    err(HEAD + "\n[sweep]\nvalues = [1, 2]\n", r"\[sweep\].*\[test\], \[setup\] and \[\[block\]\]")
+    err('speed = 3\n' + HEAD, r"speed.*\[test\], \[setup\] and \[\[block\]\]")
+
+
 def test_move_needs_its_unit():
     err(blk('do = "move"\njoint = "a.b"\nto = 3\n'), r'block 1: say the unit \("deg", "in" or "m"\)')
     err(blk('do = "move"\njoint = "a.b"\nto = 3\nunit = "ft"\n'), "unit must be")

@@ -33,6 +33,7 @@ from pathlib import Path
 import tomlkit
 
 from .. import i18n
+from .. import units as display
 from ..i18n import translated
 from ..launcher.inputs import PRESETS
 from ..measure import cli, fit_cylinder, fit_launcher, forms, tests_direct
@@ -64,7 +65,7 @@ def reading_json(r: forms.Reading) -> dict:
     """A reading as the page draws it: its box, and the units its key may end in (the unit picker). `unit` is the
     form's; the page picks a new column's by its quantity and the Units setting (measure.js defaultUnit)."""
     units = list(UNITS[r.quantity]) if r.quantity else []
-    return {"name": r.name, "what": translated(r.what), "optional": r.optional, "type": _type(r),
+    return {"name": r.name, "what": forms.text(r.what), "optional": r.optional, "type": _type(r),
             "quantity": r.quantity,
             "units": [{"unit": u, "label": forms.UNIT_WORDS.get(u, u)} for u in units],
             "unit": (r.unit or units[0]) if units else ""}
@@ -78,20 +79,20 @@ def _fields(test: str) -> list[dict]:
 
 
 def test_json(test: str) -> dict:
-    """A test as the page shows it: forms.TEST's words (in the Language setting), picture and readings, the values
-    its trials give, and whether it is fit (shots, strokes) rather than averaged."""
-    return _test_json(test, i18n.current_language())
+    """A test as the page shows it: forms.TEST's words (in the Language and Units settings), picture and readings, the
+    values its trials give, and whether it is fit (shots, strokes) rather than averaged."""
+    return _test_json(test, i18n.current_language(), display.current_system())
 
 
 @functools.cache
-def _test_json(test: str, lang: str) -> dict:
-    """test_json() in `lang` (cached by language: the page only reads it)."""
+def _test_json(test: str, lang: str, system: str) -> dict:
+    """test_json() in `lang` and `system` (cached by both: the page only reads it)."""
     t = forms.TEST[test]
     return {"name": test, "title": translated(t.title), "gives": translated(t.gives),
-            "need": [translated(x) for x in t.need], "steps": [translated(x) for x in t.steps],
+            "need": [forms.text(x) for x in t.need], "steps": [forms.text(x) for x in t.steps],
             "picture": forms.picture(test), "setup": [reading_json(r) for r in t.setup],
             "trial": [reading_json(r) for r in t.trial], "fields": _fields(test), "value": translated(t.value),
-            "formula": translated(t.formula), "note": translated(t.note) if t.note else "", "fit": test in FITS}
+            "formula": forms.text(t.formula), "note": forms.text(t.note) if t.note else "", "fit": test in FITS}
 
 
 def _exact(r: forms.Reading, key: str) -> str | None:
@@ -382,7 +383,7 @@ class MeasureSession:
     def _read(self) -> None:
         """The file as it is now: its kind, its JSON and its summary, or why it can't be edited here."""
         self.kind, self.raw, self.file_error, self.summary = None, None, None, {}
-        self._lang = i18n.current_language()   # the language file_error and the summary are in
+        self._in = self._settings()   # the language and units file_error and the summary are in
         try:
             raw = tomltext.loads(self._sig.decode("utf-8"))
         except UnicodeDecodeError:
@@ -425,10 +426,13 @@ class MeasureSession:
             return self._state()
 
     def _words(self) -> None:
-        """The Language setting changed since the file was read: its summary and file_error again, in its words
-        (the file is the same)."""
-        if self._lang != i18n.current_language():
+        """The Language or Units setting changed since the file was read: its summary and file_error again, in those
+        words (the file is the same)."""
+        if self._in != self._settings():
             self._read()
+
+    def _settings(self) -> tuple[str, str]:
+        return i18n.current_language(), display.current_system()
 
     def _state(self) -> dict:
         self._words()

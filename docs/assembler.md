@@ -30,6 +30,9 @@ It prints a link like `http://127.0.0.1:41873/#token=...` and opens it in your d
 on 127.0.0.1 only, and every request needs the token in that link, so other programs and web pages on the machine
 can't edit your file.
 
+The first time, while there is no settings file yet, the page asks for your units and language, starting from your
+browser's locale ([The first time](settings.md#the-first-time)).
+
 With no file, the page shows **Pick where to start**: a card per group of tabs, each opening that group's chooser (see
 [The tab bar](#the-tab-bar)), and your recent files and folders. **Open ▾** in the top bar lists the recent files and
 folders from any page, and its **Browse…** clicks through folders for a robot config, scenario, bench file, folder of
@@ -105,7 +108,8 @@ the intake zone before choosing **Feeds the shooter's path** under Hand-off: tha
 
 The inspector lists the part's parameters with their units, defaults and limits. A value equal to the default is
 removed from the file (the file stays short); **Reset** next to a changed value puts the default back. **Device IDs** has one row
-per slot (a motor, an encoder, a gyro): type `PWM:3`, `DIO:4`, `TalonFX:3`, `CANcoder:9` or `Pigeon2:13`, or use
+per slot (a motor, an encoder, a gyro): type `PWM:3`, `DIO:4`, `TalonFX:3`, `CANcoder:9`, `Pigeon2:13` or `NavX3:3`
+(`NavX3:USB1` for one on USB; see [parts.md](parts.md#navx3)), or use
 **Table** for a full table and **Per motor** when a slot drives several motors. Leave a slot empty to leave it
 unbound. A field is saved when you press Enter or leave it.
 

@@ -42,7 +42,7 @@ export async function pollDevices() {
 
 const partOf = (slot) => slot.split(".")[0];
 const slotKeyOf = (slot) => slot.slice(slot.indexOf(".") + 1).replace(/\[\d+\]$/, "");
-const categoryOf = (kind) => (/encoder|CANcoder/i.test(kind) ? "encoder" : /gyro|Pigeon/i.test(kind) ? "gyro" : "motor");
+const categoryOf = (kind) => (/encoder|CANcoder/i.test(kind) ? "encoder" : /gyro|Pigeon|NavX/i.test(kind) ? "gyro" : "motor");
 // A row's suggestions as (words shown, config ID written): "TalonFX 13 on CAN_S2" -> "TalonFX:13@CAN_S2"
 const suggestions = (r) => r.suggest.map((s, i) => [s, (r.suggest_ids || [])[i] || s]);
 

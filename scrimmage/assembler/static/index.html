@@ -183,6 +183,18 @@
   </form>
 </dialog>
 
+<dialog id="bench-remove-dialog" aria-labelledby="bench-remove-title" aria-describedby="bench-remove-why">
+  <form method="dialog" novalidate>
+    <h2 id="bench-remove-title"></h2>
+    <p id="bench-remove-why" class="hint"></p>
+    <ul id="bench-remove-errors" class="error-list" role="alert" hidden></ul>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close autofocus data-i18n="Cancel">Cancel</button>
+      <button type="submit" id="bench-remove-go" class="btn btn-danger" data-i18n="Remove">Remove</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="bench-fit-dialog" class="bench-fit-dialog" aria-labelledby="bench-fit-title">
   <form method="dialog" novalidate>
     <h2 id="bench-fit-title" data-i18n="Fit for a robot: the idea at each wheel speed">Fit for a robot: the idea at each wheel speed</h2>
@@ -704,6 +716,31 @@
     <div class="dialog-actions">
       <button type="button" id="save-cancel" class="btn" data-i18n="Cancel">Cancel</button>
       <button type="submit" id="save-go" class="btn btn-primary" data-i18n="Save">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- the first run's question (firstrun.js), asked while there is no settings file yet -->
+<dialog id="first-run-dialog" aria-labelledby="first-run-title" aria-describedby="first-run-why">
+  <form id="first-run-form" method="dialog" novalidate>
+    <h2 id="first-run-title" data-i18n="Welcome to Scrimmage">Welcome to Scrimmage</h2>
+    <p id="first-run-why" class="hint" data-i18n="Choose how numbers and words are shown. These start from your browser's locale, and you can change them later in Settings.">Choose how numbers and words are shown. These start from your browser's locale, and you can change them later in Settings.</p>
+    <div class="field">
+      <label for="first-run-units" data-i18n="Units">Units</label>
+      <select id="first-run-units">
+        <option value="imperial" data-i18n="Imperial">Imperial</option>
+        <option value="metric" data-i18n="Metric">Metric</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="first-run-language" data-i18n="Language">Language</label>
+      <!-- one option per language the server has, each in its own words (firstrun.js) -->
+      <select id="first-run-language"></select>
+    </div>
+    <p id="first-run-error" class="warning" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" id="first-run-later" class="btn" data-i18n="Ask me later">Ask me later</button>
+      <button type="submit" id="first-run-save" class="btn btn-primary" data-i18n="Save">Save</button>
     </div>
   </form>
 </dialog>

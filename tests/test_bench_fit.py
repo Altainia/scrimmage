@@ -118,3 +118,73 @@ def test_a_point_with_nothing_out_is_warned_about_without_calling_it_a_jam():
               points=(p,))
     (w,) = warnings(fit)
     assert "40 rps" in w and "no ball got out" in w and "jam" not in w
+
+
+CAD_FLYWHEEL = """
+[part]
+name = "flywheel"
+format = 1
+
+[[body]]
+name = "frame"
+mass = 1.0
+geom = [{ box = [0.3, 0.2, 0.01], pos = [0.0, 0.0, -0.2] }]
+
+[[body]]
+name = "wheel"
+parent = "frame"
+mass = 0.3
+joint = { name = "wheel", hinge = "y" }
+geom = [{ cylinder = [0.0508, 0.1], axis = "y", friction = 1.2, condim = 4 }]
+
+[[motor]]
+slot = "wheel_motor"
+joint = "wheel"
+motor = "KrakenX60"
+"""
+
+CAD_FLYWHEEL_IDEA = """
+[bench]
+name = "cad_flywheel"
+
+[piece]
+preset = "2026-fuel"
+
+[shaft.shooter]
+motor = "KrakenX60"
+wheel_inertia = 0.002
+target_rps = 40.0
+kP = 0.2
+
+[[cad]]
+name = "launcher"
+part = "parts/flywheel"
+slots = { wheel_motor = "shooter" }
+
+[[inlet]]
+name = "drop"
+center = [0.0, 0.0, 0.14]
+size = [0.001, 0.001, 0.001]
+count = 1
+
+[[outlet]]
+name = "shot"
+center = [0.0, 0.0, -0.8]
+size = [3.0, 1.0, 0.2]
+
+[run]
+duration = 1.5
+"""
+
+
+def test_a_fit_reads_the_wheel_diameter_of_a_cad_parts_wheel_on_its_lead_shaft(tmp_path):
+    """An idea whose lead shaft turns a CAD part's wheel (a [[cad]] part's slot, no [[wheel]] of its own) records
+    that wheel's diameter, as it does a [[wheel]]'s: `scrimmage launcher aim` sizes the shot's exit by it, and a fit
+    without one (nan) couldn't aim at all."""
+    folder = tmp_path / "parts" / "flywheel"
+    folder.mkdir(parents=True)
+    (folder / "part.toml").write_text(CAD_FLYWHEEL, encoding="utf-8")
+    idea = tmp_path / "cad_flywheel.toml"
+    idea.write_text(CAD_FLYWHEEL_IDEA, encoding="utf-8")
+    fit = make_fit(idea, speeds=[40.0], pieces=1)
+    assert fit.lead_shaft == "shooter" and fit.wheel_diameter == pytest.approx(0.1016)
