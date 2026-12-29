@@ -6,7 +6,11 @@ Conventions (docs/parts.md is the format):
   relative to the parent body's frame.
 - Each body gets one non-colliding mesh geom (`meshes/<body>.stl`, a relative path); a body marked `collide`
   collides through it; a body marked `wheel` adds a colliding cylinder about its joint axis, a drive wheel's tread
-  (`tread = true`) when it rests on the floor, z = 0 of the Assembly (on_floor).
+  (`tread = true`) when it rests on the floor, z = 0 of the Assembly (on_floor). A component marked `bumper` is drawn
+  by its own mesh (`meshes/<body>.bumper.stl`, `collide = false`, `bumper = true`), left out of the body's, and
+  touches things by a box about it marked `bumper = true`; one marked `frame` touches things by a box about it marked
+  `frame = true` (inspection outlines the frame by those), its look staying in the body's mesh. (A CAD import's
+  bumper or frame set to only show touches things as a simple box too: scrimmage/cad/build.py.)
 - `[[loop]]` pins sit at the loop joint's origin, given in body1's frame (meters).
 - Every problem is collected and raised together as `ExportError`; nothing is written then. The folder is written
   next to `out_dir` under a temporary name and renamed into place; an existing `out_dir` is replaced only when it
@@ -25,6 +29,7 @@ from .motors import MOTOR_NAMES
 from .toml_writer import dumps
 
 OVERLAY = "scrimmage-edits.toml"
+CONTACT = ("wheel", "collide", "bumper", "frame")      # a component's contact marks (settings.contact)
 NAME_RE = re.compile(r"[A-Za-z0-9_]+$")
 WHEEL_FRICTION = 1.2
 WHEEL_OFF_AXIS_MM = 1.0
@@ -234,8 +239,9 @@ def _export(doc, out_dir):
     for comp, kind in st.contact.items():
         if comp not in comps:
             warnings.append(f"the {kind} mark was on component '{comp}', which no longer exists; dropped")
-        elif kind not in ("wheel", "collide"):
-            problems.append(f"contact mark of {label(comp)} must be \"wheel\" or \"collide\", not {kind!r}")
+        elif kind not in CONTACT:
+            problems.append(f"contact mark of {label(comp)} must be \"wheel\", \"collide\", \"bumper\" or "
+                            f"\"frame\", not {kind!r}")
         else:
             marks[comp] = kind
 
@@ -272,6 +278,12 @@ def _export(doc, out_dir):
         inertials[b.name] = (m, com, moments, irot)
         total_mass += m
         kinds = {marks[n] for n in b.comps if n in marks}
+        if b.joint is not None:
+            for n in b.comps:
+                if marks.get(n) == "frame":
+                    warnings.append(f"{label(n)} is marked as the frame, but it moves (its body '{b.name}' turns or "
+                                    f"slides on joint '{b.joint.label}'), and inspection measures the frame on the "
+                                    "robot's own body only: mark the frame on the grounded body's parts")
         if "wheel" in kinds and (b.joint is None or b.joint.type != "Revolute"):
             problems.append(f"body '{b.name}' is marked as a wheel but doesn't turn on a Revolute joint (it is "
                             + ("the grounded body" if b.joint is None else f"on {b.joint.type} '{b.joint.label}'")
@@ -479,11 +491,26 @@ def _export(doc, out_dir):
             d["inertia_rot"] = [_clean(v) for v in irot]
             kinds = {marks[n] for n in b.comps if n in marks}
             geoms = []
-            if mesh.write_body_stl(bc, b.frame_world, os.path.join(tmp, "meshes", f"{b.name}.stl")):
+            looks = [c for c in bc if marks.get(c.name) != "bumper"]
+            bumpers = [c for c in bc if marks.get(c.name) == "bumper"]
+            if mesh.write_body_stl(looks, b.frame_world, os.path.join(tmp, "meshes", f"{b.name}.stl")):
                 g = {"mesh": f"meshes/{b.name}.stl"}
                 if "collide" not in kinds:
                     g["collide"] = False
                 geoms.append(g)
+            # a body name is letters, digits and _, so <body>.bumper.stl never is another body's mesh
+            if bumpers and mesh.write_body_stl(bumpers, b.frame_world, os.path.join(tmp, "meshes",
+                                                                                     f"{b.name}.bumper.stl")):
+                geoms.append({"mesh": f"meshes/{b.name}.bumper.stl", "collide": False, "bumper": True})
+            for c in bc:
+                kind = marks.get(c.name)
+                box = mesh.bounding_box([c], b.frame_world) if kind in ("bumper", "frame") else None
+                if box is not None:
+                    g = {"box": [_clean(v) for v in box[0]]}
+                    if any(_clean(v) for v in box[1]):
+                        g["pos"] = [_clean(v) for v in box[1]]
+                    g[kind] = True
+                    geoms.append(g)
             if "wheel" in kinds:
                 radius, width, ctr = mesh.wheel_cylinder(bc, b.frame_world, (0.0, 0.0, 1.0))
                 fr = [friction[n] for n in b.comps if n in friction]

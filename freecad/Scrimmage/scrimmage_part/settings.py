@@ -8,7 +8,8 @@ never labels, so renaming a part or joint keeps its settings:
      "encoders": [{"slot", "joint", "on": "joint" | "motor", "invert"}],
      "gyros":    [{"slot", "body_comp"}],
      "mounts":   [{"name", "comp", "frame_local": [[x, y, z] mm, [w, x, y, z]]}],   # in the component's own frame
-     "mass_overrides": {comp: kg}, "contact": {comp: "wheel" | "collide"}, "wheel_friction": {comp: f},
+     "mass_overrides": {comp: kg}, "contact": {comp: "wheel" | "collide" | "bumper" | "frame"},
+     "wheel_friction": {comp: f},
      "export_dir": "..."}
 """
 

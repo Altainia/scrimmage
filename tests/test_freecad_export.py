@@ -72,6 +72,9 @@ CASES = [
     ("base2w_off_floor", "base2w", dict(contact={"WheelL": "wheel", "WheelR": "wheel"}),
      "lift(doc, ALL2W, 50.8); lift(doc, ['WheelR'], 100.0); move_axle(doc, 'AxleWheelR', 'WheelR', V(0, -250, 150.8)); "
      "upright(doc, 'AxleWheelL', 'WheelL', V(0, 250, 0))"),
+    ("arm_marks", "arm", dict(contact={"Base": "frame", "Arm": "bumper"}), None),
+    ("arm_frame_moves", "arm", dict(contact={"Arm": "frame"}), None),
+    ("arm_badmark", "arm", dict(contact={"Arm": "bumpers"}), None),
     ("bad_zero_mass", "bad_zero_mass", {}, None),
     ("bad_root_wheel", "base2w", dict(contact={"Plate": "wheel"}), None),
     ("arm_named", "arm", ARM_SETTINGS, "doc.getObject('Arm').Label = 'Long Arm'; doc.getObject('Hinge').Label = 'Main Pivot'"),
@@ -578,6 +581,44 @@ def test_collide_mark_and_no_density_warning_skipped_under_an_override(ex):
     (g,) = body(p, "Arm").geoms
     assert g.shape == "mesh" and g.collide
     assert not body(p, "Base").geoms[0].collide
+
+
+def test_bumper_and_frame_marks_export_as_marked_geoms(ex):
+    """A component marked frame gets a box about it (in its body's frame) marked frame = true, its look staying in the
+    body's mesh; one marked bumper has its look as its own mesh (collide = false, bumper = true), left out of the
+    body's mesh, and a box about it marked bumper = true to touch things by (a CAD import's bumper set to only show
+    touches as a simple box too)."""
+    s = ok(ex, "arm_marks")
+    assert not [w for w in s["warnings"] if "frame" in w]
+    p = part(ex, "arm_marks")
+    look, box = body(p, "Base").geoms
+    assert look.shape == "mesh" and look.size == "meshes/Base.stl" and not look.collide and not look.frame
+    assert box.shape == "box" and box.collide and box.frame and not box.bumper
+    assert box.size == pytest.approx((0.1, 0.04, 0.02), abs=1e-6) and box.pos == pytest.approx((0.05, 0.02, 0.01),
+                                                                                                 abs=1e-6)
+    look, box = body(p, "Arm").geoms
+    assert look.shape == "mesh" and look.size == "meshes/Arm.bumper.stl" and not look.collide and look.bumper
+    assert box.shape == "box" and box.collide and box.bumper and not box.frame
+    # the 300 x 20 x 20 mm arm, yawed 15 deg in the plane across its hinge frame: its box there
+    assert sorted(box.size) == pytest.approx([0.02, 0.3 * math.sin(math.radians(15)) + 0.02 * math.cos(math.radians(15)),
+                                              0.3 * math.cos(math.radians(15)) + 0.02 * math.sin(math.radians(15))],
+                                             abs=1e-5)
+    out = Path(ex["arm_marks"]["out_dir"])
+    assert (out / "meshes" / "Arm.bumper.stl").is_file() and not (out / "meshes" / "Arm.stl").exists()
+
+
+def test_a_frame_mark_on_a_moving_body_warns(ex):
+    s = ok(ex, "arm_frame_moves")
+    (w,) = [w for w in s["warnings"] if "frame" in w]
+    assert w == ("Arm is marked as the frame, but it moves (its body 'Arm' turns or slides on joint 'Hinge'), and "
+                 "inspection measures the frame on the robot's own body only: mark the frame on the grounded body's "
+                 "parts")
+    assert [g.frame for g in body(part(ex, "arm_frame_moves"), "Arm").geoms] == [False, True]
+
+
+def test_an_unknown_contact_mark_is_a_problem(ex):
+    (p,) = bad(ex, "arm_badmark")
+    assert p == 'contact mark of Arm must be "wheel", "collide", "bumper" or "frame", not \'bumpers\''
 
 
 # ---------------------------------------------------------------- final review fixes

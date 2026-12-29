@@ -313,3 +313,10 @@ def test_the_freecad_addons_floor_rule_is_cad_builds():
         assert export.on_floor(axis, z, 0.0508, 0.04) == want, (axis, z)
     assert [export.on_floor(a, z, 0.0508, 0.04) for a, z in cases] == [True, True, False, True, True, False, False,
                                                                        False]
+
+
+def test_the_freecad_panels_contact_marks_include_bumper_and_frame():
+    """The panel's Contact choice lists export.CONTACT after its blank (panel.py needs the GUI to import)."""
+    export = addon_module("scrimmage_part.export")
+    assert export.CONTACT == ("wheel", "collide", "bumper", "frame")
+    assert "exporter.CONTACT" in (ADDON / "scrimmage_part" / "panel.py").read_text()
