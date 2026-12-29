@@ -737,6 +737,60 @@ def test_plugin_part_shows_and_clears_what_was_changed_here(browser, tmp_path, m
     assert not logs, f"browser errors: {logs}"
 
 
+def test_plugin_wheel_shows_the_plugins_drive_wheel_answer_and_a_choice_marks_it_changed_here(browser, tmp_path,
+                                                                                               monkeypatch):
+    """A copy of tests/parts/intake with two plugin wheels: `drive` (the add-on made its cylinder a tread) and `idler`
+    (not one). Drive wheel (tread) shows on both, its first choice the plugin's answer, marked From the CAD plugin;
+    choosing No writes tread = false in scrimmage-edits.toml and marks it Changed here. The roller (no wheel cylinder)
+    has no such row."""
+    monkeypatch.setenv("SCRIMMAGE_RECENT", str(tmp_path / "recent.json"))
+    monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("SCRIMMAGE_FOLDERS", str(tmp_path / "folders.json"))
+    folder = tmp_path / "intake"
+    shutil.copytree(Path(__file__).resolve().parent / "parts" / "intake", folder)
+    with open(folder / "part.toml", "a") as f:
+        for name, tread in (("drive", "true"), ("idler", "false")):
+            f.write(f'\n[[body]]\nname = "{name}"\nparent = "frame"\nmass = 0.2\n'
+                    f'geom = [{{ cylinder = [0.05, 0.04], axis = "y", friction = 1.2, condim = 4, tread = {tread} }}]\n'
+                    f'joint = {{ name = "{name}", hinge = "y" }}\n')
+    overlay = folder / "scrimmage-edits.toml"
+    srv = Server(folder, cwd=tmp_path)
+    ctx = browser.new_context(viewport={"width": 1500, "height": 950})
+    logs = []
+    try:
+        page = ctx.new_page()
+        page.set_default_timeout(30000)
+        page.on("pageerror", lambda e: logs.append(f"pageerror: {e}"))
+        page.goto(srv.url)
+        page.wait_for_function("window.__scrimmagePart && __scrimmagePart.store.state"
+                               " && __scrimmagePart.store.state.mode === 'plugin'")
+        _pick_body(page, "roller")
+        page.locator('#part-inspector [data-field="kg"]').wait_for()
+        assert page.locator("#part-tread").count() == 0
+        _pick_body(page, "idler")
+        sel = page.locator("#part-tread")
+        expect(sel).to_have_value("auto")
+        expect(sel.locator("option[value=auto]")).to_have_text("From the CAD plugin: no")
+        expect(page.locator('#part-inspector [data-field="tread"] .hint').first).to_contain_text(
+            "The CAD plugin didn't make it a drive wheel")
+        _pick_body(page, "drive")
+        expect(sel.locator("option[value=auto]")).to_have_text("From the CAD plugin: yes (it rests on the floor)")
+        expect(sel).to_have_value("auto")
+        row = page.locator('#part-inspector [data-field="tread"]')
+        assert row.get_attribute("data-from") == "plugin" and "From the CAD plugin." in row.inner_text()
+        expect(row.locator(".hint").first).to_contain_text("rests on the floor")
+        _edit(page, lambda: page.select_option("#part-tread", "no"))
+        assert tomllib.loads(overlay.read_text()) == {"body": {"drive": {"tread": False}}}
+        assert _body(page, "drive")["tread"] is False and _body(page, "drive")["changed"] == ["tread"]
+        page.wait_for_function("document.querySelector('#part-inspector [data-field=\"tread\"]').dataset.from === 'here'")
+        expect(sel).to_have_value("no")
+        assert "Changed here." in row.inner_text()
+    finally:
+        close_context(ctx)
+        srv.stop()
+    assert not logs, f"browser errors: {logs}"
+
+
 def test_stops_picker_stiffens_a_joints_range(browser, tmp_path, monkeypatch):
     """The joint's Stops picker (under More): offered once the joint has a range; Stiff writes limit_solref
     (to scrimmage-edits.toml in plugin mode), Normal takes it out again."""
