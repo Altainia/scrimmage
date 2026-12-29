@@ -6,7 +6,7 @@ again on every export; the overlay holds the student's edits and survives that).
     mass = 2.5                         # kg; the body's inertia scales with it (center of mass kept)
     collision = "wheel"                # none | wheel | shaped | simple, as in the CAD import
     grip = "nitrile"                   # the body's grip material, or a measured friction (parts/grip.py)
-    tread = true                       # its wheel cylinder is a drive wheel's tread (false: not one); unset: the plugin's
+    tread = true                       # its wheel cylinder is a drive wheel's tread (false: not); unset: the plugin's
     [body.<name>.joint]                # range, spring, damping, frictionloss, limit_solref, as in part.toml
     [[motor]] [[encoder]] [[gyro]] [[mount]]     # added to the part, same shape as in part.toml
 

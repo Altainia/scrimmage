@@ -410,6 +410,52 @@ def test_plugin_folder_mode_edits_overlay(part_app, tmp_path):
     assert _post(c, "/api/part/reimport", {"version": st["version"]})[0] == 400
 
 
+PLUGIN_WHEEL = """
+[[body]]
+name = "drive"
+parent = "base"
+mass = 0.3
+geom = [{ mesh = "meshes/arm.obj", collide = false },
+        { cylinder = [0.05, 0.04], axis = "y", friction = 1.2, condim = 4, tread = true }]
+joint = { name = "drive_axle", hinge = "y" }
+"""
+
+
+def test_the_part_tab_sets_a_plugin_wheels_drive_wheel_choice(part_app, tmp_path):
+    """Plugin mode: a body with a wheel cylinder says so (wheel), with the plugin's own answer (tread_auto: its
+    cylinder's tread) and the overlay's (tread, None when unset); set_tread writes the overlay's tread (none clears it),
+    Undo takes it back, and a body with no wheel cylinder or a tread that isn't true, false or none is refused."""
+    d = _plugin_folder(tmp_path)
+    (d / "part.toml").write_text(PLUGIN + PLUGIN_WHEEL)
+    c, _ = part_app(d)
+    bodies = {b["name"]: b for b in _state(c)["bodies"]}
+    assert bodies["drive"]["wheel"] and bodies["drive"]["tread_auto"] is True and bodies["drive"]["tread"] is None
+    assert not bodies["arm"]["wheel"] and bodies["arm"]["tread_auto"] is None
+    s, st = _edit(c, "set_tread", body="drive", tread=False)
+    assert s == 200, st
+    assert tomllib.loads((d / "scrimmage-edits.toml").read_text()) == {"body": {"drive": {"tread": False}}}
+    drive = next(b for b in st["bodies"] if b["name"] == "drive")
+    assert drive["tread"] is False and drive["tread_auto"] is True and drive["changed"] == ["tread"]
+    assert not any(g.tread for g in load_part(d).bodies[2].geoms)
+    s, st = _edit(c, "set_tread", body="drive", tread=None)
+    assert s == 200 and not (d / "scrimmage-edits.toml").exists()
+    s, st = _post(c, "/api/part/undo", {"version": st["version"]})
+    assert s == 200 and tomllib.loads((d / "scrimmage-edits.toml").read_text()) == {"body": {"drive": {"tread": False}}}
+    s, st = _post(c, "/api/part/undo", {"version": st["version"]})
+    assert s == 200 and not (d / "scrimmage-edits.toml").exists()
+    assert any(g.tread for g in load_part(d).bodies[2].geoms)
+    s, b = _edit(c, "set_tread", body="arm", tread=True)
+    assert s == 400 and b["field"] == "body" and "wheel" in b["message"], b
+    s, b = _edit(c, "set_tread", body="drive", tread="yes")
+    assert s == 400 and b["field"] == "tread", b
+    # set to touch things as a wheel here, the arm has a wheel cylinder: the plugin made no tread of it
+    s, st = _edit(c, "set_collision", body="arm", mode="wheel")
+    arm = next(b for b in st["bodies"] if b["name"] == "arm")
+    assert s == 200 and arm["wheel"] and arm["tread_auto"] is False
+    s, st = _edit(c, "set_tread", body="arm", tread=True)
+    assert s == 200 and next(b for b in st["bodies"] if b["name"] == "arm")["changed"] == ["collision", "tread"]
+
+
 def test_import_made_folder_opens_its_import(part_app, tmp_path):
     c, _ = part_app()
     _built(c)
