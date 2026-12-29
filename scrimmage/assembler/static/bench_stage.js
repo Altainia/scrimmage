@@ -1,9 +1,10 @@
-// The Bench tab's stage (the idea or result shown, its picture, headlines and table) and the strip of the other ideas
-// (bench.js is the tab's store).
+// The Bench tab's stage (the idea or result shown, its picture, headlines and table); the strip under it is
+// bench_strip.js (bench.js is the tab's store).
 
 import { $, h, apiFile } from "./app.js";
 import { units } from "./units.js";
 import { t } from "./i18n.js";
+import { renderStrip } from "./bench_strip.js";
 import { bench, stageHooks, who, DID, JOB, changes, jobFailures, ideaOf, shownIdea, base, ideaName, ago, parseKey,
   applyState, emptyNote, missingNote, cantRun } from "./bench.js";
 import { kindOf } from "./bench_fields.js";
@@ -15,7 +16,7 @@ function ticks(text) {
 
 // -- pictures (token-protected files, fetched into blob: URLs) ----------------------------------------
 const pics = new Map();   // path -> {stamp, url, waiting}
-function picture(path, stamp) {
+export function picture(path, stamp) {
   if (!path) return null;
   const have = pics.get(path);
   if (have && have.stamp === stamp) return have.url;
@@ -110,7 +111,7 @@ export function sinceLine(now, was) {
   return parts.length ? t("Since the last run: {changes}", { changes: parts.join("; ") }) : t("The same as the last run.");
 }
 
-const listOf = (xs) => (xs.length < 2 ? xs.join("") : t("{list} and {last}", { list: xs.slice(0, -1).join(", "), last: xs[xs.length - 1] }));
+export const listOf = (xs) => (xs.length < 2 ? xs.join("") : t("{list} and {last}", { list: xs.slice(0, -1).join(", "), last: xs[xs.length - 1] }));
 
 // The stage's words for the session's result: {name, author, idea, changed, failed}.
 export function resultWords(r) {
@@ -135,6 +136,13 @@ export function changedLine(i) {
   const ed = ch ? { t: ch.t, text: ch.own ? t("edited on this page {ago}", { ago: ago(ch.t) }) : t("changed outside this page {ago}", { ago: ago(ch.t) }) } : null;
   const last = ran && ed ? (ran.t >= ed.t ? ran : ed) : ran || ed;
   return last ? last.text : "";
+}
+
+// A results folder as the session folder sees it (`bounce_bar-sweep/20261228-101500`: a page sweep's dated folder
+// names its idea too), else its last name.
+function inFolder(path, folder) {
+  const p = String(path || ""), f = String(folder || "");
+  return f && p.length > f.length + 1 && p.startsWith(f) && "/\\".includes(p[f.length]) ? p.slice(f.length + 1) : base(p);
 }
 
 export function renderStage() {
@@ -166,7 +174,7 @@ export function renderStage() {
   $("#bench-edit").title = stageHooks.edit ? t("Edit the shape in 3D") : t("Edit the shape in 3D (coming next)");
   // a result is on stage: Run, Edit shape and Change it act on one of its ideas, so they say which, on the buttons
   // (set before the no-ideas return, so they never keep a deleted idea's name)
-  const named = bench.resultShown && s.result && i ? i.name : null;
+  const named = bench.result && i ? i.name : null;
   $("#bench-run").textContent = named ? t("Run {name}", { name: named }) : t("Run");
   $("#bench-change-run").textContent = named ? t("Run {name}", { name: named }) : t("Run");
   $("#bench-edit").textContent = named ? t("Edit {name}'s shape", { name: named }) : t("Edit shape");
@@ -189,7 +197,7 @@ export function renderStage() {
   }
   $("#tab-bench .bench-by").hidden = false;
   $("#bench-gallery").disabled = false;
-  const r = bench.resultShown ? s.result : null;   // the session's sweep or compare, in place of the idea's run
+  const r = bench.result;   // a sweep or compare, in place of the idea's run
   const words = r ? resultWords(r) : null;
   $("#bench-name").textContent = words ? words.name : i.name;
   $("#bench-author").textContent = words ? words.author : i.author || t("someone");
@@ -229,7 +237,7 @@ export function renderStage() {
   const heads = lt ? lt.headlines.filter((x) => x !== lt.uncalibrated) : [];
   $("#bench-headlines").replaceChildren(...heads.map((x) => h("li", {}, ...ticks(x))));
   if (r && r.ok !== false && !(r.table && r.table.rows.length)) {
-    $("#bench-headlines").append(h("li", { class: "bench-head-note", text: t("Its numbers are in {file}.", { file: base(r.out) }) }));
+    $("#bench-headlines").append(h("li", { class: "bench-head-note", text: t("Its numbers are in {file}.", { file: inFolder(r.out, s.folder) }) }));
   }
   const since = $("#bench-since");
   const sinceText = lt && lt.ok !== false && !why ? sinceLine(lt.numbers, lt.previous) : "";
@@ -279,31 +287,5 @@ export function cardResult(n) {
   return t("{out}, {speed} {unit}", { out, speed, unit: units.name("speed") });
 }
 
-export function renderStrip() {
-  const s = bench.state;
-  if (!s) return;
-  const r = s.result;
-  const rUrl = r ? picture((r.pictures || [])[0] || null, `${r.t}`) : null;
-  const card = r && !bench.resultShown ? h("button", { type: "button", class: "bench-card bench-card-result", dataset: { result: r.kind },
-    title: t("Put the newest result back on the stage"),
-    onclick: () => { bench.pick = null; bench.pickResult = true; applyState(bench.state, true); } },
-  rUrl ? h("img", { class: "bench-thumb", src: rUrl, alt: "" })
-    : h("span", { class: "bench-thumb bench-thumb-empty", text: r.kind === "compare" ? t("comparison") : t("sweep") }),
-  h("strong", { class: "bench-card-name", text: r.kind === "compare" ? t("The comparison") : t("The sweep") }),
-  h("span", { class: "bench-card-author", text: listOf(r.files.map(ideaName)) })) : null;
-  // every idea, the one on stage too (marked: you are here), so the strip is the same list wherever you are
-  $("#bench-strip").replaceChildren(...(card ? [card] : []), ...(s.ideas.length ? s.ideas.map((i) => {
-    const lt = i.latest;
-    const url = picture(lt && lt.pictures ? lt.pictures.path_side : null, lt ? `${lt.t}` : "");
-    const here = !bench.resultShown && i.file === bench.shown;
-    const line = lt && lt.ok !== false ? cardResult(lt.numbers) : "";
-    return h("button", { type: "button", class: "bench-card", dataset: { file: i.file }, title: i.idea || i.name,
-      "aria-current": here ? "true" : null,
-      onclick: () => { bench.pick = i.file; bench.pickResult = false; applyState(bench.state, true); } },
-      url ? h("img", { class: "bench-thumb", src: url, alt: "" }) : h("span", { class: "bench-thumb bench-thumb-empty", text: lt ? "" : t("not run") }),
-      h("strong", { class: "bench-card-name", text: i.name }),
-      line ? h("span", { class: "bench-card-result-line", text: line }) : null,
-      h("span", { class: "bench-card-author", text: i.author || "" }),
-      i.problems.some((p) => p.level === "error") ? h("span", { class: "dot dot-error", title: t("has problems") }) : null);
-  }) : [h("p", { class: "hint", text: t("Other ideas in this folder show here.") })]));
-}
+// What a sweep swept: the CSV's columns that aren't its numbers (the swept keys), [] for a compare or without a table.
+export const sweptKeys = (r) => (r.kind === "sweep" && r.table ? r.table.columns.filter((c) => !COLUMN[c]) : []);

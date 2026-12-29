@@ -183,6 +183,18 @@
   </form>
 </dialog>
 
+<dialog id="bench-remove-dialog" aria-labelledby="bench-remove-title" aria-describedby="bench-remove-why">
+  <form method="dialog" novalidate>
+    <h2 id="bench-remove-title"></h2>
+    <p id="bench-remove-why" class="hint"></p>
+    <ul id="bench-remove-errors" class="error-list" role="alert" hidden></ul>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close autofocus data-i18n="Cancel">Cancel</button>
+      <button type="submit" id="bench-remove-go" class="btn btn-danger" data-i18n="Remove">Remove</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="bench-fit-dialog" class="bench-fit-dialog" aria-labelledby="bench-fit-title">
   <form method="dialog" novalidate>
     <h2 id="bench-fit-title" data-i18n="Fit for a robot: the idea at each wheel speed">Fit for a robot: the idea at each wheel speed</h2>

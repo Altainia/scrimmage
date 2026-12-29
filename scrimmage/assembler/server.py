@@ -104,7 +104,7 @@ CLI on this computer:
 Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's file name in the session folder:
   GET  /api/bench/state[?since=N]  -> {version, folder, display_folder, stage: file|null, lock: {source, file, pid,
         since}|null, ideas: [{file, name, author, idea, read_only_reason, problems: [{level: error|warning, key,
-        message}], focus: [keys], can_undo, can_redo, latest}], result}; long-polls like /api/robot/state. The ideas are
+        message}], focus: [keys], can_undo, can_redo, latest}], result, results}; long-polls like /api/robot/state. The ideas are
         the folder's *.toml files with a top-level [bench] table, the most recently edited or run first; stage is
         the one edited or run last by anyone (page, agent or CLI), or the next most recent when it is deleted. lock
         is who holds the session's run lock. A file that isn't valid TOML is listed with read_only_reason and its
@@ -125,9 +125,15 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
         older than its results.csv; [] when it failed or wrote none], table: {columns: [the swept keys (a
         compare: idea), then out, jammed, exit_speed, elevation_deg, spin_rps, speed_drop_pct, peak_load_n as the
         CSV has them], rows: [[text cells]] (the first 40)} from results.csv / compare.csv, null when it failed or
-        has none, on_stage: true while nothing has moved the stage since it (an edit or a run of any idea, by
-        anyone, turns it false; after a restart, true when no idea's file or run is newer)}. The page shows the
-        result on the stage while on_stage is true, and an idea's latest when it is clicked.
+        has none, id: the event's place in the log (its seq), own: true when its folder is a dated one the page made
+        for it alone (Remove deletes it), swept: a sweep of one number's {key (meters key), column (the CSV's),
+        values: [every row's, as the file writes the key]} (what Redo fills the dialog with), else null, on_stage: true while nothing has moved the stage
+        since it (an edit or a run of any idea, by anyone, turns it false; after a restart, true when no idea's
+        file or run is newer)}. results: every kept sweep and compare, newest first (result is the first), each as
+        result is (on_stage false but for the first): one per results folder (the newest event that wrote it), the
+        newest KEEP_RESULTS (10) sweeps of each idea and the newest 10 compares; the strip's result cards. The page
+        shows the result on the stage while on_stage is true, a kept one when its card is clicked, and an idea's
+        latest when the idea is clicked.
         Outside changes (files, log, focus, lock) show within 0.25 s.
   GET  /api/bench/fields           -> bench.fields.fields_payload(): every field's help, unit, choices and limit;
         `added`: what Add puts in a new entry of each section.
@@ -171,7 +177,12 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
         errors or is read-only; 404 for an unknown idea.
   POST /api/bench/sweep            -> body {file, key, values}: runs the idea once per value of `key` (a dotted
         key, checked against the idea) in place of its own [sweep] (its [[chart]]s are dropped; the chart is exit
-        speed against `key`); results.csv and the chart in <folder>/<stem>-sweep/. values a non-empty list. The
+        speed against `key`); results.csv and the chart in a new dated folder, <folder>/<stem>-sweep/<YYYYMMDD-HHMMSS>[-n]/ (the oldest such
+        folders past 10 deleted). With replaces: <a kept sweep's id> (a redo), the new sweep takes that sweep's
+        place: once it is done the old one is taken off the list (a "remove" log event; its folder deleted when its
+        own) before the new one is logged, so it never pushes another sweep past the 10; a failed or stopped redo
+        leaves the old one and nothing of its own (refused, field replaces, when it isn't a kept sweep of this
+        idea). values a non-empty list. The
         file is never changed. {ok: true, id}; 200 {ok: false, errors} (field key or values) as for run.
   POST /api/bench/fit              -> body {file, speeds?: [rps...], shaft?, hood?: {curve, angles: [deg...]},
         pieces?}: as `bench fit` (the idea at each wheel speed, and hood angle with `hood`); the fit in
@@ -192,8 +203,12 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
         (/api/app/open) with #robot&token=…&add_bench=<idea path>, which opens the Robot tab's Add for the idea
         (the page takes add_bench out of the hash at once). An idea's include files are never listed as robots.
   POST /api/bench/compare          -> body {files: [two or more different ideas]}: as `bench compare` (the first
-        idea's piece, each idea's own feed); compare.csv and compare.png in <folder>/compare-results/. {ok: true, id}; 200
+        idea's piece, each idea's own feed); compare.csv and compare.png in a new dated folder in <folder>/compare-results/ (as a sweep's). {ok: true, id}; 200
         {ok: false, errors} as for run.
+  POST /api/bench/remove_result    -> body {id: a kept result's id}: takes that sweep or compare off the list (a
+        "remove" event in the session log, so it no longer counts toward the 10) and deletes its folder when it is
+        its own (a dated folder the page made); a terminal's or the agent's folder is left. {ok: true, deleted};
+        404 for an id that isn't a kept result (only kept results' folders can be deleted); 409 while a job runs.
   POST /api/bench/gallery          -> body {}: as `bench gallery` on the folder; writes <folder>/gallery.html.
         {ok: true, id}.
         Jobs run one at a time, in order, on one worker thread of this editor, each holding the editor's
