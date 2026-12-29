@@ -440,16 +440,16 @@ ramp it can't crawl up).
 
 | speed (m/s) | peak gap (m) | air time (s) | landing (m) | peak pitch (deg) | peak roll (deg) | peak tilt (deg) | tipped | stranded | landed on balls | crossed | pass |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 0.010 | 0.046 | 0.01 | 16.6 | 0.3 | 16.6 | no | no | no | yes | yes |
-| 1.5 | 0.010 | 0.022 | 0.44 | 17.6 | 0.0 | 17.6 | no | no | no | yes | yes |
-| 2 | 0.036 | 0.128 | 0.57 | 21.9 | -0.8 | 21.9 | no | no | no | yes | yes |
-| 2.5 | 0.084 | 0.140 | 0.90 | 18.8 | 0.6 | 18.8 | no | no | no | yes | no |
-| 3 | 0.144 | 0.142 | 0.72 | -39.2 | -7.2 | 39.2 | no | no | yes | yes | no |
-| 3.5 | 0.177 | 0.165 | 3.08 | 88.1 | 180.0 | 180.0 | yes | yes | yes | yes | no |
-| 4 | 0.176 | 0.268 | 2.35 | 88.8 | -180.0 | 180.0 | yes | yes | yes | yes | no |
+| 1 | 0.011 | 0.051 | 0.01 | 16.7 | -0.0 | 16.7 | no | no | no | yes | yes |
+| 1.5 | 0.011 | 0.025 | 0.44 | 18.3 | -0.0 | 18.3 | no | no | no | yes | yes |
+| 2 | 0.034 | 0.136 | 0.58 | 22.1 | -0.3 | 22.1 | no | no | no | yes | yes |
+| 2.5 | 0.078 | 0.133 | 0.79 | 21.3 | -0.0 | 21.3 | no | no | no | yes | no |
+| 3 | 0.123 | 0.143 | 2.46 | -42.4 | -2.7 | 42.4 | no | no | yes | yes | no |
+| 3.5 | 0.171 | 0.234 | 1.11 | 89.9 | -180.0 | 180.0 | yes | yes | yes | yes | no |
+| 4 | 0.202 | 0.253 | 1.28 | -16.7 | 2.5 | 16.7 | no | no | yes | yes | no |
 
 **speed limit over bump: 2 m/s**. With `--set elevator.carriage=0.9` the limit drops to 1 m/s: at 1.5 m/s the
-top-heavy robot pitches further off the crest (27 deg), rides onto the FUEL and is stranded, and at 2 m/s it lands
+top-heavy robot pitches further off the crest (44 deg), rides onto the FUEL and is stranded, and at 2 m/s it lands
 on the FUEL and tips.
 
 `2026-bump`'s FUEL lies 0.45 m past the far toe, where a robot that leaves the bump too fast lands. The run goes on
@@ -460,8 +460,8 @@ elevator down, lands without tipping up to 4 m/s and the limit is still 2 m/s (t
 ### In a robot program: the fast-mode sample
 
 `configs/fastmode_bump.toml` is the same robot on `2026-bump` with `bumper_clearance = 0.08`, clearing both the
-approach angle and breakover. Its sweep gives the same limits, 2 m/s elevator down and 1 m/s up (0.058 m of gap at
-2.25 m/s). The fast-mode sample's "Over the Bump" autos ([docs/fast-mode.md](fast-mode.md#over-the-2026-bump)) put
+approach angle and breakover. Its sweep gives the same limits, 2 m/s elevator down and 1 m/s up (0.052 m of gap at
+2.25 m/s, elevator down). The fast-mode sample's "Over the Bump" autos ([docs/fast-mode.md](fast-mode.md#over-the-2026-bump)) put
 those in `ScrimmageConstants`, and their scenarios check them:
 
 ```toml
