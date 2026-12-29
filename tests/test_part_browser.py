@@ -791,6 +791,49 @@ def test_plugin_wheel_shows_the_plugins_drive_wheel_answer_and_a_choice_marks_it
     assert not logs, f"browser errors: {logs}"
 
 
+def test_plugin_body_is_marked_a_bumper_or_the_frame_here(browser, tmp_path, monkeypatch):
+    """A copy of tests/parts/intake: its frame body shows It's a bumper and It's the frame, From the CAD plugin;
+    ticking It's the frame writes frame = true in scrimmage-edits.toml, marks it Changed here and grays out It's a
+    bumper; Undo takes it back."""
+    monkeypatch.setenv("SCRIMMAGE_RECENT", str(tmp_path / "recent.json"))
+    monkeypatch.setenv("SCRIMMAGE_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("SCRIMMAGE_FOLDERS", str(tmp_path / "folders.json"))
+    folder = tmp_path / "intake"
+    shutil.copytree(Path(__file__).resolve().parent / "parts" / "intake", folder)
+    overlay = folder / "scrimmage-edits.toml"
+    srv = Server(folder, cwd=tmp_path)
+    ctx = browser.new_context(viewport={"width": 1500, "height": 950})
+    logs = []
+    try:
+        page = ctx.new_page()
+        page.set_default_timeout(30000)
+        page.on("pageerror", lambda e: logs.append(f"pageerror: {e}"))
+        page.goto(srv.url)
+        page.wait_for_function("window.__scrimmagePart && __scrimmagePart.store.state"
+                               " && __scrimmagePart.store.state.mode === 'plugin'")
+        _pick_body(page, "frame")
+        page.locator("#part-frame").wait_for()
+        bumper_row = page.locator('#part-inspector [data-field="bumper"]')
+        frame_row = page.locator('#part-inspector [data-field="frame"]')
+        assert bumper_row.get_attribute("data-from") == "plugin" and frame_row.get_attribute("data-from") == "plugin"
+        assert "From the CAD plugin." in frame_row.inner_text()
+        assert not page.is_checked("#part-frame") and not page.is_checked("#part-bumper")
+        _edit(page, lambda: page.check("#part-frame"))
+        assert tomllib.loads(overlay.read_text()) == {"body": {"frame": {"frame": True}}}
+        assert _body(page, "frame")["frame"] is True and _body(page, "frame")["changed"] == ["frame"]
+        page.wait_for_function("document.querySelector('#part-inspector [data-field=\"frame\"]').dataset.from === 'here'")
+        assert "Changed here." in frame_row.inner_text()
+        assert page.is_checked("#part-frame") and page.is_disabled("#part-bumper")
+        with page.expect_response(lambda r: r.url.split("?")[0].endswith("/api/part/undo")):
+            page.click("#undo")
+        page.wait_for_function("__scrimmagePart.store.state.bodies.find(b => b.name === 'frame').frame === false")
+        assert not overlay.exists()
+    finally:
+        close_context(ctx)
+        srv.stop()
+    assert not logs, f"browser errors: {logs}"
+
+
 def test_stops_picker_stiffens_a_joints_range(browser, tmp_path, monkeypatch):
     """The joint's Stops picker (under More): offered once the joint has a range; Stiff writes limit_solref
     (to scrimmage-edits.toml in plugin mode), Normal takes it out again."""
