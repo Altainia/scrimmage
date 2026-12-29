@@ -41,8 +41,9 @@ folder beside the bench file.
 
 `scrimmage edit` with no file shows **Pick where to start**: a card for each group of tabs (Bench; Part, Setup and
 Test; Robot and Drive; Measure) and the files you opened lately. A card's button opens that group's chooser, the same
-one its tab opens: that kind's files (opened lately first, then those in the folder), and **New…**. **New idea
-session…** asks for a folder name and makes the folder.
+one its tab opens: that kind's files (opened lately first, then those in the folder), and a button to make a new one.
+The Bench card's **An idea session…** lists idea sessions, and its **New idea session…** asks for a folder name and
+makes the folder.
 
 From any page, the **Bench** tab opens the chooser of idea sessions, and **Open ▾** in the top bar lists what you
 opened lately, with **Browse…** to click through folders: back to last week's shooter ideas while you work on intakes
@@ -68,7 +69,8 @@ The stage is the newest idea: the one that was edited or run last, by anyone. It
 
 A banner says when someone else is running (the agent, or `scrimmage bench run` in a terminal): "agent is running
 bounce bar". A run that fails shows "The run failed" and the reason. If the simulation's own energy check fails, the
-page says the simulation went wrong, not your design; tell the person who runs scrimmage.
+page says the simulation went wrong, not your design: run it again, or ask the agent (or the person who runs
+scrimmage) to look.
 
 If an idea has never been run, the stage says so and shows no picture: press **Run**.
 
