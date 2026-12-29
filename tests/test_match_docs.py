@@ -79,6 +79,12 @@ def test_set_match_is_documented_with_its_parameters():
     assert "docs/match.md" in readme_row
 
 
+def test_set_match_tells_agents_wpilib_2027s_game_data_calls():
+    """An agent writing robot code from set_match's description gets WPILib 2027's names, not 2026's."""
+    words = mcp_server.set_match.__doc__
+    assert "getGameData" in words and "get_game_data" in words and "getGameSpecificMessage" not in words
+
+
 def test_the_readme_lists_every_scenario_key():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     block = readme.split("## Scenario files", 1)[1].split("```toml\n", 1)[1].split("```", 1)[0]
