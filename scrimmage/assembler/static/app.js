@@ -18,6 +18,7 @@ import { renderLibrary, initLibrary, openAddIdea } from "./library.js";
 import { renderTree } from "./tree.js";
 import { renderInspector, placeErrors } from "./inspector.js";
 import { units } from "./units.js";
+import "./firstrun.js";   // asks for Units and Language once, over whatever page opens
 import { i18n, t, tn } from "./i18n.js";
 import { theme } from "./theme.js";
 import { settings } from "./settings.js";

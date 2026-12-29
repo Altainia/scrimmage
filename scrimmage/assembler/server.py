@@ -83,7 +83,7 @@ App (`/api/app/*`; in every mode):
 Settings (`/api/settings`; in every mode). The user's settings (scrimmage/settings.py), shared by every editor and the
 CLI on this computer:
   GET  /api/settings[?catalog=V]   -> {units: imperial|metric, table, language, languages, catalog_version, catalog,
-        theme, warning}: the
+        theme, warning, first_run}: the
         Units setting (`scrimmage --units` wins over the file for its run), the unit table every display formats with
         (units.table_json(): {systems, kinds, units: {system: {kind: {name, factor, decimals}}}, aliases, keys,
         lengths}), the Language setting (a tag of languages; `--language` wins likewise), languages {tag: name}
@@ -94,9 +94,12 @@ CLI on this computer:
         (system|light|dark: index.html is served with it on <html data-theme>, so the first paint is in it), and why
         the settings file is being ignored, in whole or for one setting (it can't be read, isn't TOML or has a bad
         value: the defaults apply), else null. The file is read again when it changes on disk; the page polls this every few seconds to
-        pick that up.
-  POST /api/settings               -> body {units?, language?, theme?}: saves them in the settings file (and, under
-        `--units` or `--language`, for this run too); answers as GET does. 400 for another value or none of them.
+        pick that up. first_run: there is no settings file yet, so the page asks for Units and Language (settings.first_run():
+        not under --units, --language or $SCRIMMAGE_FIRST_RUN=0, nor after ask_later).
+  POST /api/settings               -> body {units?, language?, theme?, ask_later?}: saves them in the settings file
+        (and, under `--units` or `--language`, for this run too); answers as GET does. ask_later: true saves nothing and
+        makes first_run false until the editor is started again. 400 for another value, or none of the three and no
+        ask_later.
 
 Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's file name in the session folder:
   GET  /api/bench/state[?since=N]  -> {version, folder, display_folder, stage: file|null, lock: {source, file, pid,
@@ -727,6 +730,7 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
         self.port = port
         self.token = secrets.token_urlsafe(24)
         self.url: str | None = None               # the page's address, once started
+        self.ask_later = False                    # the first-run question was closed: not again in this run
         self._opened_at = -math.inf               # when a hand-over last opened the browser
         self.extra_folders: list[Path] = []
         self.robot: ConfigDoc | None = None

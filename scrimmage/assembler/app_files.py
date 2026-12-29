@@ -120,14 +120,16 @@ class FilesMixin:
         version = i18n.catalog_version(language)
         out = {"units": settings.current_units(), "table": units.table_json(), "language": language,
                "languages": i18n.languages(), "catalog_version": version, "theme": settings.load().theme,
-               "warning": settings.problem_words()}
+               "warning": settings.problem_words(),
+               "first_run": settings.first_run() and not self.ask_later}
         if have != version:
             out["catalog"] = i18n.catalog_json(language)
         return out
 
     def set_settings(self, body: dict) -> dict:
         """Save the Units, Language or Theme setting (or several). Under `scrimmage --units` or `--language` the menu still
-        switches: this run follows it too."""
+        switches: this run follows it too. `ask_later: true` (the first-run question closed without a choice) saves
+        nothing and stops asking until the editor is started again."""
         changes = {}
         try:
             if "units" in body:
@@ -136,14 +138,18 @@ class FilesMixin:
                 changes["language"] = settings.check_language(body["language"])
             if "theme" in body:
                 changes["theme"] = settings.check_theme(body["theme"])
-            if not changes:
+            later = body.get("ask_later") is True
+            if not changes and not later:
                 raise ValueError("send units, language or theme to change")
-            settings.save(**changes)
+            if changes:
+                settings.save(**changes)
         except ValueError as e:
             raise ApiError(400, str(e)) from None
         except OSError as e:
             raise ApiError(500, i18n.t("can't save {path}: {why}", path=settings.settings_path(),
                                        why=e.strerror or e)) from None
+        if later:
+            self.ask_later = True
         if "units" in changes and settings.overridden():
             settings.set_override(changes["units"])
         if "language" in changes and settings.language_overridden():

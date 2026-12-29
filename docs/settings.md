@@ -3,12 +3,27 @@
 The editor's top bar has a **Settings** button. It opens a small menu of choices that apply to every tab, and to
 every editor and command on this computer. It has three settings: **Units**, **Language** and **Theme**.
 
-Contents: [Units](#units), [What each quantity is shown in](#what-each-quantity-is-shown-in),
+Contents: [The first time](#the-first-time), [Units](#units), [What each quantity is shown in](#what-each-quantity-is-shown-in),
 [Typing a value](#typing-a-value), [Your files don't change](#your-files-dont-change),
 [What follows the setting](#what-follows-the-setting),
 [What never changes: machine output](#what-never-changes-machine-output),
 [The command line: --units](#the-command-line---units), [Language](#language), [Theme](#theme),
 [Where the setting is kept](#where-the-setting-is-kept), [Known gaps](#known-gaps).
+
+## The first time
+
+While there is no `settings.toml` yet, the editor asks for **Units** and **Language** in a small dialog, over
+whatever page opens. Both start from your browser's locale (its list of preferred languages):
+
+- **Units** is Imperial where US customary units are everyday use (the United States and its territories, Liberia
+  and Myanmar, as in `en-US` or `es-PR`), else Metric.
+- **Language** is the first of your browser's languages Scrimmage has: that very one (`en-GB`), else one in the same
+  language (`en-AU` gets English (US), the first English in the list), else English (US).
+
+**Save** writes the file, so you aren't asked again. **Ask me later** (or Escape) saves nothing: the defaults
+(Imperial, English (US)) apply, and you are asked again the next time you start the editor. Theme isn't asked: System
+already follows your computer. You aren't asked when you start the editor with `--units` or `--language`, or with
+the environment variable `SCRIMMAGE_FIRST_RUN=0` (for scripts that drive the page). The command line never asks.
 
 ## Units
 
@@ -199,7 +214,7 @@ theme = "dark"        # "system" (the default), "light" or "dark"
 ```
 
 Set `SCRIMMAGE_CONFIG` to a folder to keep it there instead. With no file, the defaults (Imperial, English (US) and
-System) apply. A file Scrimmage can't read, or a value it doesn't know, is reported once in the editor and on the
+System) apply, and the editor [asks](#the-first-time) for the first two. A file Scrimmage can't read, or a value it doesn't know, is reported once in the editor and on the
 command line, and the default is used for that setting; the others keep their values.
 
 ## Known gaps

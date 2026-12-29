@@ -708,6 +708,31 @@
   </form>
 </dialog>
 
+<!-- the first run's question (firstrun.js), asked while there is no settings file yet -->
+<dialog id="first-run-dialog" aria-labelledby="first-run-title" aria-describedby="first-run-why">
+  <form id="first-run-form" method="dialog" novalidate>
+    <h2 id="first-run-title" data-i18n="Welcome to Scrimmage">Welcome to Scrimmage</h2>
+    <p id="first-run-why" class="hint" data-i18n="Choose how numbers and words are shown. These start from your browser's locale, and you can change them later in Settings.">Choose how numbers and words are shown. These start from your browser's locale, and you can change them later in Settings.</p>
+    <div class="field">
+      <label for="first-run-units" data-i18n="Units">Units</label>
+      <select id="first-run-units">
+        <option value="imperial" data-i18n="Imperial">Imperial</option>
+        <option value="metric" data-i18n="Metric">Metric</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="first-run-language" data-i18n="Language">Language</label>
+      <!-- one option per language the server has, each in its own words (firstrun.js) -->
+      <select id="first-run-language"></select>
+    </div>
+    <p id="first-run-error" class="warning" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" id="first-run-later" class="btn" data-i18n="Ask me later">Ask me later</button>
+      <button type="submit" id="first-run-save" class="btn btn-primary" data-i18n="Save">Save</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="discard-dialog" aria-labelledby="discard-title" aria-describedby="discard-why">
   <form id="discard-form" method="dialog" novalidate>
     <h2 id="discard-title" data-i18n="Start a new session and discard the recording?">Start a new session and discard the recording?</h2>
