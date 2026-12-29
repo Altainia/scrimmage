@@ -630,3 +630,24 @@ def test_set_motor_keeps_the_bus():
     assert d["part"][0]["ids"]["drive"] == {"ctre": "TalonFX:1@CAN_S1", "neutral": "brake"}
     edits.set_motor(d, "fl.drive", neutral=None)
     assert d["part"][0]["ids"]["drive"] == "TalonFX:1@CAN_S1"
+
+
+_NAVX = '[[part]]\nname = "drive"\nids = { gyro = "NavX3:3" }\n'
+
+
+@pytest.mark.parametrize("device,written", [("NavX3:4", "NavX3:4"), ("NavX3 4", "NavX3:4"),
+                                            ("NavX3:7@can_s1", "NavX3:7@CAN_S1"), ("NavX3:USB1", "NavX3:USB1"),
+                                            ("NavX3:USB", "NavX3:USB"), ("NavX3:/dev/ttyACM0", "NavX3:/dev/ttyACM0")])
+def test_match_devices_points_a_navx3_slot_at_the_navx3_the_robot_code_opened(device, written):
+    d = tomlkit.parse(_NAVX)
+    edits.match_devices(d, {"drive.gyro": device})
+    assert d["part"][0]["ids"]["gyro"] == written
+
+
+def test_match_devices_refuses_a_navx3_for_another_kind_or_bus():
+    for device, said in (("TalonFX:4", "another type of device"), ("NavX3:7@canivore", "isn't a CAN port"),
+                         ("NavX3:USB9", "USB0 to USB3")):
+        d = tomlkit.parse(_NAVX)
+        with pytest.raises(EditError) as e:
+            edits.match_devices(d, {"drive.gyro": device})
+        assert said in e.value.message, (device, e.value.message)

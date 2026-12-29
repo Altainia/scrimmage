@@ -137,6 +137,69 @@ def _rev_device(cfg: dict, kind: str) -> str:
     return with_bus(f"{allowed[name]}[{int(ident)}]", _bus_of(bus_text, setting, phoenix=False))
 
 
+# Studica's NavX3 (robotpy-navx 2027) in `studica = "NavX3:<id>"` and the SimDevice StudicaLib registers for it in
+# simulation: "NavX3[<id>]" for `Navx(id)` (CAN_S0), with_bus's "NavX3[<port>:<id>]" for `Navx(id, CANPort.CAN_S<n>)`,
+# "NavX3[USB port <n>]" for `Navx.usb(UsbPort.USB<n>)`, "NavX3[USB]" for `Navx.usb()` (any port) and "NavX3[<path>]"
+# for `Navx.fromSerialDevice(path)`.
+NAVX_KIND = "NavX3"
+NAVX_USB_PORTS = 4      # UsbPort.USB0 to USB3
+_NAVX_USB = re.compile(r"USB(?P<port>\d+)?")
+
+
+NAVX_CAN_NAME = re.compile(r"NavX3\[(?P<id>\d+)\]")     # a CAN NavX3's name without its bus (split_bus)
+NAVX_OTHER_NAME = re.compile(r"NavX3\[(?P<where>USB|USB port \d+|/.*)\]")     # a USB or serial one's
+
+
+def navx_short(device: str) -> str | None:
+    """A USB or serial NavX3's SimDevice name as a config writes it: "NavX3[USB port 1]" -> "NavX3:USB1",
+    "NavX3[USB]" -> "NavX3:USB", "NavX3[/dev/ttyACM0]" -> "NavX3:/dev/ttyACM0"; None for any other name."""
+    if (m := NAVX_OTHER_NAME.fullmatch(device)) is None:
+        return None
+    return f"{NAVX_KIND}:" + m["where"].replace("USB port ", "USB")
+
+
+def navx_not_on_can(spec: str) -> str | None:
+    """What follows "NavX3:" in a USB or serial NavX3's ID ("USB1", "USB", "/dev/ttyACM0"), checked as _studica_device
+    checks it (a ValueError for a bad one); None for an ID that isn't one (a CAN NavX3's, another kind's)."""
+    kind, sep, rest = spec.partition(":")
+    rest = rest.strip()
+    if kind.strip() != NAVX_KIND or not sep or not (rest.startswith("/") or rest.startswith("USB")):
+        return None
+    _studica_device({"studica": spec})
+    return rest if rest.startswith("/") else rest.partition("@")[0].strip()
+
+
+def _studica_device(cfg: dict) -> str:
+    """The SimDevice name for `studica = "NavX3:3"` -> "NavX3[3]", `"NavX3:7@CAN_S1"` -> "NavX3[1:7]", `"NavX3:USB1"`
+    -> "NavX3[USB port 1]", `"NavX3:USB"` -> "NavX3[USB]", `"NavX3:/dev/ttyACM0"` -> "NavX3[/dev/ttyACM0]"."""
+    spec = str(cfg["studica"])
+    setting = "studica = {}".format(repr(spec))
+    kind, sep, rest = spec.partition(":")
+    if kind.strip() == NAVX_KIND and rest.strip().startswith("/"):       # a serial device's path, `@` and all
+        return f"{NAVX_KIND}[{rest.strip()}]"
+    name, ident, bus_text = split_spec(spec)
+    usb = _NAVX_USB.fullmatch(ident)
+    if name != NAVX_KIND or not sep or not (ident.isdigit() or usb):
+        raise ValueError(i18n.t("{studica_setting}: expected \"{can_form}\" (a CAN ID 0-62, \"{bus_form}\" on another CAN "
+                                "port), \"{usb_form}\" (USB port n), \"{any_usb_form}\" (any USB port) or a serial "
+                                "device's path, \"{serial_form}\"", studica_setting=setting, can_form="NavX3:<id>",
+                                bus_form="NavX3:<id>@CAN_S1", usb_form="NavX3:USB<n>", any_usb_form="NavX3:USB",
+                                serial_form="NavX3:/dev/ttyACM0"))
+    if usb:
+        if bus_text is not None:
+            raise ValueError(i18n.t("{studica_setting}: a NavX3 on USB takes no CAN bus; leave out {suffix}",
+                                    studica_setting=setting, suffix="@" + bus_text))
+        if usb["port"] is None:
+            return f"{NAVX_KIND}[USB]"
+        if not 0 <= int(usb["port"]) < NAVX_USB_PORTS:
+            raise ValueError(i18n.t("{studica_setting}: SystemCore's USB ports are {first} to {last}",
+                                    studica_setting=setting, first="USB0", last=f"USB{NAVX_USB_PORTS - 1}"))
+        return f"{NAVX_KIND}[USB port {int(usb['port'])}]"
+    if not 0 <= int(ident) <= 62:
+        raise ValueError(i18n.t("{studica_setting}: the CAN id must be an integer 0-62", studica_setting=setting))
+    return with_bus(f"{NAVX_KIND}[{int(ident)}]", _bus_of(bus_text, setting, phoenix=False))
+
+
 def _scrimmage_name(cfg: dict) -> str:
     """The fast-mode device name in `scrimmage = "<name>"` (any non-empty string without spaces)."""
     name = cfg["scrimmage"]
@@ -158,11 +221,12 @@ def _one_of(cfg: dict, keys: tuple[str, ...], what: str) -> None:
 # the config doesn't model gets no "nothing in the config binds it" warning or note; a part's slot left unbound
 # ("elevator.encoder": the robot reads the motor's own sensor) gets no "has no device ID" warning. Devices take the
 # ids' short forms: "SimMotor:<name>" (and SimEncoder, SimGyro), "TalonFX:<id>" (and CANcoder, Pigeon2, CANrange),
-# "SparkMax:<id>", "SparkFlex:<id>", "LaserCAN:<id>", a CAN device with an optional "@<bus>"; a slot is "<part>.<slot>".
+# "SparkMax:<id>", "SparkFlex:<id>", "LaserCAN:<id>", "NavX3:<id>", a CAN device with an optional "@<bus>", and a NavX3
+# on USB or a serial device ("NavX3:USB1", "NavX3:USB", "NavX3:/dev/ttyACM0"); a slot is "<part>.<slot>".
 _NOT_MODELED_SIM = {"SimMotor": "ScrimmageMotor", "SimEncoder": "ScrimmageEncoder", "SimGyro": "ScrimmageGyro"}
 _NOT_MODELED_CAN = {"TalonFX": "TalonFX", "CANcoder": "CANcoder", "Pigeon2": "Pigeon2", "CANrange": "CANrange",
-                    "SparkMax": "SPARK MAX", "SparkFlex": "SPARK Flex", "LaserCAN": "LaserCAN"}
-_REV_LABELS = ("SPARK MAX", "SPARK Flex")      # REVLib takes only CANPort buses
+                    "SparkMax": "SPARK MAX", "SparkFlex": "SPARK Flex", "LaserCAN": "LaserCAN", "NavX3": "NavX3"}
+_PORT_ONLY_LABELS = ("SPARK MAX", "SPARK Flex", "NavX3")      # REVLib and StudicaLib take only CANPort buses
 _SLOT = re.compile(r"[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+")
 
 
@@ -183,13 +247,19 @@ def parse_not_modeled(value) -> tuple[set[tuple[str, object, str | None]], set[s
     for v in value:
         kind, sep, ident = v.partition(":")
         can_kind, can_ident, bus_text = split_spec(v)
-        if sep and ident and kind in _NOT_MODELED_SIM and not any(c.isspace() for c in ident):
+        try:
+            other = navx_not_on_can(v)      # a NavX3 on USB or a serial device: no CAN id
+        except ValueError as e:
+            raise ValueError(i18n.t("{where}: {problem}", where=f"{where}: {v!r}", problem=str(e))) from None
+        if other is not None:
+            devices.add((NAVX_KIND, other, None))
+        elif sep and ident and kind in _NOT_MODELED_SIM and not any(c.isspace() for c in ident):
             devices.add((_NOT_MODELED_SIM[kind], ident, None))
         elif sep and can_ident.isdigit() and can_kind in _NOT_MODELED_CAN:
             label = _NOT_MODELED_CAN[can_kind]
             if label == "LaserCAN" and bus_text is not None:
                 raise lasercan_bus_error(f"{where}: {v!r}", bus_text)
-            devices.add((label, int(can_ident), _bus_of(bus_text, f"{where}: {v!r}", phoenix=label not in _REV_LABELS)))
+            devices.add((label, int(can_ident), _bus_of(bus_text, f"{where}: {v!r}", phoenix=label not in _PORT_ONLY_LABELS)))
         elif not sep and _SLOT.fullmatch(v):
             slots.add(v)
         else:
@@ -210,14 +280,16 @@ def device_key_of(kind: str, cfg: dict) -> tuple[str, object, str | None] | None
     if "scrimmage" in cfg:
         return ({"motor": "ScrimmageMotor", "encoder": "ScrimmageEncoder", "gyro": "ScrimmageGyro"}[kind],
                 str(cfg["scrimmage"]), None)
-    for key in ("ctre", "rev"):
+    if isinstance(cfg.get("studica"), str) and (other := navx_not_on_can(cfg["studica"])) is not None:
+        return NAVX_KIND, other, None
+    for key in ("ctre", "rev", "studica"):
         if key not in cfg:
             continue
         name, ident, bus_text = split_spec(str(cfg[key]))
         name = name.removesuffix("Abs")
         if ident.isdigit() and name in _NOT_MODELED_CAN:
             label = _NOT_MODELED_CAN[name]
-            return label, int(ident), _bus_of(bus_text, f"{key} = {cfg[key]!r}", phoenix=label not in _REV_LABELS)
+            return label, int(ident), _bus_of(bus_text, f"{key} = {cfg[key]!r}", phoenix=label not in _PORT_ONLY_LABELS)
     return None
 
 
@@ -264,6 +336,49 @@ def pigeon_angles(quat) -> tuple[float, float, float]:
     pitch = math.asin(max(-1.0, min(1.0, 2 * (w * y - z * x))))
     roll = math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y))
     return math.degrees(yaw), math.degrees(pitch), math.degrees(roll)
+
+
+# A NavX3's values Scrimmage doesn't model: Earth's magnetic field (microtesla, as getMagneticField() reads it), a
+# plausible mid-latitude one (20 uT horizontal along the sensor's X, 40 uT down), fixed whatever the robot's heading;
+# and the gyro chip's temperature (deg C), room temperature
+NAVX_COMPASS = (20.0, 0.0, -40.0)
+NAVX_TEMPERATURE = 25.0
+
+
+def _quat_zyx(yaw: float, pitch: float, roll: float) -> tuple[float, float, float, float]:
+    """(w, x, y, z) of intrinsic Z-Y-X Euler angles in radians (pigeon_angles backwards)."""
+    cy, sy = math.cos(yaw / 2), math.sin(yaw / 2)
+    cp, sp = math.cos(pitch / 2), math.sin(pitch / 2)
+    cr, sr = math.cos(roll / 2), math.sin(roll / 2)
+    return (cr * cp * cy + sr * sp * sy, sr * cp * cy - cr * sp * sy,
+            cr * sp * cy + sr * cp * sy, cr * cp * sy - sr * sp * cy)
+
+
+def navx_values(angle: float, quat, omega_world, xmat, accel_world) -> dict[str, Any]:
+    """A NavX3 SimDevice's values for a body: `angle` its unwrapped yaw since the gyro started (rad, CCW positive),
+    `quat` and `xmat` its attitude, `omega_world` its angular velocity and `accel_world` its own linear acceleration
+    (both world frame). StudicaLib returns each value as written (measured with robotpy-navx 2027.1.1b1): getYaw() and
+    getAngle() in degrees, getAngularVelocity() in rad/s, getLinearAcceleration() in m/s^2.
+
+    Yaw, the quaternions and getRotation3d() count heading from where the gyro started, as Angle does; pitch and roll
+    are the body's own (pigeon_attitude: nose down is positive pitch, left side up positive roll). The 9-axis
+    quaternion is the 6-axis one: with the compass not modeled, there is no north for it to find. Linear acceleration
+    leaves gravity out, as the NavX3's does (it reads 0 at rest; the raw accelerometer is not among its values)."""
+    _, pitch, roll, rates = pigeon_attitude(quat, omega_world)
+    deg = math.degrees(angle)
+    yaw = (deg + 180.0) % 360.0 - 180.0
+    q = _quat_zyx(math.radians(yaw), math.radians(pitch), math.radians(roll))
+    rot = np.asarray(xmat, float).reshape(3, 3)
+    accel = rot.T @ np.asarray(accel_world, float)          # into the body's own axes
+    values: dict[str, Any] = {">Connected": True, ">Yaw": yaw, ">Angle": deg, ">Pitch": pitch, ">Roll": roll}
+    for prefix in ("Quaternion6", "Quaternion9"):
+        values.update({f">{prefix} {c}": float(v) for c, v in zip("WXYZ", q)})
+    values.update({f">Angular Velocity {c}": math.radians(float(r)) for c, r in zip("XYZ", rates)})
+    values.update({f">Acceleration {c}": float(a) for c, a in zip("XYZ", accel)})
+    values.update({f">Compass {c}": v for c, v in zip("XYZ", NAVX_COMPASS)})
+    values[">Compass Norm"] = math.sqrt(sum(v * v for v in NAVX_COMPASS))
+    values[">Temperature"] = NAVX_TEMPERATURE
+    return values
 
 
 def _motor_from_cfg(cfg: dict) -> DCMotor:
@@ -647,6 +762,14 @@ class GyroBinding:
 
     Fast mode (`scrimmage = "<name>"`): `>yaw` (degrees, unwrapped) and `>rate` (deg/s), both CCW positive.
 
+    Studica NavX3 (`studica = "NavX3:<id>"`, robotpy-navx 2027): the SimDevice StudicaLib registers (_studica_device),
+    all of its values every step, as `navx_values` gives them: `Angle` the unwrapped yaw in degrees (getAngle()), `Yaw`
+    the same wrapped to [-180, 180) (getYaw(), getRotation2d()), both CCW positive from 0 wherever the robot points;
+    Pitch and Roll and both quaternions (getRotation3d() reads the 6-axis one) from the same attitude, the body frame
+    X forward, Y left, Z up as for the Pigeon 2; Angular Velocity in rad/s in the body frame; Acceleration in m/s^2 in
+    the body frame with gravity left out (the NavX3's linear acceleration), the body's own: its velocity's change since
+    the last step. Compass and Temperature are constants (not modeled).
+
     The onboard IMU (`onboard = true`, WPILib 2027's OnboardIMU): the lockstep extension's ScrimmageIMU device, in the
     HAL's units. `>yaw` and `>angle_z` are the unwrapped yaw in radians (CCW positive, from 0 wherever the robot
     points), `>angle_x`/`>angle_y` roll and pitch (right-hand rule about the body's X forward and Y left), `>rate_*`
@@ -655,10 +778,14 @@ class GyroBinding:
 
     def __init__(self, cfg: dict, model: mujoco.MjModel):
         self.name = cfg.get("name")
-        _one_of(cfg, ("ctre", "scrimmage", "device", "onboard"), i18n.t("gyro"))
+        _one_of(cfg, ("ctre", "studica", "scrimmage", "device", "onboard"), i18n.t("gyro"))
         self.scrimmage = "scrimmage" in cfg
         self.onboard = bool(cfg.get("onboard", False))
-        if self.onboard:
+        self.navx = "studica" in cfg
+        if self.navx:
+            self.typ, self.device = "SimDevice", _studica_device(cfg)
+            self.ctre = False
+        elif self.onboard:
             self.typ, self.device = IMU_DEVICE
             self.ctre = False
         elif "ctre" in cfg:
@@ -676,6 +803,7 @@ class GyroBinding:
         if bid < 0:
             raise ValueError(i18n.t("Body '{body}' not found", body=cfg['body']))
         self.body = bid
+        self.model = model
         self.gravity = -float(model.opt.gravity[2])   # m/s^2: what a level IMU's Z accelerometer reads
         axis = cfg.get("axis", "x")  # which angle_*/rate_* values the device uses for yaw
         self.angle_value = str(cfg.get("angle", f"angle_{axis}"))
@@ -683,10 +811,33 @@ class GyroBinding:
         self.sign = -1.0 if cfg.get("cw_positive", True) else 1.0
         self._last_yaw: float | None = None
         self._unwrapped = 0.0
+        # a NavX3's linear acceleration: (time, world linear velocity) at the last step, and what it read then
+        self._last_velocity: tuple[float, np.ndarray] | None = None
+        self._last_accel = np.zeros(3)
 
     def reset(self) -> None:
         self._last_yaw = None
         self._unwrapped = 0.0
+        self._last_velocity = None
+        self._last_accel = np.zeros(3)
+
+    def poked(self) -> None:
+        """The robot was moved outside physics (set_pose, move_body, a reset): its velocity changed without a force, so
+        a NavX3's next acceleration reads 0 and counts from there, not the jump in one step."""
+        self._last_velocity = None
+        self._last_accel = np.zeros(3)
+
+    def _acceleration(self, data: mujoco.MjData) -> np.ndarray:
+        """The body's own linear acceleration (m/s^2, world frame, gravity left out): its velocity's change since the
+        last call, 0 at the first and when no time has passed."""
+        vel = np.empty(6)
+        mujoco.mj_objectVelocity(self.model, data, mujoco.mjtObj.mjOBJ_BODY, self.body, vel, 0)   # [rot, lin], world
+        t, lin = float(data.time), vel[3:].copy()
+        last, self._last_velocity = self._last_velocity, (t, lin)
+        if last is None or t <= last[0]:
+            return np.zeros(3) if last is None or t < last[0] else self._last_accel
+        self._last_accel = (lin - last[1]) / (t - last[0])
+        return self._last_accel
 
     def yaw(self, data: mujoco.MjData) -> float:
         w, x, y, z = data.xquat[self.body]
@@ -701,6 +852,9 @@ class GyroBinding:
 
     def updates(self, data: mujoco.MjData) -> list[Update]:
         ang = self.yaw(data)
+        if self.navx:
+            return [(self.typ, self.device, navx_values(ang, data.xquat[self.body], data.cvel[self.body][:3],
+                                                        data.xmat[self.body], self._acceleration(data)))]
         if self.onboard:
             _, pitch, roll, rates = pigeon_attitude(data.xquat[self.body], data.cvel[self.body][:3])
             rx, ry, rz = (math.radians(float(r)) for r in rates)

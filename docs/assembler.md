@@ -108,7 +108,8 @@ the intake zone before choosing **Feeds the shooter's path** under Hand-off: tha
 
 The inspector lists the part's parameters with their units, defaults and limits. A value equal to the default is
 removed from the file (the file stays short); **Reset** next to a changed value puts the default back. **Device IDs** has one row
-per slot (a motor, an encoder, a gyro): type `PWM:3`, `DIO:4`, `TalonFX:3`, `CANcoder:9` or `Pigeon2:13`, or use
+per slot (a motor, an encoder, a gyro): type `PWM:3`, `DIO:4`, `TalonFX:3`, `CANcoder:9`, `Pigeon2:13` or `NavX3:3`
+(`NavX3:USB1` for one on USB; see [parts.md](parts.md#navx3)), or use
 **Table** for a full table and **Per motor** when a slot drives several motors. Leave a slot empty to leave it
 unbound. A field is saved when you press Enter or leave it.
 

@@ -16,7 +16,7 @@ from collections import deque
 from functools import lru_cache
 from typing import Any, Callable, Iterable
 
-from .canbus import split_bus, with_bus
+from .canbus import navx_canonical, split_bus, wire_message, with_bus
 
 DeviceKey = tuple[str, str]  # (type, device)
 
@@ -218,7 +218,8 @@ class HalState:
         typ, dev, data = msg.get("type"), msg.get("device"), msg.get("data")
         if not isinstance(typ, str) or not isinstance(dev, str) or not isinstance(data, dict):
             return None
-        key = (typ, _canonical(dev)[0])
+        typ, dev, kept = navx_canonical(typ, dev)
+        key = (typ, _canonical(kept)[0])
         if key[1] != dev:
             self._wire[key] = dev
         self.devices.setdefault(key, {}).update(data)
@@ -281,6 +282,7 @@ class HalState:
 
 
 def frame(typ: str, device: str, data: dict[str, Any]) -> str:
+    typ, device = wire_message(typ, device)     # a NavX3 on a CAN port: split as halsim_ws_client splits it
     return json.dumps({"type": typ, "device": device, "data": data}, separators=(",", ":"))
 
 

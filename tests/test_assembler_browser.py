@@ -1041,6 +1041,38 @@ def test_a_spark_bus_picker_has_ports_only(make_page):
     assert "typed" not in page.eval_on_selector("#insp-bus-drive", "s => [...s.options].map(o => o.value)")
 
 
+def test_a_navx3_in_the_gyro_slot_takes_a_can_port_or_usb(make_page):
+    """NavX3 is a gyro short form: on CAN it gets the ports-only bus picker (StudicaLib takes a CANPort, like REVLib),
+    on USB or a serial device it has none, and a mistake is said as it is typed."""
+    page, cfg = make_page(None, "--new", "swerve")
+    page.evaluate("__scrimmage.select('drive')")
+    page.wait_for_selector("#insp-id-gyro")
+    page.fill("#insp-id-gyro", "NavX3:3")
+    page.keyboard.press("Enter")
+    page.wait_for_function("__scrimmage.state.parts.find(p => p.name === 'drive').ids.gyro === 'NavX3:3'")
+    assert 'gyro = "NavX3:3"' in cfg.read_text()
+    values = page.eval_on_selector("#insp-bus-gyro", "s => [...s.options].map(o => o.value)")
+    assert values == ["", *[f"CAN_S{n}" for n in range(5)], *[f"CAN_D{n}" for n in range(20)]]
+    page.select_option("#insp-bus-gyro", "CAN_S1")
+    page.wait_for_function("__scrimmage.state.parts.find(p => p.name === 'drive').ids.gyro === 'NavX3:3@CAN_S1'")
+    page.fill("#insp-id-gyro", "NavX3:3@canivore")
+    assert "isn't a CAN port" in page.inner_text('[data-field="drive/ids:gyro"] .live')
+    page.fill("#insp-id-gyro", "NavX3:USB1")
+    assert page.inner_text('[data-field="drive/ids:gyro"] .live') == ""
+    assert not page.locator("#insp-bus-gyro").is_visible()
+    page.keyboard.press("Enter")
+    page.wait_for_function("__scrimmage.state.parts.find(p => p.name === 'drive').ids.gyro === 'NavX3:USB1'")
+    assert not page.locator('[data-field="drive/ids:gyro"] .error').count()
+    page.fill("#insp-id-gyro", "NavX3:USB7")
+    assert "USB0" in page.inner_text('[data-field="drive/ids:gyro"] .live')
+    page.fill("#insp-id-gyro", "NavX3:/dev/ttyACM0")
+    assert page.inner_text('[data-field="drive/ids:gyro"] .live') == ""
+    page.evaluate("__scrimmage.select('fl')")
+    page.wait_for_selector("#insp-id-drive")
+    page.fill("#insp-id-drive", "NavX3:3")
+    assert "a gyro" in page.inner_text('[data-field="fl/ids:drive"] .live')
+
+
 # -- every screen, in the light and the dark theme ------------------------------------------------------------------
 def _screen_start(page, tmp_path):
     page.wait_for_selector("#start-page:not([hidden])")
