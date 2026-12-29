@@ -337,8 +337,8 @@ When the robot tips or is stranded, the scenario report notes when, how, and whe
 
 ## Approach angle and breakover
 
-A robot can only drive onto a ramp its bumpers clear. The **approach angle** is the steepest slope the front wheels
-can start up before the front bumper's bottom edge hits it:
+A robot can only drive onto a ramp its bumpers clear. The geometric **approach angle** is the steepest slope the
+front wheels can start up before the front bumper's bottom edge touches it:
 
     approach angle = atan(bumper clearance / overhang)
 
@@ -346,19 +346,30 @@ with the **clearance** the bumpers' bottom above the carpet and the **overhang**
 reaches past the front wheels' axles. For the stock chassis on corner modules the overhang is `bumper` +
 `module_inset`.
 
-| robot | clearance | overhang | approach angle | the 2026 BUMP (15 deg) |
-|---|---|---|---|---|
-| stock chassis default (0.7 m frame, inset 0.0579 m) | 0.02 m | 0.138 m | 8.2 deg | stops against the ramp |
-| configs/fastmode.toml's robot | 0.02 m | 0.176 m | 6.5 deg | stops against the ramp |
-| the same, `bumper_clearance = 0.06` | 0.06 m | 0.176 m | 18.8 deg | drives on |
-| 0.15 m overhang, `bumper_clearance = 0.06` | 0.06 m | 0.15 m | 21.8 deg | drives on |
+That angle says when the bumper touches the ramp, not when it stops the robot. Measured, the bumper's bottom edge
+slides up a ramp it touches (the bumpers' friction is 0.3) unless it sits almost on the carpet. On
+configs/fastmode.toml's robot (overhang 0.176 m), driven straight at the 2026 BUMP (15 deg ramps) at 1 m/s by
+`scrimmage terrain sweep` (ranges/2026-bump.toml, start `approach`, the range's balls in place):
 
-Every clearance here is `bumper_clearance`, as built. Resting on its treads the robot sinks about 1 mm, so the stock
-bumpers sit 19 mm up and the angles are a few tenths of a degree less.
+| `bumper_clearance` | approach angle | at 1 m/s |
+|---|---|---|
+| 0.01 m | 3.3 deg | stops against the ramp, nose up 4 deg |
+| 0.015 m | 4.9 deg | stops against the ramp, nose up 6 deg |
+| 0.02 m (the default) | 6.5 deg | stops against the ramp, nose up 7 deg |
+| 0.022 m | 7.1 deg | drives on |
+| 0.025, 0.03, 0.035, 0.04, 0.05 m | 8.1 to 15.9 deg | drives on |
+| 0.06 m | 18.8 deg | drives on |
+
+So on the BUMP only bumpers within about 2 cm of the carpet catch. That holds even where the geometric angle is
+under the ramp's 15 deg (0.025 to 0.045 m): the bumper touches the ramp and rides up it. Steeper ramps, slower
+approaches and other overhangs move the line. Measure your robot with `scrimmage terrain sweep` rather than trusting
+the formula. `tests/test_terrain_sweep.py` pins the default stopping and the 0.06 m test bumpers crossing. Every
+clearance here is `bumper_clearance`, as built. Resting on its treads the robot sinks about 1 mm, so the stock
+bumpers sit 19 mm up.
 
 The stock chassis's `bumper_clearance` defaults to 0.02 m, as the bumpers always were, so existing robots don't
 change. **The default can't climb the 2026 BUMP**: crawling at 1 m/s its bumper meets the ramp and it stops,
-nose up 7 deg. (Faster, it can bash its way on.) Real 2026 robots were built to cross it: set your chassis's
+nose up 7 deg. (Faster, it can bash its way on; 2 mm higher, it rides up.) Real 2026 robots were built to cross it: set your chassis's
 `bumper_clearance` to your robot's. The 2023 CHARGE STATION's ramps are steeper still, 31 deg as modeled.
 
 `bumper_clearance` is the bumpers' vertical offset: lower it to see whether your robot gets stuck on a ramp, raise

@@ -773,7 +773,7 @@ parameters:
   mass = 46.0 kg (greater than 0): everything on the chassis that isn't another part (frame, bumpers, battery, electronics)
   frame_height = 0.12 m (greater than 0): height of the frame's middle above the floor
   bumper = 0.08 m (greater than 0): bumper thickness
-  bumper_clearance = 0.02 m (greater than 0): height of the bumpers' bottom above the carpet; with the bumpers' reach past the front wheels it sets the approach angle, the steepest ramp the robot drives onto (docs/terrain.md)
+  bumper_clearance = 0.02 m (greater than 0): height of the bumpers' bottom above the carpet (their vertical offset): bumpers near the carpet catch on a ramp, higher ones ride up it or clear it (docs/terrain.md)
   bumper_height = 0.12 m (greater than 0): height of the bumpers from their bottom to their top
   bumper_gaps = [] m (a list of { side = front | back | left | right, width, offset, depth }): openings in the bumpers, so a mechanism can deploy through one, each { side = "front", width = 0.3, offset = 0.0, depth = 0.25 }; offset is from the side's middle, + to the robot's left on front and back, + forward on the sides; depth (optional) cuts a notch that deep into the frame behind the gap
   module_inset = 0.0579 m (at least 0.0, limited by other parameters): distance from each frame edge to a corner mount (module center)
