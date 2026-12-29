@@ -401,6 +401,13 @@ def _set_collision(imp, a):
     _body(imp, a.get("body")).collision = mode
 
 
+def _set_bumper(imp, a):
+    on = a.get("bumper")
+    if not isinstance(on, bool):
+        _fail("bumper", i18n.t("bumper is true or false, not {value}.", value=repr(on)))
+    _body(imp, a.get("body")).bumper = on
+
+
 def _set_part(imp, a):
     name = a.get("body")
     b = _body(imp, name)
@@ -559,7 +566,7 @@ _OPS = {
     "set_material": _set_material, "set_mass": _set_mass, "move_pieces": _move_pieces, "new_body": _new_body,
     "merge_bodies": _merge_bodies, "rename_body": _rename_body, "leave_out": _leave_out, "set_joint": _set_joint,
     "set_motor": _set_motor, "set_encoder": _set_encoder, "set_gyro": _set_gyro, "add_mount": _add_mount,
-    "remove_mount": _remove_mount, "set_collision": _set_collision, "set_part": _set_part,
+    "remove_mount": _remove_mount, "set_collision": _set_collision, "set_bumper": _set_bumper, "set_part": _set_part,
     "add_coupling": _add_coupling, "remove_coupling": _remove_coupling, "add_loop": _add_loop,
     "remove_loop": _remove_loop, "set_frame": _set_frame, "set_total": _set_total, "set_units": _set_units,
     "confirm": _confirm,

@@ -1305,3 +1305,24 @@ def test_a_click_on_the_pick_hint_words_reaches_the_view(part_page):
     expect(page.locator("#part-pick-cancel")).to_be_enabled()
     page.click("#part-pick-cancel")
     page.wait_for_selector("#part-pick-hint", state="hidden")
+
+
+def test_the_part_tab_marks_a_body_as_a_bumper(part_page):
+    """'It's a bumper' (Touching things) writes bumper = true to the body in the import file, and the build makes its
+    pieces bumper geoms in part.toml: a visual mesh of their own and, with no collision set, a simple box. Unticked,
+    the key is gone again."""
+    page, imp = part_page
+    page.wait_for_function("__scrimmagePart.store.state.build.state === 'idle'")
+    _pick_body(page, "arm_A")
+    box = page.locator("#part-bumper")
+    assert box.get_attribute("type") == "checkbox" and not box.is_checked()
+    _edit(page, lambda: box.check())
+    assert _body(page, "arm_A")["bumper"] is True
+    assert tomllib.loads(imp.read_text())["bodies"]["arm_A"]["bumper"] is True
+    page.wait_for_function("__scrimmagePart.store.state.build.state === 'idle'", timeout=60000)
+    geoms = tomllib.loads((imp.parent / "climber" / "part.toml").read_text())["body"][0]["geom"]
+    assert {"mesh": "meshes/arm_A_bumper.obj", "collide": False, "bumper": True} in geoms
+    assert [g for g in geoms if g.get("bumper") and "box" in g]
+    expect(page.locator('[data-field="bumper"] .hint')).to_contain_text("touches things as a simple box")
+    _edit(page, lambda: page.locator("#part-bumper").uncheck())
+    assert "bumper" not in tomllib.loads(imp.read_text())["bodies"]["arm_A"]

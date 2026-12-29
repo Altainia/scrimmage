@@ -713,3 +713,40 @@ def test_two_builds_of_one_part_at_once_both_succeed(src, tmp_path, monkeypatch)
     assert not errors, errors
     for p in paths:
         load_part(p)
+
+
+# ---------------------------------------------------------------- bumpers
+
+def test_a_body_marked_bumper_is_built_as_bumper_geoms(tmp_path, src):
+    """arm_A (welded to base_plate) marked a bumper: its pieces leave the body's visual mesh for one of their own,
+    meshes/arm_A_bumper.obj, and with no collision set it touches things as a simple box; both say bumper = true.
+    The other pieces stay in meshes/base_plate.obj, which isn't a bumper. The import file keeps bumper = true, and
+    leaves it out for the other bodies."""
+    imp = edit(make(src, tmp_path), "set_bumper", body="arm_A", bumper=True)
+    assert imp.to_dict()["bodies"]["arm_A"]["bumper"] is True
+    assert "bumper" not in imp.to_dict()["bodies"]["arm_B"]
+    built = build_parts(imp, src).parts["climber"]
+    (base,) = built.part.bodies
+    by_mesh = {g.size: g for g in base.geoms if g.shape == "mesh"}
+    assert set(by_mesh) == {"meshes/base_plate.obj", "meshes/arm_A_bumper.obj"}
+    assert by_mesh["meshes/arm_A_bumper.obj"].bumper and not by_mesh["meshes/arm_A_bumper.obj"].collide
+    assert not by_mesh["meshes/base_plate.obj"].bumper
+    (box,) = [g for g in base.geoms if g.collide]
+    assert box.shape == "box" and box.bumper
+    arm = [p for p in src.pieces if imp.pieces[p.key].body == "arm_A"]
+    v, f = built.meshes["meshes/base_plate.obj"]
+    assert len(f) == sum(len(p.f) for p in src.pieces) - sum(len(p.f) for p in arm)
+    # unmarked again: as before, one visual mesh and nothing touching
+    plain = build_parts(edit(imp, "set_bumper", body="arm_A", bumper=False), src).parts["climber"].part.bodies[0]
+    assert [g.size for g in plain.geoms] == ["meshes/base_plate.obj"] and not any(g.bumper for g in plain.geoms)
+
+
+def test_a_bumper_body_keeps_its_own_collision_and_refuses_a_non_flag(tmp_path, src):
+    imp = edit(make(src, tmp_path), "set_collision", body="arm_A", mode="none")
+    imp = edit(edit(imp, "set_bumper", body="arm_A", bumper=True), "set_collision", body="base_plate", mode="simple")
+    base = build_parts(imp, src).parts["climber"].part.bodies[0]
+    boxes = [g for g in base.geoms if g.collide]
+    assert sorted(g.bumper for g in boxes) == [False, True]      # base_plate's own box isn't a bumper
+    from scrimmage.cad.edits import EditError
+    with pytest.raises(EditError, match="bumper is true or false"):
+        edit(imp, "set_bumper", body="arm_A", bumper="yes")

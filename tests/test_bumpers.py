@@ -233,3 +233,11 @@ def test_without_the_gap_the_bumper_stops_the_ball_before_the_intake():
     rel = w.test_range.balls.positions()[i][:2] - w.data.xpos[w.model.body("drive.chassis").id][:2]
     ahead = float(rel @ np.array([math.cos(yaw), math.sin(yaw)]))
     assert ahead > 0.41 + 0.07                      # still in front of the bumper's face
+
+
+def test_gaps_as_long_as_each_side_take_the_chassis_bumpers_away():
+    """docs/part-tab.md's advice for a CAD robot with its own bumpers on the stock chassis."""
+    from scrimmage.parts.stock import build_stock
+    p = build_stock("chassis", {"bumper_gaps": [{"side": "front", "width": 0.86}, {"side": "back", "width": 0.86},
+                                                {"side": "left", "width": 0.7}, {"side": "right", "width": 0.7}]}, "w")
+    assert bumper_boxes(p) == []

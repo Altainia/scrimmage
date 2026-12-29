@@ -203,6 +203,21 @@ mount with its remove button.
 touch things as shaped. A wheel needs a joint that turns. When a body looks like a wheel or a box, Scrimmage offers
 the matching choice with a "Yes" button.
 
+### Bumpers
+
+Tick **It's a bumper** under Touching things for a body that is your robot's bumpers (in a CAD drawing of the whole
+robot, or a bumper part of its own). Its pieces are built as [bumper geoms](parts.md#geoms) (`bumper = true` in
+part.toml): they draw as a mesh of their own, touch things with the bumpers' low friction, and
+[inspection](inspection.md) leaves them out of the frame perimeter and the reach, as the rules do. A bumper always
+touches things: set to **Only shows**, it touches as a simple box (pick **as shaped** for bumpers with a gap or a
+curve). The import file keeps `bumper = true` on the body. (A part made by a CAD plugin can't be marked here: give its
+geoms `bumper = true` in part.toml.)
+
+Bumpers with a gap: draw them with the gap, so each piece is where it is. The stock chassis's bumpers can have gaps
+too ([`bumper_gaps`](parts.md#bumper-height-and-gaps)); a CAD robot that sits on the stock chassis still has the
+chassis's bumpers, so give the chassis the same gaps, or take its bumpers away with a gap as long as each side
+(`width` = the frame's width + 2 × `bumper` on the front and back, its `length` on the sides).
+
 ## The checklist
 
 **Still needed** lists what is left, and clicking an item selects what it is about. The mark tells you how serious it
