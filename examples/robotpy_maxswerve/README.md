@@ -6,7 +6,9 @@ Systemcore's onboard IMU. Scrimmage runs it with `configs/maxswerve_py.toml`:
 
     scrimmage run scenarios/maxswerve_py_auto.toml
 
-It needs `robotpy-rev` and `commands2` (`pip install -e ".[robotpy]"` in Scrimmage installs both).
+It needs `robotpy-rev` and `commands2`. Scrimmage's install brings both: `pip install -e ".[robotpy,nt]"` (robotpy-rev)
+then `python tools/robotpy_wheels.py install` (RobotPy 2027 with commands2), as in the
+[README](../../README.md), or the Windows installer's **Robot code** choice.
 
 ## Where it comes from
 
