@@ -337,6 +337,9 @@ function stepped(def, vt, x0, sign, step) {
 // -- velocity: three components, or a speed and two angles (fields.toml `vector = "velocity"`) ----------------------
 // The file always holds [x, y, z] in m/s; which way the boxes show it is the page's own, per field in sessionStorage
 // (X, Y, Z by default). up is degrees above level (-90..90), left degrees left of +x (-180..180).
+// A direction with no unit (`vector = "direction"`: an axis, spring_axis, zero_dir) is shown the same two ways, its
+// angles the velocity's up and left with no speed; typed angles write a unit vector, to 1e-6 as the turn rings write
+// a direction (bench_handles.js tidy). [0, 0, 0] has no angles: it shows as x, y, z whatever the switch says.
 const DEG = 180 / Math.PI;
 const milli = (x) => { const r = Math.round(x * 1000) / 1000; return r === 0 ? 0 : r; };   // to 0.001, never -0
 const noTiny = (x) => (Math.abs(x) < 1e-9 ? 0 : x);
@@ -349,6 +352,17 @@ export function toAngles([x, y, z]) {
 export function fromAngles({ speed, up, left }) {
   const u = up / DEG, l = left / DEG;
   return [milli(speed * Math.cos(u) * Math.cos(l)), milli(speed * Math.cos(u) * Math.sin(l)), milli(speed * Math.sin(u))];
+}
+// the unit vector of a direction's up and left, each component to 1e-6 (half away from 0), never -0
+const micro = (x) => { const r = (Math.sign(x) * Math.round(Math.abs(x) * 1e6)) / 1e6; return r === 0 ? 0 : r; };
+export function unitFromAngles({ up, left }) {
+  const u = up / DEG, l = left / DEG;
+  return [micro(Math.cos(u) * Math.cos(l)), micro(Math.cos(u) * Math.sin(l)), micro(Math.sin(u))];
+}
+// What a field's angles stand for: "velocity" (a speed and a direction), "direction" (a direction only), or null
+// (three numbers only: a point, a size, a turn, a bar's middle).
+function vectorKind(def, vt) {
+  return def && (def.vector === "velocity" || def.vector === "direction") && vt.n === 3 && !vt.ends ? def.vector : null;
 }
 const vmodeKey = (key) => { const { section, k } = parseKey(key); return `bench-vmode:${section}.${k}`; };
 function vmodeOf(key) {
@@ -374,6 +388,12 @@ function shownVector(key, vt) {
 const speed2 = (si) => { const s = units.toDisplay(si, "speed").toFixed(2); return /^-0\.0+$/.test(s) ? s.slice(1) : s; };
 function velocityReadout(key, vt, mode) {
   const v = shownVector(key, vt), unit = units.name("speed");
+  if (vectorKind(parseKey(key).def, vt) === "direction") {
+    const a = toAngles(v), deg = (x) => units.number(x, 1);
+    return h("p", { class: "hint vec-readout", text: mode === "angles"
+      ? t("x {x}, y {y}, z {z}", { x: units.number(v[0], 3), y: units.number(v[1], 3), z: units.number(v[2], 3) })
+      : t("up {up}°, left {left}°", { up: deg(a.up), left: deg(a.left) }) });
+  }
   anglesOf(key, v);   // a non-zero vector drawn in either mode is the direction a later speed of 0 keeps
   const text = mode === "angles"
     ? t("x {x}, y {y}, z {z} {unit}", { x: speed2(v[0]), y: speed2(v[1]), z: speed2(v[2]), unit })
@@ -391,12 +411,14 @@ function dropRefusal(key) {
   }
 }
 // The two-part switch at the right end of the label row; it only redraws (nothing is written).
-function vmodeSwitch(key, id, mode, k) {
-  const b = (m, label) => h("button", { type: "button", id: `${id}-vmode-${m}`, class: "seg-btn", "aria-pressed": String(mode === m),
-    dataset: { vmode: m, key: `${key}#vmode-${m}`, file: bench.shown },
+// A direction of [0, 0, 0] (`noAngles`) has its Angles button off: it has no angles to show.
+function vmodeSwitch(key, id, mode, k, { direction = false, noAngles = false } = {}) {
+  const b = (m, label, off = false) => h("button", { type: "button", id: `${id}-vmode-${m}`, class: "seg-btn", "aria-pressed": String(mode === m),
+    dataset: { vmode: m, key: `${key}#vmode-${m}`, file: bench.shown }, disabled: off,
+    title: off ? t("[0, 0, 0] points no way, so it has no angles") : null,
     onclick: () => { if (vmodeOf(key) !== m) { setVmode(key, m); dropRefusal(key); render(); } } }, label);
   return h("span", { class: "seg vmode", role: "group", "aria-label": t("show {what} as", { what: k }) },
-    b("xyz", t("X, Y, Z")), b("angles", t("Speed + angles")));
+    b("xyz", t("X, Y, Z")), direction ? b("angles", t("Angles"), noAngles) : b("angles", t("Speed + angles")));
 }
 
 // The texts a refused speed-and-angles edit left in its boxes ({angles: [3 texts], origs: [what each showed]}), or null
@@ -406,15 +428,16 @@ function typedAngles(key) {
 }
 
 // A velocity as a speed, up and left, each with - and +: a change to one keeps the others (the speed keeps the
-// direction, an angle the speed), worked out from the vector as it is when the edit's turn comes.
-function angleBoxes(key, id, disabled, vt, def, k) {
+// direction, an angle the speed), worked out from the vector as it is when the edit's turn comes. A direction
+// (`direction`) has up and left only, and an edit writes the unit vector they make.
+function angleBoxes(key, id, disabled, vt, def, k, direction = false) {
   const typed = typedAngles(key);
   const a = anglesOf(key, shownVector(key, vt));
   const speedStep = stepOf(vt, def);   // SI
   const unit = unitOf(vt, def);
   const PARTS = [
-    { name: "speed", label: t("speed"), min: 0, max: Infinity, step: speedStep,
-      text: (x) => shownNumber(vt, x), stepText: speedStep ? `${units.number(units.toDisplay(speedStep, "speed"), 4)} ${unit}` : "" },
+    ...(direction ? [] : [{ name: "speed", label: t("speed"), min: 0, max: Infinity, step: speedStep,
+      text: (x) => shownNumber(vt, x), stepText: speedStep ? `${units.number(units.toDisplay(speedStep, "speed"), 4)} ${unit}` : "" }]),
     { name: "up", label: t("up"), min: -90, max: 90, step: STEP.degrees, text: (x) => units.number(x, 1), stepText: `${STEP.degrees} °`,
       title: t("degrees above level") },
     { name: "left", label: t("left"), min: -180, max: 180, step: STEP.degrees, text: (x) => units.number(x, 1), stepText: `${STEP.degrees} °`,
@@ -461,7 +484,7 @@ function angleBoxes(key, id, disabled, vt, def, k) {
     if (!c) return [];
     const next = { ...anglesOf(key, shownVector(key, now2)), ...c };
     lastDir.set(dirKey(key), { up: next.up, left: next.left });
-    const v = fromAngles(next);
+    const v = direction ? unitFromAngles(next) : fromAngles(next);
     // the file's vector unchanged (an angle turned at speed 0): only the direction shown changes, nothing is written
     if (vec3(now2.value) && typedBase(key, now2) == null && v.every((x, j) => x === now2.value[j])) { unchanged = true; return []; }
     return now2.write(v);
@@ -543,15 +566,17 @@ function angleBoxes(key, id, disabled, vt, def, k) {
     row.append(h("div", { class: "vec-cell" }, h("span", { class: "vec-axis", text: p.label }),
       h("div", { class: "nudge-group" }, p.step ? btn(-1) : null, box, p.step ? btn(1) : null)));
   }
-  return { control: row, unitText: `${unit}, °`, label: null, firstId: `${id}-0`,
-    readout: velocityReadout(key, vt, "angles"), modeSwitch: vmodeSwitch(key, id, "angles", k) };
+  return { control: row, unitText: direction ? "°" : `${unit}, °`, label: null, firstId: `${id}-0`,
+    readout: velocityReadout(key, vt, "angles"), modeSwitch: vmodeSwitch(key, id, "angles", k, { direction }) };
 }
 
 function vectorBoxes(key, id, disabled) {
   const { def } = parseKey(key);
   const vt = vectorOf(key);
-  const velocity = !!(def && def.vector === "velocity" && vt.n === 3 && !vt.ends);
-  if (velocity && vmodeOf(key) === "angles") return angleBoxes(key, id, disabled, vt, def, vt.label || parseKey(key).k);
+  const kind = vectorKind(def, vt), velocity = !!kind, direction = kind === "direction";
+  // a direction of [0, 0, 0] (as the file has it, or refused in its boxes) has no angles: its components show
+  const noAngles = direction && !(Math.hypot(...shownVector(key, vt)) > 0);
+  if (velocity && !noAngles && vmodeOf(key) === "angles") return angleBoxes(key, id, disabled, vt, def, vt.label || parseKey(key).k, direction);
   const k = vt.label || parseKey(key).k;   // what the boxes are called: a virtual middle by its own label
   const step = stepOf(vt, def);   // SI for a key with a kind
   const typedRaw = bench.typed.has(key) ? bench.typed.get(key) : undefined;
@@ -652,7 +677,8 @@ function vectorBoxes(key, id, disabled) {
       h("div", { class: "nudge-group" }, step ? btn(-1) : null, box, step ? btn(1) : null)));
   }
   return { control: row, unitText: unit, label: vt.label || null, help: vt.ends ? vt.help : null, firstId: `${id}-0`,
-    readout: velocity ? velocityReadout(key, vt, "xyz") : null, modeSwitch: velocity ? vmodeSwitch(key, id, "xyz", k) : null };
+    readout: velocity && !noAngles ? velocityReadout(key, vt, "xyz") : null,
+    modeSwitch: velocity ? vmodeSwitch(key, id, "xyz", k, { direction, noAngles }) : null };
 }
 
 // One field: label, help (behind a "?"), the box (a list for choices, a number box with its unit, a text box; with

@@ -21,7 +21,8 @@
 #   when        [section.key.when.<value>] (or .set, for any value; .unset, for leaving it out): the keys that choice
 #               requires and forbids; `only_if` ({ key = "set" | "unset" }) limits the rule to when it holds: its
 #               forbids on the values as given before the choice, its requires once the forbids and restores are done
-#   vector      "velocity": the editor can show it as a speed and a direction
+#   vector      "velocity": the editor can show it as a speed and a direction; "direction" (a unitless direction:
+#               an axis, spring_axis, zero_dir): as two angles, writing a unit vector
 #   virtual     { label, moves = [two keys], help }: while the key isn't given but both `moves` keys are, the editor
 #               shows a box for their middle under `label`, with `help` as its help, and moving it moves both (it
 #               writes only those keys)
@@ -304,6 +305,7 @@ help = "the line it spins about; [0, 1, 0] moves its top forward"
 default = [0.0, 1.0, 0.0]
 group = "Placement"
 axes = true
+vector = "direction"
 
 [wheel.diameter]
 unit = "m"
@@ -425,6 +427,7 @@ virtual = { label = "middle (moves both ends)", moves = ["a", "b"], help = "half
 help = "the direction the bar points, used with center and length"
 group = "Placement"
 axes = true
+vector = "direction"
 form = { switch = "placement", value = "center" }
 
 [bar.length]
@@ -462,10 +465,11 @@ group = "Spring"
 shown_when = { spring = "set" }
 
 [bar.spring_axis]
-help = "the direction it gives"
+help = "the direction it gives, [x, y, z] or two angles"
 default = [0.0, 0.0, 1.0]
 group = "Spring"
 axes = true
+vector = "direction"
 shown_when = { spring = "set" }
 
 [curve.name]
@@ -483,12 +487,14 @@ help = "the line the curve bends around"
 default = [0.0, 1.0, 0.0]
 group = "Placement"
 axes = true
+vector = "direction"
 
 [curve.zero_dir]
 help = "where 0 degrees points; about the default axis, 0 is forward"
 default = [1.0, 0.0, 0.0]
 group = "Placement"
 axes = true
+vector = "direction"
 
 [curve.radius]
 unit = "m"

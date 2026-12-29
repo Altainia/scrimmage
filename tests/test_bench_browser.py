@@ -2065,6 +2065,161 @@ def test_velocity_angles_from_and_to_components(make_bench_page):
     assert got[5] == pytest.approx({"speed": 2, "up": 0, "left": 180})
 
 
+# -- a direction (an axis, spring_axis, zero_dir) as components or two angles ------------------------------------
+
+def _dir_field(page, key):
+    """Open the editor on bounce bar and select the entry of `key` (wheel.top.axis, bar.kicker.spring_axis)."""
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    inst = key.rsplit(".", 1)[0]
+    page.evaluate("(k) => __scrimmageBench.select(k)", inst)
+    page.wait_for_selector(f"#bench-inspector [data-field='{key}']")
+
+
+def _dboxes(page, key) -> list[str]:
+    return page.eval_on_selector_all(f"#bench-inspector [data-field='{key}'] input.bench-vnum", "els => els.map(e => e.value)")
+
+
+def _dmode(page, key, which):
+    sel = f"#bench-inspector [data-field='{key}'] .vmode button[data-vmode='{which}']"
+    page.click(sel)
+    page.wait_for_selector(f"{sel}[aria-pressed='true']")
+
+
+def _dtype(page, key, part, text):
+    """Type `text` in the direction box `part` (0 up, 1 left; 0-2 in X, Y, Z) and wait for the answer and its redraw."""
+    v = page.evaluate("[__scrimmageBench.state.version, JSON.stringify(__scrimmageBench.bench.errors)]")
+    box = f"#bench-inspector [data-field='{key}'] input.bench-vnum >> nth={part}"
+    page.fill(box, text)
+    page.press(box, "Enter")
+    page.wait_for_function("(v) => __scrimmageBench.state.version > v[0] || JSON.stringify(__scrimmageBench.bench.errors) !== v[1]",
+                           arg=v)
+    page.wait_for_function("__scrimmageBench.idea && __scrimmageBench.idea.version === __scrimmageBench.state.version")
+    page.wait_for_timeout(100)
+
+
+def _dreadout(page, key) -> str:
+    return page.text_content(f"#bench-inspector [data-field='{key}'] .vec-readout").strip()
+
+
+def test_a_wheels_axis_typed_as_angles_writes_a_unit_vector(make_bench_page, tmp_path):
+    """A wheel's axis (its shaft's line) has the velocity's switch: X, Y, Z, or Angles, two boxes (up, left) and no
+    speed, in velocity's convention. The top wheel's [0, -1, 0] reads up 0, left -90; up 30 typed writes the unit
+    vector, to 1e-6 as the turn rings write a direction; X, Y, Z again shows the components written."""
+    page = make_bench_page()
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    key = "wheel.top.axis"
+    _dir_field(page, key)
+    assert page.get_attribute(f"#bench-inspector [data-field='{key}'] .vmode button[data-vmode='xyz']", "aria-pressed") == "true"
+    assert _dreadout(page, key) == "up 0°, left -90°"
+    _dmode(page, key, "angles")
+    assert page.evaluate("sessionStorage.getItem('bench-vmode:wheel.axis')") == "angles"
+    assert [float(x) for x in _dboxes(page, key)] == [0, -90]   # up, left: no speed box
+    assert "(°)" in page.text_content(f"#bench-inspector [data-field='{key}'] .bench-label")
+    _dtype(page, key, 0, "30")
+    text = _wait_file(f, lambda t: _entry(t, "wheel", "top")["axis"][2] != 0)
+    axis = _entry(text, "wheel", "top")["axis"]
+    assert axis == [0, -0.866025, 0.5], axis
+    assert [float(x) for x in _dboxes(page, key)] == pytest.approx([30, -90], abs=0.05)
+    assert _dreadout(page, key) == "x 0, y -0.866, z 0.5"
+    _dtype(page, key, 1, "180")   # left 180 keeps up 30
+    text = _wait_file(f, lambda t: _entry(t, "wheel", "top")["axis"][0] != 0)
+    assert _entry(text, "wheel", "top")["axis"] == [-0.866025, 0, 0.5]
+    # switching back keeps the value: the components as written
+    _dmode(page, key, "xyz")
+    assert [float(x) for x in _dboxes(page, key)] == [-0.866025, 0, 0.5]
+    assert _entry(f.read_text(), "wheel", "top")["axis"] == [-0.866025, 0, 0.5]
+    assert page.evaluate("__scrimmageBench.bench.errors.list") == []
+
+
+def test_a_direction_not_of_unit_length_shows_its_angles(make_bench_page, tmp_path):
+    """A file's [2, 2, 0] (any length points the same way) shows as up 0, left 45; switching modes alone writes nothing."""
+    def before(folder):
+        p = folder / "bounce_bar.toml"
+        p.write_text(p.read_text().replace("spring_axis = [0.0, 0.0, 1.0]", "spring_axis = [2.0, 2.0, 0.0]"))
+    page = make_bench_page(before)
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    key = "bar.kicker.spring_axis"
+    _dir_field(page, key)
+    v = page.evaluate("__scrimmageBench.state.version")
+    _dmode(page, key, "angles")
+    assert [float(x) for x in _dboxes(page, key)] == [0, 45]
+    _dmode(page, key, "xyz")
+    assert [float(x) for x in _dboxes(page, key)] == [2, 2, 0]
+    page.wait_for_timeout(200)
+    assert page.evaluate("__scrimmageBench.state.version") == v and _entry(f.read_text(), "bar", "kicker")["spring_axis"] == [2, 2, 0]
+
+
+def test_a_bars_spring_axis_steps_by_five_degrees(make_bench_page, tmp_path):
+    """spring_axis offers the angles too: straight up is up 90, left 0, and - on up tips it 5 degrees toward +x."""
+    page = make_bench_page()
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    key = "bar.kicker.spring_axis"
+    _dir_field(page, key)
+    _dmode(page, key, "angles")
+    assert [float(x) for x in _dboxes(page, key)] == [90, 0]
+    assert page.is_disabled(f"#bench-inspector [data-field='{key}'] button[data-step='+'][data-axis='0']")   # up is at its end
+    _step(page, key, 0, "-")
+    text = _wait_file(f, lambda t: _entry(t, "bar", "kicker")["spring_axis"][0] != 0)
+    assert _entry(text, "bar", "kicker")["spring_axis"] == [0.087156, 0, 0.996195]
+    page.wait_for_function("__scrimmageBench.idea && __scrimmageBench.idea.version === __scrimmageBench.state.version")
+    assert [float(x) for x in _dboxes(page, key)] == pytest.approx([85, 0], abs=0.05)
+    # an up out of its range is refused and stays in its box
+    _dtype(page, key, 0, "95")
+    assert any("from -90 to 90" in m for m in _msgs(page, key)), _msgs(page, key)
+    assert _dboxes(page, key)[0] == "95"
+
+
+def test_a_zero_direction_shows_its_components(make_bench_page, tmp_path):
+    """[0, 0, 0] points no way (the loader refuses it) and has no angles: while it is refused in the x y z boxes, the
+    Angles button is off, and there is no read-out (no NaN anywhere)."""
+    page = make_bench_page()
+    f = tmp_path / "kickoff" / "bounce_bar.toml"
+    key = "bar.kicker.spring_axis"
+    _dir_field(page, key)
+    _dtype(page, key, 2, "0")
+    assert _msgs(page, key), "a zero spring_axis is refused"
+    assert [float(x) for x in _dboxes(page, key)] == [0, 0, 0]
+    assert _entry(f.read_text(), "bar", "kicker")["spring_axis"] == [0, 0, 1]
+    assert page.is_disabled(f"#bench-inspector [data-field='{key}'] .vmode button[data-vmode='angles']")
+    assert not page.query_selector(f"#bench-inspector [data-field='{key}'] .vec-readout")
+    nan = "els => els.filter(e => /NaN/.test(e.value || e.textContent)).length"
+    assert page.eval_on_selector_all(f"#bench-inspector [data-field='{key}'] *", nan) == 0
+    # fixed in the boxes: the angles come back
+    _dtype(page, key, 0, "1")
+    _wait_file(f, lambda t: _entry(t, "bar", "kicker")["spring_axis"] == [1, 0, 0])
+    _dmode(page, key, "angles")
+    assert [float(x) for x in _dboxes(page, key)] == [0, 0]
+
+
+def test_a_ring_drag_shows_in_the_angle_boxes(make_bench_page, units):
+    """The top wheel's z ring turns its axis (its shaft's line) 15 degrees: the Angles boxes are drawn from the turned
+    axis at once, left -90 + 15."""
+    units("metric")
+    page = make_bench_page()
+    key = "wheel.top.axis"
+    _dir_field(page, key)
+    _dmode(page, key, "angles")
+    _handles_on(page)
+    page.click("#bench-edit-zoom")
+    page.wait_for_timeout(200)
+    v = page.evaluate("__scrimmageBench.state.version")
+    _drag(page, _handle(page, "turn", "z"), 15)
+    _edited(page, v)
+    page.wait_for_function("__scrimmageBench.idea && __scrimmageBench.idea.version === __scrimmageBench.state.version")
+    up, left = (float(x) for x in _dboxes(page, key))
+    assert up == pytest.approx(0, abs=0.05) and abs(left + 90) == pytest.approx(15, abs=0.05), (up, left)
+
+
+def test_direction_angles_from_angles_to_a_unit_vector(make_bench_page):
+    page = make_bench_page()
+    got = page.evaluate("""async () => {
+        const m = await import(new URL("bench_fields.js", document.baseURI).href);
+        return [m.unitFromAngles({up: 0, left: 90}), m.unitFromAngles({up: -90, left: 0}), m.unitFromAngles({up: 30, left: -90})];
+    }""")
+    assert got == [[0, 1, 0], [0, 0, -1], [0, -0.866025, 0.5]]   # 1e-6, no -0 or float noise
+
+
 def test_only_settings_that_apply_show(make_bench_page, tmp_path):
     page = make_bench_page(lambda folder: _set_top(folder, target_rps=40, kP=0.5))
     _shaft_top(page)

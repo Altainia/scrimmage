@@ -46,7 +46,7 @@ class Field:
     unset: str | None = None  # what leaving this choice out means, after "(not set: ...)"
     seed: object | None = None  # what a mode switch writes when this key becomes required
     when: dict | None = None  # choice value (or "set", "unset") -> {"requires": [keys], "forbids": [keys], "only_if"}
-    vector: str | None = None  # "velocity": shown as a speed and direction, or x, y, z
+    vector: str | None = None  # "velocity": shown as a speed and direction, or x, y, z; "direction": two angles or x, y, z
     derived: tuple | None = None  # rules filling it when left out: {"if_set": key, "value": v} | {"lookup": key,
     #                               "table": a LOOKUPS name} | {"value": v}, the first that gives a value
     form: dict | None = None  # {"switch": name, "value": form}: one of two ways to give the same thing (FORMS)
