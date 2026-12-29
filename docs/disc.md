@@ -35,11 +35,14 @@ Both print a table and write `results.csv`, `summary.md` and charts (PNG, needin
 `<file's folder>/<file name>-results/`, or to `--out FOLDER`. A bad input prints `scrimmage: <what's wrong>` and exits
 with code 2; the message names the bad key and lists the valid ones.
 
+The tables below are printed with the Units setting on Metric (`--units metric` sets it for one command); on
+Imperial, the default, the lengths and the exit speed are in ft and ft/s.
+
 ```
-$ scrimmage disc run examples/disc/linear.toml
+$ scrimmage --units metric disc run examples/disc/linear.toml
 UNCALIBRATED: estimates from preset material numbers, not fitted to measurements (disc inertia, rim stiffness, tread friction).
-exit_speed  spin_rpm  advance_ratio  yaw_deg  speed_drop_pct  min_speed_pct  burst_s  flight_time  apex_m  landing_m  wall_height_m  wall_lateral_m  scored  fired  launched  jammed  unfed
-     10.51     714.4          0.994   0.7039           11.79           86.8    1.623        2.632   3.235      12.78          2.899         0.09186       4      4         4       0      0
+exit_speed (m/s)  spin_rpm  advance_ratio  yaw_deg  speed_drop_pct  min_speed_pct  burst_s  flight_time  apex (m)  landing (m)  wall_height (m)  wall_lateral (m)  scored  fired  launched  jammed  unfed
+           10.51     714.4          0.994   0.7039           11.79           86.8    1.623        2.632     3.235        12.78            2.899           0.09186       4      4         4       0      0
 ```
 
 Four discs left at 10.5 m/s, 0.44 of the wheels' 23.9 m/s surface speed, spinning counter-clockwise at 714 rpm
@@ -47,13 +50,13 @@ Four discs left at 10.5 m/s, 0.44 of the wheels' 23.9 m/s surface speed, spinnin
 2.90 m up (the HIGH goal's slot is 2.645-2.950 m), and all four scored. `sweep` over the tilt shows how narrow that band is (`launcher.tilt_deg` is a swept key):
 
 ```
-$ scrimmage disc sweep examples/disc/linear.toml
-launcher.tilt_deg  exit_speed  ...  wall_height_m  wall_lateral_m  scored  fired  launched
-               20       10.51  ...          2.165  ...                 0      4         4
-               22.5     10.51  ...          2.406  ...                 0      4         4
-               25       10.51  ...         2.651  ...                  3      4         4
-               27.5     10.51  ...         2.899  ...                  4      4         4
-               30       10.51  ...         3.152  ...                 0      4         4
+$ scrimmage --units metric disc sweep examples/disc/linear.toml
+launcher.tilt_deg  exit_speed (m/s)  ...  wall_height (m)  wall_lateral (m)  scored  fired  launched
+               20             10.51  ...            2.165           0.08276       0      4         4
+             22.5             10.51  ...            2.406           0.08536       0      4         4
+               25             10.51  ...            2.651           0.08837       3      4         4
+             27.5             10.51  ...            2.899           0.09186       4      4         4
+               30             10.51  ...            3.152           0.09589       0      4         4
 ```
 
 `table` fires one disc at each wheel speed and fits the exit speed, the simple numbers to put in your own robot code:
@@ -70,7 +73,7 @@ UNCALIBRATED: estimates from preset material numbers, not fitted to measurements
 exit speed = 0.429 x wheel surface speed (least squares through the origin)
 ```
 
-`--rpm` sets the first wheel group's speed; other groups keep their file ratio to it (a pinch keeps its speed
+`table` writes no files and its columns stay in SI whatever the Units setting. `--rpm` sets the first wheel group's speed; other groups keep their file ratio to it (a pinch keeps its speed
 difference). The ratio falls at high rpm as slip grows. The fit line is a rough summary of that curve.
 
 ## What is modeled
@@ -147,7 +150,7 @@ launches each disc from the tilted channel with its orientation and spin.
 
 `scenarios/disc_auto_line.toml` puts the model on a whole robot. `configs/disc_robot.toml` is the kitbot chassis on a
 PWM differential drive with a stock `disc_shooter` on top (the part's defaults: four 4 in. rollers on one shaft, 2 x
-Kraken X60 at 0.75:1, the channel's entry 0.70 m up, tilted 22.5 degrees) and a loader roller, on the built-in `2013`
+Kraken X60 at 0.75:1; the config puts the channel's entry 0.70 m up and tilts it 22.5 degrees) and a loader roller, on the built-in `2013`
 range at `auto_line_left` with 4 discs preloaded. Its robot program is the test stand-in `tests/fake_robot_main.py
 --shoot`: through autonomous it holds the shooter's PWM at a fixed output and runs the loader from a set time in
 (`--shooter-pwm 2 --shooter-output 1.0 --feed-pwm 3 --feed-at 1.5`, all flags).
@@ -281,8 +284,8 @@ value, to be replaced by a measurement). The estimates rest on these.
   not do as well: the guide's length and slop after the last wheel are yours to measure.
 - **Not modeled:** out-of-plane buckling of the rim in the launcher (the disc stays flat and rigid), the
   Robins-Magnus side force, wind, and, in the standalone model, the disc touching the goal's frame or back wall (scoring is the center crossing
-  the opening). In the standalone model discs are fed one at a time and there is no hopper or stack. In `disc run`/`sweep`:
-  the world does have the goal frame, box, backing plate and hopper. Random spread (the ball launcher's `[spread]`)
+  the opening). In the standalone model (`disc run`, `sweep` and `table`) discs are fed one at a time and there is no
+  hopper or stack; on a disc range in the world there are the goal's frame, box and backing plate, and a hopper. Random spread (the ball launcher's `[spread]`)
   is not included: no figures for it are published, so a run is deterministic.
 - **Speed**: each disc's flight takes about a second of wall time, so a sweep of many combinations takes minutes.
   Cut `[feed] count` while exploring.
@@ -345,7 +348,7 @@ side of HIGH, an estimate); LOW 29 x 24 in., bottom 19 in. (manual §2.2.3). Dis
 
 One row per setup (per combination for `sweep`), the swept keys first. One value per column, the mean over the discs
 launched, unless noted. results.csv is in SI; the table `disc run` and `disc sweep` print, `summary.md` and the
-charts show the exit speed, apex, landing and wall heights in the Units setting (or `--units`), the unit in the
+charts show the exit speed, apex, landing and the wall crossing's height and sideways miss in the Units setting (or `--units`), the unit in the
 column's name (`landing (ft)`), as [settings.md](settings.md) says.
 
 | Column | Meaning |
