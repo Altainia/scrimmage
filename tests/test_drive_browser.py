@@ -669,7 +669,10 @@ def test_the_overlay_counts_balls_a_source_makes_and_a_sink_takes(drive_page, tm
     page.wait_for_function("__scrimmage.miniField && __scrimmage.miniField.enabled")
     area = (2.27, 2.535)     # the source's center (WPILib 2027 field frame, as the config has it)
     drag_on_field(page, area, (area[0], area[1] + 1))
-    wait_pose_near(page, *area)
+    # Set down on the source's balls, the robot is knocked about (up to 0.4 m seen) before it settles, and on a busy
+    # machine the first pose the page shows is already 0.1 m off: within 0.5 m of the area (home is 3.4 m away) says
+    # the move took
+    wait_pose_near(page, *area, tol=0.5)
     drag_on_field(page, (area[0] - 2, area[1]), (area[0] - 2, area[1] + 1))     # off the area: it fills again
     wait_pose_near(page, area[0] - 2, area[1])
     made = f"Number({score}.textContent.match(/made (\\d+)/)[1])"
