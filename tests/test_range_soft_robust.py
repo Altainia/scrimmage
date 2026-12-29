@@ -29,6 +29,7 @@ from scrimmage.blocks.run import TestRun  # noqa: E402
 from scrimmage.flexcontact import id_name  # noqa: E402
 from scrimmage.parts import partner as partner_mod  # noqa: E402
 from scrimmage.parts.assemble import assemble  # noqa: E402
+from scrimmage.parts.model import Geom  # noqa: E402
 from scrimmage.protocol import HalState  # noqa: E402
 from scrimmage.testrange import soft  # noqa: E402
 from scrimmage.testrange.pieces import kind_preset  # noqa: E402
@@ -234,8 +235,14 @@ def test_the_pairs_cover_every_priority_body(config):
         np.testing.assert_allclose(m.pair_friction[:, 0], INTAKE_FRICTION)
 
 
-def _priority_partner(monkeypatch) -> None:
-    """The partner's chassis with its first colliding geom at priority 1."""
+UNNAMED_BLOCK = Geom("box", (0.05, 0.05, 0.05), pos=(0.0, 0.0, 0.2))   # choice: a small colliding block on the
+# partner chassis's frame plate with no name (the stock chassis names its bumper and frame geoms), for pair_rings to
+# rename
+
+
+def _priority_partner(monkeypatch, unnamed: bool = False) -> None:
+    """The partner's chassis with its first colliding geom at priority 1; with `unnamed`, also UNNAMED_BLOCK added to
+    it (a colliding geom with no name)."""
     real = partner_mod._parts
 
     def parts(p):
@@ -243,6 +250,8 @@ def _priority_partner(monkeypatch) -> None:
         body = chassis.part.bodies[0]
         i = next(i for i, g in enumerate(body.geoms) if g.collide)
         geoms = [replace(g, priority=1) if k == i else g for k, g in enumerate(body.geoms)]
+        if unnamed:
+            geoms.append(UNNAMED_BLOCK)
         part = replace(chassis.part, bodies=[replace(body, geoms=geoms), *chassis.part.bodies[1:]])
         return replace(chassis, part=part), drive
     monkeypatch.setattr(partner_mod, "_parts", parts)
@@ -309,14 +318,20 @@ def test_pairs_cost_little_to_build():
 
 def test_a_paired_partner_geom_keeps_its_contact_name(monkeypatch):
     """A partner geom named only for its pairs (K6-P11) reaches contact checks and their reports as its body:
-    World.contact_names() and World.robot_contacts() never show the #soft-pair- suffix."""
-    _priority_partner(monkeypatch)
+    World.contact_names() and World.robot_contacts() never show the #soft-pair- suffix. The stock chassis's bumper and
+    frame geoms are named (<body>.bumper<i>, <body>.frame<i>): they reach the pairs under those names, and only the
+    unnamed block added to it is renamed."""
+    _priority_partner(monkeypatch, unnamed=True)
     w = World(tomllib.loads(INTAKE.read_text() + PARTNER_AT), INTAKE.parent)
     m = w.model
     partner = int(m.body(w.parts.partner.body).id)
     renamed = [g for g in range(m.ngeom) if m.body_rootid[m.geom_bodyid[g]] == partner
                and soft.PAIR_SUFFIX in (mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, g) or "")]
-    assert renamed      # every colliding geom of the priority body, all unnamed in the stock chassis
+    assert len(renamed) == 1 and np.allclose(m.geom_size[renamed[0]], [0.025] * 3)     # the unnamed block, only
+    paired = {mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, int(g)) for g in (*m.pair_geom1, *m.pair_geom2)}
+    own = [n for n in paired if n and ".bumper" in n and n.startswith(w.parts.partner.body.rsplit(".", 1)[0])]
+    assert len(own) == 4 and not [n for n in own if soft.PAIR_SUFFIX in n], paired   # the four bumpers, as named
+    assert mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, int(renamed[0])) in paired
     names = w.contact_names()
     assert not [n for n in names if soft.PAIR_SUFFIX in n]
     assert m.body(int(m.geom_bodyid[renamed[0]])).name in names
