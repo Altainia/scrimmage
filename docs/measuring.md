@@ -101,7 +101,7 @@ Save button. A box with something other than a number where a number goes holds 
 A measurement file is a TOML text file whose name ends in `.measure.toml`. It holds what was measured, and every
 trial's readings in the units you read them in. It never holds the averages or the fits: those are worked out from
 the trials each time the file is read, so they can't go stale. `scrimmage measure new <test> <file>` starts one with
-the test's keys written in as comments. It takes a test (`squeeze`, `shot`), where the tab's **Measure something**
+the test's keys written in as comments. It takes a test (`squeeze`, `shot`), where the tab's **New measurement…**
 takes a kind of file (a ball, a launcher): a ball file made for one test can hold the others too.
 
 ```bash
