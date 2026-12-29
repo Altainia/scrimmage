@@ -1,12 +1,14 @@
 """The robot program's NetworkTables as scrimmage sees them: publish ground truth, read odometry, list and read topics.
 
-The robot program is the NT server (port 5810 locally); scrimmage is a client. NT updates travel on the robot's
+The robot program is the NT server (port 5810 locally, on $SCRIMMAGE_NT_HOST when that is set: nt_host); scrimmage
+is a client. NT updates travel on the robot's
 wall-clock flush timer (~100 ms), so at --speed max values lag the simulation; scenario checks hold for NT_SETTLE.
 """
 
 from __future__ import annotations
 
 import math
+import os
 import struct
 from typing import Any
 
@@ -15,6 +17,18 @@ import numpy as np
 
 class NTUnavailable(RuntimeError):
     pass
+
+
+# A loopback address (127.0.0.k) the robot programs scrimmage starts serve NetworkTables on, in place of every address,
+# and where scrimmage reads them: set by the test runner (tools/test_local.py) to give each of the test processes it
+# runs at once a port 5810 of its own (on Windows, where they share one network). The robot-side helpers start the
+# robot's server there: the lockstep package for RobotPy (scrimmage_lockstep.NT_HOST_ENV), the Java agent for Java.
+NT_HOST_ENV = "SCRIMMAGE_NT_HOST"
+
+
+def nt_host(default: str = "localhost") -> str:
+    """Where the robot program serves NetworkTables: $SCRIMMAGE_NT_HOST, else `default`."""
+    return os.environ.get(NT_HOST_ENV) or default
 
 
 def no_ntcore() -> str:
@@ -48,7 +62,7 @@ def _pose_from(v, type_string: str = "") -> tuple[float, float, float] | None:
 
 
 class NetworkTablesLink:
-    def __init__(self, odometry_topic: str | None, server: str = "localhost", port: int = 5810):
+    def __init__(self, odometry_topic: str | None, server: str | None = None, port: int = 5810):
         try:
             import ntcore
         except ImportError:
@@ -61,7 +75,7 @@ class NetworkTablesLink:
         try:
             self.inst.add_connection_listener(False, self._on_connection)   # a new server gets the balls again
             self.inst.start_client("scrimmage")
-            self.inst.set_server(server, port)
+            self.inst.set_server(server or nt_host(), port)
             self._all = ntcore.MultiSubscriber(self.inst, ["/"])  # every topic's values arrive, not just ones we ask for
             self._odo = self.inst.get_entry(odometry_topic) if odometry_topic else None  # any type; _all brings the value
             try:

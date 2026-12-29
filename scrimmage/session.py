@@ -32,6 +32,7 @@ from .driverstation import REAL_DS_WAITING, ROBOT_MODES, MatchSettings, check_ga
 from .i18n import N_, t, translated
 from .lockstep import Pacer
 from .movers import Mover, mover_poses, movers
+from .nt_reader import nt_host
 from .render import Renderer, check_sheet_size, check_size, RenderUnavailable, contact_sheet, to_png
 from .robot_process import RobotProcess
 from .robotcode import with_ds_socket
@@ -372,7 +373,7 @@ class Session:
             raise SessionError(problem)
         if self.real_ds and not self.attach and (problem := ds_ports_problem()):
             raise SessionError(problem)
-        if not self.attach and self.nt and _listening("127.0.0.1", cfg.nt_port):
+        if not self.attach and self.nt and _listening(nt_host("127.0.0.1"), cfg.nt_port):
             # The robot program we launch would serve NT there too, and each would read the other's values.
             raise SessionError(t("NetworkTables port {port} is already in use (another robot program running?); stop "
                                  "it, or set {telemetry_table} nt_port", port=cfg.nt_port,

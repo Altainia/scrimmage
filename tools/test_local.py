@@ -18,9 +18,13 @@ On Linux every shard runs in a network namespace of its own (unshare; still as y
 robot programs at once would otherwise take each other's port. The namespace also gets a dummy interface with a
 private address that goes nowhere: with nothing but loopback, glibc answers lookups made with AI_ADDRCONFIG (as
 ntcore's of "localhost") with no address at all. The apart and realtime processes stay on the real network
-(Gradle downloads). Where namespaces can't be made (another OS, or unprivileged user namespaces turned off) it says
-so and runs the shards on the shared network, where tests that start a robot program can fail for the port;
---no-isolate does that on purpose.
+(Gradle downloads). Where namespaces can't be made (another OS, or unprivileged user namespaces turned off), or with
+--no-isolate, the shards share the network, and each shard (and the apart process) gets a loopback address of its own
+instead, 127.0.0.k in $SCRIMMAGE_NT_HOST: the robot programs scrimmage starts serve NetworkTables there, still on port
+5810 (scrimmage's helpers in the robot program start the server, scrimmage.nt_reader), and scrimmage reads them there.
+Windows answers on every 127.x.y.z with no setup; Linux does too (macOS only on 127.0.0.1, unless aliased). The
+Driver Station's ports (UDP 1110, TCP 1740) are the protocol's and can't move: the tests that use them take a lock
+first (tests/fake_ds.py), so they wait for each other while everything else runs on.
 
 Each process writes its output to DIR/<name>.log and its shard report to DIR/<name>.json; at the end the summary is
 tools/ci_summary.py's, the same verdict CI's `all tests` job gives (every file run exactly once, no failure, no
@@ -44,6 +48,7 @@ sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tests")]
 import ci_summary  # noqa: E402
 from shard_plugin import platform_name  # noqa: E402
 
+NT_HOST_ENV = "SCRIMMAGE_NT_HOST"   # scrimmage.nt_reader.NT_HOST_ENV (this script imports nothing of scrimmage's)
 APART = "java or freecad"         # beside the shards
 LAST = "realtime and not (java or freecad)"   # after everything else, alone
 
@@ -85,6 +90,16 @@ def commands(n: int, out: Path, extra: list[str], isolate: bool = False) -> list
             for name, cmd in runs]
 
 
+def nt_hosts(names: list[str], isolate: bool) -> dict[str, str]:
+    """The loopback address each run's robot programs serve NetworkTables on ($SCRIMMAGE_NT_HOST), for the runs that
+    share the network with others running at once: none with isolation (each shard has its own 127.0.0.1, and the
+    apart process is then alone out here), else the shards and the apart process. The realtime run is alone."""
+    if isolate:
+        return {}
+    shared = [n for n in names if n != "realtime"]
+    return {name: f"127.0.0.{10 + k}" for k, name in enumerate(shared)}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("-n", type=int, default=8, help="how many shards run at once (default 8)")
@@ -99,17 +114,19 @@ def main(argv: list[str] | None = None) -> int:
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(ROOT), str(ROOT / "tests")])}
     isolate = not args.no_isolate and can_isolate()
     if not args.no_isolate and not isolate:
-        print("warning: no network namespace here (unshare), so the shards share 127.0.0.1: tests that start a robot "
-              "program can fail for NetworkTables port 5810", flush=True)
+        print("no network namespace here (unshare): the shards share the network, each with a loopback address of "
+              "its own for NetworkTables (SCRIMMAGE_NT_HOST)", flush=True)
     print(f"{args.n} shards{' (each on its own network)' if isolate else ''} and the java/freecad tests at once, then "
           f"the realtime tests alone; logs and reports in {out}", flush=True)
     started = time.monotonic()
     procs: dict[str, subprocess.Popen] = {}
 
-    def run(batch: list[tuple[str, list[str]]]) -> None:
+    def run(batch: list[tuple[str, list[str]]], hosts: dict[str, str]) -> None:
         for name, cmd in batch:
+            run_env = {**env, NT_HOST_ENV: hosts[name]} if name in hosts else env
             with open(out / f"{name}.log", "w", encoding="utf-8") as log:
-                procs[name] = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, **GROUP)
+                procs[name] = subprocess.Popen(cmd, cwd=ROOT, env=run_env, stdout=log, stderr=subprocess.STDOUT,
+                                               **GROUP)
         left = {name: procs[name] for name, _ in batch}
         while left:
             for name, p in list(left.items()):
@@ -120,9 +137,11 @@ def main(argv: list[str] | None = None) -> int:
             time.sleep(1)
 
     try:
-        *together, last = commands(args.n, out, args.extra, isolate)
-        run(together)
-        run([last])
+        runs = commands(args.n, out, args.extra, isolate)
+        hosts = nt_hosts([name for name, _ in runs], isolate)
+        *together, last = runs
+        run(together, hosts)
+        run([last], hosts)
     except KeyboardInterrupt:
         for p in procs.values():
             _stop(p, hard=False)

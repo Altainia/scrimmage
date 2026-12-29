@@ -120,9 +120,12 @@ def language():
 
 @pytest.fixture
 def ds_ports():
-    """Skip when this computer's Driver Station ports are already taken (fake_ds.skip_if_ds_ports_taken)."""
-    from fake_ds import skip_if_ds_ports_taken
-    skip_if_ds_ports_taken()
+    """This computer's Driver Station ports for the test, against the other test processes running at once
+    (fake_ds.ds_ports_lock); skip when they are taken all the same (fake_ds.skip_if_ds_ports_taken)."""
+    from fake_ds import ds_ports_lock, skip_if_ds_ports_taken
+    with ds_ports_lock():
+        skip_if_ds_ports_taken()
+        yield
 
 
 def _no_freecad() -> bool:

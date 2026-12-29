@@ -23,11 +23,15 @@ It follows allwpilib simulation/halsim_ds_socket DSCommPacket.cpp (2026 branch):
 
 from __future__ import annotations
 
+import contextlib
 import os
 import socket
 import struct
+import sys
+import tempfile
 import threading
 import time
+from pathlib import Path
 
 UDP_ROBOT, UDP_DS, TCP_ROBOT = 1110, 1150, 1740
 REQUEST_UNCONNECTED, REQUEST_NORMAL = 0x00, 0x80
@@ -36,6 +40,66 @@ MODE_BITS = {"teleop": 0x00, "test": 0x01, "auto": 0x02}
 ENABLED, FMS, ESTOP = 0x04, 0x08, 0x80
 STATIONS = ("red1", "red2", "red3", "blue1", "blue2", "blue3")
 JOYSTICK_TAG, GAME_DATA_TAG = 0x0C, 0x0E
+
+
+# The lock the tests that use this computer's Driver Station ports take first (ds_ports_lock). Those ports are the DS
+# protocol's, fixed, and the robot's DS socket binds them on every address, so test processes running at once
+# (tools/test_local.py's shards) can't each have their own: the tests wait for each other instead, and nothing else
+# waits. A process that dies lets go of the lock with it.
+DS_LOCK = Path(tempfile.gettempdir()) / "scrimmage-ds-ports.lock"
+DS_LOCK_WAIT_S = 240.0   # then the test goes on, and skip_if_ds_ports_taken finds the ports taken (under the browser
+                         # tests' 300 s deadline, tests/deadline_plugin.py)
+_held = 0                # how many ds_ports_lock()s this process is in: the lock is the process's, taken once
+
+
+def _try_lock(f) -> bool:
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
+
+
+def _unlock(f) -> None:
+    if sys.platform == "win32":
+        import msvcrt
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(f, fcntl.LOCK_UN)
+
+
+@contextlib.contextmanager
+def ds_ports_lock(wait: float = DS_LOCK_WAIT_S, path: Path = DS_LOCK):
+    """Hold this computer's Driver Station ports against the other test processes until the block ends, waiting up to
+    `wait` s for them. Waited that long, it goes on without the lock (the other process may be stuck)."""
+    global _held
+    if _held:
+        _held += 1
+        try:
+            yield
+        finally:
+            _held -= 1
+        return
+    with open(path, "a+b") as f:
+        end, locked = time.monotonic() + wait, _try_lock(f)
+        while not locked and time.monotonic() < end:
+            time.sleep(0.2)
+            locked = _try_lock(f)
+        _held = 1
+        try:
+            yield
+        finally:
+            _held = 0
+            if locked:
+                _unlock(f)
 
 
 def skip_if_ds_ports_taken() -> None:

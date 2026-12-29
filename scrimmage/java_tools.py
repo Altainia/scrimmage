@@ -56,7 +56,8 @@ ASM_SHA256 = "ed825d10ab1399c8c0cb669e688cf0c8c82629b4c8399b58352b68e92ca10fcb"
 # 5: WPILib 2027: the REV and Grapple helpers look up org.wpilib.* classes.
 # 6: REVLib 2027: the REV helper drives REV's firmware simulation (iterate with velocity and position, the noise seed).
 # 7: several CAN buses: the REV helper's name carries the SPARK's bus ("SparkMax[1,3]"); followers follow on their bus.
-AGENT_VERSION = 7
+# 8: NetworkTables on $SCRIMMAGE_NT_HOST when that is set (serveNetworkTables).
+AGENT_VERSION = 8
 # The fast-mode library (scrimmage/java/fastmode), published to a file Maven repository a vendordep points at.
 # 0.5.0: WPILib 2027 (org.wpilib.*, Java 25).
 FASTMODE_VERSION = "0.5.0"

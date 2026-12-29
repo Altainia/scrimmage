@@ -145,7 +145,10 @@ class Fakes:
 
 
 def load_package(monkeypatch):
-    """Import scrimmage_lockstep (and its helpers) from the source tree, fresh, as `scrimmage_lockstep`."""
+    """Import scrimmage_lockstep (and its helpers) from the source tree, fresh, as `scrimmage_lockstep`. Without
+    $SCRIMMAGE_NT_HOST (tools/test_local.py sets it for a shard): load_extension would start a NetworkTables server on
+    it in this test process, holding the shard's port 5810 for the robot programs its later tests start."""
+    monkeypatch.delenv("SCRIMMAGE_NT_HOST", raising=False)
     for name in ("scrimmage_lockstep", "scrimmage_lockstep.rev", "scrimmage_lockstep.grapple"):
         monkeypatch.delitem(sys.modules, name, raising=False)
     spec = importlib.util.spec_from_file_location("scrimmage_lockstep", PKG_DIR / "__init__.py",
