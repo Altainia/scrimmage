@@ -19,6 +19,9 @@ scrimmage edit                                    # no file: "Pick where to star
 scrimmage edit configs/swerve.toml                # edit an existing config
 scrimmage edit examples/bench                     # a folder of bench files, or one bench file: the Bench tab
 scrimmage edit examples/bench/hooded_fuel.fit.toml # a Bench fit: its idea on the Bench tab
+scrimmage edit arm.step                           # a CAD file: the Part tab (see part-tab.md)
+scrimmage edit examples/blocks/intake/intake.test.toml # a block test: the Test tab (see test-tab.md)
+scrimmage edit examples/measure/fuel.measure.toml # a measurement: the Measure tab (see measuring.md)
 scrimmage edit my_robot.toml --new swerve         # write a starting swerve robot first, then edit it
 scrimmage edit my_robot.toml --new swerve-rev    # a REV MAXSwerve robot (see rev.md)
 scrimmage edit my_robot.toml --new differential
@@ -89,8 +92,9 @@ once the robot has its base. When two ideas have the same name, their Add button
 ## Attaching and moving parts
 
 Select a part and use **Placement** in the inspector: **Attach to** moves it to another mount or body, and
-**Offset** (meters) and **Rotation** (roll, pitch, yaw in degrees) place it relative to that mount, with +/- buttons
-that step 10 mm and 5 degrees. A number box with text that isn't a number shows "Enter a number." and nothing is
+**Offset** (in the Units setting) and **Rotation** (roll, pitch, yaw in degrees) place it relative to that mount, with
++/- buttons that step 1/4 in (10 mm in Metric) and 5 degrees. A part made from a CAD file starts where the CAD has
+it, and **Reset to CAD** puts it back (see [part-tab.md](part-tab.md#using-the-parts-in-a-robot)). A number box with text that isn't a number shows "Enter a number." and nothing is
 sent. An attach the config can't build (an unknown mount, a loop) is rejected with an error and the file is left as it was. Parts attached to a part move with it. Renaming a part also rewrites every `attach` that points at it,
 but not scenario files that use its names (such as `joint.<part>.<joint>`); update those yourself. **Delete part** is
 refused while other parts are attached to it.
@@ -108,7 +112,7 @@ the intake zone before choosing **Feeds the shooter's path** under Hand-off: tha
 
 The inspector lists the part's parameters with their units, defaults and limits. A value equal to the default is
 removed from the file (the file stays short); **Reset** next to a changed value puts the default back. **Device IDs** has one row
-per slot (a motor, an encoder, a gyro): type `PWM:3`, `DIO:4`, `TalonFX:3`, `CANcoder:9`, `Pigeon2:13` or `NavX3:3`
+per slot (a motor, an encoder, a gyro): type `PWM:3`, `DIO:4`, `TalonFX:3`, `SparkMax:5`, `CANcoder:9`, `Pigeon2:13` or `NavX3:3`
 (`NavX3:USB1` for one on USB; see [parts.md](parts.md#navx3)), or use
 **Table** for a full table and **Per motor** when a slot drives several motors. Leave a slot empty to leave it
 unbound. A field is saved when you press Enter or leave it.
