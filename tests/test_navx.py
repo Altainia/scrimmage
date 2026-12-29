@@ -281,3 +281,32 @@ def test_a_usb_navx3_not_made_waits_then_is_missing_and_names_the_ones_made():
     assert "drive.gyro expects NavX3:USB1, but the robot code made no NavX3:USB1; it made NavX3:USB, which nothing " \
            "uses" in device_notes(rows)
     assert any(x.status == "extra" and x.made_id == "NavX3:USB" for x in rows)
+
+
+# ------------------------------------------------------------------ the bridge's warnings
+
+from scrimmage.bridge import busless_bindings, missing_navx_warnings, navx_devices  # noqa: E402
+
+
+def test_a_navx3_the_robot_never_opened_is_warned_about_with_the_ones_it_did():
+    w = navx_world("NavX3:3")
+    assert navx_devices(w) == [("SimDevice", "NavX3[3]")]
+    (said,) = missing_navx_warnings(made(("SimDevice", "NavX3[USB port 1]")), navx_devices(w), "python")
+    assert "NavX3:3" in said and "NavX3:USB1" in said
+    assert missing_navx_warnings(made(("SimDevice", "NavX3[3]")), navx_devices(w), "python") == []
+
+
+def test_a_navx3_made_on_another_can_port_says_which_to_write():
+    w = navx_world("NavX3:7@CAN_S2")
+    (said,) = missing_navx_warnings(made(("NavX3[1", "7]")), navx_devices(w), "python")
+    assert "@CAN_S1" in said
+
+
+def test_a_java_robot_is_told_a_navx3_is_simulated_for_robotpy_only():
+    w = navx_world("NavX3:3")
+    (said,) = missing_navx_warnings(made(), navx_devices(w), "java")
+    assert "RobotPy" in said and "Java" in said
+
+
+def test_a_navx3_bound_without_a_bus_is_named_when_it_is_on_two():
+    assert busless_bindings(navx_world("NavX3:3"))["NavX3[3]"] == ("gyro drive.gyro", "NavX3:3")

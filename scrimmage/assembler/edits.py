@@ -18,6 +18,7 @@ import tomlkit
 from tomlkit.items import AoT, InlineTable, Table, Whitespace
 
 from .. import i18n
+from ..bindings import NAVX_KIND, _studica_device
 from ..canbus import parse_bus, split_spec, typed_suffix
 from ..parts.assemble import PLACEMENT_KEYS
 from ..testrange.shooter import LAUNCHER_ONLY
@@ -558,7 +559,7 @@ def set_start(doc, body: dict, base_dir=None) -> None:
 _SLOT_RE = re.compile(r"(?P<part>[A-Za-z0-9_]+)\.(?P<slot>[A-Za-z0-9_]+)(?:\[(?P<i>\d+)\])?")
 # a slot's short form "<Kind>:<id>" -> the device check's label for it (DeviceRow.kind)
 _CAN_LABEL = {"TalonFX": "TalonFX", "CANcoder": "CANcoder", "Pigeon2": "Pigeon2", "SparkMax": "SPARK MAX",
-              "SparkMaxAbs": "SPARK MAX", "SparkFlex": "SPARK Flex", "SparkFlexAbs": "SPARK Flex"}
+              "SparkMaxAbs": "SPARK MAX", "SparkFlex": "SPARK Flex", "SparkFlexAbs": "SPARK Flex", "NavX3": "NavX3"}
 _SIM_TYPE = {"SimMotor": "ScrimmageMotor", "SimEncoder": "ScrimmageEncoder", "SimGyro": "ScrimmageGyro"}
 # "TalonFX 3", "SPARK MAX 5", "TalonFX:3"; with its bus as a config writes it, "TalonFX:3@CAN_S2"
 _DEVICE_RE = re.compile(r"(?P<label>.+?)(?: |:)(?P<id>\d+)(?:@(?P<bus>.*))?")
@@ -597,7 +598,7 @@ def _device_spec(value) -> tuple[str | None, str]:
     if isinstance(value, str):
         return None, value
     if isinstance(value, dict):
-        for k in ("ctre", "rev"):
+        for k in ("ctre", "rev", "studica"):
             if k in value:
                 return k, str(value[k])
         if "scrimmage" in value:
@@ -623,8 +624,18 @@ def _matched(slot: str, value, device, field: str):
             raise EditError(field, i18n.t("{slot} is a fast-mode {kind}; {device} is not", slot=slot,
                                           kind=_SIM_TYPE.get(kind) or i18n.t("device"), device=device))
         return m["name"] if key == "scrimmage" else f"{kind}:{m['name']}", key
+    if kind == NAVX_KIND and not _DEVICE_RE.fullmatch(device):     # a NavX3 on USB or a serial device: no CAN id
+        if device.partition(":")[0] != NAVX_KIND:
+            raise EditError(field, i18n.t("{slot} is a {label}; {device} is another type of device: check the device "
+                                          "type of {slot} in the part inspector", slot=slot, label=NAVX_KIND,
+                                          device=device))
+        try:
+            _studica_device({"studica": device})
+        except ValueError as e:
+            raise EditError(field, str(e)) from None
+        return device, key
     label = _CAN_LABEL.get(kind)
-    if label is None or not current.isdigit():
+    if label is None or not (current.isdigit() or kind == NAVX_KIND):
         raise EditError(field, i18n.t("{slot} isn't a device scrimmage checks ({spec}); set it in the part inspector",
                                       slot=slot, spec=spec or repr(value)))
     m = _DEVICE_RE.fullmatch(device)
@@ -634,7 +645,7 @@ def _matched(slot: str, value, device, field: str):
     ident = int(m["id"])
     if not 0 <= ident <= 62:
         raise EditError(field, i18n.t("CAN IDs are 0 to 62, not {id}", id=ident))
-    return f"{kind}:{ident}{_bus_written(m['bus'], kind in _PHOENIX_KINDS, field)}", key
+    return f"{kind}:{ident}{_bus_written(m['bus'], kind in _PHOENIX_KINDS, field)}", key   # NavX3: a CANPort only
 
 
 def _bus_written(text: str | None, phoenix: bool, field: str) -> str:

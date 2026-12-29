@@ -16,7 +16,7 @@ from websockets.protocol import State as WsState
 
 from . import fieldframe
 from . import i18n, installed
-from .bindings import CTRE_DEVICES, REV_DEVICES, is_left_out, resolve_device_key
+from .bindings import CTRE_DEVICES, NAVX_CAN_NAME, REV_DEVICES, is_left_out, navx_short, resolve_device_key
 from .canbus import (bus_label, bus_suffix, buses_said, on_bus, short_name, split_bus, suffixes_said,
                      wrong_bus_message)
 from .config import DEFAULT_ODOMETRY
@@ -239,6 +239,53 @@ def missing_scrimmage_warnings(hal: HalState, expected: list[DeviceKey], sim_mod
             f"Scrimmage.fastMode() is true?{have}" for key in missing]
 
 
+def navx_devices(world: World) -> list[DeviceKey]:
+    """The Studica NavX3s the config's gyros bind, in config order."""
+    return list(dict.fromkeys(g.device_key for g in world.gyros if getattr(g, "navx", False)))
+
+
+def _navx_said(device: str) -> str:
+    """A NavX3's SimDevice name as a config writes it: "NavX3:3", "NavX3:7@CAN_S1", "NavX3:USB1"."""
+    name, bus = split_bus(device)
+    if (short := short_name(name)) is not None:
+        return short + (bus_suffix(bus) if bus is not None else "")
+    return navx_short(name) or name
+
+
+def missing_navx_warnings(hal: HalState, expected: list[DeviceKey], language: str | None = None) -> list[str]:
+    """What to say about bound NavX3s the robot program hasn't opened: one on another CAN port gets the suffix to
+    write; the others are named with the NavX3s it did open. A Java robot is told NavX3 is simulated for RobotPy
+    robots only (Studica has no Java 2027 NavX3 vendordep yet)."""
+    out: list[str] = []
+    missing: list[str] = []
+    made = sorted((d for t, d in hal.devices if t == "SimDevice" and d.startswith("NavX3[")))
+    for typ, device in expected:
+        if resolve_device_key(hal, (typ, device)) is not None:
+            continue
+        name, bus = split_bus(device)
+        elsewhere = sorted(b for d in made if (other := split_bus(d))[0] == name and (b := other[1]) is not None)
+        if bus is not None and elsewhere and NAVX_CAN_NAME.fullmatch(name):
+            out.append(wrong_bus_message(device, elsewhere[0]))
+        else:
+            missing.append(_navx_said(device))
+    if not missing:
+        return out
+    if language == "java":
+        out.append(i18n.t("config expects {devices}, but the robot program hasn't opened it: a NavX3 is simulated for "
+                          "RobotPy robots only (Studica has no Java NavX3 vendordep for 2027 yet)",
+                          devices=", ".join(missing)))
+    elif made:
+        out.append(i18n.t("config expects {devices}, but the robot program hasn't opened it {seconds} s after "
+                          "connecting; check the ID in the config (the robot opened {made})",
+                          devices=", ".join(missing), seconds=f"{MISSING_AFTER:g}",
+                          made=", ".join(_navx_said(d) for d in made)))
+    else:
+        out.append(i18n.t("config expects {devices}, but the robot program hasn't opened it {seconds} s after "
+                          "connecting; check the ID in the config (the robot opened no NavX3)",
+                          devices=", ".join(missing), seconds=f"{MISSING_AFTER:g}"))
+    return out
+
+
 def _some(names: list[str], most: int = 3) -> str:
     return ", ".join(names) if len(names) <= most else f"{', '.join(names[:most])} and {len(names) - most} more"
 
@@ -453,6 +500,7 @@ class Bridge:
         self._devices_checked = False    # missing Phoenix devices reported for the current connection
         self._rev_expected = rev_devices(world)
         self._scrimmage_expected = scrimmage_devices(world)
+        self._navx_expected = navx_devices(world)
         self._scrimmage_sensor_keys = scrimmage_sensor_devices(world)   # bound, but reported by the sensors
         self._left_out = getattr(world, "not_modeled", set())   # [robot_program] not_modeled: no warning for these
         self._scrimmage_present: set[DeviceKey] = set()   # fast-mode devices seen this connection
@@ -948,6 +996,7 @@ class Bridge:
                                              self._rev_encoder_keys, self.agent_state(),
                                              self.robot_language, self.robot_python)
             msgs += missing_scrimmage_warnings(self.hal, self._scrimmage_expected, self.sim_mode)
+            msgs += missing_navx_warnings(self.hal, self._navx_expected, self.robot_language)
             if self.world.pneumatics is not None:
                 msgs += self.world.pneumatics.warn_missing_hubs(self.hal)   # in the run's notes too
             if self.world.sensors is not None:
