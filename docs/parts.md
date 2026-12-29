@@ -72,7 +72,8 @@ table has a `grip` key, and a config's `[[part]]` has `grip` for the same thing:
 ```toml
 # parts/claw/scrimmage-edits.toml (written by the Part tab's and the Test tab's Grip picker)
 [body.pad_left]
-grip = "nitrile"         # a material: rubber, nitrile, grip-tape, polycarbonate, aluminum, hdpe; or a number
+grip = "nitrile"         # a material: rubber, nitrile, grip-tape, polycarbonate, aluminum, hdpe; a number;
+                         # or a sled pull's measurement file, "pad.measure.toml"
 
 # the robot config: overrides the folder's grip for the bodies it lists
 [[part]]
@@ -86,7 +87,8 @@ contact priority 1, so the pad's friction, not a game piece's, is the one that a
 ball's own tuned contact (its bounce and rolling) against that pad. A pad with no grip keeps its geoms' `friction`, or
 MuJoCo's default 1.0 (about grip tape's) when `part.toml` sets none, and then the larger of the pad's and the piece's
 friction applies; a run says which (an UNCALIBRATED estimate). A number must be above 0 and at
-most 3. A name that isn't a material, a body the part doesn't have, or a stock part is an error that names the file and the
+most 3. A [measurement file](measuring.md#using-a-measurement) (a sled pull, `grip = "pad.measure.toml"`, relative to
+the file that names it) gives the friction it measured. A name that isn't a material, a body the part doesn't have, or a stock part is an error that names the file and the
 body; a body with no geom that touches anything is a warning. The friction values (rubber and nitrile 0.8, grip tape
 1.1, polycarbonate 0.4, aluminum 0.35, HDPE / UHMW 0.2) are estimates, **UNCALIBRATED**: see
 [Grip material](test-tab.md#grip-material) for how to measure your own. Test files don't set grip.
