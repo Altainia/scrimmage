@@ -219,8 +219,9 @@ wheel a few millimeters below the others and a floor set a little low, and leave
 rides higher. **Drive wheel (tread)** under Touching things shows what the floor makes of the wheel
 (**Automatic: yes (it rests on the floor)** or **Automatic: no**) and lets you say **Yes** or **No** yourself: a part
 you import on its own (a swerve module drawn with its wheel off the floor) or a roller that does touch the carpet. The
-import file keeps `tread = true` or `false` on the body only while you have set it; Automatic leaves it out. (A part
-made by a CAD plugin can't be set here: give its wheel geom `tread = true` in part.toml.)
+import file keeps `tread = true` or `false` on the body only while you have set it; Automatic leaves it out. On a part
+made by a CAD plugin the first choice is the plugin's answer instead (**From the CAD plugin: yes (it rests on the
+floor)** or **From the CAD plugin: no**; see [Parts made by a CAD plugin](#parts-made-by-a-cad-plugin)).
 
 ### Bumpers
 
@@ -229,8 +230,8 @@ robot, or a bumper part of its own). Its pieces are built as [bumper geoms](part
 part.toml): they draw as a mesh of their own, touch things with the bumpers' low friction, and
 [inspection](inspection.md) leaves them out of the frame perimeter and the reach, as the rules do. A bumper always
 touches things: set to **Only shows**, it touches as a simple box (pick **as shaped** for bumpers with a gap or a
-curve). The import file keeps `bumper = true` on the body. (A part made by a CAD plugin can't be marked here: give its
-geoms `bumper = true` in part.toml.)
+curve). The import file keeps `bumper = true` on the body. A part made by a CAD plugin
+can be marked here too ([Parts made by a CAD plugin](#parts-made-by-a-cad-plugin)).
 
 Bumpers with a gap: draw them with the gap, so each piece is where it is. The stock chassis's bumpers can have gaps
 too ([`bumper_gaps`](parts.md#bumper-height-and-gaps)); a CAD robot that sits on the stock chassis still has the
@@ -251,8 +252,8 @@ frame body touches as a simple box, so there is something to measure; its look d
 A body is a bumper or the frame, not both: while one box is ticked, the other is grayed out and says why. The frame
 is measured on the robot's own body, so a frame body must be welded to the part's root (one that moves gets a
 message in the checklist), and the part must be the robot itself, not a part on the stock chassis (the chassis's frame
-plate is the frame then). (A part made by a CAD plugin can't be marked here: give its geoms `frame = true` in
-part.toml.)
+plate is the frame then). A part made by a CAD plugin can be marked here too
+([Parts made by a CAD plugin](#parts-made-by-a-cad-plugin)).
 
 ## The checklist
 
@@ -296,10 +297,20 @@ Your choices are stored in CAD coordinates, so re-importing does not move your a
 The FreeCAD add-on ([freecad.md](freecad.md)) writes part folders with their own `part.toml`. Open one with
 `scrimmage edit parts/arm`. The tab still shows the bodies, but there are no pieces to move, the frame is whatever the
 plugin wrote, and the joints, slots and axes come from the plugin and cannot be changed here. What you can change is
-the weight, the joint's range, spring, damping, friction and stops, how it touches things, and mounts. Those edits go in
-`scrimmage-edits.toml` inside the part folder, never in `part.toml`. A value you changed here says **Changed here**;
+the weight, the joint's range, spring, damping, friction and stops, how it touches things, the grip, whether a wheel is
+a [drive wheel](#drive-wheels), whether a body is a [bumper](#bumpers) or [the frame](#the-frame), and mounts. Those
+edits go in `scrimmage-edits.toml` inside the part folder, never in `part.toml`. A value you changed here says **Changed here**;
 the rest say **From the CAD plugin**. Empty a changed box to go back to what the plugin wrote. The FreeCAD add-on keeps that file when you export
 again. If an edit is about a body that has since gone from the CAD, you get a warning and the edit is ignored.
+
+**Drive wheel (tread)** shows on a body with a wheel cylinder (the plugin's, or one set to touch things as a wheel
+here). Its first choice is what the plugin wrote: the FreeCAD add-on makes a wheel resting on the floor, z = 0 of the
+Assembly, a drive wheel ([Prepare the Assembly](freecad.md#prepare-the-assembly)), so it reads **From the CAD plugin: yes (it rests on the
+floor)** or **From the CAD plugin: no**. **Yes** or **No** saves `tread = true` or `false` in the body's table; picking
+the plugin's choice again takes it out. A wheel you set to touch things as a wheel here keeps the plugin's answer.
+**It's a bumper** and **It's the frame** start from the plugin's marks (the add-on's **bumper** and **frame** contact
+marks) and save `bumper` and `frame` the same way; ticking a box back to what the plugin wrote takes the key out. Each
+of these rows says **Changed here** or **From the CAD plugin**, and **Undo** takes a change back.
 
 A known limit: parts made by a plugin get no **Try it** slider.
 
