@@ -15,6 +15,7 @@ from fs_helpers import gradle_build
 from fake_ds import FakeDS
 from phoenix_runs import machine_too_slow
 from scrimmage import fieldframe, java_tools
+from scrimmage.bridge import PHOENIX_BOOT
 from scrimmage.driverstation import REAL_DS_WAITING
 from scrimmage.session import Session
 
@@ -218,7 +219,13 @@ def test_safety_net_catches_unguarded_writes(tmp_path):
             st = s.status()
             assert st["realtime_reason"] == ("Phoenix 6 simulation runs on the wall clock, so this robot runs in real "
                                              "time (not lockstep)")
-            for _ in range(20):   # 2 s of simulated time
+            # Normally caught at about 0.065 s: the bridge first hears the Talon's own 0, then the probe's 5.0. On a
+            # loaded machine this robot (real time, not held) can make its first write before the bridge has heard
+            # the Talon's value at all, so the first it hears is 5.0: it takes that as the device's own initial value
+            # (Bridge._check_inputs), an echo while the device boots (PHOENIX_BOOT from when it appeared), and catches
+            # the write only once that window ends. Looking 2 s ended with the window (a full local run of
+            # 2026-12-29 failed so).
+            for _ in range(int((PHOENIX_BOOT + 1.0) / 0.1)):
                 await s.advance(0.1)
                 if any("Talon FX (v6)[1]" in f["device"] for f in s.status()["foreign_writes"]):
                     break
