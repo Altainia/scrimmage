@@ -342,3 +342,13 @@ def test_editing_a_suggestion_confirms_it(imp):
     assert out.loops == [{"body1": "arm", "body2": "other", "point": [0.1, 0.0, 0.0]}]
     assert apply_edit(imp, "remove_coupling", {"a": "arm", "b": "other"})[0].couplings == []
     assert apply_edit(imp, "remove_loop", {"body1": "arm", "body2": "other"})[0].loops == []
+
+
+@pytest.mark.parametrize("system, unit", [("metric", "g/cm³"), ("imperial", "lb/in³")])
+def test_a_custom_material_with_no_density_asks_for_one_in_the_density_boxs_unit(imp, system, unit):
+    """Picking Something else with the Density box empty asks for a density in the box's unit (the Units
+    setting's: g/cm³ or lb/in³), as the material check does, not in kg per cubic meter."""
+    from scrimmage import units
+    with units.fixed(system):
+        e = bad(imp, "set_material", {"pieces": ["a1"], "material": "custom"}, "custom_density")
+    assert unit in e.message and "kg per cubic meter" not in e.message, e.message

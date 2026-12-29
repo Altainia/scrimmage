@@ -72,7 +72,8 @@ table has a `grip` key, and a config's `[[part]]` has `grip` for the same thing:
 ```toml
 # parts/claw/scrimmage-edits.toml (written by the Part tab's and the Test tab's Grip picker)
 [body.pad_left]
-grip = "nitrile"         # a material: rubber, nitrile, grip-tape, polycarbonate, aluminum, hdpe; or a number
+grip = "nitrile"         # a material: rubber, nitrile, grip-tape, polycarbonate, aluminum, hdpe; a number;
+                         # or a sled pull's measurement file, "pad.measure.toml"
 
 # the robot config: overrides the folder's grip for the bodies it lists
 [[part]]
@@ -86,7 +87,8 @@ contact priority 1, so the pad's friction, not a game piece's, is the one that a
 ball's own tuned contact (its bounce and rolling) against that pad. A pad with no grip keeps its geoms' `friction`, or
 MuJoCo's default 1.0 (about grip tape's) when `part.toml` sets none, and then the larger of the pad's and the piece's
 friction applies; a run says which (an UNCALIBRATED estimate). A number must be above 0 and at
-most 3. A name that isn't a material, a body the part doesn't have, or a stock part is an error that names the file and the
+most 3. A [measurement file](measuring.md#using-a-measurement) (a sled pull, `grip = "pad.measure.toml"`, relative to
+the file that names it) gives the friction it measured. A name that isn't a material, a body the part doesn't have, or a stock part is an error that names the file and the
 body; a body with no geom that touches anything is a warning. The friction values (rubber and nitrile 0.8, grip tape
 1.1, polycarbonate 0.4, aluminum 0.35, HDPE / UHMW 0.2) are estimates, **UNCALIBRATED**: see
 [Grip material](test-tab.md#grip-material) for how to measure your own. Test files don't set grip.
@@ -418,7 +420,7 @@ format = 1
 | Key | Default | Meaning |
 |---|---|---|
 | `name` | required | Non-empty text. Used in messages. |
-| `format` | `1` | An integer, 1 or more. Format version of the file. Files with a newer format than your Scrimmage are rejected with "upgrade Scrimmage"; this is how the format can grow. |
+| `format` | `1` | An integer, 1 or more. Format version of the file. Files with a newer format than your Scrimmage are rejected with "upgrade scrimmage"; this is how the format can grow. |
 
 ### `[[body]]`
 
@@ -618,7 +620,7 @@ The signs and axes above (pitch and roll, the angular velocity's and the linear 
 out) are Scrimmage's choice, not checked on a real NavX3: StudicaLib's simulation returns whatever is written, and we
 have no NavX3 to compare with. Yaw, Angle and the units are StudicaLib's own (measured in its simulation).
 
-A NavX3 the robot code opens after it connects (in `teleop_init`, say) gets all its values as soon as StudicaLib makes
+A NavX3 the robot code opens after it connects (in `teleop_start`, say) gets all its values as soon as StudicaLib makes
 its SimDevice. A NavX3 the config doesn't bind goes in `[robot_program] not_modeled` as its ID: `"NavX3:7@CAN_S1"`,
 `"NavX3:USB1"`, `"NavX3:/dev/ttyACM0"`.
 
@@ -801,7 +803,9 @@ Things to know:
 
 This section is generated from `scrimmage parts <name>` and pasted here. **`scrimmage parts` is the live
 source**; if it and this page ever disagree, it is right. Parameters are set as keys of the `[[part]]` entry.
-Each shows its default, unit and limits.
+Each shows its default, unit and limits. Two stock parts aren't pasted here: `launcher` and `disc_shooter` (run
+`scrimmage parts launcher` or `scrimmage parts disc_shooter`); the test range's
+[launcher part](test-range.md#the-launcher-part) and [disc shooter](test-range.md#a-disc-shooter) explain them.
 
 ```
 $ scrimmage parts

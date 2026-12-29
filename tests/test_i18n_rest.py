@@ -35,8 +35,8 @@ GB = {
     "{partner_table} must be a table": "{partner_table} has to be a table",
     "{range_table}: give ball or piece, not both": "{range_table}: a ball or a piece, not the pair",
     # CAD: the density error's words no longer say "density"
-    "A custom material needs a density above zero (kg per cubic meter): enter one.":
-        "Give the custom material its weight per volume (kg per cubic metre), above nought.",
+    "A custom material needs a density above zero, in {unit}: enter one.":
+        "Give the custom material its weight per volume ({unit}), above nought.",
     "{name} is no longer in the CAD": "{name} has gone from the CAD",
     # bridge, robot code
     "fast mode, but the robot program created Phoenix 6 devices ({devices}): they force real time; use the "

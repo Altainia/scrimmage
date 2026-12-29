@@ -102,3 +102,14 @@ def test_sanitize_and_unique():
 
 def test_missing_extra_message():
     assert missing_extra() == 'Reading CAD files needs the cad extra: pip install "scrimmage[cad]"'
+
+
+
+@pytest.mark.parametrize("system, unit", [("metric", "g/cm³"), ("imperial", "lb/in³")])
+def test_a_bad_custom_density_names_the_unit_the_part_tabs_density_box_is_in(system, unit):
+    """The Part tab's Density box takes g/cm³ (Metric) or lb/in³ (Imperial), as the Units setting says, so the
+    message asking for a density names that unit, never kg per cubic meter, which the box never shows."""
+    from scrimmage import units
+    with units.fixed(system), pytest.raises(CadError) as e:
+        density("custom", custom=-1.0)
+    assert unit in str(e.value) and "kg per cubic meter" not in str(e.value), str(e.value)
