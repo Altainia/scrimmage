@@ -3649,9 +3649,9 @@ def test_handles_show_only_while_turned_on(make_bench_page, units):
     assert page.get_attribute(btn, "aria-pressed") == "false"
 
 
-def test_ctrl_shift_drag_turns_the_shape_about_the_axis_nearest_the_view(make_bench_page, units):
-    """With the handles off, Ctrl+Shift+drag on the selected shape turns it about the bench axis nearest the line of
-    sight, as dragging that ring would: seen from above, about z only."""
+def test_ctrl_shift_drag_turns_the_shape_about_the_pressed_faces_axis(make_bench_page, units):
+    """With the handles off, Ctrl+Shift+drag on the selected shape's top face turns it about z only, as dragging that
+    ring would."""
     def before(folder):
         f = folder / "bounce_bar.toml"
         f.write_text(f.read_text().replace("center = [-0.25, 0.0, 0.001]", "center = [-0.25, 0.0, 0.25]"))   # the inlet clear
@@ -3665,4 +3665,40 @@ def test_ctrl_shift_drag_turns_the_shape_about_the_axis_nearest_the_view(make_be
     text = _wait_file(f, lambda t: "rot_deg" in t.split("name = \"feeder\"")[1].split("[[")[0])
     rot = _entry(text, "plate", "feeder")["rot_deg"]
     assert rot[0] == pytest.approx(0) and rot[1] == pytest.approx(0) and rot[2] == pytest.approx(90, abs=5), rot
+    _edited(page, v)
+
+
+def test_ctrl_shift_drag_goes_by_the_face_pressed_not_the_view(make_bench_page, units):
+    """Seen from low on the +x side, a Ctrl+Shift+drag on the top face still turns the plate about z (the face's
+    axis), not about x (the axis nearest the line of sight)."""
+    def before(folder):
+        f = folder / "bounce_bar.toml"
+        f.write_text(f.read_text().replace("center = [-0.25, 0.0, 0.001]", "center = [-0.25, 0.0, 0.25]"))   # the inlet clear
+    page, _, f = _editing_feeder(make_bench_page, units, before, handles=False)
+    page.evaluate("__scrimmageBench.editor.lookFrom([1, -0.25, 0.45])")
+    page.wait_for_timeout(150)
+    start = _on_feeder_top(page, 0.08, 0.0)
+    end = page.evaluate("__scrimmageBench.editor.toScreen([-0.22, 0.08, -0.075])")
+    v = page.evaluate("__scrimmageBench.state.version")
+    _drag_at(page, start, end, mods=("Control", "Shift"), steps=12)
+    text = _wait_file(f, lambda t: "rot_deg" in t.split("name = \"feeder\"")[1].split("[[")[0])
+    rot = _entry(text, "plate", "feeder")["rot_deg"]
+    assert rot[0] == pytest.approx(0) and rot[1] == pytest.approx(0) and rot[2] == pytest.approx(90, abs=5), rot
+    _edited(page, v)
+
+
+def test_ctrl_drag_anywhere_on_a_wheels_rim_resizes_its_diameter(make_bench_page, units):
+    """A wheel's one diameter square is on top of its rim; a Ctrl+drag on the rim's +x side, away from it, still
+    makes the wheel bigger, out the way that side faces."""
+    page, _, f = _editing_feeder(make_bench_page, units, handles=False)
+    page.evaluate("__scrimmageBench.select('wheel.top')")
+    page.wait_for_function("__scrimmageBench.editor.selected === 'wheel.top'")
+    page.evaluate("__scrimmageBench.editor.lookFrom([0.6, -0.8, 0.3])")
+    page.wait_for_timeout(150)
+    start = page.evaluate("__scrimmageBench.editor.toScreen([0.0508, 0.0, 0.1108])")
+    end = page.evaluate("__scrimmageBench.editor.toScreen([0.0608, 0.0, 0.1108])")
+    v = page.evaluate("__scrimmageBench.state.version")
+    _drag_at(page, start, end, mods=("Control",))
+    text = _wait_file(f, lambda t: _entry(t, "wheel", "top")["diameter"] != 0.1016)
+    assert _entry(text, "wheel", "top")["diameter"] == 0.12   # 1 cm out on each side, to the 1 cm step
     _edited(page, v)

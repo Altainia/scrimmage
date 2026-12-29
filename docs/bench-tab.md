@@ -141,9 +141,10 @@ on the shape turns the view again. It stays on or off as you pick other shapes. 
 
 Not every shape has all three: an inlet or outlet has no rings, and a hood or CAD part has no squares.
 
-Three shortcuts work on the selected shape whether the handles show or not: **Ctrl+drag** (⌘ on a Mac) a face resizes
-it, **Shift+drag** a face moves the shape along that face's axis, and **Ctrl+Shift+drag** turns it about the axis
-closest to the way you are looking (as dragging that ring would). A plain drag that doesn't start on a handle turns
+Three shortcuts work on the selected shape whether the handles show or not, each going by the face you press:
+**Ctrl+drag** (⌘ on a Mac) a face resizes it (anywhere on a wheel's or bar's round side, its diameter),
+**Shift+drag** a face moves the shape along that face's axis, and **Ctrl+Shift+drag** a face turns the shape about
+that face's axis (as dragging that ring would): press the top to turn it like a turntable. A plain drag that doesn't start on a handle turns
 the view.
 
 A label beside the pointer shows the new value. Drags land on the same steps as **-** and **+** (10 mm or half an
