@@ -121,7 +121,7 @@ export class LiveView {
     this.software = isSoftwareGL();
     // The base's renderer, scene and lights, theme background, resizing and drawing on demand (view_base.js); what
     // stays here is what the live view draws and its camera modes. No WebGL: the renderer's error is thrown (the
-    // callers show its reason in the box). A lost context is only kept from ending the page's WebGL for good.
+    // callers show its reason in the box). A lost context shows the base's words in the box, as every view's does.
     this.base = createView(container, {
       label: () => t("3D view of the field and robot"), throwNoWebGL: true, background: "--watch-bg",
       fov: VIEW_FOV, near: 0.02, far: 200, position: [-2, -3, 3],

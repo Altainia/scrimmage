@@ -77,13 +77,12 @@ let frameKey = null;
 
 export function initPartView() {
   const host = $("#part-view");
-  // the Part tab's own look, kept from before the shared base: the --sunken background, a slightly softer sun, and a
-  // nearer near plane (a part is small)
+  // the Part tab's own look, kept from before the shared base: the --sunken background and a nearer near plane (a part is
+  // small)
   view = createView(host, {
     label: () => t("3D view of the part. Drag to turn, right-drag to pan, scroll to zoom, about the point under the pointer; click a piece to select it, click it again to select its body, Shift-click to add one. The list on the left does the same."),
     noWebGL: t("The 3D view needs WebGL, which this browser didn't provide. The list and the inspector still work."),
-    lost: t("The 3D view lost its graphics context: reload the page."),
-    background: "--sunken", sunIntensity: 1.5, near: 0.005, far: 100, position: [1.2, -1, 0.9],
+    background: "--sunken", near: 0.005, far: 100, position: [1.2, -1, 0.9],
   });
   if (!view) return false;
   ({ scene, camera, controls } = view);

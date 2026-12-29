@@ -444,7 +444,7 @@ def test_pick_mode_cancels_when_config_goes_read_only(make_page):
 def test_context_loss_message(make_page):
     page, _ = make_page("kitbot.toml")
     page.evaluate("document.querySelector('#view canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()")
-    page.wait_for_function("document.querySelector('#view').textContent.includes('3D view lost its graphics context')")
+    page.wait_for_function("document.querySelector('#view').textContent.includes('The 3D view lost its graphics context: reload the page.')")
     assert "reload the page" in page.inner_text("#view")
 
 

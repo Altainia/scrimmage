@@ -258,6 +258,45 @@ def test_the_part_views_places_on_screen_follow_a_camera_move_before_a_frame(par
     assert page.evaluate("(k) => __scrimmagePart.screenPos(k)", ARM) == pytest.approx(r["at"], abs=0.5)
 
 
+# -- every view the same: the light, and the words when the graphics context is lost --------------------------------
+# A view's sun ([x, y, z, intensity]) and, after its graphics context is lost, the alert's words in its box.
+LOOK = """(v) => { const sun = v.scene.children.find((c) => c.isDirectionalLight);
+  return [...sun.position.toArray(), sun.intensity]; }"""
+LOSE = """async (v) => {
+  v.renderer.getContext().getExtension('WEBGL_lose_context').loseContext();
+  for (let i = 0; i < 100 && !v.host.querySelector('[role=alert]'); i++) await new Promise((r) => setTimeout(r, 50));
+  const a = v.host.querySelector('[role=alert]');
+  return a ? a.textContent : null; }"""
+LOST_WORDS = "The 3D view lost its graphics context: reload the page."
+
+
+def _look_and_loss(page, view: str):
+    """(the sun, the words shown on a lost context) of the view the page expression `view` names."""
+    return page.evaluate(f"({LOOK})({view})"), page.evaluate(f"({LOSE})({view})")
+
+
+def test_the_robot_and_live_views_have_the_same_light_and_lost_words(make_page):
+    page, _ = make_page(None, "--new", "swerve")
+    assert page.evaluate(LIVE_VIEWS)
+    for view in ("__scrimmage.viewBase", "__lv1.base"):
+        sun, words = _look_and_loss(page, view)
+        assert sun == pytest.approx([3, -2, 6, 1.6]) and words == LOST_WORDS, (view, sun, words)
+
+
+def test_the_part_view_has_the_same_light_and_lost_words(part_page):
+    page, _ = part_page
+    sun, words = _look_and_loss(page, "__scrimmagePart.viewBase")
+    assert sun == pytest.approx([3, -2, 6, 1.6]) and words == LOST_WORDS, (sun, words)
+
+
+def test_the_bench_editor_has_the_same_light_and_lost_words_and_says_the_fields_work(make_bench_page):
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    _open_editor(page)
+    sun, words = _look_and_loss(page, "__scrimmageBench.editor.viewBase")
+    assert sun == pytest.approx([3, -2, 6, 1.6]) and words == LOST_WORDS + " The fields still work.", (sun, words)
+
+
 # -- the options the live view (live3d.js) asks for ------------------------------------------------------------------
 # A second view in a box of its own (300 x 200, below the first), made with the given options: window.__vb2.
 SECOND_VIEW = """async (opts) => {
