@@ -418,7 +418,7 @@ format = 1
 | Key | Default | Meaning |
 |---|---|---|
 | `name` | required | Non-empty text. Used in messages. |
-| `format` | `1` | An integer, 1 or more. Format version of the file. Files with a newer format than your Scrimmage are rejected with "upgrade Scrimmage"; this is how the format can grow. |
+| `format` | `1` | An integer, 1 or more. Format version of the file. Files with a newer format than your Scrimmage are rejected with "upgrade scrimmage"; this is how the format can grow. |
 
 ### `[[body]]`
 
@@ -618,7 +618,7 @@ The signs and axes above (pitch and roll, the angular velocity's and the linear 
 out) are Scrimmage's choice, not checked on a real NavX3: StudicaLib's simulation returns whatever is written, and we
 have no NavX3 to compare with. Yaw, Angle and the units are StudicaLib's own (measured in its simulation).
 
-A NavX3 the robot code opens after it connects (in `teleop_init`, say) gets all its values as soon as StudicaLib makes
+A NavX3 the robot code opens after it connects (in `teleop_start`, say) gets all its values as soon as StudicaLib makes
 its SimDevice. A NavX3 the config doesn't bind goes in `[robot_program] not_modeled` as its ID: `"NavX3:7@CAN_S1"`,
 `"NavX3:USB1"`, `"NavX3:/dev/ttyACM0"`.
 
@@ -801,7 +801,9 @@ Things to know:
 
 This section is generated from `scrimmage parts <name>` and pasted here. **`scrimmage parts` is the live
 source**; if it and this page ever disagree, it is right. Parameters are set as keys of the `[[part]]` entry.
-Each shows its default, unit and limits.
+Each shows its default, unit and limits. Two stock parts aren't pasted here: `launcher` and `disc_shooter` (run
+`scrimmage parts launcher` or `scrimmage parts disc_shooter`); the test range's
+[launcher part](test-range.md#the-launcher-part) and [disc shooter](test-range.md#a-disc-shooter) explain them.
 
 ```
 $ scrimmage parts
