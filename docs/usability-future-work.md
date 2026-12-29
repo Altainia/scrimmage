@@ -27,7 +27,10 @@ and items 18 and 20 are deferred.
    as notes, the way the Phoenix real-time note is.
    Done: `report.md`, `report.json` and the printed summary carry a device note for each model part whose device the
    code didn't make, and the Robot tab's device table shows it live and can apply the matching IDs.
-3. **Windows is untested, and CAD students are on Windows.** Inventor runs only on Windows, so the students the
+3. **DONE: Windows is tested.** CI runs the whole suite on `windows-latest` (the `windows` jobs), the lockstep
+   extension ships for Windows x64, and a Windows installer brings its own Python
+   ([install.md](getting-started/install.md#on-windows-the-installer)). The original note: **Windows is untested, and
+   CAD students are on Windows.** Inventor runs only on Windows, so the students the
    bench is for will mostly have Windows laptops, possibly school-managed ones where installing Python is hard. The
    bench is pure Python plus MuJoCo and should work, but nobody has run it. CI runs only on Ubuntu. Run the bench, the
    launcher and the MCP server on a Windows machine once (after the CI budget allows, a `windows-latest` bench-only
@@ -40,6 +43,9 @@ its own Python and needs no sudo). Options, roughly from
    least to most work: a one-line install script; `uv tool install` or `pipx` instructions, so no venv activation is
    needed in each terminal; a wheel attached to a GitHub release; a public package. Decide what the repository's
    visibility will be first.
+   *Eased (2026-11-01 and later):* the repository is public, so cloning needs no sign-in, and on Windows the installer
+   needs no git, terminal or venv ([install.md](getting-started/install.md#on-windows-the-installer)). Linux still
+   takes git, a terminal and a venv.
    *Eased a little by the Bench tab (typing, not installing):* after the install, one command (`scrimmage edit`) and the page replace the typed
    `bench` commands, `xdg-open` and text-editor steps.
 5. **DONE (2026-10-31): the agent is told the bench docs' and examples' full paths** (filled in when the MCP
@@ -115,7 +121,7 @@ its own Python and needs no sudo). Options, roughly from
     no workflow, because none has been run, and installing a private Scrimmage in CI needs a token. Write and test
     one, ideally fast mode for CTRE robots.
 18. **Deferred (2026-11-06): a docs reorganization, for the next large docs change.** **The README is a 900-line
-    reference.** It now points newcomers at the guides first. Splitting it into topic
+    reference** (1,277 lines now). It now points newcomers at the guides first. Splitting it into topic
     pages (most sections already have one in `docs/`) would leave a short README; worth doing at the next large docs
     change.
 
