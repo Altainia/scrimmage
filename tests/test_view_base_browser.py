@@ -1,5 +1,6 @@
 """Browser tests of view_base.js, the plumbing the app's 3D views share (renderer, scene and lights, the theme's
-background, resizing, drawing on demand, picking and places on screen, framing, click-or-drag).
+background, resizing, drawing on demand, picking and places on screen, framing, click-or-drag), and of the Robot
+tab's view (view3d.js) on it.
 
 Most tests import the module in the Robot tab's page and make a view of their own in a box added to the page, so
 they see the shared pieces apart from any one tab.
@@ -159,3 +160,37 @@ def test_a_lost_graphics_context_shows_the_views_words(make_page):
     page.evaluate("__vb.renderer.getContext().getExtension('WEBGL_lose_context').loseContext()")
     page.wait_for_function("__vbBox.textContent === 'lost'")
     assert page.evaluate("__vbBox.querySelector('[role=alert]') !== null")
+
+
+# -- the Robot tab's view, on the base -------------------------------------------------------------------------------
+def test_the_robot_views_places_on_screen_follow_a_camera_move_before_a_frame(make_page):
+    """Turning the camera to another side and asking at once where a part shows (no frame drawn in between) gives
+    where it shows from the new side, not from the old one."""
+    page, _ = make_page(None, "--new", "swerve")
+    r = page.evaluate("""() => {
+      const v = __scrimmage.viewBase;
+      v.camera.position.copy(v.controls.target).add({ x: -1.5, y: 1.2, z: 0.9 });   // from behind on the left
+      v.controls.update();
+      return { part: __scrimmage.screenPos('drive'), origin: __scrimmage.screenOf([0, 0, 0]) };
+    }""")
+    page.evaluate("() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    assert page.evaluate("__scrimmage.screenOf([0, 0, 0])") == pytest.approx(r["origin"], abs=0.5)
+    assert page.evaluate("__scrimmage.screenPos('drive')") == pytest.approx(r["part"], abs=0.5)
+
+
+def test_a_drag_on_a_part_turns_the_view_and_selects_nothing(make_page):
+    page, _ = make_page(None, "--new", "swerve")
+    was = page.evaluate("__scrimmage.store.selected")
+    other = page.evaluate("(was) => __scrimmage.scene.instances.find((n) => n !== was && __scrimmage.screenPos(n))", was)
+    pos = page.evaluate("(n) => __scrimmage.screenPos(n)", other)
+    page.mouse.move(pos["x"], pos["y"])
+    page.mouse.down()
+    page.mouse.move(pos["x"] + 20, pos["y"])
+    page.mouse.up()
+    assert page.evaluate("__scrimmage.store.selected") == was
+    pos = page.evaluate("(n) => __scrimmage.screenPos(n)", other)
+    page.mouse.move(pos["x"], pos["y"])
+    page.mouse.down()
+    page.mouse.move(pos["x"] + 3, pos["y"] + 3)
+    page.mouse.up()
+    page.wait_for_function("(n) => __scrimmage.store.selected === n", arg=other)
