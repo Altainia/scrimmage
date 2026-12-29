@@ -11,6 +11,8 @@ import dataclasses
 import logging
 import math
 import os
+import re
+import shutil
 import threading
 import time
 from collections.abc import Callable
@@ -22,11 +24,47 @@ from ..bench import session
 from ..bench.build import empty_words
 from ..bench.fields import key_kind
 from ..bench.spec import BenchError, _check_path
-from .bench_session import POLL_SECONDS, BenchSession, SessionError, _Idea, _refused
+from .bench_session import KEEP_RESULTS, POLL_SECONDS, BenchSession, SessionError, _Idea, _refused
 from .simlock import SimBusy, SimLock
 
 
 KEEP_JOBS = 10
+_DATED = re.compile(r"(\d{8}-\d{6})(?:-(\d+))?")   # a page sweep's or compare's own folder: 20261228-101500[-2]
+
+
+def _dated_key(name: str) -> tuple:
+    """A dated folder's name in time order: its date and time, then the number a second one in that second has."""
+    m = _DATED.fullmatch(name)
+    return (m.group(1), int(m.group(2) or 1)) if m else (name, 0)
+
+
+def _dated_folder(parent: Path) -> Path:
+    """A new folder of its own in `parent` for one page sweep or compare, named by the local date and time
+    (`20261228-101500`, then `-2`, `-3` for more in the same second), made now so a job queued in the same second
+    can't take it too."""
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    parent.mkdir(parents=True, exist_ok=True)
+    for n in range(1, 1000):
+        out = parent / (stamp if n == 1 else f"{stamp}-{n}")
+        try:
+            out.mkdir()
+        except FileExistsError:
+            continue
+        return out
+    raise OSError(f"no free results folder in {parent}")
+
+
+def _prune(parent: Path, keep: int = KEEP_RESULTS) -> None:
+    """Delete the oldest dated folders in `parent` past the newest `keep` (the strip keeps no more cards than that).
+    Only the folders _dated_folder names are deleted: a sweep written straight into `parent` (before dated folders)
+    and anything else there stay."""
+    try:
+        dated = sorted((p for p in parent.iterdir() if p.is_dir() and not p.is_symlink() and _DATED.fullmatch(p.name)),
+                       key=lambda p: _dated_key(p.name))
+    except OSError:
+        return
+    for old in dated[:-keep] if len(dated) > keep else []:
+        shutil.rmtree(old, ignore_errors=True)
 
 
 class _Stopped(Exception):
@@ -98,8 +136,9 @@ class BenchJobs:
                 if errs:
                     return 200, {"ok": False, "errors": errs}
                 path = idea.doc.path
-                files, out = [path], folder / f"{path.stem}-sweep"
-                work = lambda: _sweep_job(path, {key: list(values)}, out)   # noqa: E731
+                # each sweep its own folder, so the strip's older sweep cards keep their numbers
+                files, out = [path], _dated_folder(folder / f"{path.stem}-sweep")
+                work = lambda: _kept(lambda: _sweep_job(path, {key: list(values)}, out), out)   # noqa: E731
             elif kind == "fit":
                 idea, errs = self._runnable(s, body.get("file"))
                 args, more = _fit_args(idea, body)
@@ -122,8 +161,8 @@ class BenchJobs:
                     files.append(idea.doc.path)
                 if errs:
                     return 200, {"ok": False, "errors": errs}
-                out = folder / "compare-results"
-                work = lambda: _compare_job(files, out)   # noqa: E731
+                out = _dated_folder(folder / "compare-results")
+                work = lambda: _kept(lambda: _compare_job(files, out), out)   # noqa: E731
             elif kind == "gallery":
                 files, out = [folder], folder / "gallery.html"
                 work = lambda: _gallery_job(folder, out)   # noqa: E731
@@ -277,6 +316,15 @@ class BenchJobs:
                 s.sync()
             except Exception:
                 logging.getLogger("scrimmage.assembler").exception("bench session sync after a job")
+
+
+def _kept(job: Callable[[], None], out: Path) -> None:
+    """Run a sweep or compare into its dated folder `out`, then (whether it worked or not) drop the oldest of its
+    neighbors past KEEP_RESULTS."""
+    try:
+        job()
+    finally:
+        _prune(out.parent)
 
 
 def _run_job(path: Path, out: Path) -> None:

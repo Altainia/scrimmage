@@ -3,8 +3,9 @@
 The ideas are the folder's `*.toml` files that classify as "bench" (a top-level [bench] table), each a `ConfigDoc`
 (tomlkit edits that keep comments and order, undo and redo, atomic writes). A background poll every 0.25 s reloads
 ideas changed outside, picks up new and deleted ones, and reads the session log (`bench.session`) for runs made by
-anyone (an idea's newest run is its own result; the newest sweep or compare is the session's), the talked-about
-lists and the run lock's holder. Every change bumps one version, which the page long-polls.
+anyone (an idea's newest run is its own result; the newest sweep or compare is the session's, and the newest
+KEEP_RESULTS sweeps of each idea and compares of the session are kept for the strip's cards), the talked-about lists
+and the run lock's holder. Every change bumps one version, which the page long-polls.
 
 Writing rule (as the scenario's): a candidate is written if it has no more errors than the file now has, so a valid
 file only takes a valid edit and fixing one error at a time works. An edit is refused, and says so, when its idea
@@ -41,6 +42,7 @@ from .doc import ConfigDoc, FileChanged
 from .edits import EditError
 
 POLL_PERIOD = 0.25
+KEEP_RESULTS = 10   # the strip's result cards: the newest sweeps of each idea, and the newest compares of the session
 POLL_SECONDS = 25.0
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "bench"
 _ENTRY_SECTIONS = (*_LISTS, "shaft", *_SINGLES)   # what an include can supply
@@ -220,6 +222,7 @@ class BenchSession:
         self._latest: dict[str, dict] = {}         # file -> the newest run event naming it (its own result)
         self._last_t: dict[str, float] = {}        # file -> when the newest event naming it was logged
         self._result: dict | None = None           # the newest sweep or compare event (the session's result)
+        self._results: list[dict] = []             # the kept sweep and compare events, oldest first (_keep)
         self._result_on_stage = False              # nothing moved the stage since that result
         self._outs: set[Path] = set()              # every results folder the log names (served by file())
         self._focus_sig = _sig(self.folder / session.STATE_DIR / "focus.json")
@@ -353,7 +356,7 @@ class BenchSession:
             return
         if sig is None or (self._log_sig is not None and sig[1] < self._log_sig[1]):   # a new log: start over
             self._next_seq, self._latest, self._last_t, self._outs = 0, {}, {}, set()
-            self._result, self._result_on_stage = None, False
+            self._result, self._result_on_stage, self._results = None, False, []
         self._log_sig = sig
         try:
             events = session.read_events(self.folder, self._next_seq)
@@ -377,8 +380,30 @@ class BenchSession:
                     self._touch(self.ideas[p.name])
             if kind in ("sweep", "compare"):   # the session's result, shown on stage until the next edit or run
                 self._result, self._result_on_stage = e, True
+                self._results.append(e)
+        self._results = self._keep(self._results)
         if events and not initial:
             self._bump()
+
+    def _keep(self, events: list[dict]) -> list[dict]:
+        """The sweep and compare events the strip shows a card for (oldest first, as given): one per results folder
+        (the newest that wrote it: an older one's numbers were written over), and of those the newest KEEP_RESULTS
+        sweeps of each idea (its first file) and the newest KEEP_RESULTS compares."""
+        seen: set = set()
+        count: dict = {}
+        kept = []
+        for e in reversed(events):
+            out = e.get("out")
+            if out in seen:
+                continue
+            seen.add(out)
+            files = e.get("files") or []
+            key = ("compare",) if e.get("kind") == "compare" else ("sweep", files[0] if files else None)
+            if count.get(key, 0) >= KEEP_RESULTS:
+                continue
+            count[key] = count.get(key, 0) + 1
+            kept.append(e)
+        return kept[::-1]
 
     def _out_root(self, out) -> Path | None:
         """A logged results folder (or gallery file) /file may serve from; None for one too broad to trust: the home
@@ -449,11 +474,9 @@ class BenchSession:
                 "energy_failed": _energy_failed(out), "numbers": numbers, "previous": previous,
                 "pictures": {"path_side": pic("path_side.png"), "pass_gif": pic("pass.gif")}}
 
-    def _result_state(self) -> dict | None:
-        """The session's result: the newest sweep or compare, null when the log has none."""
-        e = self._result
-        if e is None:
-            return None
+    def _result_state(self, e: dict) -> dict:
+        """A sweep's or compare's result for the page, from its log event: `id` (its place in the log) tells the
+        strip's cards apart; `on_stage` is true only for the session's newest, while nothing moved the stage since."""
         files = [Path(f).name for f in e.get("files") or [] if isinstance(f, str) and Path(f).parent == self.folder]
         out = Path(e["out"]) if isinstance(e.get("out"), str) else None
         kind = e.get("kind")
@@ -463,7 +486,8 @@ class BenchSession:
             else picture_line()   # never a result without its UNCALIBRATED line
         return {"kind": kind, "files": files, "ok": e.get("ok"), "error": e.get("error"), "t": e.get("t"),
                 "source": e.get("source"), "out": e.get("out"), "uncalibrated": unc, "pictures": pictures,
-                "table": _table(table), "on_stage": self._result_on_stage}
+                "table": _table(table), "id": e.get("seq"),
+                "on_stage": e is self._result and self._result_on_stage}
 
     def _idea_state(self, idea: _Idea) -> dict:
         if idea.lang != i18n.current_language():
@@ -543,9 +567,11 @@ class BenchSession:
     def state(self) -> dict:
         with self._lock:
             ideas = sorted(self.ideas.values(), key=lambda i: -i.touched)
+            # every kept sweep and compare, newest first: the newest of them is the session's `result`
+            results = [self._result_state(e) for e in reversed(self._results)]
             return {"version": self.version, "folder": str(self.folder), "display_folder": self._display(self.folder),
                     "stage": self.stage, "lock": self.lock_holder, "ideas": [self._idea_state(i) for i in ideas],
-                    "result": self._result_state()}
+                    "result": results[0] if results else None, "results": results}
 
     def wait_state(self, since: int | None) -> dict:
         end = time.monotonic() + POLL_SECONDS
