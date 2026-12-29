@@ -10,8 +10,9 @@
 // returns null (with throwNoWebGL, throws the renderer's error instead). opts:
 //   label()           the canvas's aria-label, in the words of the moment (i18n.js liveAttr)
 //   noWebGL           the words shown when there is no WebGL (null: the host is left as it is)
-//   lost              the words shown, as an alert in place of the view, when the graphics context is lost (null:
-//                     the loss is only kept from ending the page's WebGL for good)
+//   lost              the words shown (or a function giving them), as an alert in place of the view, when the
+//                     graphics context is lost (LOST's, the same in every view; the bench editor's adds that its
+//                     fields still work). The loss is also kept from ending the page's WebGL for good
 //   background        the app.css token the scene's background follows ("--watch-bg")
 //   fov, near, far    the camera's (40 degrees, 0.01 m, 200 m); position: its start [x, y, z]
 //   sun, sunIntensity the sun's position (from the target at the origin) and strength ([3, -2, 6], 1.6)
@@ -52,12 +53,14 @@ import * as THREE from "three";
 import { OrbitControls } from "./vendor/OrbitControls.js";
 import { h } from "./app.js";
 import { theme } from "./theme.js";
-import { liveAttr } from "./i18n.js";
+import { liveAttr, t } from "./i18n.js";
 
 export const CLICK_SLOP = 5;   // px a press may move and still count as a click
+// the words every view shows when its graphics context is lost (in the language of that moment)
+export const LOST = () => t("The 3D view lost its graphics context: reload the page.");
 
 export function createView(host, {
-  label = null, noWebGL = null, lost = null, background = "--watch-bg",
+  label = null, noWebGL = null, lost = undefined, background = "--watch-bg",
   fov = 40, near = 0.01, far = 200, position = null, sun = [3, -2, 6], sunIntensity = 1.6,
   onTheme = null, antialias = true, pixelRatio = null, minInterval = 0, onResize = null, beforeRender = null,
   afterRender = null, throwNoWebGL = false,
@@ -105,7 +108,7 @@ export function createView(host, {
       view.resize();
       const onLost = (e) => {
         e.preventDefault();
-        if (lost != null) host.replaceChildren(h("p", { class: "view-placeholder", role: "alert" }, lost));
+        host.replaceChildren(h("p", { class: "view-placeholder", role: "alert" }, typeof lost === "function" ? lost() : lost ?? LOST()));
       };
       canvas.addEventListener("webglcontextlost", onLost);
       offs.push(() => canvas.removeEventListener("webglcontextlost", onLost));

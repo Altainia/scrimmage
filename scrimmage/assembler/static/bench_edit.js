@@ -46,7 +46,7 @@ import { makeTriad, showMarker, clearMarker, markerColor, markerEnds } from "./b
 import { attachHandles } from "./bench_handles.js";
 import { $, h, api, notice } from "./app.js";
 import { meshGeometry, primitive, setPose, geomMaterial } from "./scene3d.js";
-import { createView } from "./view_base.js";
+import { createView, LOST } from "./view_base.js";
 import {
   bench, stageHooks, onBench, render, fieldRow, entries, missingNote, cantRun, keysOf, dotted, included, entryOf, shownIdea,
   editOp, redraw, keepTyping, restoreTyping, drawnVersion, parseKey, valueOf, setKeys,
@@ -682,9 +682,8 @@ function initView() {
   base = createView(host, {
     label: () => t("3D view of the idea. Drag to turn, right-drag to pan, scroll to zoom, about the point under the pointer; click a shape to change it. On the selected shape, Ctrl+drag resizes a face, Shift+drag moves it, Ctrl+Shift+drag turns it; H shows handles to drag."),
     noWebGL: t("The 3D view needs WebGL, which this browser didn't provide. The list of parts and the fields still work."),
-    lost: t("The 3D view lost its graphics context — reload the page. The fields still work."),
+    lost: () => `${LOST()} ${t("The fields still work.")}`,
     position: [0.5, -2, 0.6],
-    sun: [2, -3, 5],
     onTheme: () => { if (ed.marker) drawMarker(); },
     // the selected shape's handles and the corner's axis triad, each drawn over the view
     afterRender: () => { if (handles) handles.render(); if (triad) triad.render(camera); },

@@ -46,7 +46,6 @@ export function initView() {
   view = createView(host, {
     label: () => t("3D view of the robot. Drag to turn, right-drag to pan, scroll to zoom, about the point under the pointer; click a part to select it."),
     noWebGL: t("The 3D view needs WebGL, which this browser didn't provide. Everything else still works."),
-    lost: t("3D view lost its graphics context — reload the page"),
     position: [3.5, 2.5, 2],
     onTheme: () => updateBoxColors(),
   });
