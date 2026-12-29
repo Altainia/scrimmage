@@ -462,7 +462,8 @@ elevator down, lands without tipping up to 4 m/s and the limit is still 2 m/s (t
 `configs/fastmode_bump.toml` is the same robot on `2026-bump` with `bumper_clearance = 0.08`, clearing both the
 approach angle and breakover. Its sweep gives the same limits, 2 m/s elevator down and 1 m/s up (0.052 m of gap at
 2.25 m/s, elevator down). The fast-mode sample's "Over the Bump" autos ([docs/fast-mode.md](fast-mode.md#over-the-2026-bump)) put
-those in `ScrimmageConstants`, and their scenarios check them:
+those in `ScrimmageConstants`, and their scenarios check them (the sample is still a WPILib 2026 project, waiting
+for PathPlanner's 2027 release, so these scenarios don't run yet; the sweeps above do):
 
 ```toml
   [[step.check]]
