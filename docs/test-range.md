@@ -1890,7 +1890,11 @@ Robot code should **hold fire beyond the table's reach** rather than clamp to it
 [`examples/java_fastmode`](../examples/java_fastmode) has a shooter, a generated `AimTable.java` and autos picked
 by `SCRIMMAGE_AUTO`; they run on `configs/fastmode_range.toml` (fast mode) and `configs/fastmode_range_phoenix.toml`
 (Phoenix mode). See [Shooting on the test range](fast-mode.md#shooting-on-the-test-range). The scenario files
-`scenarios/fastmode_shoot_*.toml` are working examples of `robot_env`, `[range]`, `by_time` and the report.
+`scenarios/fastmode_shoot_*.toml` are working examples of `robot_env`, `[range]`, `by_time` and the report. The sample
+uses PathPlanner, which has no WPILib 2027 release yet, so it is still a 2026 project and doesn't run until then (see
+the README's [Java robots](../README.md#java-robots-phoenix-6)); `scrimmage launcher aim` on its configs needs no robot
+program and works now. For a range robot that runs today, use `configs/range_practice.toml`
+([Endless balls](#endless-balls-sources-and-sinks)).
 
 ## What isn't modeled
 
@@ -1898,7 +1902,7 @@ by `SCRIMMAGE_AUTO`; they run on `configs/fastmode_range.toml` (fast mode) and `
   funnel and its internal exits and the game's hub-activation rules are not modeled. Every goal always scores.
 - **Trenches on the full field.** The `2026` range has its four bumps ([docs/terrain.md](terrain.md)) but not the
   TRENCH structures: a robot drives through where a trench arm is. One TRENCH is in its own range, `2026-trench`,
-  to drive under (below). Putting the trenches in `2026` would change every existing run on it (balls roll into
+  to drive under ([The trench field](#the-trench-field)). Putting the trenches in `2026` would change every existing run on it (balls roll into
   them), so that waits for a change that updates those results on purpose.
 - **Restocking over a match.** A station feeds the balls it started with (its `stock`, or at most 50) and then stops.
   A human player who gets balls back from the field and feeds them again isn't modeled; it comes up with match
