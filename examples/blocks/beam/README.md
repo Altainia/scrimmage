@@ -65,6 +65,9 @@ It finishes at 3.0 s with the ball counted as in (the test names a hopper) and b
 1 of 1 made it in (100%)
   passed: bin is on at 3.0 s (block 7)
   passed: a ball reaches intake.hopper at 3.0 s (block 8)
+  pieces:
+    #  kind       from   fired s  exit m/s  outcome  where
+    0  2026-fuel  floor  -        -         in       in intake.hopper
 ```
 
 The run's clock starts at 0.3 s (the robot settles on its wheels first). The roller reaches the ball at about 1.0 s.
