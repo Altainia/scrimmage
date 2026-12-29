@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ..bindings import NAVX_KIND, _studica_device
 from ..canbus import parse_bus, split_spec
 from ..i18n import N_, t, translated
 from .model import VALVE_SLOT, Noted, PartError
@@ -10,7 +11,7 @@ SHORT = {"TalonFX": ("motor", "ctre"), "CANcoder": ("encoder", "ctre"), "Pigeon2
          "PWM": ("motor", "pwm"), "DIO": ("encoder", "channel_a"),
          "SparkMax": ("motor", "rev"), "SparkFlex": ("motor", "rev"),
          "SparkMaxAbs": ("encoder", "rev"), "SparkFlexAbs": ("encoder", "rev"),
-         "PCM": ("valve", "pcm"), "PH": ("valve", "ph")}
+         "PCM": ("valve", "pcm"), "PH": ("valve", "ph"), "NavX3": ("gyro", "studica")}
 # fast-mode devices take a name, not a number: "SimMotor:fl_drive" -> { scrimmage = "fl_drive" }
 SIM_SHORT = {"SimMotor": "motor", "SimEncoder": "encoder", "SimGyro": "gyro"}
 PART_KEYS = ("joint", "body", "motor", "count", "gear_ratio", "ratio", "name", "efficiency")
@@ -69,6 +70,15 @@ def _device(kind: str, slot: str, value, where: str) -> dict:
                                             "{table_form}", where=where, slot=slot, value=repr(value),
                                             pcm_channel="PCM:<channel>", ph_channel="PH:<channel>", ph_double="PH:3,4",
                                             table_form="{ pcm = 1, channel = 3 }"))
+        if k.strip() == NAVX_KIND:     # NavX3:3, NavX3:7@CAN_S1, NavX3:USB1, NavX3:USB, NavX3:/dev/ttyACM0
+            if kind != "gyro":
+                raise _kind_error(where, slot, kind, value, "gyro")
+            try:    # checked here, so the message names the slot
+                _studica_device({"studica": value})
+            except ValueError as e:
+                raise _ids_error(where, slot, t("{where}: ids: {slot} = {value}: {problem}", where=where, slot=slot,
+                                                value=repr(value), problem=str(e))) from None
+            return {"studica": value}
         k, n, bus_text = split_spec(value)
         if bus_text is not None and k in SHORT:     # an unknown Kind is said below
             if SHORT[k][1] not in ("ctre", "rev"):

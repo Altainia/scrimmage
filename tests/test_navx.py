@@ -7,6 +7,7 @@ halsim_ws_client splits a SimDevice name at its first colon into the message's t
 arrives as type "NavX3[1", device "7]": HalState joins it back, and frames for it are split the same way."""
 
 import json
+import re
 
 import pytest
 
@@ -67,3 +68,216 @@ def test_usb_and_serial_navx3s_are_plain_simdevices():
         key, _ = hal.apply(msg("SimDevice", dev))
         assert key == ("SimDevice", dev)
         assert json.loads(frame("SimDevice", dev, {}))["type"] == "SimDevice"
+
+
+# ------------------------------------------------------------------ the gyro binding
+
+import math  # noqa: E402
+import tomllib  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+import mujoco  # noqa: E402
+
+from scrimmage.bindings import _studica_device  # noqa: E402
+from scrimmage.world import World  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def world_with(extra: str) -> World:
+    """The hand-written kitbot model (tests/models/kitbot.xml) with only the bindings in `extra`."""
+    text = (ROOT / "tests" / "fake_robot.toml").read_text().split("[[motor]]")[0]
+    return World(tomllib.loads(text + extra), ROOT / "tests")
+
+
+NAVX = '[[gyro]]\nstudica = "{spec}"\nbody = "chassis"\n'
+
+
+def navx_values(w: World, device: str = "NavX3[3]") -> dict:
+    return {(t, d): data for t, d, data in w.sensor_updates(HalState())}[("SimDevice", device)]
+
+
+@pytest.mark.parametrize("spec,device", [("NavX3:3", "NavX3[3]"), ("NavX3:3@CAN_S0", "NavX3[0:3]"),
+                                         ("NavX3:7@CAN_S1", "NavX3[1:7]"), ("NavX3:62@can_d19", "NavX3[24:62]"),
+                                         ("NavX3:USB1", "NavX3[USB port 1]"), ("NavX3:USB", "NavX3[USB]"),
+                                         ("NavX3:/dev/ttyACM0", "NavX3[/dev/ttyACM0]")])
+def test_a_navx3_binding_names_the_simdevice_studicalib_registers(spec, device):
+    assert _studica_device({"studica": spec}) == device
+
+
+@pytest.mark.parametrize("spec,said", [("NavX3:63", "0-62"), ("NavX3:x", "NavX3:<id>"), ("NavX:3", "NavX3:<id>"),
+                                       ("NavX3:USB4", "USB0 to USB3"), ("NavX3:USB1@CAN_S1", "takes no CAN bus"),
+                                       ("NavX3:3@canivore", "isn't a CAN port")])
+def test_a_bad_navx3_binding_says_what_to_write(spec, said):
+    with pytest.raises(ValueError, match=re.escape(said)):
+        _studica_device({"studica": spec})
+
+
+def test_a_navx3_reports_the_robots_heading_ccw_positive_from_zero_where_it_started():
+    w = world_with(NAVX.format(spec="NavX3:3"))
+    w.set_robot_pose(2.0, 1.0, 180.0)
+    v0 = navx_values(w)
+    assert v0[">Connected"] is True
+    assert v0[">Yaw"] == pytest.approx(0.0, abs=1e-6) and v0[">Angle"] == pytest.approx(0.0, abs=1e-6)
+    w.set_robot_pose(2.0, 1.0, 180.0 + 30.0)          # a 30 degree turn left
+    v = navx_values(w)
+    assert v[">Yaw"] == pytest.approx(30.0, abs=0.01) and v[">Angle"] == pytest.approx(30.0, abs=0.01)
+    # getRotation3d() reads the 6-axis quaternion: a turn of 30 degrees about +Z
+    assert (v[">Quaternion6 W"], v[">Quaternion6 Z"]) == pytest.approx((math.cos(math.radians(15)),
+                                                                         math.sin(math.radians(15))), abs=1e-4)
+    assert (v[">Quaternion6 X"], v[">Quaternion6 Y"]) == pytest.approx((0.0, 0.0), abs=1e-4)
+    assert [v[f">Quaternion9 {c}"] for c in "WXYZ"] == [v[f">Quaternion6 {c}"] for c in "WXYZ"]
+    assert (v[">Pitch"], v[">Roll"]) == pytest.approx((0.0, 0.0), abs=0.01)
+
+
+def test_a_navx3_s_angle_keeps_counting_past_a_turn_and_its_yaw_wraps():
+    w = world_with(NAVX.format(spec="NavX3:3"))
+    for turn in range(0, 400, 20):
+        w.set_robot_pose(2.0, 1.0, 180.0 + turn)
+        v = navx_values(w)
+    assert v[">Angle"] == pytest.approx(380.0, abs=0.01)
+    assert v[">Yaw"] == pytest.approx(20.0, abs=0.01)
+
+
+def test_a_navx3_s_rates_are_radians_per_second_in_its_own_axes():
+    w = world_with(NAVX.format(spec="NavX3:3"))
+    q, d = w.free_qadr, w.free_dadr
+    w.data.qvel[d + 3:d + 6] = [0.0, 0.0, 1.5]        # turning left at 1.5 rad/s
+    mujoco.mj_forward(w.model, w.data)
+    v = navx_values(w)
+    assert v[">Angular Velocity Z"] == pytest.approx(1.5, abs=1e-6)
+    assert (v[">Angular Velocity X"], v[">Angular Velocity Y"]) == pytest.approx((0.0, 0.0), abs=1e-6)
+    assert q is not None
+
+
+def test_a_navx3_s_linear_acceleration_leaves_gravity_out_and_follows_the_robot():
+    """At rest it reads 0 (gravity left out, as the NavX3's linear acceleration is); speeding up along the field's +x
+    with the robot facing -x reads as a deceleration along its own X."""
+    w = world_with(NAVX.format(spec="NavX3:3"))
+    w.set_robot_pose(2.0, 1.0, 180.0)
+    d = w.free_dadr
+    v = navx_values(w)
+    assert [v[f">Acceleration {c}"] for c in "XYZ"] == pytest.approx([0.0, 0.0, 0.0], abs=1e-6)
+    w.data.time += 0.1
+    w.data.qvel[d:d + 3] = [1.0, 0.0, 0.0]            # 1 m/s faster in 0.1 s: 10 m/s^2 along world +x
+    mujoco.mj_forward(w.model, w.data)
+    v = navx_values(w)
+    assert [v[f">Acceleration {c}"] for c in "XYZ"] == pytest.approx([-10.0, 0.0, 0.0], abs=1e-3)
+
+
+def test_a_navx3_s_compass_and_temperature_are_plausible_constants():
+    v = navx_values(world_with(NAVX.format(spec="NavX3:3")))
+    assert v[">Temperature"] == pytest.approx(25.0)
+    norm = math.sqrt(sum(v[f">Compass {c}"] ** 2 for c in "XYZ"))
+    assert v[">Compass Norm"] == pytest.approx(norm) and 25.0 < norm < 65.0     # Earth's field, in microtesla
+
+
+def test_a_navx3_gyro_s_device_key_is_its_simdevice():
+    w = world_with(NAVX.format(spec="NavX3:7@CAN_S1"))
+    assert w.gyros[0].device_key == ("SimDevice", "NavX3[1:7]")
+
+
+def test_a_gyro_takes_studica_or_another_device_not_both():
+    with pytest.raises(ValueError, match="only one"):
+        world_with('[[gyro]]\nstudica = "NavX3:3"\nctre = "Pigeon2:3"\nbody = "chassis"\n')
+
+
+# ------------------------------------------------------------------ a part's gyro slot, not_modeled, short names
+
+from scrimmage.bindings import device_key_of, parse_not_modeled  # noqa: E402
+from scrimmage.canbus import short_name  # noqa: E402
+from scrimmage.parts.assemble import assemble  # noqa: E402
+from scrimmage.parts.model import PartError  # noqa: E402
+
+
+def chassis(gyro) -> dict:
+    return {"part": [{"name": "drive", "stock": "chassis", "ids": {"gyro": gyro}}]}
+
+
+@pytest.mark.parametrize("gyro", ["NavX3:3", "NavX3:7@CAN_S1", "NavX3:USB1", "NavX3:USB", "NavX3:/dev/ttyACM0"])
+def test_a_gyro_slot_takes_a_navx3_short_form(gyro):
+    (binding,) = assemble(chassis(gyro), ROOT / "tests").bindings["gyro"]
+    assert binding == {"studica": gyro, "name": "drive.gyro", "body": "drive.chassis"}
+
+
+@pytest.mark.parametrize("gyro,said", [("NavX3:7@canivore", "isn't a CAN port"), ("NavX3:x", "NavX3:<id>"),
+                                       ("NavX3:USB1@CAN_S1", "takes no CAN bus")])
+def test_a_bad_navx3_short_form_names_the_slot(gyro, said):
+    with pytest.raises(PartError, match=re.escape(said)) as e:
+        assemble(chassis(gyro), ROOT / "tests")
+    assert "gyro" in str(e.value)
+
+
+def test_a_navx3_is_a_gyro_not_a_motor():
+    with pytest.raises(PartError, match="is a motor slot; NavX3:3 is a gyro"):
+        assemble({"part": [{"name": "drive", "stock": "chassis"},
+                           {"name": "intake", "path": "parts/intake", "attach": "drive.top",
+                            "ids": {"roller": "NavX3:3"}}]}, ROOT / "tests")
+
+
+def test_not_modeled_and_device_keys_know_a_navx3_on_can():
+    devices, _ = parse_not_modeled(["NavX3:3", "NavX3:7@CAN_S1"])
+    assert devices == {("NavX3", 3, None), ("NavX3", 7, "can_s1")}
+    assert device_key_of("gyro", {"studica": "NavX3:7@CAN_S1"}) == ("NavX3", 7, "can_s1")
+    assert device_key_of("gyro", {"studica": "NavX3:USB1"}) is None
+    with pytest.raises(ValueError, match="isn't a CAN port"):
+        parse_not_modeled(["NavX3:3@canivore"])
+
+
+@pytest.mark.parametrize("device,short", [("NavX3[3]", "NavX3:3"), ("NavX3[1:7]", "NavX3:7"),
+                                          ("NavX3[0:3]", "NavX3:3"), ("NavX3[USB port 1]", None)])
+def test_a_navx3_s_short_name_is_what_a_config_writes(device, short):
+    assert short_name(device) == short
+
+
+# ------------------------------------------------------------------ the device check
+
+from scrimmage.devicecheck import check_devices, device_notes  # noqa: E402
+
+
+def navx_world(gyro: str) -> World:
+    return World(chassis(gyro), ROOT / "tests")
+
+
+def made(*names) -> HalState:
+    """A HalState holding NavX3s as halsim_ws_client relays them: (type, device) pairs."""
+    hal = HalState()
+    for typ, dev in names:
+        hal.apply(msg(typ, dev, {">Yaw": 0.0}))
+    return hal
+
+
+@pytest.mark.parametrize("gyro,wire,shown", [("NavX3:3", ("SimDevice", "NavX3[3]"), "NavX3 3"),
+                                             ("NavX3:3@CAN_S0", ("SimDevice", "NavX3[3]"), "NavX3 3"),
+                                             ("NavX3:7@CAN_S1", ("NavX3[1", "7]"), "NavX3 7"),
+                                             ("NavX3:7", ("NavX3[1", "7]"), "NavX3 7"),
+                                             ("NavX3:USB1", ("SimDevice", "NavX3[USB port 1]"), "NavX3:USB1"),
+                                             ("NavX3:/dev/ttyACM0", ("SimDevice", "NavX3[/dev/ttyACM0]"),
+                                              "NavX3:/dev/ttyACM0")])
+def test_the_device_check_finds_the_navx3_a_gyro_slot_names(gyro, wire, shown):
+    (r,) = check_devices(navx_world(gyro), made(wire), robot_time=5)
+    assert (r.slot, r.kind, r.status, r.expected) == ("drive.gyro", "NavX3", "ok", shown)
+
+
+def test_a_navx3_the_robot_code_made_elsewhere_is_suggested():
+    rows = check_devices(navx_world("NavX3:3"), made(("SimDevice", "NavX3[4]")), robot_time=5)
+    r = next(r for r in rows if r.slot == "drive.gyro")
+    assert r.status == "missing" and r.suggest_ids == ["NavX3:4"]
+    assert any(x.status == "extra" and x.made_id == "NavX3:4" for x in rows)
+
+
+def test_a_navx3_on_the_wrong_can_port_says_which_to_write():
+    rows = check_devices(navx_world("NavX3:7@CAN_S2"), made(("NavX3[1", "7]")), robot_time=5)
+    r = next(r for r in rows if r.slot == "drive.gyro")
+    assert r.status == "missing" and "@CAN_S1" in r.note and r.suggest_ids == ["NavX3:7@CAN_S1"]
+
+
+def test_a_usb_navx3_not_made_waits_then_is_missing_and_names_the_ones_made():
+    w = navx_world("NavX3:USB1")
+    assert check_devices(w, made(), robot_time=0.5)[0].status == "waiting"
+    rows = check_devices(w, made(("SimDevice", "NavX3[USB]")), robot_time=5)
+    r = rows[0]
+    assert r.status == "missing" and r.suggest_ids == ["NavX3:USB"]
+    assert "drive.gyro expects NavX3:USB1, but the robot code made no NavX3:USB1; it made NavX3:USB, which nothing " \
+           "uses" in device_notes(rows)
+    assert any(x.status == "extra" and x.made_id == "NavX3:USB" for x in rows)

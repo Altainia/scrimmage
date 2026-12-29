@@ -28,6 +28,7 @@ _REV_SHORT = re.compile(r"(?P<kind>SparkMax|SparkFlex|SPARK MAX |SPARK Flex )\[(
 # REVLib 2027 name their CAN_S0 devices; USB and serial NavX3s ("NavX3[USB port 1]", "NavX3[/dev/ttyACM0]") have no bus.
 _NAVX_BUS = re.compile(r"^NavX3\[(?P<port>\d+):(?=\d+\]$)")
 _NAVX_NO_BUS = re.compile(r"^NavX3\[(?=\d+\]$)")
+_NAVX_SHORT = re.compile(r"NavX3\[(?P<id>\d+)\]")
 # halsim_ws_client splits a SimDevice name at its first colon into the message's type and device: "NavX3[1:7]" comes
 # as type "NavX3[1", device "7]"
 _NAVX_SPLIT_TYPE = re.compile(r"NavX3\[\d+")
@@ -163,6 +164,8 @@ def short_name(device: str) -> str | None:
         return f"{m['kind'].replace(' ', '')}:{m['id']}"
     if m := _REV_SHORT.fullmatch(name):
         return f"{_REV_KIND[m['kind']]}:{m['id']}"
+    if m := _NAVX_SHORT.fullmatch(name):
+        return f"NavX3:{m['id']}"
     return None
 
 
