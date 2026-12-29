@@ -118,14 +118,15 @@ into the body they sit in. A hardware piece is never left out by itself; only yo
 
 Click a piece (Shift-click for several) and pick its **Material**: aluminum 6061, steel, polycarbonate, HDPE, plywood,
 carbon fiber, nylon, PLA or PETG. For 3D printed ones, set **Infill (percent)**; empty means 40%. **Something else**
-lets you type a density in kilograms per cubic meter (aluminum is 2700, steel 7850).
+lets you type a density, in g/cm³ or lb/in³ as the [Units setting](settings.md) says (aluminum is 2.7 g/cm³ or
+0.0975 lb/in³, steel 7.85 g/cm³ or 0.2836 lb/in³).
 
 A piece with no material chosen yet is built as aluminum and listed on the [checklist](#the-checklist) until you pick
 one. Picking aluminum on purpose settles it.
 
 Weight comes from the shape of each piece times its density. If you know the real weight, type it: in the Inspector,
 **Weight** on a piece or on a body wins over the material. Empty the box to go back to the material. The Inspector
-shows the part's weight and center of gravity ("Weight 12.4 kg, center of gravity ..."), and the bottom bar shows the
+shows the part's weight and center of gravity ("Weight 12.4 kg · center of gravity ..."), and the bottom bar shows the
 total.
 
 Open shapes (a sheet-metal export that is a surface, with no inside) have no volume. They show up on the checklist
@@ -144,12 +145,13 @@ it an axis:
 - Or, for something that turns, click a pin or a shaft in the list while the axis is being picked. Its center line
   becomes the axis, even when the pin is hidden inside what it holds.
 - Or **Snap to** the robot's X, Y or Z. A snapped turn goes through the body's center of gravity at first. If that is
-  not where it turns, type the **Pivot point** (x forward, y left, z up, in meters, as the Inspector shows points).
+  not where it turns, type the **Pivot point** (x forward, y left, z up, in inches or millimeters as the Units setting says, as the
+  Inspector shows points).
 
 **A turns or slides joint is not saved until its axis is picked or snapped.** Until then the Inspector says "Not saved
 yet", and Esc cancels. This is so Scrimmage never guesses an axis for you.
 
-**More: range, spring, damping, friction** has the range (in degrees for a turn, meters for a slide, measured from
+**More: range, spring, damping, friction** has the range (in degrees for a turn, inches or millimeters for a slide, measured from
 where the CAD shows the part), a spring and its rest position, damping, and friction. Leave the range empty for no
 limit. If you type one end of a range, type the other end too.
 
