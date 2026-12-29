@@ -137,6 +137,13 @@ export function changedLine(i) {
   return last ? last.text : "";
 }
 
+// A results folder as the session folder sees it (`bounce_bar-sweep/20261228-101500`: a page sweep's dated folder
+// names its idea too), else its last name.
+function inFolder(path, folder) {
+  const p = String(path || ""), f = String(folder || "");
+  return f && p.length > f.length + 1 && p.startsWith(f) && "/\\".includes(p[f.length]) ? p.slice(f.length + 1) : base(p);
+}
+
 export function renderStage() {
   const s = bench.state;
   if (!s) return;
@@ -229,7 +236,7 @@ export function renderStage() {
   const heads = lt ? lt.headlines.filter((x) => x !== lt.uncalibrated) : [];
   $("#bench-headlines").replaceChildren(...heads.map((x) => h("li", {}, ...ticks(x))));
   if (r && r.ok !== false && !(r.table && r.table.rows.length)) {
-    $("#bench-headlines").append(h("li", { class: "bench-head-note", text: t("Its numbers are in {file}.", { file: base(r.out) }) }));
+    $("#bench-headlines").append(h("li", { class: "bench-head-note", text: t("Its numbers are in {file}.", { file: inFolder(r.out, s.folder) }) }));
   }
   const since = $("#bench-since");
   const sinceText = lt && lt.ok !== false && !why ? sinceLine(lt.numbers, lt.previous) : "";

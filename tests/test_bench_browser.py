@@ -2563,6 +2563,18 @@ def test_each_kept_sweep_has_its_own_card_and_the_one_on_stage_stays_marked(make
     assert _cards(page)[0] == ["sweep", "true"]
 
 
+def test_a_result_without_table_rows_names_its_folder_from_the_session(make_bench_page):
+    """A sweep with no rows to show says where its numbers are, as the session folder sees the folder: a page
+    sweep's dated folder alone wouldn't say which idea it is."""
+    def before(folder):
+        out = _fake_sweep_folder(folder / "bounce_bar-sweep" / "20261228-100000", "", 60)
+        session.log_event(folder, "sweep", [folder / "bounce_bar.toml"], out, "page", True)
+    page = make_bench_page(before)
+    _on_stage(page, "bounce bar, swept", timeout=5000)
+    page.wait_for_function("document.querySelector('#bench-headlines').textContent.includes('Its numbers are in')")
+    note = page.text_content("#bench-headlines")
+    assert re.search(r"Its numbers are in bounce_bar-sweep[/\\]20261228-100000\.", note), note
+
 def test_the_strip_scrolls_sideways_with_a_visible_scrollbar_and_the_wheel(make_bench_page, tmp_path):
     """More cards than fit: the strip has a scrollbar with room under the cards, the mouse wheel over it scrolls it
     sideways, and a new result going on stage scrolls its card back into view."""
