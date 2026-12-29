@@ -57,6 +57,7 @@ public final class ScrimmageAgent implements ClassFileTransformer {
   private static final AtomicBoolean FIRST_REPORT = new AtomicBoolean();
 
   public static void premain(String args, Instrumentation inst) {
+    serveNetworkTables();
     if (Boolean.getBoolean("scrimmage.agent.disable")) {
       System.out.println("scrimmage agent: disabled");
       return;
@@ -72,6 +73,31 @@ public final class ScrimmageAgent implements ClassFileTransformer {
     t.start();
     Runtime.getRuntime().addShutdownHook(new Thread(() -> report()));
     System.out.println("scrimmage agent: loaded");
+  }
+
+  /** The loopback address (127.0.0.k) to serve NetworkTables on, in place of every address: scrimmage's test runner
+   * sets it so test processes running at once can each run a robot program on port 5810 (scrimmage.nt_reader). */
+  static final String NT_HOST_ENV = "SCRIMMAGE_NT_HOST";
+
+  /** With $SCRIMMAGE_NT_HOST set, start the robot's NetworkTables server on that address before the robot program
+   * starts it: RobotBase's own start then does nothing, as the server is already running. Through reflection, as the
+   * agent isn't built against WPILib. Never stops the robot program: should it fail, the robot serves on every
+   * address as usual. */
+  static void serveNetworkTables() {
+    String host = System.getenv(NT_HOST_ENV);
+    if (host == null || host.isEmpty()) {
+      return;
+    }
+    try {
+      Class<?> nt = Class.forName("org.wpilib.networktables.NetworkTableInstance", true,
+          ClassLoader.getSystemClassLoader());
+      Object inst = nt.getMethod("getDefault").invoke(null);
+      nt.getMethod("startServer", String.class, String.class).invoke(inst, "networktables.json", host);
+      System.out.println("scrimmage agent: NetworkTables serves on " + host + " (" + NT_HOST_ENV + ")");
+    } catch (Throwable e) {
+      System.out.println("scrimmage agent: couldn't start NetworkTables on " + host + " (" + NT_HOST_ENV + "): " + e
+          + "; the robot program serves on every address");
+    }
   }
 
   /** Called from patched methods. */

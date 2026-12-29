@@ -2,16 +2,25 @@
 
 Lockstep runs on Linux (the extension is built by `pip install`) and on Windows x64 (a prebuilt one ships in
 lib/win_amd64). Elsewhere the package has no extension, and loading it installs only the REV and LaserCAN helpers
-(the robot runs in real time)."""
+(the robot runs in real time).
+
+Loading it also starts the robot's NetworkTables server on $SCRIMMAGE_NT_HOST when that is set (serve_networktables).
+"""
 
 from __future__ import annotations
 
 import logging
+import os
 import platform
 import sys
 from pathlib import Path
 
 logger = logging.getLogger("scrimmage_lockstep")
+
+# The loopback address (127.0.0.k) to serve NetworkTables on, in place of every address: set by scrimmage's test runner
+# (tools/test_local.py), so that test processes running at once can each run a robot program on port 5810. The same
+# name as scrimmage.nt_reader.NT_HOST_ENV, which reads it there.
+NT_HOST_ENV = "SCRIMMAGE_NT_HOST"
 
 WINDOWS_X64 = ("AMD64", "x86_64")   # platform.machine() on Windows x64 (x86_64 under some Python builds)
 
@@ -58,8 +67,27 @@ def _load_windows(hal, path: Path) -> None:
                        "updating scrimmage and reinstalling scrimmage-lockstep may help", path, retval, _hal_version())
 
 
+def serve_networktables() -> None:
+    """With $SCRIMMAGE_NT_HOST set, start the robot's NetworkTables server on that address (port 5810), before the
+    robot program starts it: its own start then does nothing, as the server is already running. Never stops the
+    robot program: should this fail, the robot serves on every address as usual."""
+    host = os.environ.get(NT_HOST_ENV)
+    if not host:
+        return
+    try:
+        import ntcore
+
+        ntcore.NetworkTableInstance.get_default().start_server("networktables.json", host)
+        logger.info("NetworkTables serves on %s (%s)", host, NT_HOST_ENV)
+    except Exception:
+        logger.exception("couldn't start NetworkTables on %s (%s); the robot program serves on every address", host,
+                         NT_HOST_ENV)
+
+
 def load_extension() -> None:
     import hal
+
+    serve_networktables()
 
     path = library_path()
     if windows_x64():

@@ -1,5 +1,6 @@
 """browser_harness.close_browser: a Browser.close that keeps waiting on Chromium's processes ends them (an orphaned
 renderer too) instead of hanging the test run; one that closes in time ends nothing."""
+import re
 import subprocess
 import sys
 import time
@@ -64,7 +65,10 @@ def test_a_close_still_waiting_after_the_grace_ends_the_processes_it_waits_on(ca
     # Windows runner listing the processes through PowerShell alone can take 20 s)
     assert time.monotonic() - start < 300
     assert not _alive(renderer)
-    assert f"ending Chromium's processes left running: [{renderer}]" in capfd.readouterr().err
+    # the renderer, and any process it started: on Windows a venv's python.exe is a launcher that starts the real one
+    err = capfd.readouterr().err
+    said = re.search(r"ending Chromium's processes left running: \[([\d, ]+)\]", err)
+    assert said and renderer in {int(s) for s in said.group(1).split(", ")}, err
 
 
 def test_a_close_that_finishes_in_time_ends_nothing():
@@ -87,3 +91,18 @@ def test_the_processes_children_are_ended_with_it():
     finally:
         browser_harness._kill({child, parent.pid})
         parent.wait(10)
+
+
+def test_an_older_orphan_whose_parents_id_was_reused_is_left_alone():
+    """On Windows an orphan keeps its dead parent's id, and ids are reused: a program's orphan that started before a
+    Chromium process took that id isn't Chromium's child (start times as in browser_harness._parents)."""
+    table = {100: (1, 5000),    # a Chromium process, started at 5000
+             200: (100, 6000),  # its child, started after it
+             300: (200, 7000),  # and that one's child
+             400: (100, 4000)}  # another program's orphan, whose parent (gone) had id 100 before Chromium did
+    assert browser_harness._with_descendants([100], table) == {100, 200, 300}
+
+
+def test_a_named_process_already_gone_still_takes_its_children():
+    """A renderer Chromium named that has already exited has no start time: whatever names it as parent goes."""
+    assert browser_harness._with_descendants([100], {200: (100, 6000)}) == {100, 200}

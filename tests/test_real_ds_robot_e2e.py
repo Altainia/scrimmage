@@ -21,7 +21,7 @@ pytest.importorskip("halsim_ws")
 pytest.importorskip("halsim_ds_socket")
 pytest.importorskip("scrimmage_lockstep")
 
-from fake_ds import FakeDS, skip_if_ds_ports_taken  # noqa: E402
+from fake_ds import FakeDS, ds_ports_lock, skip_if_ds_ports_taken  # noqa: E402
 from scrimmage.driverstation import REAL_DS_DRIVING, REAL_DS_WAITING  # noqa: E402
 import scrimmage.session  # noqa: E402
 from scrimmage.session import NOT_LISTENING, Session, SessionError  # noqa: E402
@@ -66,8 +66,14 @@ fms = false
 @pytest.fixture(scope="module")
 def run(tmp_path_factory) -> dict:
     """A held real-DS session; the fake DS enables teleop at red2 with the FMS and axis 0 at 0.5, then sends game data
-    "B"; 3 s; then the DS stops, and 0.5 s and 1.5 s later what scrimmage shows is recorded."""
-    skip_if_ds_ports_taken()
+    "B"; 3 s; then the DS stops, and 0.5 s and 1.5 s later what scrimmage shows is recorded. The session runs, and
+    ends, holding the DS ports' lock (fake_ds.ds_ports_lock)."""
+    with ds_ports_lock():
+        skip_if_ds_ports_taken()
+        return _run(tmp_path_factory)
+
+
+def _run(tmp_path_factory) -> dict:
     cfg = tmp_path_factory.mktemp("real_ds_py") / "real_ds_probe.toml"
     cfg.write_text(CONFIG)
 

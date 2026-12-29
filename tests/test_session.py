@@ -524,8 +524,9 @@ def test_contact_sheet_size_is_capped():
 
 def test_start_refuses_a_networktables_port_in_use(tmp_path, monkeypatch):
     import socket
+    from scrimmage.nt_reader import nt_host
     with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
+        listener.bind((nt_host("127.0.0.1"), 0))   # where the robot would serve: this shard's address under test_local
         listener.listen()
         port = listener.getsockname()[1]
         cfg = fake_config(tmp_path, '["{python}", "fake_robot_main.py", "--lockstep"]',

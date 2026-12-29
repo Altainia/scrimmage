@@ -102,3 +102,33 @@ def test_an_isolated_command_runs_as_this_user_with_its_own_loopback_and_finds_l
     taken.close()
     assert r.returncode == 0, r.stderr
     assert int(r.stdout) == os.getuid()
+
+
+def test_on_a_shared_network_each_shard_and_the_apart_run_get_a_loopback_address_of_their_own(tmp_path):
+    """Robot programs serve NetworkTables on $SCRIMMAGE_NT_HOST (scrimmage.nt_reader), so shards running at once on
+    one network don't take each other's port 5810. The realtime run is alone; isolated shards have their own network."""
+    names = [n for n, _ in test_local.commands(3, tmp_path, [])]
+    hosts = test_local.nt_hosts(names, isolate=False)
+    assert set(hosts) == {"shard-1-of-3", "shard-2-of-3", "shard-3-of-3", "apart"}
+    assert len(set(hosts.values())) == 4 and all(h.startswith("127.0.0.") and h != "127.0.0.1" for h in hosts.values())
+    assert test_local.nt_hosts(names, isolate=True) == {}
+    assert test_local.NT_HOST_ENV == "SCRIMMAGE_NT_HOST"
+
+
+def test_main_gives_each_run_its_address_in_its_environment(tmp_path, monkeypatch):
+    seen = {}
+
+    class Done:
+        returncode = 0
+
+        def __init__(self, cmd, env=None, **kw):
+            seen[Path(_opt(cmd, "--shard-report")).stem] = env.get(test_local.NT_HOST_ENV)
+
+        def poll(self):
+            return 0
+    monkeypatch.delenv(test_local.NT_HOST_ENV, raising=False)
+    monkeypatch.setattr(test_local.subprocess, "Popen", Done)
+    monkeypatch.setattr(test_local.time, "sleep", lambda s: None)
+    test_local.main(["-n", "2", "--out", str(tmp_path), "--no-isolate"])
+    assert seen["realtime"] is None
+    assert len({seen[n] for n in ("shard-1-of-2", "shard-2-of-2", "apart")} - {None}) == 3
