@@ -1148,6 +1148,7 @@ export function initEdit() {
     get boxes() { return built.boxes.map((b) => b.userData.instance); },
     get rods() { return built.rods.map((r) => r.userData.instance); },
     get hidden() { return [...ed.hidden]; },
+    get busy() { return ed.busy; },   // adds and renames still waiting for their reply
     get visible() { return [...new Set([...built.geoms, ...built.rods, ...built.boxes].filter(shown).map((m) => m.userData.instance))]; },
     get listHover() { return ed.hoverFrom === "list" ? ed.hovered : null; },
     get rowHovered() { const b = document.querySelector("#bench-entries .bench-entry.hovered"); return b ? b.dataset.entry : null; },

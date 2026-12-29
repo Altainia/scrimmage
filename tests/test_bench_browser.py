@@ -1506,9 +1506,17 @@ def test_a_hidden_entry_renamed_stays_hidden_under_its_new_name(make_bench_page,
     page.evaluate("__scrimmageBench.select('bar.kicker')")
     page.wait_for_selector("#bench-rename-name")
     page.fill("#bench-rename-name", "flipper")
+
+    def slow_reply(route):   # the redraw under the new name can come before the rename's own reply (as on CI)
+        response = route.fetch()
+        time.sleep(1.0)
+        route.fulfill(response=response)
+    page.route("**/api/bench/edit", slow_reply)
     page.click("#bench-rename")
     _wait_file(tmp_path / "kickoff" / "bounce_bar.toml", lambda t: 'name = "flipper"' in t)
     page.wait_for_function("__scrimmageBench.editor.instances.includes('bar.flipper')")
+    page.wait_for_function("__scrimmageBench.editor.busy === 0")   # the old name goes once the rename's reply is in
+    page.unroute("**/api/bench/edit")
     assert page.evaluate("__scrimmageBench.editor.hidden") == ["bar.flipper"]
     assert "bar.flipper" not in page.evaluate("__scrimmageBench.editor.visible")
     assert "hidden-entry" in page.get_attribute("#bench-entries li[data-item='bar.flipper']", "class")
