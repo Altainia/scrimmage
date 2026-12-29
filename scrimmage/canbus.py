@@ -23,6 +23,15 @@ _REV_NO_BUS = re.compile(_REV + r"(?=\d+\])")
 # A CAN device's name without its bus, as a config writes it: "Talon FX (v6)[1]" -> TalonFX:1, "SPARK MAX [3]" -> SparkMax:3
 _PHOENIX_SHORT = re.compile(r"(?P<kind>[^\[\]/]+?) \(v6\)\[(?P<id>\d+)\]")
 _REV_SHORT = re.compile(r"(?P<kind>SparkMax|SparkFlex|SPARK MAX |SPARK Flex )\[(?P<id>\d+)\]")
+# Studica's NavX3 (robotpy-navx 2027): "NavX3[<port>:<id>]" (the CANPort's number), but "NavX3[<id>]" on CAN_S0, its
+# constructor's default bus. HalState keeps that one as "NavX3[0:<id>]" (navx_canonical), on can_s0 as Phoenix 6 and
+# REVLib 2027 name their CAN_S0 devices; USB and serial NavX3s ("NavX3[USB port 1]", "NavX3[/dev/ttyACM0]") have no bus.
+_NAVX_BUS = re.compile(r"^NavX3\[(?P<port>\d+):(?=\d+\]$)")
+_NAVX_NO_BUS = re.compile(r"^NavX3\[(?=\d+\]$)")
+# halsim_ws_client splits a SimDevice name at its first colon into the message's type and device: "NavX3[1:7]" comes
+# as type "NavX3[1", device "7]"
+_NAVX_SPLIT_TYPE = re.compile(r"NavX3\[\d+")
+_NAVX_SPLIT_DEVICE = re.compile(r"\d+\]")
 _REV_KIND = {"SparkMax": "SparkMax", "SparkFlex": "SparkFlex", "SPARK MAX ": "SparkMax", "SPARK Flex ": "SparkFlex"}
 _BUS_NAME = re.compile(r"[A-Za-z0-9_-]+")
 # Looks like a CANPort but isn't one (can_s5, can_d20, can_s01): refused for Phoenix kinds too, as a likely typo that
@@ -69,6 +78,8 @@ def split_bus(device: str) -> tuple[str, str | None]:
         return device[:m.start()] + device[m.end():], m[0][1:-1].lower()
     if (m := _REV_BUS.match(device)) and (bus := _PORT_NAMES.get(int(m["port"][:-1]))) is not None:
         return device[:m.start("port")] + device[m.end("port"):], bus
+    if (m := _NAVX_BUS.match(device)) and (bus := _PORT_NAMES.get(int(m["port"]))) is not None:
+        return device[:m.start("port")] + device[m.end():], bus
     return device, None
 
 
@@ -81,7 +92,30 @@ def with_bus(device: str, bus: str | None) -> str:
         return f"{device[:m.start()]}[{bus}]{device[m.start():]}"
     if m := _REV_NO_BUS.match(device):
         return f"{device[:m.end()]}{PORTS[parse_bus(bus, phoenix=False)]},{device[m.end():]}"
+    if m := _NAVX_NO_BUS.match(device):     # a NavX3 takes only a CANPort, as StudicaLib does
+        return f"{device[:m.end()]}{PORTS[parse_bus(bus, phoenix=False)]}:{device[m.end():]}"
     return device
+
+
+def navx_canonical(typ: str, device: str) -> tuple[str, str, str]:
+    """A message's (type, device) -> (type, the name the robot program gave, the name HalState keeps) for a NavX3:
+    halsim_ws_client's split name joined back (("NavX3[1", "7]") -> "NavX3[1:7]", type "SimDevice"), and one on
+    CAN_S0, named without its port, kept on can_s0 ("NavX3[3]" -> "NavX3[0:3]"). Anything else as given."""
+    if _NAVX_SPLIT_TYPE.fullmatch(typ) and _NAVX_SPLIT_DEVICE.fullmatch(device):
+        typ, device = "SimDevice", f"{typ}:{device}"
+    if typ == "SimDevice" and _NAVX_NO_BUS.match(device):
+        return typ, device, with_bus(device, "can_s0")
+    return typ, device, device
+
+
+def wire_message(typ: str, device: str) -> tuple[str, str]:
+    """The (type, device) a message to SimDevice `device` goes out as: split at its first colon, as halsim_ws_client
+    splits the names it relays ("NavX3[1:7]" -> ("NavX3[1", "7]")). A SimDevice with a colon in its name never comes
+    as type "SimDevice", so this changes nothing else."""
+    if typ == "SimDevice" and ":" in device:
+        head, _, tail = device.partition(":")
+        return head, tail
+    return typ, device
 
 
 def bus_label(bus: str) -> str:
