@@ -32,7 +32,8 @@ scrimmage launcher sweep examples/launcher/hood_angle.toml         # 4 hood angl
 `run` runs the file's setup once (it ignores any `[sweep]`). `sweep` runs every combination of the values in the
 file's `[sweep]` table. Both print a table, write `results.csv` and write charts (PNG) to a results folder,
 `<file's folder>/<file name>-results/` unless you pass `--out FOLDER`. Charts need matplotlib; without it the table
-and CSV are still written and the command prints `charts need matplotlib: pip install matplotlib`.
+and CSV are still written and the command prints `charts need matplotlib: pip install matplotlib` (a copy set up
+by the installer, which comes with matplotlib, names the installer's step instead).
 
 A bad input (a typo in a key, a hood with no wrap) prints `scrimmage: <what's wrong>` and exits with code 2. The
 message names the bad key and lists the valid ones.
