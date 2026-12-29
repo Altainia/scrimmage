@@ -7,6 +7,8 @@ are driven through the robot's own motor settings (which motor controller and ID
 same page as the [assembler](assembler.md) and the [Part tab](part-tab.md) (`scrimmage edit`), with the same habit:
 every change is saved at once, there is no Save button.
 
+![The Test tab after a run of examples/blocks/intake: the blocks, the outcome, the replay and the chart](img/test-tab.png)
+
 Contents: [Starting a test](#starting-a-test), [The three columns](#the-three-columns), [How the editor works](#how-the-editor-works),
 [The blocks](#the-blocks), [Feeding from a station](#feeding-from-a-station),
 [Floor spreads](#floor-spreads), [The checks](#the-checks), [Holding a piece](#holding-a-piece),
@@ -772,6 +774,8 @@ begins.
 **Setup** is a tab of its own, beside **Test**: what the test starts with. Open it with the tab, or with the **Setup**
 button above the blocks, whose line shows the hooks, the weight and the field at a glance. It saves into the same test
 file; Undo and Redo take back changes to the blocks only, so they are off in this tab.
+
+![The Setup tab of examples/blocks/ladder_climber: the field, where the robot starts (a hook at a bar) with its preview, and the hooks](img/setup-tab.png)
 
 - **The field.** Where the robot starts: **The plain field** or any of the built-in fields, such as a ladder (round or
   square rungs), a ball on the carpet to try an intake, a human player station, or a game's field (2026, 2013 and so

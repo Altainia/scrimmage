@@ -6,6 +6,8 @@ Scrimmage works out the weights and the center of gravity (CG) and writes the fi
 [assembler](assembler.md) (`scrimmage edit`), with the same habits: every change is saved at once, there is no Save
 button, and Undo steps back.
 
+![The Part tab on a crank climber: its bodies and checklist, the 3D view, and the crank's inspector](img/part-tab.png)
+
 Contents: [Install](#install), [Starting it](#starting-it), [The three columns](#the-three-columns),
 [Where's the robot?](#wheres-the-robot), [Bodies](#bodies), [Materials and weight](#materials-and-weight),
 [Joints](#joints), [Motors and sensors](#motors-and-sensors), [Mounts](#mounts), [Touching things](#touching-things),
