@@ -5,7 +5,8 @@ Conventions (docs/parts.md is the format):
   its joint is `hinge = "z"` / `slide = "z"` at the body origin, reading 0 at the saved pose. Body `pos`/`rot` are
   relative to the parent body's frame.
 - Each body gets one non-colliding mesh geom (`meshes/<body>.stl`, a relative path); a body marked `collide`
-  collides through it; a body marked `wheel` adds a colliding cylinder about its joint axis.
+  collides through it; a body marked `wheel` adds a colliding cylinder about its joint axis, a drive wheel's tread
+  (`tread = true`) when it rests on the floor, z = 0 of the Assembly (on_floor).
 - `[[loop]]` pins sit at the loop joint's origin, given in body1's frame (meters).
 - Every problem is collected and raised together as `ExportError`; nothing is written then. The folder is written
   next to `out_dir` under a temporary name and renamed into place; an existing `out_dir` is replaced only when it
@@ -27,6 +28,14 @@ OVERLAY = "scrimmage-edits.toml"
 NAME_RE = re.compile(r"[A-Za-z0-9_]+$")
 WHEEL_FRICTION = 1.2
 WHEEL_OFF_AXIS_MM = 1.0
+# A drive wheel: a wheel cylinder that rests on the floor, z = 0 of the Assembly's coordinates (the root body's frame,
+# which a robot's root part stands on the carpet by: parts/assemble.py places its frame at z = 0), gets tread = true,
+# so scrimmage gives it the stock drivetrains' tread contact and counts it as a drive wheel. The rule and its two
+# numbers are scrimmage/cad/build.py's (on_floor, FLAT_AXLE, FLOOR_TOUCH), copied because the add-on doesn't import
+# scrimmage: keep them in step with it (tests/test_part_overlay.py checks they are). It rests on the floor when its
+# axle lies within FLAT_AXLE of flat and its lowest point is at most FLOOR_TOUCH above z = 0, or anywhere below it.
+FLOOR_TOUCH = 0.00635             # m (1/4 in)
+FLAT_AXLE = math.radians(15.0)
 NO_LIMIT = 1e6                    # the missing side of a one-sided joint limit: no limit (docs/parts.md, Joints)
 
 
@@ -34,6 +43,16 @@ def _clean(x):
     """A float without round-off noise (12 significant digits; tiny values become 0)."""
     x = float(f"{x:.12g}")
     return 0.0 if abs(x) < 1e-12 else x
+
+
+def on_floor(axis, center_z, radius, width):
+    """Whether a wheel cylinder about `axis` (a direction in the Assembly's coordinates), its center `center_z` m above
+    the Assembly's z = 0, of `radius` and `width` m, rests on the floor (see FLOOR_TOUCH)."""
+    up = abs(float(axis[2])) / math.sqrt(sum(float(a) * float(a) for a in axis))
+    if up > math.sin(FLAT_AXLE):
+        return False
+    lowest = center_z - radius * math.sqrt(max(0.0, 1.0 - up * up)) - width / 2 * up
+    return lowest <= FLOOR_TOUCH
 
 
 def _plc(frame):
@@ -471,8 +490,14 @@ def _export(doc, out_dir):
                 g = {"cylinder": [_clean(radius), _clean(width)]}
                 if any(_clean(v) for v in ctr):
                     g["pos"] = [_clean(v) for v in ctr]
-                g["friction"] = fr[0] if fr else WHEEL_FRICTION
-                g["condim"] = 4
+                g["friction"] = fr[0] if fr else WHEEL_FRICTION        # a tread keeps it: its contact is
+                g["condim"] = 4                                         # only the spring (docs/parts.md, tread)
+                import FreeCAD
+                world = _plc(b.frame_world)
+                axis = world.Rotation.multVec(FreeCAD.Vector(0.0, 0.0, 1.0))
+                center = world.multVec(FreeCAD.Vector(*(v * 1e3 for v in ctr)))
+                if on_floor((axis.x, axis.y, axis.z), center.z * 1e-3, radius, width):
+                    g["tread"] = True
                 geoms.append(g)
             d["geom"] = geoms
             if b.joint is not None:

@@ -217,3 +217,99 @@ def test_overlay_stiffens_a_joints_stops(folder):
     """The Part tab's Stops picker in plugin mode: the overlay's limit_solref reaches the part's joint."""
     part, w = edit(folder, "[body.arm.joint]\nrange = [-10, 45]\nlimit_solref = [0.004, 1.0]\n")
     assert w == [] and body(part, "arm").joint.limit_solref == (0.004, 1.0)
+
+
+# ---------------------------------------------------------------- drive wheels (treads)
+
+WHEELS = """
+[[body]]
+name = "drive"
+parent = "base"
+mass = 0.3
+geom = [{ mesh = "meshes/arm.obj", collide = false },
+        { cylinder = [0.05, 0.04], axis = "y", friction = 0.9, condim = 4, tread = true }]
+joint = { name = "drive_axle", hinge = "y" }
+
+[[body]]
+name = "roller"
+parent = "base"
+mass = 0.2
+geom = [{ mesh = "meshes/arm.obj", collide = false },
+        { cylinder = [0.03, 0.3], axis = "y", friction = 1.2, condim = 4, name = "roller_tire" }]
+joint = { name = "roller_axle", hinge = "y" }
+"""
+
+
+@pytest.fixture
+def wheels(folder):
+    """The arm folder with two plugin wheels: `drive`, a tread (it rests on the floor), and `roller`, not one."""
+    (folder / "part.toml").write_text(PART + WHEELS)
+    return folder
+
+
+def cylinders(part, name):
+    return [g for g in body(part, name).geoms if g.collide and g.shape == "cylinder"]
+
+
+def test_tread_edits_set_and_clear_a_wheels_tread(wheels):
+    part, w = edit(wheels, "[body.drive]\ntread = false\n[body.roller]\ntread = true\n")
+    assert w == []
+    (d,), (r,) = cylinders(part, "drive"), cylinders(part, "roller")
+    assert not d.tread and d.friction == 0.9                    # only the tread mark changes
+    assert r.tread and r.name is None and r.friction == 1.2     # a tread is named <body>.tread<i>: its name goes
+    assert not any(g.tread for g in body(part, "roller").geoms if not g.collide)
+
+
+def test_no_tread_edit_keeps_the_plugins_treads(wheels):
+    part, _ = edit(wheels, "[body.drive]\nmass = 0.4\n")
+    assert [g.tread for g in cylinders(part, "drive")] == [True]
+    assert [g.tread for g in cylinders(part, "roller")] == [False]
+
+
+def test_a_tread_edit_on_a_body_with_no_wheel_cylinder_warns_and_is_ignored(wheels):
+    part, w = edit(wheels, "[body.base]\ntread = true\n")
+    assert w == ["scrimmage-edits.toml: body base has no wheel cylinder (one that touches things), so tread was "
+                 "ignored; set it to touch things as a wheel first"]
+    assert not any(g.tread for g in body(part, "base").geoms)
+
+
+def test_a_tread_edit_must_be_true_or_false(wheels):
+    (wheels / "scrimmage-edits.toml").write_text('[body.drive]\ntread = "yes"\n')
+    with pytest.raises(PartError, match="tread"):
+        load_part(wheels)
+
+
+def test_a_wheel_refit_keeps_the_plugins_tread_unless_tread_is_set(wheels):
+    part, _ = edit(wheels, '[body.drive]\ncollision = "wheel"\n[body.roller]\ncollision = "wheel"\n')
+    (d,), (r,) = cylinders(part, "drive"), cylinders(part, "roller")
+    assert d.tread and not r.tread
+    assert d.size[1] == pytest.approx(0.1)                      # refitted to the mesh, not the plugin's cylinder
+    part, _ = edit(wheels, '[body.drive]\ncollision = "wheel"\ntread = false\n'
+                           '[body.arm]\ncollision = "wheel"\ntread = true\n')
+    assert [g.tread for g in cylinders(part, "drive")] == [False]
+    assert [g.tread for g in cylinders(part, "arm")] == [True]  # the plugin made no wheel of it: it's set here
+
+
+def test_a_tread_mark_drops_a_bumper_or_frame_mark_on_the_cylinder(wheels):
+    text = (wheels / "part.toml").read_text().replace('name = "roller_tire"', "frame = true")
+    (wheels / "part.toml").write_text(text)
+    part, w = edit(wheels, "[body.roller]\ntread = true\n")
+    (r,) = cylinders(part, "roller")
+    assert w == [] and r.tread and not r.frame and not r.bumper
+
+
+def test_the_freecad_addons_floor_rule_is_cad_builds():
+    """The add-on doesn't import scrimmage, so it keeps its own copy of the CAD import's drive wheel rule
+    (cad/build.py on_floor): the same constants, and the same answer on wheels flat, raised, tilted and upright."""
+    from scrimmage.cad import build
+    from scrimmage.parts.model import Geom
+    export = addon_module("scrimmage_part.export")
+    assert export.FLOOR_TOUCH == build.FLOOR_TOUCH and export.FLAT_AXLE == build.FLAT_AXLE
+    cases = [((0, 1, 0), 0.0508), ((0, 1, 0), 0.0508 + 0.006), ((0, 1, 0), 0.0508 + 0.007), ((0, 1, 0), 0.0),
+             ((0, 1, 0.2), 0.055), ((0, 1, 0.3), 0.06), ((0, 0, 1), 0.02), ((1, 0, 0), 0.2)]
+    for axis, z in cases:
+        g = Geom("cylinder", (0.0508, 0.04))
+        want = build.on_floor(g, axis, (0.0, 0.0, z))
+        assert export.on_floor(axis, z, 0.0508, 0.04) == want, (axis, z)
+    assert [export.on_floor(a, z, 0.0508, 0.04) for a, z in cases] == [True, True, False, True, True, False, False,
+                                                                       False]

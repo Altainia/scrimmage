@@ -6,6 +6,7 @@ again on every export; the overlay holds the student's edits and survives that).
     mass = 2.5                         # kg; the body's inertia scales with it (center of mass kept)
     collision = "wheel"                # none | wheel | shaped | simple, as in the CAD import
     grip = "nitrile"                   # the body's grip material, or a measured friction (parts/grip.py)
+    tread = true                       # its wheel cylinder is a drive wheel's tread (false: not one); unset: the plugin's
     [body.<name>.joint]                # range, spring, damping, frictionloss, limit_solref, as in part.toml
     [[motor]] [[encoder]] [[gyro]] [[mount]]     # added to the part, same shape as in part.toml
 
@@ -27,7 +28,7 @@ from .model import Part, PartError, part_from_dict, part_to_dict, quat_from_rpy
 
 OVERLAY = "scrimmage-edits.toml"
 COLLISION = ("none", "wheel", "shaped", "simple")
-BODY_KEYS = ("mass", "collision", "joint", "grip")
+BODY_KEYS = ("mass", "collision", "joint", "grip", "tread")
 JOINT_KEYS = ("range", "spring", "damping", "frictionloss", "limit_solref")
 TOP_KEYS = ("total_mass", "body", "motor", "encoder", "gyro", "mount")
 
@@ -74,8 +75,25 @@ def _mesh(b, base_dir: Path | None) -> tuple[np.ndarray, np.ndarray] | None:
     return (np.vstack(vs), np.vstack(fs)) if vs else None
 
 
+def _wheel_cylinders(b: dict) -> list[dict]:
+    """Body `b`'s (a part.toml dict) wheel cylinders: its colliding cylinder geoms."""
+    return [g for g in b["geom"] if "cylinder" in g and g.get("collide", True)]
+
+
+def _set_tread(g: dict, on: bool) -> None:
+    """Mark wheel cylinder `g` (a part.toml geom dict) a drive wheel's tread, or not. A tread is never a bumper or a
+    piece of the frame, and is named by its body and index (<body>.tread<i>), so those marks and its name go."""
+    if on:
+        g["tread"] = True
+        for k in ("bumper", "frame", "name"):
+            g.pop(k, None)
+    else:
+        g.pop("tread", None)
+
+
 def _collision(b: dict, orig, mode: str, base_dir, warn: list[str]) -> None:
-    """Replace body `b`'s (a part.toml dict) colliding geoms by `mode`'s, fitted to its mesh geoms."""
+    """Replace body `b`'s (a part.toml dict) colliding geoms by `mode`'s, fitted to its mesh geoms. A wheel refit is
+    a tread when the plugin's own wheel cylinder was one (a `tread` edit then sets it either way)."""
     keep = [g for g in b["geom"] if not g.get("collide", True)]
     if mode == "none":
         b["geom"] = keep
@@ -101,6 +119,8 @@ def _collision(b: dict, orig, mode: str, base_dir, warn: list[str]) -> None:
             g: dict = {"cylinder": [radius, length], "friction": WHEEL_FRICTION, "condim": WHEEL_CONDIM}
             if np.any(center):
                 g["pos"] = [float(x) for x in center]
+            if any(x.tread for x in orig.geoms if x.shape == "cylinder" and x.collide):
+                g["tread"] = True
             big = int(np.argmax(np.abs(axis)))
             if abs(axis[big]) > 1 - 1e-9:
                 if big != 2:
@@ -199,6 +219,16 @@ def apply_overlay(part: Part, edits: dict, source: str) -> tuple[Part, list[str]
                                     overlay=OVERLAY, name=name))
             else:
                 b["joint"].update(je)
+        if "tread" in e:
+            if not isinstance(e["tread"], bool):
+                raise _err(i18n.t("{body_name_table} tread must be true or false, not {value}",
+                                  body_name_table="[body.{}]".format(name), value=repr(e["tread"])))
+            cyls = _wheel_cylinders(b)
+            if not cyls:
+                warns.append(i18n.t("{overlay}: body {name} has no wheel cylinder (one that touches things), so tread "
+                                    "was ignored; set it to touch things as a wheel first", overlay=OVERLAY, name=name))
+            for g in cyls:
+                _set_tread(g, e["tread"])
     if "total_mass" in edits:
         total = _number(edits["total_mass"], "total_mass")
         free = [b for b in d["body"] if b["name"] not in fixed]

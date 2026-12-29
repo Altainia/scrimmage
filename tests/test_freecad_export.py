@@ -66,6 +66,12 @@ CASES = [
                               gyros=[dict(slot="gyro", body_comp="Plate")]), None),
     ("base2w_side", "base2w", dict(contact={"WheelL": "wheel", "WheelR": "wheel"}),
      "move_axle(doc, 'AxleWheelL', 'WheelL', V(0, 270, 0)); move_axle(doc, 'AxleWheelR', 'WheelR', V(0, -250, 5))"),
+    # the plate lifted so the wheels rest on z = 0 of the Assembly: drive wheels
+    ("base2w_floor", "base2w", dict(contact={"WheelL": "wheel", "WheelR": "wheel"}), "lift(doc, ALL2W, 50.8)"),
+    # the same, with WheelR raised 100 mm (a roller) and WheelL turned upright on a vertical axle, touching z = 0
+    ("base2w_off_floor", "base2w", dict(contact={"WheelL": "wheel", "WheelR": "wheel"}),
+     "lift(doc, ALL2W, 50.8); lift(doc, ['WheelR'], 100.0); move_axle(doc, 'AxleWheelR', 'WheelR', V(0, -250, 150.8)); "
+     "upright(doc, 'AxleWheelL', 'WheelL', V(0, 250, 0))"),
     ("bad_zero_mass", "bad_zero_mass", {}, None),
     ("bad_root_wheel", "base2w", dict(contact={"Plate": "wheel"}), None),
     ("arm_named", "arm", ARM_SETTINGS, "doc.getObject('Arm').Label = 'Long Arm'; doc.getObject('Hinge').Label = 'Main Pivot'"),
@@ -105,6 +111,22 @@ def move_axle(doc, joint, wheel, at):
     """Put both ends of a (detached) wheel joint at `at`, axis +y."""
     j, w, plate = doc.getObject(joint), doc.getObject(wheel), doc.getObject("Plate")
     wf = P(at, Z_TO_Y)
+    j.Placement1 = plate.Placement.inverse() * wf
+    j.Placement2 = w.Placement.inverse() * wf
+
+ALL2W = ["Plate", "WheelL", "WheelR"]
+
+def lift(doc, names, dz):
+    """Move the objects `dz` mm up the Assembly's z (their joints' ends, kept on each object, go with them)."""
+    for n in names:
+        o = doc.getObject(n)
+        o.Placement = P(V(0, 0, dz), R()) * o.Placement
+
+def upright(doc, joint, wheel, base):
+    """Stand a 50.8 mm x 40 mm wheel on its side face at `base`, on a vertical axle (both joint ends at its middle)."""
+    j, w, plate = doc.getObject(joint), doc.getObject(wheel), doc.getObject("Plate")
+    w.Placement = P(base, R())
+    wf = P(base + V(0, 0, 20), R())
     j.Placement1 = plate.Placement.inverse() * wf
     j.Placement2 = w.Placement.inverse() * wf
 
@@ -446,6 +468,29 @@ def test_two_wheel_base_rests_on_its_wheel_cylinders(ex):
     z0 = w.data.xpos[w.robot_body][2]
     assert settle_contacts(w) == {f"{n}.{wh}" for n in ("front", "back") for wh in ("WheelL", "WheelR")}
     assert abs(w.data.xpos[w.robot_body][2] - z0) < 0.005
+
+
+def test_a_wheel_resting_on_the_assemblys_floor_is_a_drive_wheel(ex):
+    """A wheel whose cylinder rests on z = 0 of the Assembly (axle within 15 deg of flat, lowest point at most 1/4 in
+    above it, or below) exports a tread, keeping its friction; a roller raised off it and an upright wheel touching it
+    don't (cad/build.py's rule, on_floor)."""
+    def treads(key):
+        p = part(ex, key)
+        return {b.name: [g.tread for g in b.geoms if g.shape == "cylinder"] for b in p.bodies}
+    assert treads("base2w_floor") == {"Plate": [], "WheelL": [True], "WheelR": [True]}
+    assert treads("base2w") == {"Plate": [], "WheelL": [True], "WheelR": [True]}       # its axles at z = 0: below
+    assert treads("base2w_off_floor") == {"Plate": [], "WheelL": [False], "WheelR": [False]}
+    # the moves took: the plate is 50.8 mm up the root frame (the Assembly origin), WheelR's axle 150.8 mm up it,
+    # WheelL's axle (its body's z) vertical
+    assert body(part(ex, "base2w_floor"), "Plate").com[2] == pytest.approx(0.0508, abs=1e-6)
+    off = part(ex, "base2w_off_floor")
+    assert body(off, "WheelR").pos[2] == pytest.approx(0.1508, abs=1e-6)
+    assert body(off, "WheelL").rot == pytest.approx((0, 0, 0), abs=1e-6)
+    assert body(part(ex, "base2w"), "WheelL").rot != pytest.approx((0, 0, 0), abs=1e-6)
+    (cyl,) = [g for g in body(part(ex, "base2w_floor"), "WheelL").geoms if g.shape == "cylinder"]
+    assert cyl.friction == 1.2 and cyl.condim == 4 and cyl.collide and cyl.name is None
+    assert not any(g.tread for b in part(ex, "base2w_floor").bodies for g in b.geoms if g.shape == "mesh")
+    assert "tread = true" in (Path(ex["base2w_floor"]["out_dir"]) / "part.toml").read_text()
 
 
 def test_wheel_cylinder_follows_a_side_face_joint_and_off_axis_wheels_warn(ex):
