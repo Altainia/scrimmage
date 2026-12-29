@@ -107,7 +107,10 @@ class BenchJobs:
         return idea, errs
 
     def submit(self, s: BenchSession, kind: str, body: dict) -> tuple[int, dict]:
-        """Queue a page job on session `s`: {ok: true, id}, or 200 {ok: false, errors} when it can't run."""
+        """Queue a page job on session `s`: {ok: true, id}, or 200 {ok: false, errors} when it can't run. The ideas
+        are checked as they are on disk now: the session's poll may have last read a file in the middle of a save
+        (emptied, not yet written), and a job asked for right after the save would be refused for that."""
+        s.sync()
         with s._lock:
             s._check_open()
             folder = s.folder

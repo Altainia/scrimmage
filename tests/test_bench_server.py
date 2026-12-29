@@ -876,6 +876,24 @@ def test_an_ideas_latest_run_carries_its_numbers_and_the_last_runs(bench):
     assert lt["previous"] == first and lt["numbers"]["exit_speed"] < first["exit_speed"]
 
 
+def test_a_run_reads_the_idea_as_it_is_now_not_as_the_poll_last_saw_it(bench, monkeypatch):
+    """A run takes the idea file as it is on disk when the page asks, not the session's last poll of it. An editor's
+    save empties the file before it writes it (write_text truncates); a poll that reads it in that moment saw an
+    empty idea, and a run asked for before the next poll was refused for it ("nothing to run", no job id): the
+    intermittent failure of test_an_ideas_latest_run_carries_its_numbers_and_the_last_runs. The poll is slowed
+    here so only the run's own read can pick the file up."""
+    from scrimmage.assembler import bench_session
+    monkeypatch.setattr(bench_session, "POLL_PERIOD", 3600.0)
+    c, folder = bench()
+    text = (folder / "pinch_car.toml").read_text(encoding="utf-8")
+    (folder / "pinch_car.toml").write_text("", encoding="utf-8")   # the poll catches the save half done
+    c.app.bench.sync()
+    (folder / "pinch_car.toml").write_text(text.replace("target_rps = 40", "target_rps = 20"), encoding="utf-8")
+    s, body = c.call("POST", "/api/bench/run", {"file": "pinch_car.toml"})
+    assert s == 200 and body.get("ok") is True, body
+    assert _wait_job(c, body["id"])["state"] == "done"
+
+
 def test_a_page_edit_is_one_change_not_two(tmp_path):
     """The edit writes the talked-about keys (focus.json) itself: the next look at the folder doesn't count that
     write as someone else's and change the version again (the page would redraw for nothing; on a slow runner the
