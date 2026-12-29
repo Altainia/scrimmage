@@ -1,6 +1,7 @@
 """Suggestions from a recorded Inventor export: bodies, joints, the tree, loops, couplings and notes."""
 
 import dataclasses
+import math
 
 import numpy as np
 import pytest
@@ -126,6 +127,73 @@ def test_suggest_jointed():
     assert (slide.kind, slide.parent, slide.because) == ("slide", "Base", ["Slider:1"])
     assert slide.axis == pytest.approx([1, 0, 0])
     assert s.notes == []
+
+
+def test_jointbuilt_bodies_joints_and_coupling():
+    """A mechanism held only by Inventor Joints: Rigid joints make bodies, Rotational and Slider joints hinges and a
+    slide, the gears' Rotate-Rotate a coupling; Inventor's own degrees of freedom agree (the locked latch is held
+    in Inventor and moves here: no note says so twice)."""
+    s = run("jointbuilt")
+    assert s.root == "Base" and s.bodies["Base"] == ["Base:1", "Tower:1"] and s.bodies["Roller"] == ["Roller:1", "Tire:1"]
+    kinds = {j.body: (j.kind, j.parent) for j in s.joints}
+    assert kinds == {"Arm": ("hinge", "Base"), "Roller": ("hinge", "Arm"), "Gear": ("hinge", "Base"),
+                     "Pinion": ("hinge", "Base"), "Latch": ("hinge", "Base"), "Spinner": ("hinge", "Base"),
+                     "Carriage": ("slide", "Base")}
+    assert s.couplings == [{"a": "Gear", "b": "Pinion", "ratio": pytest.approx(-2.0)}]
+    texts = [n.text for n in s.notes]
+    assert not [t for t in texts if t.startswith(("Inventor holds", "Inventor lets"))], texts
+    assert len(texts) == 3, texts
+
+
+def test_a_range_is_measured_from_where_the_cad_shows_the_joint():
+    """The arm was left part way round (a drag): Inventor's 0 to 90 deg, measured from the joint's zero, is the
+    range less where the joint is now."""
+    s = run("jointbuilt")
+    exp = source("jointbuilt").inventor
+    at = math.degrees(next(j for j in exp.joints if j.name == "ArmPivot").position)
+    assert 1 < at < 89
+    assert joint_of(s, "Arm").range == pytest.approx((-at, 90 - at))
+    assert joint_of(s, "Carriage").range == pytest.approx((0.0, 0.1))     # left at its zero
+
+    def moved(e):
+        k = next(i for i, j in enumerate(e.joints) if j.name == "CarriageSlide")
+        e.joints[k] = dataclasses.replace(e.joints[k], position=0.04)
+    assert joint_of(run("jointbuilt", moved), "Carriage").range == pytest.approx((-0.04, 0.06))
+
+
+def test_a_locked_joint_is_suggested_with_a_note():
+    s = run("jointbuilt")
+    assert joint_of(s, "Latch").kind == "hinge"
+    note = next(n for n in s.notes if "LatchPivot" in n.text)
+    assert note.text == ("Inventor's joint LatchPivot is locked, but Scrimmage suggested it anyway, so Latch can "
+                         "move. If it shouldn't, fix Latch to Base.")
+    assert note.keys == ["Latch:1"]
+
+
+def test_a_locked_joint_unlocked_moves_in_inventor_too():
+    """Unlocked, the latch is free in Scrimmage's solve but Inventor's recorded degrees of freedom (taken while it
+    was locked) hold it: then the disagreement is a note, worded for an assembly with joints."""
+    def unlock(e):
+        k = next(i for i, j in enumerate(e.joints) if j.name == "LatchPivot")
+        e.joints[k] = dataclasses.replace(e.joints[k], locked=False)
+    texts = [n.text for n in run("jointbuilt", unlock).notes]
+    assert "Inventor holds Latch:1 still, but Scrimmage found it can move: check its constraints and joints." in texts
+    assert not [t for t in texts if "LatchPivot" in t]
+
+
+def test_a_cylindrical_joint_is_a_hinge_with_a_note():
+    s = run("jointbuilt")
+    j = joint_of(s, "Spinner")
+    assert (j.kind, j.range, j.because) == ("hinge", None, ["SpinnerCyl"])
+    on_z_axis_through(j, 0.05, 0.04)
+    assert ("Inventor's cylindrical joint SpinnerCyl lets Spinner turn and slide; Scrimmage suggested a hinge. Make "
+            "it a slide if it slides instead.") in [n.text for n in s.notes]
+
+
+def test_a_ball_joint_is_a_note_in_good_english():
+    s = run("jointbuilt")
+    assert "Knob" not in {j.body for j in s.joints}
+    assert "Scrimmage has no joint like Inventor's ball joint KnobBall: say how Knob:1 moves." in [n.text for n in s.notes]
 
 
 def test_jointed_limits_become_the_range():

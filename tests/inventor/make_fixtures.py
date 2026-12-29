@@ -530,8 +530,87 @@ def twoarms(a: Asm):
     a.cons.AddFlushConstraint(plane(left, (0, 0, 1), (0, 0, 1)), plane(right, (0, 0, 1), (0, 0, 1)), 0)
 
 
+JOINTBUILT_DRAG = -math.pi / 4      # the arm is turned this far about +Z as a drag would (the solver settles on less)
+
+
+def jointbuilt(a: Asm):
+    """A mechanism held together only by Inventor Joints, as a team that uses Joints builds one. Base (grounded);
+    Tower on it by a Rigid joint; Arm on Tower by a Rotational joint (limits 0 to 90 deg), turned off its zero as a
+    drag leaves it; Roller on Arm by a Rotational joint, Tire on Roller by a Rigid joint; Gear and Pinion on Base by
+    Rotational joints with a Rotate-Rotate constraint (ratio 2); Latch on Base by a Rotational joint that is locked;
+    Spinner on Base by a Cylindrical joint, Knob by a Ball joint; Carriage on Base by a Slider joint (limits 0 to
+    10 cm) along the base's -Y edge. Each joint's origins are flipped (FlipOriginDirection) so the parts sit on top,
+    as a student presses Flip; every axis is Z but the slide's (X)."""
+    c = _c()
+    _plate_with_holes(a, "Base", -5, -6, 30, 6,
+                      [((0, 0), 0.5), ((12, 0), 0.4), ((18, 0), 0.4), ((25, 0), 0.3), ((5, 4), 0.3), ((5, -3), 0.3)])
+    _plate_with_holes(a, "Tower", -2, -2, 2, 2, [((0, 0), 0.5)], 1, 3)
+    _plate_with_holes(a, "Arm", -1, -1, 1, 12, [((0, 0), 0.5), ((0, 10), 0.3)])
+    _disc(a, "Roller", 2, 0.3, 0, 2)
+    _disc(a, "Tire", 2.5, 2, 0, 2, material="ABS Plastic")
+    _disc(a, "Gear", 4, 0.4)
+    _disc(a, "Pinion", 2, 0.4, material="Steel")
+    _plate_with_holes(a, "Latch", -0.6, -0.6, 4, 0.6, [((0, 0), 0.3)])
+    _disc(a, "Spinner", 1, 0.3)
+    _disc(a, "Knob", 0.8, 0.3)
+    a.part("Carriage").extrude("z", 0, 1.5, [("rect", (0, 0), (4, 4))]).save()
+    base = a.add(a.folder / "Base.ipt", grounded=True)
+    tower = a.add(a.folder / "Tower.ipt")
+    arm_ = a.add(a.folder / "Arm.ipt", at=(0, 0, 3))
+    roller = a.add(a.folder / "Roller.ipt", at=(0, 10, 4))
+    tire = a.add(a.folder / "Tire.ipt", at=(0, 10, 6))
+    gear = a.add(a.folder / "Gear.ipt", at=(12, 0, 1))
+    pinion = a.add(a.folder / "Pinion.ipt", at=(18, 0, 1))
+    latch = a.add(a.folder / "Latch.ipt", at=(25, 0, 1))
+    spinner = a.add(a.folder / "Spinner.ipt", at=(5, 4, 1))
+    knob = a.add(a.folder / "Knob.ipt", at=(5, -3, 1))
+    car = a.add(a.folder / "Carriage.ipt", at=(10.5, -6, 1))
+    joints, gi = a.cd.Joints, a.cd.CreateGeometryIntent
+
+    def joint(kind, one, two, name, limits=None):
+        d = joints.CreateAssemblyJointDefinition(kind, gi(one), gi(two))
+        d.FlipOriginDirection = True
+        if limits:
+            d.HasAngularPositionLimits = True
+            d.AngularPositionStartLimit, d.AngularPositionEndLimit = limits
+        j = joints.Add(d)
+        j.Name = name
+        return j
+
+    joint(c.kRigidJointType, circle(tower, (0, 0, 1), 0.5), circle(base, (0, 0, 1), 0.5), "TowerRigid")
+    joint(c.kRotationalJointType, circle(arm_, (0, 0, 0), 0.5), circle(tower, (0, 0, 3), 0.5), "ArmPivot",
+          ("0 deg", "90 deg"))
+    joint(c.kRotationalJointType, circle(roller, (0, 0, 0), 0.3), circle(arm_, (0, 10, 1), 0.3), "RollerAxle")
+    joint(c.kRigidJointType, circle(tire, (0, 0, 0), 2), circle(roller, (0, 0, 2), 2), "TireOnRoller")
+    joint(c.kRotationalJointType, circle(gear, (0, 0, 0), 0.4), circle(base, (12, 0, 1), 0.4), "GearAxle")
+    joint(c.kRotationalJointType, circle(pinion, (0, 0, 0), 0.4), circle(base, (18, 0, 1), 0.4), "PinionAxle")
+    z = (0, 0, 1)
+    a.cons.AddRotateRotateConstraint(cylinder(gear, (0, 0, 0), z, 4), cylinder(pinion, (0, 0, 0), z, 2), 2.0, False)
+    joint(c.kRotationalJointType, circle(latch, (0, 0, 0), 0.3), circle(base, (25, 0, 1), 0.3), "LatchPivot")         .Locked = True
+    joint(c.kCylindricalJointType, circle(spinner, (0, 0, 0), 0.3), circle(base, (5, 4, 1), 0.3), "SpinnerCyl")
+    joint(c.kBallJointType, circle(knob, (0, 0, 0), 0.3), circle(base, (5, -3, 1), 0.3), "KnobBall")
+    # Slider: as in `jointed`, each origin on a planar face at the middle of its -Y edge
+    d = joints.CreateAssemblyJointDefinition(
+        c.kSlideJointType,
+        gi(plane(car, (0, 0, -1), (0, 0, 0)), gi(line(car, (0, 0, 0), (4, 0, 0)), c.kMidPointIntent)),
+        gi(plane(base, (0, 0, 1), (0, 0, 1)), gi(line(base, (-5, -6, 1), (30, -6, 1)), c.kMidPointIntent)))
+    d.FlipOriginDirection = True
+    d.HasLinearPositionStartLimit = d.HasLinearPositionEndLimit = True
+    d.LinearPositionStartLimit, d.LinearPositionEndLimit = "0 cm", "10 cm"
+    joints.Add(d).Name = "CarriageSlide"
+    # a drag: the arm's placement turned about +Z, the joints solved again (its position is not held, unlike
+    # setting the joint's position parameter, which holds the joint there)
+    tg = a.app.TransientGeometry
+    m = arm_.Transformation
+    r = tg.CreateMatrix()
+    r.SetToRotation(JOINTBUILT_DRAG, tg.CreateVector(0, 0, 1), tg.CreatePoint(0, 0, 0))
+    m.PreMultiplyBy(r)
+    arm_.Transformation = m
+    a.doc.Update()
+
+
 FIXTURES = {f.__name__: f for f in (arm, flywheel, slide2, fourbar, gears, belt, rackpinion, loose, jointed,
-                                     rigidsub, unconstrained, mirrored, carriage, twoarms)}
+                                     rigidsub, unconstrained, mirrored, carriage, twoarms, jointbuilt)}
 
 
 def make(app, name: str, folder: Path) -> Path:

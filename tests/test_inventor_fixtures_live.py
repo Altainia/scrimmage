@@ -20,6 +20,8 @@ PIECES = {
     "mirrored": ["Base:1", "Bracket:1", "Bracket:2"],
     "carriage": ["Base:1", "Carriage:1", "Hub:1", "Lever:1"],
     "twoarms": ["Plate:1", "Left:1", "Right:1"],
+    "jointbuilt": ["Base:1", "Tower:1", "Arm:1", "Roller:1", "Tire:1", "Gear:1", "Pinion:1", "Latch:1", "Spinner:1",
+                   "Knob:1", "Carriage:1"],
 }
 
 
@@ -50,3 +52,49 @@ def test_fixture_details(fixture_exports, inventor_app):
     assert np.linalg.det(right.transform[:3, :3]) == pytest.approx(-1)    # placed mirrored
     assert left.mesh == right.mesh
     assert not [f for f in open_documents(inventor_app) if "inventor-fixtures" in f]   # all closed again
+
+
+@pytest.mark.inventor
+def test_joint_position_and_lock(fixture_exports):
+    joints = {j.name: j for j in fixture_exports["jointbuilt"].joints}
+    arm = joints["ArmPivot"]
+    assert arm.limits == pytest.approx((0, np.pi / 2))
+    assert 0.1 < arm.position < np.pi / 2 - 0.1            # the drag left it off its zero, inside its limits
+    assert joints["CarriageSlide"].position == pytest.approx(0) and joints["CarriageSlide"].limits == \
+        pytest.approx((0, 0.1))
+    assert [n for n, j in joints.items() if j.locked] == ["LatchPivot"]
+    assert joints["TowerRigid"].position is None and joints["KnobBall"].position is None
+
+
+@pytest.mark.inventor
+def test_a_suggested_range_turns_the_way_inventor_does(inventor_app, tmp_path):
+    """Driving the arm's joint to its end limit in Inventor turns the arm, from where the CAD shows it, by the
+    suggested range's end about the suggested axis (right-handed)."""
+    from inventor_helpers import _cast, make_fixtures_module, run_exporter
+    from scrimmage.cad.inventor_export import EXPORT_SUFFIX
+    from scrimmage.cad.inventor_suggest import suggest
+    from scrimmage.cad.source import load_source
+    iam = make_fixtures_module().make(inventor_app, "jointbuilt", tmp_path)
+    src = load_source(run_exporter(iam, tmp_path / f"jointbuilt{EXPORT_SUFFIX}"))
+    hinge = next(j for j in suggest(src.inventor, src).joints if j.body == "Arm")
+    old = inventor_app.SilentOperation
+    inventor_app.SilentOperation = True
+    doc = _cast(inventor_app.Documents.Open(str(iam), False), "AssemblyDocument")
+    try:
+        cd = doc.ComponentDefinition
+        arm = next(o for o in cd.Occurrences if o.Name == "Arm:1")
+
+        def heading():          # where the arm points (its +Y) in the assembly's XY plane
+            m = arm.Transformation
+            return np.array([m.Cell(1, 2), m.Cell(2, 2), m.Cell(3, 2)])
+        before = heading()
+        joint = next(j for j in cd.Joints if j.Name == "ArmPivot")
+        _cast(joint.Definition.AngularPosition, "Parameter").Expression = "90 deg"
+        doc.Update()
+        after = heading()
+    finally:
+        doc.Close(True)
+        inventor_app.SilentOperation = old
+    axis = np.asarray(hinge.axis)
+    turned = np.degrees(np.arctan2(np.cross(before, after) @ axis, before @ after))
+    assert turned == pytest.approx(hinge.range[1], abs=0.5)

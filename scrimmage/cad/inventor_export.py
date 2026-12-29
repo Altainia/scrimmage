@@ -75,8 +75,10 @@ class ExportJoint:
     b: str
     origin: tuple
     axis: tuple
-    limits: tuple[float, float] | None
+    limits: tuple[float, float] | None   # rad or m, from the joint's zero (Inventor's own measure)
     suppressed: bool
+    position: float | None = None       # where the joint is now, from its zero: the CAD shows the parts there
+    locked: bool = False                # held still by Inventor's Lock command
 
 
 @dataclass
@@ -192,7 +194,9 @@ def _joint(d: dict, where: str, ends: set[str]) -> ExportJoint:
         j = ExportJoint(name=str(d.get("name", "?")), type=typ, a=a, b=b, origin=_vec(d, "origin", 3, where),
                         axis=_vec(d, "axis", 3, where),
                         limits=None if lim is None else (float(lim[0]), float(lim[1])),
-                        suppressed=bool(d.get("suppressed", False)))
+                        suppressed=bool(d.get("suppressed", False)),
+                        position=None if d.get("position") is None else float(d["position"]),
+                        locked=bool(d.get("locked", False)))
     except (KeyError, ValueError, TypeError, IndexError) as e:
         raise _bad(where, i18n.t("missing or malformed {field}", field=str(e))) from None
     if typ not in JOINT_TYPES:

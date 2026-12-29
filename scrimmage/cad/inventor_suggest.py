@@ -13,14 +13,17 @@ dropped:
     exactly one rotation relative to its tree parent is a hinge, one translation a slide; anything else is a "moves
     loosely" note.
     Inventor Joints are turned into the constraints they stand for before solving, and a rotational or slider joint
-    gives its pair's hinge or slide (origin, axis, limits) as it is.
+    gives its pair's hinge or slide (origin, axis, limits) as it is, the limits measured from where the CAD shows
+    the joint (Inventor measures them from the joint's zero). A cylindrical joint gives a hinge, with a note that
+    Inventor lets it slide too. A locked joint (Inventor's Lock) still gives its hinge or slide, with a note.
   - A constraint between two bodies that aren't parent and child closes a ring: a hinge there is a loop at its
     anchor, anything else a note, unless the ring's constraints hold nothing the others don't (a flush between the
     ends of two shafts that are already held along their axes).
   - Rotate-Rotate between two hinges is a coupling with Inventor's ratio (negative when `reverse`: they turn opposite
     ways); Rotate-Translate between a hinge and a slide is `distance / 2 pi` m/rad, signed by where the slide sits.
   - Notes: a rigid subassembly with motion inside (make it Flexible), each export problem, each constraint the
-    kinematics couldn't read, and pieces where Inventor's own degrees of freedom disagree with the engine.
+    kinematics couldn't read, and pieces where Inventor's own degrees of freedom disagree with the engine (solved
+    again with locked joints held, as Inventor holds them).
 Nothing constrained at all: the plain `default_bodies` split and one note.
 """
 
@@ -74,6 +77,22 @@ def _clean(v) -> list[float]:
 def _signed(axis: np.ndarray) -> np.ndarray:
     """`axis` turned so its largest component is positive (a found axis has no sense of its own)."""
     return -axis if axis[np.argmax(np.abs(axis))] < 0 else axis
+
+
+MOVING_JOINTS = ("rotational", "slider", "cylindrical")     # Inventor Joints that give a hinge or slide
+
+
+def _range(j: ExportJoint) -> tuple[float, float] | None:
+    """A rotational (degrees) or slider (m) joint's limits as the import file has them: from where the CAD shows
+    it, not from the joint's zero as Inventor measures them. None without limits, and for a cylindrical joint (its
+    limits are along the slide, not about the hinge it gives)."""
+    if j.limits is None or j.type not in ("rotational", "slider"):
+        return None
+    at = j.position or 0.0
+    lo, hi = (x - at for x in j.limits)
+    if j.type == "rotational":
+        lo, hi = math.degrees(lo), math.degrees(hi)
+    return tuple(_clean((lo, hi)))
 
 
 def _joint_constraints(j: ExportJoint) -> list[ExportConstraint]:
@@ -139,6 +158,18 @@ def suggest(exp: InventorExport, src: Source) -> Suggestion:
     def still(unit: str) -> bool:
         return not t.shape[2] or np.linalg.norm(t[index[unit]], axis=0).max() < RIGID_TOL
 
+    still_in_inventor = still
+    locked = {id(j) for j in exp.joints if not j.suppressed and j.locked and j.type != "rigid"}
+    if locked:      # Inventor holds a locked joint still: compare its degrees of freedom with that motion
+        held = [c for j in exp.joints if not j.suppressed
+                for c in _joint_constraints(replace(j, type="rigid") if id(j) in locked else j)]
+        held_exp = replace(exp, constraints=list(exp.constraints) + held)
+        held_motion = drop_self_spin(held_exp, us, solve(held_exp, us))
+        th, index_h = _twists(held_motion.modes), {k: i for i, k in enumerate(held_motion.keys)}
+
+        def still_in_inventor(unit: str) -> bool:
+            return not th.shape[2] or np.linalg.norm(th[index_h[unit]], axis=0).max() < RIGID_TOL
+
     def keys_of(units_) -> list[str]:
         return sorted((k for u in units_ for k in us[u] if k in pieces), key=order.__getitem__)
 
@@ -156,7 +187,7 @@ def suggest(exp: InventorExport, src: Source) -> Suggestion:
     all_hardware = hardware >= set(pieces)
     spinning = set(motion.lone_spinners)
     # a unit moved by an Inventor rotational or slider joint keeps its joint, hardware or not
-    jointed = {end[k] for j in exp.joints if not j.suppressed and j.type in ("rotational", "slider")
+    jointed = {end[k] for j in exp.joints if not j.suppressed and j.type in MOVING_JOINTS
                for k in (j.a, j.b) if k in end}
     body_sets = [root_set]
     floating, small = [], []
@@ -330,19 +361,26 @@ def suggest(exp: InventorExport, src: Source) -> Suggestion:
         ij = inventor_joint(cons)
         rel = relative(motion, body_sets[p], body_sets[i])
         sj = None
-        if ij is not None and ij.type in ("rotational", "slider"):
+        if ij is not None and ij.type in MOVING_JOINTS:
             axis = _unit(ij.axis)
             if body_of(end[ij.a]) == p:
                 axis = -axis
-            rng = None
-            if ij.limits is not None:
-                rng = tuple(math.degrees(x) for x in ij.limits) if ij.type == "rotational" else ij.limits
-            sj = SuggestedJoint(name[i], name[p], "hinge" if ij.type == "rotational" else "slide",
-                                _clean(ij.origin), _clean(axis), rng, because(cons))
+            sj = SuggestedJoint(name[i], name[p], "slide" if ij.type == "slider" else "hinge",
+                                _clean(ij.origin), _clean(axis), _range(ij), because(cons))
+            if ij.type == "cylindrical":
+                notes.append(Note(i18n.t("Inventor's cylindrical joint {name} lets {body} turn and slide; Scrimmage "
+                                         "suggested a hinge. Make it a slide if it slides instead.",
+                                         name=ij.name, body=name[i]), keys_of(body_sets[i])))
+            if ij.locked:
+                notes.append(Note(i18n.t("Inventor's joint {name} is locked, but Scrimmage suggested it anyway, so "
+                                         "{body} can move. If it shouldn't, fix {body} to {parent}.",
+                                         name=ij.name, body=name[i], parent=name[p]), keys_of(body_sets[i])))
         elif ij is not None and ij.type != "rigid":
-            notes.append(Note(i18n.t("Scrimmage has no joint like Inventor's {type} joint {name}: say how {pieces} "
-                                     "move.", type=ij.type, name=ij.name, pieces=pieces_text(i)),
-                              keys_of(body_sets[i])))
+            ks = keys_of(body_sets[i])
+            notes.append(Note(i18n.tn("Scrimmage has no joint like Inventor's {type} joint {name}: say how {pieces} "
+                                      "moves.",
+                                      "Scrimmage has no joint like Inventor's {type} joint {name}: say how {pieces} "
+                                      "move.", len(ks), type=ij.type, name=ij.name, pieces=pieces_text(i)), ks))
         elif len(rel) == 1 and rel[0][0] in ("rotation", "translation"):
             kind, axis, point = rel[0]
             axis = _signed(axis)
@@ -419,7 +457,7 @@ def suggest(exp: InventorExport, src: Source) -> Suggestion:
         else:
             couplings.append(coupling)
 
-    notes += _dof_notes(exp, us, motion.ground, still, keys_of)
+    notes += _dof_notes(exp, us, motion.ground, still_in_inventor, keys_of)
     return Suggestion(bodies, root, joints, couplings, loops, notes)
 
 
@@ -461,13 +499,22 @@ def _dof_notes(exp: InventorExport, us, ground, still, keys_of) -> list[Note]:
         elif not says_free and not still(u):
             free.append(d.key)
     out = []
+    joints = any(not j.suppressed for j in exp.joints)
     if held:
         out.append(Note(i18n.tn("Inventor lets {pieces} move, but Scrimmage found it held still: check its "
+                                "constraints and joints.",
+                                "Inventor lets {pieces} move, but Scrimmage found them held still: check their "
+                                "constraints and joints.", len(held), pieces=", ".join(held)) if joints else
+                        i18n.tn("Inventor lets {pieces} move, but Scrimmage found it held still: check its "
                                 "constraints.",
                                 "Inventor lets {pieces} move, but Scrimmage found them held still: check their "
                                 "constraints.", len(held), pieces=", ".join(held)), held))
     if free:
         out.append(Note(i18n.tn("Inventor holds {pieces} still, but Scrimmage found it can move: check its "
+                                "constraints and joints.",
+                                "Inventor holds {pieces} still, but Scrimmage found they can move: check their "
+                                "constraints and joints.", len(free), pieces=", ".join(free)) if joints else
+                        i18n.tn("Inventor holds {pieces} still, but Scrimmage found it can move: check its "
                                 "constraints.",
                                 "Inventor holds {pieces} still, but Scrimmage found they can move: check their "
                                 "constraints.", len(free), pieces=", ".join(free)), free))
