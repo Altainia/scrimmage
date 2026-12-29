@@ -389,21 +389,22 @@ def test_unset_keys_keep_the_plugins_marks_geom_by_geom(robot):
     assert w == [] and marks(part, "chassis") == PLUGIN_MARKS
 
 
-def test_frame_or_bumper_false_clears_only_that_mark_on_the_colliding_geoms(robot):
+def test_frame_or_bumper_false_clears_only_that_mark(robot):
     part, w = edit(robot, "[body.chassis]\nframe = false\n")
     assert w == [] and marks(part, "chassis") == PLUGIN_MARKS[:3] + [("box", True, False, False)] * 2
-    part, w = edit(robot, "[body.chassis]\nbumper = false\n")
-    assert w == [] and marks(part, "chassis") == PLUGIN_MARKS[:2] + [("box", True, False, False)] + PLUGIN_MARKS[3:]
+    part, w = edit(robot, "[body.chassis]\nbumper = false\n")       # its look too: every geom carrying it
+    assert w == [] and marks(part, "chassis") == ([PLUGIN_MARKS[0]] * 2 + [("box", True, False, False)]
+                                                  + PLUGIN_MARKS[3:])
 
 
-def test_bumper_or_frame_true_marks_every_colliding_geom(robot):
+def test_bumper_or_frame_true_marks_the_unmarked_colliding_geoms(robot):
     part, w = edit(robot, "[body.chassis]\nbumper = true\nframe = false\n")
     assert w == [] and marks(part, "chassis") == PLUGIN_MARKS[:2] + [("box", True, True, False)] * 3
     part, w = edit(robot, "[body.chassis]\nframe = true\nbumper = false\n")
-    assert w == [] and marks(part, "chassis") == PLUGIN_MARKS[:2] + [("box", True, False, True)] * 3
-    # set true, the one mark takes the other's place on each colliding geom (a geom is a bumper or the frame)
+    assert w == [] and marks(part, "chassis") == [PLUGIN_MARKS[0]] * 2 + [("box", True, False, True)] * 3
+    # set true, a mark leaves the geoms carrying the other alone (a bumper never joins the frame perimeter)
     part, w = edit(robot, "[body.chassis]\nframe = true\n")
-    assert w == [] and marks(part, "chassis") == PLUGIN_MARKS[:2] + [("box", True, False, True)] * 3
+    assert w == [] and marks(part, "chassis") == PLUGIN_MARKS
 
 
 def test_a_marked_body_that_only_shows_touches_as_a_simple_box(marked):
@@ -426,8 +427,8 @@ def test_the_overlay_setting_a_body_a_bumper_and_the_frame_is_an_error(marked):
     (marked / "scrimmage-edits.toml").write_text("[body.base]\nbumper = true\nframe = true\n")
     with pytest.raises(PartError, match="bumper or the frame"):
         load_part(marked)
-    part, w = edit(marked, "[body.bump]\nframe = true\n")        # the plugin's bumper: the frame takes its place
-    assert marks(part, "bump") == [("mesh", False, True, False), ("box", True, False, True)]
+    part, w = edit(marked, "[body.bump]\nframe = true\n")        # the plugin's bumper stays a bumper
+    assert marks(part, "bump") == [("mesh", False, True, False), ("box", True, True, False)]
     assert len(w) == 1 and "body bump is marked as the frame, but it isn't the part's first body" in w[0]
     (marked / "scrimmage-edits.toml").write_text('[body.base]\nbumper = "yes"\n')
     with pytest.raises(PartError, match="bumper must be true or false"):
@@ -445,3 +446,51 @@ def test_a_wheel_cant_be_marked_a_bumper_or_the_frame(wheels):
                  "isn't a bumper or the frame" for n, k in (("drive", "bumper"), ("roller", "frame"))]
     assert not any(g.bumper or g.frame for n in ("drive", "roller") for g in body(part, n).geoms)
     assert len(body(part, "drive").geoms) == 2
+
+
+# a root with an unmarked colliding chassis box beside the plugin's bumper pieces (BUMPERS) or frame rails (RAILS)
+ROOT_BOX = '{ box = [0.7, 0.6, 0.1], pos = [0, 0, 0.05] }'
+BUMPERS = ('{ mesh = "meshes/chassis.bumper.obj", collide = false, bumper = true }, '
+           '{ box = [0.7, 0.1, 0.1], pos = [0, 0.45, 0.05], bumper = true }')
+RAILS = ('{ box = [0.7, 0.05, 0.05], pos = [0, 0.3, 0.05], frame = true }, '
+         '{ box = [0.7, 0.05, 0.05], pos = [0, -0.3, 0.05], frame = true }')
+
+
+def _root(robot, pieces: str) -> Path:
+    (robot / "part.toml").write_text(f'[part]\nname = "robot"\nformat = 1\n\n[[body]]\nname = "chassis"\nmass = 20.0\n'
+                                     f'geom = [{ROOT_BOX}, {pieces}]\n')
+    return robot
+
+
+def _perimeter(folder: Path) -> float:
+    from scrimmage.inspection.measure import measure
+    from scrimmage.world import World
+    w = World({"part": [{"name": "robot", "path": str(folder)}], "robot": {"start_pose": [0.0, 0.0, 0.0]},
+               "field": {"obstacle": False}}, folder.parent)
+    m = measure(w)
+    assert m.frame_plate
+    return m.perimeter
+
+
+def test_frame_true_on_a_root_with_plugin_bumpers_leaves_the_bumpers_out_of_the_frame(robot):
+    """frame = true marks the unmarked colliding geoms; the plugin's bumper pieces stay bumpers, so inspection's frame
+    outline is the chassis's 0.7 x 0.6, not stretched to the bumper at y 0.45."""
+    _root(robot, BUMPERS)
+    part, w = edit(robot, "[body.chassis]\nframe = true\n")
+    assert w == [] and marks(part, "chassis") == [("box", True, False, True), ("mesh", False, True, False),
+                                                  ("box", True, True, False)]
+    assert _perimeter(robot) == pytest.approx(2 * (0.7 + 0.6), abs=1e-6)
+
+
+def test_bumper_true_on_a_root_with_plugin_frame_rails_keeps_the_rails_the_frame(robot):
+    _root(robot, RAILS)
+    part, w = edit(robot, "[body.chassis]\nbumper = true\n")
+    assert w == [] and marks(part, "chassis") == [("box", True, True, False), ("box", True, False, True),
+                                                  ("box", True, False, True)]
+    assert _perimeter(robot) == pytest.approx(2 * (0.7 + 0.65), abs=1e-6)
+
+
+def test_a_false_key_clears_that_mark_from_every_geom_carrying_it(robot):
+    _root(robot, BUMPERS)
+    part, w = edit(robot, "[body.chassis]\nbumper = false\n")
+    assert w == [] and not any(g.bumper for g in body(part, "chassis").geoms)

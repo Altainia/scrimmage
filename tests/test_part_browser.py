@@ -882,6 +882,13 @@ def test_plugin_body_with_mixed_marks_shows_them_and_a_tick_sets_the_whole_body(
         _edit(page, lambda: page.click("#part-bumper"))
         assert not overlay.exists()
         page.wait_for_function(indeterminate.format("#part-bumper"))
+        # It's the frame for the rest of the body: the plugin's bumper pieces stay bumpers, and the box says so
+        _edit(page, lambda: page.click("#part-frame"))
+        assert tomllib.loads(overlay.read_text()) == {"body": {"frame": {"frame": True}}}
+        page.wait_for_function("document.querySelector('#part-frame').checked")
+        assert page.evaluate(indeterminate.format("#part-bumper")) and page.is_disabled("#part-bumper")
+        expect(page.locator('#part-inspector [data-field="frame"] .hint').first).to_contain_text(
+            "the CAD plugin marked as bumpers stay bumpers")
         _pick_body(page, "drive")
         page.locator("#part-tread").wait_for()
         assert page.is_disabled("#part-bumper") and page.is_disabled("#part-frame")

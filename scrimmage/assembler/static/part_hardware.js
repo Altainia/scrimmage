@@ -179,7 +179,8 @@ function nextMark(now, plugin) {
 // on the robot's body (rails marked one by one are outlined together), not by the largest box there (a belly pan,
 // say). Set to only show, either touches as a simple box. A body is a bumper or the frame, never both (the ops refuse
 // it): while one is ticked the other is grayed out and its hint says why. Plugin mode: a mark may be "mixed" (an
-// indeterminate box, which doesn't gray out the other), and a wheel can't be either (both grayed, saying why).
+// indeterminate box, which doesn't gray out the other), a tick marks only the pieces the plugin left unmarked, and a
+// wheel can't be either (both grayed, saying why).
 function markRow(c, b, key) {
   const bumper = key === "bumper";
   const other = bumper ? "frame" : "bumper";
@@ -204,9 +205,14 @@ function markRow(c, b, key) {
           : t("It touches things as a simple box, so inspection can measure the frame perimeter by it."))
         : (bumper ? t("Bumpers can stick out past the frame: inspection leaves them out of the frame and the reach.")
           : t("Inspection measures the frame perimeter around every body marked as the frame, not the largest plate."));
+  // plugin mode, ticked here while the plugin marked some pieces the other way: those pieces keep their mark (a tick
+  // marks only the unmarked pieces), and the line says so
+  const kept = c.plugin && check.checked && b[other] === "mixed"
+    ? " " + (bumper ? t("Its pieces the CAD plugin marked as the frame stay the frame.")
+      : t("Its pieces the CAD plugin marked as bumpers stay bumpers.")) : "";
   return markOrigin(c, b, key, h("div", { class: "field part-own", dataset: { field: key } },
     h("label", { class: "part-check-label", for: id }, check, " " + (bumper ? t("It's a bumper") : t("It's the frame"))),
-    h("p", { class: "hint", text: hint })), b[`${key}_plugin`] === "mixed");
+    h("p", { class: "hint", text: hint + kept })), b[`${key}_plugin`] === "mixed");
 }
 const bumperRow = (c, b) => markRow(c, b, "bumper");
 const frameRow = (c, b) => markRow(c, b, "frame");

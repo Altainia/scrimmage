@@ -559,8 +559,9 @@ def test_a_plugin_body_marked_both_ways_piece_by_piece_shows_mixed_marks(part_ap
     s, st = _edit(c, "set_bumper", body="chassis", bumper=True)
     assert s == 200, st
     ch = next(b for b in st["bodies"] if b["name"] == "chassis")
-    assert ch["bumper"] is True and ch["frame"] is False and ch["changed"] == ["bumper", "collision"]
-    assert all(g.bumper for g in load_part(d).bodies[0].geoms if g.collide)
+    # the whole body but the plugin's frame rail, which stays the frame: the frame box still reads some pieces
+    assert ch["bumper"] is True and ch["frame"] == "mixed" and ch["changed"] == ["bumper", "collision"]
+    assert all(g.bumper != g.frame for g in load_part(d).bodies[0].geoms if g.collide)
     s, st = _edit(c, "set_bumper", body="chassis", bumper=None)
     ch = next(b for b in st["bodies"] if b["name"] == "chassis")
     assert s == 200 and (ch["bumper"], ch["frame"]) == ("mixed", "mixed") and ch["changed"] == ["collision"]

@@ -107,12 +107,13 @@ def _marked(g: dict) -> bool:
 
 
 def _marks(b: dict, orig, e: dict, root: str, base_dir, warn: list[str]) -> None:
-    """Body `b`'s (a part.toml dict) bumper and frame keys of [body.<name>] `e`. A key set to true or false sets or
-    clears that mark on every colliding geom of the body (a geom is a bumper or the frame, so setting one takes the
-    other off it); left out, the plugin's marks stay exactly as they are, geom by geom (the add-on marks piece by
-    piece, so one body can hold bumper pieces, frame rails and unmarked ones). A marked body that touches nothing
-    touches as a simple box, as a CAD import's does (cad/build.py). A wheel (a body with a wheel cylinder) is never
-    marked: its keys are warned about and ignored."""
+    """Body `b`'s (a part.toml dict) bumper and frame keys of [body.<name>] `e`. A key set true marks the body's
+    unmarked colliding geoms (a tread never) and keeps those already carrying it; geoms carrying the other mark are left
+    as they are, so the plugin's bumper pieces never join the frame perimeter, nor its frame rails the bumpers. A key
+    set false clears that mark from every geom carrying it (they become unmarked). Left out, the plugin's marks stay
+    exactly as they are, geom by geom (the add-on marks piece by piece, so one body can hold bumper pieces, frame
+    rails and unmarked ones). A marked body that touches nothing touches as a simple box, as a CAD import's does
+    (cad/build.py). A wheel (a body with a wheel cylinder) is never marked: its keys are warned about and ignored."""
     name = orig.name
     bumper, frame = _flag(e, "bumper", name), _flag(e, "frame", name)
     if bumper is None and frame is None:
@@ -132,17 +133,15 @@ def _marks(b: dict, orig, e: dict, root: str, base_dir, warn: list[str]) -> None
                            "mark the frame on {root}", overlay=OVERLAY, name=name, root=root))
     if (bumper or frame) and not any(g.get("collide", True) for g in b["geom"]):
         _collision(b, orig, "simple", base_dir, warn)
-    for g in b["geom"]:
-        if not g.get("collide", True) or g.get("tread"):
-            continue
-        for key, on, other in (("bumper", bumper, "frame"), ("frame", frame, "bumper")):
-            if on is None:
-                continue
-            if on:
-                g[key] = True
-                g.pop(other, None)
-            else:
+    for key, on in (("bumper", bumper), ("frame", frame)):      # false first: what it clears can be marked below
+        if on is False:
+            for g in b["geom"]:
                 g.pop(key, None)
+    for key, on in (("bumper", bumper), ("frame", frame)):
+        if on:
+            for g in b["geom"]:
+                if g.get("collide", True) and not g.get("tread") and not _marked(g):
+                    g[key] = True
 
 
 def _collision(b: dict, orig, mode: str, base_dir, warn: list[str]) -> None:

@@ -312,8 +312,9 @@ the plugin's choice again takes it out. A wheel you set to touch things as a whe
 marks). The add-on marks piece by piece, so a body can be partly a bumper or partly the frame (a whole robot's root
 with its bumpers and frame rails): the box then shows a dash and **Some pieces: from the CAD plugin**, and a
 partly-marked box doesn't gray out the other. Ticking a box saves `bumper = true` (or `frame = true`) in the body's
-table, which marks the whole body's collision; ticking it again saves `false`, and once more takes the key out, back
-to the plugin's pieces. On a box the plugin ticked or left clear, ticking it back to the plugin's choice takes the key
+table, which marks the rest of the body's collision: pieces the plugin marked the other way keep their mark (its
+bumpers stay out of the frame perimeter), and the box's hint says so. Ticking it again saves `false`, which unmarks
+every piece carrying that mark, and once more takes the key out, back to the plugin's pieces. On a box the plugin ticked or left clear, ticking it back to the plugin's choice takes the key
 out. A changed **How it touches things** refits only the unmarked pieces, so the plugin's bumper and frame pieces stay.
 A wheel can't be a bumper or the frame: both boxes are grayed out on it, and a drive wheel has no **Grip** (its tread
 keeps its own friction). Each of these rows says **Changed here** or **From the CAD plugin**, and **Undo** takes a

@@ -55,10 +55,12 @@ refit keeps whether the plugin's wheel cylinder was a tread.
 The FreeCAD add-on marks bumpers and the frame piece by piece, so one body (a whole robot's root, say) can hold bumper
 pieces, frame rails and unmarked pieces. Left out, `bumper` and `frame` keep the plugin's marks exactly, geom by geom.
 `collision` refits only the body's unmarked pieces: it fits the unmarked looks (not a bumper's look) and replaces only
-the unmarked colliding geoms, so the plugin's bumper and frame geoms stay as they are. `bumper = true` or `false`
-sets or clears the bumper mark on every colliding geom of the body, and `frame = true` or `false` the frame mark;
-setting one true takes the other off those geoms (a geom is a bumper or the frame). Looks keep their marks. A body
-the key marks that touches nothing touches as a simple box, as a CAD import's does. Both set true in one body's
+the unmarked colliding geoms, so the plugin's bumper and frame geoms stay as they are. `bumper = true` marks the
+body's unmarked colliding geoms a bumper (those already a bumper stay so), and `frame = true` marks them the frame;
+geoms carrying the other mark are left as they are, so the plugin's bumper pieces never join the frame perimeter, nor
+its frame rails the bumpers. `bumper = false` or `frame = false` clears that mark from every geom carrying it, its
+looks too; they become unmarked. A body the key marks that touches nothing touches as a simple box, as a CAD import's
+does. Both set true in one body's
 table is an error; a body the plugin marked both ways piece by piece always loads. A wheel's tread is never marked,
 and on a body with a wheel cylinder `bumper` and `frame` are warnings and are ignored. `frame` on a body other than
 the part's first is a warning: inspection measures the frame on the robot's own body only. A body no longer in the
