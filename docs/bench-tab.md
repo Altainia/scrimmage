@@ -190,6 +190,12 @@ a wheel or belt from an included file.
 - **Velocity** (an inlet's) has a switch on the right of its name: **X, Y, Z**, or **Speed + angles** (speed; up, in
   degrees above level; left, in degrees left of forward). The line underneath shows the total speed with **X, Y, Z**,
   and x, y and z with **Speed + angles**. The file always stores x, y and z.
+- A **direction** with no unit (a wheel's axis, which is its shaft's line; a bar's axis or `spring_axis`; a hood's
+  axis or `zero_dir`) has the same switch: **X, Y, Z**, or **Angles** (up and left, as a velocity's, with no speed).
+  Angles you type are saved as a direction of length 1, each part to 6 decimals, so `[0, 2, 0]` becomes `[0, 1, 0]`
+  once you change an angle; **-** and **+** turn it 5°. The line underneath shows the angles with **X, Y, Z**, and x, y
+  and z with **Angles**. Turning the shape with its ring updates the angles too. `[0, 0, 0]` points no way, so it
+  always shows x, y and z.
 - A **-** and **+** box beside a number nudges it (10 mm, 5° or half an inch at a time; a velocity's speed by 0.1 m/s or
   0.5 ft/s). Moving a bar given by its two ends moves both ends. A number you type is saved on Enter. A change the bench
   can't take (a size of 0, a plate tipped into an inlet's room) is refused under the number you changed, and the box

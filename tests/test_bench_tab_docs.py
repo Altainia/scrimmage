@@ -42,12 +42,12 @@ def test_the_guides_point_at_the_page():
 
 
 def test_the_page_describes_the_shape_editor():
-    """The editor's handles and shortcuts, axis triad, hide and show, shaft folders and velocity switch."""
+    """The editor's handles and shortcuts, axis triad, hide and show, shaft folders, and velocity and direction switches."""
     text = PAGE.read_text(encoding="utf-8")
     section = " ".join(text.split("\n## Edit shape\n", 1)[1].split("\n## ", 1)[0].split())
     for words in ("**arrow**", "**square**", "**ring**", "**Ctrl+drag**", "⌘", "**Shift+drag**", "**Ctrl+Shift+drag**", "**Handles**", "**H**", "**Esc**",
                   "red **x** points forward", "green **y** across", "blue **z** up",
                   "eye button", "**Hide**", "**Show all**",
                   "Shafts are folders", "rod", "on shaft:",
-                  "X, Y, Z", "Speed + angles"):
+                  "X, Y, Z", "Speed + angles", "**Angles**", "spring_axis"):
         assert words in section, words
