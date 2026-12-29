@@ -70,6 +70,7 @@ The built-in ranges with elements:
 | `2020-switch` | the 2020 GENERATOR SWITCH, `generator_switch` (+-14.5 deg, 42 kg, LEVEL within 8 deg), at the field's center, `[start.approach]` |
 | `ladder`, `ladder-square` | a generic ladder to try a climber on (not a game's field): four rungs `rung1` to `rung4`, tops at 24, 36, 48 and 60 in, in one vertical plane 1.0 m in front of `[start.below]`, with a rail at each end; round rungs (1.66 in across) or, in `ladder-square`, square ones (1.5 in). No `[climb]`, so nothing scores; read the climb signals |
 | `reef` | one pipe of the 2025 REEF with its `branch_l2`, `branch_l3` and `branch_l4` rods at the manual's heights and angles, a coral and a coral station, to try a grabber on ([docs/test-range.md](test-range.md#the-reef-field)) |
+| `2024` | the 2024 CRESCENDO field's six STAGE CHAINS (`chain_blue_center`, `chain_blue_left`, `chain_blue_right` and the red three; `[climb]` ONSTAGE and HARMONY), each STAGE's core as a raised box, the SUBWOOFERS and the SOURCE walls as boxes, with its SPEAKERS, AMPS and NOTES ([docs/test-range.md](test-range.md#the-2024-field)) |
 | `2013-pyramid` | the 2013 PYRAMID's twelve rungs at 30, 60 and 90 in (`l1_s` to `l3_e`; its legs aren't built) and floor protection, `[start.approach]`  (for climbing; the built-in `2013` is the disc range, its pyramid only obstacles) |
 
 Everything is built from boxes and capsules (the bars), and a moving disc from a cylinder: the live view and the
@@ -510,7 +511,7 @@ These numbers aren't measured. Each is marked "estimate" where it is set.
 - Suspension, or treads deforming beyond a contact stiffness. No stock drivetrain has suspension.
 - Mechanisms hitting the field, unless they say so: a stock elevator or arm touches nothing until its part has
   [`collide = true`](parts.md#stock-parts-that-collide); then it catches on a TRENCH arm like a real one.
-- A moving element's separate starting and sliding friction, a spring preloaded against a stop, a latch that holds a
-  door open, and a panel on more than one joint ([Moving elements](#moving-elements-hinged-and-sliding)).
+- A moving element's separate starting and sliding friction, a latch that holds a door open, and a panel on more
+  than one joint ([Moving elements](#moving-elements-hinged-and-sliding)).
 - FUEL's squash: a ball is a stiff sphere, so a robot rides up on it rather than crushing it.
 - The CHARGE STATION's hinged ramps: these turn with the deck rather than sliding on the floor.
