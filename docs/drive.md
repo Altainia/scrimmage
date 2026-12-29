@@ -38,7 +38,7 @@ match the robot file, a line at the top of the tab says how many, with a link ba
 no `[robot_program]` section. Hand-written `[model]` robots can be driven like any other. Like `scrimmage run`, a
 real-time-capable robot program needs the lockstep extension on Linux or Windows x64 (see the README's quick start).
 
-One **robot step** is the config's `[lockstep] step` (20 ms by default). Everything below that counts in steps
+One **robot step** is the config's `[lockstep] step` (5 ms by default). Everything below that counts in steps
 (Step, recorded rows, replay) uses that.
 
 ## The Driver Station
