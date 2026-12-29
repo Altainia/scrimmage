@@ -618,8 +618,8 @@ function paramField(n, p, value) {
   return field(fid, id, p.name, control, { doc: p.doc, hint: hintFor(p) });
 }
 
-// A "gaps" parameter (parts/stock: [{ side, width, offset }]): a row per gap, its side a choice and its width and
-// offset lengths in the chosen units, with Remove; "Add a gap" adds a 0.3 m one in the middle of the first side that
+// A "gaps" parameter (parts/stock: [{ side, width, offset, depth? }]): a row per gap, its side a choice and its width
+// and offset lengths in the chosen units, with Remove, and under it the frame notch's depth (empty: no notch); "Add a gap" adds a 0.3 m one in the middle of the first side that
 // has none (front, back, left, right; the front again when all have one, which then overlaps and is refused). Every
 // change sends the whole list (none left: the default). The Add button carries `id`, so the field's label names it.
 const NEW_GAP_WIDTH = 0.3;   // m
@@ -635,37 +635,44 @@ function gapsControl(id, p, gaps, send, reset) {
       { kind, label: t("gap {n} width ({unit})", { n, unit: units.name(kind) }) });
     const offset = numberInput(`${id}-${k}-offset`, `param:${p.name}:${k}:offset`, g.offset ?? 0,
       { kind, label: t("gap {n} offset ({unit})", { n, unit: units.name(kind) }) });
+    const depth = numberInput(`${id}-${k}-depth`, `param:${p.name}:${k}:depth`, g.depth ?? "",
+      { kind, label: t("gap {n} frame notch depth ({unit})", { n, unit: units.name(kind) }) });
+    if (g.depth == null) { depth.value = ""; depth.dataset.shown = ""; delete depth.dataset.si; }
     const remove = h("button", { type: "button", class: "btn btn-small btn-ghost", id: `${id}-${k}-remove`,
       "aria-label": t("Remove gap {n}", { n }), onclick: () => {
         const rest = gaps.filter((_, j) => j !== k);
         send(rest.length ? rest : null);
       } }, t("Remove"));
-    return { side, width, offset, el: h("div", { class: "with-unit gap-row" },
-      side, h("span", { class: "muted" }, t("width")), width, h("span", { class: "muted" }, t("offset")), offset,
-      h("span", { class: "unit" }, units.name(kind)), remove) };
+    return { side, width, offset, depth, el: h("div", { class: "gap" },
+      h("div", { class: "with-unit gap-row" },
+        side, h("span", { class: "muted" }, t("width")), width, h("span", { class: "muted" }, t("offset")), offset,
+        h("span", { class: "unit" }, units.name(kind)), remove),
+      h("div", { class: "with-unit gap-row" }, h("span", { class: "muted" }, t("frame notch depth")), depth,
+        h("span", { class: "unit" }, units.name(kind)), h("span", { class: "muted" }, t("(empty: no notch)")))) };
   });
   const commit = (box) => {
     const out = [];
     for (const [k, r] of rows.entries()) {
-      const [w, o] = [readNumber(r.width, kind), readNumber(r.offset, kind)];
-      const bad = measureError(w) || measureError(o);
+      const [w, o, d] = [readNumber(r.width, kind), readNumber(r.offset, kind), readNumber(r.depth, kind)];
+      const bad = measureError(w) || measureError(o) || measureError(d);
       if (bad) return localError(box.closest(".field"), bad);
-      if (w === null || !isFinite(w) || (o !== null && !isFinite(o))) {
+      if (w === null || !isFinite(w) || (o !== null && !isFinite(o)) || (d !== null && !isFinite(d))) {
         return localError(box.closest(".field"), t("Enter gap {n}'s width.", { n: k + 1 }));
       }
-      out.push({ side: r.side.value, width: w, offset: o ?? 0 });
+      out.push({ side: r.side.value, width: w, offset: o ?? 0, ...(d !== null ? { depth: d } : {}) });
     }
-    clean(...rows.flatMap((r) => [r.width, r.offset]));
+    clean(...rows.flatMap((r) => [r.width, r.offset, r.depth]));
     send(out);
   };
   for (const r of rows) {
     r.side.addEventListener("change", () => commit(r.side));
     onCommit(r.width, () => commit(r.width));
     onCommit(r.offset, () => commit(r.offset));
+    onCommit(r.depth, () => commit(r.depth));
   }
   const sides = p.choices || ["front"];
   const add = h("button", { type: "button", class: "btn btn-small", id, onclick: () => {
-    send([...gaps.map((g) => ({ side: g.side, width: g.width, offset: g.offset ?? 0 })),
+    send([...gaps.map((g) => ({ side: g.side, width: g.width, offset: g.offset ?? 0, ...(g.depth != null ? { depth: g.depth } : {}) })),
       { side: sides.find((s) => !gaps.some((g) => g.side === s)) || sides[0], width: NEW_GAP_WIDTH, offset: 0 }]);
   } }, t("Add a gap"));
   return h("div", { class: "gaps" }, ...rows.map((r) => r.el), h("div", { class: "with-unit" }, add, reset));

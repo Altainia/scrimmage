@@ -4,7 +4,10 @@ The bumpers are four boxes, bumper_height tall with their bottom bumper_clearanc
 back ones W + 2b wide (they cover the corners), the sides L long. A gap in `bumper_gaps` is an opening in one side's
 bumper (the rules allow a break in the bumpers, so a mechanism can deploy inside the frame through it): that side's
 box is split into the pieces around its gaps, and nothing is there, so a ball rolls through. A gap's `offset` is from
-the side's middle along it, + toward the robot's left on the front and back and + toward the front on the sides."""
+the side's middle along it, + toward the robot's left on the front and back and + toward the front on the sides. A
+gap's optional `depth` also cuts a notch that deep into the frame plate behind it (a U-shaped frame), so a mechanism
+can sit inside the frame and a ball reach it: the plate is built as the boxes around its notches, each marked
+frame = true, so inspection still measures the frame perimeter as the whole outline."""
 
 from __future__ import annotations
 
@@ -17,6 +20,7 @@ GRAY = [0.65, 0.65, 0.68, 1.0]
 
 
 SIDES = ("front", "back", "left", "right")
+OPPOSITE = {"front": "back", "back": "front", "left": "right", "right": "left"}
 MIN_PIECE = 1e-6       # m: a piece shorter than this (a gap reaching a side's end, or two gaps touching) isn't built
 
 
@@ -41,7 +45,60 @@ def _gaps_fit(gaps: list[dict], q: dict) -> str | None:
                 return t("{gap} overlaps {other} on the {side} bumper: move one, or make them one gap",
                          gap=f"bumper_gaps[{i}]", other=f"bumper_gaps[{j}]", side=g["side"])
         seen.setdefault(g["side"], []).append((i, lo, hi))
+        if "depth" in g:
+            across = q["length"] if g["side"] in ("front", "back") else q["width"]
+            frame_half = q["width"] / 2 if g["side"] in ("front", "back") else q["length"] / 2
+            if g["depth"] >= across - 1e-9:
+                return t("{gap}'s notch is as deep as the frame or deeper: depth {depth} m, the frame {across} m "
+                         "from {side} to {other}", gap=f"bumper_gaps[{i}]", depth=f"{g['depth']:.4g}",
+                         across=f"{across:.4g}", side=g["side"], other=OPPOSITE[g["side"]])
+            if lo < -frame_half - 1e-9 or hi > frame_half + 1e-9:
+                return t("{gap}'s notch is wider than the frame's {side} side: it spans {lo} to {hi} m, the frame "
+                         "{start} to {end} m", gap=f"bumper_gaps[{i}]", side=g["side"], lo=f"{lo:.4g}",
+                         hi=f"{hi:.4g}", start=f"{-frame_half:.4g}", end=f"{frame_half:.4g}")
     return None
+
+
+def _notch(g: dict, L: float, W: float) -> tuple[float, float, float, float]:
+    """A gap's frame notch as (x0, x1, y0, y1) in the chassis frame."""
+    lo, hi, d = g["offset"] - g["width"] / 2, g["offset"] + g["width"] / 2, g["depth"]
+    return {"front": (L / 2 - d, L / 2, lo, hi), "back": (-L / 2, -L / 2 + d, lo, hi),
+            "left": (lo, hi, W / 2 - d, W / 2), "right": (lo, hi, -W / 2, -W / 2 + d)}[g["side"]]
+
+
+def plate_geoms(p: dict) -> list[dict]:
+    """The frame plate, frame = true: one L x W box, or with notches the boxes around them. The plate is cut on a grid
+    through every notch's edges; each x strip's filled cells are joined along y, and neighboring strips with the
+    same pieces are joined along x."""
+    L, W, fh = p["length"], p["width"], p["frame_height"]
+    notches = [_notch(g, L, W) for g in p["bumper_gaps"] if "depth" in g]
+    if not notches:
+        return [{"box": [L, W, 0.04], "pos": [0, 0, fh], "color": GRAY, "frame": True}]
+    xs = sorted({-L / 2, L / 2, *(v for n in notches for v in n[:2])})
+    ys = sorted({-W / 2, W / 2, *(v for n in notches for v in n[2:])})
+
+    def cut(x0, x1, y0, y1):
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        return any(n[0] < cx < n[1] and n[2] < cy < n[3] for n in notches)
+
+    strips = []        # (x0, x1, [(y0, y1), ...])
+    for x0, x1 in zip(xs, xs[1:]):
+        if x1 - x0 <= MIN_PIECE:
+            continue
+        runs: list[list[float]] = []
+        for y0, y1 in zip(ys, ys[1:]):
+            if y1 - y0 <= MIN_PIECE or cut(x0, x1, y0, y1):
+                continue
+            if runs and abs(runs[-1][1] - y0) < 1e-12:
+                runs[-1][1] = y1
+            else:
+                runs.append([y0, y1])
+        if strips and strips[-1][2] == runs and abs(strips[-1][1] - x0) < 1e-12:
+            strips[-1][1] = x1
+        else:
+            strips.append([x0, x1, runs])
+    return [{"box": [x1 - x0, y1 - y0, 0.04], "pos": [(x0 + x1) / 2, (y0 + y1) / 2, fh], "color": GRAY,
+             "frame": True} for x0, x1, runs in strips for y0, y1 in runs]
 
 
 def _pieces(half: float, gaps: list[dict]) -> list[tuple[float, float]]:
@@ -82,7 +139,7 @@ def build(p: dict) -> dict:
     h = 0.30                                   # height the mass is spread over (frame, battery, electronics)
     m = p["mass"]
     geoms = [
-        {"box": [L, W, 0.04], "pos": [0, 0, fh], "color": GRAY},
+        *plate_geoms(p),
         *bumper_geoms(p),
         {"box": [0.1, 0.04, 0.01], "pos": [L / 2 - 0.1, 0, fh + 0.025], "color": YELLOW, "collide": False},
     ]
@@ -116,8 +173,8 @@ register(Stock(
      Param("bumper_height", "m", 0.12, N_("height of the bumpers from their bottom to their top"), positive=True),
      Param("bumper_gaps", "m", [], N_("openings in the bumpers, so a mechanism can deploy through one, each "
            "{gap_example}; offset is from the side's middle, + to the robot's left on front and back, + forward on "
-           "the sides"), kind="gaps", choices=SIDES, check=_gaps_fit,
-           doc_keys=(("gap_example", '{ side = "front", width = 0.3, offset = 0.0 }'),)),
+           "the sides; depth (optional) cuts a notch that deep into the frame behind the gap"), kind="gaps", choices=SIDES, check=_gaps_fit,
+           doc_keys=(("gap_example", '{ side = "front", width = 0.3, offset = 0.0, depth = 0.25 }'),)),
      Param("module_inset", "m", 0.0579, N_("distance from each frame edge to a corner mount (module center)"),
            min=0.0, max=lambda q: min(q["length"], q["width"]) / 2),
      Param("com_offset", "m", [0.0, 0.0, 0.0], N_("moves the chassis's center of mass from its usual place "

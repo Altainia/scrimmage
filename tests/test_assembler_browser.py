@@ -833,9 +833,10 @@ push_pos = [0.2, 0.0, 0.0]
 
 
 def test_bumper_gaps_are_rows_added_edited_and_removed(make_page, tmp_path):
-    """The chassis's bumper_gaps (a list of { side, width, offset }) shows a row per gap: "Add a gap" adds a 0.3 m one
+    """The chassis's bumper_gaps (a list of { side, width, offset, depth? }) shows a row per gap: "Add a gap" adds a 0.3 m one
     at the front's middle, a row's side, width and offset save the whole list, Remove takes the row out, and with none
-    left the key is gone from the file (the default: no gaps). A refused width isn't sent."""
+    left the key is gone from the file (the default: no gaps). A refused width isn't sent. The frame notch's depth
+box starts empty (no notch); a depth typed saves it, emptied it is gone."""
     import tomllib
     from playwright.sync_api import expect
     from scrimmage.assembler.templates import new_config
@@ -882,6 +883,14 @@ def test_bumper_gaps_are_rows_added_edited_and_removed(make_page, tmp_path):
     expect(page.locator('[data-field="drive/param:bumper_gaps"] .error')).to_contain_text(
         "bumper_gaps[0] reaches past the left bumper's end")
     page.fill("#insp-p-bumper_gaps-0-width", "300")
+    page.keyboard.press("Enter")
+    state_gaps('[{"side":"left","width":0.3,"offset":0.05}]')
+    assert page.input_value("#insp-p-bumper_gaps-0-depth") == ""      # no notch
+    page.fill("#insp-p-bumper_gaps-0-depth", "200")
+    page.keyboard.press("Enter")
+    state_gaps('[{"side":"left","width":0.3,"offset":0.05,"depth":0.2}]')
+    assert gaps() == [{"side": "left", "width": 0.3, "offset": 0.05, "depth": 0.2}]
+    page.fill("#insp-p-bumper_gaps-0-depth", "")
     page.keyboard.press("Enter")
     state_gaps('[{"side":"left","width":0.3,"offset":0.05}]')
     page.click("#insp-p-bumper_gaps-0-remove")

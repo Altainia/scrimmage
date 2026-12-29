@@ -372,6 +372,7 @@ body.picking .col-view #view { outline: 2px solid #e8590c; outline-offset: -2px;
 #insp-name { width: 100%; font-family: var(--mono); font-weight: 600; }
 .with-unit { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .with-unit select { max-width: 60%; }
+.gap { margin-bottom: 8px; }
 .gap-row { flex-wrap: nowrap; gap: 4px; margin-bottom: 4px; }
 .gap-row input { width: 3.8em; min-width: 0; }
 .gap-row select { max-width: none; flex: none; }

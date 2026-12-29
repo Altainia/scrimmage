@@ -574,30 +574,29 @@ whether a ball is picked up.
 ### An intake behind a bumper gap
 
 An over-the-bumper intake's box reaches past the bumper's face. An intake inside the frame instead takes balls in
-through a [gap in the bumpers](parts.md#bumper-height-and-gaps): give the chassis a gap where the intake is and put
-the box behind it. With the gap, a ball the robot drives at rolls in between the bumper's pieces and reaches the box;
-without it, the bumper pushes the ball along in front and the box never meets it (both are pinned in
-`tests/test_bumpers.py`).
+through a [gap in the bumpers](parts.md#bumper-height-and-gaps) and a notch in the frame behind it: give the chassis a
+gap with a `depth` where the intake is, and put the box inside the frame behind it. With the gap and its notch, a ball
+the robot drives at rolls in through the opening and reaches the box; with the bumper whole, the bumper pushes the
+ball along in front and the box never meets it (both pinned in `tests/test_bumpers.py`).
 
 ```toml
 [[part]]
 name = "drive"
 stock = "chassis"
-frame_height = 0.2                                # the frame plate's bottom 0.18 m up, above a 0.15 m FUEL
-bumper_gaps = [{ side = "front", width = 0.36 }]
+bumper_gaps = [{ side = "front", width = 0.36, depth = 0.3 }]   # the opening, and a 0.3 m notch in the frame
 
 [shooter.intake]
 part = "intake"
 at = "drive.center"
-pos = [0.26, 0.0, 0.08]                            # inside the frame: its front edge is at 0.33 m on this chassis
+pos = [0.12, 0.0, 0.08]                            # inside the frame, in the notch
 size = [0.08, 0.30, 0.16]
 rate = 8.0
 ```
 
-The stock chassis's frame plate stays whole behind a gap (it is the frame perimeter inspection measures), so a ball
-reaching a box inside the frame passes under it: raise `frame_height` to leave a ball room, as a real robot's
-frame does around its intake. (A foam 2026 FUEL squeezes under a low plate anyway, the robot riding up on it.) Or put
-the box in the gap itself, between the bumper's pieces.
+A gap without a `depth` leaves the frame plate whole behind it, 0.10 m up at the default `frame_height`, below the top
+of a 0.15 m FUEL: the ball jams under the plate's edge, squashed, and the robot's nose rides up on it. The foam FUEL
+then squeezes on under the plate, so a box inside the frame may still take it, but late and with the robot lifted:
+give the gap the notch your frame has.
 
 ## Beam breaks
 

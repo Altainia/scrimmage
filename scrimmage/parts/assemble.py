@@ -109,6 +109,7 @@ class Built:
     layout: RangeLayout | None = None
     tread_geoms: list[str] = field(default_factory=list)   # every geom with tread = true, by its full name
     bumper_geoms: list[str] = field(default_factory=list)  # every robot geom with bumper = true, by its full name
+    frame_geoms: list[str] = field(default_factory=list)   # every robot geom with frame = true, by its full name
     cylinders: list[CylinderSpec] = field(default_factory=list)   # named by instance; full body names, length set
     partner: PartnerInfo | None = None      # the config's [partner] (parts/partner.py): not part of the robot
 
@@ -712,6 +713,8 @@ def assemble(cfg: dict, cfg_dir: Path) -> Built:
     _set_treads(built, timestep if timestep is not None else spec.option.timestep)
     built.bumper_geoms.extend(f"{inst.name}.{geom_name(b.name, i, g)}" for inst in insts for b in inst.part.bodies
                               for i, g in enumerate(b.geoms) if g.bumper)
+    built.frame_geoms.extend(f"{inst.name}.{geom_name(b.name, i, g)}" for inst in insts for b in inst.part.bodies
+                             for i, g in enumerate(b.geoms) if g.frame)
     _resolve_cylinders(built, cylinders)
     from ..bindings import not_modeled
     left_out = not_modeled(cfg)[1]      # slots unbound on purpose: no "has no device ID" for them

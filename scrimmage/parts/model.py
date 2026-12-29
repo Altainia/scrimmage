@@ -96,6 +96,9 @@ class Geom:
     bumper: bool = False                         # a bumper: it touches things with the bumpers' friction unless it
                                                  # gives its own (parts/assemble.py BUMPER_FRICTION), and inspection
                                                  # leaves it out of the frame outline and the reach
+    frame: bool = False                          # a piece of the frame perimeter: when a part's root body has any,
+                                                 # inspection measures the frame as their outline (terrain/climb.py
+                                                 # frame_outline), else as the root's largest box
 
 
 @dataclass
@@ -311,7 +314,7 @@ def _item(c: _Ctx, kind: str, item, i: int, key: str) -> str:
 
 
 GEOM_KEYS = SHAPES + ("axis", "pos", "rot", "collide", "friction", "color", "condim", "solref", "tread", "name",
-                      "priority", "bumper")
+                      "priority", "bumper", "frame")
 JOINT_KEYS = ("name", "hinge", "slide", "range", "damping", "frictionloss", "armature", "spring", "limit_solref")
 LOOP_KEYS = ("body1", "body2", "pos")
 CYLINDER_KEYS = ("bore", "rod", "stroke", "friction", "conductance", "pin_a", "pin_b", "length")
@@ -363,6 +366,10 @@ def _geom(c: _Ctx, g: dict, where: str, base_dir: Path | None) -> Geom:
     if bumper and tread:
         raise c.err(where, i18n.t("a geom is a bumper or a wheel's tread, not both: remove {bumper_setting} or "
                                   "{tread_setting}", bumper_setting="bumper = true", tread_setting="tread = true"))
+    frame = c.flag(g, "frame", where)
+    if frame and (bumper or tread):
+        raise c.err(where, i18n.t("a frame geom isn't a bumper or a tread: remove {frame_setting} or the other",
+                                  frame_setting="frame = true"))
     condim = g.get("condim")
     if condim is not None and condim not in (1, 3, 4, 6):
         raise c.err(where, i18n.t("condim must be 1, 3, 4 or 6, not {condim}", condim=repr(condim)))
@@ -379,7 +386,7 @@ def _geom(c: _Ctx, g: dict, where: str, base_dir: Path | None) -> Geom:
     return Geom(shape, size, axis, c.vec(g, "pos", where, default=ZERO3),
                 c.vec(g, "rot", where, default=ZERO3), collide,
                 c.num(g, "friction", where, positive=True) if "friction" in g else None, color, condim, solref,
-                tread, name, priority, bumper)
+                tread, name, priority, bumper, frame)
 
 
 def tread_name(body: str, i: int) -> str:
@@ -392,14 +399,22 @@ def bumper_name(body: str, i: int) -> str:
     return f"{body}.bumper{i}"
 
 
+def frame_name(body: str, i: int) -> str:
+    """An unnamed frame geom's name in its part: its body and its index among the body's geoms."""
+    return f"{body}.frame{i}"
+
+
 def geom_name(body: str, i: int, g: Geom) -> str:
     """Geom i of `body`'s name in its part ("" for none): a tread's by its body and index, else its own name, else
-    an unnamed bumper's by its body and index (so inspection finds it by name: parts/assemble.py bumper_geoms)."""
+    an unnamed bumper's or frame geom's by its body and index (so inspection finds it by name: parts/assemble.py
+    bumper_geoms, frame_geoms)."""
     if g.tread:
         return tread_name(body, i)
     if g.name is not None:
         return g.name
-    return bumper_name(body, i) if g.bumper else ""
+    if g.bumper:
+        return bumper_name(body, i)
+    return frame_name(body, i) if g.frame else ""
 
 
 def _joint(c: _Ctx, j: dict, where: str) -> Joint:
@@ -496,6 +511,8 @@ def part_from_dict(d: dict, source: str, base_dir: Path | None) -> Part:
                 tread_names[tread_name(bname, k)] = (bname, k)
             elif g.bumper and g.name is None:
                 bumper_names[bumper_name(bname, k)] = (bname, k)
+            elif g.frame and g.name is None:
+                bumper_names[frame_name(bname, k)] = (bname, k)
         joint = None
         if "joint" in b:
             if not bodies:
@@ -528,8 +545,9 @@ def part_from_dict(d: dict, source: str, base_dir: Path | None) -> Part:
                                               clash=repr(clash), body=repr(body), key=k))
     for clash in sorted(geom_names.keys() & bumper_names.keys()):
         body, k = bumper_names[clash]
-        raise c.err(geom_names[clash], i18n.t("geom name {clash} is the name of body {body}'s bumper geom {key} "
-                                              "(an unnamed bumper is named <body>.bumper<i>): rename the other geom",
+        raise c.err(geom_names[clash], i18n.t("geom name {clash} is the name of body {body}'s geom {key} (an unnamed "
+                                              "bumper or frame geom is named <body>.bumper<i> or <body>.frame<i>): "
+                                              "rename the other geom",
                                               clash=repr(clash), body=repr(body), key=k))
     joints = sorted(seen_joints)
     body_names = [b.name for b in bodies]
@@ -686,6 +704,8 @@ def part_to_dict(p: Part) -> dict:
             out["tread"] = True
         if g.bumper:
             out["bumper"] = True
+        if g.frame:
+            out["frame"] = True
         if g.name is not None:
             out["name"] = g.name
         if g.priority:

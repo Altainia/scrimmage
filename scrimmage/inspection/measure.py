@@ -6,7 +6,9 @@ root), colliding or not: an elevator's stages are built collide = false, and the
 - perimeter: 2 x (length + width) of the frame outline (terrain.climb.frame_outline over every geom): the largest box
   on the robot body by top-view area (the stock chassis's frame plate, so bumpers are out, as R104 measures), or,
   without a box (`frame_plate` False), the outline of all the body's geoms. Bumper geoms (a part's `bumper = true`,
-  the stock chassis's bumpers: Built.bumper_geoms) are never in the outline.
+  the stock chassis's bumpers: Built.bumper_geoms) are never in the outline. A root body with frame geoms
+  (`frame = true`: the stock chassis's frame plate, in pieces when a bumper gap notches it) is measured as their
+  outline instead of its largest box, so a notch doesn't shrink the perimeter.
 - The geoms are measured by points on their own shapes (shape_points: a box's corners, a round geom's rings, a mesh's
   vertices), not their bounding boxes: a round part's square box would overstate its reach (a swerve module's
   azimuth cylinder, 4 cm past the frame corner by its box, under 2 cm by its shape). A ring of RING points sits
@@ -31,7 +33,7 @@ from dataclasses import dataclass
 import mujoco
 import numpy as np
 
-from ..terrain.climb import bumper_ids, extent, frame_outline
+from ..terrain.climb import bumper_ids, extent, frame_ids, frame_outline
 
 
 @dataclass(frozen=True)
@@ -104,7 +106,8 @@ class Extent:
         self._local = np.concatenate(shapes) if shapes else np.zeros((0, 3))           # (n, 3)
         self._of = np.repeat(self._geoms, counts)                                      # each point's geom
         self._reach = sum(counts[:len(reach)])        # the first _reach points count for the reach
-        x0, x1, y0, y1 = frame_outline(m, self.body, colliding_only=False, bumpers=bumpers)
+        x0, x1, y0, y1 = frame_outline(m, self.body, colliding_only=False, bumpers=bumpers,
+                                       frames=frame_ids(world))
         self.outline = (x0, x1, y0, y1)
         self._lo, self._hi = np.array([x0, y0]), np.array([x1, y1])
 
@@ -144,7 +147,7 @@ def measure(world) -> Measures:
     pts = ext.points()
     return Measures(mass=float(m.body_subtreemass[m.body_rootid[world.robot_body]]),
                     perimeter=2.0 * ((x1 - x0) + (y1 - y0)),
-                    frame_plate=_has_box(m, world.robot_body, bumper_ids(world)),
+                    frame_plate=_has_box(m, world.robot_body, bumper_ids(world)) or bool(frame_ids(world)),
                     height=height, reach=reach,
                     diameter=smallest_circle(pts[:, :2]) if len(pts) else 0.0,
                     reach_geom=geom_label(m, where) if where >= 0 else "")

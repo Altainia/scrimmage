@@ -87,7 +87,10 @@ raised is out of its starting configuration, and the report says so by what it m
   measures). A model without a box uses the outline of all the chassis's geoms, and the line says "no frame plate".
   A frame that isn't rectangular reads as its bounding rectangle, an overestimate, never an underestimate. Bumper
   geoms (the stock chassis's bumpers, and any geom marked [`bumper = true`](parts.md#geoms), as the Part tab's
-  [It's a bumper](part-tab.md#bumpers) marks a CAD body) are never part of the frame.
+  [It's a bumper](part-tab.md#bumpers) marks a CAD body) are never part of the frame. A robot whose body has geoms
+  marked [`frame = true`](parts.md#geoms) is measured by their outline instead of its largest box: the stock
+  chassis's frame plate is marked, so a [frame notch](parts.md#bumper-height-and-gaps) behind a bumper gap doesn't
+  shrink the perimeter (it is still 2 × (length + width), the full outer outline).
 - **Height**: the robot's height as if on a flat floor, as the rules measure it: from its lowest point to its highest
   along the chassis's up. Standing level on the carpet that is its top above the carpet; driven onto a bump, tilted
   or hanging from a chain, it stays the robot's own height, so a field element doesn't make it "over". **Every geom

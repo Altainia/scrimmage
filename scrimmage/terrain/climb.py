@@ -106,8 +106,9 @@ def robot_hooks(model: mujoco.MjModel, robot_body: int) -> dict[str, list[int]]:
 
 
 def frame_outline(model: mujoco.MjModel, body: int, colliding_only: bool = True,
-                  bumpers=()) -> tuple[float, float, float, float]:
-    """(x min, x max, y min, y max) of the frame perimeter in the body's frame: the outline of the largest box geom
+                  bumpers=(), frames=()) -> tuple[float, float, float, float]:
+    """(x min, x max, y min, y max) of the frame perimeter in the body's frame: the outline of the body's frame
+    geoms (`frames`, ids: frame_ids; a notched frame plate's pieces) when it has any, else of the largest box geom
     on the body (by top-view area), or, without one, of all its geoms' bounding boxes. Only the colliding geoms
     count unless colliding_only is False (inspection counts every geom); with none, all zeros. The geoms in
     `bumpers` (ids: bumper_ids) never count: the frame perimeter is the frame's, without its bumpers."""
@@ -115,8 +116,11 @@ def frame_outline(model: mujoco.MjModel, body: int, colliding_only: bool = True,
     skip = set(int(g) for g in bumpers)
     own = [g for g in range(m.ngeom) if m.geom_bodyid[g] == body and g not in skip
            and (not colliding_only or m.geom_contype[g] or m.geom_conaffinity[g])]
+    marked = [g for g in own if g in set(int(f) for f in frames)]
     boxes = [g for g in own if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX]
-    if boxes:
+    if marked:
+        own = marked
+    elif boxes:
         own = [max(boxes, key=lambda g: float(m.geom_size[g][0] * m.geom_size[g][1]))]
     if not own:
         return (0.0, 0.0, 0.0, 0.0)
@@ -137,6 +141,13 @@ def bumper_ids(world) -> set[int]:
     bumpers); none for a robot not built from parts."""
     parts = getattr(world, "parts", None)
     return {int(world.model.geom(n).id) for n in (parts.bumper_geoms if parts is not None else ())}
+
+
+def frame_ids(world) -> set[int]:
+    """The ids of the robot's frame geoms (Built.frame_geoms: frame = true, the stock chassis's frame plate pieces);
+    none for a robot not built from parts."""
+    parts = getattr(world, "parts", None)
+    return {int(world.model.geom(n).id) for n in (parts.frame_geoms if parts is not None else ())}
 
 
 def extent(points: np.ndarray, n_reach: int, origin: np.ndarray, rot: np.ndarray, lo: np.ndarray,
@@ -246,7 +257,7 @@ class ClimbMonitor:
         self._reach = len(reach)        # the first _reach of _geoms count for the extension
         signs = np.array(list(np.ndindex(2, 2, 2)), dtype=float) * 2.0 - 1.0          # (8, 3)
         self._corners = m.geom_aabb[self._geoms, None, :3] + signs * m.geom_aabb[self._geoms, None, 3:]  # (n, 8, 3)
-        x0, x1, y0, y1 = frame_outline(m, self.body, bumpers=bumpers)
+        x0, x1, y0, y1 = frame_outline(m, self.body, bumpers=bumpers, frames=frame_ids(world))
         self._frame_lo, self._frame_hi = np.array([x0, y0]), np.array([x1, y1])
         # Extension and height need the extent every step: on once a scenario asks for one (track_extent).
         self.extent = False

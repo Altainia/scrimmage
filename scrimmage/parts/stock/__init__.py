@@ -15,7 +15,7 @@ from ..assemble import TREAD_DAMPING, TREAD_STIFFNESS
 from ..model import Part, PartError, part_from_dict
 
 KINDS = ("float", "int", "str", "bool", "ratio", "pair", "vec3", "text", "gaps")
-GAP_KEYS = ("side", "width", "offset")      # a gap's keys (kind "gaps")
+GAP_KEYS = ("side", "width", "offset", "depth")      # a gap's keys (kind "gaps"); depth is optional
 
 
 @dataclass(frozen=True)
@@ -24,8 +24,9 @@ class Param:
 
     kind: float | int | str | bool | ratio (a named choice or a number > 0) | pair ([min, max], min < max) | vec3 ([x, y, z], three finite numbers)
     | text (any string, empty allowed; the builder checks what it means)
-    | gaps (a list of tables { side = <one of choices>, width = <m, > 0>, offset = <m, default 0> }: openings along a
-    side, such as the chassis's bumper gaps; `check` says whether they fit).
+    | gaps (a list of tables { side = <one of choices>, width = <m, > 0>, offset = <m, default 0>, depth = <m, > 0,
+    optional> }: openings along a side, such as the chassis's bumper gaps and the frame notches behind them; `check`
+    says whether they fit).
     min: inclusive lower bound. max: inclusive upper bound, or a callable(checked) -> float for a limit that
     depends on other parameters. The callable receives a dict of the parameters declared before this one, already
     checked and converted (not the later ones), so declare dependent parameters after the ones they depend on.
@@ -194,7 +195,13 @@ def _gaps(p: Param, v: Any, bad, say: dict) -> list[dict]:
             raise bad(t("{where}: {gap}: width must be greater than 0 (m), not {value}", **at, value=repr(width)))
         if not _number_or_none(offset):
             raise bad(t("{where}: {gap}: offset must be a number (m), not {value}", **at, value=repr(offset)))
-        out.append({"side": side, "width": float(width), "offset": float(offset)})
+        g = {"side": side, "width": float(width), "offset": float(offset)}
+        if "depth" in gap:
+            depth = gap["depth"]
+            if not _number_or_none(depth) or not depth > 0:
+                raise bad(t("{where}: {gap}: depth must be greater than 0 (m), not {value}", **at, value=repr(depth)))
+            g["depth"] = float(depth)
+        out.append(g)
     return out
 
 
@@ -248,7 +255,7 @@ def _constraints(p: Param) -> str:
     if p.kind == "vec3":
         parts.append("[x, y, z]")
     if p.kind == "gaps":
-        parts.append(f"a list of {{ side = {' | '.join(map(str, p.choices))}, width, offset }}")
+        parts.append(f"a list of {{ side = {' | '.join(map(str, p.choices))}, width, offset, depth }}")
     if p.positive:
         parts.append("greater than 0")
     if p.min is not None:
