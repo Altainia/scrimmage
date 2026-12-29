@@ -203,6 +203,25 @@ mount with its remove button.
 touch things as shaped. A wheel needs a joint that turns. When a body looks like a wheel or a box, Scrimmage offers
 the matching choice with a "Yes" button.
 
+### Drive wheels
+
+A body set to touch things as **A wheel** touches as a cylinder about its hinge. When that wheel rests on the floor it
+is a **drive wheel**: its cylinder is built as a [tread](parts.md#geoms) (`tread = true` in part.toml), so it touches
+the carpet with the same tread contact as the stock swerve modules' and tank drive's wheels (a spring of 2e5 N/m per
+wheel, critically damped: a 40 kg robot on four wheels sinks half a millimeter at rest), and the blocks' drive, the
+[terrain signals](terrain.md#the-terrain-signals) and the tipping notes count it as a drive wheel. A robot built on a CAD
+drivetrain then rides, lands and grips like the same robot on a stock drivetrain. A wheel that doesn't rest on the floor
+(a flywheel, an intake roller) stays a plain wheel with MuJoCo's own contact.
+
+A wheel rests on the floor when its axle lies within 15 degrees of flat and its lowest point, where the CAD has it, is
+at most 1/4 in above the floor you set in **Where's the robot?** (or anywhere below it). That takes in a drop-center
+wheel a few millimeters below the others and a floor set a little low, and leaves out a ground intake's roller, which
+rides higher. **Drive wheel (tread)** under Touching things shows what the floor makes of the wheel
+(**Automatic: yes (it rests on the floor)** or **Automatic: no**) and lets you say **Yes** or **No** yourself: a part
+you import on its own (a swerve module drawn with its wheel off the floor) or a roller that does touch the carpet. The
+import file keeps `tread = true` or `false` on the body only while you have set it; Automatic leaves it out. (A part
+made by a CAD plugin can't be set here: give its wheel geom `tread = true` in part.toml.)
+
 ### Bumpers
 
 Tick **It's a bumper** under Touching things for a body that is your robot's bumpers (in a CAD drawing of the whole

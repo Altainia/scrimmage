@@ -309,7 +309,8 @@ A range with elements (now including the 2026 range) runs the terrain monitor ev
 shooting configs, because the tipping and stranding notes need it.
 
 **Ground** is the carpet and the elements, nothing else: a ball is never ground. The **tread wheels** are the robot's
-drive wheels (every geom with `tread = true`: the stock swerve modules' and differential drive's wheels). A tread
+drive wheels (every geom with `tread = true`: the stock swerve modules' and differential drive's wheels, and a CAD
+import's wheels that rest on the floor, [Drive wheels](part-tab.md#drive-wheels)). A tread
 wheel is **down** when it touches the ground, or its bottom is within 5 mm of it (`WHEEL_DOWN_GAP`: a wheel
 scrubbing sideways in a turn loses contact on most physics steps while still on the carpet).
 
@@ -477,7 +478,8 @@ peaks at 0.043 m. At 3 m/s it fails the check (0.082 m). The sweep's limit is th
 
 These numbers aren't measured. Each is marked "estimate" where it is set.
 
-- **Tread** (`tread_stiffness`, `tread_damping` on the stock swerve modules and differential drive): 2e5 N/m per
+- **Tread** (`tread_stiffness`, `tread_damping` on the stock swerve modules and differential drive; a CAD drive
+  wheel always has the defaults): 2e5 N/m per
   wheel, critically damped. A 5 mm layer of 70A to 95A urethane under a 1 to 1.5 in wide, 1 cm long contact patch
   gives 1e5 to 3e5 N/m (k = E A / t). Dropped 0.15 m, a 49 kg swerve robot sinks 16 mm into its treads, short of
   the stock bumpers' 19 mm. Checked against hand calculations in `tests/test_terrain_physics.py`: a flight off a
