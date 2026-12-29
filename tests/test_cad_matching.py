@@ -135,6 +135,7 @@ def test_open_mesh_does_not_crash_and_volume_is_not_negative():
     assert match(records([p]), [p]).pairs == {p.key: p.key}
 
 
+@pytest.mark.realtime   # times the wall clock: tools/test_local.py runs it apart from the shards
 @pytest.mark.skipif(bool(os.environ.get("CI")), reason="timing is only meaningful on a quiet machine")
 def test_fingerprint_is_fast_for_a_dense_piece():
     p = _cylinder("A/dense", 0.02, 0.1, n=1000)     # 2,002 vertices, 4,000 triangles

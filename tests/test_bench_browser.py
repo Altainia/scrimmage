@@ -1104,6 +1104,19 @@ def test_a_box_focused_before_the_shapes_are_drawn_gets_its_marker(make_bench_pa
     assert page.evaluate("__scrimmageBench.editor.marker") == {"instance": "plate.feeder", "kind": "move", "axis": "x"}
 
 
+def test_a_pick_before_the_first_frame_sees_the_shapes_where_they_are(make_bench_page):
+    """A shape is picked (hovered, clicked) where it is, even before a frame has been drawn since the view was built
+    (three.js updates a shape's place on screen as it draws, and a busy machine draws late)."""
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    page.evaluate("() => { window.__held = []; window.requestAnimationFrame = (f) => __held.push(f); }")
+    _open_editor(page)
+    page.wait_for_function("__scrimmageBench.editor.posOf('wheel.top') !== null")
+    before = page.evaluate("__scrimmageBench.editor.screenPos('wheel.top')")
+    page.evaluate("() => { for (const f of __held.splice(0)) f(performance.now()); }")   # the frames drawn at last
+    assert page.evaluate("__scrimmageBench.editor.screenPos('wheel.top')") == before
+
+
 def test_a_marker_going_leaves_the_pointers_own_hover(make_bench_page, tmp_path):
     """A marker highlights its shape; when it goes, it takes away only that highlight, not a hover the pointer made
     in the view since."""

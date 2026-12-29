@@ -200,6 +200,7 @@ def test_a_shot_through_the_roof_is_not_offered(speaker_cfg):
     assert through_roof >= 2
 
 
+@pytest.mark.realtime   # times the wall clock: tools/test_local.py runs it apart from the shards
 @pytest.mark.skipif(bool(os.environ.get("CI")), reason="timing is only meaningful on a quiet machine")
 def test_five_speaker_distances_within_15_seconds(timed_table):
     _, rows, seconds, _ = timed_table
