@@ -19,7 +19,12 @@ mesh split into convex pieces by `bench.cad.convex_pieces`; without coacd, a mes
 fitted to the pieces, `fit.fit_box`), or `none`. An import body marked `bumper` is a bumper: its pieces draw as a
 visual mesh of their own, `meshes/<body>_bumper.obj`, and every geom it makes (that mesh and its collision) says
 `bumper = true`, so inspection leaves it out of the frame and the reach; with collision `none` it touches things as
-`simple` (a bumper always touches things).
+`simple` (a bumper always touches things). An import body marked `frame` is (a piece of) the robot's frame: every
+collision geom it makes says `frame = true`, so inspection measures the frame perimeter by the outline of all the
+frame geoms on the robot's body (not the largest box, which may be a belly pan); with collision `none` it touches
+things as `simple`, so the climb runs, which count colliding geoms only, have it too. Its look stays in its part
+body's mesh. A frame body that moves (its part body has a joint) gets a message: the frame is measured on the robot's
+own body only.
 
 Slots: `<body>_motor`, `<body>_encoder`, `<body>_gyro`. Mounts, couplings and loops map one to one, with points in
 their part body's frame. Problems that don't stop the build come back as plain-words messages.
@@ -334,6 +339,14 @@ def _build_part(imp, tree, root, heads, origin, verts, items, R, shift, msgs) ->
             if imp.bodies[n].bumper:
                 for g in hits:
                     g.bumper = True
+            if imp.bodies[n].frame:
+                for g in hits:
+                    g.frame = True
+                if h != root:
+                    msgs.append(Note(t("{body} is marked as the frame, but it moves (it is part of {moving}, which has "
+                                       "a joint), and inspection measures the frame on the robot's own body only: "
+                                       "untick It's the frame, or weld it to {root}.", body=n, moving=h, root=root),
+                                     ("body", n)))
             geoms += hits
 
         inertial = combine([i for i, _ in items[h]])
@@ -437,8 +450,8 @@ def coacd_note(body: str) -> str:
 def _collision(imp, n, h, vs, meshes, R, msgs) -> list[Geom]:
     """Body `n`'s collision geoms in part body `h`'s frame (vs: n's pieces in that frame)."""
     mode = imp.bodies[n].collision
-    if mode == "none" and imp.bodies[n].bumper:     # a bumper touches things: a simple box unless set otherwise
-        mode = "simple"
+    if mode == "none" and (imp.bodies[n].bumper or imp.bodies[n].frame):
+        mode = "simple"     # a bumper touches things, and the frame needs an outline: a simple box unless set otherwise
     if mode == "none" or not vs:
         return []
     v, f = _join(vs)
