@@ -472,7 +472,8 @@ for PathPlanner's 2027 release, so these scenarios don't run yet; the sweeps abo
   always = { signal = "robot.tipped", equals = 0 }
 ```
 
-Driven by its own code, the robot has more margin than the sweep says, as the sweep's driver errs on the safe side
+Driven by its own code (measured on WPILib 2026, to be measured again when the sample is ported), the robot has
+more margin than the sweep says, as the sweep's driver errs on the safe side
 (below): at 2 m/s it leaves the ground by 0.009 m, and told to go 2.5 m/s it slows to about 2 m/s on the climb and
 peaks at 0.043 m. At 3 m/s it fails the check (0.082 m). The sweep's limit is the one to put in the auto.
 
