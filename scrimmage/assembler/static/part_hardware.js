@@ -111,11 +111,36 @@ addSection({
         h("button", { type: "button", class: "btn btn-small", id: "part-collision-suggest",
           onclick: () => editOp("set_collision", { body: b.name, mode: look[2] }) }, look[3]())));
     }
+    if (!c.plugin && b.collision === "wheel") rows.push(treadRow(c, b));
     if (!c.plugin) rows.push(bumperRow(c, b), frameRow(c, b));
     if (touches(c, b)) rows.push(...gripRows(c, b));
     return h("section", { class: "insp-section" }, ...rows);
   },
 });
+
+// "Drive wheel (tread)" (import mode, a body set to touch things as a wheel; the op set_tread): a drive wheel's cylinder
+// is a tread, touching the carpet with the stock drivetrains' tread contact, and the blocks, the terrain runs and the
+// checks count it as a drive wheel. Automatic (tread unset) lets the build decide by the floor: a wheel that rests on
+// it is one (cad/build.py, FLOOR_TOUCH). The build's answer, tread_auto, is shown in the Automatic choice itself (null
+// until a build has made the wheel), so a student sees what Automatic means before overriding it either way.
+const TREAD = { auto: null, yes: true, no: false };
+function treadRow(c, b) {
+  const auto = b.tread_auto;
+  const autoWords = auto == null ? t("Automatic (by the floor)")
+    : auto ? t("Automatic: yes (it rests on the floor)") : t("Automatic: no (it doesn't rest on the floor)");
+  const sel = h("select", { id: "part-tread" }, h("option", { value: "auto" }, autoWords),
+    h("option", { value: "yes" }, t("Yes, a drive wheel")), h("option", { value: "no" }, t("No (a flywheel, a roller)")));
+  sel.value = b.tread == null ? "auto" : b.tread ? "yes" : "no";
+  sel.disabled = !!c.ro;
+  sel.addEventListener("change", () => { if (live(sel)) editOp("set_tread", { body: b.name, tread: TREAD[sel.value] }); });
+  const on = b.tread == null ? auto : b.tread;
+  const hint = on == null ? t("A wheel that rests on the floor is a drive wheel: it touches the carpet as the stock drivetrains' wheels do.")
+    : on ? (b.tread == null ? t("It rests on the floor, so it's a drive wheel, with the stock drivetrains' tread contact.")
+      : t("A drive wheel: it touches the carpet with the stock drivetrains' tread contact."))
+      : (b.tread == null ? t("It doesn't rest on the floor, so it isn't a drive wheel: a flywheel or a roller, say.")
+        : t("Not a drive wheel: it touches things as a plain wheel, as a flywheel or a roller does."));
+  return field(t("Drive wheel (tread)"), sel, "tread", hint);
+}
 
 // "It's a bumper" (import mode; the op set_bumper): its pieces are built as bumper geoms, which inspection leaves out
 // of the frame perimeter and the reach. A bumper always touches things: set to only show, it touches as a simple box.

@@ -756,3 +756,27 @@ def test_an_import_grip_waits_for_the_build(part_app):
                              "args": {"body": "base_plate", "grip": "nitrile"}})
         session._build = {"state": "idle", "message": None}
     assert s == 400 and b["field"] == "body" and "wait for the build" in b["message"], b
+
+
+def test_a_wheel_body_says_what_the_floor_makes_of_it_beside_its_own_tread_choice(part_app, tmp_path):
+    """Each body's state carries its Drive wheel (tread) choice (`tread`: None while automatic) and, once built as a
+    wheel, `tread_auto`: what the floor rule makes of it (the hook, 0.8 m up, isn't a drive wheel). A choice set by
+    hand changes `tread` and the part.toml geom, not `tread_auto`; a body that isn't a wheel has no `tread_auto`."""
+    c, _ = part_app()
+    _built(c)
+    joint = {"kind": "hinge", "anchor": [0.06, 0.1, 0.818], "axis": [1.0, 0.0, 0.0]}
+    assert _edit(c, "set_joint", body="hook_assy", parent="base_plate", joint=joint)[0] == 200
+    assert _edit(c, "set_collision", body="hook_assy", mode="wheel")[0] == 200
+    st = _wait_for(c, lambda st: st["build"]["state"] == "idle"
+                   and next(b for b in st["bodies"] if b["name"] == "hook_assy")["tread_auto"] is not None)
+    hook = next(b for b in st["bodies"] if b["name"] == "hook_assy")
+    assert hook["tread"] is None and hook["tread_auto"] is False
+    assert next(b for b in st["bodies"] if b["name"] == "arm_A")["tread_auto"] is None
+    s, st = _edit(c, "set_tread", body="hook_assy", tread=True)
+    assert s == 200, st
+    st = _wait_for(c, lambda st: st["build"]["state"] == "idle")
+    hook = next(b for b in st["bodies"] if b["name"] == "hook_assy")
+    assert hook["tread"] is True and hook["tread_auto"] is False
+    assert read_import(tmp_path / "parts" / "climber.import.toml").bodies["hook_assy"].tread is True
+    body = next(b for b in load_part(tmp_path / "parts" / "climber").bodies if b.name == "hook_assy")
+    assert [g.tread for g in body.geoms if g.collide] == [True]
