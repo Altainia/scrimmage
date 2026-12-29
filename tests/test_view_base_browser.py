@@ -256,3 +256,170 @@ def test_the_part_views_places_on_screen_follow_a_camera_move_before_a_frame(par
     assert page.evaluate("(p) => __scrimmagePart.screenOf(p)", center) == pytest.approx(r["after"], abs=0.5)
     assert page.evaluate("(k) => __scrimmagePart.screenPoint(k)", ARM) == pytest.approx(r["point"], abs=0.5)
     assert page.evaluate("(k) => __scrimmagePart.screenPos(k)", ARM) == pytest.approx(r["at"], abs=0.5)
+
+
+# -- the options the live view (live3d.js) asks for ------------------------------------------------------------------
+# A second view in a box of its own (300 x 200, below the first), made with the given options: window.__vb2.
+SECOND_VIEW = """async (opts) => {
+  const { createView } = await import('./view_base.js');
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:0;top:220px;width:300px;height:200px;z-index:10000';
+  document.body.append(box);
+  window.__vb2Themed = 0; window.__vb2Resized = []; window.__vb2Before = 0;
+  const v = createView(box, { ...opts, onTheme: () => { window.__vb2Themed++; },
+                              onResize: (view) => { window.__vb2Resized.push(view.camera.aspect); } });
+  v.mount();
+  window.__vb2 = v; window.__vb2Box = box;
+  return true;
+}"""
+
+
+def test_antialias_and_pixel_ratio_are_options(make_page):
+    """The live view draws without antialiasing and at half resolution where WebGL is software: both are options,
+    and the defaults are as before (antialiased, at the screen's pixel ratio)."""
+    page, _ = make_page(None, "--new", "swerve")
+    _own_view(page)
+    assert page.evaluate(SECOND_VIEW, {"antialias": False, "pixelRatio": 0.5})
+    r = page.evaluate("""() => ({ aa: __vb.renderer.getContext().getContextAttributes().antialias,
+                                  ratio: __vb.renderer.getPixelRatio(), dpr: window.devicePixelRatio || 1,
+                                  aa2: __vb2.renderer.getContext().getContextAttributes().antialias,
+                                  ratio2: __vb2.renderer.getPixelRatio(), w2: __vb2.canvas.width })""")
+    assert r["aa"] is True and r["ratio"] == r["dpr"]
+    assert r["aa2"] is False and r["ratio2"] == 0.5 and r["w2"] == 150
+
+
+def test_on_resize_follows_the_new_aspect(make_page):
+    """onResize(view) is called on each resize after the camera's aspect is the host's (the live view places its
+    camera again there)."""
+    page, _ = make_page(None, "--new", "swerve")
+    assert page.evaluate(SECOND_VIEW, {})
+    first = page.evaluate("__vb2Resized")      # mount's first fit, and the box's size seen first
+    assert first and all(a == pytest.approx(1.5) for a in first), first
+    page.evaluate("__vb2Box.style.width = '400px'")
+    page.wait_for_function("__vb2Resized.at(-1) === 2")
+
+
+def test_before_render_runs_before_each_drawing_and_asks_for_another(make_page):
+    """beforeRender(view) runs just before each drawing; while it returns true another drawing follows (the live
+    view's follow camera easing in), and once it returns false the view stops drawing."""
+    page, _ = make_page(None, "--new", "swerve")
+    assert page.evaluate(SECOND_VIEW, {})
+    r = page.evaluate("""() => new Promise((done) => {
+      const log = [];
+      let left = 3;
+      __vb2.beforeRender = () => { log.push('before'); return --left > 0; };
+      __vb2.afterRender = () => { log.push('after'); };
+      __vb2.requestRender();
+      setTimeout(() => done(log), 500);
+    })""")
+    assert r == ["before", "after"] * 3
+
+
+def test_min_interval_spaces_the_drawings(make_page):
+    """With minInterval (the live view's software-GL throttle), drawings asked for all the time come at most one per
+    minInterval ms; with none (the default) one each animation frame."""
+    page, _ = make_page(None, "--new", "swerve")
+    assert page.evaluate(SECOND_VIEW, {"minInterval": 100})
+    times = page.evaluate("""() => new Promise((done) => {
+      const at = [];
+      __vb2.afterRender = () => { at.push(performance.now()); __vb2.requestRender(); };
+      __vb2.requestRender();
+      setTimeout(() => { __vb2.afterRender = null; done(at); }, 650);
+    })""")
+    gaps = [b - a for a, b in zip(times, times[1:])]
+    assert 3 <= len(times) <= 8 and min(gaps) >= 95, times
+
+
+def test_without_webgl_a_view_is_null_or_throws_when_asked_to(make_page):
+    """No WebGL: the view is null and the host shows noWebGL's words; with throwNoWebGL (the live view, whose
+    callers show the reason) the renderer's own error is thrown instead."""
+    page, _ = make_page(None, "--new", "swerve")
+    r = page.evaluate("""async () => {
+      const { createView } = await import('./view_base.js');
+      const get = HTMLCanvasElement.prototype.getContext, error = console.error;
+      console.error = () => {};   // three.js logs that it made no context: expected here
+      HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+        return /webgl/.test(kind) ? null : get.call(this, kind, ...rest); };
+      try {
+        const box = document.createElement('div');
+        document.body.append(box);
+        const v = createView(box, { noWebGL: 'no WebGL here' });
+        let thrown = null;
+        try { createView(document.createElement('div'), { throwNoWebGL: true }); } catch (e) { thrown = String(e.message || e); }
+        return { v, text: box.textContent, thrown };
+      } finally { HTMLCanvasElement.prototype.getContext = get; console.error = error; }
+    }""")
+    assert r["v"] is None and r["text"] == "no WebGL here"
+    assert r["thrown"], r
+
+
+def test_dispose_stops_the_view_and_leaves_the_others_working(make_page):
+    """dispose() takes the view's canvas out and its listeners off: a theme change, a resize of its host and a
+    drawing asked for do nothing to it; another view goes on following the theme and drawing."""
+    page, _ = make_page(None, "--new", "swerve")
+    _own_view(page)
+    assert page.evaluate(SECOND_VIEW, {})
+    page.evaluate("""() => {
+      window.__vb2Drawn = 0; window.__vbDrawn = 0;
+      __vb2.afterRender = () => { __vb2Drawn++; };
+      __vb.afterRender = () => { __vbDrawn++; };
+      __vb2.dispose();
+      window.__vb2Aspect = __vb2.camera.aspect;
+      __vb2.requestRender();
+      __vb2Box.style.width = '600px';
+    }""")
+    assert page.evaluate("__vb2Box.querySelector('canvas')") is None
+    themed = page.evaluate("__vb2Themed")
+    bg = "'#' + __vb.scene.background.getHexString()"
+    _save_theme(page, "dark")
+    page.wait_for_function(f"{bg} === {WATCH_DARK!r} && __vbDrawn > 0")
+    page.evaluate("() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    r = page.evaluate(f"""() => ({{ themed: __vb2Themed, bg2: '#' + __vb2.scene.background.getHexString(),
+                                   drawn: __vb2Drawn, aspect: __vb2.camera.aspect, was: __vb2Aspect }})""")
+    _save_theme(page, "light")
+    assert r["themed"] == themed and r["bg2"] == WATCH_LIGHT and r["drawn"] == 0, r
+    assert r["aspect"] == r["was"], r
+
+
+# -- the live view (Drive tab, Test tab's replay), on the base -------------------------------------------------------
+LIVE_VIEWS = """async () => {
+  const { LiveView } = await import('./live3d.js');
+  const mk = (top) => {
+    const host = document.createElement('div');
+    host.style.cssText = `position:fixed;left:0;top:${top}px;width:400px;height:300px;z-index:10000`;
+    document.body.append(host);
+    return new LiveView(host);
+  };
+  window.__lv1 = mk(0); window.__lv2 = mk(320);
+  return true;
+}"""
+
+
+def test_the_live_view_is_drawn_by_the_base_with_its_software_gl_settings(make_page):
+    """The live view's canvas is the base's view's, drawn without antialiasing and at half resolution where WebGL is
+    software, antialiased at the screen's ratio where it isn't; the hook's camera is the base's."""
+    page, _ = make_page(None, "--new", "swerve")
+    assert page.evaluate(LIVE_VIEWS)
+    r = page.evaluate("""() => { const v = __lv2, b = v.base;
+      return { same: !!b && b.canvas === v.renderer.domElement && b.camera === v.camera && b.scene === v.scene,
+               hooked: __scrimmage.live3d.base === b, software: v.software,
+               aa: v.renderer.getContext().getContextAttributes().antialias, ratio: v.renderer.getPixelRatio(),
+               dpr: window.devicePixelRatio || 1, near: v.camera.near, fov: v.camera.fov }; }""")
+    assert r["same"] and r["hooked"], r
+    assert r["aa"] is (not r["software"]), r
+    assert r["ratio"] == (0.5 if r["software"] else r["dpr"]), r
+    assert r["near"] == pytest.approx(0.02) and r["fov"] == 50
+
+
+def test_disposing_one_live_view_leaves_the_other_drawing(make_page):
+    """Two live views at once (the Test tab's replay and Setup's start preview): disposing one takes its canvas out
+    and the hook goes back to the other, which goes on drawing and following the theme."""
+    page, _ = make_page(None, "--new", "swerve")
+    assert page.evaluate(LIVE_VIEWS)
+    page.evaluate("""() => { window.__lvDrawn = 0; __lv1.base.afterRender = () => { __lvDrawn++; };
+                             __lv2.dispose(); }""")
+    assert page.evaluate("__lv2.container.querySelector('canvas') === null && __scrimmage.live3d.base === __lv1.base")
+    _save_theme(page, "dark")
+    page.wait_for_function(f"__scrimmage.live3d.background === {WATCH_DARK!r} && __lvDrawn > 0")
+    assert page.evaluate("'#' + __lv2.scene.background.getHexString()") == WATCH_LIGHT
+    _save_theme(page, "light")
