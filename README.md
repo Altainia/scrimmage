@@ -297,6 +297,7 @@ edit the robot code, `restart_robot()`, repeat. The agent launches your robot wi
 | `stop_session` | Stop the session and the robot program. |
 | `restart_robot` | Relaunch the robot program (after editing code, or after a crash) and reset the world to t=0. The game data stays. |
 | `session_status` | Whether a session is running, lockstep is active, and which HAL devices exist. |
+| `robot_parts` | The robot's parts (name, stock part or folder, where it attaches, its slots with their device IDs, mounts and joints), for a robot built from `[[part]]`s. |
 | `advance` | Run forward `seconds` (at most 60), then hold. Returns state and new console lines. |
 | `set_mode` | Driver Station mode: disabled, auto, teleop or utility; `opmode` names a WPILib 2027 OpModeRobot's opmode (`get_state` lists them). |
 | `set_joystick` | Set axes, buttons and POVs on a port 0-5. |
@@ -314,6 +315,8 @@ edit the robot code, `restart_robot()`, repeat. The agent launches your robot wi
 | `inspect_robot` | Inspect the session's robot against a season's size and weight rules, as `scrimmage inspect` does: built fresh from the session's config at its start pose, `season` like `--season`; each line in SI with its rule, the Not checked list and the advice, and with `[inspection]` the live session's breach notes ([docs/inspection.md](docs/inspection.md)). |
 | `bench_check`, `bench_run` | Check or run a [component bench](docs/bench.md) file: headlines, the side path picture and the pass contact sheet. No session needed; an open one is left alone. |
 | `bench_sweep`, `bench_compare`, `bench_gallery`, `bench_focus` | Sweep a bench file's `[sweep]`, compare ideas with one piece, or write a folder's gallery page; `bench_focus` pins the numbers being discussed on the [Bench tab](docs/bench-tab.md). |
+| `bench_fit` | Fit a ball shooter idea for a robot: run it at several wheel speeds (and hood angles) and write the table a robot's `[shooter] fit` reads, as `scrimmage bench fit` does ([docs/bench.md](docs/bench.md#fit-for-a-robot)). |
+| `test_run`, `test_sweep`, `test_spread` | Run a [block test](docs/test-tab.md) (`<name>.test.toml`) with no robot program, as `scrimmage test run` does; try one number in the test or the robot at several values; or try the floor ball at each placement of the test's `[setup] floor_spread`. Each run is kept beside the test file, where the Test tab can replay it. |
 
 `run_scenario` uses the open session if its config matches the scenario's (the robot is restarted).
 With no session open it runs standalone in its own session; with a session open on another config it
