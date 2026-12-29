@@ -167,6 +167,21 @@ def _point(result: BenchResult, lead: str, driven: list[str], rps: float, hood_d
         out_fraction=sum(1 for p in fed if p.status == "out" and p.outlet == outlet) / len(fed) if fed else 0.0)
 
 
+def _lead_wheels(bench: Bench, lead: str) -> list[float]:
+    """The diameters of the wheels the lead shaft turns: its [[wheel]]s, and the wheels of the [[cad]] parts whose
+    slot it turns (found as the Bench builds them: a colliding cylinder on the shaft's axis)."""
+    out = [w.diameter for w in bench.wheels if w.shaft == lead]
+    if any(c.part is not None and lead in c.slots.values() for c in bench.cads):
+        import warnings as _warnings
+
+        from .build import build_bench
+        with _warnings.catch_warnings():        # the runs already said which joints are welded
+            _warnings.simplefilter("ignore")
+            cad_wheels = build_bench(bench).layout.cad_wheels
+        out += [w.diameter for w in cad_wheels.values() if w.shaft == lead]
+    return out
+
+
 def make_fit(idea: Path, *, shaft: str | None = None, speeds: list[float] | None = None,
              hood: tuple[str, list[float]] | None = None, pieces: int | None = None,
              progress: Callable[[int, int], None] | None = None, out: Path | None = None) -> Fit:
@@ -219,7 +234,7 @@ def make_fit(idea: Path, *, shaft: str | None = None, speeds: list[float] | None
     if progress is not None:
         progress(len(benches), len(benches))
     out = Path(out) if out is not None else default_out(idea)
-    wheels = [w.diameter for w in bench.wheels if w.shaft == lead]
+    wheels = _lead_wheels(bench, lead)
     from .. import __version__ as version
     idea_ref = Path(os.path.relpath(idea.resolve(), out.resolve().parent)).as_posix()
     return Fit(path=out, idea=idea_ref, idea_sha256=idea_sha256(idea.read_text(encoding="utf-8")),

@@ -64,7 +64,7 @@ class Fit:
     made: str
     scrimmage: str
     lead_shaft: str
-    wheel_diameter: float       # m, the lead shaft's largest wheel
+    wheel_diameter: float       # m, the lead shaft's largest wheel ([[wheel]] or a [[cad]] part's); nan: none
     shaft_inertia: float        # kg m², the driven shafts' wheel and added inertia
     hood: str                   # "fixed" or "articulated"
     hood_curve: str | None      # the idea's hood curve (articulated)

@@ -287,6 +287,17 @@ in the library and can be added like any other part. For a part made from a CAD 
 - **CG:** the bottom bar shows the robot's whole center of gravity ("CG: 12.2 in up, 0.8 in forward", in the [Units setting](settings.md)), and the **CG**
   button over the 3D view shows it as an orange ball with a line down to the floor.
 
+**A CAD drivetrain as the robot.** A drawing of the whole robot's base (its frame, wheels and bumpers) can be the
+robot itself, in place of the stock chassis and drivetrain: press **Looks right** for its frame, give each wheel
+**Turns** about its axle and **A wheel** under Touching things, put a motor on a driven wheel (a chained wheel
+**Turns with another joint**), tick **It's a bumper** for the bumpers, and leave `attach` out of its `[[part]]`, so it
+is the root. Your robot code drives the wheels through their motor slots (`ids = { wheel_left_motor = "PWM:0" }`).
+Other CAD parts drawn in the same coordinates attach to its frame body (`attach = "<part>.<body>"`) and sit where the
+CAD has them. `tests/test_cad_robot_e2e.py` builds one from two STEP files (a drivetrain with a bumper gap and a frame
+notch, and an intake in that notch) and drives it with `examples/robotpy_range`. The Test tab's **drive** and
+**turn** blocks know only the stock drivetrains: on a CAD drivetrain, **spin** its driven wheels (see [the Test tab's
+troubleshooting](test-tab.md#troubleshooting)).
+
 ## Testing the part
 
 Once the bottom bar says **Parts up to date**, press **Test it**. Scrimmage makes a stand-in robot (the kitbot's frame

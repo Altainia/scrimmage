@@ -192,6 +192,10 @@ class Watch:
         aabb = m.geom_aabb[g]
         low = d.geom_xpos[g, 2] + np.einsum("ij,ij->i", rz, aabb[:, :3]) - np.einsum("ij,ij->i", np.abs(rz),
                                                                                        aabb[:, 3:])
+        # a sphere's lowest point is its radius below its center at any turn: its own box, turned corner-down as it
+        # rolls, reaches sqrt(3) radii down, so a ball on a tray less than 0.73 radii up read as on the carpet
+        sphere = m.geom_type[g] == mujoco.mjtGeom.mjGEOM_SPHERE
+        low[sphere] = d.geom_xpos[g[sphere], 2] - m.geom_size[g[sphere], 0]
         on = np.zeros(len(self._balls), bool)
         on[self._piece_of_geom[(low <= CARPET_TOL) & (low > -1.0)]] = True     # not a parked piece, far below
         self._on_carpet_t[on] = float(d.time)

@@ -323,7 +323,8 @@ preset = "default"
   gives the table's energy, then leaves at the table's numbers for **the wheel speed when it came in** and the hood
   angle when it leaves (interpolated between points). `[air]` still flies it.
 - **Checked when the config loads**, each naming both numbers: the part's `wheel_diameter` within 2% of the fit's
-  (a fit whose lead shaft has no wheel can't be checked: a warning says so),
+  (the fit's is the lead shaft's largest wheel, a `[[wheel]]` or the wheel of a `[[cad]]` part its slot turns; a fit
+  whose lead shaft has no wheel can't be checked: a warning says so),
   the range's ball within 3% in diameter and 10% in mass of the fit's piece, and the hood the same kind (a fit made
   with `--hood` for an articulated part, without for a fixed one): errors. A part's `hood_range` beyond the fit's
   angles, the part's inertia (`wheel_moi + added_moi`) more than 20% from the fit's driven shafts', and an idea
