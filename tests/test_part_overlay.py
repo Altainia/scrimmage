@@ -320,3 +320,73 @@ def test_the_freecad_panels_contact_marks_include_bumper_and_frame():
     export = addon_module("scrimmage_part.export")
     assert export.CONTACT == ("wheel", "collide", "bumper", "frame")
     assert "exporter.CONTACT" in (ADDON / "scrimmage_part" / "panel.py").read_text()
+
+
+# ---------------------------------------------------------------- bumpers and the frame
+
+MARKED = """
+[[body]]
+name = "bump"
+parent = "base"
+mass = 0.4
+geom = [{ mesh = "meshes/arm.obj", collide = false, bumper = true }, { box = [0.4, 0.1, 0.05], bumper = true }]
+joint = { name = "bump_slide", slide = "x" }
+"""
+
+
+@pytest.fixture
+def marked(folder):
+    """The arm folder with `bump`, a body the plugin made a bumper (its look and its box marked)."""
+    (folder / "part.toml").write_text(PART + MARKED)
+    return folder
+
+
+def test_bumper_marks_a_bodys_geoms_and_a_body_that_only_shows_touches_as_a_box(marked):
+    part, w = edit(marked, "[body.base]\nbumper = true\n[body.arm]\nbumper = true\n")
+    assert w == []
+    assert [(g.shape, g.collide, g.bumper) for g in body(part, "base").geoms] == [("box", True, True)]
+    arm = body(part, "arm").geoms
+    assert [(g.shape, g.collide, g.bumper) for g in arm] == [("mesh", False, True), ("box", True, True)]
+    assert sorted(arm[1].size) == pytest.approx([0.05, 0.1, 0.4])          # fitted to its mesh, as collision simple
+
+
+def test_bumper_false_takes_the_plugins_bumper_off(marked):
+    part, w = edit(marked, "[body.bump]\nbumper = false\n")
+    assert w == [] and not any(g.bumper for g in body(part, "bump").geoms)
+    assert [g.collide for g in body(part, "bump").geoms] == [False, True]
+
+
+def test_frame_marks_the_colliding_geoms_and_warns_on_a_moving_body(marked):
+    part, w = edit(marked, "[body.base]\nframe = true\n[body.wrist]\nframe = true\n[body.bump]\nframe = true\n"
+                           "bumper = false\n")
+    assert [g.frame for g in body(part, "base").geoms] == [True]
+    (bump_look, bump_box) = body(part, "bump").geoms
+    assert not bump_look.frame and not bump_look.bumper and bump_box.frame and not bump_box.bumper
+    assert w == [f"scrimmage-edits.toml: body {n} is marked as the frame, but it isn't the part's first body, base, "
+                 "and inspection measures the frame on the robot's own body only: take frame off it, or mark the frame "
+                 "on base" for n in ("wrist", "bump")]
+    part2, _ = edit(marked, "[body.base]\nframe = false\n")
+    assert [g.frame for g in body(part2, "base").geoms] == [False]
+
+
+def test_a_body_is_a_bumper_or_the_frame_not_both(marked):
+    (marked / "scrimmage-edits.toml").write_text("[body.base]\nbumper = true\nframe = true\n")
+    with pytest.raises(PartError, match="bumper or the frame"):
+        load_part(marked)
+    # the plugin's bumper, marked the frame here without bumper = false: the same
+    (marked / "scrimmage-edits.toml").write_text("[body.bump]\nframe = true\n")
+    with pytest.raises(PartError, match="bumper or the frame"):
+        load_part(marked)
+    (marked / "scrimmage-edits.toml").write_text('[body.base]\nbumper = "yes"\n')
+    with pytest.raises(PartError, match="bumper must be true or false"):
+        load_part(marked)
+
+
+def test_a_collision_refit_keeps_the_plugins_bumper(marked):
+    part, w = edit(marked, '[body.bump]\ncollision = "none"\n')
+    assert w == []
+    # a bumper always touches things: with collision none it touches as a simple box (as a CAD import's does)
+    assert [(g.shape, g.collide, g.bumper) for g in body(part, "bump").geoms] == [("mesh", False, True),
+                                                                                  ("box", True, True)]
+    part, w = edit(marked, '[body.bump]\ncollision = "wheel"\n')         # no hinge: a simple box, still a bumper
+    assert [g.bumper for g in body(part, "bump").geoms if g.collide] == [True]

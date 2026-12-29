@@ -600,9 +600,8 @@ def test_bumper_and_frame_marks_export_as_marked_geoms(ex):
     assert look.shape == "mesh" and look.size == "meshes/Arm.bumper.stl" and not look.collide and look.bumper
     assert box.shape == "box" and box.collide and box.bumper and not box.frame
     # the 300 x 20 x 20 mm arm, yawed 15 deg in the plane across its hinge frame: its box there
-    assert sorted(box.size) == pytest.approx([0.02, 0.3 * math.sin(math.radians(15)) + 0.02 * math.cos(math.radians(15)),
-                                              0.3 * math.cos(math.radians(15)) + 0.02 * math.sin(math.radians(15))],
-                                             abs=1e-5)
+    c, s15 = math.cos(math.radians(15)), math.sin(math.radians(15))
+    assert sorted(box.size) == pytest.approx([0.02, 0.3 * s15 + 0.02 * c, 0.3 * c + 0.02 * s15], abs=1e-5)
     out = Path(ex["arm_marks"]["out_dir"])
     assert (out / "meshes" / "Arm.bumper.stl").is_file() and not (out / "meshes" / "Arm.stl").exists()
 

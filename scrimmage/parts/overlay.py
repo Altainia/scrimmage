@@ -7,6 +7,8 @@ again on every export; the overlay holds the student's edits and survives that).
     collision = "wheel"                # none | wheel | shaped | simple, as in the CAD import
     grip = "nitrile"                   # the body's grip material, or a measured friction (parts/grip.py)
     tread = true                       # its wheel cylinder is a drive wheel's tread (false: not); unset: the plugin's
+    bumper = true                      # it's a bumper (false: not); unset: the plugin's (a bumper or the frame, not both)
+    frame = true                       # its collision is a piece of the frame perimeter (false: not); unset: the plugin's
     [body.<name>.joint]                # range, spring, damping, frictionloss, limit_solref, as in part.toml
     [[motor]] [[encoder]] [[gyro]] [[mount]]     # added to the part, same shape as in part.toml
 
@@ -28,7 +30,7 @@ from .model import Part, PartError, part_from_dict, part_to_dict, quat_from_rpy
 
 OVERLAY = "scrimmage-edits.toml"
 COLLISION = ("none", "wheel", "shaped", "simple")
-BODY_KEYS = ("mass", "collision", "joint", "grip", "tread")
+BODY_KEYS = ("mass", "collision", "joint", "grip", "tread", "bumper", "frame")
 JOINT_KEYS = ("range", "spring", "damping", "frictionloss", "limit_solref")
 TOP_KEYS = ("total_mass", "body", "motor", "encoder", "gyro", "mount")
 
@@ -89,6 +91,51 @@ def _set_tread(g: dict, on: bool) -> None:
             g.pop(k, None)
     else:
         g.pop("tread", None)
+
+
+def _flag(e: dict, key: str, name: str):
+    """[body.<name>]'s `key` (true or false), or None when it isn't set."""
+    if key in e and not isinstance(e[key], bool):
+        raise _err(i18n.t("{body_name_table} {key} must be true or false, not {value}",
+                          body_name_table="[body.{}]".format(name), key=key, value=repr(e[key])))
+    return e.get(key)
+
+
+def _marks(b: dict, orig, e: dict, root: str, base_dir, warn: list[str]) -> None:
+    """Body `b`'s (a part.toml dict) bumper and frame marks by [body.<name>] `e`. Unset, a mark is the plugin's (a
+    bumper: any geom of it; the frame: a colliding one), applied again to the geoms a collision refit made. A bumper
+    marks every geom of the body, its looks too (inspection counts a bumper's look for the height); the frame marks
+    the colliding ones. A marked body that touches nothing touches as a simple box, as a CAD import's does
+    (cad/build.py). A tread is left alone: it is never a bumper or the frame."""
+    name = orig.name
+    bumper, frame = _flag(e, "bumper", name), _flag(e, "frame", name)
+    plugin_bumper = any(g.bumper for g in orig.geoms)
+    plugin_frame = any(g.frame for g in orig.geoms if g.collide)
+    if "collision" not in e and bumper is None and frame is None:
+        return
+    bumper = plugin_bumper if bumper is None else bumper
+    frame = plugin_frame if frame is None else frame
+    if bumper and frame:
+        raise _err(i18n.t("{body_name_table} is marked a bumper and the frame: a body is a bumper or the frame, not "
+                          "both; set one of them to false", body_name_table="[body.{}]".format(name)))
+    if frame and orig.parent is not None and "frame" in e:
+        warn.append(i18n.t("{overlay}: body {name} is marked as the frame, but it isn't the part's first body, {root}, "
+                           "and inspection measures the frame on the robot's own body only: take frame off it, or "
+                           "mark the frame on {root}", overlay=OVERLAY, name=name, root=root))
+    if (bumper or frame) and not any(g.get("collide", True) and not g.get("tread") for g in b["geom"]):
+        treads = [g for g in b["geom"] if g.get("tread")]
+        b["geom"] = [g for g in b["geom"] if not g.get("tread")]
+        _collision(b, orig, "simple", base_dir, warn)
+        b["geom"] += treads
+    for g in b["geom"]:
+        if g.get("tread"):
+            continue
+        g.pop("bumper", None)
+        g.pop("frame", None)
+        if bumper:
+            g["bumper"] = True
+        if frame and g.get("collide", True):
+            g["frame"] = True
 
 
 def _collision(b: dict, orig, mode: str, base_dir, warn: list[str]) -> None:
@@ -219,6 +266,7 @@ def apply_overlay(part: Part, edits: dict, source: str) -> tuple[Part, list[str]
                                     overlay=OVERLAY, name=name))
             else:
                 b["joint"].update(je)
+        _marks(b, orig[name], e, part.bodies[0].name, part.base_dir, warns)
         if "tread" in e:
             if not isinstance(e["tread"], bool):
                 raise _err(i18n.t("{body_name_table} tread must be true or false, not {value}",
