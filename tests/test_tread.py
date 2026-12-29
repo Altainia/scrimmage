@@ -140,3 +140,68 @@ def test_tread_key_round_trips_and_must_collide():
     d["body"][0]["geom"][0]["collide"] = False
     with pytest.raises(PartError, match="a tread geom must collide"):
         part_from_dict(d, "test", None)
+
+
+# ------------------------------------------------------------------ CAD drive wheels (cad/build.py, the floor rule)
+
+def cad_cart_world(tmp_path, tread=None, flywheel=False) -> World:
+    """The CAD cart (tests/cad_helpers.py: 40 kg on four 4 in wheels) built and written, as a robot of its own.
+    `tread`: every wheel's Drive wheel (tread) choice (None: by the floor)."""
+    from cad_helpers import CART_WHEELS, cad_cart
+    from scrimmage.cad.build import build_parts, write_parts
+    from scrimmage.cad.edits import apply_edit
+    src, imp = cad_cart(tmp_path, flywheel=flywheel)
+    if tread is not None:
+        for name in CART_WHEELS:
+            imp = apply_edit(imp, "set_tread", {"body": name, "tread": tread})[0]
+    (folder,) = write_parts(build_parts(imp, src), imp, tmp_path / "cart.import.toml")
+    return World({"part": [{"name": "cart", "path": str(folder)}], **TEST_WORLD}, tmp_path)
+
+
+def carpet_sag(w: World) -> list[float]:
+    """Every robot contact's penetration into the carpet."""
+    m, d = w.model, w.data
+    carpet = m.geom("carpet").id
+    return [-c.dist for c in d.contact[:d.ncon] if carpet in (c.geom1, c.geom2)]
+
+
+def test_cad_floor_wheels_get_the_tread_contact_and_a_flywheel_keeps_mujocos(tmp_path):
+    """The CAD cart's four floor wheels are the robot's tread geoms, each with the contact _set_treads gives a stock
+    wheel (solref from TREAD_STIFFNESS and its solver mass, solimp held at TREAD_IMPEDANCE, solmix TREAD_SOLMIX); its
+    flywheel, 0.4 m up, keeps MuJoCo's default contact and its solmix 1, below a ball's 1e6, as do the wheels: a ball's
+    contact still governs its hits on either."""
+    from scrimmage.parts.assemble import TREAD_IMPEDANCE, TREAD_SOLMIX
+    from scrimmage.testrange.build import BALL_SOLMIX
+    w = cad_cart_world(tmp_path, flywheel=True)
+    m = w.model
+    assert sorted(w.parts.tread_geoms) == [f"cart.{n}.tread1" for n in ("wheel_lb", "wheel_lf", "wheel_rb",
+                                                                         "wheel_rf")]
+    for name in w.parts.tread_geoms:
+        g = m.geom(name)
+        solver_mass = 1.0 / m.body_invweight0[g.bodyid[0], 0]
+        assert list(g.solref) == pytest.approx(tread_solref(TREAD_STIFFNESS, 1.0, solver_mass, contacts=2))
+        assert list(g.solimp[:2]) == [TREAD_IMPEDANCE, TREAD_IMPEDANCE] and g.solmix[0] == TREAD_SOLMIX
+        assert TREAD_SOLMIX < BALL_SOLMIX
+    fly = [g for g in range(m.ngeom) if m.body(m.geom_bodyid[g]).name == "cart.flywheel" and m.geom_contype[g]]
+    assert len(fly) == 1 and list(m.geom_solref[fly[0]]) == pytest.approx([0.02, 1.0]) and m.geom_solmix[fly[0]] == 1
+
+
+def test_a_cad_drivetrain_sags_at_rest_as_a_stock_drivetrain_of_its_weight_does(tmp_path):
+    """The point of it: the 40 kg CAD cart on its four CAD wheels and a 40 kg stock tank drive on four stock wheels sink
+    the same into the carpet at rest, each wheel its share of the weight over TREAD_STIFFNESS (0.49 mm). Within 5 %:
+    both are one linear spring per wheel, so they differ only by the solver's small coupling between wheels. Its wheels
+    set to not be treads (as every CAD wheel was before), MuJoCo's default contact holds it at a third of that, so
+    it rides, bounces and grips the carpet unlike the same robot on stock wheels."""
+    cad = cad_cart_world(tmp_path / "tread")
+    stock = world([{**KITBOT[0], "mass": 38.0}, {**KITBOT[1], "wheels_per_side": 2}])
+    plain = cad_cart_world(tmp_path / "plain", tread=False)
+    for w in (cad, stock, plain):
+        assert robot_mass(w) == pytest.approx(40.0)
+        step(w, 1.0)
+    assert len(cad.parts.tread_geoms) == len(stock.parts.tread_geoms) == 4 and not plain.parts.tread_geoms
+    expected = 40.0 * G / 4 / TREAD_STIFFNESS
+    sag = {name: sum(s) / len(s) for name, s in (("cad", carpet_sag(cad)), ("stock", carpet_sag(stock)),
+                                                ("plain", carpet_sag(plain)))}
+    assert sag["stock"] == pytest.approx(expected, rel=0.05)
+    assert sag["cad"] == pytest.approx(sag["stock"], rel=0.05)
+    assert sag["plain"] < 0.5 * sag["stock"], sag

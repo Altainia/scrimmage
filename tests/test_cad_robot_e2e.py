@@ -190,6 +190,15 @@ def test_two_cad_imports_build_one_robot_on_the_cad_drivetrain_with_cad_bumpers(
         ("0", "drivetrain.wheel_left_front_motor"), ("1", "drivetrain.wheel_right_front_motor"),
         ("5", "intake.roller_motor")]
     assert mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, "drivetrain.wheel_left_front") >= 0
+    # the four CAD wheels rest on the floor, so they are drive wheels' treads (the stock drivetrains' contact); the
+    # intake's roller, 14 cm up, is a plain wheel
+    assert sorted(m.body(m.geom(n).bodyid[0]).name for n in world.parts.tread_geoms) == [
+        f"drivetrain.wheel_{s}_{e}" for s in ("left", "right") for e in ("back", "front")]
+    # and the blocks see a tank drive on them, as on a stock drivetrain
+    from scrimmage.blocks.drive import drivetrain
+    from scrimmage.hal_drive import driven_joints
+    dt = drivetrain(world, driven_joints(world))
+    assert dt is not None and dt.kind == "tank", dt
 
 
 def test_the_cad_robot_drives_and_its_cad_intake_takes_a_ball_through_the_bumper_gap(cad_robot):
