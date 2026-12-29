@@ -113,18 +113,20 @@ without it, a scenario fails with exit code 2 unless it sets `require_lockstep =
 
 ## What it looks like
 
-Both runs below are the unmodified example robot program against `configs/kitbot.toml`.
+Both runs below are the unmodified example robot program against `configs/kitbot.toml`: `scenarios/kitbot_auto.toml`
+and `tools/screenshots/kitbot_teleop_ram.toml`, plotted with `tools/plot_run.py` (`tools/screenshots.py` makes both
+pictures again).
 
 ![Autonomous run](docs/auto_run.png)
 
-In the autonomous run, odometry ends about 10 cm from the ground truth (8–12 cm across runs). The drift comes from the
-skid-steer turn: a 6-wheel drop-center doesn't pivot exactly about its center, and the wheels scrub.
-A kinematic simulator reports zero error here.
+In the autonomous run, odometry ends about 15 cm from the ground truth (15.1 cm in each of three runs: with lockstep a
+run comes out the same every time). The drift comes from the skid-steer turn: a 6-wheel drop-center doesn't pivot
+exactly about its center, and the wheels scrub. A kinematic simulator reports zero error here.
 
 ![Teleop run into an obstacle](docs/teleop_ram.png)
 
 In the teleop run, the robot drives into the obstacle at 4 m/s. It stops, but the wheels keep
-spinning, so odometry believes it drove another 60 cm. Both stalled drive sides draw about 147 A
+spinning, so odometry believes it drove another 87 cm. Both stalled drive sides draw about 146 A
 each, and the battery sags below brownout. These are the effects physics adds: contact, wheel slip
 and electrical load.
 
@@ -897,6 +899,8 @@ It writes part folders you can add to a robot, and keeps your settings when you 
 From Inventor 2025 or newer, `scrimmage inventor install` adds a **Send to Scrimmage** button that opens the assembly
 in the Part tab with its parts and materials ([docs/inventor.md](docs/inventor.md)).
 
+![The Part tab: the bodies and the checklist, the 3D view of a crank climber, and the selected body's inspector](docs/img/part-tab.png)
+
 **Testing a mechanism with blocks.** The Test tab tries a mechanism on a robot with no robot code: snap together blocks
 (spin a motor, move a joint, drive or turn, feed from a human player station, wait, repeat until, check), press
 Run, and watch a replay with a chart. A feeding test counts how many pieces (balls, or a coral, cone, tote and the like) made it in, were
@@ -908,6 +912,8 @@ stand-in robot with a starter test. From the command line,
 `scrimmage test run my.test.toml` exits 0 when every check passed, and the MCP tools `test_run` and `test_sweep` do the
 same for an agent. See [docs/test-tab.md](docs/test-tab.md), [Test a mechanism with blocks](docs/getting-started/test-a-mechanism.md)
 and the examples in `examples/blocks/`.
+
+![The Test tab after a run: the blocks, the outcome, the replay with the ball in the bin, and the chart](docs/img/test-tab.png)
 
 ## Editing and running scenarios in the browser
 
@@ -1272,6 +1278,7 @@ examples/          blocks/ (Test tab examples: an intake, an intake that stops o
                    build.gradle notes; launcher/ and disc/ setups; measure/ measurement files; climb/ scripts
 shims/             CANMotor/CANEncoder shims for vendor controllers (Python tested, Java template)
 tools/plot_run.py  plots a --log CSV
+tools/screenshots.py  makes every picture in README and docs/ again (`--only NAME`, `--list`)
 tests/             unit + end-to-end tests; tests/models/kitbot.xml is the hand-written-model fixture
 ```
 

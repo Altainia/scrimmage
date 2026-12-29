@@ -1,6 +1,10 @@
 """Plot a run log written by `python -m scrimmage ... --log run.csv`.
 
     python tools/plot_run.py run.csv -o run.png
+    python tools/plot_run.py run.csv -o run.png --obstacle   # also draw the field's center obstacle
+
+Positions are in WPILib 2027's field frame, as run.csv has them: meters from the field's center, +x toward the blue
+alliance wall.
 
 Panels: field path (ground truth vs the robot's own odometry), speed, and battery voltage.
 Odometry arrives over NetworkTables, so it can trail the ground truth by up to ~100 ms in time;
@@ -21,6 +25,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 TRUTH, ODO = "#2a78d6", "#eb6834"
 INK, INK2, GRID, SURFACE = "#0b0b0b", "#52514e", "#e4e3df", "#fcfcfb"
+OBSTACLE = "#f3d9a8"
+OBSTACLE_HALF_M = 0.6   # the center obstacle's half size (scrimmage/parts/field.py), centered on the field
 MODE_FILL = {"auto": "#cde2fb", "teleop": "#d4f0e4", "test": "#fbe8c8"}
 
 
@@ -29,6 +35,8 @@ def main() -> None:
     ap.add_argument("log", type=Path)
     ap.add_argument("-o", "--out", type=Path)
     ap.add_argument("--title", default=None)
+    ap.add_argument("--obstacle", action="store_true",
+                    help="draw the center obstacle every generated field has (scrimmage/parts/field.py)")
     args = ap.parse_args()
 
     rows = list(csv.DictReader(open(args.log)))
@@ -51,6 +59,12 @@ def main() -> None:
             ax.spines[s].set_visible(False)
 
     # --- path
+    if args.obstacle:
+        half = OBSTACLE_HALF_M
+        ax_path.add_patch(plt.Rectangle((-half, -half), 2 * half, 2 * half, facecolor=OBSTACLE, edgecolor="none",
+                                        zorder=0))
+        ax_path.annotate("obstacle", (0, -half), xytext=(0, -4), textcoords="offset points", ha="center", va="top",
+                         color=INK2, fontsize=9)
     ax_path.plot(x, y, color=TRUTH, linewidth=2, label="Ground truth (MuJoCo)")
     if has_odo:
         pts = [(a, b) for a, b in zip(ox, oy) if not math.isnan(a)]
@@ -62,8 +76,8 @@ def main() -> None:
     ax_path.plot(x[0], y[0], "o", color=TRUTH, markersize=8, markeredgecolor=SURFACE, markeredgewidth=2)
     ax_path.annotate("start", (x[0], y[0]), xytext=(-10, -16), textcoords="offset points", color=INK2, fontsize=9)
     ax_path.set_aspect("equal", adjustable="datalim")
-    ax_path.set_xlabel("field x (m)")
-    ax_path.set_ylabel("field y (m)")
+    ax_path.set_xlabel("field x (m from the center, + toward the blue wall)")
+    ax_path.set_ylabel("field y (m from the center)")
     ax_path.set_title("Path on the field", loc="left", fontsize=11, color=INK)
     ax_path.legend(loc="upper left", frameon=False, fontsize=9)
 

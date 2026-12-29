@@ -1,0 +1,21 @@
+# The kitbot on its field with the center obstacle ahead: README's top picture, docs/scene.png (tools/screenshots.py
+# copies the screenshot this scenario takes). The robot drives a second of its autonomous routine toward the obstacle
+# first, so the picture is of a running robot, with the path it drove (green: ground truth, orange: its odometry).
+#   scrimmage run tools/screenshots/kitbot_scene.toml
+config = "../../configs/kitbot.toml"
+description = "The kitbot on the field, driving toward the center obstacle"
+
+[[step]]
+mode = "disabled"
+duration = 0.5
+
+[[step]]
+name = "scene"
+mode = "auto"
+duration = 1.0
+  [[step.screenshot]]
+  view = "free"                         # from behind the robot, looking along its path to the obstacle
+  camera = { lookat = [3.4, 0.3, 0.2], distance = 5.5, azimuth = 210, elevation = -22 }
+  at = "end"
+  width = 1200
+  height = 700

@@ -1,0 +1,45 @@
+# The kitbot driven at full speed into the field's center obstacle, then turned away: the run README's
+# teleop_ram.png plots (tools/screenshots.py makes it). The left stick (axis 1) pushed fully forward drives it from its
+# start, 6.27 m from the center facing it, into the obstacle's face 0.6 m from the center.
+#   scrimmage run tools/screenshots/kitbot_teleop_ram.toml
+config = "../../configs/kitbot.toml"
+description = "Kitbot driven at full speed into the obstacle stalls against it, then turns away"
+
+[[step]]
+mode = "disabled"
+duration = 2.0
+
+[[step]]
+name = "ram"
+mode = "teleop"
+duration = 4.0
+axes = { 0 = [0.0, -1.0] }
+  [[step.check]]
+  must_touch = "obstacle"
+  [[step.check]]
+  at_end = { signal = "speed", max = 0.2 }
+  [step.contact_sheet]
+  frames = 8
+  view = "follow"
+
+[[step]]
+name = "back off"
+mode = "teleop"
+duration = 0.8
+axes = { 0 = [0.0, 0.4] }
+
+[[step]]
+name = "turn away"
+mode = "teleop"
+duration = 1.5
+axes = { 0 = [0.0, 0.0, -1.0] }
+
+[[step]]
+name = "drive away"
+mode = "teleop"
+duration = 2.0
+axes = { 0 = [0.0, -0.6] }
+
+[[step]]
+mode = "disabled"
+duration = 1.0

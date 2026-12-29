@@ -5,7 +5,7 @@ tests/test_assembler_browser.py, which also holds the field-picker, fail-fix-pas
 rest of the spec's list: add a step, set its mode, duration and an axis, add an `at_end` check from the signal
 picker, switch to the Robot tab; and the opt-in README screenshot.
 
-Set SCRIMMAGE_README_SHOT=<file.png> to also run the test that writes the README screenshot (docs/img/scenario-editor.png).
+The docs' screenshots are made by tools/screenshots.py.
 """
 import os
 import shutil
@@ -176,31 +176,6 @@ def test_stop_is_enabled_and_works_while_the_robot_program_starts(scenario_page,
     assert time.monotonic() - t0 < 3
     assert page.evaluate("__scrimmage.scenario.runs[0].state") == "stopped"
     assert _marked_pids(marker) == []
-
-
-@pytest.mark.skipif(not os.environ.get("SCRIMMAGE_README_SHOT"),
-                    reason="set SCRIMMAGE_README_SHOT=<png> to write the README screenshot")
-def test_readme_screenshot(scenario_page, tmp_path):
-    # the server runs in tmp_path with the scenario there, so the header shows just "fake_fail.toml"
-    page, _ = scenario_page("fake_fail.toml")
-    assert str(tmp_path) not in page.inner_text("header")
-    page.click("#step-row-1")
-    _run(page, "failed")
-    page.wait_for_selector("#run-report .rp-check.rp-fail")
-    # the page shows absolute paths (the robot config, the report folder): show neutral ones in the picture
-    page.evaluate("""([map]) => {
-        const swap = (t) => map.reduce((a, [from, to]) => a.split(from).join(to), t);
-        const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-        for (let n = w.nextNode(); n; n = w.nextNode()) n.nodeValue = swap(n.nodeValue);
-        for (const el of document.querySelectorAll("input, [title]")) {
-            if (el.value) el.value = swap(el.value);
-            if (el.title) el.title = swap(el.title);
-        }
-    }""", [[[str(tmp_path), "/home/me/my-robot"], [str(REPO / "tests"), "/home/me/my-robot/robots"]]])
-    shown = page.inner_text("body")
-    assert str(tmp_path) not in shown and str(REPO) not in shown and "/home/" + os.environ.get("USER", "-") not in shown
-    page.wait_for_timeout(300)
-    page.screenshot(path=os.environ["SCRIMMAGE_README_SHOT"])
 
 
 def test_report_shows_ball_table(browser, tmp_path):

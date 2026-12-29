@@ -246,31 +246,6 @@ def test_drive_this_robot_from_the_scenario_tab(scenario_page):
     assert not page.is_disabled("#tab-btn-drive")
 
 
-@pytest.mark.skipif(not os.environ.get("SCRIMMAGE_README_SHOT"),
-                    reason="set SCRIMMAGE_README_SHOT=<png> to write the README screenshot (docs/img/drive.png)")
-def test_readme_screenshot(drive_page, tmp_path):
-    # the server runs in tmp_path with the config there, so the page shows just the file name, never a home path
-    page = drive_page()
-    start(page)
-    page.wait_for_function("__scrimmage.live.frames > 0 && __scrimmage.live.lastFrame.poses.length > 0")
-    page.click("[data-key='mode-teleop']")
-    page.click("#drive-enable")
-    page.wait_for_function("__scrimmage.live.state.enabled")
-    page.click("#drive-hud")   # focus out of any text box
-    page.keyboard.down("w")
-    page.wait_for_timeout(1000)
-    page.wait_for_function("__scrimmage.live.state.readouts.pose.x < 6.25")   # driven from 6.27 toward red
-    page.wait_for_timeout(300)
-    shown = page.inner_text("body")   # what the picture can show (title tooltips never appear in it)
-    for bad in (str(tmp_path), str(REPO)):
-        i = shown.find(bad)
-        assert i < 0, shown[max(0, i - 120):i + 120]
-    assert "/home/" + os.environ.get("USER", "-") not in shown
-    page.screenshot(path=os.environ["SCRIMMAGE_README_SHOT"])
-    page.keyboard.up("w")
-    stop(page)
-
-
 def test_a_reload_shows_the_servers_chosen_mode(drive_page):
     page = drive_page()
     start(page)

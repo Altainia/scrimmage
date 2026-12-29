@@ -5,8 +5,6 @@ buttons, and the start page's team-folder questions.
 The fixtures (Chromium lookup, the Server helper) live in tests/test_assembler_browser.py.
 """
 import json
-import os
-import shutil
 import tomllib
 from pathlib import Path
 
@@ -660,38 +658,6 @@ def test_use_and_add_write_the_bus_when_the_code_uses_several(code_page, tmp_pat
     page.click("#code-devices tr[data-status='extra'] button[data-add]")
     page.select_option("#code-add-part", "fr")
     page.wait_for_function("document.body.innerText.includes('Type TalonFX:14@CAN_S2 into')")
-
-
-@pytest.mark.skipif(not os.environ.get("SCRIMMAGE_ROBOT_CODE_SHOT"),
-                    reason="set SCRIMMAGE_ROBOT_CODE_SHOT=<png> to write the docs screenshot (docs/img/robot-code.png)")
-def test_docs_screenshot(code_page, tmp_path):
-    # the robot code is a folder inside tmp_path, so the picture shows no home path; the start is picked and one
-    # device (fl.drive on Talon FX 21) doesn't match what the fake robot made
-    proj = tmp_path / "my-robot"
-    shutil.copytree(TESTS, proj, ignore=shutil.ignore_patterns("__pycache__", "*.so"), dirs_exist_ok=True)
-    (proj / "vendordeps").mkdir()
-    (proj / "build.gradle").write_text("plugins { id 'java' }\n")
-    (proj / "vendordeps" / "Phoenix6.json").write_text(json.dumps({"name": "CTRE-Phoenix (v6)"}))
-    (proj / "build" / "libs").mkdir(parents=True)               # built before: the start isn't refused
-    (proj / "build" / "libs" / "robot.jar").write_bytes(b"")
-    cfg = _mismatched(tmp_path)
-    cfg.write_text(cfg.read_text().replace(f'cwd = {json.dumps(str(TESTS))}', f'cwd = {json.dumps(str(proj))}'))
-    page = code_page(cfg, viewport=(1500, 1500))
-    _check_settled(page)
-    page.wait_for_function("window.__scrimmage && __scrimmage.code.picture")
-    page.click("#code-devices tr[data-slot='fl.drive'] button")   # choose "Use TalonFX 1"
-    page.evaluate("document.querySelector('#code-panel').scrollTop = 0")   # parts 1 to 3, then the table
-    page.wait_for_timeout(300)
-    # the checklist names where the JDK was found (a path under this computer's home): shown as ~ in the picture
-    page.evaluate("""(home) => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      for (let n = w.nextNode(); n; n = w.nextNode()) if (n.nodeValue.includes(home)) n.nodeValue = n.nodeValue.split(home).join('~'); }""",
-                  str(Path.home()))
-    shown = page.inner_text("body")
-    for bad in (str(tmp_path), str(TESTS.parent), str(Path.home()), "/tmp/"):
-        i = shown.find(bad)
-        assert i < 0, shown[max(0, i - 120):i + 120]
-    page.screenshot(path=os.environ["SCRIMMAGE_ROBOT_CODE_SHOT"])
-    _stop(page)
 
 
 def _live_real_ds(page) -> bool:

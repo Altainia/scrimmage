@@ -3,7 +3,7 @@
 Marked `browser`; the headless Chromium (the `browser` fixture), and when these tests skip or fail for want of
 it, are in browser_harness.py.
 
-Set SCRIMMAGE_README_SHOT=<file.png> to also run the test that writes the README screenshot (docs/img/assembler.png).
+The docs' screenshots are made by tools/screenshots.py.
 """
 import atexit
 import os
@@ -508,21 +508,6 @@ def test_require_browser_turns_skips_into_failures(monkeypatch):
     monkeypatch.setenv("SCRIMMAGE_REQUIRE_BROWSER", "1")
     with pytest.raises(pytest.fail.Exception, match="SCRIMMAGE_REQUIRE_BROWSER=1.*no browser"):
         _unavailable("no browser")
-
-
-@pytest.mark.skipif(not os.environ.get("SCRIMMAGE_README_SHOT"), reason="set SCRIMMAGE_README_SHOT=<png> to write the README screenshot")
-def test_readme_screenshot(make_page, tmp_path):
-    # in <tmp>/robot with the server run from <tmp>, so the header shows "swerve.toml in robot/" (no temp path)
-    page, cfg = make_page("swerve.toml", viewport=(1400, 900), subdir="robot")
-    assert str(tmp_path) not in page.inner_text("header")
-    _add_arm(page, "drive.top")
-    page.fill("#insp-id-pivot", "PWM:3")
-    page.keyboard.press("Enter")
-    page.wait_for_function("__scrimmage.state.parts.find(p => p.name === 'arm').ids.pivot === 'PWM:3'")
-    page.click("#view-frame")
-    page.evaluate("document.querySelector('#inspector').scrollTop = 0")
-    page.wait_for_timeout(800)
-    page.screenshot(path=os.environ["SCRIMMAGE_README_SHOT"])
 
 
 # -- the Scenario tab: field picker, signal picker, run panel -----------------------------------------------------
