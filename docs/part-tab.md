@@ -334,6 +334,18 @@ notch, and an intake in that notch) and drives it with `examples/robotpy_range`.
 [drive wheels](#drive-wheels), and the Test tab's **drive** and **turn** blocks drive and turn it as they do a stock
 drivetrain (the same test drives it 0.5 m and turns it 90°).
 
+**A CAD swerve drivetrain.** A swerve drawing is a frame and four modules, each a housing that turns about the
+vertical and its wheel inside it. A module drawn as a sub-assembly comes in as one body, its wheel and all: select the
+wheel's pieces and press **New body from selection**, so the wheel turns apart from its housing. Then give each housing **Turns** about the
+vertical, on its steer shaft (its parent is the frame), and each wheel **Turns** about its axle (its parent is the
+housing), and **A wheel** under Touching things. Put a motor on both: the steer motor on the housing's joint, the drive
+motor on the wheel's. For the blocks either way along an axis will do (they sign each joint by the way its own axis
+points); to your robot code, a joint whose axis points the other way is a motor turning the other way.
+Its wheels rest on the floor, so they are drive wheels, and since each hangs from a joint about the vertical with a
+motor on it, the Test tab's **drive** and **turn** blocks drive it as a swerve: forward, back, and **left** and
+**right** too, and they turn it on the spot. `tests/test_cad_swerve_e2e.py` builds one from a STEP file (a 27 in frame
+and four modules with 4 in wheels), drives it 0.5 m ahead and 0.5 m left, turns it 90° each way, and inspects it.
+
 ## Testing the part
 
 Once the bottom bar says **Parts up to date**, press **Test it**. Scrimmage makes a stand-in robot (the kitbot's frame
