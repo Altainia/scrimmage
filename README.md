@@ -521,7 +521,7 @@ ones an `ids` table accepts.) `configs/kitbot.toml` is fully commented. In brief
 | a cylinder's `valve = "PH:3"` (or `"PH:4,5"`) | the same on a REV Pneumatic Hub (`PneumaticsModuleType.REV_PH`), relayed by the lockstep extension; `getPressure()` reads 0 | the same, into the hub's switch, compressor and current |
 | `[[sensor]] kind = "beam"`, `dio = 4` | `DigitalInput(4)`, active-low by default | false while a game piece breaks the beam from `from` to `to` |
 | `[[sensor]] kind = "distance"`, `analog = 0` (or `dio`) | `AnalogInput(0)` voltage (or a `DigitalInput`) | `volts_per_m` × the distance to the first piece (or anything) it sees, 0 to 5 V (or on closer than `threshold`) |
-| `[[sensor]] kind = "color"`, `i2c = "mxp"` | REVLib's `ColorSensorV3(I2C.Port.PORT_1)` (`"onboard"` is `PORT_0`): SimDevice `REV Color Sensor V3[1,82]` | the color, IR and proximity of the piece in front, within 10 cm |
+| `[[sensor]] kind = "color"`, `i2c = "port1"` | REVLib's `ColorSensorV3(I2C.Port.PORT_1)` (`"port0"` is `PORT_0`; the 2026 names `"onboard"` and `"mxp"` still work): SimDevice `REV Color Sensor V3[1,82]` | the color, IR and proximity of the piece in front, within 10 cm |
 
 `[[sensor]]` tables (beam breaks, distance sensors and color sensors that see game pieces) go in the config next to
 the `[[part]]`s, each on a robot body: see [docs/sensors.md](docs/sensors.md).
