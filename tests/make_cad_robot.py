@@ -10,11 +10,11 @@ The FreeCAD snap can't write outside $HOME's non-hidden folders, so this writes 
 Both are drawn in robot coordinates: x forward, y left, z up, the floor under the frame's center at 0.
 
 - The drivetrain (top assembly Drivetrain) is a whole robot: a 27 x 27 in frame of 2 x 1 in tube (686 mm, a 108 in
-  perimeter), a 400 mm wide, 300 mm deep notch in the front of the frame, four 4 in wheels (sub-assemblies
-  wheel_<side>_<end>, each a tread and its axle), a belly pan, and bumpers (sub-assembly bumpers) 85 mm thick and
-  127 mm tall, their bottom 40 mm up, with a 400 mm gap in front of the notch.
+  perimeter) 75 mm off the carpet, a 400 mm wide, 300 mm deep notch in the front of the frame, four 6 in wheels
+  (sub-assemblies wheel_<side>_<end>, each a tread and its axle), a belly pan, and bumpers (sub-assembly bumpers)
+  85 mm thick and 127 mm tall, their bottom 70 mm up, with a 400 mm gap in front of the notch.
 - The intake (top assembly Intake) is a mechanism for that notch: a frame (two side plates, a tray 30 to 40 mm up, a
-  round lip in front of the tray) and a 60 mm roller (sub-assembly roller: its tube and axle) across the bumper gap,
+  round lip in front of the tray, a back plate and a lid over the tray) and a 60 mm roller (sub-assembly roller: its tube and axle) across the bumper gap,
   its underside 140 mm up: it pulls a 150 mm FUEL in under it and up over the lip onto the tray
   (examples/blocks/intake's geometry).
 """
@@ -32,9 +32,9 @@ os.makedirs(OUT, exist_ok=True)
 V = App.Vector
 
 HALF = 343.0                       # half the frame
-TUBE_W, TUBE_H, TUBE_Z = 25.4, 50.8, 35.0
-WHEEL_R, WHEEL_W, WHEEL_X, WHEEL_Y = 50.8, 38.1, 240.0, 285.0
-BUMPER_T, BUMPER_H, BUMPER_Z = 85.0, 127.0, 40.0
+TUBE_W, TUBE_H, TUBE_Z = 25.4, 50.8, 75.0
+WHEEL_R, WHEEL_W, WHEEL_X, WHEEL_Y = 76.2, 38.1, 240.0, 285.0
+BUMPER_T, BUMPER_H, BUMPER_Z = 85.0, 127.0, 70.0
 GAP, NOTCH = 400.0, 300.0
 ROLLER_X, ROLLER_Z, ROLLER_R = 395.0, 170.0, 30.0
 LIP_X = ROLLER_X - 130.0
@@ -118,7 +118,11 @@ def intake():
         box(doc, fr, f"side_plate_{side}", TRAY_BACK, ROLLER_X + 20.0, y[0], y[1], 40.0, ROLLER_Z + 40.0)
     box(doc, fr, "tray", TRAY_BACK, LIP_X, -184.0, 184.0, 30.0, 40.0)
     cyl_y(doc, fr, "lip", 10.0, -184.0, 184.0, LIP_X, 50.0)
-    box(doc, fr, "back_stop", TRAY_BACK, TRAY_BACK + 6.0, -184.0, 184.0, 40.0, 70.0)
+    # the tray's back plate: a ball the roller throws in stops here, not under the frame's notch tube
+    box(doc, fr, "back_stop", TRAY_BACK, TRAY_BACK + 6.0, -184.0, 184.0, 40.0, 200.0)
+    # a lid over the tray, from the back plate to the lip: the roller throws a ball in fast, and the lid keeps it
+    # from going up and over the back (examples/blocks/intake's bin has one)
+    box(doc, fr, "lid", TRAY_BACK, LIP_X, -184.0, 184.0, 214.0, 220.0)
     ro = group(doc, top, "roller")
     cyl_y(doc, ro, "roller_tube", ROLLER_R, -180.0, 180.0, ROLLER_X, ROLLER_Z)
     cyl_y(doc, ro, "roller_axle", 6.35, -191.0, 191.0, ROLLER_X, ROLLER_Z)

@@ -70,7 +70,7 @@ def drivetrain_edits(src) -> list[tuple[str, dict]]:
     for side in ("left", "right"):
         # one two-NEO gearbox a side on the front wheel, a chain to the back wheel; the right side is inverted, as
         # the robot code's right side is
-        out += [("set_motor", {"body": f"wheel_{side}_front", "settings": {"motor": "NEO", "count": 2, "ratio": 8.45,
+        out += [("set_motor", {"body": f"wheel_{side}_front", "settings": {"motor": "NEO", "count": 2, "ratio": 10.71,
                                                                           "invert": side == "right"}}),
                 ("add_coupling", {"a": f"wheel_{side}_front", "b": f"wheel_{side}_back", "ratio": 1.0})]
     return out + [
@@ -193,7 +193,7 @@ def test_two_cad_imports_build_one_robot_on_the_cad_drivetrain_with_cad_bumpers(
 
 
 def test_the_cad_robot_drives_and_its_cad_intake_takes_a_ball_through_the_bumper_gap(cad_robot):
-    """Teleop as the Drive tab's keyboard plays it: W (the left stick's Y at -0.4) drives forward and A (button 0,
+    """Teleop as the Drive tab's keyboard plays it: W (the left stick's Y, here at -0.6) drives forward and A (button 0,
     the 1 key) runs the intake. The robot drives on its CAD wheels to the ball 1.5 m ahead; the CAD roller pulls the
     ball in through the bumper gap and up onto the CAD tray, 3 cm off the carpet and inside the frame. Then the right
     stick turns it."""
@@ -207,7 +207,7 @@ def test_the_cad_robot_drives_and_its_cad_intake_takes_a_ball_through_the_bumper
             assert st["lockstep"]
             s.set_mode("teleop")
             p0 = (await s.advance(0.2))["pose"]
-            s.set_joystick(0, axes=[0.0, -0.4, 0.0, 0.0, 0.0, 0.0], buttons=[True, False])
+            s.set_joystick(0, axes=[0.0, -0.6, 0.0, 0.0, 0.0, 0.0], buttons=[True, False])
             p1 = (await s.advance(3.0))["pose"]
             heading = math.radians(p1["heading_deg"])
             forward = (p1["x"] - p0["x"]) * math.cos(heading) + (p1["y"] - p0["y"]) * math.sin(heading)
