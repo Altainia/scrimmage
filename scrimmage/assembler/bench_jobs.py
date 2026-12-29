@@ -51,7 +51,7 @@ def _dated_folder(parent: Path) -> Path:
         except FileExistsError:
             continue
         return out
-    raise OSError(f"no free results folder in {parent}")
+    raise OSError(i18n.t("no free results folder in {folder}", folder=parent))
 
 
 def _prune(parent: Path, keep: int = KEEP_RESULTS) -> None:

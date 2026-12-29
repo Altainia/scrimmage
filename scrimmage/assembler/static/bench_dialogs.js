@@ -136,8 +136,8 @@ export function initDialogs() {
   // after a tweak (or with a new idea) is one click.
   $("#bench-compare").addEventListener("click", () => {
     const list = $("#bench-compare-list");
-    const r = bench.state.result;
-    const last = new Set(r && r.kind === "compare" ? r.files : []);
+    const r = (bench.state.results || []).find((x) => x.kind === "compare");   // the newest kept comparison
+    const last = new Set(r ? r.files : []);
     list.replaceChildren(...bench.state.ideas.map((i) => h("label", { class: "bench-compare-item" },
       h("input", { type: "checkbox", value: i.file, checked: i.file === bench.shown || last.has(i.file) }),
       h("strong", { text: i.name }), h("span", { class: "muted", text: ` ${i.author || ""} · ${i.file}` }))));

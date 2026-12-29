@@ -2514,6 +2514,84 @@ def test_agent_sweep_and_compare_show_on_stage(make_bench_page, tmp_path):
     assert not page.is_visible("#bench-table")
 
 
+def _fake_sweep_folder(out: Path, rows: str, width: int) -> Path:
+    """A sweep's results folder: results.csv (the given rows of bar.kicker.spring, out, jammed, exit_speed) and its
+    chart, `width` pixels wide so the test can tell which one the stage shows."""
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "results.csv").write_text("bar.kicker.spring,out,jammed,exit_speed\n" + rows)
+    _png(out / "line-exit_speed-vs-bar.kicker.spring.png", width)
+    return out
+
+
+def _cards(page) -> list[list]:
+    """The strip's cards in order: [result kind or file, aria-current]."""
+    return page.eval_on_selector_all("#bench-strip .bench-card", "cs => cs.map(c => [c.dataset.result || c.dataset.file,"
+                                     " c.getAttribute('aria-current')])")
+
+
+def test_each_kept_sweep_has_its_own_card_and_the_one_on_stage_stays_marked(make_bench_page, tmp_path):
+    """Two sweeps of one idea: two cards, newest first, before the ideas. The one on stage keeps its card, marked as
+    the current one; choosing the older card shows its own numbers, and the newer card stays to go back."""
+    def before(folder):
+        old = _fake_sweep_folder(folder / "bounce_bar-sweep" / "20261228-100000", "2000,3,0,7.5\n", 60)
+        session.log_event(folder, "sweep", [folder / "bounce_bar.toml"], old, "page", True)
+        new = _fake_sweep_folder(folder / "bounce_bar-sweep" / "20261228-110000", "4000,2,1,6.25\n", 70)
+        session.log_event(folder, "sweep", [folder / "bounce_bar.toml"], new, "agent", True)
+    page = make_bench_page(before)
+    _on_stage(page, "bounce bar, swept", timeout=5000)
+    page_units(page, "metric")
+    page.wait_for_function("document.querySelector('#bench-picture').naturalWidth === 70")
+    page.wait_for_function("document.querySelector('#bench-table tbody td')?.textContent === '4000'")
+    cards = _cards(page)
+    assert cards[:2] == [["sweep", "true"], ["sweep", None]], cards   # the shown one stays, marked
+    assert {c[0] for c in cards[2:]} == {"bounce_bar.toml", "pinch_car.toml"} and all(c[1] is None for c in cards[2:])
+    texts = page.eval_on_selector_all("#bench-strip .bench-card-result", "cs => cs.map(c => c.textContent)")
+    assert all("bounce bar" in x and "bar.kicker.spring" in x for x in texts), texts
+    # the older sweep: its own chart and numbers; both cards stay, the older one now marked
+    page.click("#bench-strip .bench-card-result >> nth=1")
+    page.wait_for_function("document.querySelector('#bench-table tbody td')?.textContent === '2000'")
+    page.wait_for_function("document.querySelector('#bench-picture').naturalWidth === 60")
+    assert _cards(page)[:2] == [["sweep", None], ["sweep", "true"]]
+    assert re.search(r"you swept this .*ago|swept this", page.text_content("#bench-changed"))
+    # an idea: no result card is current; both stay in the strip
+    page.click("#bench-strip [data-file='pinch_car.toml']")
+    _on_stage(page, "pinch car")
+    assert _cards(page)[:2] == [["sweep", None], ["sweep", None]]
+    # and the newest one back
+    page.click("#bench-strip .bench-card-result >> nth=0")
+    page.wait_for_function("document.querySelector('#bench-table tbody td')?.textContent === '4000'")
+    assert _cards(page)[0] == ["sweep", "true"]
+
+
+def test_the_strip_scrolls_sideways_with_a_visible_scrollbar_and_the_wheel(make_bench_page, tmp_path):
+    """More cards than fit: the strip has a scrollbar with room under the cards, the mouse wheel over it scrolls it
+    sideways, and a new result going on stage scrolls its card back into view."""
+    def before(folder):
+        for n in range(14):
+            text = (folder / "pinch_car.toml").read_text().replace('name = "pinch car"', f'name = "pinch {n}"')
+            (folder / f"pinch_{n:02d}.toml").write_text(text)
+    page = make_bench_page(before)
+    folder = tmp_path / "kickoff"
+    page.wait_for_function("document.querySelectorAll('#bench-strip .bench-card').length === 16")
+    strip = page.query_selector("#bench-strip")
+    css = page.evaluate("(() => { const s = getComputedStyle(document.querySelector('#bench-strip'));"
+                        " return [s.overflowX, s.scrollbarWidth, parseFloat(s.paddingBottom)]; })()")
+    assert css[0] in ("auto", "scroll") and css[1] != "none" and css[2] >= 6, css
+    assert page.evaluate("(() => { const s = document.querySelector('#bench-strip'); return s.scrollWidth > s.clientWidth; })()")
+    box = strip.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.wheel(0, 400)   # an up-and-down wheel: sideways here
+    page.wait_for_function("document.querySelector('#bench-strip').scrollLeft > 100")
+    page.mouse.wheel(0, 5000)
+    page.wait_for_function("(() => { const s = document.querySelector('#bench-strip');"
+                           " return s.scrollLeft + s.clientWidth >= s.scrollWidth - 1; })()")
+    # a sweep goes on stage: its card (the first) is scrolled into view
+    out = _fake_sweep_folder(folder / "pinch_00-sweep" / "20261228-110000", "4000,2,1,6.25\n", 70)
+    session.log_event(folder, "sweep", [folder / "pinch_00.toml"], out, "agent", True)
+    _on_stage(page, "pinch 0, swept", timeout=5000)
+    page.wait_for_function("document.querySelector('#bench-strip').scrollLeft === 0")
+    assert _cards(page)[0] == ["sweep", "true"]
+
 @pytest.mark.skipif(not os.environ.get("SCRIMMAGE_BENCH_SHOT"), reason="set SCRIMMAGE_BENCH_SHOT=<png> to write docs/img/bench-tab.png")
 def test_bench_tab_screenshot(make_bench_page):
     """The Stage after a real run, at a projector size, for docs/bench-tab.md."""

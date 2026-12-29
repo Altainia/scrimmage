@@ -75,8 +75,9 @@ If an idea has never been run, the stage says so and shows no picture: press **R
 **A sweep or a comparison** (from this page, the agent or a terminal) takes the stage when it finishes: a table of its
 numbers (one row per value or per idea), its `UNCALIBRATED` line and its chart (a sweep's exit speed against the
 number swept, or a comparison's side views side by side). It stays there until the next edit or run of any idea. Each
-idea keeps its own last run: click an idea in the strip to see it, and the card named **The comparison** (or **The sweep**,
-with a small copy of its chart) in the strip to bring the result back. The table's headings wrap so every column fits.
+idea keeps its own last run: click an idea in the strip to see it. Every sweep and comparison kept has its own card at
+the front of the strip (see [below](#other-ideas-and-session-tools)): click one to bring that result back, an older
+sweep's numbers included. The table's headings wrap so every column fits.
 
 ## Change it
 
@@ -204,9 +205,17 @@ While the editor is open, the idea stays put even if the agent works on another 
 
 ## Other ideas and session tools
 
-Under the stage is a strip with every idea in the folder, newest first: a small picture, its name, how its last run
-went ("3 of 3 out, 16.0 ft/s") and who it is from. The idea on stage has a blue border. Click one to look at it (the
-page puts the newest idea back on stage when it changes). A red dot means the file has a problem.
+Under the stage is a strip of cards. First, a card for each sweep and comparison kept, newest first, with a dashed
+border: a small copy of its chart, the idea (**bounce bar, swept**, or **Comparing bounce bar and pinch car**), the
+number swept and when it was made. The last 10 sweeps of each idea and the last 10 comparisons are kept, wherever they
+were made (this page, the agent or a terminal), so you can look back at an earlier sweep of the same idea. Then every
+idea in the folder, newest first: a small picture, its name, how its last run went ("3 of 3 out, 16.0 ft/s") and who
+it is from. Whatever is on stage, a result or an idea, keeps its card, with a blue border. Click a card to look at it
+(the page puts the newest idea or result back on stage when one changes). A red dot means the file has a problem (or
+the sweep or comparison failed).
+
+When there are more cards than fit, the strip scrolls sideways: drag its scrollbar, or turn the mouse wheel over it.
+A new result going on stage scrolls its card into view.
 
 The buttons above the strip:
 
@@ -219,7 +228,7 @@ The buttons above the strip:
   **Add** says what is still missing (an inlet, an outlet); Run comes on once something comes in.
 - **Sweep**: try one number at several values and see exit speed against it. Pick the number (the talked-about ones
   are listed first), from, to and how many steps. The bench file is not changed. The chart goes on stage and the
-  results in `<idea>-sweep/`.
+  results in a folder of their own, `<idea>-sweep/<date>-<time>/` (for example `bounce_bar-sweep/20261228-101500/`).
 - **Fit for a robot…**: run the idea at several wheel speeds (rps, as the idea's `target_rps` is written) and make
   the table a robot's shooter can shoot from (see [Fit for a robot](bench.md#fit-for-a-robot)). Pick the shaft the
   robot's shooter motor drives (asked only when several have a speed), from, to and how many speeds, and how many
@@ -237,7 +246,7 @@ The buttons above the strip:
   [parts.md](parts.md#bench-ideas-on-a-robot)), so it isn't asked again. **Open in the Robot tab** opens the robot
   with the Add dialog filled in for the idea: pick where it attaches and press OK. The button is off, saying why,
   for an idea with problems or one tried with a piece that isn't a ball.
-- **Compare**: tick two or more ideas, press **Compare** and they run side by side with the same game piece (the first ticked idea's), each fed its own way: one picture and a table on the stage (`compare-results/`). The dialog opens with the last comparison's ideas and the idea on stage already ticked, so comparing again after a tweak is one click.
+- **Compare**: tick two or more ideas, press **Compare** and they run side by side with the same game piece (the first ticked idea's), each fed its own way: one picture and a table on the stage (`compare-results/<date>-<time>/`). The dialog opens with the last comparison's ideas and the idea on stage already ticked, so comparing again after a tweak is one click.
 - **Gallery**: writes `gallery.html` for the folder and opens it in a new window: every idea with its author,
   picture and numbers. It also works emailed, with no server.
 
@@ -263,7 +272,10 @@ Nobody has to ask the agent to open pictures any more. The room sees what the ag
 - Your ideas are the `.toml` files in the folder, exactly as the page or the agent wrote them. Open them in any text
   editor; the page picks up your changes.
 - Results go beside each file: `<idea>-results/` (summary, CSVs, pictures), `<idea>-sweep/`, `compare-results/`, and
-  `gallery.html`. A rerun overwrites its folder.
+  `gallery.html`. A rerun overwrites its folder, except the page's sweeps and comparisons: each gets a dated folder of
+  its own inside `<idea>-sweep/` or `compare-results/`, and only the newest 10 there are kept (older dated folders
+  are deleted; anything else in the folder is left alone). A sweep or comparison the agent or a terminal writes again
+  into the same folder replaces its card, since its old numbers are gone.
 - A hidden `.scrimmage-bench/` folder in the session folder holds what the page, the agent and the command line share: a
   log of runs, the pinned numbers and who is running now. It is safe to delete when nothing is running; you only lose
   the "latest run" history on the page. Don't put it in git (add `.scrimmage-bench/` to `.gitignore`).

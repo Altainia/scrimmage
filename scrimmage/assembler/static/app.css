@@ -948,7 +948,7 @@ body.on-start .tab-panel, body.on-start #undo, body.on-start #redo { display: no
 .bench-foot { border-top: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; gap: 8px; padding: 8px 16px 10px; }
 .bench-tools { display: flex; gap: 8px; flex-wrap: wrap; }
 .bench-tools .btn { font-size: 15px; padding: 6px 16px; }
-.bench-strip { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 2px; }
+.bench-strip { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 10px; scrollbar-width: auto; scrollbar-color: var(--line-strong) transparent; overscroll-behavior-x: contain; }
 .bench-card { flex: none; width: 170px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); padding: 6px; cursor: pointer; position: relative; }
 .bench-card:hover { border-color: var(--accent); }
 .bench-card[aria-current="true"] { border: 2px solid var(--accent); padding: 5px; background: var(--accent-soft); }
