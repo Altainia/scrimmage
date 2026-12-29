@@ -832,6 +832,63 @@ push_pos = [0.2, 0.0, 0.0]
     assert cfg.read_bytes() == before
 
 
+def test_bumper_gaps_are_rows_added_edited_and_removed(make_page, tmp_path):
+    """The chassis's bumper_gaps (a list of { side, width, offset }) shows a row per gap: "Add a gap" adds a 0.3 m one
+    at the front's middle, a row's side, width and offset save the whole list, Remove takes the row out, and with none
+    left the key is gone from the file (the default: no gaps). A refused width isn't sent."""
+    import tomllib
+    from playwright.sync_api import expect
+    from scrimmage.assembler.templates import new_config
+    (tmp_path / "robot.toml").write_text(new_config("standin"), encoding="utf-8")
+    page, cfg = make_page(None)
+    page_units(page, "metric")      # the boxes below are millimeters
+
+    def gaps():
+        [drive] = [x for x in tomllib.loads(cfg.read_text())["part"] if x["name"] == "drive"]
+        return drive.get("bumper_gaps")
+
+    def state_gaps(js):
+        page.wait_for_function("JSON.stringify(__scrimmage.state.parts.find(p => p.name === 'drive')"
+                               f".params.bumper_gaps ?? null) === '{js}'")
+
+    page.evaluate("__scrimmage.select('drive')")
+    page.wait_for_selector("#insp-p-bumper_gaps")
+    assert not page.locator("#insp-p-bumper_gaps-0-side").count()
+    page.click("#insp-p-bumper_gaps")
+    state_gaps('[{"side":"front","width":0.3,"offset":0}]')
+    assert gaps() == [{"side": "front", "width": 0.3, "offset": 0}]
+    assert page.input_value("#insp-p-bumper_gaps-0-width") == "300"
+    page.fill("#insp-p-bumper_gaps-0-offset", "50")
+    page.keyboard.press("Enter")
+    state_gaps('[{"side":"front","width":0.3,"offset":0.05}]')
+    page.click("#insp-p-bumper_gaps")       # a second one goes on the first side with none
+    state_gaps('[{"side":"front","width":0.3,"offset":0.05},{"side":"back","width":0.3,"offset":0}]')
+    page.click("#insp-p-bumper_gaps-1-remove")
+    state_gaps('[{"side":"front","width":0.3,"offset":0.05}]')
+    page.select_option("#insp-p-bumper_gaps-0-side", "left")
+    state_gaps('[{"side":"left","width":0.3,"offset":0.05}]')
+    assert gaps() == [{"side": "left", "width": 0.3, "offset": 0.05}]
+    expect(page.locator("#saved")).to_have_text("✓ All changes saved")
+    before = cfg.read_bytes()
+    page.fill("#insp-p-bumper_gaps-0-width", "")
+    page.type("#insp-p-bumper_gaps-0-width", "1-")
+    page.keyboard.press("Enter")
+    expect(page.locator('[data-field="drive/param:bumper_gaps"] .error')).to_have_text(
+        re.compile("isn't a unit for this: type a number in mm"))
+    page.wait_for_timeout(500)
+    assert cfg.read_bytes() == before
+    page.fill("#insp-p-bumper_gaps-0-width", "1000")     # past the left side's end: the server's error, by the field
+    page.keyboard.press("Enter")
+    expect(page.locator('[data-field="drive/param:bumper_gaps"] .error')).to_contain_text(
+        "bumper_gaps[0] reaches past the left bumper's end")
+    page.fill("#insp-p-bumper_gaps-0-width", "300")
+    page.keyboard.press("Enter")
+    state_gaps('[{"side":"left","width":0.3,"offset":0.05}]')
+    page.click("#insp-p-bumper_gaps-0-remove")
+    state_gaps("null")
+    assert gaps() is None
+
+
 def test_collide_is_a_checkbox_saved_as_true(make_page, tmp_path):
     """A stock mechanism's collide is a checkbox, off by default; ticking it saves collide = true."""
     from scrimmage.assembler.templates import new_config
