@@ -214,16 +214,19 @@ Robot code drives the valves with WPILib's `Solenoid` and `DoubleSolenoid`, and 
 `PneumaticHub`, as on a real robot. Scrimmage reads the solenoids' outputs and sends back the pressure switch, whether
 the compressor is on and its current.
 
-**The valve's ID names the module and its channels.** It must match what the robot code makes:
+**The valve's ID names the module and its channels.** It must match what the robot code makes. In WPILib 2027 each
+one takes its CAN bus first (`bus` here is a `CANPort`, such as `CANPort.CAN_S0`):
 
-| Robot code | The valve's ID |
+| Robot code (Java) | The valve's ID |
 |---|---|
-| `Solenoid(PneumaticsModuleType.CTREPCM, 3)` (PCM 0) | `"PCM:3"` |
-| `DoubleSolenoid(PneumaticsModuleType.CTREPCM, 4, 5)` (PCM 0) | `"PCM:4,5"` (forward, reverse) |
-| `Solenoid(PneumaticsModuleType.REVPH, 3)` (Pneumatic Hub 1) | `"PH:3"` |
-| `DoubleSolenoid(PneumaticsModuleType.REVPH, 4, 5)` (Pneumatic Hub 1) | `"PH:4,5"` |
-| `Solenoid(2, PneumaticsModuleType.CTREPCM, 3)` (PCM 2) | `{ pcm = 2, channel = 3 }` |
-| `DoubleSolenoid(2, PneumaticsModuleType.REVPH, 4, 5)` (Pneumatic Hub 2) | `{ ph = 2, forward = 4, reverse = 5 }` |
+| `Solenoid(bus, PneumaticsModuleType.CTRE_PCM, 3)` (PCM 0) | `"PCM:3"` |
+| `DoubleSolenoid(bus, PneumaticsModuleType.CTRE_PCM, 4, 5)` (PCM 0) | `"PCM:4,5"` (forward, reverse) |
+| `Solenoid(bus, PneumaticsModuleType.REV_PH, 3)` (Pneumatic Hub 1) | `"PH:3"` |
+| `DoubleSolenoid(bus, PneumaticsModuleType.REV_PH, 4, 5)` (Pneumatic Hub 1) | `"PH:4,5"` |
+| `Solenoid(bus, 2, PneumaticsModuleType.CTRE_PCM, 3)` (PCM 2) | `{ pcm = 2, channel = 3 }` |
+| `DoubleSolenoid(bus, 2, PneumaticsModuleType.REV_PH, 4, 5)` (Pneumatic Hub 2) | `{ ph = 2, forward = 4, reverse = 5 }` |
+
+RobotPy's are the same, with `wpilib.` in front: `wpilib.Solenoid(bus, wpilib.PneumaticsModuleType.CTRE_PCM, 3)`.
 
 The short forms use WPILib's default module numbers (0 for a PCM, 1 for a Pneumatic Hub). A table takes
 `invert = true` too. All of a robot's valves must be on one kind of module (all PCM or all Pneumatic Hub). The full
@@ -264,28 +267,28 @@ class MyRobot(wpilib.TimedRobot):
 Java is the same:
 
 ```java
-private final Solenoid kicker = new Solenoid(PneumaticsModuleType.CTREPCM, 3);
-private final DoubleSolenoid claw = new DoubleSolenoid(PneumaticsModuleType.CTREPCM, 4, 5);
-private final Compressor compressor = new Compressor(PneumaticsModuleType.CTREPCM);
+private final Solenoid kicker = new Solenoid(CANPort.CAN_S0, PneumaticsModuleType.CTRE_PCM, 3);
+private final DoubleSolenoid claw = new DoubleSolenoid(CANPort.CAN_S0, PneumaticsModuleType.CTRE_PCM, 4, 5);
+private final Compressor compressor = new Compressor(CANPort.CAN_S0, PneumaticsModuleType.CTRE_PCM);
 // optional, as the closed loop is already on: compressor.enableDigital();
 ```
 
-**A REV Pneumatic Hub needs the lockstep extension, version 0.7.0 or later**, for RobotPy and Java alike: the HALSim
+**A REV Pneumatic Hub needs the lockstep extension, version 0.9.0 or later**, for RobotPy and Java alike: the HALSim
 WebSocket client carries nothing for a hub, so the extension relays it. Install it with `python tools/robotpy_wheels.py lockstep`
 (reinstall it after updating Scrimmage). RobotPy also needs `--scrimmage-lockstep` in the `[robot_program]` command;
 Java's Gradle init script loads the extension when it is installed. A robot with valves on a hub refuses to start
-with an older extension, or with none, and says how to install it. The code is the same with `REVPH` in place of
-`CTREPCM`, or with the hub itself:
+with an older extension, or with none, and says how to install it. The code is the same with `REV_PH` in place of
+`CTRE_PCM`, or with the hub itself:
 
 ```python
-self.hub = wpilib.PneumaticHub(1)
-self.hub.enableCompressorDigital()                          # optional: the hub's closed loop is already on
-self.claw = self.hub.makeDoubleSolenoid(4, 5)               # ids = { valve = "PH:4,5" }
+self.hub = wpilib.PneumaticHub(BUS, 1)
+self.hub.enable_compressor_digital()                        # optional: the hub's closed loop is already on
+self.claw = self.hub.make_double_solenoid(4, 5)             # ids = { valve = "PH:4,5" }
 ```
 
-Robots with valves only on a PCM keep working with lockstep 0.6.0.
+Robots with valves only on a PCM don't need the extension for their valves.
 
-**What robot code reads back.**
+**What robot code reads back** (Java names; RobotPy's are the same in snake_case, `get_pressure_switch_value()`):
 
 - `getPressureSwitchValue()` (`Compressor`) and `getPressureSwitch()` (`PneumaticHub`) are true while the switch calls
   for air (WPILib's "not full").

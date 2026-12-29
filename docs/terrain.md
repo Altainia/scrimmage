@@ -70,6 +70,7 @@ The built-in ranges with elements:
 | `2020-switch` | the 2020 GENERATOR SWITCH, `generator_switch` (+-14.5 deg, 42 kg, LEVEL within 8 deg), at the field's center, `[start.approach]` |
 | `ladder`, `ladder-square` | a generic ladder to try a climber on (not a game's field): four rungs `rung1` to `rung4`, tops at 24, 36, 48 and 60 in, in one vertical plane 1.0 m in front of `[start.below]`, with a rail at each end; round rungs (1.66 in across) or, in `ladder-square`, square ones (1.5 in). No `[climb]`, so nothing scores; read the climb signals |
 | `reef` | one pipe of the 2025 REEF with its `branch_l2`, `branch_l3` and `branch_l4` rods at the manual's heights and angles, a coral and a coral station, to try a grabber on ([docs/test-range.md](test-range.md#the-reef-field)) |
+| `2024` | the 2024 CRESCENDO field's six STAGE CHAINS (`chain_blue_center`, `chain_blue_left`, `chain_blue_right` and the red three; `[climb]` ONSTAGE and HARMONY), each STAGE's core as a raised box, the SUBWOOFERS and the SOURCE walls as boxes, with its SPEAKERS, AMPS and NOTES ([docs/test-range.md](test-range.md#the-2024-field)) |
 | `2013-pyramid` | the 2013 PYRAMID's twelve rungs at 30, 60 and 90 in (`l1_s` to `l3_e`; its legs aren't built) and floor protection, `[start.approach]`  (for climbing; the built-in `2013` is the disc range, its pyramid only obstacles) |
 
 Everything is built from boxes and capsules (the bars), and a moving disc from a cylinder: the live view and the
@@ -439,16 +440,16 @@ ramp it can't crawl up).
 
 | speed (m/s) | peak gap (m) | air time (s) | landing (m) | peak pitch (deg) | peak roll (deg) | peak tilt (deg) | tipped | stranded | landed on balls | crossed | pass |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 0.010 | 0.046 | 0.01 | 16.6 | 0.3 | 16.6 | no | no | no | yes | yes |
-| 1.5 | 0.010 | 0.022 | 0.44 | 17.6 | 0.0 | 17.6 | no | no | no | yes | yes |
-| 2 | 0.036 | 0.128 | 0.57 | 21.9 | -0.8 | 21.9 | no | no | no | yes | yes |
-| 2.5 | 0.084 | 0.140 | 0.90 | 18.8 | 0.6 | 18.8 | no | no | no | yes | no |
-| 3 | 0.144 | 0.142 | 0.72 | -39.2 | -7.2 | 39.2 | no | no | yes | yes | no |
-| 3.5 | 0.177 | 0.165 | 3.08 | 88.1 | 180.0 | 180.0 | yes | yes | yes | yes | no |
-| 4 | 0.176 | 0.268 | 2.35 | 88.8 | -180.0 | 180.0 | yes | yes | yes | yes | no |
+| 1 | 0.011 | 0.051 | 0.01 | 16.7 | -0.0 | 16.7 | no | no | no | yes | yes |
+| 1.5 | 0.011 | 0.025 | 0.44 | 18.3 | -0.0 | 18.3 | no | no | no | yes | yes |
+| 2 | 0.034 | 0.136 | 0.58 | 22.1 | -0.3 | 22.1 | no | no | no | yes | yes |
+| 2.5 | 0.078 | 0.133 | 0.79 | 21.3 | -0.0 | 21.3 | no | no | no | yes | no |
+| 3 | 0.123 | 0.143 | 2.46 | -42.4 | -2.7 | 42.4 | no | no | yes | yes | no |
+| 3.5 | 0.171 | 0.234 | 1.11 | 89.9 | -180.0 | 180.0 | yes | yes | yes | yes | no |
+| 4 | 0.202 | 0.253 | 1.28 | -16.7 | 2.5 | 16.7 | no | no | yes | yes | no |
 
 **speed limit over bump: 2 m/s**. With `--set elevator.carriage=0.9` the limit drops to 1 m/s: at 1.5 m/s the
-top-heavy robot pitches further off the crest (27 deg), rides onto the FUEL and is stranded, and at 2 m/s it lands
+top-heavy robot pitches further off the crest (44 deg), rides onto the FUEL and is stranded, and at 2 m/s it lands
 on the FUEL and tips.
 
 `2026-bump`'s FUEL lies 0.45 m past the far toe, where a robot that leaves the bump too fast lands. The run goes on
@@ -459,9 +460,10 @@ elevator down, lands without tipping up to 4 m/s and the limit is still 2 m/s (t
 ### In a robot program: the fast-mode sample
 
 `configs/fastmode_bump.toml` is the same robot on `2026-bump` with `bumper_clearance = 0.08`, clearing both the
-approach angle and breakover. Its sweep gives the same limits, 2 m/s elevator down and 1 m/s up (0.058 m of gap at
-2.25 m/s). The fast-mode sample's "Over the Bump" autos ([docs/fast-mode.md](fast-mode.md#over-the-2026-bump)) put
-those in `ScrimmageConstants`, and their scenarios check them:
+approach angle and breakover. Its sweep gives the same limits, 2 m/s elevator down and 1 m/s up (0.052 m of gap at
+2.25 m/s, elevator down). The fast-mode sample's "Over the Bump" autos ([docs/fast-mode.md](fast-mode.md#over-the-2026-bump)) put
+those in `ScrimmageConstants`, and their scenarios check them (the sample is still a WPILib 2026 project, waiting
+for PathPlanner's 2027 release, so these scenarios don't run yet; the sweeps above do):
 
 ```toml
   [[step.check]]
@@ -470,7 +472,8 @@ those in `ScrimmageConstants`, and their scenarios check them:
   always = { signal = "robot.tipped", equals = 0 }
 ```
 
-Driven by its own code, the robot has more margin than the sweep says, as the sweep's driver errs on the safe side
+Driven by its own code (measured on WPILib 2026, to be measured again when the sample is ported), the robot has
+more margin than the sweep says, as the sweep's driver errs on the safe side
 (below): at 2 m/s it leaves the ground by 0.009 m, and told to go 2.5 m/s it slows to about 2 m/s on the climb and
 peaks at 0.043 m. At 3 m/s it fails the check (0.082 m). The sweep's limit is the one to put in the auto.
 
@@ -510,7 +513,7 @@ These numbers aren't measured. Each is marked "estimate" where it is set.
 - Suspension, or treads deforming beyond a contact stiffness. No stock drivetrain has suspension.
 - Mechanisms hitting the field, unless they say so: a stock elevator or arm touches nothing until its part has
   [`collide = true`](parts.md#stock-parts-that-collide); then it catches on a TRENCH arm like a real one.
-- A moving element's separate starting and sliding friction, a spring preloaded against a stop, a latch that holds a
-  door open, and a panel on more than one joint ([Moving elements](#moving-elements-hinged-and-sliding)).
+- A moving element's separate starting and sliding friction, a latch that holds a door open, and a panel on more
+  than one joint ([Moving elements](#moving-elements-hinged-and-sliding)).
 - FUEL's squash: a ball is a stiff sphere, so a robot rides up on it rather than crushing it.
 - The CHARGE STATION's hinged ramps: these turn with the deck rather than sliding on the floor.

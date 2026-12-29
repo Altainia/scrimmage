@@ -31,7 +31,7 @@
     body = "intake.frame"
     at = [0.3, 0.0, 0.2]
     toward = [0, 0, -1]
-    i2c = "mxp"                     # a REV Color Sensor V3 on the "onboard" or "mxp" I2C port
+    i2c = "port1"                   # a REV Color Sensor V3 on I2C port "port0" or "port1" ("onboard", "mxp": aliases)
 
     [[sensor]]
     name = "front_cam"
@@ -61,8 +61,11 @@ from ..canbus import lasercan_bus_error, parse_bus, split_spec, with_bus
 NAME_RE = re.compile(r"[A-Za-z0-9_]+$")     # as a part's name: it names the chart's sensor.<name> signal
 KINDS = ("beam", "distance", "color", "camera")
 SEES = ("pieces", "anything")
-I2C_PORTS = ("onboard", "mxp")
-I2C_PORT_NUMBERS = {"onboard": 0, "mxp": 1}     # WPILib's I2C.Port: kOnboard 0, kMXP 1
+I2C_PORTS = ("port0", "port1")                  # WPILib 2027's I2C.Port: PORT_0, PORT_1
+I2C_PORT_NUMBERS = {"port0": 0, "port1": 1}
+# the roboRIO's names, still taken: WPILib 2026's I2C.Port kOnboard was port 0 and kMXP port 1 (the SimDevice
+# "REV Color Sensor V3[<port>,82]" carries that number), so a config written for 2026 keeps its device
+I2C_ALIASES = {"onboard": "port0", "mxp": "port1"}
 IN = 0.0254                     # m per inch
 DEFAULT_MAX_RANGE = {"distance": 2.0, "color": 0.10,    # m (spec C3; a REV Color Sensor V3 sees about 10 cm)
                      "camera": 5.0}  # estimate: 6.5 in tags at 1280x800
@@ -376,7 +379,8 @@ def parse_sensor(table, index: int) -> SensorSpec:
                                    most=f"{MAX_FOV_DEG:g}", value=plain(fov)))
             kw["fov_deg"] = float(fov)
     if kind == "color":
-        kw["i2c"] = t.choice("i2c", I2C_PORTS, None)
+        given = table.get("i2c")
+        kw["i2c"] = I2C_ALIASES[given] if isinstance(given, str) and given in I2C_ALIASES else t.choice("i2c", I2C_PORTS, None)
     return SensorSpec(**kw)
 
 
@@ -420,7 +424,7 @@ def device_key(s: SensorSpec) -> tuple[str, str] | None:
 
 
 def color_device(i2c: str) -> tuple[str, str]:
-    """The (type, device) of a REV Color Sensor V3 on I2C port `i2c` ("onboard" or "mxp") over HALSim WebSocket."""
+    """The (type, device) of a REV Color Sensor V3 on I2C port `i2c` ("port0" or "port1") over HALSim WebSocket."""
     return "SimDevice", COLOR_DEVICE.format(port=I2C_PORT_NUMBERS[i2c])
 
 

@@ -16,7 +16,7 @@ The same robot code runs both ways:
 | Repeatable | close, not identical | yes: the same run gives the same `run.csv` and report |
 | Use it for | checking against Phoenix's own simulation | CI and fast iteration on autos, mechanisms and geometry |
 
-Nothing changes on the real robot: `Scrimmage.fastMode()` is false on a roboRIO, so the robot always builds its
+Nothing changes on the real robot: `Scrimmage.fastMode()` is false on the robot itself, so the robot always builds its
 Phoenix IO there. Fast mode is a simulation of a Talon, not a Talon: read [What fast mode doesn't model](#what-fast-mode-doesnt-model)
 before trusting a result that only fast mode has given.
 
@@ -25,9 +25,15 @@ elevator and an arm on its carriage added. Its auto drives a 2 m PathPlanner pat
 Magic, then swings the arm to 45 degrees.
 
 ```sh
-scrimmage run scenarios/fastmode_auto.toml            # fast mode: lockstep, about 3x real time here
+scrimmage run scenarios/fastmode_auto.toml            # fast mode: lockstep, about 3x real time here (WPILib 2026)
 scrimmage run scenarios/fastmode_auto_phoenix.toml    # Phoenix mode: the same checks, in real time
 ```
+
+**The sample waits for PathPlanner.** Scrimmage runs on WPILib 2027, and PathPlanner has no 2027 release yet, so
+`examples/java_fastmode` is still a WPILib 2026 project and its scenarios (the two above, and the shooting and BUMP
+ones below) don't run until it is ported. The fast-mode library itself is built for WPILib 2027, so your own 2027
+project can use it now. The sample's numbers on this page (its speed, how closely the two modes agree, the
+shooting scores) were measured on WPILib 2026 runs, and will be measured again when the sample is ported.
 
 ## Setting up a robot project
 
@@ -48,9 +54,10 @@ real IO class (Phoenix) and a fast-mode IO class (Scrimmage) implement the same 
    !scrimmage-maven/**/*.jar
    ```
 
-   Re-run the command after upgrading scrimmage: `ScrimmageCANrange` needs library 0.4.0 or later (a build error
-   "cannot find symbol ScrimmageCANrange" means the vendored library is older: re-run it). (While Scrimmage is private, the library travels in your
-   repository; once it's public, the vendordep will point at a hosted Maven repository instead.)
+   Re-run the command after upgrading scrimmage: a WPILib 2027 project needs library 0.5.0 or later, and
+   `ScrimmageCANrange` needs 0.4.0 or later (a build error "cannot find symbol ScrimmageCANrange" means the vendored
+   library is older: re-run it). For now the library travels in your repository; there is no hosted Maven
+   repository for it yet.
 3. **Choose the IO in `RobotContainer`** with `Scrimmage.fastMode()` (true when Scrimmage sets
    `SCRIMMAGE_MODE=fast`). From the sample:
 
@@ -118,7 +125,7 @@ takes the other binding keys). A distance sensor binds its `ScrimmageCANrange` t
 ## The library
 
 The library (Java package `scrimmage.sim`, WPILib only) loads no Phoenix class. Its devices are HAL SimDevices that
-Scrimmage reads and writes like any other. Where Scrimmage isn't running (a roboRIO, a unit test without the
+Scrimmage reads and writes like any other. Where Scrimmage isn't running (the real robot, a unit test without the
 HAL), they do nothing and read 0.
 
 | Class | What it is |
@@ -229,8 +236,9 @@ the arm starts (`setPosition`). If the arm's center of gravity isn't along it (a
 ## What fast mode doesn't model
 
 Fast mode is good enough to catch an auto that no longer ends where it should, or a mechanism that no longer
-gets there in time. It is not a Talon. The [sample's scenarios](../scenarios/fastmode_auto.toml) agree with
-Phoenix mode to within about 1 cm (pose and elevator height) and a fraction of a degree (arm angle), but a robot
+gets there in time. It is not a Talon. The [sample's scenarios](../scenarios/fastmode_auto.toml) agreed with
+Phoenix mode to within about 1 cm (pose and elevator height) and a fraction of a degree (arm angle) on WPILib 2026,
+but a robot
 tuned close to its limits can pass in one mode and fail in the other. When it matters, check in Phoenix mode.
 
 **Timing**
@@ -346,7 +354,8 @@ scrimmage run scenarios/fastmode_shoot_phoenix.toml    # Shoot Left in Phoenix m
 
 The scenarios check the firing and the score with `by_time` and read the robot's own console line, and each report
 has the per-ball table ([the test range doc](test-range.md#the-report-the-viewer-and-networktables)). Fast mode
-repeats exactly, so its thresholds are the measured values: Shoot Left and Right fire all 8 preloaded FUEL by about
+repeats exactly, so its thresholds are the measured values (measured on WPILib 2026, to be measured again when
+the sample is ported): Shoot Left and Right fire all 8 preloaded FUEL by about
 2.0 s into auto and score all 8 (the last about 3.2 s in); Shoot Moving fires the 8 preloads on the move at 1.1 to 2
 m/s and scores 4 of them by 3.7 s, then collects 16 from the NEUTRAL ZONE and fires them standing, 13 of which score
 (17 in all, the last as auto ends). **Phoenix mode** runs on the wall clock, so the order of the robot loop and the
