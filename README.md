@@ -1178,7 +1178,7 @@ The browser tests (assembler and scenario editor) need Chromium: `python -m play
 on purpose (`pytest -m browser` runs only them). `SCRIMMAGE_REQUIRE_BROWSER=1` (set on CI) makes a missing browser a
 failure instead of a skip.
 
-The end-to-end tests launch the bridge and a RobotPy program and check four things:
+The end-to-end tests launch the bridge and a RobotPy program and check, among other things:
 
 - The autonomous routine completes every step and finishes within tolerance of the intended pose.
 - Physics keeps up with real time.
@@ -1192,8 +1192,8 @@ The end-to-end tests launch the bridge and a RobotPy program and check four thin
 - **Lockstep runs on Linux and Windows x64.** On Windows the package carries the extension prebuilt (no C++
   compiler). On macOS and Windows on ARM Scrimmage runs in real time: the
   robot program runs on the wall clock and physics keeps pace (about 0.5 ms of CPU per 20 ms robot loop for
-  the kitbot). For now that is waiting too: the RobotPy 2027 beta wheels `tools/robotpy_wheels.py` installs are
-  pinned for Linux and Windows x64 only, until RobotPy publishes the beta to PyPI.
+  the kitbot). RobotPy 2027's beta has no wheels for Windows on ARM yet (it has them for Linux, macOS 13 or later
+  and Windows x64), so a RobotPy robot can't run there for now.
 - **Brownout is reported, not enforced.** Battery voltage reaches the robot code, but outputs are not
   disabled below 6.8 V the way a roboRIO would.
 - **No faults and no CAN bus load.** A breaker can't trip, a wire or a CAN bus can't come loose, and a busy bus is
@@ -1204,7 +1204,7 @@ The end-to-end tests launch the bridge and a RobotPy program and check four thin
   A session refuses to start while something already listens on that port.
 - **NT values lag at `--speed max`.** Scenario checks that read NetworkTables hold the simulation briefly
   to let them settle.
-- `AnalogGyro`, PCM and pneumatics, `DutyCycleEncoder` and cameras aren't bound yet. The protocol
+- `AnalogGyro`, `DutyCycleEncoder` and cameras aren't bound yet. The protocol
   supports all of them; each needs a small binding class in `scrimmage/bindings.py`.
 - **Viewer not tested here.** The `--viewer` window couldn't be opened in the headless environment
   this was built in. The model renders offscreen (the images above), and the viewer is MuJoCo's
@@ -1262,13 +1262,14 @@ docs/match.md      match data: [match] (station, FMS, the match timer), game dat
 docs/driver-station.md  driving with the FRC Driver Station app: turning it on, Windows setup, ports, what's off
 freecad/           the FreeCAD workbench add-on (Scrimmage/), installed by `scrimmage freecad install`
 inventor/          the Inventor add-in and exporter (C#), built into dist/ by tools/build_inventor.py
-configs/           robot configs built from parts (kitbot, swerve, elevator_arm, fastmode, disc_robot,
-                   climber_robot)
+configs/           robot configs built from parts (kitbot, java_kitbot, swerve, maxswerve, maxswerve_py,
+                   elevator_arm, range_practice, fastmode*, disc_robot, climber_robot)
 scenarios/         scenario files (steps, checks, screenshots)
 examples/          blocks/ (Test tab examples: an intake, an intake that stops on a beam break, a station, a reef
                    grabber, a ladder climber, a turret shooter, a pneumatic arm, a trench, a partner push); RobotPy
                    kitbot robot program; java_kitbot/ (the kitbot in Java, WPILib 2027); robotpy_hubshift/ (2026 hub shifts from game data);
-                   robotpy_range/ (a range practice robot, configs/range_practice.toml); Java swerve (Phoenix 6) project; Java fast-mode (AdvantageKit) project; Java
+                   robotpy_range/ (a range practice robot, configs/range_practice.toml); Java swerve (Phoenix 6) project; java_maxswerve/ and robotpy_maxswerve/ (REV's MAXSwerve, Java and
+                   RobotPy); robotpy_elevator_arm/; Java fast-mode (AdvantageKit) project; Java
                    build.gradle notes; launcher/ and disc/ setups; measure/ measurement files; climb/ scripts
 shims/             CANMotor/CANEncoder shims for vendor controllers (Python tested, Java template)
 tools/plot_run.py  plots a --log CSV
