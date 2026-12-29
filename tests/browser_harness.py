@@ -107,26 +107,37 @@ def close_browser(b, grace: float = CLOSE_GRACE_S) -> None:
         done.set()
 
 
-def _parents() -> dict[int, int]:
-    """Every process's parent id (on Windows an orphan keeps its dead parent's)."""
+def _parents() -> dict[int, tuple[int, int]]:
+    """Every process's (parent id, start time). On Windows an orphan keeps its dead parent's id, and ids are reused,
+    so a process that started before the one now holding its parent's id isn't that one's child: the start times
+    (Windows file times) tell them apart. On Linux an orphan is re-parented, and the start time is 0."""
     if sys.platform == "win32":
         cmd = ["powershell", "-NoProfile", "-Command",
-               'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }']
+               'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) '
+               '$(if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { 0 })" }']
     else:
         cmd = ["ps", "-eo", "pid=,ppid="]
     try:
         out = subprocess.run(cmd, capture_output=True, text=True, timeout=30).stdout
     except Exception:  # noqa: BLE001 - the named processes are still ended
         return {}
-    pairs = (line.split() for line in out.splitlines())
-    return {int(p[0]): int(p[1]) for p in pairs if len(p) == 2 and p[0].isdigit() and p[1].isdigit()}
+    table = {}
+    for line in out.splitlines():
+        p = line.split()
+        if len(p) in (2, 3) and all(s.isdigit() for s in p):
+            table[int(p[0])] = (int(p[1]), int(p[2]) if len(p) == 3 else 0)
+    return table
 
 
-def _with_descendants(pids) -> set[int]:
-    parent = _parents()
+def _with_descendants(pids, table: dict[int, tuple[int, int]] | None = None) -> set[int]:
+    """`pids` and every process one of them started, and every process those started, and so on. A process whose
+    parent id names one of them but that started before it is another program's orphan whose parent's id was reused:
+    left alone. (A named process already gone has no start time; whatever names it as parent counts.)"""
+    table = _parents() if table is None else table
     ids, grew = set(pids), True
     while grew:
-        more = {c for c, p in parent.items() if p in ids and c not in ids and c != os.getpid()}
+        more = {c for c, (p, started) in table.items()
+                if p in ids and c not in ids and c != os.getpid() and started >= table.get(p, (0, 0))[1]}
         ids |= more
         grew = bool(more)
     return ids
