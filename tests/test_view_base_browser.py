@@ -1,6 +1,6 @@
 """Browser tests of view_base.js, the plumbing the app's 3D views share (renderer, scene and lights, the theme's
 background, resizing, drawing on demand, picking and places on screen, framing, click-or-drag), and of the Robot
-tab's view (view3d.js) and the bench shape editor's (bench_edit.js, bench_handles.js) on it.
+tab's view (view3d.js), the bench shape editor's (bench_edit.js, bench_handles.js) and the Part tab's (part3d.js) on it.
 
 Most tests import the module in the Robot tab's page and make a view of their own in a box added to the page, so
 they see the shared pieces apart from any one tab.
@@ -12,6 +12,7 @@ import pytest
 from test_assembler_browser import Server, browser, make_page  # noqa: F401  (fixtures)
 from test_theme_browser import _save_theme, WATCH_LIGHT, WATCH_DARK
 from test_bench_browser import make_bench_page, _on_stage, _open_editor, _handles_on  # noqa: F401  (fixtures)
+from test_part_browser import part_page, ARM  # noqa: F401  (fixtures)
 
 pytestmark = pytest.mark.browser
 
@@ -224,3 +225,34 @@ def test_the_bench_editors_picks_and_handles_follow_a_camera_move_before_a_frame
     assert page.evaluate("__scrimmageBench.editor.screenPos('wheel.top')") == pytest.approx(r["wheel"], abs=0.5)
     after = page.evaluate("__scrimmageBench.editor.handles.filter((h) => h.screen).map((h) => h.screen)")
     assert [c for p in after for c in p] == pytest.approx([c for p in r["handles"] for c in p], abs=0.5)
+
+
+# -- the Part tab's view, on the base --------------------------------------------------------------------------------
+def test_the_part_views_places_on_screen_follow_a_camera_move_before_a_frame(part_page):
+    """A drag turns the Part tab's camera at once; asking right then where a point and a piece show (no frame drawn
+    in between: the page's animation frames are held) gives where they show from the turned camera, not from the
+    last frame's."""
+    page, _ = part_page
+    center = page.evaluate("async () => { const b = (await import('./part.js')).view3d.solidBox();"
+                           "  return b.min.map((v, i) => (v + b.max[i]) / 2); }")   # the box's center
+    pos = page.evaluate(f"__scrimmagePart.screenPos({ARM!r})")
+    before = page.evaluate("(p) => __scrimmagePart.screenOf(p)", center)
+    # hold the animation frames (three.js brings the camera's matrices up to date as it draws), to run them later
+    page.evaluate("() => { window.__heldRaf = window.requestAnimationFrame; window.__held = [];"
+                  "        window.requestAnimationFrame = (f) => window.__held.push(f); }")
+    page.mouse.move(pos["x"], pos["y"])
+    page.mouse.down()
+    page.mouse.move(pos["x"] + 90, pos["y"] + 20)    # one move: one turn of the camera
+    page.mouse.up()
+    r = page.evaluate("""([center, arm]) => {
+      const P = __scrimmagePart;
+      return { after: P.screenOf(center), point: P.screenPoint(arm), at: P.screenPos(arm) };
+    }""", [center, ARM])
+    page.evaluate("() => { window.requestAnimationFrame = window.__heldRaf;"
+                  "        for (const f of window.__held.splice(0)) requestAnimationFrame(f); }")
+    page.evaluate("() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    assert before and r["after"] and r["at"], r
+    assert abs(r["after"]["x"] - before["x"]) + abs(r["after"]["y"] - before["y"]) > 5, (before, r)   # it turned
+    assert page.evaluate("(p) => __scrimmagePart.screenOf(p)", center) == pytest.approx(r["after"], abs=0.5)
+    assert page.evaluate("(k) => __scrimmagePart.screenPoint(k)", ARM) == pytest.approx(r["point"], abs=0.5)
+    assert page.evaluate("(k) => __scrimmagePart.screenPos(k)", ARM) == pytest.approx(r["at"], abs=0.5)

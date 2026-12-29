@@ -1,5 +1,5 @@
-// The plumbing the app's 3D views share: the Robot tab's (view3d.js) and the bench shape editor's (bench_edit.js, its
-// handles in bench_handles.js), and in time the Part tab's (part3d.js) and the live view's (live3d.js). Each view
+// The plumbing the app's 3D views share: the Robot tab's (view3d.js), the bench shape editor's (bench_edit.js, its
+// handles in bench_handles.js) and the Part tab's (part3d.js), and in time the live view's (live3d.js). Each view
 // keeps what is its own (what it draws, what a hover lights, what a click selects, its tools); this is what was
 // written four times before.
 //
