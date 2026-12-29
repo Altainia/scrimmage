@@ -36,7 +36,7 @@ RobotPy robots that use `robotpy-rev` work too, through Scrimmage's RobotPy lock
 
 1. Install robotpy-rev **2027.0.0b1** (REVLib 2027's first beta, for RobotPy 2027.1.0b1): `pip install
    robotpy-rev==2027.0.0b1`, or install Scrimmage with its `robotpy` extra (`pip install -e ".[robotpy]"`), which
-   also brings commands2. Robot code written for robotpy-rev 2026 needs porting to REVLib 2027 first, as on a real
+   brings it. commands2 comes with RobotPy's 2027 beta (`python tools/robotpy_wheels.py install`). Robot code written for robotpy-rev 2026 needs porting to REVLib 2027 first, as on a real
    robot (see [REVLib 2027](#revlib-2027)).
 2. Install the extension: `python tools/robotpy_wheels.py lockstep`, on any computer. A robot with REV SPARKs needs
    version 0.10.0 or later, and 0.11.0 or later when the config names a SPARK's CAN bus (`@CAN_S1`); **reinstall it
@@ -49,7 +49,7 @@ RobotPy robots that use `robotpy-rev` work too, through Scrimmage's RobotPy lock
    `command = ["{python}", "-m", "robotpy", "sim", "--nogui", "--ws-client", "--scrimmage-lockstep"]`. Without it the
    REV helper isn't loaded: the run warns that the SPARKs aren't being driven and tells you to add it.
 
-The robot console then shows `scrimmage rev helper: loaded (python 0.11.0)`. Bindings, parts and checks are the same
+The robot console then shows `scrimmage rev helper: loaded (python 0.12.0)`, with your extension's version. Bindings, parts and checks are the same
 as for Java; everything else on this page applies.
 
 **Create SPARKs in your robot's `__init__` or in constructors** (your subsystems, `RobotContainer`), as RobotPy's
