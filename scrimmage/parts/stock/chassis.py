@@ -1,27 +1,89 @@
-"""A rectangular drive base: frame, bumpers and a heading marker, with corner mounts for modules."""
+"""A rectangular drive base: frame, bumpers and a heading marker, with corner mounts for modules.
+
+The bumpers are four boxes, bumper_height tall with their bottom bumper_clearance above the carpet: the front and
+back ones W + 2b wide (they cover the corners), the sides L long. A gap in `bumper_gaps` is an opening in one side's
+bumper (the rules allow a break in the bumpers, so a mechanism can deploy inside the frame through it): that side's
+box is split into the pieces around its gaps, and nothing is there, so a ball rolls through. A gap's `offset` is from
+the side's middle along it, + toward the robot's left on the front and back and + toward the front on the sides."""
 
 from __future__ import annotations
 
 from . import Param, Stock, register
-from ...i18n import N_
+from ...i18n import N_, t
 
 YELLOW = [1.0, 0.9, 0.1, 1.0]
 BLUE = [0.1, 0.25, 0.85, 1.0]
 GRAY = [0.65, 0.65, 0.68, 1.0]
 
 
+SIDES = ("front", "back", "left", "right")
+MIN_PIECE = 1e-6       # m: a piece shorter than this (a gap reaching a side's end, or two gaps touching) isn't built
+
+
+def _side_span(side: str, L: float, W: float, b: float) -> float:
+    """Half the length of a side's bumper: the front and back cover the corners."""
+    return (W + 2 * b) / 2 if side in ("front", "back") else L / 2
+
+
+def _gaps_fit(gaps: list[dict], q: dict) -> str | None:
+    """None when every gap is on its side's bumper and no two on a side overlap; else the first problem, naming the
+    gap (bumper_gaps[i])."""
+    seen: dict[str, list[tuple[int, float, float]]] = {}
+    for i, g in enumerate(gaps):
+        half = _side_span(g["side"], q["length"], q["width"], q["bumper"])
+        lo, hi = g["offset"] - g["width"] / 2, g["offset"] + g["width"] / 2
+        if lo < -half - 1e-9 or hi > half + 1e-9:
+            return t("{gap} reaches past the {side} bumper's end: the gap spans {lo} to {hi} m, the bumper {start} to "
+                     "{end} m (offset is from the side's middle)", gap=f"bumper_gaps[{i}]", side=g["side"],
+                     lo=f"{lo:.4g}", hi=f"{hi:.4g}", start=f"{-half:.4g}", end=f"{half:.4g}")
+        for j, a, z in seen.get(g["side"], []):
+            if lo < z - 1e-9 and a < hi - 1e-9:
+                return t("{gap} overlaps {other} on the {side} bumper: move one, or make them one gap",
+                         gap=f"bumper_gaps[{i}]", other=f"bumper_gaps[{j}]", side=g["side"])
+        seen.setdefault(g["side"], []).append((i, lo, hi))
+    return None
+
+
+def _pieces(half: float, gaps: list[dict]) -> list[tuple[float, float]]:
+    """(start, end) along a side of the bumper left around its gaps, in order."""
+    cuts = sorted((g["offset"] - g["width"] / 2, g["offset"] + g["width"] / 2) for g in gaps)
+    out, at = [], -half
+    for lo, hi in cuts:
+        if lo - at > MIN_PIECE:
+            out.append((at, lo))
+        at = max(at, hi)
+    if half - at > MIN_PIECE:
+        out.append((at, half))
+    return out
+
+
+def bumper_geoms(p: dict) -> list[dict]:
+    """The bumper boxes: front, back, left, right, each side's pieces in order along it (+y on the front and back,
+    +x on the sides)."""
+    L, W, b, bh = p["length"], p["width"], p["bumper"], p["bumper_height"]
+    z = p["bumper_clearance"] + bh / 2          # the boxes' center: their bottom is bumper_clearance up
+    out = []
+    for side in SIDES:
+        half = _side_span(side, L, W, b)
+        for lo, hi in _pieces(half, [g for g in p["bumper_gaps"] if g["side"] == side]):
+            mid, n = (lo + hi) / 2, hi - lo
+            if side in ("front", "back"):
+                x = (L / 2 + b / 2) * (1 if side == "front" else -1)
+                box, pos = [b, n, bh], [x, mid, z]
+            else:
+                y = (W / 2 + b / 2) * (1 if side == "left" else -1)
+                box, pos = [n, b, bh], [mid, y, z]
+            out.append({"box": box, "pos": pos, "color": BLUE, "friction": 0.3, "bumper": True})
+    return out
+
+
 def build(p: dict) -> dict:
-    L, W, fh, b, inset = p["length"], p["width"], p["frame_height"], p["bumper"], p["module_inset"]
+    L, W, fh, inset = p["length"], p["width"], p["frame_height"], p["module_inset"]
     h = 0.30                                   # height the mass is spread over (frame, battery, electronics)
     m = p["mass"]
-    bumper_h = 0.12
-    bumper_z = p["bumper_clearance"] + bumper_h / 2     # the boxes' center: their bottom is bumper_clearance up
     geoms = [
         {"box": [L, W, 0.04], "pos": [0, 0, fh], "color": GRAY},
-        {"box": [b, W + 2 * b, bumper_h], "pos": [L / 2 + b / 2, 0, bumper_z], "color": BLUE, "friction": 0.3, "bumper": True},
-        {"box": [b, W + 2 * b, bumper_h], "pos": [-L / 2 - b / 2, 0, bumper_z], "color": BLUE, "friction": 0.3, "bumper": True},
-        {"box": [L, b, bumper_h], "pos": [0, W / 2 + b / 2, bumper_z], "color": BLUE, "friction": 0.3, "bumper": True},
-        {"box": [L, b, bumper_h], "pos": [0, -W / 2 - b / 2, bumper_z], "color": BLUE, "friction": 0.3, "bumper": True},
+        *bumper_geoms(p),
         {"box": [0.1, 0.04, 0.01], "pos": [L / 2 - 0.1, 0, fh + 0.025], "color": YELLOW, "collide": False},
     ]
     cx, cy, cz = p["com_offset"]
@@ -51,6 +113,11 @@ register(Stock(
      Param("bumper_clearance", "m", 0.02, N_("height of the bumpers' bottom above the carpet; with the bumpers' reach "
            "past the front wheels it sets the approach angle, the steepest ramp the robot drives onto "
            "(docs/terrain.md)"), positive=True),
+     Param("bumper_height", "m", 0.12, N_("height of the bumpers from their bottom to their top"), positive=True),
+     Param("bumper_gaps", "m", [], N_("openings in the bumpers, so a mechanism can deploy through one, each "
+           "{gap_example}; offset is from the side's middle, + to the robot's left on front and back, + forward on "
+           "the sides"), kind="gaps", choices=SIDES, check=_gaps_fit,
+           doc_keys=(("gap_example", '{ side = "front", width = 0.3, offset = 0.0 }'),)),
      Param("module_inset", "m", 0.0579, N_("distance from each frame edge to a corner mount (module center)"),
            min=0.0, max=lambda q: min(q["length"], q["width"]) / 2),
      Param("com_offset", "m", [0.0, 0.0, 0.0], N_("moves the chassis's center of mass from its usual place "

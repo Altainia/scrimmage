@@ -14,7 +14,8 @@ from ...i18n import N_, t, translated
 from ..assemble import TREAD_DAMPING, TREAD_STIFFNESS
 from ..model import Part, PartError, part_from_dict
 
-KINDS = ("float", "int", "str", "bool", "ratio", "pair", "vec3", "text")
+KINDS = ("float", "int", "str", "bool", "ratio", "pair", "vec3", "text", "gaps")
+GAP_KEYS = ("side", "width", "offset")      # a gap's keys (kind "gaps")
 
 
 @dataclass(frozen=True)
@@ -22,7 +23,9 @@ class Param:
     """One parameter of a stock part.
 
     kind: float | int | str | bool | ratio (a named choice or a number > 0) | pair ([min, max], min < max) | vec3 ([x, y, z], three finite numbers)
-    | text (any string, empty allowed; the builder checks what it means).
+    | text (any string, empty allowed; the builder checks what it means)
+    | gaps (a list of tables { side = <one of choices>, width = <m, > 0>, offset = <m, default 0> }: openings along a
+    side, such as the chassis's bumper gaps; `check` says whether they fit).
     min: inclusive lower bound. max: inclusive upper bound, or a callable(checked) -> float for a limit that
     depends on other parameters. The callable receives a dict of the parameters declared before this one, already
     checked and converted (not the later ones), so declare dependent parameters after the ones they depend on.
@@ -37,6 +40,9 @@ class Param:
     choices: tuple | None = None
     positive: bool = False
     doc_keys: tuple = ()        # (placeholder, what a student types) pairs that fill `doc`'s {placeholders}
+    # check(value, params) -> a problem in words (t(), without the "{where}: " prefix) or None: a rule the kind's own
+    # checks can't say, given the converted value and the parameters declared before this one (as a callable max)
+    check: Callable[[Any, dict], str | None] | None = None
 
     def shown_doc(self, lang: str | None = None) -> str:
         """`doc` (N_() text) in `lang` (default: the Language setting), its typed keys and values filled in."""
@@ -45,7 +51,7 @@ class Param:
     def __post_init__(self):
         if self.kind not in KINDS:
             raise ValueError(f"{self.name}: unknown kind {self.kind!r}; kinds: {', '.join(KINDS)}")
-        if self.kind in ("str", "ratio") and not self.choices:
+        if self.kind in ("str", "ratio", "gaps") and not self.choices:
             raise ValueError(f"{self.name}: kind {self.kind!r} needs choices")
         if self.choices is not None:
             object.__setattr__(self, "choices", tuple(self.choices))
@@ -151,7 +157,45 @@ def _check(p: Param, v: Any, where: str, params: dict) -> Any:
         if not ok:
             raise bad(t("{where}: {name} must be [x, y, z], three numbers{unit}, not {value}", **say))
         return [float(x) for x in v]
+    if p.kind == "gaps":
+        gaps = _gaps(p, v, bad, say)
+        problem = p.check(gaps, params) if p.check is not None else None
+        if problem:
+            raise bad(t("{where}: {problem}", where=where, problem=problem))
+        return gaps
     raise AssertionError(p.kind)
+
+
+def _number_or_none(x) -> bool:
+    return not isinstance(x, bool) and isinstance(x, (int, float)) and _finite(x)
+
+
+def _gaps(p: Param, v: Any, bad, say: dict) -> list[dict]:
+    """A "gaps" value checked: a list of {side, width, offset} (offset 0 when not given), each wrong one named by its
+    place, `<name>[i]`."""
+    if not isinstance(v, (list, tuple)) or not all(isinstance(x, dict) for x in v):
+        raise bad(t("{where}: {name} must be a list of gaps like {example}, not {value}", **say,
+                    example=f'[{{ side = "{p.choices[0]}", width = 0.3 }}]'))
+    out = []
+    for i, gap in enumerate(v):
+        at = {"where": say["where"], "gap": f"{p.name}[{i}]"}
+        for k in gap:
+            if k not in GAP_KEYS:
+                raise bad(t("{where}: {gap}: unknown key {key}; allowed: {allowed}", **at, key=repr(k),
+                            allowed=", ".join(GAP_KEYS)))
+        side = gap.get("side")
+        if side not in p.choices:
+            raise bad(t("{where}: {gap}: side must be one of {choices}, not {value}", **at,
+                        choices=", ".join(p.choices), value=repr(side)))
+        if "width" not in gap:
+            raise bad(t("{where}: {gap}: missing width", **at))
+        width, offset = gap["width"], gap.get("offset", 0.0)
+        if not _number_or_none(width) or not width > 0:
+            raise bad(t("{where}: {gap}: width must be greater than 0 (m), not {value}", **at, value=repr(width)))
+        if not _number_or_none(offset):
+            raise bad(t("{where}: {gap}: offset must be a number (m), not {value}", **at, value=repr(offset)))
+        out.append({"side": side, "width": float(width), "offset": float(offset)})
+    return out
 
 
 FAMILIES = ("chassis", "mechanisms", "swerve", "differential", "climber")
@@ -203,6 +247,8 @@ def _constraints(p: Param) -> str:
         parts.append("[min, max] with min < max")
     if p.kind == "vec3":
         parts.append("[x, y, z]")
+    if p.kind == "gaps":
+        parts.append(f"a list of {{ side = {' | '.join(map(str, p.choices))}, width, offset }}")
     if p.positive:
         parts.append("greater than 0")
     if p.min is not None:

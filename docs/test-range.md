@@ -38,8 +38,8 @@ hood and the ball's squeeze are that model, and the range adds a world around it
   field CAD. Robots drive over the bumps; see [docs/terrain.md](terrain.md) for elements and the terrain signals.
   The 2024 range ships with both SPEAKERS and AMPS, scored by a NOTE from a pinch shooter
   ([The 2024 field](#the-2024-field)).
-- Balls as MuJoCo bodies: they roll, bounce off the carpet, the hub and your robot, get pushed by your bumper and
-  fly with drag and spin lift.
+- Balls as MuJoCo bodies: they roll, bounce off the carpet, the hub and your robot, get pushed by your bumper (or
+  roll through a gap in it) and fly with drag and spin lift.
 - A robot with a hooded shooter, a hopper, one or more feeder stages and an intake. Your robot program drives their
   motors (PWM, CAN or fast-mode IO, exactly like any other motor) and reads their sensors, including beam breaks as
   DIO inputs.
@@ -567,8 +567,37 @@ report says why. A [fitted shooter](#a-bench-fit-as-the-shooter) adds `too_slow`
 | `min_surface_speed` | m/s | 0.5 | the roller's inward (positive) surface speed needed before it collects |
 
 A floor ball whose sphere touches the box while the roller turns inward at `min_surface_speed` or faster is
-collected, one at a time, if the robot has room. The balls not collected stay physical and are pushed by the bumper.
-Put the box where your real intake reaches: this is the number that decides whether a ball is picked up.
+collected, one at a time, if the robot has room. The balls not collected stay physical: they are pushed by the
+bumper, or roll through a gap in it. Put the box where your real intake reaches: this is the number that decides
+whether a ball is picked up.
+
+### An intake behind a bumper gap
+
+An over-the-bumper intake's box reaches past the bumper's face. An intake inside the frame instead takes balls in
+through a [gap in the bumpers](parts.md#bumper-height-and-gaps): give the chassis a gap where the intake is and put
+the box behind it. With the gap, a ball the robot drives at rolls in between the bumper's pieces and reaches the box;
+without it, the bumper pushes the ball along in front and the box never meets it (both are pinned in
+`tests/test_bumpers.py`).
+
+```toml
+[[part]]
+name = "drive"
+stock = "chassis"
+frame_height = 0.2                                # the frame plate's bottom 0.18 m up, above a 0.15 m FUEL
+bumper_gaps = [{ side = "front", width = 0.36 }]
+
+[shooter.intake]
+part = "intake"
+at = "drive.center"
+pos = [0.26, 0.0, 0.08]                            # inside the frame: its front edge is at 0.33 m on this chassis
+size = [0.08, 0.30, 0.16]
+rate = 8.0
+```
+
+The stock chassis's frame plate stays whole behind a gap (it is the frame perimeter inspection measures), so a ball
+reaching a box inside the frame passes under it: raise `frame_height` to leave a ball room, as a real robot's
+frame does around its intake. (A foam 2026 FUEL squeezes under a low plate anyway, the robot riding up on it.) Or put
+the box in the gap itself, between the bumper's pieces.
 
 ## Beam breaks
 

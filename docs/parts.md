@@ -773,12 +773,39 @@ parameters:
   frame_height = 0.12 m (greater than 0): height of the frame's middle above the floor
   bumper = 0.08 m (greater than 0): bumper thickness
   bumper_clearance = 0.02 m (greater than 0): height of the bumpers' bottom above the carpet; with the bumpers' reach past the front wheels it sets the approach angle, the steepest ramp the robot drives onto (docs/terrain.md)
+  bumper_height = 0.12 m (greater than 0): height of the bumpers from their bottom to their top
+  bumper_gaps = [] m (a list of { side = front | back | left | right, width, offset }): openings in the bumpers, so a mechanism can deploy through one, each { side = "front", width = 0.3, offset = 0.0 }; offset is from the side's middle, + to the robot's left on front and back, + forward on the sides
   module_inset = 0.0579 m (at least 0.0, limited by other parameters): distance from each frame edge to a corner mount (module center)
   com_offset = [0.0, 0.0, 0.0] m ([x, y, z]): moves the chassis's center of mass from its usual place [forward, left, up]; use it when a part you attach changes where the robot's weight sits
 
 slots: gyro
 mounts: front_left, front_right, back_left, back_right, center, top
 ```
+
+#### Bumper height and gaps
+
+`bumper_height` (0.12 m) and `bumper_clearance` (0.02 m, their bottom above the carpet) set where the bumpers are up
+and down: lower them to see whether a robot catches on a ramp, raise them to clear it ([terrain.md](terrain.md#approach-angle-and-breakover)).
+
+`bumper_gaps` opens the bumpers. The rules allow a break in a side's bumpers, so an intake can sit inside the frame
+and deploy (or take pieces in) through the opening instead of reaching over the bumper. Each gap names its `side`
+(`"front"`, `"back"`, `"left"` or `"right"`), its `width` (m) and its `offset` (m, default 0) from the side's middle
+along it: + toward the robot's left on the front and back, + toward the front on the left and right. The front and
+back bumpers cover the corners (`width + 2 * bumper` long); the sides are `length` long between them.
+
+```toml
+[[part]]
+name = "drive"
+stock = "chassis"
+bumper_gaps = [{ side = "front", width = 0.36 }]           # a 36 cm opening in the middle of the front
+```
+
+That side's bumper is built as the pieces around its gaps, and nothing is in the gap: a ball rolls through it to
+whatever is behind (see [an intake behind a gap](test-range.md#an-intake-behind-a-bumper-gap)). A gap reaching past
+its side's end, or overlapping another gap on the same side, is an error naming the gap (`bumper_gaps[1]`). A gap can
+reach a side's end (an opening at the corner). Every piece is a bumper geom (`bumper = true`), so inspection leaves it
+out of the frame. The Robot tab lists the gaps under the chassis's parameters, each with its side, width and offset,
+and an "Add a gap" button.
 
 ### climber
 

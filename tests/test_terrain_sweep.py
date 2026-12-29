@@ -120,6 +120,20 @@ def test_default_bumpers_stop_against_the_bump(tmp_path):
     assert result.limit_speed is None
 
 
+def test_the_bumpers_bottom_not_their_height_decides_whether_they_catch_on_the_ramp(tmp_path):
+    """bumper_clearance (the bumpers' vertical offset) is what meets the ramp; bumper_height only moves their top. The
+    raised test bumpers (0.06 m up) made short, 0.08 m tall, still cross at 1 m/s; the stock 0.02 m ones made tall,
+    0.16 m, still catch on the ramp."""
+    def with_height(clearance, height):
+        path = bump_config(tmp_path, clearance=clearance)
+        path.write_text(path.read_text().replace(f"bumper_clearance = {clearance}",
+                                                 f"bumper_clearance = {clearance}\nbumper_height = {height}", 1))
+        return sweep(path, "bump", [1.0], {}, Limits()).rows[0]
+    assert with_height(CLEARANCE, 0.08).crossed
+    caught = with_height(0.02, 0.16)
+    assert not caught.crossed and caught.peak_pitch < -3.0
+
+
 def test_cli_writes_csv_and_md(tmp_path, capsys):
     out = tmp_path / "out"
     main(["terrain", "sweep", str(bump_config(tmp_path)), "--element", "bump", "--speeds", "1:2:1",

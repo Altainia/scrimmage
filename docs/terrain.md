@@ -361,6 +361,11 @@ change. **The default can't climb the 2026 BUMP**: crawling at 1 m/s its bumper 
 nose up 7 deg. (Faster, it can bash its way on.) Real 2026 robots were built to cross it: set your chassis's
 `bumper_clearance` to your robot's. The 2023 CHARGE STATION's ramps are steeper still, 31 deg as modeled.
 
+`bumper_clearance` is the bumpers' vertical offset: lower it to see whether your robot gets stuck on a ramp, raise
+it to see what clears. `bumper_height` (0.12 m) sets how tall they are above that; their top doesn't change the
+approach angle. A chassis with [bumper gaps](parts.md#bumper-height-and-gaps) has no bumper in the gap, so what meets
+a ramp there is whatever is behind it (the frame, an intake).
+
 **Breakover.** Straddling a crest, front wheels on the far ramp and rear wheels on the near one, the frame and the
 side bumpers between the axles must clear the crest. For a bump with ramps at angle a and a wheelbase w, that's
 about clearance > (w / 2) tan(a): 0.068 m for the fast-mode robot (w = 0.508 m) on the 2026 BUMP. At 0.06 m its side
