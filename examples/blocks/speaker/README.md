@@ -96,7 +96,8 @@ are estimates from the simulation, not from a real robot.
 
 ## How much room there is
 
-**The wheel speed.** Open the spin blocks' menu and choose **Try values…** for the volts (both wheels together). At
+**The wheel speed.** Change both spin blocks' volts together and run again (**Try values…** on a spin block tries
+that block's volts alone, so only one wheel). At
 58°, 2.7 V scores and 2.6 V falls short: the NOTE catches the opening's back edge (`speaker_blue.rim_3`). Up to
 3.8 V it goes in clean; from 4.0 V to at least 4.4 V it touches the hood and still drops in.
 
@@ -112,13 +113,15 @@ The range has the AMPS too (`amp_blue`, `amp_red`), and a start `blue_amp`, 1 m 
 To try it, change the robot's start to `blue_amp` (in the Robot tab, or `start = "blue_amp"` in
 `note-shooter-standin.toml`), then in the test move `shooter.tilt` to 0° (a 30° channel), spin both wheels at 1.8 V
 (about 13.3 rps, the AMP table's 1 m row) and expect it in `amp_blue`. It scores from 1.4 V to 2.8 V
-(`tests/test_range_2024.py` runs it). The AMP isn't a second test file here because a test can't move the robot's
-start, and driving from the SUBWOOFER to the AMP with drive and turn blocks ended up to 0.36 m off the AMP's center:
+(`tests/test_range_2024.py` runs it). The AMP isn't a second test file here because the start is the robot file's (Setup's
+**Start** changes it for every test of the robot), and driving from the SUBWOOFER to the AMP with drive and turn blocks ended up to 0.36 m off the AMP's center:
 the NOTE has only 0.13 m to spare each side.
 
 ## What isn't modeled
 
-- The NOTE is rigid: a real one is foam and squashes in the pinch and against the rim.
+- The NOTE stays rigid here: one in the robot, or just shot, never turns soft
+  ([The soft NOTE](../../../docs/test-range.md#the-soft-note)). A real one is foam and squashes in the pinch and
+  against the rim.
 - The NOTE has drag in the air but no lift.
 - The pinch model's exit speed isn't validated against the bench yet.
 - A NOTE counts when it goes through the opening; what it does inside the SPEAKER isn't modeled.

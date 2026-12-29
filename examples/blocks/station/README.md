@@ -64,7 +64,7 @@ Each ball takes about 0.6 s to roll down the chute and fly over the bin's front 
 bounces off the back wall. The fifth is in at about 5 s, the feeding stops, and the run waits for the balls to come to
 rest before the last check.
 
-**Is it luck?** One seed is one draw. **New shuffle** in the Setup column picks a new seed (it changes `seed` in
+**Is it luck?** One seed is one draw. **New shuffle** in the Setup tab picks a new seed (it changes `seed` in
 `[setup]`), so you can check the result wasn't a lucky draw. To try many at once, use **Try values…** on the seed:
 one run per seed, each with a row in the table. Seeds 1 to 8 all give 5 of 5 today.
 
@@ -76,7 +76,7 @@ the ones already in, and the more likely one bounces out.
 **The check.** Change `at_least = 80.0` in the last block. A ball that bounces out counts against it: `5 of 6 made it
 in (83%)` still passes 80%, `5 of 7 (71%)` doesn't.
 
-**The station.** In the Setup column, the station's row has its interval, stock and spreads. Make the spread wider
+**The station.** In the Setup tab, the station's group has its interval, stock and spreads. Make the spread wider
 (say 10° of yaw) and try a few seeds to see where balls start to miss. Without the spread (delete the `station = ...`
 line), every ball is fed the same way and every seed gives the same run.
 

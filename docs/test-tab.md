@@ -24,9 +24,10 @@ A test is a file that ends in `.test.toml`. Three ways to get one:
 
 - **From the Part tab.** When your parts are built (the bottom bar says **Parts up to date**), press **Test it**. See
   [The stand-in robot](#the-stand-in-robot).
-- **From the Test tab's chooser.** On a page with no test open (or **A test…** with `scrimmage edit` and no file),
-  press **Test**, then **New test…**. Press **From a CAD file…** to go through the Part tab first, or pick a robot file
-  you already have (the open one comes first) and press **Make the test**.
+- **From the Test tab's chooser.** On a page with no test open, press the **Test** tab (or **A test…** on the start
+  page of `scrimmage edit` with no file), then **New test…**. **Open ▾**, **New test…** does the same from any page.
+  Press **From a CAD file…** to go through the Part tab first, or pick a robot file you already have (the open one
+  comes first) and press **Make the test**.
 - **An existing test.** `scrimmage edit examples/blocks/ladder_climber/climb.test.toml`.
 
 **A part with a grabber** (a body named claw, grabber, gripper or jaw, and no hook) is put on the **reef** field. Its
@@ -36,7 +37,8 @@ jaws close with negative volts, flip the sign.
 
 A new test starts with blocks that do something on its robot, so you can press **Run** right away: it drives 0.3 m
 first when the robot can drive and the field has bars, then spins the first mechanism motor (or moves a lone hinge to
-45°).
+45°). On a field with a station it starts with the station blocks instead ([Add the station
+blocks](#feeding-from-a-station)).
 
 ## The three columns
 
@@ -80,7 +82,7 @@ The bottom bar says whether the test is saved and how many blocks it has.
 |---|---|
 | **spin** *motor* **at** *V* **V** | Runs a motor at that many volts (-12 to 12). It keeps going until a later block changes that motor. |
 | **move** *joint* **to** *number* *unit* | Drives a joint to a position and waits until it gets there. |
-| **drive** *direction* *number* **m** or **s** | Drives the robot that far in a direction (**forward**, **back**, **left** or **right**; a minus number with **forward** drives back; **back**, **left** and **right** refuse one), or for that many seconds, then stops. |
+| **drive** *direction* *number* **ft** (**m** in Metric) or **s** | Drives the robot that far in a direction (**forward**, **back**, **left** or **right**; a minus number with **forward** drives back; **back**, **left** and **right** refuse one), or for that many seconds, then stops. |
 | **turn** *left or right* *number* **°** | Turns the robot on the spot that many degrees (up to 720). |
 | **start feeding** *station*, **stop feeding** *station*, **feed one from** *station* | A human player station puts balls on the field. See [Feeding from a station](#feeding-from-a-station). |
 | **aim** *turret* **at** *goal* | Keeps a turret pointed at a goal's center from now on, while the robot drives and turns. It takes no time. See [Aiming](#aiming). |
@@ -92,9 +94,10 @@ The bottom bar says whether the test is saved and how many blocks it has.
 | **repeat until** *check* | Does the blocks inside again and again until the check is true. |
 | **expect** *check* **the whole time** | Checks something at this point in the test. Tick the box to check it all the way from here to the end of the run. |
 
-**A move block always has its unit.** It is **°** for a joint that turns and **in** for one that slides (the unit
-switches for you when you pick the joint). **m** is there too. The file always says the unit, so a number is never
-guessed.
+**A move block always has its unit.** It is **°** for a joint that turns and a length for one that slides (the unit
+switches for you when you pick the joint). Lengths show in your [Units setting](settings.md#units): **in** in
+Imperial, **mm** in Metric, and a drive's distance in **ft** or **m**. The file always says its unit (`"deg"`, `"in"`
+or `"m"`), so a number is never guessed, and switching Units doesn't change the file.
 
 **Drive and turn work on a tank drive or a swerve drive.** A tank drive (the kitbot's kind of drivetrain,
 `differential` in the parts list) is a wheel on each side with its own motor. A swerve drive has a steer motor and a
@@ -113,7 +116,7 @@ block's volts, and keeps that push until it gets there, so a robot that breaks f
 from nothing each time.
 Any other robot (mecanum, say) has no **drive** or **turn** block: spin the drive motors one by one instead. The
 problem text on such a robot is "drive works on a tank or swerve drive; spin the drive motors instead". A robot with
-no drivetrain at all gets the problem "drive needs a drivetrain".
+no drivetrain at all gets the problem "drive needs a drivetrain; this robot has none".
 
 **A motor in a block needs a device ID.** A **spin**, **stop**, **move** or **aim** block works through the robot's
 motor bindings, so the motor's slot must have an ID in the robot. See [Troubleshooting](#troubleshooting). When
@@ -148,8 +151,8 @@ tick the bodies a piece lands in or is held by: a hopper, an intake, a claw. A p
 inside one of those bodies' boxes (the box around the body's shapes, so the space inside a bin counts) and it is off
 the carpet (the robot carries it, as for *piece* **in** *body*), or when one of them holds it as the run ends (a grabber's jaws count too; "held" is
 under [Holding a piece](#holding-a-piece)). A new test ticks the bodies named hopper, intake, indexer, claw, grabber,
-gripper or jaw for you. If you use **in the hopper** or **made it in** with nothing ticked, the problem says "tick where
-a piece should end up in Setup". The test file keeps this under `hopper` in `[test]`.
+gripper or jaw for you. If you use **in the hopper** or **made it in** with nothing ticked, the problem says "tick what
+holds a piece in Setup: the bodies a piece lands in or is held by". The test file keeps this under `hopper` in `[test]`.
 
 **A ball and any other piece differ in one rule.** A held *piece that isn't a ball* counts as in, wherever the hand
 that holds it is. A *ball* keeps the box rule: it is in only inside a ticked body's box, and a ball resting on a ticked
@@ -216,8 +219,8 @@ has these axes (five for a piece that isn't a ball). Tick the ones to spread ove
 
 | Axis | Moves the ball |
 |---|---|
-| **Offset across (in)** | left (+) or right (-) of the robot's center line |
-| **Distance ahead (in)** | nearer or farther along the robot's heading |
+| **Offset across (in)** (mm in Metric) | left (+) or right (-) of the robot's center line |
+| **Distance ahead (in)** (mm in Metric) | nearer or farther along the robot's heading |
 | **Angle (degrees)** | the robot's start heading turns by this, counterclockwise from above, so it approaches at an angle |
 | **Turned (degrees)** | the ball turned about the vertical. It does nothing to a round ball. For another piece it reads **Facing**: 0 lies in line with the robot's path, 90 across it |
 | **Tipped up (degrees)** | (pieces that aren't balls) the piece's long axis tipped up from lying: 0 lying on its side, 90 standing on end |
@@ -706,7 +709,8 @@ is fixed, and the file can't change it.
 ## Playing a match
 
 A range with a `[game]` (see [the test range](test-range.md)) knows a match's phases and what each goal is worth. Put
-`match = true` in the test's `[test]` table and the Test tab plays the blocks as a match:
+`match = true` in the test's `[test]` table (or tick **This test is a match** under **Match** in Setup) and the Test
+tab plays the blocks as a match:
 
 ```toml
 [test]
@@ -724,7 +728,8 @@ match = true
 - **The pause disables the robot.** Every motor goes to neutral and the air is held, as a real robot held disabled
   would. Blocks keep running: a **drive** for 6 s that starts in auto counts the pause in its 6 s and starts the motors
   again when teleop begins.
-- **The length is the game's.** `time_limit` can't be given with `match = true`: the test file is refused.
+- **The length is the game's.** `time_limit` can't be given with `match = true`: the test file is refused. Ticking
+  the box in Setup takes the time limit out for you, and unticking it doesn't put it back.
 - **The phase check.** **match is in** *auto*, *pause* or *teleop* works in **wait until** (to wait for teleop) and in
   **expect**. In a file: `{ match = { phase = "teleop" } }`. A **wait until** for a phase has no 10 s limit: it waits
   for as long as the match has left, unless you give it a **Give up after** time of your own.
@@ -808,13 +813,18 @@ file; Undo and Redo take back changes to the blocks only, so they are off in thi
 - **Shuffle** and **New shuffle**: which draw of the spreads the stations feed.
 - **Floor spread.** Where the floor ball is tried. See [Floor spreads](#floor-spreads).
 - **Partner robot.** A second robot with no program, ahead of yours. See [A partner robot](#a-partner-robot).
+- **Match.** On a field with a game, **This test is a match** plays the blocks as a match. See
+  [Playing a match](#playing-a-match).
+- **Settings for another field.** A test made on another field can have settings this field can't use (a station
+  that isn't here, say). Setup lists them, each with a **Clear** button: clear them to run the test here.
 - **Add the station blocks.** Adds the starter feeding blocks to a test that has none. On a robot with a grabber it adds
   start feeding, wait until a piece is held by the grabber, stop feeding (the hopper starter can't succeed there).
 - **The robot (weight and center of mass).** These appear when the robot's base is the stock chassis, which a stand-in
   robot always is. **Weight** is everything that isn't one of the robot's parts (frame, battery, bumpers). The center of
-  mass is forward, left and up, in meters. These also change the robot file and **Undo** takes them back.
+  mass is forward, left and up, in your Units setting's length. These also change the robot file, and the Robot tab's
+  **Undo** takes them back.
 - **Where the parts are mounted.** For each part that isn't the base or the drivetrain: how far it is moved from where
-  it attaches, forward (x), left (y), up (z) in meters, and turned (yaw) in degrees.
+  it attaches, forward (x), left (y), up (z) in inches (millimeters in Metric), and turned (yaw) in degrees.
 
 A **Try values…** button sits beside the weight, the center of mass and each mount. See [Trying values](#trying-values-sweeps).
 If the robot file can't be changed (it has an error, or it is read-only), Setup says why and the boxes are off.
@@ -860,7 +870,7 @@ comparing before and after honest.
 A sweep runs the test once for each value of one number, to see which works best.
 
 1. Right-click a block (or open its menu) and choose **Try values…** for the number it has: a **spin**'s volts, a
-   **move**'s target, a **wait**'s seconds or a **drive**'s distance or seconds, or a **turn**'s degrees. Or press **Try values…** beside the
+   **move**'s target, a **wait**'s seconds or a **drive**'s distance or seconds. Or press **Try values…** beside the
    weight, center of mass or a mount in Setup, or beside a station's boxes (interval, stock, a spread) or the shuffle.
 2. Type **From**, **To** and **Steps**, or type the values yourself. **At most 12 values** at a time.
 3. Run it. The table has one row per value (how it ended, and a tick or a cross for each check), and a chart of how the
@@ -884,8 +894,8 @@ row is the same, because nothing varies.
 ## Kept runs
 
 Every run is kept so you can replay it later, in a folder next to the test file. For `climb.test.toml` it is
-`climb-runs/`. Scrimmage keeps **the last 10 runs and the last 3 sweeps**, and deletes older ones. A run you stopped
-doesn't count.
+`climb-runs/`. Scrimmage keeps **the last 10 runs, the last 3 sweeps and the last 3 spreads**, and deletes older ones.
+A run you stopped doesn't count.
 
 The runs hold the robot's shape, so they can be big for a detailed CAD robot. They are results, not source. If your
 team keeps its robot in git, add this line to `.gitignore`:
@@ -927,7 +937,8 @@ took part and where each went ([Shooting](#shooting)), and keeps the run in `<te
 The exit code is **0** when the test finished and every check passed, **1** when it didn't, and **2** when it couldn't
 run (a bad test file, a robot that won't build, a folder it can't write).
 
-`scrimmage test spread` runs a test once per placement of its floor spread and says which were picked up. An AI agent
+`scrimmage test spread` runs a test once per placement of its floor spread and says which were picked up (exit code
+**0** when every one was, **1** when not, **2** when it couldn't run). An AI agent
 connected through MCP ([install step 5](getting-started/install.md#5-optional-connect-claude-code)) has three
 tools. **`test_run`** runs a test file and returns the sentence, the status, the checks, each signal's range and the
 folder the run is kept in (the Test tab replays it). **`test_sweep`** tries one number at up to 12 values. Both take an
@@ -935,7 +946,7 @@ absolute path. **`test_spread`** runs the floor spread. The agent writes the `.t
 
 ## The examples
 
-Fourteen worked examples are in `examples/blocks/`. Each has a README with the story, the blocks and how to change them.
+Fifteen worked examples are in `examples/blocks/`. Each has a README with the story, the blocks and how to change them.
 
 - **`examples/blocks/intake`**, a roller and bin that take a ball off the carpet. Run it and it finishes at 3.3 s
   with the ball in the bin. The README has a sweep of the roller's voltage.
@@ -943,6 +954,9 @@ Fourteen worked examples are in `examples/blocks/`. Each has a README with the s
   at the ball until the beam breaks, then everything stops. The beam breaks at 2.0 s, when the ball rolls into the
   bin, and the run finishes at 3.0 s with the ball resting in the bin. The README moves the beam to the intake's mouth,
   where it breaks too soon and leaves the ball outside, and tries the roller's voltage.
+- **`examples/blocks/canrange`**, the same intake and test with the bin's sensor read as a CTRE CANrange on CAN, not a
+  beam break on a DIO. It finishes with the ball in the bin, as the beam example does. The README has the robot code
+  and why its field of view is narrowed.
 - **`examples/blocks/station`**, a bin over the whole top of a stand-in robot, with its bumpers against the human player
   station's chute. It starts feeding, waits until 5 balls are in, stops, and expects at least 80% of the fed balls to
   have made it in. Its station has a small spread, so the shuffle means something. The README tells of the first try

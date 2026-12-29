@@ -35,6 +35,6 @@ scrimmage test run examples/blocks/match/auto.test.toml
 
 ## What isn't modeled
 
-The points here are the SPEAKER, the AMP, LEAVE and the ONSTAGE climb. These aren't modeled: AMPLIFICATION,
-Coopertition, MELODY, ENSEMBLE, the HARMONY, SPOTLIT and TRAP points, and fouls. LEAVE is judged for the blue
-alliance, since the range's starts are blue.
+The points here are the SPEAKER, the AMP, LEAVE, the ONSTAGE climb and HARMONY (see `../chain-climb`). These aren't
+modeled: AMPLIFICATION, Coopertition, MELODY, ENSEMBLE, the SPOTLIT and TRAP points, and fouls (the range's rules are
+reported when broken, but cost no points). LEAVE is judged for the blue alliance, since the range's starts are blue.
