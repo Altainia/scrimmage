@@ -2,7 +2,7 @@
 // it and rings to turn it, each dragged. They show only while they are turned on (setShown: the view's Handles button,
 // or H), so a press on the shape is otherwise the camera's. Whether they show or not, Ctrl (⌘ on macOS) + drag on a
 // face of the selected shape resizes that face, Shift + drag on one moves the shape along that face's axis, and
-// Ctrl+Shift + drag on it turns it about the bench axis nearest the line of sight (that axis's ring). Anything else
+// Ctrl+Shift + drag on one turns it about that face's axis (the ring most along it). Anything else
 // is the camera's (orbitpivot.js).
 //
 //   handlesFor(section, values, info) -> [{kind: "move" | "face" | "turn", axis, face?, keys}]
@@ -258,7 +258,7 @@ function geom(spec, st) {
   if (spec.kind === "face") {
     const sign = spec.face[0] === "-" ? -1 : 1;
     if (spec.face === "rim") {   // a bar's part way along it, clear of the arrows at its middle
-      const dir = perpDir(st.u, spec.axis), along = st.section === "bar" ? st.L * 0.3 : 0;
+      const dir = spec.dir ? V(spec.dir).normalize() : perpDir(st.u, spec.axis), along = st.section === "bar" ? st.L * 0.3 : 0;
       return { origin: st.mid.clone().addScaledVector(st.u, along).addScaledVector(dir, st.D / 2), dir };
     }
     if (spec.face.endsWith("side")) { const dir = st.u.clone().multiplyScalar(sign); return { origin: st.c.clone().addScaledVector(dir, st.W / 2), dir }; }
@@ -765,28 +765,39 @@ export function attachHandles(ctx) {
   }
 
   // A Ctrl (⌘) or Shift press on a face of the selected shape: {spec, grab} to drag, or null (the camera's). With
-  // both, a turn about the bench axis nearest the line of sight: the ring whose axis is most along it.
+  // both, a turn about the pressed face's axis: the ring whose axis is most along the face's normal.
   function faceDrag(e) {
     if (!handles.length) return null;
     rayAt(e.clientX, e.clientY);
     const hits = ray.intersectObjects(ctx.meshesOf(last.sel).filter((m) => m.isMesh), false).filter((x) => x.face);
     if (!hits.length) return null;
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey) {
+    const hit = hits[0];
+    const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+    if (n.dot(ray.ray.direction) > 0) n.negate();   // the side facing the camera
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey) {   // turn about the pressed side's normal: the ring most along it
       place();
       let ring = null, bd = -1;
       for (const hd of handles) {
         if (hd.spec.kind !== "turn") continue;
-        const d = Math.abs(hd.normal.dot(ray.ray.direction));
+        const d = Math.abs(hd.normal.dot(n));
         if (d > bd) { bd = d; ring = hd; }
       }
       return ring ? { spec: ring.spec, grab: null } : null;
     }
-    const hit = hits[0];
-    const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
-    if (n.dot(ray.ray.direction) > 0) n.negate();   // the side facing the camera
     let best = null, bd = 0.6;
     for (const hd of handles) if (hd.spec.kind === "face" && hd.dir.dot(n) > bd) { bd = hd.dir.dot(n); best = hd; }
-    if (e.ctrlKey || e.metaKey) return best ? { spec: best.spec, grab: hit.point.clone() } : null;
+    if (e.ctrlKey || e.metaKey) {
+      // a wheel's or bar's round side, wherever it is pressed: its diameter, out the way the press faces (its one
+      // square is on one side only)
+      const rim = handles.find((hd) => hd.spec.kind === "face" && hd.spec.face === "rim");
+      const st = rim && stateOf(ctx, last.sel);
+      if (rim && st && Math.abs(n.dot(st.u)) < 0.5) {
+        const out = hit.point.clone().sub(st.mid);
+        out.addScaledVector(st.u, -out.dot(st.u));
+        if (out.lengthSq() > 1e-12) return { spec: { ...rim.spec, dir: out.normalize().toArray() }, grab: hit.point.clone() };
+      }
+      return best ? { spec: best.spec, grab: hit.point.clone() } : null;
+    }
     const moves = handles.filter((hd) => hd.spec.kind === "move");
     if (!moves.length) return null;
     if (moves.length === 1) {   // a wheel sharing its shaft: along the shaft only
