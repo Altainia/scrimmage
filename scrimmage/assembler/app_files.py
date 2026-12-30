@@ -58,8 +58,8 @@ def _not_opened(path: Path) -> str | None:
                       name=path.name, command=f"scrimmage climb run <robot config> --script {path.name}")
     if kind == "range":
         return i18n.t("{name} is a range file (a season's field: its goals, pieces and starts), which the editor doesn't "
-                      "open: check it with {check}, or use it from a robot config's [range] (docs/test-range.md)",
-                      name=path.name, check=f"scrimmage range check {path.name}")
+                      "open: check it with {check}, or use it from a robot config's {range_table} (docs/test-range.md)",
+                      name=path.name, check=f"scrimmage range check {path.name}", range_table="[range]")
     return None
 
 
