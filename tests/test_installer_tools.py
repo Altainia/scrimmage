@@ -625,7 +625,65 @@ def test_modify_rejects_unknown_parts(tmp_path, postinstall, pip_calls):
     assert pip_calls == []
 
 
-def test_modify_removing_robot_is_not_yet_supported(tmp_path, postinstall, pip_calls, capsys):
+def test_robot_only_keeps_what_the_base_needs(postinstall):
+    dists = {"scrimmage": ["numpy", 'pyntcore; extra == "nt"', 'robotpy-cli; extra == "robotpy"'],
+             "numpy": [], "pyntcore": ["robotpy-wpiutil", "numpy"], "robotpy-wpiutil": [],
+             "robotpy-cli": ["tomli"], "tomli": [], "scrimmage-lockstep": ["numpy"]}
+    extras = {"scrimmage": ["nt", "robotpy", "mcp"]}
+    assert postinstall.robot_only(dists, extras, ["scrimmage[mcp]"], ["scrimmage[robotpy,nt]", "scrimmage-lockstep"]) \
+        == ["pyntcore", "robotpy-cli", "robotpy-wpiutil", "scrimmage-lockstep", "tomli"]
+
+
+def test_robot_only_ignores_requirements_not_installed(postinstall):
+    dists = {"scrimmage": ['gone; extra == "nt"'], "scrimmage-lockstep": ["absent>=1", "Some_Pkg"],
+             "some-pkg": []}
+    assert postinstall.robot_only(dists, {"scrimmage": ["nt"]}, ["scrimmage"], ["scrimmage[nt]", "scrimmage-lockstep",
+                                                                              "never-installed"]) \
+        == ["scrimmage-lockstep", "some-pkg"]
+
+
+def test_modify_removes_robot_then_checks(tmp_path, postinstall, pip_calls, monkeypatch):
     root = _installed_root(tmp_path)
+    monkeypatch.setattr(postinstall, "_robot_walk", lambda root, log: ["pyntcore"])
+    assert postinstall.main(_modify(root, tmp_path / "plugins", "", "robot")) == 0
+    assert pip_calls == [["uninstall", "-y", "pyntcore"], ["check"]]
+
+
+def test_modify_remove_robot_with_nothing_to_remove_still_checks(tmp_path, postinstall, pip_calls, monkeypatch):
+    root = _installed_root(tmp_path)
+    monkeypatch.setattr(postinstall, "_robot_walk", lambda root, log: [])
+    assert postinstall.main(_modify(root, tmp_path / "plugins", "", "robot")) == 0
+    assert pip_calls == [["check"]]
+
+
+def test_modify_remove_robot_fails_when_check_fails(tmp_path, postinstall, monkeypatch, capsys):
+    root = _installed_root(tmp_path)
+    monkeypatch.setattr(postinstall, "_robot_walk", lambda root, log: ["pyntcore"])
+    monkeypatch.setattr(postinstall, "_run_pip", lambda r, args, log: 1 if args == ["check"] else 0)
     assert postinstall.main(_modify(root, tmp_path / "plugins", "", "robot")) == 1
-    assert "not yet" in capsys.readouterr().err
+    assert "Repair" in capsys.readouterr().err
+
+
+def test_modify_remove_robot_fails_when_uninstall_fails_or_walk_fails(tmp_path, postinstall, monkeypatch, capsys):
+    root = _installed_root(tmp_path)
+    calls = []
+    monkeypatch.setattr(postinstall, "_robot_walk", lambda root, log: ["pyntcore"])
+    monkeypatch.setattr(postinstall, "_run_pip", lambda r, args, log: calls.append(args) or 1)
+    assert postinstall.main(_modify(root, tmp_path / "plugins", "", "robot")) == 1
+    assert calls == [["uninstall", "-y", "pyntcore"]] and "Repair" in capsys.readouterr().err
+
+    def walk_fails(root, log):
+        raise ValueError("the walk broke")
+    monkeypatch.setattr(postinstall, "_robot_walk", walk_fails)
+    assert postinstall.main(_modify(root, tmp_path / "plugins", "", "robot")) == 1
+    err = capsys.readouterr().err
+    assert "the walk broke" in err and "Repair" in err
+    assert calls == [["uninstall", "-y", "pyntcore"]]
+
+
+def test_robot_walk_subcommand_prints_json(tmp_path, postinstall, monkeypatch, capsys):
+    root = _installed_root(tmp_path)
+    monkeypatch.setattr(postinstall, "_installed_dists", lambda: ({"scrimmage": ['x; extra == "nt"'], "x": []},
+                                                                   {"scrimmage": ["nt"]}))
+    assert postinstall.main(["robot-walk", "--root", str(root)]) == 0
+    assert json.loads(capsys.readouterr().out) == ["x"]
