@@ -6,7 +6,7 @@
 // for poses, field picks and drive distances.
 //   fmt(0.1016, "length")        "4 in" or "101.6 mm"
 //   toDisplay(si, kind)          the number in the shown unit;  fromDisplay(v, kind) back to SI
-//   shown(si, kind)              an input box's text for si ("4", two more places than fmt)
+//   shown(si, kind)              an input box's text for si ("4"; up to two more places than fmt when exact)
 //   name(kind)                   "in" or "mm"
 //   parse(text, kind)            a typed "4", "4 in" or "100mm" in SI, or {error} saying plainly what to type
 //   convert(text, kind, from)    text typed in system `from`, in the setting now (a box typed in across a change)
@@ -75,13 +75,24 @@ export function number(v, decimals) {
   return text === "0" || v >= 0 ? text : `-${text}`;
 }
 
-// The number an input box shows for `si` (no unit name; "" for none): two more places than fmt, so a typed value
-// reads back as typed. A box whose text is still this is unchanged: save its SI value, not this rounding of it.
-// `sys`: in that system rather than the setting's (what a box showed before a Units change).
+// The number an input box shows for `si` (no unit name; "" for none): up to `extra` places more than fmt when the
+// value is exact at that many, so a typed value reads back as typed (4.7244 in), else fmt's places, so a value from
+// the other system doesn't show digits of conversion (190 mm is 7.48 in, not 7.48031). A box whose text is still this
+// is unchanged: save its SI value, not this rounding of it. `sys`: in that system rather than the setting's (what a
+// box showed before a Units change).
 export function shown(si, kind, extra = 2, sys = system) {
   if (typeof si !== "number" || !Number.isFinite(si)) return si === null || si === undefined ? "" : String(si);
-  return number(toDisplay(si, kind, sys), unit(kind, sys).decimals + extra);
+  const v = toDisplay(si, kind, sys), d = unit(kind, sys).decimals;
+  for (let p = d; p <= d + extra; p++) {
+    const text = number(v, p);
+    if (Math.abs(Number(text) - v) <= 1e-9 * Math.max(1, Math.abs(v))) return text;
+  }
+  return number(v, d);
 }
+
+// Text typed in one system written in the other, to every place a box takes (fmt's and two more): the typed value as
+// near as the box can say it, since it is saved as converted (unlike shown's rounding of an unchanged box).
+const typedText = (v, kind) => number(toDisplay(v, kind), unit(kind).decimals + 2);
 
 // Text typed in `from` (a box being typed in when the Units setting changed), in the setting now: the same value,
 // converted ("4" typed in inches is "101.6" in millimeters; each of a list "1, 2" too). Text that isn't a value yet
@@ -93,7 +104,7 @@ export function convert(text, kind, from) {
     if (part.trim() === "") return part;
     const v = parse(part, kind, from);
     if (typeof v !== "number") return part;
-    return part.match(/^\s*/)[0] + shown(v, kind) + part.match(/\s*$/)[0];
+    return part.match(/^\s*/)[0] + typedText(v, kind) + part.match(/\s*$/)[0];
   }).join(",");
 }
 

@@ -742,7 +742,7 @@ def test_the_start_picker_shows_and_takes_the_chosen_units(code_page, tmp_path):
     page.wait_for_function("document.querySelector('#start-exact').textContent.includes('3.761 m')")
     # the other system's unit is refused, saying why; emptied again, the box is no longer an error
     reopen()
-    assert page.input_value("#sp-y") == "3.76123"
+    assert page.input_value("#sp-y") == "3.761"     # 3.761232 m: the read-out's places; unchanged, it saves exactly
     pose = _raw(cfg)["robot"]["start_pose"]
     page.fill("#sp-x", "8 ft")
     page.click("#sp-ok")

@@ -639,6 +639,50 @@ def test_the_field_drawings_grid_is_in_the_chosen_units(scenario_page):
     assert {"1", "2", "3"} <= set(texts) or {"2", "4", "6"} <= set(texts), texts   # 1 m lines (every other when small)
 
 
+_FIELD_TEXT_BOXES = """async (width) => {
+  // the field drawn as the maps draw it (fitField, drawField, drawSides), at `width` CSS pixels, with every text's box
+  const f = await import('./fieldpick.js');
+  const geo = f.fieldGeometry({});
+  const fit = f.fitField(geo.floor.bounds, width);
+  const canvas = document.createElement('canvas');
+  canvas.width = fit.W; canvas.height = fit.H;
+  const ctx = canvas.getContext('2d');
+  const boxes = [];
+  const real = ctx.fillText.bind(ctx);
+  ctx.fillText = (text, x, y) => {
+    const m = ctx.measureText(text), w = m.width, h = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+    const q = ctx.getTransform().transformPoint(new DOMPoint(x, y)), px = q.x, py = q.y;   // (the legend translates)
+    const left = px - (ctx.textAlign === 'right' ? w : ctx.textAlign === 'center' ? w / 2 : 0);
+    const top = py - m.actualBoundingBoxAscent;
+    boxes.push({ text: String(text), left, right: left + w, top, bottom: top + h });
+    return real(text, x, y);
+  };
+  f.drawField(ctx, geo, fit.wpx);
+  f.drawSides(ctx, geo, fit.wpx);
+  return { W: fit.W, H: fit.H, boxes };
+}"""
+
+
+@pytest.mark.parametrize("width", [300, 640])
+def test_the_field_maps_labels_fit_on_the_canvas_and_red_clears_the_axes_legend(scenario_page, width):
+    """The grid's labels have room of their own around the field in pixels (they are text: a border in meters was
+    too thin on a small map such as Drive's Poke map, 300 px, and cut "-10" off), and RED, in the floor's top right
+    corner like the axes legend, sits left of the legend instead of under it."""
+    page, _ = scenario_page("fake_fail.toml")
+    got = page.evaluate(_FIELD_TEXT_BOXES, width)
+    W, H, boxes = got["W"], got["H"], got["boxes"]
+    assert W <= width
+    for b in boxes:
+        assert b["left"] >= 0 and b["right"] <= W and b["top"] >= 0 and b["bottom"] <= H, (b, W, H)
+    for k, a in enumerate(boxes):
+        for b in boxes[k + 1:]:
+            apart = a["right"] <= b["left"] or b["right"] <= a["left"] or a["bottom"] <= b["top"] or b["bottom"] <= a["top"]
+            assert apart, (a, b)
+    red = next(b for b in boxes if b["text"] == "RED")
+    x_label = next(b for b in boxes if b["text"] == "x")     # the legend's leftmost text, at the end of its x arrow
+    assert red["right"] < x_label["left"], (red, x_label)
+
+
 def test_scenario_run_fail_fix_with_field_picker_then_pass(scenario_page):
     page, scn = scenario_page("fake_fail.toml")
     page_units(page, "metric")      # the numbers below are meters
@@ -1259,9 +1303,26 @@ def test_a_redraw_after_a_trailing_point_keeps_the_decimal(make_page):
 
 
 def _shown(si: float, kind: str, system: str) -> str:
-    """What a units.js number box shows for `si` (units.shown: two places more than fmt)."""
+    """What a units.js number box shows for `si` (units.shown: up to two places more than fmt when that's exact, else
+    fmt's places)."""
     from scrimmage.units import TABLE, number, to_display
-    return number(to_display(si, kind, system), TABLE[system][kind].decimals + 2)
+    v, d = to_display(si, kind, system), TABLE[system][kind].decimals
+    return next((number(v, p) for p in range(d, d + 3) if abs(float(number(v, p)) - v) <= 1e-9 * max(1.0, abs(v))),
+                number(v, d))
+
+
+def test_a_number_box_shows_a_converted_value_to_the_readouts_places_and_a_typed_one_as_typed(make_page):
+    """A box shows up to two places more than the read-out only when the value is exact at that many (a typed 4.7244
+    in reads back as typed); a value from the other system (190 mm is 7.4803149... in) shows the read-out's places
+    instead of five digits of conversion. Text converted when Units changes mid-typing keeps all of them (A6)."""
+    page, _ = make_page("elevator_arm.toml")
+    got = page.evaluate("""async () => {
+      const u = await import('./units.js');
+      return [u.shown(0.19, 'length'), u.shown(4.7244 * 0.0254, 'length'), u.shown(0.1, 'length'),
+              u.shown(0.12, 'length'), u.shown(46, 'mass'), u.shown(1.2 * 0.45359237, 'mass'), u.shown(0.0254, 'length'),
+              u.shown(-0.19, 'length'), u.shown(0, 'length'), u.convert('110', 'length', 'metric')];
+    }""")
+    assert got == ["7.48", "4.7244", "3.937", "4.724", "101.41", "1.2", "1", "-7.48", "0", "4.33071"]
 
 
 def test_the_inspector_shows_and_takes_the_chosen_units(make_page):
@@ -1272,7 +1333,7 @@ def test_the_inspector_shows_and_takes_the_chosen_units(make_page):
     elevator = lambda: next(p for p in tomllib.loads(cfg.read_text())["part"] if p["name"] == "elevator")  # noqa: E731
     page.evaluate("__scrimmage.select('elevator')")
     page.wait_for_selector("#insp-pos-0")
-    assert page.input_value("#insp-pos-0") == "3.93701"          # 0.1 m
+    assert page.input_value("#insp-pos-0") == "3.937"            # 0.1 m: the read-out's places, not 3.93701
     assert page.input_value("#insp-pos-2") == _shown(0.12, "length", "imperial")
     assert page.inner_text('[data-field="elevator/pos"] .field-label .unit').strip() == "in"
     assert page.get_attribute('#inspector [aria-label^="Increase z by"]', "aria-label") == "Increase z by 0.25 in"
