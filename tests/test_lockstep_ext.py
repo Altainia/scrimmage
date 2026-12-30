@@ -82,15 +82,35 @@ async def with_robot(body, env_extra=None, wait_for_probe=True) -> str:
             [sys.executable, "-m", "robotpy", "sim", "--nogui", "--ws-client", "--scrimmage-lockstep"],
             cwd=ROOT / "tests" / "lockstep_probe", env=env,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        failed = None
         try:
             await asyncio.wait_for(sim.connected.wait(), 30)
             if wait_for_probe:
                 await sim.until(lambda: DEV in sim.hal.devices and sim.get(PROBE, "<init_us") is not None, 30)
             await body(sim)
+        except AssertionError as e:
+            failed = e
         finally:
             robot.kill()
             out = robot.communicate()[0]
+    if failed is not None:
+        raise AssertionError(f"{failed}\nThe robot program's output:\n{out}") from None
     return out
+
+
+def ws_client_first(tmp_path) -> dict:
+    """The environment that has RobotPy load the WebSocket client before the lockstep extension, as on Windows.
+
+    RobotPy loads sim extensions in the order Python finds their packages: the order the folder lists them in, which is
+    alphabetical on Windows (robotpy_halsim_ws, then scrimmage_lockstep) and the file system's own on Linux (lockstep
+    first here). A copy of the client's metadata on PYTHONPATH is found first, so its extension loads first."""
+    from importlib import metadata
+    ws = metadata.distribution("robotpy-halsim-ws")
+    info = tmp_path / f"robotpy_halsim_ws-{ws.version}.dist-info"
+    info.mkdir()
+    (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: robotpy-halsim-ws\nVersion: {ws.version}\n")
+    (info / "entry_points.txt").write_text(ws.read_text("entry_points.txt"))
+    return {"PYTHONPATH": os.pathsep.join(p for p in [str(tmp_path), os.environ.get("PYTHONPATH")] if p)}
 
 
 def test_steps_robot_clock_and_orders_outputs():
@@ -139,7 +159,10 @@ def test_grace_period_releases_clock_without_scrimmage():
     assert "running in real time" in out
 
 
-def test_waits_for_program_start_before_stepping():
+@pytest.mark.parametrize("ws_first", [False, True], ids=["as-found", "ws-client-first"])
+def test_waits_for_program_start_before_stepping(ws_first, tmp_path):
+    """Engage and step 1 sent as soon as the device appears. With the WebSocket client loaded first (Windows), they
+    can come while the extension is still loading; 0.12.0 lost them then (CI 2026-12-30: no step in 30 s)."""
     async def body(sim):
         # engage and step as soon as the device appears, while the robot constructor is still sleeping
         await sim.until(lambda: DEV in sim.hal.devices, 30)
@@ -156,7 +179,11 @@ def test_waits_for_program_start_before_stepping():
         assert sim.get(PROBE, "<loop_us") - sim.get(PROBE, "<init_us") == 20000
         # no robot time passed before the program started: the first 20 ms loop came with step 4
         assert n == 4, n
-    asyncio.run(with_robot(body, {"PROBE_INIT_DELAY": "0.5"}, wait_for_probe=False))
+    env = {"PROBE_INIT_DELAY": "0.5", **(ws_client_first(tmp_path) if ws_first else {})}
+    out = asyncio.run(with_robot(body, env, wait_for_probe=False))
+    if ws_first:
+        order = [line for line in out.splitlines() if line.startswith("HAL Extensions: Attempting to load:")]
+        assert "ws_client" in order[0], order
 
 
 def test_engage_false_releases_clock():

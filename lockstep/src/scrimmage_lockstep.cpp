@@ -14,7 +14,7 @@
 // halsim_ws_client relays a CTRE PCM but nothing for a REV Pneumatic Hub, so the extension also mirrors each hub the
 // robot program opens into a "ScrimmagePH:<module>" SimDevice (relayed as type "ScrimmagePH", device "<module>"): its
 // solenoid outputs and closed loop out to scrimmage, and the pressure switch and compressor state back into the hub.
-// Design: docs/superpowers/specs/2026-10-11-lockstep-design.md
+// Design: d63ee2d:docs/superpowers/specs/2026-10-11-lockstep-design.md (git show; removed from the tree since)
 
 #include <atomic>
 #include <chrono>
@@ -417,6 +417,21 @@ SCRIMMAGE_EXPORT int HALSIM_InitExtension(void) {
   s->doneSeq = HAL_CreateSimValueLong(dev, "done_seq", HAL_SIM_VALUE_OUTPUT, 0);
   s->keepalive = HAL_CreateSimValueLong(dev, "keepalive", HAL_SIM_VALUE_INPUT, 0);
   s->simValues = HAL_CreateSimValueLong(dev, "sim_values", HAL_SIM_VALUE_OUTPUT, 0);
+  // Scrimmage can write to this device before this function returns: RobotPy loads extensions in the order Python
+  // finds them, which on Windows (folders listed alphabetically) puts the WebSocket client first, so it is already
+  // connected and relays each value as it is created, and scrimmage engages and steps as soon as it sees them. So the
+  // callbacks go on at once, and a write that came before them (and fired none) is taken from its value.
+  HALSIM_RegisterSimValueChangedCallback(s->engage, s, OnEngage, false);
+  HALSIM_RegisterSimValueChangedCallback(s->stepSeq, s, OnStepSeq, false);
+  HALSIM_RegisterSimValueChangedCallback(s->keepalive, s, OnKeepalive, false);
+  {
+    // read before taking s->m: a value's callbacks run under the HAL's own lock and take s->m
+    const bool engageWritten = HAL_GetSimValueBoolean(s->engage);
+    const int64_t seqWritten = HAL_GetSimValueLong(s->stepSeq);
+    std::lock_guard lock{s->m};
+    if (engageWritten && !s->disengagePending) s->engagePending = true;
+    if (seqWritten > s->requestedSeq) s->requestedSeq = seqWritten;
+  }
   HALSIM_RegisterSimDeviceCreatedCallback("", nullptr, OnDeviceCreated, true);  // counts its own values too
   WatchPneumaticHubs();  // after the line above, so the ScrimmagePH devices' values are counted
   CreateImu();
@@ -431,9 +446,6 @@ SCRIMMAGE_EXPORT int HALSIM_InitExtension(void) {
   // once. Steps are relative, so loops keep their step grid.
   HALSIM_RestartTiming();
   HALSIM_StepTimingAsync(1000);
-  HALSIM_RegisterSimValueChangedCallback(s->engage, s, OnEngage, false);
-  HALSIM_RegisterSimValueChangedCallback(s->stepSeq, s, OnStepSeq, false);
-  HALSIM_RegisterSimValueChangedCallback(s->keepalive, s, OnKeepalive, false);
   s->worker = std::thread(Worker, s);
   HAL_OnShutdown(s, Shutdown);
   Log("loaded; robot clock paused until scrimmage engages");
