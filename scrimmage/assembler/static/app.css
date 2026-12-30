@@ -444,6 +444,7 @@ dialog label { display: block; font-weight: 600; font-size: 13px; margin-bottom:
 /* the tab bar's chooser (chooser.js): a list of files to open, and New… */
 dialog.chooser-dialog { width: min(560px, 92vw); padding: 18px 20px 16px; }
 dialog.chooser-dialog h2 { margin: 0 0 10px; }
+dialog.chooser-dialog:has(.browse) { width: min(860px, 94vw); }
 .chooser-list { max-height: 50vh; overflow: auto; margin-bottom: 12px; }
 dialog.chooser-dialog .start-form { max-width: none; }
 dialog.chooser-dialog form { padding: 0; }
@@ -861,6 +862,30 @@ body.on-start .tab-panel, body.on-start #undo, body.on-start #redo { display: no
 .start-item { display: flex; flex: 1; min-width: 0; align-items: baseline; gap: 8px; text-align: left; border: 1px solid transparent; background: transparent; border-radius: var(--radius); padding: 5px 8px; font: inherit; color: var(--text); cursor: pointer; }
 .start-item:hover { background: var(--accent-soft); }
 .start-kind { font-size: 11.5px; font-weight: 600; color: var(--accent-strong); background: var(--accent-soft); border-radius: var(--radius-lg); padding: 1px 8px; flex: none; }
+/* Browse: a folder explorer (places on the left; the path as buttons, a box for a typed path, the listing) */
+.browse { display: flex; gap: 12px; align-items: flex-start; min-width: 0; }
+.browse-places { display: flex; flex-direction: column; gap: 2px; flex: none; width: 150px; max-height: 40vh; overflow: auto; }
+.browse-place { text-align: left; border: 1px solid transparent; background: transparent; border-radius: var(--radius); padding: 3px 8px; font: inherit; font-size: 12.5px; color: var(--text); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.browse-place:hover { background: var(--accent-soft); }
+.browse-place[aria-current] { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+.browse-places-head { margin: 6px 0 0; padding: 0 8px; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.browse-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.browse-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: 12.5px; }
+.browse-crumb { border: none; background: transparent; padding: 1px 4px; border-radius: var(--radius); font: inherit; color: var(--accent-text); cursor: pointer; }
+.browse-crumb:hover { background: var(--accent-soft); }
+.browse-crumb[aria-current] { color: var(--text); font-weight: 600; }
+.browse-sep { color: var(--muted); }
+.browse-go, dialog form.browse-go { display: flex; flex-direction: row; gap: 6px; padding: 0; }
+.browse-go > button { flex: none; }
+.browse-path { flex: 1; min-width: 0; font: inherit; font-size: 12.5px; }
+.browse-list { max-height: 34vh; overflow: auto; }
+.browse-other { padding: 3px 8px; color: var(--muted); font-size: 12.5px; }
+.browse-other .start-kind { color: var(--muted); background: transparent; }
+.start-item.is-selected { border-color: var(--accent); background: var(--accent-soft); }
+/* a narrow column (the Robot tab's library): the places wrap above the listing */
+.folder-browse .browse { flex-direction: column; }
+.folder-browse .browse-places { width: auto; flex-direction: row; flex-wrap: wrap; max-height: none; }
+@media (max-width: 640px) { .browse { flex-direction: column; } .browse-places { width: auto; flex-direction: row; flex-wrap: wrap; max-height: none; } }
 .start-dir { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .start-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }   /* the way back stays a button, not as tall as the heading */
 .start-form { display: flex; flex-direction: column; gap: 10px; max-width: 460px; }

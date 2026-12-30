@@ -2,6 +2,7 @@
 
 The fixtures (Chromium lookup, the Server helper) live in tests/test_assembler_browser.py.
 """
+import json
 import shutil
 
 import pytest
@@ -189,3 +190,38 @@ def test_a_choosers_browse_finds_a_part_not_in_recent_files_and_opens_it(make_st
     page.click("#chooser-dialog [data-open-part='grabber']")
     page.wait_for_function("window.__scrimmage && __scrimmage.mode === 'part'")
     assert page.evaluate("__scrimmage.tab") == "part"
+
+
+def test_browse_is_a_folder_explorer_with_a_path_bar_a_typed_path_and_places(make_start_page, tmp_path):
+    """Open ▾ > Browse… as a folder explorer (the demo: it needed one): the path from the top as buttons, a box to
+    type or paste a path (a file's path shows its folder with it picked out), places to jump to, and the folder's
+    other files shown greyed, not openable."""
+    deep = tmp_path / "team" / "2026" / "robot"
+    deep.mkdir(parents=True)
+    shutil.copy(REPO / "configs" / "kitbot.toml", deep / "kitbot.toml")
+    (deep / "notes.txt").write_text("x")
+    page = make_start_page()
+    page.click("#recent-btn")
+    page.click("#open-browse")
+    box = "#chooser-dialog .browse"
+    page.wait_for_selector(f"{box} .browse-path")
+    # a pasted path to a file: its folder, the file picked out (and focused), the other file greyed
+    page.fill(f"{box} .browse-path", str(deep / "kitbot.toml"))
+    page.press(f"{box} .browse-path", "Enter")
+    page.wait_for_selector(f"{box} [data-entry='kitbot.toml'].is-selected")
+    assert page.evaluate("document.activeElement.dataset.entry") == "kitbot.toml"
+    other = page.locator(f"{box} [data-other='notes.txt']")
+    assert other.count() == 1 and other.evaluate("e => e.tagName") != "BUTTON"
+    # the path bar: a click on a folder above goes there
+    # the path as a CSS string: JSON's escaped backslashes are CSS's too (C:\\Users, not an escape \\U)
+    page.click(f"{box} .browse-crumbs [data-crumb={json.dumps(str(tmp_path / 'team'))}]")
+    page.wait_for_selector(f"{box} [data-entry='2026']")
+    assert page.input_value(f"{box} .browse-path") == str(tmp_path / "team")
+    # a place: the folder Scrimmage started in
+    page.click(f"{box} .browse-places [data-place='here']")
+    page.wait_for_selector(f"{box} [data-entry='team']")
+    # a typed folder that isn't there says so, and stays where it was
+    page.fill(f"{box} .browse-path", str(tmp_path / "nope"))
+    page.press(f"{box} .browse-path", "Enter")
+    page.wait_for_selector(".notice.error, [role=alert]")
+    assert page.locator(f"{box} [data-entry='team']").count() == 1

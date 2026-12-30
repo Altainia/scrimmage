@@ -1661,3 +1661,25 @@ def test_an_idea_sunk_into_the_chassis_warns_on_its_tree_row(make_page, tmp_path
     page.keyboard.press("Enter")
     page.wait_for_function("!__scrimmage.state.warnings.some(w => w.field === 'tray/overlap')")
     assert page.locator('.tree-item[data-name="tray"] > .tree-row .dot').count() == 0
+
+
+def test_add_folder_has_a_browse_that_fills_in_the_path(make_page, tmp_path):
+    parts = tmp_path / "myparts"
+    (parts / "thing").mkdir(parents=True)
+    shutil.copy(REPO / "tests" / "parts" / "intake" / "part.toml", parts / "thing" / "part.toml")
+    page, _ = make_page("kitbot.toml")
+    page.wait_for_function("window.__scrimmage.state && !__scrimmage.state.read_only")
+    page.click("#folder-browse")
+    page.wait_for_selector(".folder-browse .browse .browse-path")
+    page.click('.folder-browse [data-use-folder="myparts"]')
+    assert page.input_value("#folder-path") == str(parts)
+    assert page.is_hidden(".folder-browse")
+    # the folder shown, from inside it
+    page.click("#folder-browse")
+    page.fill(".folder-browse .browse-path", str(parts))
+    page.press(".folder-browse .browse-path", "Enter")
+    page.wait_for_selector('.folder-browse [data-entry="thing"]')
+    page.click(".folder-browse [data-use-folder-here]")
+    assert page.input_value("#folder-path") == str(parts)
+    page.click(".folder-form button[type=submit]")
+    page.wait_for_function("document.querySelector('#library').innerText.includes('thing')")
