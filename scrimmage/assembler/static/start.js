@@ -68,36 +68,78 @@ async function post(path, body) {
 }
 const open = (path) => post("/api/app/open", { path });
 
-// A folder's listing from /api/app/browse in `box`: folders (a click goes in), then its .toml files when `onFile`
-// is given (a click calls it with the entry {name, path, kind}; `kinds` lists the kinds shown, default all).
+// A folder explorer in `box`, on /api/app/browse: places to jump to (the folder Scrimmage started in, home and its
+// Desktop, Documents and Downloads, the examples, the team folders, the folders of files opened lately, each drive on
+// Windows), the path from the top as buttons, a box to type or paste a path (a file's path shows its folder with the
+// file picked out), then the folder's listing: folders (a click goes in), its .toml and CAD files when `onFile` is
+// given (a click calls it with the entry {name, path, kind}; `kinds` lists the kinds shown, default all), and the
+// other files greyed (not openable), so the folder looks as it is.
 // `folderButton` {key, label, title, onclick} adds a button beside each folder (data-<key> is the folder's name);
 // a part folder (a part.toml in it, or an Inventor export) has an Open part button instead when `onFile` is given
-// and `kinds` takes parts ("import"), calling it with the folder as a part (data-open-part).
-// Also used by the Bench tab's CAD part picker.
+// and `kinds` takes parts ("import"), calling it with the folder as a part (data-open-part). `footer(data)`: drawn
+// under every listing (say, "Use the folder shown"); `onShown(data)` is called once a listing is drawn. A folder that can't be listed leaves the last one as it was.
+// Resolves to the listing ({dir, ...}) or null.
+const PLACE = {
+  here: () => t("Where Scrimmage started"), home: () => t("Home"), desktop: () => t("Desktop"), documents: () => t("Documents"),
+  downloads: () => t("Downloads"), examples: () => t("Examples"), cad: () => t("Team CAD folder"), code: () => t("Team code folder"),
+};
 export async function browseList(box, dir, opts = {}) {
-  const { onFile = null, folderButton = null, noticeId = "start", kinds = null } = opts;
+  const { onFile = null, folderButton = null, noticeId = "start", kinds = null, footer = null, onShown = null } = opts;
   const { status: st, data } = await api("GET", "/api/app/browse" + (dir ? `?dir=${encodeURIComponent(dir)}` : ""));
   if (st !== 200) { notice((data.errors && data.errors[0].message) || t("Can't list that folder."), "error", noticeId); return null; }
-  const list = h("ul", { class: "start-list" });
+  const go = (path) => browseList(box, path, opts);
+  // places, grouped: the fixed ones, then opened lately, then drives
+  const placeBtn = (p, label) => h("button", { type: "button", class: "browse-place", dataset: { place: p.key }, title: p.path,
+    "aria-current": p.path === data.dir ? "location" : null, onclick: () => go(p.path) }, label);
+  const fixed = data.places.filter((p) => PLACE[p.key]), lately = data.places.filter((p) => p.key === "recent"),
+    drives = data.places.filter((p) => p.key === "drive");
+  const places = h("nav", { class: "browse-places", "aria-label": t("Places") },
+    ...fixed.map((p) => placeBtn(p, L(PLACE[p.key]))),
+    lately.length ? h("p", { class: "browse-places-head" }, L(() => t("Opened lately"))) : null,
+    ...lately.map((p) => placeBtn(p, p.name)),
+    drives.length ? h("p", { class: "browse-places-head" }, L(() => t("Drives"))) : null,
+    ...drives.map((p) => placeBtn(p, p.name)));
+  const crumbs = h("nav", { class: "browse-crumbs", "aria-label": t("Folder path") },
+    ...data.crumbs.flatMap((c, k) => [k ? h("span", { class: "browse-sep", "aria-hidden": "true" }, "›") : null,
+      h("button", { type: "button", class: "browse-crumb", dataset: { crumb: c.path }, title: c.path,
+        "aria-current": k === data.crumbs.length - 1 ? "location" : null, onclick: () => go(c.path) }, c.name)]));
+  const path = h("input", { type: "text", class: "browse-path", value: data.dir, autocomplete: "off", spellcheck: "false",
+    "aria-label": t("Go to a folder or file: type or paste its path") });
+  const goForm = h("form", { class: "browse-go", onsubmit: (e) => { e.preventDefault(); if (path.value.trim()) go(path.value.trim()); } },
+    path, h("button", { type: "submit", class: "btn btn-small" }, L(() => t("Go"))));
+  const list = h("ul", { class: "start-list browse-list" });
   if (data.parent) {
-    list.append(h("li", {}, h("button", { type: "button", class: "start-item", dataset: { entry: ".." }, onclick: () => browseList(box, data.parent, opts) }, L(() => t("↑ Up one folder")))));
+    list.append(h("li", {}, h("button", { type: "button", class: "start-item", dataset: { entry: ".." }, onclick: () => go(data.parent) }, L(() => t("↑ Up one folder")))));
   }
-  const shown = data.entries.filter((e) => e.kind === "folder" || (onFile && (!kinds || kinds.includes(e.kind))));
+  const openable = (e) => e.kind !== "other" && (e.kind === "folder" || (onFile && (!kinds || kinds.includes(e.kind))));
+  const shown = data.entries.filter(openable);
+  let picked = null;
   for (const e of shown) {
     const folder = e.kind === "folder";
-    list.append(h("li", {},
-      h("button", { type: "button", class: "start-item", dataset: { entry: e.name }, title: e.path,
-        onclick: () => (folder ? browseList(box, e.path, opts) : onFile(e)) },
-        h("span", { class: "start-kind" }, kindText(folder ? "folder" : e.kind)), h("strong", { text: e.name })),
+    const btn = h("button", { type: "button", class: "start-item" + (e.path === data.select ? " is-selected" : ""), dataset: { entry: e.name }, title: e.path,
+      onclick: () => (folder ? go(e.path) : onFile(e)) },
+    h("span", { class: "start-kind" }, kindText(folder ? "folder" : e.kind)), h("strong", { text: e.name }));
+    if (e.path === data.select) picked = btn;
+    list.append(h("li", {}, btn,
       folder && e.part && onFile && (!kinds || kinds.includes("import"))
         ? h("button", { type: "button", class: "btn btn-small", dataset: { openPart: e.name }, title: t("Open this part"), onclick: () => onFile({ ...e, kind: "import" }) }, L(() => t("Open part")))
         : folder && folderButton ? h("button", { type: "button", class: "btn btn-small", dataset: { [folderButton.key]: e.name }, title: folderButton.title, onclick: () => folderButton.onclick(e) }, folderButton.label) : null));
   }
-  if (!shown.length) {
+  // the rest of the folder, greyed: files this picker doesn't open
+  const rest = data.entries.filter((e) => !openable(e) && e.kind !== "folder");
+  for (const e of rest) {
+    list.append(h("li", { class: "browse-other", dataset: { other: e.name }, title: e.path },
+      h("span", { class: "start-kind" }, e.kind === "other" ? "" : kindText(e.kind)), h("span", { text: e.name })));
+  }
+  if (data.more) list.append(h("li", { class: "start-hint" }, L(() => tn("and {count} more file", "and {count} more files", data.more, { count: data.more }))));
+  if (!shown.length && !rest.length) {
     list.append(h("li", { class: "start-hint" }, L(() => (!onFile ? t("No folders here.") : kinds && kinds.includes("cad")
       ? t("No folders or CAD files here.") : t("No folders or .toml files here.")))));
   }
-  box.replaceChildren(h("p", { class: "start-hint", text: data.dir }), list);
+  const foot = footer ? footer(data) : null;
+  box.replaceChildren(h("div", { class: "browse" }, places, h("div", { class: "browse-main" }, crumbs, goForm, list, foot)));
+  if (onShown) onShown(data);
+  if (picked) picked.focus();
   return data;
 }
 
@@ -299,8 +341,8 @@ async function setFolder(name, path) {
 
 // A folder browser in `box` whose folders each have a `label` button; also one for the folder shown.
 async function folderBrowser(box, dir, label, key, pick) {
-  const data = await browseList(box, dir, { folderButton: { key, label, title: t("Use this folder"), onclick: (e) => pick(e.path) } });
-  if (data) box.append(h("div", { class: "start-buttons" }, h("button", { type: "button", class: "btn btn-small", dataset: { [`${key}Here`]: "1" }, onclick: () => pick(data.dir) }, L(() => t("Use the folder shown")))));
+  await browseList(box, dir, { folderButton: { key, label, title: t("Use this folder"), onclick: (e) => pick(e.path) },
+    footer: (data) => h("div", { class: "start-buttons" }, h("button", { type: "button", class: "btn btn-small", dataset: { [`${key}Here`]: "1" }, onclick: () => pick(data.dir) }, L(() => t("Use the folder shown")))) });
 }
 
 export async function teamFolders(app, { canGoBack, onBack, again }) {

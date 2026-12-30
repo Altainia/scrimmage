@@ -237,12 +237,11 @@ async function toggleBrowse() {
 }
 
 async function browse(dir) {
-  const data = await browseList(els.browseBox, dir, { noticeId: "code",
-    folderButton: { key: "use", label: t("Use this folder"), title: t("This folder holds the robot code"), onclick: (e) => useFolder(e.path) } });
-  if (!data) return;
-  els.browseBox.append(h("div", { class: "row code-browse-actions" },
-    h("button", { type: "button", class: "btn btn-small", id: "code-use-here", onclick: () => useFolder(data.dir) }, t("Use the folder shown")),
-    h("button", { type: "button", class: "btn btn-small btn-ghost", onclick: () => { els.browseBox.hidden = true; } }, t("Close"))));
+  await browseList(els.browseBox, dir, { noticeId: "code",
+    folderButton: { key: "use", label: t("Use this folder"), title: t("This folder holds the robot code"), onclick: (e) => useFolder(e.path) },
+    footer: (data) => h("div", { class: "row code-browse-actions" },
+      h("button", { type: "button", class: "btn btn-small", id: "code-use-here", onclick: () => useFolder(data.dir) }, t("Use the folder shown")),
+      h("button", { type: "button", class: "btn btn-small btn-ghost", onclick: () => { els.browseBox.hidden = true; } }, t("Close"))) });
 }
 
 async function useFolder(path) {

@@ -42,7 +42,14 @@ folders from any page, and its **Browse…** clicks through folders for a robot 
 bench files, part, test or measurement. A part is its import file, its CAD file, or its part folder: **Open part**
 beside the folder, or its `part.toml` (a part made from CAD opens its import, with every setting the CAD import has).
 It names a climb script or a range file too, which the editor doesn't open: opening one says what runs it
-(`scrimmage climb run`, `scrimmage range check`). Opening something else replaces what is open (it is refused while a drive
+(`scrimmage climb run`, `scrimmage range check`).
+**Browse…** is a folder explorer: places down the side (where Scrimmage started, your home folder and its Desktop,
+Documents and Downloads, the examples, the team folders, the folders of files opened lately, and each drive on
+Windows), the folder's path as buttons along the top, and a box to type or paste a path into (a file's path shows its
+folder with the file picked out). Files it can't open are listed greyed, so a folder looks as it does on disk. The same
+explorer picks the robot code folder, the team folders, a CAD file for a new part, and a folder for the Robot tab's
+**Add folder…** (its **Browse…**).
+Opening something else replaces what is open (it is refused while a drive
 session or a run is going). A file opened any way is remembered as opened lately.
 
 `--new` refuses to overwrite an existing file. Stop the server with Ctrl+C.

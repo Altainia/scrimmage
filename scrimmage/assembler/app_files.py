@@ -101,6 +101,9 @@ def _part_test(imp_path: Path) -> dict | None:
 CHOOSER_KINDS = {"bench": ("session",), "part": ("import",), "test": ("test",), "robot": ("robot", "scenario"),
                  "measure": ("measure",)}
 CHOOSER_MAX = 40        # files in one chooser
+OTHER_MAX = 200         # other files (not opened here) a folder's listing shows, greyed
+RECENT_PLACES = 5       # folders of files opened lately among Browse's places
+EXAMPLES_ROOT = Path(__file__).resolve().parents[2] / "examples"   # the examples beside the code
 SCAN_MAX = 200          # .toml files read while looking (a big folder isn't read to the end)
 ROBOT_KEYS = ("part", "robot", "model", "range", "drivetrain")      # a robot config has one of these at the top
 
@@ -301,24 +304,84 @@ class FilesMixin:
         return {"group": group, "files": out, "here": str(self.cwd)}
 
     def browse(self, folder) -> dict:
+        """A folder's listing for the page's folder explorer (start.js browseList): {dir, parent, crumbs, entries,
+        more, places, select}. `folder` may be a file's path: its folder then, with the file as `select`. crumbs:
+        the folders from the top down to this one ({name, path}). entries: the folders (part: a part folder or an
+        Inventor export), then the .toml files (kind: classify's) and CAD files ("cad"), then up to OTHER_MAX other
+        files ("other", shown greyed; `more` counts the rest); hidden ones left out. places: see _places."""
         d = self._user_path(folder, "a folder path") if folder else self.cwd
+        select = None
+        if d.is_file():
+            d, select = d.parent, str(d)
         if not d.is_dir():
             raise ApiError(400, i18n.t("{path} is not a folder", path=self._display(d)))
         try:
             items = sorted(d.iterdir(), key=lambda p: p.name.lower())
         except OSError as e:
             raise ApiError(400, i18n.t("can't read {path}: {why}", path=self._display(d), why=e.strerror or e)) from None
-        folders, files = [], []
+        folders, files, others = [], [], []
+        more = 0
         for p in items:
             if p.name.startswith("."):
                 continue
-            if p.is_dir():   # part: a part folder or an Inventor export, which opens as a part
+            try:
+                is_dir, is_file = p.is_dir(), p.is_file()
+            except OSError:
+                continue
+            if is_dir:   # part: a part folder or an Inventor export, which opens as a part
                 folders.append({"name": p.name, "path": str(p), "kind": "folder", "part": part_session.is_part_target(p)})
-            elif p.is_file() and p.suffix.lower() == ".toml":
+            elif is_file and p.suffix.lower() == ".toml":
                 files.append({"name": p.name, "path": str(p), "kind": classify(p)})
-            elif p.is_file() and p.suffix.lower() in part_session.CAD_SUFFIXES:
+            elif is_file and p.suffix.lower() in part_session.CAD_SUFFIXES:
                 files.append({"name": p.name, "path": str(p), "kind": "cad"})
-        return {"dir": str(d), "parent": str(d.parent) if d.parent != d else None, "entries": folders + files}
+            elif is_file:
+                if len(others) < OTHER_MAX:
+                    others.append({"name": p.name, "path": str(p), "kind": "other"})
+                else:
+                    more += 1
+        crumbs = [{"name": q.name or str(q), "path": str(q)} for q in reversed([d, *d.parents])]
+        return {"dir": str(d), "parent": str(d.parent) if d.parent != d else None, "crumbs": crumbs,
+                "entries": folders + files + others, "more": more, "places": self._places(), "select": select}
+
+    def _places(self) -> list[dict]:
+        """Where the explorer can jump ({key, name, path}; the page words each key): the working folder ("here"),
+        home and its Desktop, Documents and Downloads, the examples, the team's CAD and code folders when set, the
+        folders of files opened lately ("recent", a few), and on Windows each drive ("drive"). Only folders that are
+        there."""
+        out: list[dict] = []
+        seen: set[str] = set()
+
+        def add(key: str, path: Path, name: str | None = None) -> None:
+            try:
+                ok = path.is_dir()
+            except OSError:
+                ok = False
+            if ok and str(path) not in seen:
+                seen.add(str(path))
+                out.append({"key": key, "name": name or path.name or str(path), "path": str(path)})
+        add("here", self.cwd)
+        home = Path.home()
+        add("home", home)
+        for key, sub in (("desktop", "Desktop"), ("documents", "Documents"), ("downloads", "Downloads")):
+            add(key, home / sub)
+        add("examples", self.cwd / "examples" if (self.cwd / "examples").is_dir() else EXAMPLES_ROOT)
+        for name, path in teamfolders.folders().items():
+            if path is not None:
+                add(name, Path(path))
+        n = 0
+        for e in recent.recent():
+            if n >= RECENT_PLACES:
+                break
+            p = Path(e["path"])
+            folder = p if e["kind"] in ("session",) and p.is_dir() else p.parent
+            before = len(out)
+            add("recent", folder)
+            n += len(out) > before
+        if os.name == "nt":
+            drives = os.listdrives() if hasattr(os, "listdrives") else [f"{c}:\\" for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if os.path.exists(f"{c}:\\")]
+            for dr in drives:
+                add("drive", Path(dr), dr.rstrip("\\"))
+        return out
 
     def open_path(self, path, kind: str | None = None, parts_dir: Path | None = None) -> dict:
         """Open a robot config, scenario, bench file (its folder as the session, that file on stage), folder, import

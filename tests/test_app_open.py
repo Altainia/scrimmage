@@ -196,9 +196,9 @@ def test_browse_lists_folders_and_kinds(tmp_path, start):
     c = start()
     s, b = c.get("/api/app/browse")
     assert s == 200 and b["dir"] == str(tmp_path) and b["parent"] == str(tmp_path.parent)
-    # folders first, then the TOML files, each sorted; hidden entries and other files left out
+    # folders first, then the TOML files, each sorted, then the other files (shown greyed); hidden entries left out
     assert [(e["name"], e["kind"]) for e in b["entries"]] == [
-        ("kickoff", "folder"), ("drive.toml", "scenario"), ("robot.toml", "robot")]
+        ("kickoff", "folder"), ("drive.toml", "scenario"), ("robot.toml", "robot"), ("readme.txt", "other")]
     assert b["entries"][0]["path"] == str(tmp_path / "kickoff")
     s, b = c.get(f"/api/app/browse?dir={tmp_path / 'kickoff'}")
     assert [(e["name"], e["kind"]) for e in b["entries"]] == [("bounce_bar.toml", "bench")]
@@ -304,3 +304,41 @@ def test_a_climb_script_and_a_range_file_are_their_own_kinds_and_opening_one_say
     assert s == 400 and "scrimmage climb run" in b["error"], b
     s, b = c.call("POST", "/api/app/open", {"path": str(rng)})
     assert s == 400 and "scrimmage range check" in b["error"], b
+
+
+def test_browse_gives_a_path_bar_the_other_files_and_places_to_jump_to(tmp_path, start, monkeypatch):
+    """Browse as a folder explorer: the folders from the top down to this one (each a click away), every other file
+    (shown greyed, so the folder looks as it is), and places: the working folder, home, the team folders set, the
+    folders of files opened lately, and on Windows each drive."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
+    (tmp_path / "home" / "Documents").mkdir(parents=True)
+    proj = tmp_path / "proj"
+    (proj / "src").mkdir(parents=True)
+    shutil.copy(ROOT / "configs" / "kitbot.toml", proj / "robot.toml")
+    (proj / "notes.txt").write_text("x")
+    c = start()
+    s, b = c.get(f"/api/app/browse?dir={proj}")
+    assert s == 200
+    assert b["crumbs"][-1] == {"name": "proj", "path": str(proj)} and b["crumbs"][-2]["path"] == str(tmp_path)
+    assert [(e["name"], e["kind"]) for e in b["entries"]] == [("src", "folder"), ("robot.toml", "robot"), ("notes.txt", "other")]
+    places = {p["key"]: p["path"] for p in b["places"]}
+    assert places["here"] == str(tmp_path) and places["home"] == str(tmp_path / "home")
+    assert places["documents"] == str(tmp_path / "home" / "Documents") and "desktop" not in places   # only ones there
+    # a typed path to a file shows its folder with that file picked out
+    s, b = c.get(f"/api/app/browse?dir={proj / 'robot.toml'}")
+    assert s == 200 and b["dir"] == str(proj) and b["select"] == str(proj / "robot.toml")
+    # opened lately: its folder is a place
+    assert c.call("POST", "/api/app/open", {"path": str(proj / "robot.toml")})[0] == 200
+    b = c.get(f"/api/app/browse?dir={tmp_path}")[1]
+    assert {"key": "recent", "name": "proj", "path": str(proj)} in b["places"]
+
+
+def test_browse_lists_at_most_some_other_files_and_says_how_many_more(tmp_path, start, monkeypatch):
+    from scrimmage.assembler import app_files
+    monkeypatch.setattr(app_files, "OTHER_MAX", 3)
+    for k in range(5):
+        (tmp_path / f"f{k}.txt").write_text("x")
+    c = start()
+    b = c.get(f"/api/app/browse?dir={tmp_path}")[1]
+    assert [e["name"] for e in b["entries"] if e["kind"] == "other"] == ["f0.txt", "f1.txt", "f2.txt"] and b["more"] == 2

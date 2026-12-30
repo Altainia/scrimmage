@@ -3,6 +3,7 @@
 import { $, h, api, edit, store, attachGroups, fillAttachSelect, importCad, loadLibrary, notice, renderErrors, renderStatus, stockMeta } from "./app.js";
 import { i18n, t } from "./i18n.js";
 import { kindWord } from "./inspector.js";
+import { browseList } from "./start.js";
 
 const GROUP_ORDER = ["Chassis", "Drivetrain", "Mechanisms"];
 // A stock group's name (parts/stock's `group`, a key) in words
@@ -96,6 +97,7 @@ function libItem({ title, kind, doc, note, meta, error, source, cad = null, ro, 
 function folderForm(ro) {
   const input = h("input", { id: "folder-path", placeholder: t("../parts or /path/to/parts"), autocomplete: "off", spellcheck: "false", disabled: ro });
   const err = h("p", { class: "error", hidden: true });
+  const box = h("div", { class: "folder-browse", hidden: true });
   const form = h("form", {
     class: "folder-form", onsubmit: async (e) => {
       e.preventDefault();
@@ -108,10 +110,25 @@ function folderForm(ro) {
     },
   },
   h("label", { for: "folder-path" }, t("Add folder…")),
-  h("div", { class: "row" }, input, h("button", { type: "submit", class: "btn btn-small", disabled: ro }, t("Add folder"))),
+  input,
+  h("div", { class: "row" },
+    h("button", { type: "button", id: "folder-browse", class: "btn btn-small", disabled: ro, title: t("Find the folder instead of typing its path"),
+      onclick: () => { if (box.hidden) { box.hidden = false; browseFor(box, input); } else box.hidden = true; } }, t("Browse…")),
+    h("button", { type: "submit", class: "btn btn-small", disabled: ro }, t("Add folder"))),
   h("p", { class: "hint" }, t("A folder of part folders, or one part folder. Relative to the config file; remembered for this session.")),
-  err);
+  box, err);
   return form;
+}
+
+// The folder explorer under Add folder…: a folder picked (or the one shown) goes in the path box, ready to add.
+function browseFor(box, input) {
+  const use = (path) => { input.value = path; box.hidden = true; input.focus(); };
+  const typed = input.value.trim();   // a typed relative path is from the config file, not where Scrimmage started
+  browseList(box, /^([/\\]|[A-Za-z]:)/.test(typed) ? typed : null, { onShown: () => box.scrollIntoView({ block: "nearest" }), noticeId: "folder-browse",
+    folderButton: { key: "useFolder", label: t("Use this folder"), title: t("Add this folder's parts"), onclick: (e) => use(e.path) },
+    footer: (data) => h("div", { class: "start-buttons" },
+      h("button", { type: "button", class: "btn btn-small", dataset: { useFolderHere: "1" }, onclick: () => use(data.dir) }, t("Use the folder shown")),
+      h("button", { type: "button", class: "btn btn-small btn-ghost", onclick: () => { box.hidden = true; } }, t("Close"))) });
 }
 
 // -- Add dialog ---------------------------------------------------------------------------------
