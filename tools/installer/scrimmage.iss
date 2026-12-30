@@ -101,33 +101,39 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 Name: "{userdocs}\Scrimmage"; Flags: uninsneveruninstall
 
 [InstallDelete]
-; fresh on every update: nothing a student added to them survives, nothing stale lingers
-Type: filesandordirs; Name: "{app}\python"
-Type: filesandordirs; Name: "{app}\app"
-Type: filesandordirs; Name: "{app}\wheels"
-; a component or task unticked on an update takes its shortcut with it
+; fresh on every full install (upgrade, repair, replace): nothing a student added to them survives, nothing stale
+; lingers; a parts change (add or remove parts) keeps them
+Type: filesandordirs; Name: "{app}\python"; Check: FullInstall
+Type: filesandordirs; Name: "{app}\app"; Check: FullInstall
+Type: filesandordirs; Name: "{app}\wheels"; Check: FullInstall
+; a component or task unticked on an update takes its shortcut with it (a parts change has no Tasks page)
 Type: files; Name: "{group}\Build Scrimmage's Java support.lnk"; Components: not robot
-Type: files; Name: "{userdesktop}\Scrimmage.lnk"; Tasks: not desktopicon
+Type: files; Name: "{userdesktop}\Scrimmage.lnk"; Tasks: not desktopicon; Check: FullInstall
 
 [Files]
+; SolidCompression decompresses everything stored before a file in its solid block, even what's skipped: each group
+; after the icon starts its own block (solidbreak), so a parts change unpacks neither python\ nor app\, and wheels\
+; only when Robot code is being added (Inno goes straight to a block's start)
 Source: "icon\scrimmage.ico"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#Stage}\python\*"; DestDir: "{app}\python"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#Stage}\app\*"; DestDir: "{app}\app"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#Stage}\wheels\*"; DestDir: "{app}\wheels"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Stage}\wheels\*"; DestDir: "{app}\wheels"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak; Check: NeedWheels
+Source: "{#Stage}\python\*"; DestDir: "{app}\python"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak; Check: FullInstall
+Source: "{#Stage}\app\*"; DestDir: "{app}\app"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: FullInstall
 ; last, so every file is in place when its AfterInstall runs it; a failure there rolls the install back
-Source: "{#Stage}\postinstall.py"; DestDir: "{app}"; Flags: ignoreversion; AfterInstall: RunPostinstall
+Source: "{#Stage}\postinstall.py"; DestDir: "{app}"; Flags: ignoreversion solidbreak; AfterInstall: RunPostinstall
 
 [Icons]
 ; the private Python runs Scrimmage directly, not through cmd: cmd can't use a UNC working folder (Documents redirected
 ; to \\server\...) and would start Scrimmage in C:\Windows. -s keeps a student's user-site packages out (Scrimmage passes
 ; it on to what it starts as PYTHONNOUSERSITE=1), -P keeps the working folder off sys.path (a student's numpy.py there
-; can't shadow a package); scrimmage edit titles the window "Scrimmage" and says to keep it open
-Name: "{group}\Scrimmage"; Filename: "{app}\python\python.exe"; Parameters: "-s -P -m scrimmage edit"; WorkingDir: "{userdocs}\Scrimmage"; IconFilename: "{app}\scrimmage.ico"; Comment: "Start Scrimmage"
-Name: "{userdesktop}\Scrimmage"; Filename: "{app}\python\python.exe"; Parameters: "-s -P -m scrimmage edit"; WorkingDir: "{userdocs}\Scrimmage"; IconFilename: "{app}\scrimmage.ico"; Comment: "Start Scrimmage"; Tasks: desktopicon
-Name: "{group}\Scrimmage terminal"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoExit -NoLogo -Command ""$env:PYTHONNOUSERSITE='1'; $env:PATH='{code:PsApp}\python\Scripts;{code:PsApp}\python;' + $env:PATH; $Host.UI.RawUI.WindowTitle='Scrimmage terminal'; Write-Host 'Scrimmage commands work here, e.g. scrimmage bench run examples\bench\pinch_car.toml'"""; WorkingDir: "{userdocs}\Scrimmage"; Comment: "A PowerShell window where Scrimmage's commands work"
+; can't shadow a package); scrimmage edit titles the window "Scrimmage" and says to keep it open. Inno recreates every
+; entry whose conditions pass: on a parts change only the Java one (Robot code's) is, so a shortcut a student deleted
+; doesn't come back (Check: OtherShortcuts)
+Name: "{group}\Scrimmage"; Filename: "{app}\python\python.exe"; Parameters: "-s -P -m scrimmage edit"; WorkingDir: "{userdocs}\Scrimmage"; IconFilename: "{app}\scrimmage.ico"; Comment: "Start Scrimmage"; Check: OtherShortcuts
+Name: "{userdesktop}\Scrimmage"; Filename: "{app}\python\python.exe"; Parameters: "-s -P -m scrimmage edit"; WorkingDir: "{userdocs}\Scrimmage"; IconFilename: "{app}\scrimmage.ico"; Comment: "Start Scrimmage"; Tasks: desktopicon; Check: OtherShortcuts
+Name: "{group}\Scrimmage terminal"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoExit -NoLogo -Command ""$env:PYTHONNOUSERSITE='1'; $env:PATH='{code:PsApp}\python\Scripts;{code:PsApp}\python;' + $env:PATH; $Host.UI.RawUI.WindowTitle='Scrimmage terminal'; Write-Host 'Scrimmage commands work here, e.g. scrimmage bench run examples\bench\pinch_car.toml'"""; WorkingDir: "{userdocs}\Scrimmage"; Comment: "A PowerShell window where Scrimmage's commands work"; Check: OtherShortcuts
 ; cmd for pause; its working folder is the install folder (always a drive path; java build doesn't use the working folder)
 Name: "{group}\Build Scrimmage's Java support"; Filename: "{cmd}"; Parameters: "/c ""title Build Scrimmage's Java support&& set PYTHONNOUSERSITE=1&& echo This builds Scrimmage's Java support. Install WPILib first. It needs the internet this once: it downloads ASM and Gradle.&& echo.&& ""{app}\python\Scripts\scrimmage.exe"" java build & pause"""; WorkingDir: "{app}"; Comment: "Build Scrimmage's Java support for Java robot code (needs WPILib and the internet once)"; Components: robot
-Name: "{group}\Scrimmage guides"; Filename: "https://github.com/Altainia/scrimmage/tree/main/docs/getting-started"; Comment: "Scrimmage's getting-started guides"
+Name: "{group}\Scrimmage guides"; Filename: "https://github.com/Altainia/scrimmage/tree/main/docs/getting-started"; Comment: "Scrimmage's getting-started guides"; Check: OtherShortcuts
 
 [UninstallRun]
 ; removes the Inventor add-in only when it names this Scrimmage; skipped when a failed update left no python.exe
@@ -146,6 +152,72 @@ const
 
 var
   InventorProblem: String;   { postinstall's message when the add-in step failed (exit 2 or 3) }
+  ModifyMode: Boolean;       { Add or remove parts (the maintenance page's choice); False: a full install }
+  PartsBefore: String;       { the installed parts, a comma list of robot, inventor (postinstall status) }
+
+{ A full install (first install, upgrade, repair, replace): python\ and app\ replaced, postinstall's install. }
+function FullInstall: Boolean;
+begin
+  Result := not ModifyMode;
+end;
+
+{ The [Icons] entries other than Robot code's Java one: a parts change leaves them alone. }
+function OtherShortcuts: Boolean;
+begin
+  Result := not ModifyMode;
+end;
+
+{ Whether the comma list List holds Part. }
+function ListHas(const List, Part: String): Boolean;
+begin
+  Result := Pos(',' + Part + ',', ',' + List + ',') > 0;
+end;
+
+{ The wizard's ticked parts, a comma list without scrimmage (always there). }
+function PartsNow: String;
+var
+  Parts: TArrayOfString;
+  I: Integer;
+begin
+  Result := '';
+  Parts := StringSplit(WizardSelectedComponents(False), [','], stExcludeEmpty);
+  for I := 0 to GetArrayLength(Parts) - 1 do
+    if Parts[I] <> 'scrimmage' then
+    begin
+      if Result <> '' then
+        Result := Result + ',';
+      Result := Result + Parts[I];
+    end;
+end;
+
+{ The parts in comma list A but not in B, a comma list. }
+function PartsMinus(const A, B: String): String;
+var
+  Parts: TArrayOfString;
+  I: Integer;
+begin
+  Result := '';
+  Parts := StringSplit(A, [','], stExcludeEmpty);
+  for I := 0 to GetArrayLength(Parts) - 1 do
+    if not ListHas(B, Parts[I]) then
+    begin
+      if Result <> '' then
+        Result := Result + ',';
+      Result := Result + Parts[I];
+    end;
+end;
+
+{ A parts change that ticks Robot code (it wasn't installed). }
+function AddingRobot: Boolean;
+begin
+  Result := ModifyMode and WizardIsComponentSelected('robot') and not ListHas(PartsBefore, 'robot');
+end;
+
+{ wheels\ is needed by a full install and by adding Robot code (the only part that installs packages). }
+function NeedWheels: Boolean;
+begin
+  Result := (not ModifyMode) or AddingRobot;
+end;
 
 { A folder <Program Files (64-bit)>\Autodesk\Inventor 20xx of Inventor 2025 or later (find_inventor's rule). }
 function InventorInstalled: Boolean;
@@ -189,9 +261,24 @@ begin
 end;
 
 procedure RegisterExtraCloseApplicationsResources;
+var
+  FindRec: TFindRec;
 begin
   { pip writes scrimmage.exe; Inno doesn't know it, but a running Scrimmage holds it }
   RegisterExtraCloseApplicationsResource(ExpandConstant('{app}\python\Scripts\scrimmage.exe'));
+  { the shortcuts run python.exe, which holds it and its python3xx.dll; a parts change doesn't put python\ in [Files],
+    so without these Inno wouldn't ask to close a running Scrimmage (and pip would fail on files it holds) }
+  RegisterExtraCloseApplicationsResource(ExpandConstant('{app}\python\python.exe'));
+  if FindFirst(ExpandConstant('{app}\python\python3*.dll'), FindRec) then
+  begin
+    try
+      repeat
+        RegisterExtraCloseApplicationsResource(ExpandConstant('{app}\python\') + FindRec.Name);
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
 end;
 
 { postinstall.py: pip offline from wheels\, the marker, the examples, the Inventor add-in. Exit 0 done; 1 failed (the
@@ -206,8 +293,14 @@ var
 begin
   WizardForm.StatusLabel.Caption := CustomMessage('InstallingPackages');
   WizardForm.FilenameLabel.Caption := '';
-  Params := '-E -s ' + Arg(ExpandConstant('{app}\postinstall.py')) + ' install --root ' + Arg(ExpandConstant('{app}'))
-    + ' --components ' + WizardSelectedComponents(False) + ' --documents ' + Arg(ExpandConstant('{userdocs}'));
+  if FullInstall then
+    Params := '-E -s ' + Arg(ExpandConstant('{app}\postinstall.py')) + ' install --root ' + Arg(ExpandConstant('{app}'))
+      + ' --components ' + WizardSelectedComponents(False) + ' --documents ' + Arg(ExpandConstant('{userdocs}'))
+  else
+    { a parts change: what's ticked now and wasn't, and what was and isn't; an empty list is passed as "" }
+    Params := '-E -s ' + Arg(ExpandConstant('{app}\postinstall.py')) + ' modify --root ' + Arg(ExpandConstant('{app}'))
+      + ' --add ' + Arg(PartsMinus(PartsNow, PartsBefore)) + ' --remove ' + Arg(PartsMinus(PartsBefore, PartsNow))
+      + ' --documents ' + Arg(ExpandConstant('{userdocs}'));
   Log('Running: ' + ExpandConstant('{app}\python\python.exe') + ' ' + Params);
   if not ExecAndCaptureOutput(ExpandConstant('{app}\python\python.exe'), Params, ExpandConstant('{app}'), SW_HIDE,
                               ewWaitUntilTerminated, ResultCode, Output) then

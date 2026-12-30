@@ -146,10 +146,13 @@ def test_iss_calls_postinstall_with_its_arguments():
     assert files[-1] is post[0] and post[0]["afterinstall"]
     code = _code()
     assert re.search(r"procedure " + re.escape(post[0]["afterinstall"]) + r"\b", code)
-    # install --root --components (the wizard's) --documents {userdocs}, with the private Python (Ruling W1)
+    # install --root --components (the wizard's) --documents {userdocs}, with the private Python (Ruling W1); a
+    # parts change runs modify --root --add --remove --documents instead
     assert r"'{app}\python\python.exe'" in code and r"{app}\postinstall.py" in code
-    for arg in ("install --root ", " --components ", " --documents "):
-        assert arg in code, arg
+    body = re.search(r"procedure RunPostinstall;.*?\nend;", code, re.S).group(0)
+    for arg in (" install --root ", " --components ", " --documents ", " modify --root ", " --add ", " --remove "):
+        assert arg in body, arg
+    assert re.search(r"if FullInstall then", body)
     assert "WizardSelectedComponents(False)" in code and "'{userdocs}'" in code
     assert "ExecAndCaptureOutput(" in code and "RaiseException(" in code   # exit 1: shown, install fails
     assert re.search(r"ResultCode\s*=\s*2", code)                          # exit 2: a warning, the install goes on
@@ -167,7 +170,7 @@ def test_iss_calls_postinstall_with_its_arguments():
     assert len(raises) >= 2 and all("CustomMessage('RunAgain')" in r for r in raises), raises
 
     postinstall = (ROOT / "tools" / "installer" / "postinstall.py").read_text(encoding="utf-8")
-    for opt in ('"--root"', '"--components"', '"--documents"'):
+    for opt in ('"--root"', '"--components"', '"--documents"', '"--add"', '"--remove"'):
         assert opt in postinstall
     assert re.search(r"\{\s*\"scrimmage\",\s*\"robot\",\s*\"inventor\"\s*\}", postinstall)
 
@@ -194,6 +197,10 @@ def test_iss_replaces_python_and_app_on_update():
     assert set(shortcuts) <= icons
     assert deleted.get(r"{app}\python") == "filesandordirs"
     assert deleted.get(r"{app}\app") == "filesandordirs"
+    # ...on a full install (upgrade, repair, replace); a parts change keeps them, and the desktop shortcut
+    for name in (r"{app}\python", r"{app}\app", r"{app}\wheels", r"{userdesktop}\Scrimmage.lnk"):
+        assert next(e for e in _entries("installdelete") if e["name"] == name).get("check") == "FullInstall", name
+    assert "check" not in java
     sources = {e["source"]: e for e in _entries("files")}
     for d in ("python", "app", "wheels"):
         e = sources["{#Stage}\\" + d + "\\*"]
@@ -202,6 +209,63 @@ def test_iss_replaces_python_and_app_on_update():
     # Documents\Scrimmage is never the installer's to remove
     assert not any("userdocs" in e["name"] for e in _entries("uninstalldelete"))
     assert all("uninsneveruninstall" in e.get("flags", "") for e in _entries("dirs") if "userdocs" in e["name"])
+
+
+def _function(name: str) -> str:
+    m = re.search(r"function " + re.escape(name) + r"\b.*?\nend;", _code(), re.S)
+    assert m, f"the function {name} is missing from [Code]"
+    return m.group(0)
+
+
+def test_iss_payload_order_lets_a_parts_change_skip_python_and_app():
+    """With SolidCompression, Inno decompresses everything before a file in its solid block: the icon, then wheels\\,
+    python\\ and app\\, then postinstall.py, each group its own block, so a parts change never unpacks python\\ or app\\
+    (nor wheels\\ unless Robot code is being added)."""
+    assert _setup()["solidcompression"] == "yes"
+    files = _entries("files")
+    assert [e["source"] for e in files] == [r"icon\scrimmage.ico", r"{#Stage}\wheels\*", r"{#Stage}\python\*",
+                                            r"{#Stage}\app\*", r"{#Stage}\postinstall.py"]
+    icon, wheels, python, app, post = files
+    assert "check" not in icon and "check" not in post
+    assert wheels["check"] == "NeedWheels" and python["check"] == "FullInstall" and app["check"] == "FullInstall"
+    for e in (wheels, python, post):
+        assert "solidbreak" in e["flags"].split(), e["source"]
+    for e in (icon, app):
+        assert "solidbreak" not in e["flags"].split(), e["source"]
+    assert post["afterinstall"] == "RunPostinstall"
+    code = _code()
+    assert re.search(r"^\s*ModifyMode\s*:\s*Boolean;", code, re.M)
+    assert re.search(r"^\s*PartsBefore\s*:\s*String;", code, re.M)
+    assert re.search(r"Result\s*:=\s*not ModifyMode;", _function("FullInstall"))
+    need = _function("NeedWheels")
+    assert "not ModifyMode" in need and "AddingRobot" in need
+    adding = _function("AddingRobot")
+    assert "PartsBefore" in adding and "'robot'" in adding
+
+
+def test_iss_asks_to_close_a_scrimmage_started_from_its_shortcut():
+    """The shortcuts run python\\python.exe; a parts change doesn't put python\\ in [Files], so Inno is told about
+    python.exe and its python3xx.dll (as about pip's scrimmage.exe) to ask to close a running Scrimmage."""
+    m = re.search(r"procedure RegisterExtraCloseApplicationsResources;.*?\nend;", _code(), re.S)
+    assert m
+    body = m.group(0)
+    assert r"{app}\python\Scripts\scrimmage.exe" in body
+    assert r"{app}\python\python.exe" in body
+    assert r"{app}\python\python3*.dll" in body and "FindFirst(" in body and "FindClose(" in body
+    assert body.count("RegisterExtraCloseApplicationsResource(") >= 3
+
+
+def test_iss_parts_change_leaves_other_shortcuts_alone():
+    """Inno recreates every [Icons] entry whose conditions pass: all but the Java one are skipped on a parts change,
+    so a shortcut a student deleted doesn't come back."""
+    icons = _entries("icons")
+    assert icons
+    for e in icons:
+        if e["name"] == r"{group}\Build Scrimmage's Java support":
+            assert "check" not in e and e["components"] == "robot"
+        else:
+            assert e.get("check") == "OtherShortcuts", e["name"]
+    assert re.search(r"Result\s*:=\s*not ModifyMode;", _function("OtherShortcuts"))
 
 
 def test_workflow_checks_tag_against_pyproject():
