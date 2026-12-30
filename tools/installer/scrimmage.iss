@@ -84,6 +84,14 @@ FinishedDocuments=The examples, scenarios and configs are in Documents\Scrimmage
 FinishedInventor=To see Send to Scrimmage in Inventor, restart Inventor.
 FinishedInventorLater=The Inventor add-in isn't installed. To add it later: close Inventor, open Scrimmage terminal from the Start menu, and run: scrimmage inventor install
 FinishedInventorStill=The Inventor add-in is still there. To remove it: close Inventor and run the Scrimmage installer again, or open Scrimmage terminal from the Start menu and run: scrimmage inventor uninstall
+; Inventor open while the add-in is added, updated (a full install keeps it) or removed: the Ready page's first
+; line, and the finish page's restart line
+InventorOpenAdd=Inventor is open. After installing, restart Inventor to see Send to Scrimmage.
+InventorOpenUpdate=Inventor is open. Close it before you continue: while it runs, the Inventor add-in's files may be in use and can't be replaced.
+InventorOpenRemove=Inventor is open. Close it before you continue: while it runs, the Inventor add-in's files may be in use and can't be removed.
+FinishedInventorNext=Send to Scrimmage appears in Inventor the next time you start it.
+FinishedInventorUpdated=To use the new copy of the Inventor add-in, restart Inventor.
+FinishedInventorRemoved=Send to Scrimmage goes away when you restart Inventor.
 ChangingParts=Changing Scrimmage's parts...
 ; the maintenance page (run again with Scrimmage installed)
 MaintenanceCaption=Scrimmage is installed
@@ -282,6 +290,83 @@ begin
     Result := ''
   else
     Result := PartsMinus(PartsBefore, PartsNow);
+end;
+
+{ Whether Inventor is running (Inventor.exe, through WMI); a failed check is logged and counts as not running. }
+function InventorRunning: Boolean;
+var
+  Locator, Service, Procs: Variant;
+begin
+  Result := False;
+  try
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Service := Locator.ConnectServer('.', 'root\CIMV2');
+    Procs := Service.ExecQuery('SELECT ProcessId FROM Win32_Process WHERE Name = ''Inventor.exe''');
+    Result := Procs.Count > 0;
+  except
+    Log('Couldn''t check whether Inventor is running: ' + GetExceptionMessage);
+  end;
+  Log(Format('Inventor running: %d', [Ord(Result)]));
+end;
+
+{ What happens to the Inventor add-in: add (not installed, now ticked), update (installed, and a full install keeps
+  it: Upgrade, Repair, Replace), remove (unticked), or nothing. }
+function InventorAction: String;
+begin
+  Result := '';
+  if ListHas(PartsRemoved, 'inventor') then
+    Result := 'remove'
+  else if ModifyMode then
+  begin
+    if ListHas(PartsAdded, 'inventor') then
+      Result := 'add';
+  end
+  else if WizardIsComponentSelected('inventor') then
+  begin
+    if Installed and ListHas(PartsBefore, 'inventor') then
+      Result := 'update'
+    else
+      Result := 'add';
+  end;
+end;
+
+{ The Ready page's first line when Inventor is open and the add-in changes; empty otherwise. }
+function InventorOpenNote: String;
+begin
+  Result := '';
+  if (InventorAction = '') or not InventorRunning then
+    Exit;
+  case InventorAction of
+    'add':
+      Result := CustomMessage('InventorOpenAdd');
+    'update':
+      Result := CustomMessage('InventorOpenUpdate');
+    'remove':
+      Result := CustomMessage('InventorOpenRemove');
+  end;
+end;
+
+{ The finish page's line on restarting Inventor after the add-in step worked (Inventor checked again: it may have
+  been closed meanwhile); empty when there's nothing to say. }
+function InventorRestartLine: String;
+var
+  Running: Boolean;
+begin
+  Result := '';
+  Running := InventorRunning;
+  case InventorAction of
+    'add':
+      if Running then
+        Result := CustomMessage('FinishedInventor')
+      else
+        Result := CustomMessage('FinishedInventorNext');
+    'update':
+      if Running then
+        Result := CustomMessage('FinishedInventorUpdated');
+    'remove':
+      if Running then
+        Result := CustomMessage('FinishedInventorRemoved');
+  end;
 end;
 
 { A parts change that ticks Robot code (it wasn't installed). }
@@ -786,7 +871,8 @@ function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoType
 var
   Added, Removed: String;
 begin
-  Result := '';
+  { first, when Inventor is open and the add-in changes }
+  Result := InventorOpenNote;
   if ModifyMode then
   begin
     Added := PartNames(PartsAdded);
@@ -795,12 +881,12 @@ begin
       Added := CustomMessage('PartsNothing');
     if Removed = '' then
       Removed := CustomMessage('PartsNothing');
-    Result := FmtMessage(CustomMessage('ReadyAdd'), [Added]) + NewLine
-      + FmtMessage(CustomMessage('ReadyRemove'), [Removed]);
+    AddMemo(Result, FmtMessage(CustomMessage('ReadyAdd'), [Added]) + NewLine
+      + FmtMessage(CustomMessage('ReadyRemove'), [Removed]), NewLine);
     Exit;
   end;
   if MaintChoice = 'upgrade' then
-    Result := FmtMessage(CustomMessage('ReadyUpgrade'), [InstalledVersion, '{#AppVersion}']);
+    AddMemo(Result, FmtMessage(CustomMessage('ReadyUpgrade'), [InstalledVersion, '{#AppVersion}']), NewLine);
   AddMemo(Result, MemoUserInfoInfo, NewLine);
   AddMemo(Result, MemoDirInfo, NewLine);
   AddMemo(Result, MemoTypeInfo, NewLine);
@@ -825,7 +911,7 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 var
-  Text, Added, Removed, Caption: String;
+  Text, Added, Removed, Caption, Line: String;
   I: Integer;
 begin
   if (CurPageID = wpSelectComponents) and Installed and not Broken and not PartsMarked then
@@ -856,14 +942,14 @@ begin
       if ListHas(Added, 'inventor') then
       begin
         if InventorProblem = '' then
-          Text := Text + #13#10#13#10 + CustomMessage('InventorAdded') + ' ' + CustomMessage('FinishedInventor')
+          Text := Text + #13#10#13#10 + CustomMessage('InventorAdded') + ' ' + InventorRestartLine
         else
           Text := Text + #13#10#13#10 + CustomMessage('FinishedInventorLater');
       end;
       if ListHas(Removed, 'inventor') then
       begin
         if InventorProblem = '' then
-          Text := Text + #13#10#13#10 + CustomMessage('InventorRemoved')
+          Text := Text + #13#10#13#10 + Trim(CustomMessage('InventorRemoved') + ' ' + InventorRestartLine)
         else
           Text := Text + #13#10#13#10 + CustomMessage('FinishedInventorStill');
       end;
@@ -872,15 +958,20 @@ begin
     begin
       Text := Text + #13#10#13#10
         + FmtMessage(CustomMessage('FinishedDocuments'), [ExpandConstant('{userdocs}\Scrimmage')]);
+      Line := '';
       if WizardIsComponentSelected('inventor') then
       begin
         if InventorProblem = '' then
-          Text := Text + #13#10#13#10 + CustomMessage('FinishedInventor')
+          Line := InventorRestartLine
         else
-          Text := Text + #13#10#13#10 + CustomMessage('FinishedInventorLater');
+          Line := CustomMessage('FinishedInventorLater');
       end
       else if InventorProblem <> '' then
-        Text := Text + #13#10#13#10 + CustomMessage('FinishedInventorStill');
+        Line := CustomMessage('FinishedInventorStill')
+      else
+        Line := InventorRestartLine;
+      if Line <> '' then
+        Text := Text + #13#10#13#10 + Line;
     end;
     WizardForm.FinishedLabel.Caption := Text;
     WizardForm.AdjustLabelHeight(WizardForm.FinishedLabel);

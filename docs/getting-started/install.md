@@ -34,7 +34,7 @@ It also asks whether to **Create a desktop shortcut**. Then press **Install** an
 the file you downloaded and doesn't need the internet while it works. A few minutes is normal.
 
 **4. Finish.** The last page tells you where your examples are: `Documents\Scrimmage`. If you installed the Inventor
-add-in, restart Inventor to see **Send to Scrimmage**.
+add-in while Inventor was open, restart Inventor to see **Send to Scrimmage**.
 
 ### What you get
 
@@ -98,7 +98,8 @@ You can add or remove **Robot code** or the **Inventor add-in** later, without u
 3. Tick the parts you want and untick the ones you don't, then follow the pages to the end.
 
 Only the part you changed changes. Adding **Robot code** takes about a minute, and the Inventor add-in a few seconds.
-Close Inventor first when you add or remove the add-in. If you tick or untick nothing, the installer says "Nothing to
+If Inventor is open, the Ready page says so: close it before you remove the add-in or update Scrimmage with the
+add-in, and restart it after you add the add-in. If you tick or untick nothing, the installer says "Nothing to
 change". Your settings and `Documents\Scrimmage` stay as they are.
 
 If a change fails, run the installer again and choose **Repair**. It installs that version again with the same parts.

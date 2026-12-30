@@ -418,6 +418,68 @@ def test_iss_ready_page_says_what_a_full_install_removes():
     assert memo.index("MemoComponentsInfo, NewLine") < m.start()
 
 
+def test_iss_checks_for_a_running_inventor():
+    """Inventor.exe is looked for through WMI; a failed check is logged and counts as not running."""
+    check = _function("InventorRunning")
+    assert "CreateOleObject('WbemScripting.SWbemLocator')" in check
+    assert "Win32_Process WHERE Name = ''Inventor.exe''" in check
+    assert re.search(r"try.*?Result := .*?\.Count > 0;.*?except.*?GetExceptionMessage.*?end;", check, re.S)
+
+
+def test_iss_inventor_action_names_what_happens_to_the_add_in():
+    """add (not installed, now ticked), update (installed and a full install keeps it), remove (unticked), or none."""
+    action = _function("InventorAction")
+    assert re.search(r"if ListHas\(PartsRemoved, 'inventor'\) then\s*Result := 'remove'", action)
+    assert re.search(r"if ModifyMode then\s*begin\s*if ListHas\(PartsAdded, 'inventor'\) then\s*Result := 'add';",
+                     action)
+    assert re.search(r"else if WizardIsComponentSelected\('inventor'\) then\s*begin\s*"
+                     r"if Installed and ListHas\(PartsBefore, 'inventor'\) then\s*Result := 'update'\s*"
+                     r"else\s*Result := 'add';", action)
+
+
+def test_iss_ready_page_says_inventor_is_open():
+    """With Inventor open, the Ready page's first line says what to do: restart it after adding the add-in, close it
+    before updating or removing it (its files may be in use)."""
+    messages = _messages()
+    assert messages["InventorOpenAdd"] == "Inventor is open. After installing, restart Inventor to see Send to Scrimmage."
+    assert messages["InventorOpenUpdate"] == ("Inventor is open. Close it before you continue: while it runs, the "
+                                              "Inventor add-in's files may be in use and can't be replaced.")
+    assert messages["InventorOpenRemove"] == ("Inventor is open. Close it before you continue: while it runs, the "
+                                              "Inventor add-in's files may be in use and can't be removed.")
+    note = _function("InventorOpenNote")
+    assert "if (InventorAction = '') or not InventorRunning then" in note
+    for action, name in (("add", "InventorOpenAdd"), ("update", "InventorOpenUpdate"),
+                         ("remove", "InventorOpenRemove")):
+        assert re.search(rf"'{action}':\s*Result := CustomMessage\('{name}'\);", note), action
+    memo = _procedure("UpdateReadyMemo")
+    m = re.search(r"begin\s*\{[^}]*\}\s*Result := InventorOpenNote;", memo)
+    assert m, memo
+    # first, on a parts change and on a full install: what follows is added after it
+    assert m.start() < memo.index("if ModifyMode then")
+    assert "Result := FmtMessage(" not in memo and "Result := '';" not in memo
+    assert re.search(r"AddMemo\(Result, FmtMessage\(CustomMessage\('ReadyAdd'\)", memo)
+    assert re.search(r"AddMemo\(Result, FmtMessage\(CustomMessage\('ReadyUpgrade'\)", memo)
+
+
+def test_iss_finish_page_says_when_to_restart_inventor():
+    """Added: restart Inventor if it's open, else Send to Scrimmage appears next time; updated: restart if it's open,
+    nothing if not; removed with Inventor open: it goes away at the restart."""
+    messages = _messages()
+    assert messages["FinishedInventor"] == "To see Send to Scrimmage in Inventor, restart Inventor."
+    assert messages["FinishedInventorNext"] == "Send to Scrimmage appears in Inventor the next time you start it."
+    assert messages["FinishedInventorUpdated"] == "To use the new copy of the Inventor add-in, restart Inventor."
+    assert messages["FinishedInventorRemoved"] == "Send to Scrimmage goes away when you restart Inventor."
+    restart = _function("InventorRestartLine")
+    assert "Running := InventorRunning;" in restart
+    assert re.search(r"'add':\s*if Running then\s*Result := CustomMessage\('FinishedInventor'\)\s*"
+                     r"else\s*Result := CustomMessage\('FinishedInventorNext'\);", restart)
+    assert re.search(r"'update':\s*if Running then\s*Result := CustomMessage\('FinishedInventorUpdated'\);", restart)
+    assert re.search(r"'remove':\s*if Running then\s*Result := CustomMessage\('FinishedInventorRemoved'\);", restart)
+    finished = _procedure("CurPageChanged")
+    assert "CustomMessage('FinishedInventor')" not in finished
+    assert finished.count("InventorRestartLine") >= 2
+
+
 def test_iss_parts_page_ticks_what_is_installed():
     """The parts page is pre-ticked from postinstall's status (what the computer has), Inno's record when it can't
     run; the Ready page and finish page say what a parts change adds and removes."""
