@@ -108,7 +108,7 @@ PartRobot=Robot code
 PartInventor=Inventor add-in
 PartInventorGone=Inventor add-in (Inventor wasn't found)
 PartsNothing=nothing
-PartInstalled=installed
+PartInstalled=%1 (installed)
 ReadyAdd=Add: %1
 ReadyRemove=Remove: %1
 ReadyUpgrade=Upgrade: Scrimmage %1 to %2
@@ -211,6 +211,7 @@ var
   MaintChoices: TArrayOfString;  { the page's choices in order: upgrade, parts, repair, uninstall, replace }
   MaintChoice: String;       { the one chosen; empty when the page wasn't shown }
   Uninstalling: Boolean;     { the uninstaller was started: Setup closes without "Exit Setup?" }
+  PartsMarked: Boolean;      { the parts page's installed parts are named so (once: Back keeps the names) }
 
 { A full install (first install, upgrade, repair, replace): python\ and app\ replaced, postinstall's install. }
 function FullInstall: Boolean;
@@ -804,6 +805,9 @@ begin
   AddMemo(Result, MemoDirInfo, NewLine);
   AddMemo(Result, MemoTypeInfo, NewLine);
   AddMemo(Result, MemoComponentsInfo, NewLine);
+  { Upgrade, Repair or Replace with an installed part unticked removes it }
+  if Installed and (PartsRemoved <> '') then
+    AddMemo(Result, FmtMessage(CustomMessage('ReadyRemove'), [PartNames(PartsRemoved)]), NewLine);
   AddMemo(Result, MemoGroupInfo, NewLine);
   AddMemo(Result, MemoTasksInfo, NewLine);
 end;
@@ -824,16 +828,18 @@ var
   Text, Added, Removed, Caption: String;
   I: Integer;
 begin
-  if (CurPageID = wpSelectComponents) and Installed and not Broken then
+  if (CurPageID = wpSelectComponents) and Installed and not Broken and not PartsMarked then
   begin
-    { the parts page says which parts are installed (status, or Inno's record), in the column sizes use }
+    { the parts page says which parts are installed (status, or Inno's record), in their names: Inno rewrites the
+      size column whenever a box is ticked }
     for I := 0 to WizardForm.ComponentsList.Items.Count - 1 do
     begin
       Caption := WizardForm.ComponentsList.ItemCaption[I];
       if (Caption = 'Scrimmage') or ((Caption = 'Robot code') and ListHas(PartsBefore, 'robot'))
          or ((Caption = 'Inventor add-in') and ListHas(PartsBefore, 'inventor')) then
-        WizardForm.ComponentsList.ItemSubItem[I] := CustomMessage('PartInstalled');
+        WizardForm.ComponentsList.ItemCaption[I] := FmtMessage(CustomMessage('PartInstalled'), [Caption]);
     end;
+    PartsMarked := True;
   end;
   if CurPageID = wpFinished then
   begin

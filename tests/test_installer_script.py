@@ -396,15 +396,26 @@ def test_iss_parts_page_says_which_parts_are_installed_and_that_unticking_remove
     components = {e["name"]: e for e in _entries("components")}
     for name in ("robot", "inventor"):
         assert "disablenouninstallwarning" in components[name].get("flags", "").split(), name
-    assert _messages()["PartInstalled"] == "installed"
+    # in the part's name, once: Inno rewrites the size column (ItemSubItem) whenever a box is ticked
+    assert _messages()["PartInstalled"] == "%1 (installed)"
     page = _procedure("CurPageChanged")
-    m = re.search(r"if \(CurPageID = wpSelectComponents\) and Installed and not Broken then(.*?)\n  end", page, re.S)
+    m = re.search(r"if \(CurPageID = wpSelectComponents\) and Installed and not Broken and not PartsMarked then(.*?)"
+                  r"\n  end", page, re.S)
     assert m, page
     marks = m.group(1)
-    assert "WizardForm.ComponentsList" in marks and "ItemSubItem[" in marks
-    assert "CustomMessage('PartInstalled')" in marks
+    assert "WizardForm.ComponentsList" in marks and "ItemCaption[I] := FmtMessage(CustomMessage('PartInstalled')" in marks
+    assert "ItemSubItem[" not in page and "PartsMarked := True" in marks
     for part in ("'robot'", "'inventor'"):
         assert f"ListHas(PartsBefore, {part})" in marks, part
+
+
+def test_iss_ready_page_says_what_a_full_install_removes():
+    """Upgrade, Repair or Replace with a part unticked removes it: the Ready page says so, as a parts change's does."""
+    memo = _procedure("UpdateReadyMemo")
+    m = re.search(r"if Installed and \(PartsRemoved <> ''\) then\s*AddMemo\(Result, FmtMessage\(CustomMessage\("
+                  r"'ReadyRemove'\), \[PartNames\(PartsRemoved\)\]\), NewLine\);", memo)
+    assert m, memo
+    assert memo.index("MemoComponentsInfo, NewLine") < m.start()
 
 
 def test_iss_parts_page_ticks_what_is_installed():
