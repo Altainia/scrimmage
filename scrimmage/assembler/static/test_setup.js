@@ -316,6 +316,9 @@ export function renderSetup({ keepTyping = false } = {}) {
   const typing = focused && act.matches("input.test-num") && act.value !== act.dataset.orig;
   if (typing && !keepTyping) return;
   const kept = typing ? { value: act.value, start: act.selectionStart, end: act.selectionEnd } : null;
+  // a focused box not typed in keeps its selection where its text is the same again (typing then replaces it, rather
+  // than adding to it at the caret a new box would have)
+  const sel = focused && !typing && act.matches("input.test-num") ? { value: act.value, start: act.selectionStart, end: act.selectionEnd } : null;
 
   // the mechanism's bodies: not the drivetrain's or the stock root part's (as the mounts); a ticked one always shows
   const skip = new Set();
@@ -564,5 +567,6 @@ export function renderSetup({ keepTyping = false } = {}) {
   if (el) {
     if (kept) { el.value = kept.value; try { el.setSelectionRange(kept.start, kept.end); } catch { /* not a text box */ } }
     el.focus();
+    if (sel && el.value === sel.value) { try { el.setSelectionRange(sel.start, sel.end); } catch { /* not a text box */ } }
   }
 }

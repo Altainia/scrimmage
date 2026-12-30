@@ -1347,6 +1347,24 @@ def test_new_shuffle_changes_the_seed_in_the_file(test_page, tmp_path):
     page.click("#test-sweep-dialog [data-close]")
 
 
+def test_setup_drawn_again_keeps_a_focused_boxs_selection(test_page, tmp_path):
+    """A box with focus and its text selected (nothing typed yet) keeps the selection when Setup is drawn again, as a
+    run's states or a file write redraw it: typing then replaces the text rather than adding to it (a redraw between
+    a select-all and the typing made 30 and 20 into 3020)."""
+    path = _example(tmp_path, "intake", "spread.test.toml")
+    page, _ = test_page(path=path)
+    _open_setup(page)
+    page.wait_for_selector("#test-spread-count")
+    box = "#test-spread-offset_in-to"
+    page.focus(box)
+    page.evaluate("""(s) => { const el = document.querySelector(s); el.select(); window.__oldBox = el;
+      document.getElementById('test-partner').click(); }""", box)   # a partner robot: Setup drawn again, focus kept
+    page.wait_for_function("!window.__oldBox.isConnected")
+    got = page.evaluate("""() => { const el = document.activeElement;
+      return [el.id, el.selectionStart, el.selectionEnd, el.value.length]; }""")
+    assert got[0] == box[1:] and got[1] == 0 and got[2] == got[3] > 0, got
+
+
 def test_the_floor_spread_counts_runs_and_refuses_more_than_25(test_page, tmp_path):
     path = _example(tmp_path, "intake", "spread.test.toml")
     page, _ = test_page(path=path)
