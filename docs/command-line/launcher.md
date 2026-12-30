@@ -506,8 +506,9 @@ print(result.metrics["exit_speed"], [shot.status for shot, _ in result.shots])
 
 `scrimmage/launcher/pinch.py` is a second, smaller model for a flat rigid piece, such as the 2024 NOTE, shot by a
 top and a bottom wheel that squeeze its two faces. The test range runs it for a stock `pinch_shooter` part with
-`[shooter] kind = "piece"` ([docs/guide/test-range.md](../reference/range-file.md#a-piece-shooter-a-note)); it has no stand-alone
-command or setup file.
+`[shooter] kind = "piece"` ([the range file](../reference/range-file.md#a-piece-shooter-a-note)); it has no stand-alone
+command or setup file. Running it on its own in the app is part of
+[#173](https://github.com/Altainia/scrimmage/issues/173).
 
 - **Planar, in the launch plane.** The piece is a rigid slab: its thickness is its thinnest side (what the wheels
   squeeze), its length the next side (along the path). It moves along the channel's center line and spins in pitch;
