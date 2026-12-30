@@ -115,7 +115,7 @@ MaintenanceBroken=Part of the installed Scrimmage is missing, so parts can't be 
 ChoiceUpgrade=Upgrade to %1
 ChoiceUpgradeNote=Replaces Scrimmage %2 with %1 (a few minutes); you can change the parts next. Your files and settings stay.
 ChoiceParts=Add or remove parts
-ChoicePartsNote=Tick or untick Robot code and the Inventor add-in. Nothing else changes.
+ChoicePartsNote=Tick or untick Robot code, the Inventor add-in and the FreeCAD add-on. Nothing else changes.
 ChoiceRepair=Repair
 ChoiceRepairNote=Installs this version again with the same parts (a few minutes). Your files and settings stay.
 ChoiceUninstall=Uninstall
@@ -185,9 +185,11 @@ Source: "{#Stage}\postinstall.py"; DestDir: "{app}"; Flags: ignoreversion solidb
 
 [Registry]
 ; the parts this run offered (whose Check passed), so the next run's parts page can tick one it didn't offer; written
-; by every run that installs, a parts change too (no Check), and removed by the uninstaller
+; by every run that installs, a parts change too (no Check), and removed by the uninstaller. OfferedBy is the version
+; that wrote it: an older installer put back over this one (0.1.0 writes neither) leaves a record that isn't its own
 Root: HKCU; Subkey: "Software\Scrimmage"; Flags: uninsdeletekeyifempty
 Root: HKCU; Subkey: "Software\Scrimmage\Installer"; ValueType: string; ValueName: "OfferedParts"; ValueData: "{code:OfferedPartsNow}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Scrimmage\Installer"; ValueType: string; ValueName: "OfferedBy"; ValueData: "{#AppVersion}"; Flags: uninsdeletekey
 
 [Icons]
 ; the private Python runs Scrimmage directly, not through cmd: cmd can't use a UNC working folder (Documents redirected
@@ -204,7 +206,8 @@ Name: "{group}\Build Scrimmage's Java support"; Filename: "{cmd}"; Parameters: "
 Name: "{group}\Scrimmage guides"; Filename: "https://github.com/Altainia/scrimmage/tree/main/docs/getting-started"; Comment: "Scrimmage's getting-started guides"; Check: OtherShortcuts
 
 [UninstallRun]
-; removes the Inventor add-in only when it names this Scrimmage; skipped when a failed update left no python.exe
+; removes the Inventor add-in and the FreeCAD add-on copies only when they name this Scrimmage; skipped when a
+; failed update left no python.exe (the RunOnceId keeps its old name)
 Filename: "{app}\python\python.exe"; Parameters: "-E -s ""{app}\postinstall.py"" uninstall --root ""{app}"""; Flags: runhidden skipifdoesntexist; RunOnceId: "RemoveInventorAddin"
 
 [UninstallDelete]
@@ -954,7 +957,7 @@ end;
 { What's installed (the Apps-list entry, the folder, status); a silent /MODIFY decided here. }
 function InitializeSetup: Boolean;
 var
-  Location, Value: String;
+  Location, Value, OfferedBy: String;
 begin
   Result := True;
   if RegQueryStringValue(HKCU, UNINSTALL_KEY, 'InstallLocation', Location) then
@@ -987,8 +990,10 @@ begin
     if not UninstallOK then
       Log('The uninstaller isn''t there: ' + UninstallExe);
     Log('Installed parts: "' + PartsBefore + '"; Inno''s record: "' + RecordParts + '"');
-    { the parts the last run offered; none recorded: an install by 0.1.0, which offered these }
-    if not RegQueryStringValue(HKCU, OFFERED_KEY, 'OfferedParts', OfferedBefore) then
+    { the parts the last run offered; none recorded, or recorded by another version than the installed one (0.1.0,
+      which offered these, put back over a newer one leaves the newer one's record): an install by 0.1.0 }
+    if not RegQueryStringValue(HKCU, OFFERED_KEY, 'OfferedBy', OfferedBy) or (OfferedBy <> InstalledVersion)
+       or not RegQueryStringValue(HKCU, OFFERED_KEY, 'OfferedParts', OfferedBefore) then
       OfferedBefore := 'robot,inventor';
     Log('Offered before: "' + OfferedBefore + '"; offered now: "' + OfferedPartsNow('') + '"');
   end
@@ -1229,28 +1234,28 @@ begin
         Text := Text + #13#10#13#10 + CustomMessage('RobotRemoved');
       if ListHas(Added, 'inventor') then
       begin
-        if InventorProblem = '' then
+        if InventorFailed = '' then
           Text := Text + #13#10#13#10 + CustomMessage('InventorAdded') + ' ' + InventorRestartLine
         else
           Text := Text + #13#10#13#10 + CustomMessage('FinishedInventorLater');
       end;
       if ListHas(Removed, 'inventor') then
       begin
-        if InventorProblem = '' then
+        if InventorFailed = '' then
           Text := Text + #13#10#13#10 + Trim(CustomMessage('InventorRemoved') + ' ' + InventorRestartLine)
         else
           Text := Text + #13#10#13#10 + CustomMessage('FinishedInventorStill');
       end;
       if ListHas(Added, 'freecad') then
       begin
-        if FreeCADProblem = '' then
+        if FreeCADFailed = '' then
           Text := Text + #13#10#13#10 + CustomMessage('FreeCADAdded') + ' ' + FreeCADRestartLine
         else
           Text := Text + #13#10#13#10 + CustomMessage('FinishedFreeCADLater');
       end;
       if ListHas(Removed, 'freecad') then
       begin
-        if FreeCADProblem = '' then
+        if FreeCADFailed = '' then
           Text := Text + #13#10#13#10 + Trim(CustomMessage('FreeCADRemoved') + ' ' + FreeCADRestartLine)
         else
           Text := Text + #13#10#13#10 + CustomMessage('FinishedFreeCADStill');
@@ -1263,12 +1268,12 @@ begin
       Line := '';
       if WizardIsComponentSelected('inventor') then
       begin
-        if InventorProblem = '' then
+        if InventorFailed = '' then
           Line := InventorRestartLine
         else
           Line := CustomMessage('FinishedInventorLater');
       end
-      else if InventorProblem <> '' then
+      else if InventorFailed <> '' then
         Line := CustomMessage('FinishedInventorStill')
       else
         Line := InventorRestartLine;
@@ -1276,12 +1281,12 @@ begin
         Text := Text + #13#10#13#10 + Line;
       if WizardIsComponentSelected('freecad') then
       begin
-        if FreeCADProblem = '' then
+        if FreeCADFailed = '' then
           Line := FreeCADRestartLine
         else
           Line := CustomMessage('FinishedFreeCADLater');
       end
-      else if FreeCADProblem <> '' then
+      else if FreeCADFailed <> '' then
         Line := CustomMessage('FinishedFreeCADStill')
       else
         Line := FreeCADRestartLine;

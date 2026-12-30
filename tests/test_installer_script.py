@@ -336,7 +336,8 @@ def test_iss_maintenance_page_offers_what_fits():
     assert messages["ChoiceRepair"] == "Repair"
     assert messages["ChoiceUninstall"] == "Uninstall"
     assert messages["ChoiceReplace"] == "Replace with this older version"
-    assert messages["ChoicePartsNote"] == "Tick or untick Robot code and the Inventor add-in. Nothing else changes."
+    assert messages["ChoicePartsNote"] == ("Tick or untick Robot code, the Inventor add-in and the FreeCAD add-on. "
+                                           "Nothing else changes.")
     assert messages["ChoiceRepairNote"] == ("Installs this version again with the same parts (a few minutes). Your "
                                             "files and settings stay.")
     assert messages["ChoiceUninstallNote"] == "Removes Scrimmage. Documents\\Scrimmage and your settings stay."
@@ -629,8 +630,11 @@ def test_iss_addon_failed_lines_set_each_add_ons_problem():
     assert messages["FinishedFreeCADStill"] == ("The FreeCAD add-on is still there. To remove it, run the Scrimmage "
                                                 "installer again, or open Scrimmage terminal from the Start menu and "
                                                 "run: scrimmage freecad uninstall")
+    # success is told by the failed step, not the reason: an older postinstall's or an empty reason is still a failure
     page = _procedure("CurPageChanged")
-    assert page.count("FreeCADProblem = ''") >= 3 and "FreeCADProblem <> ''" in page
+    assert page.count("FreeCADFailed = ''") >= 3 and "FreeCADFailed <> ''" in page
+    assert page.count("InventorFailed = ''") >= 3 and "InventorFailed <> ''" in page
+    assert "Problem = ''" not in page and "Problem <> ''" not in page
     assert "CustomMessage('FinishedFreeCADLater')" in page and "CustomMessage('FinishedFreeCADStill')" in page
 
 
@@ -700,9 +704,16 @@ def test_iss_records_offered_parts_and_ticks_new_ones():
     offered = _function("OfferedPartsNow")
     assert re.search(r"Result := 'robot';\s*if InventorInstalled then\s*Result := Result \+ ',inventor';\s*"
                      r"if FreeCADInstalled then\s*Result := Result \+ ',freecad';", offered)
+    # and the version that wrote it: a record another version left (0.1.0 put back over a newer one doesn't rewrite
+    # it) counts as none
+    assert {"root": "HKCU", "subkey": r"Software\Scrimmage\Installer", "valuetype": "string",
+            "valuename": "OfferedBy", "valuedata": "{#AppVersion}", "flags": "uninsdeletekey"} in registry
     setup = _procedure("InitializeSetup")
-    assert re.search(r"if not RegQueryStringValue\(HKCU, OFFERED_KEY, 'OfferedParts', OfferedBefore\) then\s*"
+    assert re.search(r"if not RegQueryStringValue\(HKCU, OFFERED_KEY, 'OfferedBy', OfferedBy\) "
+                     r"or \(OfferedBy <> InstalledVersion\)\s*"
+                     r"or not RegQueryStringValue\(HKCU, OFFERED_KEY, 'OfferedParts', OfferedBefore\) then\s*"
                      r"OfferedBefore := 'robot,inventor';", setup)
+    assert setup.index("InstalledVersion := ''") < setup.index("'OfferedBy', OfferedBy")    # read before it's used
     assert "PartsMinus(OfferedPartsNow(''), OfferedBefore)" in _function("NewParts")
     wizard = _procedure("InitializeWizard")
     m = re.search(r"if Installed and not WizardSilent and \(NewParts <> ''\) then\s*begin(.*?)"
