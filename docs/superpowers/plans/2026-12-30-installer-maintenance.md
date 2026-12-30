@@ -115,7 +115,7 @@
   1. `icon\scrimmage.ico`;
   2. `{#Stage}\wheels\*` with `Check: NeedWheels`, `solidbreak`;
   3. `{#Stage}\python\*` with `Check: FullInstall`, `solidbreak`;
-  4. `{#Stage}pp\*` with `Check: FullInstall`;
+  4. `{#Stage}\app\*` with `Check: FullInstall`;
   5. last, `{#Stage}\postinstall.py` with `solidbreak` and `AfterInstall: RunPostinstall` (unchanged otherwise).
   Record the compiled .exe's size against today's in the commit message. If ISCC rejects the layout or the size grows by more than 5%, stop and report rather than switching compression off.
 - `[InstallDelete]` python/app/wheels lines: `Check: FullInstall`. The desktop `.lnk` line: `Check: FullInstall`. The Java `.lnk` line unchanged (`Components: not robot`).
