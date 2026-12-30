@@ -2255,7 +2255,7 @@ def test_setup_shows_the_robot_files_hanging_partner(test_page, tmp_path):
     expect(page.locator("#test-partner")).to_be_checked()
     expect(page.locator("#test-partner-hang")).to_have_value("chain_blue_center")
     expect(page.locator("#test-partner-along")).to_have_value(re.compile(r"^35\.433"))       # 0.9 m
-    expect(page.locator("#test-partner-across")).to_have_value(re.compile(r"^-1\.968"))     # -0.05 m
+    expect(page.locator("#test-partner-across")).to_have_value("-1.969")                    # -0.05 m (-1.9685 in)
     expect(page.locator("#test-partner-ahead")).to_be_hidden()
     page.fill("#test-partner-along", "30")
     page.press("#test-partner-along", "Enter")
@@ -2507,13 +2507,13 @@ def test_the_blocks_show_the_chosen_units_and_write_the_files_own(test_page, tmp
     before = path.read_bytes()
     saved = page.evaluate("__scrimmageTest.state.test")
     assert page.evaluate(SHOWN) == {
-        "move": [4, "in"], "drive": [0.9843, "ft"], "pressure": [60, "psi"], "element": [6.5, "in"],
+        "move": [4, "in"], "drive": [0.98, "ft"], "pressure": [60, "psi"], "element": [6.5, "in"],
         "clears": "robot clears trench (not on the field) by at least 2.5 in", "moved": "partner moved at least 10 in"}
     assert page.evaluate("__scrimmageTest.toJSON()") == saved
     page_units(page, "metric")
     page.wait_for_function("__scrimmageTest.workspace.getAllBlocks(false).find((b) => b.type === 'move').getFieldValue('TO') === 101.6")
     assert page.evaluate(SHOWN) == {
-        "move": [101.6, "mm"], "drive": [0.3, "m"], "pressure": [413.685, "kPa"], "element": [165.1, "mm"],
+        "move": [101.6, "mm"], "drive": [0.3, "m"], "pressure": [413.7, "kPa"], "element": [165.1, "mm"],
         "clears": "robot clears trench (not on the field) by at least 63.5 mm", "moved": "partner moved at least 254 mm"}
     assert page.evaluate("__scrimmageTest.toJSON()") == saved      # switching writes nothing
     page.wait_for_timeout(1000)
@@ -2534,7 +2534,7 @@ def test_the_blocks_show_the_chosen_units_and_write_the_files_own(test_page, tmp
     # and read back in Imperial as typed
     page_units(page, "imperial")
     page.wait_for_function("__scrimmageTest.workspace.getAllBlocks(false).find((b) => b.type === 'cond_partner_moved').getFieldValue('MOVED') === 4")
-    assert page.evaluate(SHOWN)["move"] == [1.9685, "in"]
+    assert page.evaluate(SHOWN)["move"] == [1.969, "in"]
 
 
 def test_a_new_move_in_metric_writes_meters(test_page, units):
