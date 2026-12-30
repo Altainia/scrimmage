@@ -4,6 +4,7 @@
             [--log FILE]
     uninstall --root DIR [--plugins-to DIR] [--key NAME]
     status --root DIR [--plugins-to DIR]
+    modify --root DIR --add PARTS --remove PARTS [--documents DIR] [--plugins-to DIR] [--key NAME] [--log FILE]
 
 install: pip, offline (`--no-index --find-links root\\wheels`, pinned by root\\wheels\\constraints.txt), installs
 `root\\app` editable with the extras mcp,cad,bench plus matplotlib, and with robot also robotpy,nt, RobotPy 2027 (every
@@ -24,6 +25,13 @@ status: prints the installed parts on one line, comma-separated in the order rob
 neither), read from the computer: robot is a scrimmage_lockstep-*.dist-info in root\\python\\Lib\\site-packages, inventor
 is an add-in bundle in the plugins folder that names this Scrimmage. Exit 0; exit 1 with a message on stderr when the
 install is broken (root\\python\\python.exe, root\\app or root\\app\\INSTALLED_BY_SETUP is missing).
+
+modify: PARTS is a comma list of robot and inventor, possibly empty. It refuses a broken install (the same check as
+status; the message says to choose Repair) and appends to the log (default root\\install.log) under a "Scrimmage modify"
+line. Adding robot runs the same pip arguments as install with robot (robot_install_args), then deletes root\\wheels;
+adding inventor installs the add-in, removing it removes this Scrimmage's add-in (only one naming this Scrimmage).
+--documents is accepted and unused (nothing to copy). Removing robot is not yet supported (exit 1). Exit 0 done, 1
+failed, 2 the Inventor add-in install failed, 3 its removal failed.
 
 Standard library only: it runs before Scrimmage is installed. Its messages are the installer's (English)."""
 from __future__ import annotations
@@ -174,6 +182,25 @@ def _copy_to_documents(root: Path, documents: Path) -> None:
         tmp.rename(dest)
 
 
+def robot_install_args(root: Path, extras: str, robot: bool = True) -> list[str]:
+    """pip's arguments for installing root\\app with these extras (install and modify share them), and, with robot, the
+    lockstep wheel, RobotPy 2027 and the vendor libraries. ValueError (the message to show) when a file it needs is
+    missing."""
+    wheels, app = root / "wheels", root / "app"
+    args = ["install", "--no-index", "--find-links", str(wheels), "--constraint", str(wheels / "constraints.txt"),
+            "--no-warn-script-location", "-e", f"{app}[{extras}]", "matplotlib"]
+    if robot:
+        lockstep = sorted(wheels.glob(LOCKSTEP_WHEELS))
+        if not lockstep:
+            raise ValueError(f"The lockstep wheel ({LOCKSTEP_WHEELS}) is missing from {wheels}.")
+        try:
+            robotpy = robotpy_packages(app)
+        except (OSError, tomllib.TOMLDecodeError, KeyError) as e:
+            raise ValueError(f"RobotPy's package list ({app.joinpath(*ROBOTPY_LOCK)}) can't be read: {e}") from e
+        args += [str(lockstep[-1]), *robotpy, *ROBOT_PACKAGES]
+    return args
+
+
 def _install(a) -> int:
     root = Path(os.path.abspath(a.root))
     components = {c.strip() for c in a.components.split(",") if c.strip()}
@@ -188,20 +215,12 @@ def _install(a) -> int:
     try:
         log.parent.mkdir(parents=True, exist_ok=True)
         log.write_text(f"Scrimmage install into {root}: {','.join(sorted(components))}\n", encoding="utf-8")
-        extras = EXTRAS + ("," + ROBOT_EXTRAS if "robot" in components else "")
-        args = ["install", "--no-index", "--find-links", str(wheels), "--constraint", str(wheels / "constraints.txt"),
-                "--no-warn-script-location", "-e", f"{app}[{extras}]", "matplotlib"]
-        if "robot" in components:
-            lockstep = sorted(wheels.glob(LOCKSTEP_WHEELS))
-            if not lockstep:
-                print(f"The lockstep wheel ({LOCKSTEP_WHEELS}) is missing from {wheels}.", file=sys.stderr)
-                return 1
-            try:
-                robotpy = robotpy_packages(app)
-            except (OSError, tomllib.TOMLDecodeError, KeyError) as e:
-                print(f"RobotPy's package list ({app.joinpath(*ROBOTPY_LOCK)}) can't be read: {e}", file=sys.stderr)
-                return 1
-            args += [str(lockstep[-1]), *robotpy, *ROBOT_PACKAGES]
+        try:
+            args = robot_install_args(root, EXTRAS + ("," + ROBOT_EXTRAS if "robot" in components else ""),
+                                      robot="robot" in components)
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            return 1
         if _run_pip(root, args, log) != 0:
             print("Installing Scrimmage's Python packages failed. The last lines of the log:\n"
                   f"{_tail(log)}\n\nThe whole log: {log}", file=sys.stderr)
@@ -258,6 +277,62 @@ def _status(a) -> int:
     return 0
 
 
+PARTS = ("robot", "inventor")
+
+
+def _parts(text: str) -> set[str]:
+    return {p.strip() for p in text.split(",") if p.strip()}
+
+
+def _modify(a) -> int:
+    root = Path(os.path.abspath(a.root))
+    add, remove = _parts(a.add), _parts(a.remove)
+    if (add | remove) - set(PARTS) or add & remove:
+        print(f"--add and --remove must name robot and inventor, each at most once: add {a.add!r}, remove "
+              f"{a.remove!r}", file=sys.stderr)
+        return 1
+    problem = _broken(root)
+    if problem:
+        print(f"{problem} Run the installer again and choose Repair.", file=sys.stderr)
+        return 1
+    if "robot" in remove:
+        print("Removing Robot code is not yet supported.", file=sys.stderr)
+        return 1
+    log = Path(os.path.abspath(a.log)) if a.log else root / "install.log"
+    plugins_to = Path(os.path.abspath(a.plugins_to)) if a.plugins_to else _plugins_dir()
+    addin = 0
+    try:
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(f"Scrimmage modify in {root}: add {','.join(sorted(add)) or '-'}, "
+                    f"remove {','.join(sorted(remove)) or '-'}\n")
+        if "robot" in add:
+            try:
+                args = robot_install_args(root, EXTRAS + "," + ROBOT_EXTRAS)
+            except ValueError as e:
+                print(e, file=sys.stderr)
+                return 1
+            if _run_pip(root, args, log) != 0:
+                print("Adding Robot code failed. The last lines of the log:\n"
+                      f"{_tail(log)}\n\nThe whole log: {log}", file=sys.stderr)
+                return 1
+            shutil.rmtree(root / "wheels", ignore_errors=True)
+        if "inventor" in add:
+            addin = 2 if _run_inventor(root, "install", plugins_to, a.key, log) != 0 else 0
+        elif "inventor" in remove:
+            addin = 3 if _uninstall_rule(root, plugins_to, a.key, log) != 0 else 0
+    except OSError as e:
+        print(f"Changing Scrimmage's parts failed: {e}. The log: {log}", file=sys.stderr)
+        return 1
+    if addin == 2:
+        print("The Inventor add-in step didn't finish (above). Close Inventor, then in the Scrimmage terminal run: "
+              "scrimmage inventor install", file=sys.stderr)
+    elif addin == 3:
+        print("Removing the Inventor add-in didn't finish (above). Close Inventor, then run the Scrimmage installer "
+              "again, or in the Scrimmage terminal run: scrimmage inventor uninstall", file=sys.stderr)
+    return addin
+
+
 def _uninstall(a) -> int:
     root = Path(os.path.abspath(a.root))
     plugins_to = Path(os.path.abspath(a.plugins_to)) if a.plugins_to else _plugins_dir()
@@ -289,8 +364,16 @@ def main(argv: list[str] | None = None) -> int:
     t = sub.add_parser("status")
     t.add_argument("--root", required=True)
     t.add_argument("--plugins-to")
+    m = sub.add_parser("modify")
+    m.add_argument("--root", required=True)
+    m.add_argument("--add", default="", help="comma list of robot, inventor (may be empty)")
+    m.add_argument("--remove", default="", help="comma list of robot, inventor (may be empty)")
+    m.add_argument("--documents", help="accepted for the installer's uniform command line; unused")
+    m.add_argument("--plugins-to")
+    m.add_argument("--key", default=DEFAULT_KEY)
+    m.add_argument("--log", help="the log to append to (default: <root>\\install.log)")
     a = p.parse_args(argv)
-    return {"install": _install, "uninstall": _uninstall, "status": _status}[a.command](a)
+    return {"install": _install, "uninstall": _uninstall, "status": _status, "modify": _modify}[a.command](a)
 
 
 if __name__ == "__main__":

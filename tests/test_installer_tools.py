@@ -556,3 +556,76 @@ def test_status_says_a_broken_install_is_broken(tmp_path, postinstall, capsys):
     (root / "python" / "python.exe").unlink()
     assert postinstall.main(argv) == 1
     assert "python.exe" in capsys.readouterr().err
+
+
+def _modify(root: Path, plugins: Path, add: str, remove: str, *extra: str) -> list[str]:
+    return ["modify", "--root", str(root), "--add", add, "--remove", remove, "--documents", str(root.parent / "Docs"),
+            "--plugins-to", str(plugins), *extra]
+
+
+def test_modify_adds_robot_with_installs_pip_arguments(tmp_path, postinstall, pip_calls):
+    root, plugins = _installed_root(tmp_path), tmp_path / "plugins"
+    assert postinstall.main(["install", "--root", str(root), "--components", "scrimmage,robot", "--documents",
+                             str(tmp_path / "Docs"), "--plugins-to", str(plugins)]) == 0
+    from_install = pip_calls[-1]
+    _wheels(root)
+    assert postinstall.main(_modify(root, plugins, "robot", "")) == 0
+    assert pip_calls[-1] == from_install
+    assert not (root / "wheels").exists()
+
+
+def test_modify_inventor_add_and_remove(tmp_path, postinstall, pip_calls, monkeypatch):
+    root, plugins = _installed_root(tmp_path), tmp_path / "plugins"
+    actions, result = [], [0]
+
+    def fake(root, action, plugins_to, key, log):
+        actions.append(action)
+        return result[0]
+    monkeypatch.setattr(postinstall, "_run_inventor", fake)
+    assert postinstall.main(_modify(root, plugins, "inventor", "")) == 0
+    assert actions == ["install"]
+    _bundle(plugins, root / "python" / "Scripts" / "scrimmage.exe")
+    assert postinstall.main(_modify(root, plugins, "", "inventor")) == 0
+    assert actions == ["install", "uninstall"]
+    result[0] = 2
+    assert postinstall.main(_modify(root, plugins, "inventor", "")) == 2
+    result[0] = 1
+    assert postinstall.main(_modify(root, plugins, "", "inventor")) == 3
+    assert pip_calls == []
+
+
+def test_modify_refuses_a_broken_install(tmp_path, postinstall, pip_calls, capsys):
+    root = _installed_root(tmp_path)
+    (root / "python" / "python.exe").unlink()
+    assert postinstall.main(_modify(root, tmp_path / "plugins", "robot", "")) == 1
+    assert "Repair" in capsys.readouterr().err
+    assert pip_calls == []
+
+
+def test_modify_with_nothing_to_change_does_nothing(tmp_path, postinstall, pip_calls, monkeypatch):
+    root = _installed_root(tmp_path)
+    called = []
+    monkeypatch.setattr(postinstall, "_run_inventor", lambda *a: called.append(a) or 0)
+    assert postinstall.main(_modify(root, tmp_path / "plugins", "", "")) == 0
+    assert pip_calls == [] and called == []
+
+
+def test_modify_appends_to_the_log(tmp_path, postinstall, pip_calls):
+    root = _installed_root(tmp_path)
+    (root / "install.log").write_text("before\n", encoding="utf-8")
+    assert postinstall.main(_modify(root, tmp_path / "plugins", "robot", "")) == 0
+    lines = (root / "install.log").read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "before" and any(line.startswith("Scrimmage modify") for line in lines)
+
+
+def test_modify_rejects_unknown_parts(tmp_path, postinstall, pip_calls):
+    root = _installed_root(tmp_path)
+    assert postinstall.main(_modify(root, tmp_path / "plugins", "scrimmage", "")) == 1
+    assert postinstall.main(_modify(root, tmp_path / "plugins", "", "bogus")) == 1
+    assert pip_calls == []
+
+
+def test_modify_removing_robot_is_not_yet_supported(tmp_path, postinstall, pip_calls, capsys):
+    root = _installed_root(tmp_path)
+    assert postinstall.main(_modify(root, tmp_path / "plugins", "", "robot")) == 1
+    assert "not yet" in capsys.readouterr().err
