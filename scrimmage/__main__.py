@@ -1141,6 +1141,10 @@ def _edit(args) -> None:
                  f"config, so the editor can't open it. Check it with: scrimmage range check {args.file}; see it "
                  f"with: scrimmage range view {args.file}; use it from a robot config's [range] file = "
                  f"\"{args.file.name}\" (docs/test-range.md)")
+        from .assembler.server_common import classify
+        if classify(args.file) == "climb":
+            from .assembler.app_files import _not_opened
+            fail(_not_opened(args.file))
     parts_dir = (args.robot.resolve().parent / "parts" if cad and args.robot is not None
                  else parts_dir_for(args.file.resolve()) if inventor else None)
     if args.file is not None and not args.new and not args.new_scenario and _hand_over(args, parts_dir, inventor):

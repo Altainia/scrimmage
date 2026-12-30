@@ -177,8 +177,10 @@ def classify(path) -> str:
     [import] table; "session" for another folder (of bench files); for a file, "measure" when its name ends in
     .measure.toml or it has a top-level [measure] table (a measurement file), "test" when it has a top-level [test]
     table (a block test), "fit" when it has a top-level [fit] table (a Bench fit: scrimmage bench fit's), else
-    "scenario" when it has a top-level `config` key or a [[step]] array, else "bench" when it has a top-level [bench]
-    table, else "robot". A file that isn't valid TOML is judged by its lines (an [import] header; a [measure] header;
+    "climb" when it has a top-level `goal` and a [[step]] array but no `config` (a climb script), else "scenario" when
+    it has a top-level `config` key or a [[step]] array, else "bench" when it has a top-level [bench] table, else
+    "range" for a range file (a season's field: testrange.check.is_range_file), else "robot". The editor opens
+    neither a climb script nor a range file (App.open_path says what does). A file that isn't valid TOML is judged by its lines (an [import] header; a [measure] header;
     a [test] header; a [fit] header; a [[step]] header or `config =` before the first table; then a [bench] header)."""
     if part_session.is_part_target(path):
         return "import"
@@ -213,9 +215,14 @@ def classify(path) -> str:
         return "test"
     if isinstance(raw.get("fit"), dict):
         return "fit"
+    if isinstance(raw.get("goal"), str) and "step" in raw and "config" not in raw:
+        return "climb"          # a climb script (scrimmage climb run --script): its steps and the rung it climbs to
     if "config" in raw or "step" in raw:
         return "scenario"
-    return "bench" if isinstance(raw.get("bench"), dict) else "robot"
+    if isinstance(raw.get("bench"), dict):
+        return "bench"
+    from ..testrange.check import is_range_file
+    return "range" if is_range_file(raw) else "robot"
 
 
 def _info_json(info) -> dict:

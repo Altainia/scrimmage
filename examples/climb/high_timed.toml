@@ -4,7 +4,7 @@
 # times its steps started in `climb run`. Regenerate it after a change to the climb, the robot or the physics:
 #   .venv/bin/python tests/climb_timed.py configs/climber_robot.toml examples/climb/high.toml examples/climb/high_timed.toml
 #
-# The climb run ended "reached HIGH" at 10.98 s; MID held at 3.38 s, HIGH held at 8.18 s; peak hook load 1061 N.
+# The climb run ended "reached HIGH" at 10.99 s; MID held at 3.38 s, HIGH held at 8.19 s; peak hook load 1060 N.
 
 loop = 0.005          # s: the robot loop (the config's [lockstep] step)
 
@@ -113,18 +113,18 @@ t = 7.203
 joint = "high.pivot"
 to = 0.261799
 
-# step 10: lift the mid hooks off MID (ended by level HIGH at 8.283 s)
+# step 10: lift the mid hooks off MID (ended by level HIGH at 8.287 s)
 [[setpoint]]
 t = 8.003
 joint = "mid.stage1"
 to = 0.16
 
-# step 12: retract mid, stand the high arm up (ended by time 0.5 s at 8.983 s)
+# step 12: retract mid, stand the high arm up (ended by time 0.5 s at 8.987 s)
 [[setpoint]]
-t = 8.483
+t = 8.487
 joint = "mid.stage1"
 to = 0
 [[setpoint]]
-t = 8.483
+t = 8.487
 joint = "high.pivot"
 to = -0.0872665

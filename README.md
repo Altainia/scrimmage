@@ -747,7 +747,7 @@ both when it launches the robot for you. Without `SCRIMMAGE_AGENT_JAR` the scrip
   - **Pneumatics hubs are told apart by module number only**, because WPILib's simulation doesn't say which bus a PH or
     PCM is on. **A LaserCAN takes no bus yet:** Grapple has no WPILib 2027 release.
 - **Phoenix can print a CAN error at startup.** In about 1 in 25 starts of `examples/java_swerve` under Scrimmage,
-  Phoenix prints `Error -1001: Could not transmit CAN Frame` with a stack trace while `SwerveDrivetrain` sets up its
+  Phoenix prints `Error -1001: Could not transmit CAN Frame` (or `Error -1003: CAN frame not received/too-stale`) with a stack trace while `SwerveDrivetrain` sets up its
   devices (a CANcoder's or Talon FX's `Apply Configs` or `SetUpdateFrequency`); the robot still drives as usual. A
   scenario's "no stack trace in the console" check fails on that run; run it again. What is known: it comes before
   Scrimmage writes anything to those devices, it happens with the lockstep extension left out too, and it didn't

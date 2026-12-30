@@ -290,3 +290,17 @@ def test_a_tests_part_tab_opens_the_part_its_robot_uses(tmp_path, start, example
     assert c.call("POST", "/api/app/open", {"path": str(ex / test)})[0] == 200
     back = c.get("/api/app/state")[1]["back"]
     assert back is not None and back["kind"] == "part" and back["path"] == str(ex / part), back
+
+
+def test_a_climb_script_and_a_range_file_are_their_own_kinds_and_opening_one_says_how_to_use_it(tmp_path, start):
+    """A climb script ([[step]] and a goal) isn't a scenario and a range file isn't a robot config: Browse names
+    them, and opening one says what runs it instead of showing a broken scenario or robot."""
+    climb = ROOT / "examples" / "climb" / "high.toml"
+    rng = ROOT / "scrimmage" / "testrange" / "ranges" / "2024.toml"
+    assert classify(climb) == "climb" and classify(rng) == "range"
+    assert classify(ROOT / "scenarios" / "range_practice_auto.toml") == "scenario"
+    c = start()
+    s, b = c.call("POST", "/api/app/open", {"path": str(climb)})
+    assert s == 400 and "scrimmage climb run" in b["error"], b
+    s, b = c.call("POST", "/api/app/open", {"path": str(rng)})
+    assert s == 400 and "scrimmage range check" in b["error"], b

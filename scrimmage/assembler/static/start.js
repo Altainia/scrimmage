@@ -10,7 +10,8 @@ import { baseName, dirName } from "./paths.js";
 import { t, tn, live as L } from "./i18n.js";
 
 const KIND = { robot: () => t("Robot"), scenario: () => t("Scenario"), session: () => t("Idea session"), bench: () => t("Idea"), test: () => t("Test"),
-  folder: () => t("Folder"), import: () => t("Part"), cad: () => t("CAD file"), measure: () => t("Measurement") };
+  folder: () => t("Folder"), import: () => t("Part"), cad: () => t("CAD file"), measure: () => t("Measurement"),
+  climb: () => t("Climb script"), range: () => t("Range file") };
 export const kindText = (kind) => (KIND[kind] ? L(KIND[kind]) : kind);
 export const CAD_FILE = /\.(step|stp|stl|obj)$/i;
 

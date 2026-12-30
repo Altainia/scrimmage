@@ -50,6 +50,19 @@ def _robot_part(robot: Path) -> Path | None:
     return None
 
 
+def _not_opened(path: Path) -> str | None:
+    """What runs `path` when the editor doesn't open it (a climb script, a range file), else None."""
+    kind = classify(path)
+    if kind == "climb":
+        return i18n.t("{name} is a climb script, which the editor doesn't open: play it with {command} (docs/climbing.md)",
+                      name=path.name, command=f"scrimmage climb run <robot config> --script {path.name}")
+    if kind == "range":
+        return i18n.t("{name} is a range file (a season's field: its goals, pieces and starts), which the editor doesn't "
+                      "open: check it with {check}, or use it from a robot config's {range_table} (docs/test-range.md)",
+                      name=path.name, check=f"scrimmage range check {path.name}", range_table="[range]")
+    return None
+
+
 def _test_part(test: Path, robot: Path) -> Path | None:
     """The CAD import a test was made from by the Part tab's Test it (app_tests.test_from_part): the test is
     `<name>.test.toml` beside its stand-in `<name>-standin.toml`, and the import, named `<name>`, is in `parts/` there
@@ -316,6 +329,9 @@ class FilesMixin:
         if p.is_file() and p.suffix.lower() not in (".toml", *part_session.CAD_SUFFIXES):
             raise ApiError(400, i18n.t("{path} is not a robot config, scenario, bench file, CAD file or folder",
                                        path=self._display(p)))
+        refused = _not_opened(p) if p.is_file() else None
+        if refused:
+            raise ApiError(400, refused)
         with self._lock:
             self._check_can_open()
             try:
