@@ -4,7 +4,7 @@ The Test tab tries a mechanism with blocks, before anyone builds it and with no 
 ("spin the crank at 6 volts", "wait until a hook touches the next bar", "expect the robot to tilt less than 30°"),
 press **Run**, and watch a replay with a chart. It uses the same physics as the whole-robot simulation, and the motors
 are driven through the robot's own motor settings (which motor controller and ID each motor has), so the gearing, the battery and the weight all count. It is the
-same page as the [assembler](assembler.md) and the [Part tab](part-tab.md) (`scrimmage edit`), with the same habit:
+same page as the [assembler](assembler.md) and the [Part tab](part-tab.md), with the same habit:
 every change is saved at once, there is no Save button.
 
 ![The Test tab after a run of examples/blocks/intake: the blocks, the outcome, the replay and the chart](../img/test-tab.png)
@@ -26,11 +26,13 @@ A test is a file that ends in `.test.toml`. Three ways to get one:
 
 - **From the Part tab.** When your parts are built (the bottom bar says **Parts up to date**), press **Test it**. See
   [The stand-in robot](#the-stand-in-robot).
-- **From the Test tab's chooser.** On a page with no test open, press the **Test** tab (or **A test…** on the start
-  page of `scrimmage edit` with no file), then **New test…**. **Open ▾**, **New test…** does the same from any page.
+- **From the Test tab's chooser.** On a page with no test open, press the **Test** tab (or **A test…** on **Pick where
+  to start**), then **New test…**. **Open ▾**, **New test…** does the same from any page.
   Press **From a CAD file…** to go through the Part tab first, or pick a robot file you already have (the open one
   comes first) and press **Make the test**.
-- **An existing test.** `scrimmage edit examples/blocks/ladder_climber/climb.test.toml`.
+- **An existing test.** Press **Open ▾**, then **Browse…**, and pick a `.test.toml` file (for example
+  `examples/blocks/ladder_climber/climb.test.toml`). The **Test** tab's chooser lists the tests opened lately and those
+  in the folder Scrimmage started in.
 
 **A part with a grabber** (a body named claw, grabber, gripper or jaw, and no hook) is put on the **reef** field. Its
 starter closes each motor that closes the jaws (a joint named jaw, claw, grip or finger) at 4 V, waits a second, lifts
@@ -444,8 +446,8 @@ face any way and still shoot at the goal.
 
 Things to know:
 
-- **Aiming doesn't lead the shot.** The turret points at where the goal is now, and takes no account of the robot's
-  own motion. A ball shot while the robot drives keeps the robot's speed, so it lands off by about the robot's speed
+- **Aiming doesn't lead the shot** ([#281](https://github.com/Altainia/scrimmage/issues/281)). The turret points at where the goal is now, and takes no
+  account of the robot's own motion. A ball shot while the robot drives keeps the robot's speed, so it lands off by about the robot's speed
   times the ball's time in the air (at 2 m/s and a 1 s flight, about 2 m). Shoot while turning on the spot, or slow
   down to shoot.
 - **The turret's stops.** A turret only turns as far as its `range`. A goal past a stop leaves it at the stop, and a
@@ -704,8 +706,9 @@ To change a block's own limit, right-click the block (or open its menu) and choo
 | **repeat until** | **Give up after** (rounds, 1 to 100, the default 20) |
 
 An empty box is the default (the file leaves the key out). They are the file's `timeout`, `volts` and `max` keys on
-the block, saved like any other change (Undo doesn't take one back: set it again). The whole test's `time_limit` is
-in the `[test]` table: edit it in a text editor, and the tab keeps it when it saves. The 3 s settle after the blocks
+the block, saved like any other change (Undo doesn't take one back: set it again, [#318](https://github.com/Altainia/scrimmage/issues/318)). The whole test's
+`time_limit` is in the `[test]` table: edit it in a text editor, and the tab keeps it when it saves
+([#186](https://github.com/Altainia/scrimmage/issues/186)). The 3 s settle after the blocks
 is fixed, and the file can't change it.
 
 ## Playing a match
@@ -726,7 +729,7 @@ match = true
   if the blocks finished early: the robot just sits, motors as they were, to the match's end.
 - **The buzzer disables the robot.** The 3 s settle after the match runs with the robot disabled, as the field does at
   the buzzer. Pieces in the air land, but a piece that scores then is after the match and scores no points (it still
-  counts as in the goal). FRC counts a piece released before the buzzer; this isn't modeled.
+  counts as in the goal). FRC counts a piece released before the buzzer, but Scrimmage doesn't ([#276](https://github.com/Altainia/scrimmage/issues/276)).
 - **The pause disables the robot.** Every motor goes to neutral and the air is held, as a real robot held disabled
   would. Blocks keep running: a **drive** for 6 s that starts in auto counts the pause in its 6 s and starts the motors
   again when teleop begins.
@@ -808,7 +811,7 @@ file; Undo and Redo take back changes to the blocks only, so they are off in thi
   CARGO) or other piece (a 2025 coral, a 2023 cone, cube, a 2017 gear, a 2019 hatch panel, a 2015 tote, a 2024 note) from the
   list. A piece that doesn't fit (too wide for the station's chute, or overlapping the field's floor pieces) gives a
   plain problem in Setup and **Run** stays off until you pick another. The test file keeps this as `piece` under
-  `[setup]` (older tests with `ball` still work). A measured ball goes in the test file by hand: `ball =
+  `[setup]` (`ball` works too). A measured ball goes in the test file by hand ([#187](https://github.com/Altainia/scrimmage/issues/187)): `ball =
   "fuel.measure.toml"` under `[setup]`, a ball measurement file with a `base` preset, relative to the test file
   ([measuring.md](measuring.md#using-a-measurement)); its measured numbers replace the preset's. The 2023 cube is a
   rigid stand-in: it doesn't squash. The 2024 NOTE turns soft near the robot
@@ -1010,7 +1013,7 @@ Fifteen worked examples are in `examples/blocks/`. Each has a README with the st
   ONSTAGE at 6.9 s, hanging from the chain. `harmony.test.toml` plays the match with a partner hanging on the same
   chain (Setup's partner, **Hangs on**) and scores 5 in the endgame: ONSTAGE's 3 and HARMONY's 2. The README says where
   the partner hangs and why: the STAGE's legs leave room for it only near the low point, and hooks don't slide along
-  a chain.
+  a chain ([#252](https://github.com/Altainia/scrimmage/issues/252)).
 - **`examples/blocks/note-intake`**, the stand-in kitbot with an over-under floor intake (a part written by hand)
   behind the built-in `2024` field's AMP-side blue WING NOTE. It drives at the NOTE at about 1 m/s with the rollers at
   8 V and expects it in `intake.hopper`: `1 of 1 made it in`, and the piece table says `in intake.hopper`. Near the
@@ -1019,7 +1022,8 @@ Fifteen worked examples are in `examples/blocks/`. Each has a README with the st
   little off, the driver fast or crooked, the NOTE off center), which it passes, and why its front roller is on a
   sprung arm.
 
-Open one with `scrimmage edit examples/blocks/intake/intake.test.toml`.
+Open one with **Open ▾**, then **Browse…**: go into `examples`, `blocks`, the example's folder, and pick its
+`.test.toml` file.
 
 ## Troubleshooting
 

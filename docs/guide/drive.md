@@ -1,6 +1,6 @@
 # Driving your robot in the browser
 
-The **Drive** tab of `scrimmage edit` runs your real robot program and lets you drive it from the keyboard or a
+The **Drive** tab runs your real robot program and lets you drive it from the keyboard or a
 gamepad, watching it in 3D. You act as the Driver Station: pick a mode, enable the robot, drive, pause, step and poke
 it, then record what you did as a scenario that replays the same inputs.
 
@@ -17,13 +17,13 @@ Station app** before Start: see [driving with the FRC Driver Station app](driver
 
 ## Starting a session
 
-```bash
-scrimmage edit configs/kitbot.toml        # opens the page; click the Drive tab, then Start
-```
+1. Open a robot config: press **Open ▾**, then **Browse…**, and pick it (for example `configs/kitbot.toml`). Or
+   press the **Drive** tab while no robot is open and pick one from the list. A scenario's **Drive this robot**
+   button opens the Drive tab for the scenario's robot.
+2. On the **Drive** tab, click **Start**.
 
-Open a robot config (or a scenario: its **Drive this robot** button opens the Drive tab for the scenario's robot).
-Click **Start**. Scrimmage launches the config's `[robot_program]` (the same command `scrimmage run` uses), connects
-to it and shows the robot in the live view. The status line at the bottom reads Not started, Starting the robot
+Scrimmage launches the config's `[robot_program]` (the same command `scrimmage run` uses), connects to it and shows
+the robot in the live view. The status line at the bottom reads Not started, Starting the robot
 program, Running, Paused, Stopped or Error. **Stop** ends the session; after an error, **Restart** starts again.
 When the robot code panel restarts a running robot on new IDs, the Match settings and game data stay (a restart is
 the same match); a new Start, or Restart after an error, begins again from the config's `[match]`, except the
@@ -35,8 +35,8 @@ match the robot file, a line at the top of the tab says how many, with a link ba
 [the robot code panel](assembler.md#the-robot-code-panel).
 
 **Start** is disabled, with the reason beside it, when the robot config doesn't load (fix it in the Robot tab) or has
-no `[robot_program]` section. Hand-written `[model]` robots can be driven like any other. Like `scrimmage run`, a
-real-time-capable robot program needs the lockstep extension on Linux or Windows x64 (see the README's quick start).
+no `[robot_program]` section. Hand-written `[model]` robots can be driven like any other. A robot program
+that can run in lockstep needs the lockstep extension on Linux or Windows x64 (see the README's quick start).
 
 One **robot step** is the config's `[lockstep] step` (5 ms by default). Everything below that counts in steps
 (Step, recorded rows, replay) uses that.
@@ -66,10 +66,11 @@ The controls are in the left column.
   checkboxes. They start at the robot config's `[match]` when you press Start. The Station menu also works while
   the robot is stopped: it picks the station the next Start begins at, and the Driver station camera moves there.
   After a session, it keeps that session's station. (When the FRC Driver Station app drives, the app sets the
-  station.) The station, FMS and timer reach the robot at once. The game data box works like the real Driver Station's: the robot gets it each time it is enabled in
-  Teleop, and a change made while it is enabled in Teleop is sent when you press **Enter** or leave the box. There
-  are no fields for the Auto and Teleop lengths: set `auto_seconds` and `teleop_seconds` in the config's `[match]`.
-  See [match data](match.md#in-the-drive-tab).
+  station.) The station, FMS and timer reach the robot at once. The game data box works like the real
+  Driver Station's: the robot gets it each time it is enabled in Teleop, and a change made while it is enabled in
+  Teleop is sent when you press **Enter** or leave the box. The Auto and Teleop lengths are set in a text editor, as
+  `auto_seconds` and `teleop_seconds` in the config's `[match]` ([#179](https://github.com/Altainia/scrimmage/issues/179)). See
+  [match data](match.md#in-the-drive-tab).
 
 ## Keyboard and gamepad
 
@@ -90,7 +91,7 @@ Keyboard (shaped like WPILib's `XboxController`, so a robot written for a real c
 | 1 to 8 | A, B, X, Y, left bumper, right bumper, View, Menu | buttons 0, 1, 2, 3, 9, 10, 4, 6 |
 
 The triggers (axes 4 and 5), the Xbox button (5), the stick presses (7, 8), the D-pad and the POV stay at rest on the
-keyboard.
+keyboard ([#284](https://github.com/Altainia/scrimmage/issues/284)); use a gamepad for them.
 
 A gamepad with the browser's "standard" layout maps like this, as WPILib 2027's `XboxController` numbers them:
 
@@ -119,7 +120,7 @@ Above the live view:
   station picked in **Match** (1, 2 and 3 run left to right as seen from that station), eyes 1.7 m up and 1.5 m back
   from the alliance wall, with the wall's top in front. Drag to turn your head (up to 100° to either side, from
   straight down at 70° to 30° up), and double-click to look straight out again. The stations' places along the wall
-  are approximate: 1.83 m (6 ft) apart, the middle one on the field's center line. In Free orbit, drag to turn, right-drag (or Shift-drag) to
+  are approximate: 1.83 m (6 ft) apart, the middle one on the field's center line ([#285](https://github.com/Altainia/scrimmage/issues/285)). In Free orbit, drag to turn, right-drag (or Shift-drag) to
   pan, and scroll to zoom. Each one works about whatever is under the pointer when you start: a turn swings the view
   around that point, a pan carries it with the pointer, and a zoom closes in on it. A robot on the far side of the
   field turns, pans and zooms as easily as one nearby.
@@ -170,7 +171,7 @@ heading turns toward +y, counterclockwise seen from above).
 The panel is grayed out and takes no drags until you press **Start**, and again once the session stops. A drag while
 the robot program is still starting is applied as soon as the session runs.
 
-Pokes aren't saved in a recording: see below.
+Pokes aren't saved in a recording: see [Recording and saving](#recording-and-saving).
 
 ## Readouts and signals
 
@@ -188,7 +189,7 @@ same names the scenario checks use.
    time the robot's game data changes). The match settings you have when you press Record become the scenario's
    `[match]`: station, FMS and timer changes made during the recording aren't saved, so set them before Record.
 2. Drive. Press **Record** again to stop.
-3. Press **Save as scenario...**, enter a file name (for example `scenarios/my_drive.toml`) and Save. A scenario
+3. Press **Save as scenario…**, enter a file name (for example `scenarios/my_drive.toml`) and Save. A scenario
    that exists is not overwritten unless you confirm, and only an earlier recording is ever replaced (a scenario
    whose first line is the `# Recorded in the Drive tab` comment, with its folder of track files). A hand-written
    scenario, a robot config, a folder with no recording beside it, or a folder holding anything but the recording's
@@ -203,8 +204,8 @@ recording hasn't been saved, the page asks "Start a new session and discard the 
 so you can save it, **Discard and start** drops it and starts. A recording you have saved (and haven't recorded over
 since) goes without asking.
 
-Pokes you made while recording are **not** in the scenario (a push or a moved game piece can't be replayed from the
-scenario format yet). The record button counts them, and the save dialog warns when there were any. Replaying then
+Pokes you made while recording are **not** in the scenario, and neither are match changes
+([#283](https://github.com/Altainia/scrimmage/issues/283)). The record button counts the pokes, and the save dialog warns when there were any. Replaying then
 differs from the drive wherever a poke mattered.
 
 A recording replays the inputs on robot-step boundaries, so a lockstep replay sends the robot the same inputs on the
@@ -230,9 +231,8 @@ t,p0.axis0,p0.axis1,p0.axis2,p0.axis3,p0.axis4,p0.axis5,p0.button1,p0.button2,p0
 ```
 
 - The first column is `t`, the seconds since the start of the step. It is 0 or more and strictly increasing.
-- The other columns are `p<port>.axis<i>` (numbered from 0), `p<port>.button<i>` (numbered from **1**, as WPILib
-  2026 did: `button1` is WPILib 2027's button 0, `button2` its button 1, and so on; the format stays so recorded
-  tracks keep working) and `p<port>.pov<i>` (from 0). Ports are 0 to 5. A kind's columns must be contiguous (no
+- The other columns are `p<port>.axis<i>` (numbered from 0), `p<port>.button<i>` (numbered from **1**:
+  `button1` is WPILib 2027's button 0, `button2` its button 1, and so on) and `p<port>.pov<i>` (from 0). Ports are 0 to 5. A kind's columns must be contiguous (no
   `button3` without `button1` and `button2`), and every row has every column.
 - Axes are numbers from -1 to 1, buttons are 0 or 1, and a POV is -1 (released) or 0 to 359 degrees.
 - Each row applies from its `t` until the next row (zero-order hold); after the last row the last inputs are held
@@ -257,14 +257,15 @@ you can't drive a run. Watch needs no extra setup; it uses the same connection a
 - **Inputs go to zero** if the page stops sending them for 0.5 s (a frozen tab, a sleeping laptop).
 - **Closing or reloading the page** disables the robot and pauses the session. The session stays up: come back to the
   Drive tab and it shows the session paused. Press **Resume** (and **Enable**) to continue; nothing resumes by itself.
-- **Stop**, or ending `scrimmage edit` (Ctrl+C), kills the robot program.
+- **Stop**, or closing Scrimmage (its window on Windows, Ctrl+C in its terminal on Linux and macOS), kills the robot
+  program.
 - Pressing Space disables the robot from anywhere on the Drive tab, except while you are typing in a text box.
 
 ## One simulation at a time
 
-A drive session and a scenario run can't be active together. **Start** says "a scenario run is in progress" while a run
-goes, and **Run** is refused while a session is live. Stop one before starting the other. The MCP server's own
-simulations are separate processes.
+A drive session and a scenario run can't be active together ([#204](https://github.com/Altainia/scrimmage/issues/204)). **Start** says "a scenario run is in
+progress" while a run goes, and **Run** is refused while a session is live. Stop one before starting the other. The
+MCP server's own simulations are separate processes.
 
 While a session is starting, running or paused, the robot it drives stays the page's robot. Opening a scenario (a
 recording you have just saved, for example) works when the scenario's `config` is that same robot config, however
@@ -282,6 +283,7 @@ be refused: the page follows it at once, while the session keeps driving the rob
   the FRC Driver Station app drives it, which runs in real time too ([driver-station.md](driver-station.md)).
 - **Mode, Enable and the joystick ports are off:** the Driver Station choice is **The FRC Driver Station app**. Use
   the app, or stop and pick **Scrimmage (this page)**.
-- **"N devices don't match the model":** your code made different CAN IDs or device types than the robot file expects. **see Robot code** opens the device table, which can apply the matches.
+- **"N devices don't match the model":** your code made different CAN IDs or device types than the robot file
+  expects. **see Robot code** opens the device table, which can apply the matches.
 - **Error status:** the robot program failed to start or exited; the console shows its output. **Restart** after fixing it.
 - **Gamepad not listed:** press a button on it with the page focused; browsers hide gamepads until then.

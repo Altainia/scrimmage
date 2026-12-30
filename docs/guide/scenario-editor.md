@@ -1,8 +1,7 @@
 # The scenario editor
 
-`scrimmage edit` also opens scenario files. The Scenario tab edits the steps, joystick inputs, checks and
-screenshots of a scenario (`scenarios/*.toml`) with forms, runs it in the simulator and shows the report on the
-page. It reads and writes the same TOML file you would edit by hand: comments and ordering stay, and every edit
+The Scenario tab edits the steps, joystick inputs, checks and screenshots of a scenario (`scenarios/*.toml`) with
+forms, runs it in the simulator and shows the report on the page. It reads and writes the same TOML file you would edit by hand: comments and ordering stay, and every edit
 is checked by the real scenario loader and validator before it is written.
 
 ![The Scenario tab after a failed run](../img/scenario-editor.png)
@@ -10,21 +9,20 @@ is checked by the real scenario loader and validator before it is written.
 Contents: [Starting it](#starting-it), [The page](#the-page), [Walkthrough](#walkthrough), [Pickers](#pickers),
 [Running and reading reports](#running-and-reading-reports), [Stop](#stop), [Read-only cases and invalid files](#read-only-cases-and-invalid-files),
 [Inputs](#inputs-constant-values-and-tracks), [Input tracks](#input-tracks), [Where reports go](#where-reports-go),
-[Undo and outside edits](#undo-and-outside-edits).
+[Undo and outside edits](#undo-and-outside-edits), [From the command line](#from-the-command-line).
 
 ## Starting it
 
-```bash
-scrimmage edit scenarios/kitbot_auto.toml                                   # edit an existing scenario
-scrimmage edit my_test.toml --new-scenario --robot configs/kitbot.toml      # write a starter scenario first, then edit it
-scrimmage edit my_test.toml --no-browser                                    # only print the URL
-```
+Start Scrimmage (on Windows, **Scrimmage** in the Start menu). Then:
 
-`scrimmage edit FILE` looks at the file: a top-level `config` key or `[[step]]` entries make it a scenario, anything
-else a robot config (see [the assembler](assembler.md)). `--new-scenario` writes a starter (a 1 s disabled step and
-a 5 s auto step) and needs `--robot`; it refuses to overwrite an existing file. `--port N` picks a fixed port and
-`--no-browser` prints the link instead of opening it; the link carries a token, and the server listens on 127.0.0.1
-only. Stop it with Ctrl+C.
+- **Open a scenario:** press **Open ▾**, then **Browse…**, and pick a scenario file (in `scenarios/`, for example
+  `kitbot_auto.toml`).
+- **Make a new one:** press **Open ▾**, then **New scenario…**. Pick the robot in **Which robot?**, type a **File
+  name** and press **Create**. The new scenario has a 1 s disabled step and a 5 s auto step. It is made in the folder
+  Scrimmage started in, and an existing file is never overwritten.
+
+On Linux and macOS, Scrimmage is started from a terminal with `scrimmage edit`
+([#181](https://github.com/Altainia/scrimmage/issues/181)).
 
 A scenario opens on the **Scenario** tab; the **Robot** tab (the assembler) edits the robot that scenario uses.
 The Scenario tab only shows when a scenario is open (see [the tab bar](assembler.md#the-tab-bar)).
@@ -45,11 +43,11 @@ The Scenario tab only shows when a scenario is open (see [the tab bar](assembler
 
 ## Walkthrough
 
-1. Open a scenario (or create one with `--new-scenario`). Pick the robot config in the header if it isn't the right one.
+1. Open a scenario (or make one with **New scenario…**). Pick the robot config in the header if it isn't the right one.
 2. **Add step.** Choose its mode and duration. The start time of every later step updates.
-3. **Joystick inputs:** choose **Add port**, then **+ axis**, **+ button** or **+ POV** and set the values: a slider
+3. **Joystick inputs:** choose **Add port ▾**, then **+ axis**, **+ button** or **+ POV** and set the values: a slider
    and number for an axis (-1 to 1), toggles for buttons (0 is the first button, as WPILib 2027 numbers them), a compass for a POV (-1 is released).
-4. **Add check** and pick a kind: pose, odometry error, signal at the end, signal throughout, signal by a time,
+4. **Add check ▾** and pick a kind: pose, odometry error, signal at the end, signal throughout, signal by a time,
    must touch, never touch, console output or sensor. Each has a form with the validator's message beside any field
    it rejects.
 5. **Run.** Read the report, fix a check, run again.
@@ -59,7 +57,7 @@ keeps what you typed so you can correct it.
 
 ## Pickers
 
-- **Field picker (pose checks).** **Pick on field...** opens a top-down drawing of the robot's world with the robot
+- **Field picker (pose checks).** **Pick on field…** opens a top-down drawing of the robot's world with the robot
   at its start pose. Click to set x and y, drag to aim the heading, and set the tolerances (drawn as a circle and a
   wedge). Other pose checks in the step show as ghosts. Leave heading empty to check position only.
 - **Signal picker (signal at the end / throughout).** A list of the robot's real signals: `battery`, `speed`,
@@ -137,7 +135,7 @@ The step editor shows such a step's track as a read-only plot (axes as lines, bu
 - **Trim:** *Keep from* and *to* (seconds). Trim writes the kept part to a **new** file next to the old one
   (`step1.trim1.csv`, then `.trim2.csv`, ...), points the step at it and sets the duration to the length kept. It never
   overwrites a file, so **Undo** brings the old track and duration straight back.
-- **Choose file...:** point the step at another CSV.
+- **Choose file…:** point the step at another CSV.
 - **Replace with constant inputs:** remove `inputs` from the step (the CSV stays on disk); then use the usual forms.
 
 Run replays the track on robot-step boundaries. **Watch** (beside Run) shows a run in 3D; to drive instead, use
@@ -145,7 +143,7 @@ Run replays the track on robot-step boundaries. **Watch** (beside Run) shows a r
 
 ## Where reports go
 
-Each run writes a folder `runs/<scenario>-<timestamp>/` under the directory you started `scrimmage edit` in, with
+Each run writes a folder `runs/<scenario>-<timestamp>/` in the folder Scrimmage started in, with
 `report.md`, `report.json`, `robot.log`, `run.csv` and any screenshots. The page shows the folder's path with a
 Copy button and keeps the last 10 runs of the session in its list; the folders stay on disk.
 
@@ -153,3 +151,11 @@ Copy button and keeps the last 10 runs of the session in its list; the folders s
 
 **Undo** and **Redo** (Ctrl+Z, Ctrl+Shift+Z, when focus is not in a text box) step through the session's edits. If the file changes on disk while the
 page is open, the page reloads it with a notice and the undo history starts again.
+
+## From the command line
+
+`scrimmage edit FILE` opens a file at once. A top-level `config` key or `[[step]]` entries make it a scenario, and
+anything else a robot config. `scrimmage edit my_test.toml --new-scenario --robot configs/kitbot.toml` writes the
+starter scenario first, as **New scenario…** does. For a computer you reach over SSH, `--port N` picks a fixed port
+and `--no-browser` prints the link instead of opening it. The link carries a token, and the server listens on
+127.0.0.1 only. Stop it with Ctrl+C.

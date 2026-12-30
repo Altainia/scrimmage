@@ -128,6 +128,8 @@ def _anchors(md: Path) -> set[str]:
 @pytest.mark.parametrize("md", [DOC, HERE / "README.md"], ids=lambda p: p.name)
 def test_links_and_pictures_resolve(md):
     for target in LINK.findall(md.read_text(encoding="utf-8")):
+        if target.startswith(("http://", "https://")):     # issue links: the page's own files and anchors only
+            continue
         path, _, anchor = target.partition("#")
         dest = (md.parent / path).resolve() if path else md
         assert dest.exists(), f"{md.name}: {target} doesn't exist"

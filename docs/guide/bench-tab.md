@@ -2,53 +2,41 @@
 
 The Bench tab is a page in your browser for trying mechanism ideas. You (or the room) see the newest idea, its
 numbers and its picture, change a number and press **Run**. An AI agent can work on the same ideas at the same time,
-and anything it does shows up on the page within a second or so. It is the same bench as `scrimmage bench`, and it
-reads and writes the same plain-text bench files ([the bench guide](../reference/bench.md) has the file format).
+and anything it does shows up on the page within a second or so. It is the same bench as the `scrimmage bench` command,
+and it reads and writes the same plain-text bench files ([the bench guide](../reference/bench.md) has the file format).
 
 ![The Bench tab after a run: the idea, its picture and headline, the Change it panel and the other ideas](../img/bench-tab.png)
 
-Contents: [Starting it](#starting-it), [With nothing open](#with-nothing-open), [The stage](#the-stage),
+Contents: [Starting it](#starting-it), [The stage](#the-stage),
 [Change it](#change-it), [Edit shape](#edit-shape), [Other ideas and session tools](#other-ideas-and-session-tools),
-[With an agent](#with-an-agent), [Where things are saved](#where-things-are-saved), [Troubleshooting](#troubleshooting).
+[With an agent](#with-an-agent), [Where things are saved](#where-things-are-saved), [Troubleshooting](#troubleshooting),
+[From the command line](#from-the-command-line).
 
 > **Every result says `UNCALIBRATED`.** The ball and tread numbers are estimates until someone measures them. Compare
 > ideas with each other; don't read the numbers as exact.
 
 ## Starting it
 
-In the `scrimmage` folder, with the venv active:
+On Windows, open **Scrimmage** from the Start menu (or its desktop shortcut). A window opens and says "Scrimmage is
+running", and the page opens in your browser on **Pick where to start**. Keep that window open while you work; close
+it to stop Scrimmage. On Linux and macOS, type `scrimmage edit` in a terminal, and press Ctrl+C there to stop it
+([#181](https://github.com/Altainia/scrimmage/issues/181)).
 
-```bash
-scrimmage edit
-```
+**Pick where to start** has a card for each group of tabs (Bench; Part, Setup and Test; Robot and Drive; Measure) and
+the files you opened lately. On the **Bench** card:
 
-A browser tab opens with nothing open yet (see below). To go straight to an idea, give it a folder of ideas or one bench file (the
-folder holding that file becomes the session):
+- **An idea session…** lists idea sessions (folders of ideas). Pick one to open it.
+- In that list, **New idea session…** asks for a folder name and makes the folder.
 
-```bash
-scrimmage edit examples/bench
-scrimmage edit examples/bench/bounce_bar.toml
-```
+To open one bench file, press **Open ▾**, then **Browse…**, and pick it (for example `examples/bench/bounce_bar.toml`):
+the folder holding it becomes the session. **Browse…** also has **Open as idea session** beside every folder.
 
-The command prints a link and keeps running; press Ctrl+C in the terminal to stop it. Use `--no-browser` to only print
-the link. It needs `pip install -e .`, no extras. (`scrimmage edit` also edits robots and scenarios; see
-[the assembler](assembler.md).)
+From any page, the **Bench** tab opens the chooser of idea sessions, and **Open ▾** lists what you opened lately: back
+to last week's shooter ideas while you work on intakes, in one click. Opening something else replaces what is open; it
+is refused while a run or a driving session is going, and says so.
 
 Keep your own ideas in their own folder rather than `examples/bench`, because every run writes its results
 folder beside the bench file.
-
-## With nothing open
-
-`scrimmage edit` with no file shows **Pick where to start**: a card for each group of tabs (Bench; Part, Setup and
-Test; Robot and Drive; Measure) and the files you opened lately. A card's button opens that group's chooser, the same
-one its tab opens: that kind's files (opened lately first, then those in the folder), and a button to make a new one.
-The Bench card's **An idea session…** lists idea sessions, and its **New idea session…** asks for a folder name and
-makes the folder.
-
-From any page, the **Bench** tab opens the chooser of idea sessions, and **Open ▾** in the top bar lists what you
-opened lately, with **Browse…** to click through folders: back to last week's shooter ideas while you work on intakes
-in one click. Opening something else replaces what is open; it is refused while a run or a driving session is going,
-and says so.
 
 ## The stage
 
@@ -67,7 +55,7 @@ The stage is the newest idea: the one that was edited or run last, by anyone. It
   switches to the animation of one ball going through, and back;
 - **Run** (run this idea now) and **Edit shape**.
 
-A banner says when someone else is running (the agent, or `scrimmage bench run` in a terminal): "agent is running
+A banner says when someone else is running (the agent, or a `scrimmage bench run` command): "agent is running
 bounce bar". A run that fails shows "The run failed" and the reason. If the simulation's own energy check fails, the
 page says the simulation went wrong, not your design: run it again, or ask the agent (or the person who runs
 scrimmage) to look.
@@ -260,8 +248,8 @@ The buttons above the strip:
   balls at each (empty: the idea's own). Tick **The hood moves on the robot** to pick the hood's curve and a range of
   exit angles too. **Run the fit** queues it; when it is done the dialog shows exit speed against wheel speed (one
   line per hood angle, hollow circles where few balls got out), the file (`<idea>.fit.toml` in the folder) and the
-  line for the robot config's `[shooter]`, with **Copy**. The path in that line is from the session folder: make it
-  the path from your robot config. The button is off, saying why, for an idea that doesn't shoot a ball out of an
+  line for the robot config's `[shooter]`, with **Copy**. Paste it into the robot config in a text editor, and
+  change its path, which is from the session folder, to the path from your robot config ([#188](https://github.com/Altainia/scrimmage/issues/188)). The button is off, saying why, for an idea that doesn't shoot a ball out of an
   outlet.
 - **Put on a robot…**: put the idea on a robot. Pick the robot config (the ones in the session folder and the
   folder above it are listed; with none, **Open or make a robot…** opens the Robot tab's chooser). Then say what the plates the robot
@@ -270,7 +258,7 @@ The buttons above the strip:
   setting) or **Part of the idea**. Each answer is written into the idea's file at once (its plate's `role`, see
   [parts.md](../reference/parts.md#bench-ideas-on-a-robot)), so it isn't asked again. **Open in the Robot tab** opens the robot
   with the Add dialog filled in for the idea: pick where it attaches and press OK. The button is off, saying why,
-  for an idea with problems or one tried with a piece that isn't a ball.
+  for an idea with problems or one tried with a piece that isn't a ball ([#240](https://github.com/Altainia/scrimmage/issues/240)).
 - **Compare**: tick two or more ideas, press **Compare** and they run side by side with the same game piece (the first ticked idea's), each fed its own way: one picture and a table on the stage (`compare-results/<date>-<time>/`). The dialog opens with the last comparison's ideas and the idea on stage already ticked, so comparing again after a tweak is one click.
 - **Gallery**: writes `gallery.html` for the folder and opens it in a new window: every idea with its author,
   picture and numbers. It also works emailed, with no server.
@@ -279,9 +267,9 @@ Jobs run one at a time. While another one is running, the new one waits ("Waitin
 
 ## With an agent
 
-Connect Claude Code as in [the install, step 5](../getting-started/install.md#5-optional-connect-claude-code), start
-`scrimmage edit` on a folder in one terminal window, and tell the agent to use that folder (give it the absolute path:
-`pwd` in that folder prints it). Put the browser on the projector and the agent's terminal beside it.
+Connect Claude Code as in [the install, step 5](../getting-started/install.md#5-optional-connect-claude-code), open
+the idea session on the page, and tell the agent to use that folder (give it the absolute path: `pwd` in that folder
+prints it). Put the browser on the projector and the agent's terminal beside it.
 
 - When the agent writes or changes a bench file, the idea appears or updates on the page, and the line under the
   name says who did it.
@@ -290,7 +278,7 @@ Connect Claude Code as in [the install, step 5](../getting-started/install.md#5-
   Say "pin the squeeze on the screen".
 - You and the agent can both edit; the page and the agent take turns on runs, one at a time.
 
-Nobody has to ask the agent to open pictures any more. The room sees what the agent sees.
+The room sees what the agent sees.
 
 ## Where things are saved
 
@@ -307,16 +295,22 @@ Nobody has to ask the agent to open pictures any more. The room sees what the ag
 
 ## Troubleshooting
 
-- **The page says "Not connected".** The command stopped. Start `scrimmage edit` again and open the new link.
-- **"This page needs the link ... (it carries a #token=...)".** Use the link the command printed, which changes every
-  time.
+- **The page says "Not connected".** Scrimmage stopped (its window was closed, say). Start it again.
 - **No picture, "not run".** The idea hasn't been run yet. Press **Run**.
 - **The 3D view says WebGL isn't available.** The list and inspector still work. Reload, or turn on hardware
   acceleration in the browser.
-- **Run does nothing and says "Waiting".** Someone else (the agent, or `scrimmage bench run`) holds the run. It goes
-  when they finish. If nothing is running, check for a stuck `scrimmage bench` command in another terminal.
-- **Run is refused.** An idea with errors can't run. **Problems** lists each one with its
-  number; or run `scrimmage bench check <file>` to see them all.
+- **Run does nothing and says "Waiting".** Someone else (the agent, or a `scrimmage bench` command) holds the run. It
+  goes when they finish. If nothing is running, check for a stuck `scrimmage bench` command in a terminal.
+- **Run is refused.** An idea with errors can't run. **Problems** lists the first problem in each part with its
+  number. Fix them and run again.
 - **A change was refused.** The message under the field says why. Nothing was written.
 - **Can't open another file: "a run is in progress".** Wait for the job to finish.
 - Anything else: copy the message to the mentor who runs scrimmage.
+
+## From the command line
+
+`scrimmage edit examples/bench` opens a folder of ideas as the session, and `scrimmage edit
+examples/bench/bounce_bar.toml` opens one bench file (its folder becomes the session). `--no-browser` only prints the
+link, for a computer you reach over SSH (see [the assembler](assembler.md#from-the-command-line)). The link carries a
+token and changes every time; a page that says "This page needs the link ... (it carries a #token=...)" lost it.
+`scrimmage bench check <file>` lists every problem in a file at once.

@@ -1,8 +1,9 @@
 # The assembler
 
-`scrimmage edit` opens a local web page that edits a robot config (the `[[part]]` entries) with a parts
-library, a 3D view and live validation. It reads and writes the same TOML file you would edit by hand.
-Open a scenario file with the same command and the page gains a Scenario tab: see [the scenario editor](scenario-editor.md). Open a bench file or a folder of them and the page is the Bench tab for mechanism ideas: see [the Bench tab](bench-tab.md).
+The **Robot** tab edits a robot config (the `[[part]]` entries) with a parts library, a 3D view and live validation.
+It reads and writes the same TOML file you would edit by hand. Open a scenario file and the page gains a Scenario tab:
+see [the scenario editor](scenario-editor.md). Open a bench file or a folder of them and the page is the Bench tab for
+mechanism ideas: see [the Bench tab](bench-tab.md).
 
 ![The assembler editing a swerve robot with an arm added](../img/assembler.png)
 
@@ -10,49 +11,44 @@ Contents: [Starting it](#starting-it), [The three columns](#the-three-columns), 
 [Attaching and moving](#attaching-and-moving-parts), [Parameters and device IDs](#parameters-and-device-ids), [The robot code panel](#the-robot-code-panel),
 [Errors and warnings](#errors-and-warnings), [Undo](#undo), [Read-only cases](#read-only-cases),
 [What it never touches](#what-it-never-touches), [Units](#units), [Keyboard shortcuts](#keyboard-shortcuts),
-[Troubleshooting](#troubleshooting).
+[Troubleshooting](#troubleshooting), [From the command line](#from-the-command-line).
 
 ## Starting it
 
-```bash
-scrimmage edit                                    # no file: "Pick where to start" (a card per tab group)
-scrimmage edit configs/swerve.toml                # edit an existing config
-scrimmage edit examples/bench                     # a folder of bench files, or one bench file: the Bench tab
-scrimmage edit examples/bench/hooded_fuel.fit.toml # a Bench fit: its idea on the Bench tab
-scrimmage edit arm.step                           # a CAD file: the Part tab (see part-tab.md)
-scrimmage edit examples/blocks/intake/intake.test.toml # a block test: the Test tab (see test-tab.md)
-scrimmage edit examples/measure/fuel.measure.toml # a measurement: the Measure tab (see measuring.md)
-scrimmage edit my_robot.toml --new swerve         # write a starting swerve robot first, then edit it
-scrimmage edit my_robot.toml --new swerve-rev    # a REV MAXSwerve robot (see rev.md)
-scrimmage edit my_robot.toml --new differential
-scrimmage edit robot.toml --port 8765             # a fixed port (default: any free one)
-scrimmage edit robot.toml --no-browser            # only print the URL
-```
-
-It prints a link like `http://127.0.0.1:41873/#token=...` and opens it in your default browser. The server listens
-on 127.0.0.1 only, and every request needs the token in that link, so other programs and web pages on the machine
-can't edit your file.
+On Windows, open **Scrimmage** from the Start menu (or its desktop shortcut). A window opens and says "Scrimmage is
+running", and the page opens in your browser. Keep that window open while you work; close it to stop Scrimmage. On
+Linux and macOS, type `scrimmage edit` in a terminal and press Ctrl+C there to stop it
+([#181](https://github.com/Altainia/scrimmage/issues/181)).
 
 The first time, while there is no settings file yet, the page asks for your units and language, starting from your
 browser's locale ([The first time](settings.md#the-first-time)).
 
-With no file, the page shows **Pick where to start**: a card per group of tabs, each opening that group's chooser (see
-[The tab bar](#the-tab-bar)), and your recent files and folders. **Open ▾** in the top bar lists the recent files and
-folders from any page, and its **Browse…** clicks through folders for a robot config, scenario, bench file, folder of
-bench files, part, test or measurement. A part is its import file, its CAD file, or its part folder: **Open part**
-beside the folder, or its `part.toml` (a part made from CAD opens its import, with every setting the CAD import has).
-It names a climb script or a range file too, which the editor doesn't open: opening one says what runs it
-(`scrimmage climb run`, `scrimmage range check`).
+With nothing open, the page shows **Pick where to start**: a card per group of tabs, each opening that group's
+chooser (see [The tab bar](#the-tab-bar)), and your recent files and folders. From any page:
+
+- **Open a robot:** press **Open ▾**, then **Browse…**, and pick a robot config (for example `configs/swerve.toml`).
+  The same menu lists the files and folders you opened lately.
+- **Make a new robot:** press **Open ▾**, then **New robot…**. In **Start from**, pick **Swerve drive (four
+  modules)**, **Swerve drive with REV motors** (see [rev.md](rev.md)) or **Tank drive (two sides)**, type a **File
+  name** and press **Create**. The file is made in the folder Scrimmage started in; an existing file is never
+  overwritten.
+- **Bring in a robot from CAD:** open a robot and press **Import CAD…** under the parts library (see
+  [part-tab.md](part-tab.md)).
+
+**Browse…** opens a robot config, scenario, bench file, folder of bench files, part, test or measurement. A part is
+its import file, its CAD file, or its part folder: **Open part** beside the folder, or its `part.toml` (a part made
+from CAD opens its import, with every setting the CAD import has). It lists climb scripts and range files too, which
+the app can't open: opening one says which command runs it ([#171](https://github.com/Altainia/scrimmage/issues/171), [#172](https://github.com/Altainia/scrimmage/issues/172)).
+
 **Browse…** is a folder explorer: places down the side (where Scrimmage started, your home folder and its Desktop,
 Documents and Downloads, the examples, the team folders, the folders of files opened lately, and each drive on
 Windows), the folder's path as buttons along the top, and a box to type or paste a path into (a file's path shows its
-folder with the file picked out). Files it can't open are listed greyed, so a folder looks as it does on disk. The same
-explorer picks the robot code folder, the team folders, a CAD file for a new part, and a folder for the Robot tab's
-**Add folder…** (its **Browse…**).
-Opening something else replaces what is open (it is refused while a drive
-session or a run is going). A file opened any way is remembered as opened lately.
+folder with the file picked out). Files it can't open are listed grayed, so a folder looks as it does on disk. The
+same explorer picks the robot code folder, the team folders, a CAD file for a new part, and a folder for the Robot
+tab's **Add folder…** (its **Browse…**).
 
-`--new` refuses to overwrite an existing file. Stop the server with Ctrl+C.
+Opening something else replaces what is open (it is refused while a drive session or a run is going). A file opened
+any way is remembered as opened lately.
 
 ## The tab bar
 
@@ -62,7 +58,7 @@ Test** (a mechanism from CAD, where its test starts, and its test), **Robot · S
 A tab of another file, such as the part's **Setup** and **Test** on the part's page, or **Part** on its test's page,
 opens that file in the same page. A test's **Part** is the part **Test it** made it for, else the first part folder its
 robot uses (a `[[part]]` with a `path`; a part made from CAD opens its import). A group with nothing open yet, such as **Bench** or **Measure** on a robot's page,
-opens a chooser: that kind's files (the ones opened lately first, then those in the folder `scrimmage edit` started
+opens a chooser: that kind's files (the ones opened lately first, then those in the folder Scrimmage started
 in; for **Part**, also the part folders in its `parts/` folder), **New…** to make one, and **Browse…** to click
 through folders for one that is in neither list (a part copied in from elsewhere, say), listing only that kind's
 files. The file picked opens on the tab you pressed.
@@ -97,10 +93,10 @@ When Bench ideas (the Bench tab's idea files) sit next to the robot file, in one
 `ideas/`) or in a folder added with **Add folder…**, the library lists them under **Bench ideas** with their motor
 slots, inlets and outlets. **Add** puts one on the robot as a `[[part]]` with `bench = "<file>"` (see
 [parts.md](../reference/parts.md#bench-ideas-on-a-robot)); the tree shows it as "Bench idea <file>". An idea that can't go on a robot
-(only ideas tried with a ball can, for now) or that has an error is listed with its Add button off and the reason
-under it. A Bench idea has no base of its own, so it goes on another part. A robot file with no parts yet opens
-read-only, its message saying how to start one (`scrimmage edit FILE --new swerve|differential`); put the idea on
-once the robot has its base. When two ideas have the same name, their Add buttons name the file.
+(only ideas tried with a ball can: [#240](https://github.com/Altainia/scrimmage/issues/240)) or that has an error is listed with its Add button off and the
+reason under it. A Bench idea has no base of its own, so it goes on another part. A robot file with no parts yet
+opens read-only ([#182](https://github.com/Altainia/scrimmage/issues/182)); make the robot with **New robot…** instead, and put the idea on once the robot has
+its base. When two ideas have the same name, their Add buttons name the file.
 
 ## Attaching and moving parts
 
@@ -109,7 +105,8 @@ Select a part and use **Placement** in the inspector: **Attach to** moves it to 
 +/- buttons that step 1/4 in (10 mm in Metric) and 5 degrees. A part made from a CAD file starts where the CAD has
 it, and **Reset to CAD** puts it back (see [part-tab.md](part-tab.md#using-the-parts-in-a-robot)). A number box with text that isn't a number shows "Enter a number." and nothing is
 sent. An attach the config can't build (an unknown mount, a loop) is rejected with an error and the file is left as it was. Parts attached to a part move with it. Renaming a part also rewrites every `attach` that points at it,
-but not scenario files that use its names (such as `joint.<part>.<joint>`); update those yourself. **Delete part** is
+but not scenario files that use its names (such as `joint.<part>.<joint>`); update those yourself
+([#219](https://github.com/Altainia/scrimmage/issues/219)). **Delete part** is
 refused while other parts are attached to it.
 
 A Bench idea part's inlet and outlet boxes are drawn in the 3D view as see-through boxes: inlets green, outlets
@@ -183,7 +180,7 @@ and the Scenario tab's **Run** link to it. While the robot runs, **Stop the robo
 **The device table** (under the buttons, once a check or a drive has run) puts the model beside your code, one row per
 motor, encoder or gyro: **Model part**, **Model expects**, **Your code made** and a status (matches, waiting, nothing
 with this ID, not in the model, another type, or "not checked yet" for devices Scrimmage can't see, such as PWM and
-DIO). A row with nothing under its ID offers **Use …** for each device of the same type that your code made (with its
+DIO: [#209](https://github.com/Altainia/scrimmage/issues/209)). A row with nothing under its ID offers **Use …** for each device of the same type that your code made (with its
 CAN bus, when your code uses more than one or when the row's bus is wrong); **Apply the matches and restart** (**Apply
 the matches** while nothing is running) writes all your choices in one edit and restarts the robot (it says
 "restarting", then whether the robot started again; one **Undo** takes the edit back). A device the model doesn't have
@@ -215,14 +212,15 @@ first in the file has the warning. Robots without a Bench idea are not checked.
 
 **Undo** and **Redo** (top right) step through this session's edits; the file is rewritten each time. The server
 keeps the history in memory, so it survives reloading the page; it starts again when the file is changed by
-something else or when you restart `scrimmage edit`. An undo that would restore text that no longer validates
+something else or when you restart Scrimmage. An undo that would restore text that no longer validates
 is refused.
 
 ## Read-only cases
 
 The page then shows a banner, disables editing and keeps showing the file. It happens when:
 
-- the file is not valid TOML, or the config has errors the assembler can't edit around (fix them in a text editor);
+- the file is not valid TOML, or the config has errors the assembler can't edit around (fix them in a text editor:
+  [#183](https://github.com/Altainia/scrimmage/issues/183));
 - the robot is hand-written MJCF (`[model] mjcf = ...`): the assembler edits `[[part]]` robots only.
 
 If you edit the file in a text editor while the page is open, the page reloads it within a moment (and starts the
@@ -245,7 +243,7 @@ library.
 **Settings** in the top bar has **Units: Imperial | Metric** (Imperial is the default). Every tab shows and takes
 lengths, speeds, masses, forces and pressures in the chosen units, and a box takes a unit typed after the number
 (`4 in`, `100 mm`). Your files keep their own units whatever you pick. See [Settings](settings.md) for the table,
-typing, files, the command line's `--units` and what stays fixed.
+typing, files and what stays fixed.
 
 ## Keyboard shortcuts
 
@@ -260,18 +258,31 @@ Inside a text box Ctrl+Z undoes your typing in that box, as usual.
 
 ## Troubleshooting
 
-- **"port N is in use".** Choose another with `--port`, or leave it out to take any free port.
-- **The browser didn't open.** (Headless machine, or `--no-browser`.) Copy the printed URL, including the
-  `#token=...` part, into a browser on the same machine. Over SSH, forward the port first
-  (`ssh -L 8765:127.0.0.1:8765 host`, started with `--port 8765`).
-- **"This page needs the link ... (it carries a #token=...)".** The URL lost its token. Use the one the command
-  printed; it changes on every start.
-- **"Not connected".** The server stopped; start it again and open the new link.
+- **"Not connected".** Scrimmage stopped (its window was closed, say); start it again.
 - **The 3D view says WebGL isn't available, or that it lost its graphics context.** Everything else keeps working.
   Reload the page, or enable hardware acceleration in the browser.
-- **A part folder I added, changed or fixed on disk doesn't show up.** The assembler doesn't watch part folders
-  for changes (it does watch the config file itself). Re-open the page, or make any edit, to refresh the library.
+- **A part folder I added, changed or fixed on disk doesn't show up.** The library doesn't watch part folders
+  (it does watch the config file itself, and the parts the robot already uses). Reload the page to refresh the
+  library ([#218](https://github.com/Altainia/scrimmage/issues/218)).
 - **"The robot changed outside this page".** The file was edited elsewhere (or in another tab), so it was
   reloaded; look at it and redo what you wanted.
 
-The page's tests run in headless Chromium (`pytest -m browser`); see the top of `tests/test_assembler_browser.py`.
+## From the command line
+
+`scrimmage edit` takes the file or folder to open, the same as **Browse…**: a robot config, a scenario, a bench file or
+folder, a `.fit.toml`, a CAD file (the Part tab), a `.test.toml` (the Test tab) or a `.measure.toml` (the Measure
+tab). `scrimmage edit my_robot.toml --new swerve` (or `swerve-rev`, `differential`) writes a new robot first, as
+**New robot…** does; it refuses to overwrite an existing file.
+
+It prints a link like `http://127.0.0.1:41873/#token=...` and opens it in your default browser. The server listens
+on 127.0.0.1 only, and every request needs the token in that link, so other programs and web pages on the machine
+can't edit your file.
+
+For a computer you reach over SSH:
+
+- `--port 8765` picks a fixed port (default: any free one). **"port N is in use"** means another program has it:
+  choose another, or leave `--port` out.
+- `--no-browser` only prints the link. Copy it, including the `#token=...` part, into a browser on the same
+  machine. Over SSH, forward the port first (`ssh -L 8765:127.0.0.1:8765 host`, started with `--port 8765`).
+- **"This page needs the link ... (it carries a #token=...)".** The URL lost its token. Use the one the command
+  printed; it changes on every start.
