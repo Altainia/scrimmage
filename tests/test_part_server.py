@@ -925,6 +925,23 @@ def test_an_import_grip_waits_for_the_build(part_app):
     assert s == 400 and b["field"] == "body" and "wait for the build" in b["message"], b
 
 
+def test_an_edit_says_building_at_once_and_a_grip_right_after_it_waits(part_app):
+    """The edit that schedules a build says "building" in its own answer, before the build worker takes it up: a
+    page waiting for "idle" then waits for this build, and a grip set in between is refused (write_parts would
+    copy the folder from before it)."""
+    c, _ = part_app()
+    _built(c)
+    session = c.app.part
+    with session._lock:       # the worker can't take the edit up until both calls are done
+        s, st = session.edit({"version": session.version, "op": "set_material",
+                              "args": {"pieces": [HOOK], "material": "steel"}})
+        assert s == 200 and st["build"]["state"] == "building", st["build"]
+        s, b = session.edit({"version": session.version, "op": "set_grip",
+                             "args": {"body": "base_plate", "grip": "nitrile"}})
+    assert s == 400 and b["field"] == "body" and "wait for the build" in b["message"], b
+    assert _built(c)["build"]["state"] == "idle"
+
+
 def test_a_wheel_body_says_what_the_floor_makes_of_it_beside_its_own_tread_choice(part_app, tmp_path):
     """Each body's state carries its Drive wheel (tread) choice (`tread`: None while automatic) and, once built as a
     wheel, `tread_auto`: what the floor rule makes of it (the hook, 0.8 m up, isn't a drive wheel). A choice set by
@@ -941,8 +958,7 @@ def test_a_wheel_body_says_what_the_floor_makes_of_it_beside_its_own_tread_choic
     assert next(b for b in st["bodies"] if b["name"] == "arm_A")["tread_auto"] is None
     s, st = _edit(c, "set_tread", body="hook_assy", tread=True)
     assert s == 200, st
-    # Waits for the rebuilt part.toml itself: right after the edit the state still says "idle" until the build worker
-    # takes the edit up, so waiting for "idle" alone could read the folder from before the edit.
+    # Waits for the rebuilt part.toml itself, not only for "idle": the folder is what this test reads.
     def rebuilt(st):
         return st["build"]["state"] == "idle" and [g.tread for g in next(
             b for b in load_part(tmp_path / "parts" / "climber").bodies if b.name == "hook_assy").geoms if g.collide] == [True]
