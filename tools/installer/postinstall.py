@@ -3,6 +3,7 @@
     install --root DIR --components scrimmage[,robot][,inventor] --documents DIR [--plugins-to DIR] [--key NAME]
             [--log FILE]
     uninstall --root DIR [--plugins-to DIR] [--key NAME]
+    status --root DIR [--plugins-to DIR]
 
 install: pip, offline (`--no-index --find-links root\\wheels`, pinned by root\\wheels\\constraints.txt), installs
 `root\\app` editable with the extras mcp,cad,bench plus matplotlib, and with robot also robotpy,nt, RobotPy 2027 (every
@@ -18,6 +19,11 @@ Scrimmage is installed but installing the Inventor add-in failed; 3 when Scrimma
 
 uninstall: removes the add-in bundle only when its Contents\\settings.json names this Scrimmage
 (root\\python\\Scripts\\scrimmage.exe); someone else's add-in is left alone.
+
+status: prints the installed parts on one line, comma-separated in the order robot,inventor (an empty line when
+neither), read from the computer: robot is a scrimmage_lockstep-*.dist-info in root\\python\\Lib\\site-packages, inventor
+is an add-in bundle in the plugins folder that names this Scrimmage. Exit 0; exit 1 with a message on stderr when the
+install is broken (root\\python\\python.exe, root\\app or root\\app\\INSTALLED_BY_SETUP is missing).
 
 Standard library only: it runs before Scrimmage is installed. Its messages are the installer's (English)."""
 from __future__ import annotations
@@ -222,6 +228,36 @@ def _install(a) -> int:
     return 0
 
 
+def _broken(root: Path) -> str | None:
+    """A message naming what an installed Scrimmage in root is missing (python.exe, app or its marker), or None."""
+    for path in (_python(root), root / "app", root / "app" / MARKER):
+        if not path.exists():
+            return f"{path} is missing, so Scrimmage in {root} is broken."
+    return None
+
+
+def installed_parts(root: Path, plugins_to: Path) -> list[str]:
+    """The optional parts the computer really has, in the order robot, inventor."""
+    parts = []
+    if any((root / "python" / "Lib" / "site-packages").glob("scrimmage_lockstep-*.dist-info")):
+        parts.append("robot")
+    bundle = plugins_to / BUNDLE
+    if bundle.is_dir() and _ours(root, bundle):
+        parts.append("inventor")
+    return parts
+
+
+def _status(a) -> int:
+    root = Path(os.path.abspath(a.root))
+    problem = _broken(root)
+    if problem:
+        print(problem, file=sys.stderr)
+        return 1
+    plugins_to = Path(os.path.abspath(a.plugins_to)) if a.plugins_to else _plugins_dir()
+    print(",".join(installed_parts(root, plugins_to)))
+    return 0
+
+
 def _uninstall(a) -> int:
     root = Path(os.path.abspath(a.root))
     plugins_to = Path(os.path.abspath(a.plugins_to)) if a.plugins_to else _plugins_dir()
@@ -250,8 +286,11 @@ def main(argv: list[str] | None = None) -> int:
     u.add_argument("--root", required=True)
     u.add_argument("--plugins-to")
     u.add_argument("--key", default=DEFAULT_KEY)
+    t = sub.add_parser("status")
+    t.add_argument("--root", required=True)
+    t.add_argument("--plugins-to")
     a = p.parse_args(argv)
-    return _install(a) if a.command == "install" else _uninstall(a)
+    return {"install": _install, "uninstall": _uninstall, "status": _status}[a.command](a)
 
 
 if __name__ == "__main__":

@@ -515,3 +515,44 @@ def test_postinstall_output_never_fails_on_a_user_name(tmp_path):
     assert r.returncode == 0, r.stderr.decode("utf-8", "replace")
     assert "王伟" in r.stdout.decode("utf-8") and "王伟" in r.stderr.decode("utf-8")
     assert not (root / "wheels").exists()
+
+
+def _installed_root(tmp_path: Path) -> Path:
+    root = _root(tmp_path)
+    (root / "python" / "python.exe").write_bytes(b"")
+    (root / "app" / "INSTALLED_BY_SETUP").write_text("x\n", encoding="utf-8")
+    return root
+
+
+def _bundle(plugins: Path, names: Path) -> None:
+    (plugins / "Scrimmage.bundle" / "Contents").mkdir(parents=True)
+    (plugins / "Scrimmage.bundle" / "Contents" / "settings.json").write_text(
+        json.dumps({"scrimmage": str(names)}), encoding="utf-8")
+
+
+def test_status_reports_parts_from_the_computer(tmp_path, postinstall, capsys):
+    root, plugins = _installed_root(tmp_path), tmp_path / "plugins"
+    plugins.mkdir()
+    assert postinstall.installed_parts(root, plugins) == []
+    (root / "python" / "Lib" / "site-packages" / "scrimmage_lockstep-0.12.0.dist-info").mkdir(parents=True)
+    assert postinstall.installed_parts(root, plugins) == ["robot"]
+    _bundle(plugins, root / "python" / "Scripts" / "scrimmage.exe")
+    assert postinstall.installed_parts(root, plugins) == ["robot", "inventor"]
+    assert postinstall.main(["status", "--root", str(root), "--plugins-to", str(plugins)]) == 0
+    assert capsys.readouterr().out.strip() == "robot,inventor"
+    other = tmp_path / "other"
+    other.mkdir()
+    _bundle(other, tmp_path / "elsewhere" / "scrimmage.exe")
+    assert postinstall.installed_parts(root, other) == ["robot"]
+
+
+def test_status_says_a_broken_install_is_broken(tmp_path, postinstall, capsys):
+    root = _installed_root(tmp_path)
+    argv = ["status", "--root", str(root), "--plugins-to", str(tmp_path / "plugins")]
+    (root / "app" / "INSTALLED_BY_SETUP").unlink()
+    assert postinstall.main(argv) == 1
+    assert "INSTALLED_BY_SETUP" in capsys.readouterr().err
+    (root / "app" / "INSTALLED_BY_SETUP").write_text("x\n", encoding="utf-8")
+    (root / "python" / "python.exe").unlink()
+    assert postinstall.main(argv) == 1
+    assert "python.exe" in capsys.readouterr().err
