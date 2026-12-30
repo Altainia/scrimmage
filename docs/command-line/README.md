@@ -21,6 +21,9 @@ terminal**. From a source install, activate the venv first.
   should know.
 - [Fast mode](fast-mode.md): repeatable runs for CTRE robots.
 - [Launcher model](launcher.md) and [Disc launcher](disc.md): shooter design outside the robot sim.
+- [Aiming tables](aiming-tables.md), [climb scripts](climb.md), [terrain sweep](terrain-sweep.md),
+  [the air budget](air-budget.md) and [the inspection report](inspect.md): the tasks that have no tab yet, each
+  with its issue.
 
 ## Every command
 
@@ -44,7 +47,7 @@ the version.
 | `air` | A robot's air budget ([Pneumatics](../guide/pneumatics.md)) | [#176](https://github.com/Altainia/scrimmage/issues/176) |
 | `terrain` | `sweep`: how fast a robot can take a field element ([Terrain](../guide/terrain.md)) | [#175](https://github.com/Altainia/scrimmage/issues/175) |
 | `climb` | `run`: play a scripted climb with no robot program ([Climbing](../guide/climbing.md)) | [#171](https://github.com/Altainia/scrimmage/issues/171) |
-| `range` | `check` or `view` a range file (a season's field) ([Test range](../guide/test-range.md#the-range-file)) | [#172](https://github.com/Altainia/scrimmage/issues/172) |
+| `range` | `check` or `view` a range file (a season's field) ([The range file](../reference/range-file.md)) | [#172](https://github.com/Altainia/scrimmage/issues/172) |
 | `java` | `build` the Java helper, print the init script's `path`, or add the fast-mode `vendordep` ([Java](java.md), [Fast mode](fast-mode.md)) | Robot code panel's **Build it (about 10 s)**; `vendordep`: [#193](https://github.com/Altainia/scrimmage/issues/193) |
 | `freecad` | Install the FreeCAD add-on, zip it, or `export` a part headless ([FreeCAD](../guide/freecad.md)) | Installing: [#180](https://github.com/Altainia/scrimmage/issues/180) |
 | `inventor` | Install or remove the Inventor add-in, or export through Inventor ([Inventor](../guide/inventor.md)) | The Windows installer's **Inventor add-in** |
