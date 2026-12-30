@@ -9,7 +9,8 @@
 // selection is blue. Left-out pieces are not drawn; "Show left out" draws them faint (and clickable, to put back).
 // Hidden pieces (part.hidden: the tree's eye buttons, "Hide" for the selection, "Show all") are not drawn at all, so a
 // click reaches what is behind them.
-// Orange dots are the centers of gravity: a small one per body, a large one per part.
+// Orange dots are the centers of gravity: a small one per body, a large one per part. The corner's axis triad (as the
+// Bench shape editor's, bench_axes.js) shows the robot's x forward, y left and z up.
 //
 // Large imports stay smooth: the pieces of a body are merged into one BufferGeometry (with vertex colors, so a
 // selection change rewrites colors, not geometry), and a click finds its piece through the mesh's
@@ -46,6 +47,7 @@
 
 import * as THREE from "three";
 import { createView } from "./view_base.js";
+import { makeTriad } from "./bench_axes.js";
 import { cursorOrbit } from "./orbitpivot.js";
 import { $, h, notice } from "./app.js";
 import { part, onPart, onView, select, bodyColor, view3d, render, selectedKeys, setHidden, showAll } from "./part.js";
@@ -73,6 +75,7 @@ let dashed = [];               // ... of them, drawn dashed (a suggestion from I
 let mountsDrawn = 0;
 let poses = new Map();         // body -> {R, t}: its Try-it pose
 let pick = null;               // {hint, onPick, owner, busy}
+let triad = null;              // the axis triad in the view's corner
 let frameKey = null;
 
 export function initPartView() {
@@ -83,10 +86,12 @@ export function initPartView() {
     label: () => t("3D view of the part. Drag to turn, right-drag to pan, scroll to zoom, about the point under the pointer; click a piece to select it, click it again to select its body, Shift-click to add one. The list on the left does the same."),
     noWebGL: t("The 3D view needs WebGL, which this browser didn't provide. The list and the inspector still work."),
     background: "--sunken", near: 0.005, far: 100, position: [1.2, -1, 0.9],
+    afterRender: () => { if (triad) triad.render(camera); },   // the corner's axis triad (bench_axes.js), over the view
   });
   if (!view) return false;
   ({ scene, camera, controls } = view);
   const cv = view.canvas;
+  triad = makeTriad(view.renderer);    // the robot's x forward, y left, z up: the frame of the tab's numbers
 
   root = new THREE.Group();
   orbit = cursorOrbit(controls, root);
@@ -140,6 +145,7 @@ export function initPartView() {
   hook.screenOf = (p) => toScreen(new THREE.Vector3(...p));
   hook.screenPoint = screenPoint;
   hook.viewBase = view;
+  hook.triad = triad;
   Object.assign(view3d, { startPick, cancelPick, pickPiece, picking: () => !!pick, pickOwner: () => (pick ? pick.owner || null : null),
     pose: () => { applyPoses(); updateCogs(); drawOverlay(); requestRender(); }, solidBox });
 
