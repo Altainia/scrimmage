@@ -169,3 +169,23 @@ def test_every_group_shows_and_a_chooser_opens_a_file_on_the_tab_pressed(make_st
     page.click("#start-create")
     page.wait_for_function("window.__scrimmage && __scrimmage.mode === 'bench'")
     assert (tmp_path / "kickoff").is_dir()
+
+
+def test_a_choosers_browse_finds_a_part_not_in_recent_files_and_opens_it(make_start_page, tmp_path):
+    """The demo: a part made elsewhere (copied in, or an example) can be picked though it isn't in the recent list.
+    The Part chooser's Browse… lists only parts and CAD files; a part folder opens with its Open part button, and its
+    part.toml opens it too."""
+    other = tmp_path / "elsewhere"
+    shutil.copytree(REPO / "examples" / "blocks" / "reef", other / "reef", ignore=shutil.ignore_patterns("*-runs", "__pycache__"))
+    page = make_start_page()
+    page.click("#start-page [data-key='part']")
+    page.click("#chooser-dialog #chooser-browse")
+    page.click("#chooser-dialog [data-entry='elsewhere']")
+    page.click("#chooser-dialog [data-entry='reef']")
+    # the reef folder's robot and test files aren't parts: not listed here
+    page.wait_for_selector("#chooser-dialog [data-entry='parts']")
+    assert not page.query_selector("#chooser-dialog [data-entry$='.test.toml']")
+    page.click("#chooser-dialog [data-entry='parts']")
+    page.click("#chooser-dialog [data-open-part='grabber']")
+    page.wait_for_function("window.__scrimmage && __scrimmage.mode === 'part'")
+    assert page.evaluate("__scrimmage.tab") == "part"

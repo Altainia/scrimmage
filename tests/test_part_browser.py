@@ -165,6 +165,14 @@ def test_hovering_lights_what_a_click_would_select_and_its_row(part_page):
     page.wait_for_function("__scrimmagePart.scene.hovered === null")
 
 
+def test_the_part_view_shows_an_axis_triad_like_the_bench_editors(part_page):
+    """The robot's x (forward), y (left) and z (up), as the Part tab's numbers are, in the view's corner."""
+    page, _ = part_page
+    page.wait_for_function("window.__scrimmagePart.triad && __scrimmagePart.triad.drawn")
+    assert page.evaluate("__scrimmagePart.triad.labels") == ["x", "y", "z"]
+    assert page.locator("#part-view .bench-triad-label").count() == 3
+
+
 def test_the_part_view_turns_and_pans_about_the_point_under_the_pointer(part_page):
     page, _ = part_page
     pos = page.evaluate(f"__scrimmagePart.screenPos({ARM!r})")

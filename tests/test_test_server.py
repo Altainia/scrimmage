@@ -605,7 +605,7 @@ def test_a_motor_given_after_test_it_runs_when_the_student_goes_back_to_the_test
     assert _state(c)["problems"] == []
 
 
-def test_a_test_not_made_from_a_part_has_no_way_back(tmp_path, test_app):
+def test_a_test_not_made_from_a_part_goes_back_to_the_part_its_robot_uses(tmp_path, test_app):
     import shutil
     step = tmp_path / "climber.step"
     shutil.copy(CAD / "climber.step", step)
@@ -615,7 +615,8 @@ def test_a_test_not_made_from_a_part_has_no_way_back(tmp_path, test_app):
     own = tmp_path / "other.test.toml"         # another test of the same stand-in: not Test it's, no part named for it
     own.write_text((tmp_path / "climber.test.toml").read_text(encoding="utf-8"), encoding="utf-8")
     assert c.call("POST", "/api/app/open", {"path": str(own)})[0] == 200
-    assert c.get("/api/app/state")[1]["back"] is None
+    back = c.get("/api/app/state")[1]["back"]       # the part its stand-in carries
+    assert back["kind"] == "part" and back["path"] == str(tmp_path / "parts" / "climber.import.toml") and not back["via_test_it"]
 
 
 def _part_edit(c, op, **args):

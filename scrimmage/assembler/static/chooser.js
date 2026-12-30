@@ -10,6 +10,8 @@ const TITLE = {
   bench: () => t("Open an idea session"), part: () => t("Open a part"), test: () => t("Open a test"),
   robot: () => t("Open a robot"), measure: () => t("Open a measurement"),
 };
+// What each chooser's Browse… lists besides folders (classify's kinds; an idea session is a folder, opened by its button)
+const BROWSE_KINDS = { bench: ["bench", "fit"], part: ["import", "cad"], test: ["test"], robot: ["robot", "scenario"], measure: ["measure"] };
 const NEW = {
   bench: () => t("New idea session…"), part: () => t("New part from CAD…"), test: () => t("New test…"),
   robot: () => t("New robot…"), measure: () => t("New measurement…"),
@@ -83,10 +85,21 @@ export async function openChooser(group, { tab = group, robot = null } = {}) {
         : h("p", { class: "start-hint" }, L(() => t("None here yet."))),
       h("div", { class: "start-buttons" },
         h("button", { type: "button", class: "btn", id: "chooser-new", onclick: () => newOne() }, L(NEW[group])),
+        h("button", { type: "button", class: "btn", id: "chooser-browse", onclick: () => browse() }, L(() => t("Browse…"))),
         group === "robot" ? h("button", { type: "button", class: "btn", id: "chooser-new-scenario", onclick: () => newOne("scenario") },
           L(() => t("New scenario…"))) : null));
     const first = body.querySelector(".start-item") || body.querySelector("#chooser-new");
     if (first) first.focus();
+  }
+
+  // Browse…: any folder, listing this group's files (one not opened lately or not in the working folder)
+  function browse() {
+    title.replaceChildren(L(() => t("Browse")));
+    const box = h("div", { id: "chooser-browse-list" });
+    body.replaceChildren(box, h("div", { class: "start-buttons" },
+      h("button", { type: "button", class: "btn", id: "chooser-back", onclick: () => list() }, L(() => t("Back")))));
+    browseList(box, null, { onFile: (e) => openOn(e.path, tab), kinds: BROWSE_KINDS[group], noticeId: "chooser",
+      folderButton: group === "bench" ? { key: "open", label: t("Open as idea session"), title: t("Open this folder as an idea session"), onclick: (e) => openOn(e.path, tab) } : null });
   }
 
   function newOne(what = null) {

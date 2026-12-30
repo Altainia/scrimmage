@@ -69,7 +69,9 @@ const open = (path) => post("/api/app/open", { path });
 
 // A folder's listing from /api/app/browse in `box`: folders (a click goes in), then its .toml files when `onFile`
 // is given (a click calls it with the entry {name, path, kind}; `kinds` lists the kinds shown, default all).
-// `folderButton` {key, label, title, onclick} adds a button beside each folder (data-<key> is the folder's name).
+// `folderButton` {key, label, title, onclick} adds a button beside each folder (data-<key> is the folder's name);
+// a part folder (a part.toml in it, or an Inventor export) has an Open part button instead when `onFile` is given
+// and `kinds` takes parts ("import"), calling it with the folder as a part (data-open-part).
 // Also used by the Bench tab's CAD part picker.
 export async function browseList(box, dir, opts = {}) {
   const { onFile = null, folderButton = null, noticeId = "start", kinds = null } = opts;
@@ -86,7 +88,9 @@ export async function browseList(box, dir, opts = {}) {
       h("button", { type: "button", class: "start-item", dataset: { entry: e.name }, title: e.path,
         onclick: () => (folder ? browseList(box, e.path, opts) : onFile(e)) },
         h("span", { class: "start-kind" }, kindText(folder ? "folder" : e.kind)), h("strong", { text: e.name })),
-      folder && folderButton ? h("button", { type: "button", class: "btn btn-small", dataset: { [folderButton.key]: e.name }, title: folderButton.title, onclick: () => folderButton.onclick(e) }, folderButton.label) : null));
+      folder && e.part && onFile && (!kinds || kinds.includes("import"))
+        ? h("button", { type: "button", class: "btn btn-small", dataset: { openPart: e.name }, title: t("Open this part"), onclick: () => onFile({ ...e, kind: "import" }) }, L(() => t("Open part")))
+        : folder && folderButton ? h("button", { type: "button", class: "btn btn-small", dataset: { [folderButton.key]: e.name }, title: folderButton.title, onclick: () => folderButton.onclick(e) }, folderButton.label) : null));
   }
   if (!shown.length) {
     list.append(h("li", { class: "start-hint" }, L(() => (!onFile ? t("No folders here.") : kinds && kinds.includes("cad")

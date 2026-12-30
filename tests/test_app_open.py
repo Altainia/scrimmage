@@ -230,3 +230,63 @@ def test_recent_is_remembered_and_drops_missing(tmp_path, monkeypatch):
     recent.remember(b, "session")
     where = "AppData/Local/scrimmage" if sys.platform == "win32" else ".cache/scrimmage"
     assert (tmp_path / "home" / where / "recent.json").is_file()
+
+
+def _example_copy(tmp_path, name: str) -> Path:
+    dst = tmp_path / name
+    shutil.copytree(ROOT / "examples" / "blocks" / name, dst, ignore=shutil.ignore_patterns("*-runs", "__pycache__"))
+    return dst
+
+
+def test_a_parts_part_toml_is_a_part_not_a_robot():
+    """A part folder's part.toml ([part] and [[body]]) is a part, as its folder is: picked in Browse it opens in the
+    Part tab, not as a robot config (a robot config has [[part]] entries, an array)."""
+    assert classify(ROOT / "examples/blocks/ladder_climber/parts/climber/part.toml") == "import"
+    assert classify(ROOT / "examples/blocks/reef/parts/grabber/part.toml") == "import"
+    assert classify(ROOT / "configs" / "kitbot.toml") == "robot"
+    assert classify(ROOT / "examples/blocks/ladder_climber/climber-standin.toml") == "robot"
+
+
+def test_opening_a_cad_made_part_toml_opens_its_import_with_its_joints_and_loops(tmp_path, start):
+    """The demo's report: an example's parts/climber/part.toml opened as a robot config, showing none of the part's
+    joints and loops. It opens the CAD import that made it (import-origin.toml), every setting there."""
+    ex = _example_copy(tmp_path, "ladder_climber")
+    c = start()
+    s, body = c.call("POST", "/api/app/open", {"path": str(ex / "parts" / "climber" / "part.toml")})
+    assert s == 200, body
+    st = c.get("/api/app/state")[1]
+    assert st["mode"] == "part" and st["path"] == str(ex / "parts" / "climber.import.toml"), st
+    part = c.get("/api/part/state")[1]
+    assert len(part["loops"]) == 2 and any(b["name"] == "crank" for b in part["bodies"]), part["loops"]
+
+
+def test_opening_a_plugin_made_part_toml_opens_its_part_folder(tmp_path, start):
+    ex = _example_copy(tmp_path, "reef")
+    c = start()
+    s, body = c.call("POST", "/api/app/open", {"path": str(ex / "parts" / "grabber" / "part.toml")})
+    assert s == 200, body
+    st = c.get("/api/app/state")[1]
+    assert st["mode"] == "part" and st["path"] == str(ex / "parts" / "grabber"), st
+
+
+def test_the_part_chooser_lists_the_part_folders_in_parts(tmp_path, start):
+    """A hand-made or copied part folder (no import file) shows in the Part chooser, as an import does."""
+    ex = _example_copy(tmp_path, "reef")
+    os.chdir(ex)
+    c = start()
+    files = c.get("/api/app/files?group=part")[1]["files"]
+    assert str(ex / "parts" / "grabber") in [f["path"] for f in files], files
+
+
+@pytest.mark.parametrize("example, test, part", [
+    ("ladder_climber", "climb.test.toml", "parts/climber.import.toml"),   # a CAD-made part: its import
+    ("reef", "place.test.toml", "parts/grabber"),                         # a plugin's part folder
+])
+def test_a_tests_part_tab_opens_the_part_its_robot_uses(tmp_path, start, example, test, part):
+    """The demo: opening a test and going to Part opened the generic chooser unless the test, its stand-in and the
+    import were named alike. The test's robot's first part folder ([[part]] path) is its part too."""
+    ex = _example_copy(tmp_path, example)
+    c = start()
+    assert c.call("POST", "/api/app/open", {"path": str(ex / test)})[0] == 200
+    back = c.get("/api/app/state")[1]["back"]
+    assert back is not None and back["kind"] == "part" and back["path"] == str(ex / part), back
