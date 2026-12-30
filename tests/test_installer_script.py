@@ -463,7 +463,25 @@ def test_workflow_smoke_tests_install_and_uninstall():
     assert re.search(r'import scrimmage_lockstep"[^\n]*\n\s*if \(\$LASTEXITCODE -eq 0\)', after)   # must fail now
     assert re.search(r"scrimmage\.exe\W+bench run", after)
     assert "INSTALLED_BY_SETUP" in text
-    uses = [s.get("uses", "") for s in job["steps"]]
+    # parts changes with /MODIFY, between the update's checks and the uninstall
+    bench_after_update = re.search(r"bench run[^\n]*\n[^\n]*after the update", smoke).start()
+    modify = [m.start() for m in re.finditer(r'"/MODIFY"', smoke)]
+    assert len(modify) == 3 and bench_after_update < modify[0] < smoke.index("unins000.exe")
+    runs = [smoke[a:b] for a, b in zip(modify, modify[1:] + [smoke.index("unins000.exe")])]
+    add, remove, nothing = runs
+    assert '/COMPONENTS="scrimmage,robot"' in add and '/COMPONENTS="scrimmage"' in remove and "/COMPONENTS" not in nothing
+    for run in runs:
+        assert "/VERYSILENT" in run and "/CURRENTUSER" in run and "$marker" in run and "ExitCode" in run
+    assert smoke.count("Stopwatch]::StartNew()") == 3 and smoke.count("seconds") >= 3          # each run is timed
+    assert "$marker" in smoke[:modify[0]] and r"$dir\python" in smoke[:modify[0]]       # dropped before the first
+    assert "Scrimmage guides.url" in smoke[:modify[0]] and "Remove-Item" in smoke[:modify[0]]
+    assert re.search(r'import scrimmage_lockstep"[^\n]*\n\s*if \(\$LASTEXITCODE -ne 0\)', add)
+    assert "Build Scrimmage's Java support.lnk" in smoke[:modify[0]] and "$javaLnk" in add and r'"$dir\wheels"' in add
+    assert re.search(r'import scrimmage_lockstep"[^\n]*\n\s*if \(\$LASTEXITCODE -eq 0\)', remove)
+    assert "pip check" in remove and re.search(r"scrimmage\.exe\W+bench run", remove)
+    assert "$javaLnk" in remove
+    assert "$guides" in nothing and "Scrimmage.lnk" in nothing             # not recreated; folder intact
+    uses =[s.get("uses", "") for s in job["steps"]]
     assert any(u.startswith("actions/upload-artifact@") for u in uses)
     release = [s for s in job["steps"] if s.get("uses", "").startswith("softprops/action-gh-release@")]
     assert len(release) == 1 and "refs/tags/" in release[0]["if"]

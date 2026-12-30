@@ -60,8 +60,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
       # Silent per-user install into a folder whose path has a space and a non-ASCII letter (as C:\Users\José Ortiz
       # would), with the components that apply on a runner (no Inventor), then use it, update it with Robot code unticked,
-      # then uninstall it.
-      - name: Smoke test (install, use, update, uninstall)
+      # then change its parts silently with /MODIFY (add Robot code, remove it, change nothing), then uninstall it.
+      - name: Smoke test (install, use, update, change parts, uninstall)
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -116,6 +116,55 @@ jobs:
           & "$dir\python\Scripts\scrimmage.exe" bench run "$dir\app\examples\bench\pinch_car.toml"
           if ($LASTEXITCODE -ne 0) { throw "scrimmage bench run failed after the update ($LASTEXITCODE)" }
 
+          # Parts changes with /MODIFY (silent): add Robot code, remove it, then change nothing. python\ and app\ stay
+          # (a marker file in python\ survives), wheels\ is unpacked only for the add and deleted after, and a Start-menu
+          # shortcut deleted beforehand is not recreated (a parts change leaves the other shortcuts alone).
+          $marker = "$dir\python\modify-marker.txt"
+          Set-Content -Encoding utf8 -LiteralPath $marker -Value "setup must not replace python"
+          $guides = "$menu\Scrimmage guides.url"
+          $javaLnk = "$menu\Build Scrimmage's Java support.lnk"
+          Remove-Item -LiteralPath $guides
+          $log = "$env:RUNNER_TEMP\modify-add.log"
+          $t = [Diagnostics.Stopwatch]::StartNew()
+          $p = Start-Process -FilePath $setup -ArgumentList "/MODIFY", "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", '/COMPONENTS="scrimmage,robot"', "/DIR=`"$dir`"", "/LOG=`"$log`"" -Wait -PassThru
+          $t.Stop()
+          Write-Output ("/MODIFY adding Robot code took {0:N0} seconds" -f $t.Elapsed.TotalSeconds)
+          Get-Content -Encoding utf8 $log
+          if ($p.ExitCode -ne 0) { throw "Setup (/MODIFY adding Robot code) exited with $($p.ExitCode)" }
+          if (-not (Test-Path -LiteralPath $marker)) { throw "/MODIFY adding Robot code replaced python\ ($marker is gone)" }
+          & "$dir\python\python.exe" -s -c "import scrimmage_lockstep"
+          if ($LASTEXITCODE -ne 0) { throw "scrimmage_lockstep doesn't import after /MODIFY added Robot code" }
+          if (-not (Test-Path -LiteralPath $javaLnk)) { throw "the Java-build shortcut is missing after /MODIFY added Robot code" }
+          if (Test-Path "$dir\wheels") { throw "the wheels folder is still there after /MODIFY added Robot code" }
+
+          $log = "$env:RUNNER_TEMP\modify-remove.log"
+          $t = [Diagnostics.Stopwatch]::StartNew()
+          $p = Start-Process -FilePath $setup -ArgumentList "/MODIFY", "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", '/COMPONENTS="scrimmage"', "/DIR=`"$dir`"", "/LOG=`"$log`"" -Wait -PassThru
+          $t.Stop()
+          Write-Output ("/MODIFY removing Robot code took {0:N0} seconds" -f $t.Elapsed.TotalSeconds)
+          Get-Content -Encoding utf8 $log
+          if ($p.ExitCode -ne 0) { throw "Setup (/MODIFY removing Robot code) exited with $($p.ExitCode)" }
+          if (-not (Test-Path -LiteralPath $marker)) { throw "/MODIFY removing Robot code replaced python\ ($marker is gone)" }
+          & "$dir\python\python.exe" -s -c "import scrimmage_lockstep" 2>$null
+          if ($LASTEXITCODE -eq 0) { throw "scrimmage_lockstep still imports after /MODIFY removed Robot code" }
+          & "$dir\python\python.exe" -s -m pip check
+          if ($LASTEXITCODE -ne 0) { throw "pip check fails after /MODIFY removed Robot code ($LASTEXITCODE)" }
+          & "$dir\python\Scripts\scrimmage.exe" bench run "$dir\app\examples\bench\pinch_car.toml"
+          if ($LASTEXITCODE -ne 0) { throw "scrimmage bench run failed after /MODIFY removed Robot code ($LASTEXITCODE)" }
+          if (Test-Path -LiteralPath $javaLnk) { throw "the Java-build shortcut is still there after /MODIFY removed Robot code" }
+
+          # no /COMPONENTS: nothing to change
+          $log = "$env:RUNNER_TEMP\modify-none.log"
+          $t = [Diagnostics.Stopwatch]::StartNew()
+          $p = Start-Process -FilePath $setup -ArgumentList "/MODIFY", "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$dir`"", "/LOG=`"$log`"" -Wait -PassThru
+          $t.Stop()
+          Write-Output ("/MODIFY with nothing to change took {0:N0} seconds" -f $t.Elapsed.TotalSeconds)
+          Get-Content -Encoding utf8 $log
+          if ($p.ExitCode -ne 0) { throw "Setup (/MODIFY with nothing to change) exited with $($p.ExitCode)" }
+          if (-not (Test-Path -LiteralPath $marker)) { throw "/MODIFY with nothing to change replaced python\ ($marker is gone)" }
+          if (Test-Path -LiteralPath $guides) { throw "a /MODIFY run recreated the Scrimmage guides shortcut" }
+          if (-not (Test-Path -LiteralPath "$menu\Scrimmage.lnk")) { throw "the Scrimmage shortcut is missing after the /MODIFY runs" }
+
           $p = Start-Process -FilePath "$dir\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=`"$env:RUNNER_TEMP\uninstall.log`"" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "the uninstaller exited with $($p.ExitCode)" }
           # the uninstaller finishes in a copy of itself: wait for the folder to go
@@ -125,7 +174,7 @@ jobs:
           if (Test-Path $menu) { throw "the Start menu folder $menu is still there after the uninstall" }
           if (Test-Path -LiteralPath $desktop) { throw "the desktop shortcut is still there after the uninstall" }
           if (-not (Test-Path "$docs\examples")) { throw "the uninstall removed $docs" }
-          Write-Output "installed, ran, updated, uninstalled; $docs stays"
+          Write-Output "installed, ran, updated, changed parts, uninstalled; $docs stays"
       - name: Upload the installer
         uses: actions/upload-artifact@v7
         with:
