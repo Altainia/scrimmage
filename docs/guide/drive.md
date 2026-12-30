@@ -36,7 +36,7 @@ match the robot file, a line at the top of the tab says how many, with a link ba
 
 **Start** is disabled, with the reason beside it, when the robot config doesn't load (fix it in the Robot tab) or has
 no `[robot_program]` section. Hand-written `[model]` robots can be driven like any other. A robot program
-that can run in lockstep needs the lockstep extension on Linux or Windows x64 (see the README's quick start).
+that can run in lockstep needs the lockstep extension on Linux or Windows x64 (see [Lockstep](../command-line/lockstep.md)).
 
 One **robot step** is the config's `[lockstep] step` (5 ms by default). Everything below that counts in steps
 (Step, recorded rows, replay) uses that.

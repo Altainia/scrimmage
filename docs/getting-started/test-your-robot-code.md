@@ -110,8 +110,8 @@ From a terminal, the exit code is 0 when everything passed, 1 when a check faile
 | `at_end = { signal = "joint.elevator.carriage.position", approx = 0.75, tol = 0.01 }` | A mechanism got where it was told (meters or radians). |
 
 The names for `at_end` and `always` come from your robot config. In the Scenario tab, the check form lists your
-robot's real signal names, so you don't have to guess them. The full list of checks and signals is in the README's
-[Scenario files](../../README.md#scenario-files).
+robot's real signal names, so you don't have to guess them. The full list of checks and signals is in
+[Scenario files](../command-line/scenarios.md#checks).
 
 ## 4. Record a drive instead of writing it
 
@@ -172,4 +172,4 @@ The workflow hasn't been tried on a team's repository
 ## Tests for Scrimmage itself
 
 Working on Scrimmage's own code rather than your robot's? Install with `pip install -e ".[dev,nt,mcp]"` and run
-`pytest` in the `scrimmage` folder. The README's [Tests](../../README.md#tests) section has the details.
+`pytest` in the `scrimmage` folder. [The tests](../maintainers/tests.md) has the details.

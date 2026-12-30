@@ -130,8 +130,8 @@ unbound. A field is saved when you press Enter or leave it.
 **CAN bus.** Beside a CAN ID's box is a bus picker: **Any bus** (writes no `@`), `CAN_S0` to `CAN_S4`, the `CAN_D`
 ports under **More ports**, and for Phoenix devices **Default bus** (`@default`) and **Other…** (type a CANivore's
 name). The box shows the result, such as `TalonFX:1@CAN_S2`, and typing `@` there moves the picker. **Per motor** and
-**Table** have no picker: type the `@` yourself. The same ID on two buses is two devices (see the README's [Things your
-robot code should know](../../README.md#things-your-robot-code-should-know)).
+**Table** have no picker: type the `@` yourself. The same ID on two buses is two devices (see [Several CAN
+buses](../reference/robot-config.md#several-can-buses)).
 
 A Bench idea part's source row says **Bench idea** and its file. In place of parameters it has a **Bench idea**
 section: **Mass** (the frame's weight, in the Units setting; an empty box removes `mass`, and the frame then counts

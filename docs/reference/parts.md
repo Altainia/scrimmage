@@ -296,8 +296,8 @@ A slot's kind must match: `"TalonFX:3"` in an encoder slot is an error.
 **CAN buses.** A CAN ID can end with `@` and its bus: `"TalonFX:3@CAN_S1"`, `"CANcoder:9@canivore"`,
 `"SparkMax:3@CAN_S2"`, `"SparkMaxAbs:3@CAN_S2"`, in a short form, a list, or a table's `ctre` or `rev` key. The same
 kind and ID on two buses are two devices; without a bus, an ID binds on whichever bus the robot code uses. Phoenix
-devices and REV SPARKs take different bus names: see the README's [Things your robot code should
-know](../../README.md#things-your-robot-code-should-know).
+devices and REV SPARKs take different bus names: see [Several CAN
+buses](robot-config.md#several-can-buses).
 
 **REV SPARKs.** A REV motor slot also takes a table: `{ rev = "SparkMax:3", neutral = "brake", invert = false,
 limits = false }`. `neutral` defaults to `"brake"` (REV's factory idle mode). `limits = true` presses the SPARK's
@@ -305,7 +305,7 @@ forward limit at the upper end of the joint's range and the reverse limit at the
 inversion. An absolute-encoder table takes `offset` (where the magnet sits, in rotations): `{ rev =
 "SparkMaxAbs:3", offset = 0.25 }`. A SPARK MAX motor defaults to a NEO and a SPARK Flex to a NEO Vortex. See
 [rev.md](../guide/rev.md) for the details. A table holds the binding keys of
-`[[motor]]`, `[[encoder]]` or `[[gyro]]` in the README's [Bindings](../../README.md#bindings) section, for example
+`[[motor]]`, `[[encoder]]` or `[[gyro]]` in [the robot config's Bindings](robot-config.md#bindings), for example
 `{ can = "VictorSPX[3]" }`, `{ pwm = 0, neutral = "coast" }`, `{ channel_a = 0, counts_per_rev = 2048 }` or
 `{ onboard = true }`, plus extras such as `neutral = "brake"` on a
 Phoenix motor. Keys that come from the part (`joint`, `body`, `motor`, `count`, `gear_ratio`, `ratio`, `name`,
@@ -553,7 +553,7 @@ each slot a device ID in `ids`.
 |---|---|---|
 | `slot` | required | Name for `ids`. |
 | `joint` | required | The joint it drives. |
-| `motor` | required | A motor model, e.g. `"KrakenX60"`, `"NEO"`, `"CIM"` (names are in the README's [Bindings](../../README.md#bindings) section and `scrimmage/motors.py`). |
+| `motor` | required | A motor model, e.g. `"KrakenX60"`, `"NEO"`, `"CIM"` (names are in [the robot config's Bindings](robot-config.md#bindings) and `scrimmage/motors.py`). |
 | `count` | `1` | Number of motors sharing the slot (a whole number, 1 or more). |
 | `gearing` | `1.0` | **Motor radians per joint unit**: radians of motor shaft per radian of a hinge, or per meter of a slide. For a hinge, this is the gear ratio (10:1 reduction = `10`). For a slide on a spool of radius `r`, it is `gear_ratio / r`. Greater than 0. |
 | `invert` | `false` | Positive output drives the joint negative. |
@@ -756,7 +756,7 @@ A stock elevator, arm, turret, cylinder, flywheel, roller, launcher or disc shoo
 it has mass and joints, but its geoms touch nothing, so it passes through a TRENCH arm or a bar. Set `collide = true`
 on the part to make it touch the field, game pieces and a [partner robot](../guide/test-tab.md#a-partner-robot), like a folder
 part's geoms. It still never touches the robot's own parts. In the Robot tab it is a checkbox in the part's stock
-form. A partner hanging from a chain ([README](../../README.md#a-partner-robot), `[partner] hang = { hold, along,
+form. A partner hanging from a chain ([the partner robot](partner.md#a-partner-hanging-on-a-chain), `[partner] hang = { hold, along,
 across }`) is touched the same way; the chain itself never touches it.
 
 ```toml

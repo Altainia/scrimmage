@@ -1,7 +1,7 @@
 # Using Scrimmage with a Java (or C++) WPILib project
 
 Java robots (WPILib 2027: GradleRIO 2027, Java 25) run under Scrimmage through a Gradle init script that changes
-nothing in your repo. See [Java robots (Phoenix 6)](../../README.md#java-robots-phoenix-6) in the top-level README, and
+nothing in your repo. See [Java robots set up by hand](../../docs/command-line/java.md), and
 `examples/java_kitbot` for a working project (`scrimmage run scenarios/java_kitbot_auto.toml`).
 
 The old Java shim (`shims/java/WsCanShim.java`) is no longer needed for Phoenix 6.

@@ -1,6 +1,6 @@
 """docs/guide/driver-station.md: every switch that turns the FRC Driver Station app on (the Drive tab's choice, serve's
 --real-ds, MCP's real_ds, the config's [driver_station] real) and every port is documented, the refusal, waiting and
-note texts are the code's, and the README, the Drive tab doc and the match doc point at it."""
+note texts are the code's, and the command-line pages, the docs index, the Drive tab doc and the match doc point at it."""
 
 from __future__ import annotations
 
@@ -129,12 +129,16 @@ def test_the_java_switch_is_the_init_scripts():
 
 
 def test_the_other_docs_point_here():
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    row = next(line for line in readme.splitlines() if line.startswith("| `start_session` |"))
+    cli = ROOT / "docs" / "command-line"
+    agents = (cli / "agents.md").read_text(encoding="utf-8")
+    row = next(line for line in agents.splitlines() if line.startswith("| `start_session` |"))
     assert "`real_ds`" in row and "docs/guide/driver-station.md" in row and "[driver_station] real" in row
-    block = readme.split("```toml\n[robot_program]", 1)[1].split("```", 1)[0]
+    config = (ROOT / "docs" / "reference" / "robot-config.md").read_text(encoding="utf-8")
+    block = config.split("```toml\n[robot_program]", 1)[1].split("```", 1)[0]
     assert tomllib.loads("[robot_program]" + block)["driver_station"] == {"real": False}
-    assert "--real-ds" in readme and "docs/guide/driver-station.md  " in readme
+    running = (cli / "running.md").read_text(encoding="utf-8")
+    assert "--real-ds" in running and "(../guide/driver-station.md)" in running
+    assert "(guide/driver-station.md)" in (ROOT / "docs" / "README.md").read_text(encoding="utf-8")
     for name in ("drive.md", "match.md"):
         assert "driver-station.md" in (ROOT / "docs" / "guide" / name).read_text(encoding="utf-8"), name
     assert "ignores `[match]` too" in flat((ROOT / "docs" / "guide" / "match.md").read_text(encoding="utf-8"))

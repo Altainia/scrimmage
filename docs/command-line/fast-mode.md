@@ -331,7 +331,7 @@ entry). `configs/fastmode_range.toml` binds it in fast mode, `configs/fastmode_r
 (Talons 11 to 16). The robot code builds the shooter whatever the config, so on the sample's other configs
 (`fastmode.toml`, `fastmode_phoenix.toml`) its devices go unbound: Phoenix mode simulates six more Talons with no
 physics behind them. Those configs list the shooter's devices in `[robot_program] not_modeled`, so neither mode
-warns about them (see the README's robot program section).
+warns about them (see [`not_modeled`](../reference/robot-config.md#how-scrimmage-runs-the-robot)).
 
 `Shooter` looks the wheel speed and hood angle up in `AimTable` by distance to the alliance's hub. On the move it
 aims at a virtual target, the hub less the robot's velocity times the table's flight time (looked up twice), and

@@ -228,8 +228,8 @@ robot code gives the device. In [fast mode](../command-line/fast-mode.md) a CANr
 named by the robot code: `scrimmage = "<name>"` (any name without spaces). The device key goes on a
 `kind = "distance"` sensor, alone or beside `analog` and `dio`. A sensor is one device, so it takes one of `ctre`,
 `grapple` and `scrimmage`, and two sensors can't name the same device. A CANrange can name its CAN bus,
-`ctre = "CANrange:2@CAN_S1"`, as a motor's ID can (see the README's [Things your robot code should
-know](../../README.md#things-your-robot-code-should-know)); then CANrange 2 on another bus is a different device. A
+`ctre = "CANrange:2@CAN_S1"`, as a motor's ID can (see [Several CAN
+buses](../reference/robot-config.md#several-can-buses)); then CANrange 2 on another bus is a different device. A
 LaserCAN takes no bus. As with motors, the fast-mode config and the Phoenix config differ
 ([Write two Scrimmage configs](../command-line/fast-mode.md)).
 

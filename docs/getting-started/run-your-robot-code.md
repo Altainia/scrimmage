@@ -105,8 +105,8 @@ stopped** (Default, Brake or Coast) and **Invert (turn the other way)**. Set the
 the modules' gear ratio. If your robot has an arm, an elevator or a shooter, add it from the **Parts library** on the
 left with **Add**. More in [the assembler guide](../guide/assembler.md).
 
-The panel writes a `[robot_program]` section in the robot file. To write it by hand instead, see the README's
-[Java robots](../../README.md#java-robots-phoenix-6).
+The panel writes a `[robot_program]` section in the robot file. To write it by hand instead, see
+[Java robots set up by hand](../command-line/java.md).
 
 **Drive it.** Press **Drive** on the Robot code panel, or open the **Drive** tab as in step 2.
 
@@ -139,5 +139,5 @@ To check your robot automatically every time the code changes, go on to
 - **Windows** (x64): runs are faster than real time and repeat, as on Linux. On Windows on ARM and on macOS, runs
   are real time only ([#206](https://github.com/Altainia/scrimmage/issues/206)), and macOS is untested
   ([#312](https://github.com/Altainia/scrimmage/issues/312)).
-- More in the README: [Java robots](../../README.md#java-robots-phoenix-6),
-  [REV robots](../guide/rev.md) and [troubleshooting](../../README.md#sessions-environment-and-troubleshooting).
+- More: [Java robots set up by hand](../command-line/java.md),
+  [REV robots](../guide/rev.md) and [troubleshooting](../command-line/sessions.md#troubleshooting).

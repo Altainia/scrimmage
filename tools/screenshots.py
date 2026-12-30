@@ -6,17 +6,17 @@
 
 The pictures (NAME: file, where it is used, what it shows and how it is made):
 
-  scene             docs/img/scene.png (README, top). MuJoCo's own render of the kitbot (configs/kitbot.toml) on its field,
-                    a second into its autonomous routine, seen from behind it looking along the path it drove toward
-                    the center obstacle: `scrimmage run tools/screenshots/kitbot_scene.toml`, whose one free-camera
-                    [[step.screenshot]] is copied.
-  auto_run          docs/img/auto_run.png (README, "What it looks like"). tools/plot_run.py on the run.csv of
+  scene             docs/img/scene.png (docs/command-line/running.md). MuJoCo's own render of the kitbot
+                    (configs/kitbot.toml) on its field, a second into its autonomous routine, seen from behind it
+                    looking along the path it drove toward the center obstacle: `scrimmage run
+                    tools/screenshots/kitbot_scene.toml`, whose one free-camera [[step.screenshot]] is copied.
+  auto_run          docs/img/auto_run.png (docs/command-line/running.md). tools/plot_run.py on the run.csv of
                     `scrimmage run scenarios/kitbot_auto.toml`: the path (ground truth against the robot's own
                     odometry, in WPILib 2027's field frame), the speed and the battery voltage.
   teleop_ram        docs/img/teleop_ram.png (same section). tools/plot_run.py --obstacle on the run.csv of
                     `scrimmage run tools/screenshots/kitbot_teleop_ram.toml`: the kitbot driven with the left stick
                     at full speed into the center obstacle, stalled against it for two seconds, then turned away.
-  assembler         docs/img/assembler.png (README, docs/guide/assembler.md). The Robot tab on a copy of
+  assembler         docs/img/assembler.png (docs/guide/assembler.md). The Robot tab on a copy of
                     configs/swerve.toml with an arm added on drive.top through the Add button, its pivot motor and
                     encoder typed in (PWM:3, DIO:0) in the inspector, so the status bar says No problems, and the 3D
                     view fitted.
@@ -25,7 +25,7 @@ The pictures (NAME: file, where it is used, what it shows and how it is made):
                     my-robot/), a REV robot so the device table has devices it checks: the project found, the
                     readiness checklist, where it starts, and after Start and check devices the SPARKs matched.
                     1500 x 1500, so the whole panel shows.
-  scenario-editor   docs/img/scenario-editor.png (README, docs/guide/scenario-editor.md). The Scenario tab after a failed
+  scenario-editor   docs/img/scenario-editor.png (docs/guide/scenario-editor.md). The Scenario tab after a failed
                     run: a copy of tools/screenshots/kitbot_teleop_ram.toml (and of the kitbot) whose ram step says the
                     robot must never touch the obstacle (it does), with that step open in the step editor and the
                     report on the right.
@@ -33,18 +33,18 @@ The pictures (NAME: file, where it is used, what it shows and how it is made):
                     (its robot program examples/robotpy_range), so the Practice row shows: started, station blue2 and
                     the Driver station camera, teleop enabled, and the 2 key held (shoot) until half the preload has
                     been fired, so balls are in the air between the robot and the HUB.
-  bench-tab         docs/img/bench-tab.png (README, docs/guide/bench-tab.md). The Bench tab on a folder with copies of
+  bench-tab         docs/img/bench-tab.png (docs/guide/bench-tab.md). The Bench tab on a folder with copies of
                     examples/bench/pinch_car.toml and bounce_bar.toml, after a real run of the bounce bar idea, with
                     three of its numbers talked about (as an agent's bench_focus pins them): the idea, its picture and
                     headlines, the Change it panel and the other ideas. 1920 x 1080, a projector.
-  part-tab          docs/img/part-tab.png (README, docs/guide/part-tab.md). The Part tab on a copy of
+  part-tab          docs/img/part-tab.png (docs/guide/part-tab.md). The Part tab on a copy of
                     examples/blocks/ladder_climber's import (parts/climber.import.toml and climber.step), the crank
                     body selected: the bodies and the checklist, the 3D view of the crank climber, and the crank's
                     inspector (material, weight, how it moves).
   setup-tab         docs/img/setup-tab.png (docs/guide/test-tab.md, "Setup"). The Setup tab on a copy of
                     examples/blocks/ladder_climber/climb.test.toml with Where it starts set to A hook at a bar (the
                     first hook, rung1): the field, the start boxes and their 3D preview, and the hooks.
-  test-tab          docs/img/test-tab.png (README, docs/guide/test-tab.md). The Test tab on a copy of
+  test-tab          docs/img/test-tab.png (docs/guide/test-tab.md). The Test tab on a copy of
                     examples/blocks/intake/intake.test.toml after Run: the blocks, the outcome, the replay at its end
                     (framed on the robot again, then turned to show the ball in the bin) and the chart. 1400 x 1000,
                     so the chart shows under the replay.

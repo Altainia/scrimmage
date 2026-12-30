@@ -46,24 +46,44 @@ Topics:
 - [Match data](guide/match.md): the station, the match timer and game data.
 - [Robot inspection](guide/inspection.md): the season's size and weight limits.
 - [REV robots](guide/rev.md): SPARK MAX and SPARK Flex controllers.
+- [Limits](guide/limits.md): what Scrimmage doesn't do yet, each with its issue.
 
 ## Reference: file formats
 
 For people who edit the files by hand.
 
 - [Bench files](reference/bench.md): the component bench's file format, results and accuracy.
-- [Parts and robot configs](reference/parts.md): `part.toml`, `[[part]]` entries and the stock parts.
+- [The robot config](reference/robot-config.md): field coordinates, parts and device IDs, bindings, vendor
+  controllers and CAN buses, `[robot_program]` and the other tables, hand-written MJCF.
+- [Parts and the assembler](reference/parts.md): `part.toml`, `[[part]]` entries and the stock parts.
+- [The partner robot](reference/partner.md): `[partner]`, a second robot to push, lift or hang from a chain.
+- [The range file](reference/range-file.md): a range robot's `[range]` and `[shooter]` tables, and a field's range file.
 
 ## Command line, CI and agents
 
-Things done from a terminal: headless runs, CI, and models with no tab yet. The main README's command-line sections
-move here in a later change.
+Things done from a terminal: headless runs, CI, agents, scripts, and models with no tab yet.
 
+- [The command line](command-line/README.md): every command, and where the app does the same.
+- [Running and serving](command-line/running.md): `scrimmage edit`'s options, `scrimmage serve`, headless runs.
+- [Scenario files](command-line/scenarios.md): the format, checks and signals, `scrimmage run` and CI.
+- [Lockstep](command-line/lockstep.md): repeatable, faster-than-real-time runs.
+- [Agents (MCP)](command-line/agents.md): connecting an AI agent, its tools, held sessions.
+- [The Python API](command-line/python-api.md): sessions from your own scripts.
+- [Sessions](command-line/sessions.md): environment variables and troubleshooting.
+- [Java robots set up by hand](command-line/java.md): the Gradle init script, the sim-write guard agent, Phoenix 6 notes.
 - [Launcher model](command-line/launcher.md): `scrimmage launcher`: inputs, presets, accuracy.
 - [Disc launcher](command-line/disc.md): `scrimmage disc`: models, limits, what to measure.
 - [Fast mode](command-line/fast-mode.md): fast mode for CTRE robots: setup, settings, fidelity limits.
+- [Aiming tables](command-line/aiming-tables.md): `scrimmage launcher aim`, a robot's wheel speed and hood angle by distance.
+- [Climb scripts](command-line/climb.md): `scrimmage climb run`, a scripted climb with no robot program.
+- [Terrain sweep](command-line/terrain-sweep.md): `scrimmage terrain sweep`, the fastest safe speed over a field element.
+- [The air budget](command-line/air-budget.md): `scrimmage air`, how many times the cylinders can fire.
+- [Inspection report](command-line/inspect.md): `scrimmage inspect`, the full report.
 
 ## Maintainers
 
 - [Releasing](maintainers/releasing.md): making a release and the Windows installer.
 - [Translating](maintainers/translating.md): adding or fixing a language.
+- [The tests](maintainers/tests.md): running the suite, CI's shards, what the tests need.
+- [The code layout](maintainers/code-layout.md): where things are in the repository.
+- [CAD add-ins](maintainers/cad-add-ins.md): building and testing the FreeCAD add-on and the Inventor add-in.
