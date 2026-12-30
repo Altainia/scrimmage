@@ -42,7 +42,7 @@ FORMAT_SPEC = re.compile(r"\.\d+[gfe]\b")                    # ".3g" is a format
 
 KEY = "a file's, a key's or the wire's own unit (U3, U4; signals keep fixed units), not text in the setting"
 WORD = "the word in, not inches"
-MACHINE = "machine text: written as it was before the setting (docs/settings.md)"
+MACHINE = "machine text: written as it was before the setting (docs/guide/settings.md)"
 CHOOSES = "chooses or names the unit by the setting"
 
 # (file, a piece of the hit's source line, why it is allowed)

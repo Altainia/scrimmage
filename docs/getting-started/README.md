@@ -29,7 +29,7 @@ works this way, with the Bench tab (`scrimmage edit`) beside it so the room sees
 | **Scrimmage terminal** | On Windows, installed with the installer: a Start-menu shortcut that opens a terminal where Scrimmage's commands work. Use it wherever a guide says "type in a terminal". |
 | **venv** | The Python environment Scrimmage is installed in. Turn it on in each new terminal with `cd scrimmage`, then `source .venv/bin/activate`. |
 | **TOML file** | A plain text file of `key = value` lines, such as `diameter = 0.1016`. Open it in any text editor. Everything you describe to Scrimmage is one. |
-| **Bench tab** | The page `scrimmage edit` opens to try mechanism ideas: change a number, press Run, see the picture. See [the Bench tab guide](../bench-tab.md). |
+| **Bench tab** | The page `scrimmage edit` opens to try mechanism ideas: change a number, press Run, see the picture. See [the Bench tab guide](../guide/bench-tab.md). |
 | **bench file** | A TOML file that describes a mechanism idea for the component bench. |
 | **robot config** | A TOML file that describes your robot (its parts and their CAN IDs) and how to start its code. |
 | **scenario** | A TOML file that runs your robot through some steps (disabled, auto, teleop) and checks the results. |
@@ -40,7 +40,7 @@ works this way, with the Bench tab (`scrimmage edit`) beside it so the room sees
 ## After these guides
 
 The [main README](../../README.md) is the full reference: every command, option and file format. The topic guides go
-deeper: [the Bench tab](../bench-tab.md), [component bench](../bench.md), [launcher model](../launcher.md), [disc launcher](../disc.md), [robot parts](../parts.md),
-[FreeCAD export](../freecad.md), [the assembler](../assembler.md), [the Part tab](../part-tab.md), [the Test tab](../test-tab.md), [driving in the browser](../drive.md),
-[scenario editor](../scenario-editor.md), [fast mode for CTRE robots](../fast-mode.md), [REV robots](../rev.md),
-[test range](../test-range.md), [terrain](../terrain.md) and [climbing](../climbing.md).
+deeper: [the Bench tab](../guide/bench-tab.md), [component bench](../reference/bench.md), [launcher model](../command-line/launcher.md), [disc launcher](../command-line/disc.md), [robot parts](../reference/parts.md),
+[FreeCAD export](../guide/freecad.md), [the assembler](../guide/assembler.md), [the Part tab](../guide/part-tab.md), [the Test tab](../guide/test-tab.md), [driving in the browser](../guide/drive.md),
+[scenario editor](../guide/scenario-editor.md), [fast mode for CTRE robots](../command-line/fast-mode.md), [REV robots](../guide/rev.md),
+[test range](../guide/test-range.md), [terrain](../guide/terrain.md) and [climbing](../guide/climbing.md).

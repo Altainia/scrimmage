@@ -2,7 +2,7 @@
 
 Values are SI (meters, kilograms, newtons, pascals, kg/m^3, N/m, m/s), except angles, which are degrees, as the
 files keep them. Each display or input site names its kind (`length` for anything on a robot or mechanism, `field`
-for poses, field picks and drive distances; see docs/superpowers/specs/2026-11-04-display-units-design.md, U1):
+for poses, field picks and drive distances; see d63ee2d:docs/superpowers/specs/2026-11-04-display-units-design.md, U1):
 
     fmt(0.1016, "length")           -> "4 in" (imperial) or "101.6 mm" (metric)
     from_display(12.5, "field")     -> 3.81 (what a typed 12.5 ft saves as)
@@ -99,7 +99,7 @@ KEY_UNITS: dict[str, dict[str, float]] = {
 # machine text goes further: inside `with machine_text():` its sites write their old f-strings (is_machine()),
 # since some were meters ("didn't reach 5 m") and some kept trailing zeros ("4.0 in"), which no one system gives.
 # Both keep the source's American English too, whatever the Language setting (i18n.fixed; L2 in
-# docs/superpowers/specs/2026-11-05-language-theme-design.md): machine text is never translated.
+# d63ee2d:docs/superpowers/specs/2026-11-05-language-theme-design.md): machine text is never translated.
 MACHINE = "imperial"
 _fixed: ContextVar[str | None] = ContextVar("units_fixed", default=None)
 _machine: ContextVar[bool] = ContextVar("units_machine", default=False)

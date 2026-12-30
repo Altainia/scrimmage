@@ -31,7 +31,7 @@ BENCH_KEYS = ("name", "bench", "attach", "pos", "rot", "ids", "mass", "preload")
 ROBOT_BITS = {"contype": 2, "conaffinity": 1}
 NO_BITS = {"contype": 0, "conaffinity": 0}
 BUMPER_FRICTION = 0.3      # a bumper geom's friction unless it gives its own: the stock chassis's bumpers' (fabric over
-#                            pool noodles slides along walls and robots; docs/terrain.md, Friction)
+#                            pool noodles slides along walls and robots; docs/guide/terrain.md, Friction)
 GEOM_TYPES = {"box": mujoco.mjtGeom.mjGEOM_BOX, "cylinder": mujoco.mjtGeom.mjGEOM_CYLINDER,
               "sphere": mujoco.mjtGeom.mjGEOM_SPHERE, "mesh": mujoco.mjtGeom.mjGEOM_MESH,
               "capsule": mujoco.mjtGeom.mjGEOM_CAPSULE}

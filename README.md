@@ -5,6 +5,7 @@ a MuJoCo rigid-body world with motors, wheels, gravity, friction, collisions and
 
 > **New here?** Start with [Getting started](docs/getting-started/README.md): short guides to installing it, trying
 > a mechanism idea, running your robot code and testing it. This README is the full reference.
+> [The docs index](docs/README.md) lists every page, grouped by who it's for.
 
 The robot program loads WPILib's standard **HALSim WebSocket client** (the same extension Synthesis
 and the Romi/XRP use). Scrimmage is the server on the other end. It reads motor outputs, applies the
@@ -12,7 +13,7 @@ matching DC-motor torque to joints in the world, and sends back encoder counts, 
 switches, potentiometers and battery voltage. Java, C++ and Python robot projects all work, because
 the protocol lives below WPILib.
 
-![Simulated field and kitbot](docs/scene.png)
+![Simulated field and kitbot](docs/img/scene.png)
 
 ```
  Robot program (Java / C++ / RobotPy, unmodified)
@@ -81,7 +82,7 @@ Java program (`examples/java_kitbot`). Two lines in `build.gradle` can also conn
 
 `serve` options: `--launch`, `--viewer`, `--speed` (a real-time factor or `max`), `--step`, `--log FILE.csv`,
 `--host`, `--port` (default 3300), `--sim-mode fast|phoenix` (see below), `--no-nt`, `--real-ds`/`--no-real-ds` (the
-FRC Driver Station app drives the robot: [docs/driver-station.md](docs/driver-station.md)) and `-v`.
+FRC Driver Station app drives the robot: [docs/guide/driver-station.md](docs/guide/driver-station.md)) and `-v`.
 
 ### Headless runs: scenario files
 
@@ -117,13 +118,13 @@ Both runs below are the unmodified example robot program against `configs/kitbot
 and `tools/screenshots/kitbot_teleop_ram.toml`, plotted with `tools/plot_run.py` (`tools/screenshots.py` makes both
 pictures again).
 
-![Autonomous run](docs/auto_run.png)
+![Autonomous run](docs/img/auto_run.png)
 
 In the autonomous run, odometry ends about 15 cm from the ground truth (15.1 cm in each of three runs: with lockstep a
 run comes out the same every time). The drift comes from the skid-steer turn: a 6-wheel drop-center doesn't pivot
 exactly about its center, and the wheels scrub. A kinematic simulator reports zero error here.
 
-![Teleop run into an obstacle](docs/teleop_ram.png)
+![Teleop run into an obstacle](docs/img/teleop_ram.png)
 
 In the teleop run, the robot drives into the obstacle at 4 m/s. It stops, but the wheels keep
 spinning, so odometry believes it drove another 87 cm. Both stalled drive sides draw about 146 A
@@ -144,8 +145,8 @@ then the robot program steps 5 ms (running any loops that fall due), and so on. 
   how many simulated device values exist, and Scrimmage waits until it has heard from all of them before using a
   step's outputs. Reinstall the extension (`python tools/robotpy_wheels.py lockstep`) after updating Scrimmage. Every
   robot that loads it needs 0.9.0 or later (the first built for WPILib 2027), and the extension also relays a REV
-  Pneumatic Hub (see [docs/pneumatics.md](docs/pneumatics.md#robot-code)). A RobotPy robot with REV SPARKs needs
-  0.10.0 or later, and 0.11.0 when its config names a SPARK's CAN bus ([docs/rev.md](docs/rev.md#robotpy)).
+  Pneumatic Hub (see [docs/guide/pneumatics.md](docs/guide/pneumatics.md#robot-code)). A RobotPy robot with REV SPARKs needs
+  0.10.0 or later, and 0.11.0 when its config names a SPARK's CAN bus ([docs/guide/rev.md](docs/guide/rev.md#robotpy)).
 - **The robot's clock steps the same in every run and language**, but on WPILib 2027 it doesn't start at 0: it is
   the computer's monotonic clock, paused and stepped by Scrimmage, so it starts near the computer's uptime. Time
   differences repeat exactly; use them (time since the robot started, say), not the clock's absolute value. A Java
@@ -217,7 +218,7 @@ game_data = "R"                         # optional: the field's game data from t
 
 Joystick inputs are reset to neutral (zero axes, no buttons, POV centered) at the start of each step.
 The `[match]` table and `game_data` (the station, FMS, match timer and the field's game data, such as 2026's `R` or
-`B`) are in [docs/match.md](docs/match.md).
+`B`) are in [docs/guide/match.md](docs/guide/match.md).
 Steps run back to back in one simulation, so a robot driven in step 1 starts step 2 where it stopped.
 
 | Check | Meaning |
@@ -228,7 +229,7 @@ Steps run back to back in one simulation, so a robot driven in step 1 starts ste
 | `always = {signal, min, max, equals}` | The signal holds on every tick of the step. The failure names the first time it broke. |
 | `never_touch = "name"` / `must_touch = "name"` | Whether the robot touched that geom or body (like `obstacle`) during the step. |
 | `console = {contains, not_contains}` | A regular expression over the robot console lines printed during the step. |
-| `sensor = {name, is, sees, when, t}` | A `[[sensor]]` is on or off (`is`, default on; `sees` a named color for a color sensor) at the end of the step, on every tick (`when = "always"`) or by `t` s into it (`when = "by"`). See [docs/sensors.md](docs/sensors.md#in-scenarios-and-mcp). |
+| `sensor = {name, is, sees, when, t}` | A `[[sensor]]` is on or off (`is`, default on; `sees` a named color for a color sensor) at the end of the step, on every tick (`when = "always"`) or by `t` s into it (`when = "by"`). See [docs/guide/sensors.md](docs/guide/sensors.md#in-scenarios-and-mcp). |
 
 Signals for `at_end` and `always`:
 
@@ -239,12 +240,12 @@ Signals for `at_end` and `always`:
 - `nt:<topic>`, a NetworkTables value such as `nt:/Telemetry/Gyro deg`
 - on a range with field elements, the terrain signals (`robot.tilt`, `robot.tipped`, ...) and `element.<name>`: a
   door's or other hinged element's angle (degrees) or a sliding one's travel (inches), 0 at rest
-  ([docs/terrain.md](docs/terrain.md#the-terrain-signals)); on a test range, `score`, `fired`, `held` and `on_field`
-  ([docs/test-range.md](docs/test-range.md)); with bars, the climb signals ([docs/climbing.md](docs/climbing.md))
+  ([docs/guide/terrain.md](docs/guide/terrain.md#the-terrain-signals)); on a test range, `score`, `fired`, `held` and `on_field`
+  ([docs/guide/test-range.md](docs/guide/test-range.md)); with bars, the climb signals ([docs/guide/climbing.md](docs/guide/climbing.md))
 - with a [partner robot](#a-partner-robot), `partner.height` (in: its frame's lowest corner above where it rested),
   `partner.tilt` (degrees from level) and `partner.moved` (in: how far its center has gone across the floor)
 - with [[sensor]]s, `sensor.<name>` (true while on), `sensor.<name>.distance` (m), `sensor.<name>.color` and
-  `sensor.<name>.sees.<color>` ([docs/sensors.md](docs/sensors.md#in-scenarios-and-mcp))
+  `sensor.<name>.sees.<color>` ([docs/guide/sensors.md](docs/guide/sensors.md#in-scenarios-and-mcp))
 
 Signal values are compared as plain values: a true/false value (an NT boolean, for example) matches
 `equals = true` / `equals = false`, and an array value (an NT `double[]`, for example) compares as a list, so
@@ -294,7 +295,7 @@ edit the robot code, `restart_robot()`, repeat. The agent launches your robot wi
 
 | Tool | What it does |
 |---|---|
-| `start_session` | Start a session from a config (`attach`, `viewer`, `speed`, `replace`, `sim_mode`, `real_ds`). Starts held at t=0, disabled. `real_ds=true` lets the FRC Driver Station app drive the robot, in real time ([docs/driver-station.md](docs/driver-station.md)); left out, it takes the config's `[driver_station] real`. |
+| `start_session` | Start a session from a config (`attach`, `viewer`, `speed`, `replace`, `sim_mode`, `real_ds`). Starts held at t=0, disabled. `real_ds=true` lets the FRC Driver Station app drive the robot, in real time ([docs/guide/driver-station.md](docs/guide/driver-station.md)); left out, it takes the config's `[driver_station] real`. |
 | `stop_session` | Stop the session and the robot program. |
 | `restart_robot` | Relaunch the robot program (after editing code, or after a crash) and reset the world to t=0. The game data stays. |
 | `session_status` | Whether a session is running, lockstep is active, and which HAL devices exist. |
@@ -302,7 +303,7 @@ edit the robot code, `restart_robot()`, repeat. The agent launches your robot wi
 | `advance` | Run forward `seconds` (at most 60), then hold. Returns state and new console lines. |
 | `set_mode` | Driver Station mode: disabled, auto, teleop or utility; `opmode` names a WPILib 2027 OpModeRobot's opmode (`get_state` lists them). |
 | `set_joystick` | Set axes, buttons and POVs on a port 0-5. |
-| `set_match` | The match data the Driver Station sends: `station`, `fms`, `timer`, `game_data`, `auto_seconds`, `teleop_seconds` ([docs/match.md](docs/match.md)). |
+| `set_match` | The match data the Driver Station sends: `station`, `fms`, `timer`, `game_data`, `auto_seconds`, `teleop_seconds` ([docs/guide/match.md](docs/guide/match.md)). |
 | `get_state` | Ground-truth pose, speed, battery, motor commands and currents, joint positions, the match data (`match`); on a robot with air cylinders, the air (`pneumatics`: stored and working psi, whether the compressor is on, each rod's extension in meters, `extension_m`); on a robot with `[[sensor]]`s, each sensor's reading (`sensors`: `kind`, `on`, `distance_m` in meters and the named `color` it sees). |
 | `get_hal` | Raw HAL values the robot reported, with an optional device filter. |
 | `get_console` | Robot console lines with simulated timestamps. |
@@ -313,11 +314,11 @@ edit the robot code, `restart_robot()`, repeat. The agent launches your robot wi
 | `screenshot` | A picture: `follow`, `top`, `camera:<name>` or `free`. |
 | `contact_sheet` | Advance and capture several frames as one grid image. |
 | `run_scenario` | Run a scenario file and return its report and up to 6 screenshots. |
-| `inspect_robot` | Inspect the session's robot against a season's size and weight rules, as `scrimmage inspect` does: built fresh from the session's config at its start pose, `season` like `--season`; each line in SI with its rule, the Not checked list and the advice, and with `[inspection]` the live session's breach notes ([docs/inspection.md](docs/inspection.md)). |
-| `bench_check`, `bench_run` | Check or run a [component bench](docs/bench.md) file: headlines, the side path picture and the pass contact sheet. No session needed; an open one is left alone. |
-| `bench_sweep`, `bench_compare`, `bench_gallery`, `bench_focus` | Sweep a bench file's `[sweep]`, compare ideas with one piece, or write a folder's gallery page; `bench_focus` pins the numbers being discussed on the [Bench tab](docs/bench-tab.md). |
-| `bench_fit` | Fit a ball shooter idea for a robot: run it at several wheel speeds (and hood angles) and write the table a robot's `[shooter] fit` reads, as `scrimmage bench fit` does ([docs/bench.md](docs/bench.md#fit-for-a-robot)). |
-| `test_run`, `test_sweep`, `test_spread` | Run a [block test](docs/test-tab.md) (`<name>.test.toml`) with no robot program, as `scrimmage test run` does; try one number in the test or the robot at several values; or try the floor ball at each placement of the test's `[setup] floor_spread`. Each run is kept beside the test file, where the Test tab can replay it. |
+| `inspect_robot` | Inspect the session's robot against a season's size and weight rules, as `scrimmage inspect` does: built fresh from the session's config at its start pose, `season` like `--season`; each line in SI with its rule, the Not checked list and the advice, and with `[inspection]` the live session's breach notes ([docs/guide/inspection.md](docs/guide/inspection.md)). |
+| `bench_check`, `bench_run` | Check or run a [component bench](docs/reference/bench.md) file: headlines, the side path picture and the pass contact sheet. No session needed; an open one is left alone. |
+| `bench_sweep`, `bench_compare`, `bench_gallery`, `bench_focus` | Sweep a bench file's `[sweep]`, compare ideas with one piece, or write a folder's gallery page; `bench_focus` pins the numbers being discussed on the [Bench tab](docs/guide/bench-tab.md). |
+| `bench_fit` | Fit a ball shooter idea for a robot: run it at several wheel speeds (and hood angles) and write the table a robot's `[shooter] fit` reads, as `scrimmage bench fit` does ([docs/reference/bench.md](docs/reference/bench.md#fit-for-a-robot)). |
+| `test_run`, `test_sweep`, `test_spread` | Run a [block test](docs/guide/test-tab.md) (`<name>.test.toml`) with no robot program, as `scrimmage test run` does; try one number in the test or the robot at several values; or try the floor ball at each placement of the test's `[setup] floor_spread`. Each run is kept beside the test file, where the Test tab can replay it. |
 
 `run_scenario` uses the open session if its config matches the scenario's (the robot is restarted).
 With no session open it runs standalone in its own session; with a session open on another config it
@@ -330,7 +331,7 @@ unless a key names its unit (`min_in`, `extension_m`), `run_scenario`'s check me
 headlines in m/s, N and meters, and the words of `test_run`, `test_sweep` and `test_spread` in inches and psi
 (a drive's distance, a block whose `unit` is "m" and Setup's partner overlap in meters), exactly as before the
 setting existed. Files written for people (`report.md`, a bench run's `summary.txt` and pictures) follow
-the setting ([docs/settings.md](docs/settings.md#what-never-changes-machine-output)). Tool results are in American English
+the setting ([docs/guide/settings.md](docs/guide/settings.md#what-never-changes-machine-output)). Tool results are in American English
 whatever the web app's Language setting, too; `report.md` and `summary.txt` follow it.
 
 `scrimmage-mcp` speaks MCP over stdio and has no flags (it doesn't print help). Give agents absolute paths for configs and scenarios: relative ones resolve against the MCP server's working directory.
@@ -386,9 +387,9 @@ error. In that case set `MUJOCO_GL` yourself (`export MUJOCO_GL=egl` or `osmesa`
 You describe the robot as a list of **parts**. Scrimmage assembles them into a MuJoCo model and binds your
 robot program's devices to their joints. There is no model file to write. A part is a stock part that ships
 with Scrimmage (a chassis, a swerve module, an elevator, an arm, a flywheel, a roller, a tank drive), or a
-folder you write with a `part.toml` (for an intake, say). The full reference is [docs/parts.md](docs/parts.md).
+folder you write with a `part.toml` (for an intake, say). The full reference is [docs/reference/parts.md](docs/reference/parts.md).
 To check the robot against a season's weight and size rules, run `scrimmage inspect <config>`
-([docs/inspection.md](docs/inspection.md)).
+([docs/guide/inspection.md](docs/guide/inspection.md)).
 
 The config is TOML, a plain text format of `key = value` lines. Each `[[part]]` is one part in the robot.
 Two words to know: a **slot** is a place on a part where a device plugs in (the elevator has a `lift` motor
@@ -445,10 +446,10 @@ ids = { drive = "TalonFX:3", steer = "TalonFX:4", encoder = "CANcoder:10" }
   centers, so modules sit with their wheels on the carpet.
 - **`ids`** gives each of the part's slots a device. The short forms are `"PWM:0"`, `"TalonFX:3"`,
   `"CANcoder:9"`, `"Pigeon2:13"`, `"DIO:4"` (the first channel of an `Encoder(4, 5)`), REV's `"SparkMax:3"`,
-  `"SparkFlex:3"`, `"SparkMaxAbs:3"`, `"SparkFlexAbs:3"` (see [docs/rev.md](docs/rev.md)), Studica's `"NavX3:3"` or
-  `"NavX3:USB1"` (RobotPy; see [docs/parts.md](docs/parts.md#navx3)), and for a cylinder's
+  `"SparkFlex:3"`, `"SparkMaxAbs:3"`, `"SparkFlexAbs:3"` (see [docs/guide/rev.md](docs/guide/rev.md)), Studica's `"NavX3:3"` or
+  `"NavX3:USB1"` (RobotPy; see [docs/reference/parts.md](docs/reference/parts.md#navx3)), and for a cylinder's
   valve `"PCM:3"` or `"PH:3,4"` (a single or a double solenoid; see
-  [docs/parts.md](docs/parts.md#valve-ids)). A slot with more than
+  [docs/reference/parts.md](docs/reference/parts.md#valve-ids)). A slot with more than
   one motor takes a list, `["TalonFX:3", "TalonFX:4"]`. For anything else (the onboard IMU, `counts_per_rev`,
   `neutral = "brake"`) give a table of the binding keys from the next section:
   `{ onboard = true }`, `{ can = "VictorSPX[3]" }`, `{ channel_a = 0, counts_per_rev = 2048 }`. Fast-mode devices take a name, not a
@@ -465,7 +466,7 @@ ids = { drive = "TalonFX:3", steer = "TalonFX:4", encoder = "CANcoder:10" }
   device) or a list with one ID per motor (`lift = ["TalonFX:5", "TalonFX:6"]`).
 - Robot geoms collide with the field and the obstacle, never with each other. A stock mechanism (an elevator, an
   arm, a launcher...) touches nothing unless its part sets `collide = true`
-  ([docs/parts.md](docs/parts.md#stock-parts-that-collide)).
+  ([docs/reference/parts.md](docs/reference/parts.md#stock-parts-that-collide)).
 
 Mechanisms attach the same way, to a chassis mount or to another mechanism. An elevator on the chassis with an
 arm on its carriage:
@@ -497,7 +498,7 @@ scrimmage parts                                      # every stock part
 ```
 
 To make your own part, write a `part.toml` (bodies, joints, motor and encoder slots, mounts). An intake is
-18 lines; see the example in [docs/parts.md](docs/parts.md).
+18 lines; see the example in [docs/reference/parts.md](docs/reference/parts.md).
 
 ### Bindings
 
@@ -516,7 +517,7 @@ ones an `ids` table accepts.) `configs/kitbot.toml` is fully commented. In brief
 | `[[encoder]] can = "TalonFX[3]"` | `CANEncoder` `>position` (rot) and `>velocity` (rps) | joint angle × `ratio` |
 | `[[gyro]] onboard = true` | `OnboardIMU`: the lockstep extension's `ScrimmageIMU` device (rad, rad/s, m/s²) | body yaw (unwrapped), roll, pitch, rates, gravity |
 | `[[gyro]] device = "<name>"` | a `Gyro` SimDevice's angle/rate (CW+ by default) | body yaw, unwrapped |
-| `[[gyro]] studica = "NavX3:3"` | robotpy-navx's `Navx(3)`: StudicaLib's `NavX3[3]` SimDevice ([docs/parts.md](docs/parts.md#navx3)) | body yaw (unwrapped and wrapped), roll, pitch, quaternions, rates, acceleration without gravity |
+| `[[gyro]] studica = "NavX3:3"` | robotpy-navx's `Navx(3)`: StudicaLib's `NavX3[3]` SimDevice ([docs/reference/parts.md](docs/reference/parts.md#navx3)) | body yaw (unwrapped and wrapped), roll, pitch, quaternions, rates, acceleration without gravity |
 | `[[analog]] port = 0` | `AnalogInput` voltage | `offset + volts_per_unit · joint position` |
 | `[[digital]] channel = 9` | `DigitalInput`, active-low by default | true while the joint is in `[min, max]` |
 | a cylinder's `valve = "PCM:3"` (or `"PCM:4,5"`) | `Solenoid(bus, PneumaticsModuleType.CTRE_PCM, 3)` (WPILib 2027: the `CANPort` first; or a `DoubleSolenoid`) reads `<output`; the PCM's `<closed_loop` (on once the module is made; `Compressor.disable()` turns it off) runs the compressor | the cylinder's valve: extend, retract or hold; sends the PCM `>pressure_switch`, `>on` and `>current` |
@@ -526,7 +527,7 @@ ones an `ids` table accepts.) `configs/kitbot.toml` is fully commented. In brief
 | `[[sensor]] kind = "color"`, `i2c = "port1"` | REVLib's `ColorSensorV3(I2C.Port.PORT_1)` (`"port0"` is `PORT_0`; the 2026 names `"onboard"` and `"mxp"` still work): SimDevice `REV Color Sensor V3[1,82]` | the color, IR and proximity of the piece in front, within 10 cm |
 
 `[[sensor]]` tables (beam breaks, distance sensors and color sensors that see game pieces) go in the config next to
-the `[[part]]`s, each on a robot body: see [docs/sensors.md](docs/sensors.md).
+the `[[part]]`s, each on a robot body: see [docs/guide/sensors.md](docs/guide/sensors.md).
 
 Motor types include `CIM, MiniCIM, Bag, Vex775Pro, NEO, NEO550, NeoVortex, Falcon500(FOC), KrakenX60(FOC)`.
 The constants come from WPILib's `DCMotor`. For anything else, pass a table:
@@ -553,12 +554,12 @@ nt = true                        # false: the robot program serves no NetworkTab
 [session]
 step_timeout = 10                # seconds the robot may take to finish one lockstep step before it is declared stuck
 
-[match]                          # what scenarios, the Drive tab and agents send as the Driver Station (docs/match.md)
+[match]                          # what scenarios, the Drive tab and agents send as the Driver Station (docs/guide/match.md)
 station = "blue1"                # red1-red3 or blue1-blue3
 timer = false                    # true: count the match time down; fms, auto_seconds and teleop_seconds can go here too
 
 [driver_station]
-real = false                     # true: the FRC Driver Station app drives the robot (docs/driver-station.md)
+real = false                     # true: the FRC Driver Station app drives the robot (docs/guide/driver-station.md)
 ```
 
 `sim_mode` (and `--sim-mode` on `serve` and `run`, which overrides it) only sets the robot's environment
@@ -580,7 +581,7 @@ your Gradle command instead.
 `{cad}` and `{code}` in a path (a `cwd`, a part `path`, a `[range] file`, a scenario's `config`) mean the team's CAD
 folder and robot-code folder, which each computer sets once (Settings → Team folders in `scrimmage edit`, or
 `SCRIMMAGE_CAD` and `SCRIMMAGE_CODE`, which win). The same file then works on every computer. See
-[docs/assembler.md](docs/assembler.md#the-robot-code-panel).
+[docs/guide/assembler.md](docs/guide/assembler.md#the-robot-code-panel).
 
 Ground truth is published to NetworkTables as `/MuJoCo/GroundTruthPose` (a `Pose2d` struct). In
 AdvantageScope's 3D field you can show it next to your odometry pose to watch them diverge.
@@ -628,7 +629,7 @@ devices' SimDevice values, which is what Phoenix's own `SimState` does. The Java
 `scrimmage edit my_robot.toml` and the **Robot code** panel do the Java setup below for you: **Browse…** to the
 project (it recognizes GradleRIO and Phoenix 6), then buttons that build the Java helper, build the project and
 install the lockstep add-on, a start picked on the field, and a device table that compares the robot file's CAN IDs
-with what your code made. [docs/assembler.md](docs/assembler.md#the-robot-code-panel) has the details. The same panel
+with what your code made. [docs/guide/assembler.md](docs/guide/assembler.md#the-robot-code-panel) has the details. The same panel
 writes the `[robot_program]` section for you; the hand-written version follows.
 
 ### One-time setup
@@ -689,7 +690,7 @@ project (`org.wpilib.GradleRIO`) it:
 
 - loads only the HALSim WebSocket client (the sim GUI, DS socket, WS server and XRP extensions are off,
   because Scrimmage is the Driver Station). With `SCRIMMAGE_DS_SOCKET=1`, which Scrimmage sets when the FRC Driver
-  Station app drives ([docs/driver-station.md](docs/driver-station.md)), it also turns on the DS socket, adding
+  Station app drives ([docs/guide/driver-station.md](docs/guide/driver-station.md)), it also turns on the DS socket, adding
   `wpi.sim.addDriverstation()`'s extension if the project has none;
 - appends the lockstep extension to `HALSIM_EXTENSIONS`, so Scrimmage holds the robot clock;
 - puts Scrimmage's host and port in the sim environment, over any `wpi.sim.envVar(...)` in your project
@@ -737,10 +738,10 @@ both when it launches the robot for you. Without `SCRIMMAGE_AGENT_JAR` the scrip
   - A motor, encoder or gyro ID with the wrong bus gets a warning naming the bus your code used. On a robot that uses one
     bus, the other messages and the device table don't mention buses unless your config names one.
   - A RobotPy config that names a SPARK's bus needs scrimmage-lockstep 0.11.0 or later
-    ([docs/rev.md](docs/rev.md#robotpy)). For a Java robot, run `scrimmage java build` again after updating Scrimmage,
+    ([docs/guide/rev.md](docs/guide/rev.md#robotpy)). For a Java robot, run `scrimmage java build` again after updating Scrimmage,
     so the agent names each SPARK's bus.
   - In the Robot tab, a picker beside each CAN ID sets its bus
-    ([docs/assembler.md](docs/assembler.md#parameters-and-device-ids)).
+    ([docs/guide/assembler.md](docs/guide/assembler.md#parameters-and-device-ids)).
   - **Phoenix 6's `SwerveDrivetrain` takes one bus for all four modules** (`SwerveDrivetrainConstants`, 27.0.0-beta-1).
     One bus per module needs per-module buses from CTRE, or your team's own swerve code; Scrimmage doesn't work around
     it.
@@ -823,7 +824,7 @@ before a long pause if it shouldn't keep driving.
 
 A session the FRC Driver Station app drives (`real_ds=true`) runs in real time too, with the warning "the real
 Driver Station keeps the robot running between calls: this session can't pause it"; there the app sets the mode
-([docs/driver-station.md](docs/driver-station.md)).
+([docs/guide/driver-station.md](docs/guide/driver-station.md)).
 
 ## Fast mode (CTRE robots)
 
@@ -842,7 +843,7 @@ scrimmage run scenarios/fastmode_auto_phoenix.toml    # Phoenix mode, the same c
 ```
 
 Setting up your own robot (`scrimmage java vendordep`, the IO classes, one set of constants for both modes), the
-settings mapping and what fast mode doesn't model: [docs/fast-mode.md](docs/fast-mode.md).
+settings mapping and what fast mode doesn't model: [docs/command-line/fast-mode.md](docs/command-line/fast-mode.md).
 
 ## REV robots (SPARK MAX and SPARK Flex)
 
@@ -858,7 +859,7 @@ RobotPy robots using robotpy-rev 2027 (2027.0.0b1 or later) work the same way th
 keep `--scrimmage-lockstep` in `[robot_program] command` and reinstall the extension
 (`python tools/robotpy_wheels.py lockstep`) after updating scrimmage. Their runs repeat too: Scrimmage seeds REVLib's
 sensor noise. `scrimmage run scenarios/maxswerve_py_auto.toml` runs robotpy-rev's MAXSwerve example.
-Everything is in [docs/rev.md](docs/rev.md).
+Everything is in [docs/guide/rev.md](docs/guide/rev.md).
 
 ## Assembling a robot in the browser
 
@@ -870,34 +871,34 @@ scrimmage edit                                  # no file: "Pick where to start"
 
 ![The assembler: parts library, 3D view, robot tree and inspector](docs/img/assembler.png)
 
-`scrimmage edit` with no file shows "Pick where to start"; with a bench file or a folder of them it shows the [Bench tab](docs/bench-tab.md). With a robot config it serves a local page (127.0.0.1 only, behind a token in the printed URL) with a parts library,
+`scrimmage edit` with no file shows "Pick where to start"; with a bench file or a folder of them it shows the [Bench tab](docs/guide/bench-tab.md). With a robot config it serves a local page (127.0.0.1 only, behind a token in the printed URL) with a parts library,
 a 3D view you can click to pick mounts, a robot tree and an inspector for placement, parameters and device IDs,
 with live validation. It edits the `[[part]]` entries of the TOML file; comments, ordering and every other
 section stay exactly as you wrote them, edits are atomic, and Undo/Redo step through the session. Configs with
 errors, or hand-written MJCF robots, open read-only. A range file (a season's field) isn't opened here: check it with
-`scrimmage range check FILE` and see it with `scrimmage range view FILE` ([docs/test-range.md](docs/test-range.md#the-range-file)). See [docs/assembler.md](docs/assembler.md) for the
+`scrimmage range check FILE` and see it with `scrimmage range view FILE` ([docs/guide/test-range.md](docs/guide/test-range.md#the-range-file)). See [docs/guide/assembler.md](docs/guide/assembler.md) for the
 walkthrough, shortcuts and troubleshooting. Part folders changing on disk aren't watched: re-open the page or
 make an edit to refresh the library.
 
 **Units.** The first time you open it, the page asks for units and language, starting from your browser's locale
-([The first time](docs/settings.md#the-first-time)). After that the page's **Settings** menu picks **Units: Imperial** (the default) or **Metric** for every tab and for the
+([The first time](docs/guide/settings.md#the-first-time)). After that the page's **Settings** menu picks **Units: Imperial** (the default) or **Metric** for every tab and for the
 command line's printed text; files keep their own units. `scrimmage --units metric <command>` (or `imperial`) uses
 one system for that run only. MCP results, `report.json` and JSON and CSV numbers keep fixed units whatever the
-setting. See [docs/settings.md](docs/settings.md).
+setting. See [docs/guide/settings.md](docs/guide/settings.md).
 
 **Language and Theme.** The same menu picks **Language: English (US)** (the default) or **English (UK)** for the web
 app's words and the reports it writes, and **Theme: System** (the default, following your computer), **Light** or
 **Dark**. `scrimmage --language en-GB edit <file>` picks the language for that run. The command line's printed text,
 MCP results, `report.json` and JSON and CSV files stay American English. See
-[docs/settings.md](docs/settings.md#language); to add a language, see [docs/translating.md](docs/translating.md).
+[docs/guide/settings.md](docs/guide/settings.md#language); to add a language, see [docs/maintainers/translating.md](docs/maintainers/translating.md).
 
 **From CAD.** Install the CAD reader with `pip install -e ".[cad]"`, then `scrimmage edit my_robot.step` (or **Import CAD…**
 in the assembler's library) opens the Part tab: it reads a STEP file (or STL/OBJ files), guesses bodies, and lets you set
 materials, joints, motors, mounts and the robot frame in the browser, with the weight and center of gravity worked out.
 It writes part folders you can add to a robot, and keeps your settings when you import the CAD again. See
-[docs/part-tab.md](docs/part-tab.md), and [Bring your CAD in](docs/getting-started/bring-your-cad-in.md) for a first walkthrough.
+[docs/guide/part-tab.md](docs/guide/part-tab.md), and [Bring your CAD in](docs/getting-started/bring-your-cad-in.md) for a first walkthrough.
 From Inventor 2025 or newer, `scrimmage inventor install` adds a **Send to Scrimmage** button that opens the assembly
-in the Part tab with its parts and materials ([docs/inventor.md](docs/inventor.md)).
+in the Part tab with its parts and materials ([docs/guide/inventor.md](docs/guide/inventor.md)).
 
 ![The Part tab: the bodies and the checklist, the 3D view of a crank climber, and the selected body's inspector](docs/img/part-tab.png)
 
@@ -910,7 +911,7 @@ pads. Hooks, sweeps of a number (a voltage, the robot's weight, where a part
 is mounted) or of a grip material, and compare against an earlier run are built in. **Test it** on the Part tab puts your part on a
 stand-in robot with a starter test. From the command line,
 `scrimmage test run my.test.toml` exits 0 when every check passed, and the MCP tools `test_run` and `test_sweep` do the
-same for an agent. See [docs/test-tab.md](docs/test-tab.md), [Test a mechanism with blocks](docs/getting-started/test-a-mechanism.md)
+same for an agent. See [docs/guide/test-tab.md](docs/guide/test-tab.md), [Test a mechanism with blocks](docs/getting-started/test-a-mechanism.md)
 and the examples in `examples/blocks/`.
 
 ![The Test tab after a run: the blocks, the outcome, the replay with the ball in the bin, and the chart](docs/img/test-tab.png)
@@ -930,7 +931,7 @@ top-down drawing of the field, signals and contacts picked from the robot's real
 plays the scenario headless and shows the report on the page: each check's pass/fail with its message, the console
 tail and screenshots. Every edit is validated by the real loader before it is written, and comments and order in
 the file are kept. Reports go to `runs/` under the directory you started the command in. See
-[docs/scenario-editor.md](docs/scenario-editor.md).
+[docs/guide/scenario-editor.md](docs/guide/scenario-editor.md).
 
 ## Driving your robot in the browser
 
@@ -945,9 +946,9 @@ Xbox controller's sticks) or a gamepad, with a Driver Station bar (mode, Enable 
 Pause / Step / speed controls, a live 3D view, readouts and plots of any signal. Poke the robot (drag it, drag a game
 piece, push it) to set up situations, then **Record** a drive and **Save as scenario**: the scenario replays your
 exact inputs from a CSV input track, ready for checks. Inputs go to zero if the page stops sending them, and closing
-the page disables the robot. The Scenario tab can **Watch** a run in 3D. See [docs/drive.md](docs/drive.md). To
+the page disables the robot. The Scenario tab can **Watch** a run in 3D. See [docs/guide/drive.md](docs/guide/drive.md). To
 practice with the real FRC Driver Station app and your team's gamepad instead, see
-[docs/driver-station.md](docs/driver-station.md).
+[docs/guide/driver-station.md](docs/guide/driver-station.md).
 
 ## Parts from FreeCAD
 
@@ -955,13 +956,13 @@ A FreeCAD Assembly can be exported straight to a part folder (`part.toml` plus m
 limits, motor and encoder slots, mounts, couplings and closed loops taken from the CAD). Install the workbench with
 `scrimmage freecad install`, open the **Scrimmage** workbench, and click **Scrimmage part**; or run
 `scrimmage freecad export my_robot.FCStd parts/arm` headless. The add-on ships with the git checkout (install
-Scrimmage with `pip install -e`). See [docs/freecad.md](docs/freecad.md) for the walkthrough and troubleshooting, and
-[docs/parts.md](docs/parts.md) for the part format.
+Scrimmage with `pip install -e`). See [docs/guide/freecad.md](docs/guide/freecad.md) for the walkthrough and troubleshooting, and
+[docs/reference/parts.md](docs/reference/parts.md) for the part format.
 
 ## Making your own robot
 
 1. **Pick parts.** `scrimmage parts` lists the stock parts; most robots are a chassis or a drivetrain plus
-   mechanisms. Anything else is a folder with a `part.toml` ([docs/parts.md](docs/parts.md)). For CAD, a
+   mechanisms. Anything else is a folder with a `part.toml` ([docs/reference/parts.md](docs/reference/parts.md)). For CAD, a
    part's geoms can be meshes (STL/OBJ), which are best used for looks with simple boxes for contact.
 2. **Describe the robot** as `[[part]]` entries, as in "Building a robot from parts", and give each slot the
    device ID your code uses: an arm on PWM 2 with an encoder on DIO 4/5 is
@@ -992,13 +993,13 @@ scrimmage launcher sweep examples/launcher/flywheel_squish.toml    # every combi
 Results are labeled UNCALIBRATED: the ball and wheel numbers are estimates until you measure your own ball (a
 bathroom-scale squeeze and a drop test; see [Measuring your own numbers](#measuring-your-own-numbers)). The
 `exit_slip_pct` column says whether more RPM still buys exit speed or the shot is grip-limited. Inputs, presets and
-their sources, what is accurate and what isn't, and a worked example are in [docs/launcher.md](docs/launcher.md).
+their sources, what is accurate and what isn't, and a worked example are in [docs/command-line/launcher.md](docs/command-line/launcher.md).
 
 `scrimmage disc` does the same for a disc (Frisbee) launcher, 2013 style: wheels and a fence on the disc's rim, then
 the disc's flight as a wing (lift, drag, precession) to a slot goal on the wall. `disc run`, `sweep` and `table` take
 a setup like `examples/disc/linear.toml`; the inertia, rim stiffness and tread friction are estimates until measured.
 On the 2013 test range, `scrimmage run scenarios/disc_auto_line.toml` shoots a robot's 4 preloaded discs from the
-auto line into the HIGH goal. See [docs/disc.md](docs/disc.md).
+auto line into the HIGH goal. See [docs/command-line/disc.md](docs/command-line/disc.md).
 
 ## Measuring your own numbers
 
@@ -1015,7 +1016,7 @@ scrimmage measure new squeeze fuel.measure.toml              # a starter measure
 scrimmage measure examples/measure/fuel.measure.toml         # the trials, averages, spread, warnings and any fit
 ```
 
-Each test's picture, steps and form, the averaging and the fits are in [docs/measuring.md](docs/measuring.md);
+Each test's picture, steps and form, the averaging and the fits are in [docs/guide/measuring.md](docs/guide/measuring.md);
 `examples/measure` has a worked example of each kind.
 
 ## Component bench (try a mechanism idea)
@@ -1034,12 +1035,12 @@ scrimmage bench gallery examples/bench/hood_shapes             # one HTML page o
 To try ideas in the browser, run `scrimmage edit` (then the Bench card) or `scrimmage edit my-ideas` (a folder of bench
 files): the **Bench tab** shows the newest idea's picture and headlines large, a *Change it* panel for the numbers
 being talked about, a 3D shape editor, and live updates from an agent's `bench_*` runs and edits, so the room
-watches them. See [docs/bench-tab.md](docs/bench-tab.md).
+watches them. See [docs/guide/bench-tab.md](docs/guide/bench-tab.md).
 
 ![The Bench tab after a run](docs/img/bench-tab.png)
 
 Also `bench check`, `bench sweep` and `bench view`. Results are UNCALIBRATED. The format, how to turn a spoken idea
-into a file, and how accurate it is are in [docs/bench.md](docs/bench.md).
+into a file, and how accurate it is are in [docs/reference/bench.md](docs/reference/bench.md).
 
 ## Test range: shooting at last season's field
 
@@ -1048,8 +1049,8 @@ hubs, bumps and the 360 FUEL in the neutral zone are built in (measured from the
 the launcher, hopper, feeder stages, intake and beam breaks are driven by your motor commands. Scenarios check
 `score`, `fired`, `held` and `on_field` (with `by_time` deadlines), the report lists the balls that took part, and
 `scrimmage launcher aim` makes the wheel-speed and hood-angle table your robot code looks up. The ball, wheel and
-carpet numbers are estimates until you measure your own. See [docs/test-range.md](docs/test-range.md), and the
-[fast-mode sample](docs/fast-mode.md#shooting-on-the-test-range) for a complete robot.
+carpet numbers are estimates until you measure your own. See [docs/guide/test-range.md](docs/guide/test-range.md), and the
+[fast-mode sample](docs/command-line/fast-mode.md#shooting-on-the-test-range) for a complete robot.
 
 ## Turrets and air cylinders
 
@@ -1058,8 +1059,8 @@ The stock `turret` part turns a launcher on its own, so the robot can shoot whil
 cylinder on a CTRE PCM or REV Pneumatic Hub solenoid, with the tanks, compressor and regulator simulated: does it push
 hard enough, how fast does it fire, and does the air last the match? `scrimmage air <config>` gives the air budget,
 the sum FRC teams make by hand. Every pneumatic number is an estimate (UNCALIBRATED). See
-[docs/pneumatics.md](docs/pneumatics.md), [docs/parts.md](docs/parts.md#turret) and the
-[Test tab](docs/test-tab.md#aiming); `examples/blocks/turret` and `examples/blocks/pneumatic` are worked examples.
+[docs/guide/pneumatics.md](docs/guide/pneumatics.md), [docs/reference/parts.md](docs/reference/parts.md#turret) and the
+[Test tab](docs/guide/test-tab.md#aiming); `examples/blocks/turret` and `examples/blocks/pneumatic` are worked examples.
 
 ## Terrain: bumps, ramps and tipping over
 
@@ -1076,7 +1077,7 @@ scrimmage run scenarios/fastmode_bump.toml                 # the fast-mode sampl
 scrimmage run scenarios/fastmode_bump_elevator_up.toml     # elevator at 0.9 m: 1 m/s
 ```
 
-The contact numbers are estimates. See [docs/terrain.md](docs/terrain.md).
+The contact numbers are estimates. See [docs/guide/terrain.md](docs/guide/terrain.md).
 
 ## Climbing
 
@@ -1093,7 +1094,7 @@ scrimmage run scenarios/climb_high.toml      # the same climb by a robot program
 
 `scenarios/climb_high.toml` runs the climber robot with the test suite's fake robot as its program, playing timed
 setpoints (from `climb run` of `examples/climb/high.toml`) held by position loops on the climbers' encoders; it
-checks the robot scores HIGH's 10 points by 9 s, still holds them at the end and its hooks never carry more than 4 kN. See [docs/climbing.md](docs/climbing.md).
+checks the robot scores HIGH's 10 points by 9 s, still holds them at the end and its hooks never carry more than 4 kN. See [docs/guide/climbing.md](docs/guide/climbing.md).
 
 ## A partner robot
 
@@ -1121,7 +1122,7 @@ partner: two CIMs a side through 10.71 to 1 give each wheel 0.29 N·m·s/rad of 
 model the robot's own motors use). A shoved braked partner still rolls, only slower.
 
 **A partner hanging on a chain.** `hang = { hold = "chain_blue_center", along = 0.45, across = -0.05 }` in place of
-`start` hangs the partner from a `kind = "chain"` element ([docs/terrain.md](docs/terrain.md#chains)), `along` meters
+`start` hangs the partner from a `kind = "chain"` element ([docs/guide/terrain.md](docs/guide/terrain.md#chains)), `along` meters
 from its low point along its `yaw_deg` and `across` meters to the side (to the left of `yaw_deg`), both signed and
 default 0. It faces along the chain, its length along it. Its top sits 2 cm (a choice) under the chain's joint
 nearest `along`, `across` to the side, held there by a weld that keeps it level: it doesn't swing, and its hook is a
@@ -1132,7 +1133,7 @@ a hanging partner. It is refused if it starts overlapping your robot's start or 
 2024 STAGE that matters: a stock partner under the center chain reaches into the STAGE's core unless it hangs a
 little away from it (`across = -0.05` there; the core is on the chain's left), and from about 0.65 m from the low
 point it overlaps a leg (the legs are FIRST's field CAD's). Its `partner.height` reads from where it would stand on its wheels. It counts for HARMONY
-([docs/climbing.md](docs/climbing.md#onstage-and-harmony)). A bar, a switch or any other element can't take a hanging partner.
+([docs/guide/climbing.md](docs/guide/climbing.md#onstage-and-harmony)). A bar, a switch or any other element can't take a hanging partner.
 On the 2024 range: `[partner] hang hold 'stage_blue_core' isn't a chain: a hanging partner robot needs a chain; the
 range's chains: chain_blue_center, chain_blue_left, chain_blue_right, chain_red_center, chain_red_left,
 chain_red_right`.
@@ -1140,7 +1141,7 @@ chain_red_right`.
 Its signals (above) read from where it rested 0.3 s after a reset. A partner whose outline (frame plus bumpers)
 overlaps the robot's start or a field element on the carpet is an error: `[partner] starts inside the robot (their
 outlines overlap by 0.20 m)`. No part of the robot can be named `partner`. In the Test tab, Setup's **Partner robot**
-puts one ahead of your robot without editing the config: see [docs/test-tab.md](docs/test-tab.md#a-partner-robot).
+puts one ahead of your robot without editing the config: see [docs/guide/test-tab.md](docs/guide/test-tab.md#a-partner-robot).
 
 ## Tests
 
@@ -1204,7 +1205,8 @@ The end-to-end tests launch the bridge and a RobotPy program and check, among ot
 - **Brownout is reported, not enforced.** Battery voltage reaches the robot code, but outputs are not
   disabled below brownout the way a real robot controller would.
 - **No faults and no CAN bus load.** A breaker can't trip, a wire or a CAN bus can't come loose, and a busy bus is
-  never slower. These and other things left for later are in [docs/future-work.md](docs/future-work.md).
+  never slower. These are issues [#196](https://github.com/Altainia/scrimmage/issues/196),
+  [#197](https://github.com/Altainia/scrimmage/issues/197) and [#198](https://github.com/Altainia/scrimmage/issues/198).
 - **One robot** per bridge, the same as Synthesis, and **one session per MCP server**.
 - **One robot program per machine at a time.** Scenario runs and sessions can't run in parallel on one
   machine: every robot program serves NetworkTables on port 5810, so they would read each other's values.
@@ -1241,32 +1243,30 @@ scrimmage/sensors/  [[sensor]] beam breaks, distance and color sensors: the tabl
 scrimmage/i18n.py  t() and tn(), the language files and the Language setting; i18n_tool.py is scrimmage i18n
 scrimmage/locales/  one file per language (en-GB.json), and en-GB.spellings.json, the spellings its test checks
 docs/getting-started/  first-steps guides: install, try a mechanism idea, run and test your robot code
-docs/usability-future-work.md  rough edges found writing those guides, as possible future work
-docs/future-work.md  simulator features left for later: CAN bus load and faults, electrical faults
-docs/parts.md      part.toml reference, [[part]] entries, stock parts
-docs/part-tab.md   the Part tab (scrimmage edit my.step): CAD file to part folders, frame, materials, joints, re-import
-docs/assembler.md  the browser assembler (scrimmage edit): walkthrough, shortcuts, troubleshooting
-docs/test-tab.md   the Test tab (scrimmage edit my.test.toml): blocks, hooks, setup, replay, sweeps, scrimmage test run
-docs/bench-tab.md  the Bench tab (scrimmage edit on a folder of ideas): stage, Change it, 3D editor, working with an agent
-docs/scenario-editor.md  the browser scenario editor: steps, pickers, running and reports, read-only cases
-docs/drive.md      the Drive tab: driving live, keyboard and gamepad maps, recording, input-track CSV format
-docs/freecad.md    FreeCAD exporter: install, preparing an Assembly, the panel, troubleshooting
-docs/inventor.md   Inventor add-in: install, the Send to Scrimmage button, sending again, troubleshooting
-docs/fast-mode.md  fast mode for CTRE robots: setup, settings mapping, fidelity limits
-docs/settings.md   the Settings menu: Units, Language and Theme, settings.toml, --units and --language
-docs/translating.md  adding or fixing a language: the catalog files, plurals, contexts, scrimmage i18n check
-docs/launcher.md   the launcher model (scrimmage launcher): inputs, presets, accuracy, examples
-docs/measuring.md  measuring your own numbers (scrimmage measure): the six tests, forms, averaging, fits, labels
-docs/disc.md       the disc launcher and disc flight (scrimmage disc): models, limits, what to measure, examples
-docs/bench.md      the component bench (scrimmage bench): the flow, the file format, results, accuracy
-docs/test-range.md the test range: goals, balls, shooters, range files, aiming tables
-docs/pneumatics.md air cylinders: the air model, its numbers and sources, measuring your own, robot code (PCM, PH)
-docs/sensors.md    [[sensor]] beam breaks, distance and color sensors: keys, readings, piece colors, robot code
-docs/terrain.md    field elements (bumps, ramps, platforms), terrain signals, scrimmage terrain sweep
-docs/climbing.md   bars, the climber part, climb signals, scrimmage climb run and its scripts, the climb scenario
-docs/inspection.md robot inspection (scrimmage inspect): the season limits, [inspection], scenario notes, inspect_robot
-docs/match.md      match data: [match] (station, FMS, the match timer), game data, robot code, Drive tab, set_match
-docs/driver-station.md  driving with the FRC Driver Station app: turning it on, Windows setup, ports, what's off
+docs/reference/parts.md      part.toml reference, [[part]] entries, stock parts
+docs/guide/part-tab.md   the Part tab (scrimmage edit my.step): CAD file to part folders, frame, materials, joints, re-import
+docs/guide/assembler.md  the browser assembler (scrimmage edit): walkthrough, shortcuts, troubleshooting
+docs/guide/test-tab.md   the Test tab (scrimmage edit my.test.toml): blocks, hooks, setup, replay, sweeps, scrimmage test run
+docs/guide/bench-tab.md  the Bench tab (scrimmage edit on a folder of ideas): stage, Change it, 3D editor, working with an agent
+docs/guide/scenario-editor.md  the browser scenario editor: steps, pickers, running and reports, read-only cases
+docs/guide/drive.md      the Drive tab: driving live, keyboard and gamepad maps, recording, input-track CSV format
+docs/guide/freecad.md    FreeCAD exporter: install, preparing an Assembly, the panel, troubleshooting
+docs/guide/inventor.md   Inventor add-in: install, the Send to Scrimmage button, sending again, troubleshooting
+docs/command-line/fast-mode.md  fast mode for CTRE robots: setup, settings mapping, fidelity limits
+docs/guide/settings.md   the Settings menu: Units, Language and Theme, settings.toml, --units and --language
+docs/maintainers/translating.md  adding or fixing a language: the catalog files, plurals, contexts, scrimmage i18n check
+docs/command-line/launcher.md   the launcher model (scrimmage launcher): inputs, presets, accuracy, examples
+docs/guide/measuring.md  measuring your own numbers (scrimmage measure): the six tests, forms, averaging, fits, labels
+docs/command-line/disc.md       the disc launcher and disc flight (scrimmage disc): models, limits, what to measure, examples
+docs/reference/bench.md      the component bench (scrimmage bench): the flow, the file format, results, accuracy
+docs/guide/test-range.md the test range: goals, balls, shooters, range files, aiming tables
+docs/guide/pneumatics.md air cylinders: the air model, its numbers and sources, measuring your own, robot code (PCM, PH)
+docs/guide/sensors.md    [[sensor]] beam breaks, distance and color sensors: keys, readings, piece colors, robot code
+docs/guide/terrain.md    field elements (bumps, ramps, platforms), terrain signals, scrimmage terrain sweep
+docs/guide/climbing.md   bars, the climber part, climb signals, scrimmage climb run and its scripts, the climb scenario
+docs/guide/inspection.md robot inspection (scrimmage inspect): the season limits, [inspection], scenario notes, inspect_robot
+docs/guide/match.md      match data: [match] (station, FMS, the match timer), game data, robot code, Drive tab, set_match
+docs/guide/driver-station.md  driving with the FRC Driver Station app: turning it on, Windows setup, ports, what's off
 freecad/           the FreeCAD workbench add-on (Scrimmage/), installed by `scrimmage freecad install`
 inventor/          the Inventor add-in and exporter (C#), built into dist/ by tools/build_inventor.py
 configs/           robot configs built from parts (kitbot, java_kitbot, swerve, maxswerve, maxswerve_py,

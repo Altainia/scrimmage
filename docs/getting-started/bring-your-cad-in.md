@@ -6,7 +6,7 @@ use: weights, a center of gravity, and joints that turn or slide. No programming
 [← All guides](README.md) · Needs: [the install](install.md), steps 1 to 3
 
 **Inventor?** Start with the button: run `scrimmage inventor install` once, restart Inventor, open your assembly
-and press **Send to Scrimmage** on the Assemble tab ([the Inventor add-in](../inventor.md)). The Part tab opens with
+and press **Send to Scrimmage** on the Assemble tab ([the Inventor add-in](../guide/inventor.md)). The Part tab opens with
 every part and its Inventor material already in it, so skip steps 2 and 3 below and start at step 4. Sending again
 after a CAD change is the same button.
 
@@ -67,4 +67,4 @@ goes where the CAD has it, and the bottom bar shows the robot's center of gravit
 Export it again over the same file, open the import (`scrimmage edit parts/climber.import.toml`) and press **Import
 again**. Your materials, joints and motors stay.
 
-More in [the Part tab](../part-tab.md).
+More in [the Part tab](../guide/part-tab.md).

@@ -1,7 +1,7 @@
 # FRC robot size and weight limits by season, in the manual's own units (inches, pounds); spec.py converts them to
 # meters and kilograms on load. Every entry has a comment quoting its rule short. Read in each season's final Game
-# Manual PDF on 2026-11-14 (docs/superpowers/specs/2026-11-14-robot-inspection-sources.md). A limit with a zone or time
-# exception has an `unless`; a limit the season doesn't have is left out. The start reach (no overhang in the
+# Manual PDF on 2026-11-14 (d63ee2d:docs/superpowers/specs/2026-11-14-robot-inspection-sources.md). A limit with a
+# zone or time exception has an `unless`; a limit the season doesn't have is left out. The start reach (no overhang in the
 # starting configuration) is 0 in every season; spec.START_ALLOWANCE is its allowance for minor protrusions.
 
 [2013]

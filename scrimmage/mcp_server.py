@@ -65,10 +65,10 @@ def _instructions() -> str:
     """INSTRUCTIONS with the bench docs' and examples' full paths when scrimmage runs from its checkout (pip install
     -e), so an agent started in another folder can find them; else where they are in the repository."""
     root = Path(__file__).resolve().parent.parent
-    docs, examples = root / "docs" / "bench.md", root / "examples" / "bench"
+    docs, examples = root / "docs" / "reference" / "bench.md", root / "examples" / "bench"
     if docs.is_file() and examples.is_dir():
         return INSTRUCTIONS.format(bench_docs=str(docs), bench_examples=str(examples))
-    return INSTRUCTIONS.format(bench_docs="docs/bench.md in the scrimmage repository",
+    return INSTRUCTIONS.format(bench_docs="docs/reference/bench.md in the scrimmage repository",
                                bench_examples="examples/bench/ there")
 
 

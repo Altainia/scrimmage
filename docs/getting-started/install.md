@@ -70,7 +70,7 @@ wrote examples/bench/pinch_car-results/ (summary.txt, the CSVs, path_side.png, p
 Then open **Scrimmage** from the Start menu. A browser tab opens on a start page, **Pick where to start**. Press
 **Open ▾** at the top right, then **Browse…**, go into `examples`, `bench`, and open `pinch_car.toml`. You should see
 the Bench tab with "pinch car" at the top. The page is
-explained in [Try a mechanism idea](try-a-mechanism.md) and [the Bench tab guide](../bench-tab.md). Next: pick the
+explained in [Try a mechanism idea](try-a-mechanism.md) and [the Bench tab guide](../guide/bench-tab.md). Next: pick the
 guide for what you want to do in [Getting started](README.md).
 
 Connecting Claude Code needs the [From the source code](#from-the-source-code) install, not this installer.
@@ -192,7 +192,7 @@ scrimmage edit
 A browser tab opens on a start page, **Pick where to start**. Press **Open ▾** at the top right, then **Browse…**, go
 into `examples`, `bench`, and open `pinch_car.toml`. You should see the Bench tab with "pinch car" at the top, a **Run** button and a **Change it** panel. Press Ctrl+C in the
 terminal to stop it. (If no tab opens, copy the link the command printed into a browser.) The page is explained in
-[Try a mechanism idea](try-a-mechanism.md) and [the Bench tab guide](../bench-tab.md).
+[Try a mechanism idea](try-a-mechanism.md) and [the Bench tab guide](../guide/bench-tab.md).
 
 ### 5. Optional: connect Claude Code
 

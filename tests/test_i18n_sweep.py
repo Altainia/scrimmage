@@ -50,12 +50,12 @@ API = "API-contract refusal: the page never sends such a request, so no student 
 ASSERT = "internal assertion: a programming error, never a student's mistake"
 CLI = "CLI-only text (American English, the CLI ruling)"
 MCP = "MCP-only refusal or result: machine text, en-US (L2)"
-THREAD = ("runtime warning the bridge's thread only logs (the terminal's log, American English: docs/settings.md); "
+THREAD = ("runtime warning the bridge's thread only logs (the terminal's log, American English: docs/guide/settings.md); "
           "the run's notes and the page show devicecheck's notes for the same devices, worded for people (cleanup A9)")
 DEV = "developer-only text (the terminal, a stock part's definition, a tool's subprocess)"
 MARKUP = "markup or code around values, no words of ours"
 SETTINGS = ("the --units/--language refusals and setting-value checks: read before the language is known (i18n reads "
-            "the settings), shown in American English (docs/settings.md)")
+            "the settings), shown in American English (docs/guide/settings.md)")
 LOCATOR = "a locator join (a TOML table, a step or a file) around an already-translated message"
 LOG = "the run's console log line (the robot program's log, shown as it is)"
 PICKER = "a picker value (a key a test file holds); its words are t()"

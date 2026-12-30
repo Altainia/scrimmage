@@ -4,7 +4,7 @@
 #   scrimmage launcher run examples/measure/hooded-measured.toml
 #
 # The report's first line names what is measured and what is still an estimate. Only [ball] differs from
-# hooded.toml; see that file and docs/launcher.md for what each input means, and docs/measuring.md for the shots.
+# hooded.toml; see that file and docs/command-line/launcher.md for what each input means, and docs/guide/measuring.md for the shots.
 
 [ball]
 preset = "2020-power-cell"       # 7 in. foam ball; its restitution is still an estimate

@@ -5,7 +5,7 @@ The stock chassis's bumpers sit 0.02 m up and reach 0.176 m past this robot's fr
 module_inset 0.096 m): an approach angle of atan(0.02 / 0.176) = 6.5 deg. At 1 m/s they stop against the BUMP.
 The sweeps here raise the bumpers to CLEARANCE, 0.06 m: atan(0.06 / 0.176) = 18.8 deg, which clears the 15 deg ramp
 outright. test_default_bumpers_stop_against_the_bump pins the stock chassis's limit. The angle only says when the
-bumper touches the ramp: measured (docs/terrain.md), bumpers from about 0.022 m up ride up it at 1 m/s, so
+bumper touches the ramp: measured (docs/guide/terrain.md), bumpers from about 0.022 m up ride up it at 1 m/s, so
 test_bumpers_under_the_geometric_angle_still_ride_up_the_ramp pins 0.03 m (9.7 deg) crossing.
 """
 
@@ -137,7 +137,7 @@ def test_the_bumpers_bottom_not_their_height_decides_whether_they_catch_on_the_r
 
 
 def test_bumpers_under_the_geometric_angle_still_ride_up_the_ramp(tmp_path):
-    """docs/terrain.md's measured table: bumpers 0.03 m up (atan(0.03 / 0.176) = 9.7 deg, under the ramp's 15 deg)
+    """docs/guide/terrain.md's measured table: bumpers 0.03 m up (atan(0.03 / 0.176) = 9.7 deg, under the ramp's 15 deg)
     touch the ramp but slide up it at 1 m/s; the robot crosses."""
     assert math.degrees(math.atan(0.03 / OVERHANG)) < BUMP_DEG
     assert sweep(bump_config(tmp_path, clearance=0.03), "bump", [1.0], {}, Limits()).rows[0].crossed

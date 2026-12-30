@@ -8,7 +8,7 @@ two wheels that squeeze a ball, a hood, a bar that bounces pieces up. No robot c
 You describe the idea in a short text file (a "bench file"), and a page in your browser (the Bench tab) lets you
 change it and run it. Scrimmage feeds game pieces into the idea and draws where every piece went, with a few
 plain-word results such as "3 of 3 left through `goal` at 24.3 ft/s, 6° down". (Numbers are in the **Units**
-setting, Imperial unless you pick Metric in **Settings**: see [settings](../settings.md).)
+setting, Imperial unless you pick Metric in **Settings**: see [settings](../guide/settings.md).)
 
 > **Every result says `UNCALIBRATED`.** The numbers for the ball and the wheel treads are estimates until someone
 > measures the real ones. Use the results to compare ideas with each other ("the round hood shoots higher than the
@@ -50,7 +50,7 @@ the top right takes back your last edit.)
 box: one picture and table with the ideas side by side. **Gallery** makes one page with every idea, who it's from, its
 picture and its numbers; it can be emailed. These are saved in `my-ideas`, in folders named after the ideas.
 
-More about every part of the page is in [the Bench tab guide](../bench-tab.md).
+More about every part of the page is in [the Bench tab guide](../guide/bench-tab.md).
 
 ### Without the page
 
@@ -144,19 +144,19 @@ rerun and tweak any of them.
 
 ## Next steps
 
-- **The page in detail:** [the Bench tab guide](../bench-tab.md) covers the stage, the Change it panel, the 3D editor
+- **The page in detail:** [the Bench tab guide](../guide/bench-tab.md) covers the stage, the Change it panel, the 3D editor
   and working with an agent.
-- **The full bench guide:** [docs/bench.md](../bench.md) has every shape you can use (wheels, plates, bars, rollers,
+- **The full bench guide:** [docs/reference/bench.md](../reference/bench.md) has every shape you can use (wheels, plates, bars, rollers,
   curved hoods, your own CAD parts), how to write a bench file from scratch, sweeps, and how accurate it is.
 - **More examples:** `examples/bench/` has a toy-car pinch, a bounce bar, a curved ramp, three hood shapes, the
   range robot's FUEL shooter and two soft NOTE ideas (a pinch shooter and a floor intake). Each file starts with a
   comment explaining the idea.
 - **Your CAD:** a part folder exported from FreeCAD, or STL/OBJ meshes, can go straight into a bench file. See
-  [CAD in the bench guide](../bench.md#cad).
+  [CAD in the bench guide](../reference/bench.md#cad).
 - **A shooter only:** `scrimmage launcher` is a more detailed model of a hooded ball shooter, including the flight
-  to the goal. See [docs/launcher.md](../launcher.md).
+  to the goal. See [docs/command-line/launcher.md](../command-line/launcher.md).
 - **A disc shooter:** `scrimmage disc` models a wheel-and-fence Frisbee shooter and the disc's flight to a slot
-  goal (2013-style). See [docs/disc.md](../disc.md).
+  goal (2013-style). See [docs/command-line/disc.md](../command-line/disc.md).
 
 ## If something goes wrong
 
@@ -173,6 +173,6 @@ rerun and tweak any of them.
   (**New idea**, with the same example), or from the command line give a run its own folder:
   `scrimmage bench run my-ideas/idea.toml --out my-ideas/idea-tight-gap`.
 - **The page says "Not connected", or a button does nothing.** The `scrimmage edit` command stopped. Start it again
-  and use the new link it prints. More in [the Bench tab guide](../bench-tab.md#troubleshooting).
+  and use the new link it prints. More in [the Bench tab guide](../guide/bench-tab.md#troubleshooting).
 - **Pieces fall through, fly off or jam where they shouldn't:** see
-  [Troubleshooting in the bench guide](../bench.md#troubleshooting).
+  [Troubleshooting in the bench guide](../reference/bench.md#troubleshooting).

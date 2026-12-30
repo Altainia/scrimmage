@@ -12,7 +12,7 @@ the match time and its own alliance to know whether its hub is active right now.
 The question the scenario answers: as red1, with the field's letter `R`, does the robot say its hub is inactive in
 Shifts 1 and 3, and active everywhere else?
 
-It's the worked example for [match data](../../docs/match.md).
+It's the worked example for [match data](../../docs/guide/match.md).
 
 ## The files
 

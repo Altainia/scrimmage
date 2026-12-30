@@ -101,7 +101,7 @@ def test_score_signal_without_range_explains(name):
     w = World({"part": KITBOT}, None)
     with pytest.raises(ScenarioError, match=r"needs a robot on a test range: add \[range\] to the config") as e:
         resolve_signal(name, w)
-    assert str(e.value).startswith(name) and "docs/test-range.md" in str(e.value)
+    assert str(e.value).startswith(name) and "docs/guide/test-range.md" in str(e.value)
 
 
 def test_score_signal_without_range_fails_before_the_run(tmp_path):

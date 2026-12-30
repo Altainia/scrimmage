@@ -69,7 +69,7 @@ FAIL  auto.toml
 ```
 
 The printed lines and `report.md` are in the **Units** setting (feet unless you pick Metric: see
-[settings](../settings.md)); the scenario file and `report.json` stay in meters.
+[settings](../guide/settings.md)); the scenario file and `report.json` stay in meters.
 
 If your code made different devices than the robot file expects (a CAN ID that doesn't match, say), `report.md`,
 `report.json` and the printed summary say so in a note, for example that the robot file's TalonFX 21 wasn't made and
@@ -101,7 +101,7 @@ robot's real signal names, so you don't have to guess them. The full list of che
 
 To test teleop: open the robot's **Drive** tab (`scrimmage edit sim/robot.toml`), press **Record**, drive, stop,
 and click **Save as scenario…** with a name such as `sim/scenarios/my_drive.toml`. The new scenario replays
-exactly what you did, and you add checks to it like any other. See [Recording and saving](../drive.md#recording-and-saving).
+exactly what you did, and you add checks to it like any other. See [Recording and saving](../guide/drive.md#recording-and-saving).
 
 ## 5. Run them all
 
@@ -125,7 +125,7 @@ The exit code is the worst of them: 0 when all passed, 1 when one failed, 2 when
 `scrimmage run`s at once.
 
 CTRE robots run in real time, so a 15 s auto takes 15 s to check. For faster checks that repeat exactly (for example
-in GitHub Actions), see [fast mode](../fast-mode.md).
+in GitHub Actions), see [fast mode](../command-line/fast-mode.md).
 
 ## 6. Run them on every push (GitHub Actions)
 
@@ -145,7 +145,7 @@ those arguments. Nobody has run it on a team's repository yet: if it breaks ther
 - **A check fails and you don't see why**: look at the notes and the picture in `report.md`. A CAN ID that doesn't
   match your code is a note there, and a `WARNING` line in the terminal.
 - **The same scenario gives slightly different results each run**: normal for CTRE robots (real time). Give
-  tolerances some room, or use [fast mode](../fast-mode.md). REV and Python robots repeat exactly.
+  tolerances some room, or use [fast mode](../command-line/fast-mode.md). REV and Python robots repeat exactly.
 
 ## Tests for Scrimmage itself
 

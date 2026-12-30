@@ -86,7 +86,7 @@ the sign of the volts.
 lists the pads. Pick a material for a pad (the friction numbers are estimates, labeled UNCALIBRATED), or press **Try
 materials…** to run the test once per material. With a firm squeeze every material places the coral, so the surprise
 is in a lighter squeeze: grip tape holds where HDPE lets the coral slip. Measure your own pad with a sled pull before you
-trust a number ([how](../test-tab.md#grip-material)).
+trust a number ([how](../guide/test-tab.md#grip-material)).
 
 **How the coral lies.** A coral on the floor can be lying in line with the robot, across it, at any angle, or standing on
 end. Open `examples/blocks/reef/spread.test.toml` and press **Run the spread** in Setup: it tries six angles, and the
@@ -96,7 +96,7 @@ open them wider or make the pads shorter and the spread changes.
 
 ## What next
 
-- Every block, check and setting is in [The Test tab](../test-tab.md).
+- Every block, check and setting is in [The Test tab](../guide/test-tab.md).
 - The station example, `examples/blocks/station`, shows how a design is compared over many shuffles.
 - The reef example, `examples/blocks/reef`, has the whole grabber story, with its numbers.
 - The climber example, `examples/blocks/ladder_climber`, is honest about where it stops: it reaches the first rung and

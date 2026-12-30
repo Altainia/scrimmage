@@ -1,4 +1,4 @@
-# A climbing robot for the 2022 HANGAR (sub-project 12, docs/climbing.md): the kitbot's chassis and drive with two
+# A climbing robot for the 2022 HANGAR (sub-project 12, docs/guide/climbing.md): the kitbot's chassis and drive with two
 # stock climbers, the 2022 "telescope + rotating telescope" archetype. Not any team's robot.
 #   scrimmage climb run configs/climber_robot.toml --script examples/climb/high.toml
 #

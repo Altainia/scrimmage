@@ -1635,7 +1635,7 @@ def test_setup_grip_writes_the_parts_overlay_and_offers_try_values(test_page, tm
     assert page.query_selector("#test-setup [data-grip='grabber.jaw_right']")
     assert page.inner_text("#test-setup .test-setup-grip legend") == "Grip"
     assert page.inner_text("#test-setup .test-setup-grip > .hint") == (
-        "What the pads are made of. Friction values are estimates (UNCALIBRATED); docs/test-tab.md says how to "
+        "What the pads are made of. Friction values are estimates (UNCALIBRATED); docs/guide/test-tab.md says how to "
         "measure yours.")
     texts = [t for _, t in _options(page, left)]
     assert "Rubber — 0.8, estimate" in texts and "Nitrile — 0.8, estimate" in texts       # ruling P27: they read the same

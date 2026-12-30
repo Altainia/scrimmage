@@ -61,9 +61,9 @@ def test_a_chain_parses():
 
 
 def test_the_docs_chain_example_parses():
-    """docs/terrain.md's Chains example is spec D1's."""
+    """docs/guide/terrain.md's Chains example is spec D1's."""
     import tomllib
-    text = (REPO / "docs" / "terrain.md").read_text(encoding="utf-8")
+    text = (REPO / "docs" / "guide" / "terrain.md").read_text(encoding="utf-8")
     (block,) = [b for b in re.findall(r"```toml\n(.*?)```", text, re.S) if 'kind = "chain"' in b]
     assert tomllib.loads(block)["element"] == [EXAMPLE]
 
@@ -331,7 +331,7 @@ def test_a_clears_condition_fails_when_the_robot_touches_the_chain(tmp_path):
 
 def test_a_distance_sensor_sees_through_a_chain(tmp_path):
     """Review finding 4: a ray doesn't hit a flex's links, so it doesn't hit their beads either: the sensor looking
-    straight at bead 20 reads nothing. A chain blocks no sensor, camera or ray (docs/terrain.md)."""
+    straight at bead 20 reads nothing. A chain blocks no sensor, camera or ray (docs/guide/terrain.md)."""
     w = lowered(tmp_path, sensor=True)
     m, d = w.model, w.data
     c = w.parts.layout.chains[NAME]

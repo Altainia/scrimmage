@@ -1,4 +1,4 @@
-"""docs/sensors.md: every [[sensor]] key is in its tables, its TOML examples parse, its complete example builds a World
+"""docs/guide/sensors.md: every [[sensor]] key is in its tables, its TOML examples parse, its complete example builds a World
 with the sensors, and its numbers and names match the code. The Test tab's and the README's sensor rows are there."""
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from scrimmage.sensors.spec import COLOR_DEVICE, DEFAULT_MAX_RANGE, DEFAULT_VOLT
 from scrimmage.world import World
 
 ROOT = Path(__file__).resolve().parent.parent
-DOC = ROOT / "docs" / "sensors.md"
+DOC = ROOT / "docs" / "guide" / "sensors.md"
 FENCE = re.compile(r"(<!-- complete -->\n)?```toml\n(.*?)```", re.S)
 
 
@@ -39,7 +39,7 @@ def test_every_key_is_in_a_table():
     have = table_keys(text())
     for kind, keys in KEYS.items():
         missing = [k for k in keys if k not in have]
-        assert not missing, f"docs/sensors.md's tables leave out the {kind} keys {missing}"
+        assert not missing, f"docs/guide/sensors.md's tables leave out the {kind} keys {missing}"
 
 
 def test_the_examples_parse_and_the_complete_one_builds_a_world():
@@ -77,12 +77,12 @@ def test_the_robot_code_matches_the_e2e_probe():
 
 
 def test_the_test_tab_and_the_readme_name_the_sensors():
-    tab = (ROOT / "docs" / "test-tab.md").read_text(encoding="utf-8")
+    tab = (ROOT / "docs" / "guide" / "test-tab.md").read_text(encoding="utf-8")
     assert "## Sensors" in tab and "[Sensors](#sensors)" in tab and "examples/blocks/beam" in tab
     assert "`{ sensor = { sensor = \"bin\", is = \"on\" } }`" in tab
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert '`[[sensor]] kind = "beam"`' in readme and "docs/sensors.md" in readme
-    assert "sensors.md" in (ROOT / "docs" / "parts.md").read_text(encoding="utf-8")
+    assert '`[[sensor]] kind = "beam"`' in readme and "docs/guide/sensors.md" in readme
+    assert "sensors.md" in (ROOT / "docs" / "reference" / "parts.md").read_text(encoding="utf-8")
 
 
 def test_vision_in_robot_code_names_the_topic_and_says_it_isnt_run_here():

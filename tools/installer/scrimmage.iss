@@ -1,4 +1,4 @@
-; The Scrimmage installer for Windows (docs/superpowers/specs/2026-12-04-windows-installer-design.md).
+; The Scrimmage installer for Windows (d63ee2d:docs/superpowers/specs/2026-12-04-windows-installer-design.md).
 ;
 ; Packs what tools/installer/build.py stages (python\, wheels\, app\, postinstall.py), installs it per-user into
 ; %LOCALAPPDATA%\Programs\Scrimmage (no admin), and runs postinstall.py with the private Python: pip, offline, from

@@ -1,4 +1,4 @@
-"""Bench ideas on a robot (`[[part]] bench = ...`, docs/parts.md "Bench ideas"): the range's balls touch each idea's
+"""Bench ideas on a robot (`[[part]] bench = ...`, docs/reference/parts.md "Bench ideas"): the range's balls touch each idea's
 shapes through the Bench's own squishy law (bench/squishy.py), once per World step before mj_step.
 
 An idea's geoms touch nothing natively (bench/build.py IDEA_BITS); ball on ball stays MuJoCo's (the range's law).

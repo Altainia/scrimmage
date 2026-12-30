@@ -1,4 +1,4 @@
-# The kitbot on its field with the center obstacle ahead: README's top picture, docs/scene.png (tools/screenshots.py
+# The kitbot on its field with the center obstacle ahead: README's top picture, docs/img/scene.png (tools/screenshots.py
 # copies the screenshot this scenario takes). The robot drives a second of its autonomous routine toward the obstacle
 # first, so the picture is of a running robot, with the path it drove (green: ground truth, orange: its odometry).
 #   scrimmage run tools/screenshots/kitbot_scene.toml

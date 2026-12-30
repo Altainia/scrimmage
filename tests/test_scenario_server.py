@@ -332,7 +332,7 @@ duration = 3.0
 
 def sensor_scenario(tmp_path) -> Path:
     """tmp/robot.toml (a chassis with a beam break `bin` and a color sensor `eye`) and tmp/sensors.toml, a scenario
-    with the three sensor checks of docs/sensors.md."""
+    with the three sensor checks of docs/guide/sensors.md."""
     (tmp_path / "robot.toml").write_text(SENSOR_ROBOT)
     p = tmp_path / "sensors.toml"
     p.write_text(SENSOR_CHECKS)
