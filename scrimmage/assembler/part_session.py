@@ -509,7 +509,12 @@ class PartSession(_Session):
             raise SessionError(409, _changed())
 
     def _schedule(self) -> None:
+        """A build of the newest settings (lock held). Says "building" at once when the worker will take it up (the
+        same test as _work's), so the edit's own answer says so and a grip set before the worker wakes is refused."""
         self._gen += 1
+        if (self._build["state"] != "building" and self.imp is not None and self.src is not None
+                and self.read_only_reason is None):
+            self._build = {"state": "building", "message": None}
         self._cond.notify_all()
 
     def _sync(self) -> None:
