@@ -35,7 +35,8 @@ It also asks whether to **Create a desktop shortcut**. Then press **Install** an
 the file you downloaded and doesn't need the internet while it works. A few minutes is normal.
 
 **4. Finish.** The last page tells you where your examples are: `Documents\Scrimmage`. If you installed the Inventor
-add-in while Inventor was open, restart Inventor to see **Send to Scrimmage**. If you installed the FreeCAD add-on while FreeCAD was open, restart FreeCAD to see the **Scrimmage** workbench.
+add-in while Inventor was open, restart Inventor to see **Send to Scrimmage**. If you installed the FreeCAD add-on
+while FreeCAD was open, restart FreeCAD to see the **Scrimmage** workbench.
 
 ### What you get
 
@@ -100,8 +101,9 @@ You can add or remove **Robot code**, the **Inventor add-in** or the **FreeCAD a
 
 Only the part you changed changes. Adding **Robot code** takes about a minute, and an add-in a few seconds.
 If Inventor is open, the Ready page says so: close it before you remove the add-in or update Scrimmage with the
-add-in, and restart it after you add the add-in. If FreeCAD is open, restart it afterwards to see the change. If you tick or untick nothing, the installer says "Nothing to
-change". Your settings and `Documents\Scrimmage` stay as they are.
+add-in, and restart it after you add the add-in. If FreeCAD is open, restart it afterwards to see the change. If you
+tick or untick nothing, the installer says "Nothing to change". Your settings and `Documents\Scrimmage` stay as they
+are.
 
 If a change fails, run the installer again and choose **Repair**. It installs that version again with the same parts.
 

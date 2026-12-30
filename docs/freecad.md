@@ -39,9 +39,10 @@ Restart FreeCAD. **Scrimmage** appears in the workbench selector. Update the add
 running the same command again.
 
 To remove the add-on, run `scrimmage freecad uninstall`. It removes it from every FreeCAD `Mod` folder it knows (on
-Windows the `%APPDATA%\FreeCAD\v<major>-<minor>\Mod` folders and `%APPDATA%\FreeCAD\Mod`) and prints each folder it
-removed, or `No FreeCAD add-on to remove.`. `scrimmage freecad uninstall --to <Mod folder>` removes it from that
-folder only.
+Windows the `%APPDATA%\FreeCAD\v<major>-<minor>\Mod` folders and `%APPDATA%\FreeCAD\Mod`) and prints each copy it
+removed (`...\Mod\Scrimmage`), or `No FreeCAD add-on to remove.`. It removes the add-on whoever installed it: unlike
+the installer, which removes only the copies it installed, it doesn't check.
+`scrimmage freecad uninstall --to <Mod folder>` removes it from that folder only.
 
 The command-line export and the tests need a headless FreeCAD: `freecad.cmd` (snap), `FreeCADCmd` or `freecadcmd` on
 `PATH`, or set `SCRIMMAGE_FREECAD_CMD` to its path. On Windows, if none is on `PATH`, Scrimmage uses the newest
