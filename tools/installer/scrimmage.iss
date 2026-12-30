@@ -108,6 +108,7 @@ PartRobot=Robot code
 PartInventor=Inventor add-in
 PartInventorGone=Inventor add-in (Inventor wasn't found)
 PartsNothing=nothing
+PartInstalled=installed
 ReadyAdd=Add: %1
 ReadyRemove=Remove: %1
 ReadyUpgrade=Upgrade: Scrimmage %1 to %2
@@ -121,9 +122,11 @@ Name: "custom"; Description: "Custom"; Flags: iscustom
 
 [Components]
 Name: "scrimmage"; Description: "Scrimmage"; Types: custom; Flags: fixed
-Name: "robot"; Description: "Robot code"; Types: custom
+; unticking an installed part removes it (a full install leaves it out, a parts change removes it): no "deselecting
+; these components will not uninstall them" warning
+Name: "robot"; Description: "Robot code"; Types: custom; Flags: disablenouninstallwarning
 ; offered (and ticked) only when Inventor 2025 or later is installed: scrimmage/inventor_tools.py's find_inventor
-Name: "inventor"; Description: "Inventor add-in"; Types: custom; Check: InventorInstalled
+Name: "inventor"; Description: "Inventor add-in"; Types: custom; Flags: disablenouninstallwarning; Check: InventorInstalled
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
@@ -818,8 +821,20 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 var
-  Text, Added, Removed: String;
+  Text, Added, Removed, Caption: String;
+  I: Integer;
 begin
+  if (CurPageID = wpSelectComponents) and Installed and not Broken then
+  begin
+    { the parts page says which parts are installed (status, or Inno's record), in the column sizes use }
+    for I := 0 to WizardForm.ComponentsList.Items.Count - 1 do
+    begin
+      Caption := WizardForm.ComponentsList.ItemCaption[I];
+      if (Caption = 'Scrimmage') or ((Caption = 'Robot code') and ListHas(PartsBefore, 'robot'))
+         or ((Caption = 'Inventor add-in') and ListHas(PartsBefore, 'inventor')) then
+        WizardForm.ComponentsList.ItemSubItem[I] := CustomMessage('PartInstalled');
+    end;
+  end;
   if CurPageID = wpFinished then
   begin
     Text := WizardForm.FinishedLabel.Caption;

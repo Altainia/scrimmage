@@ -389,6 +389,24 @@ def test_iss_silent_runs_stay_full_installs_unless_modify():
     assert re.search(r"PageID = wpSelectTasks then\s*Result := ModifyMode", skip)
 
 
+def test_iss_parts_page_says_which_parts_are_installed_and_that_unticking_removes_them():
+    """Unticking an installed part removes it (a full install leaves it out, a parts change removes it): Inno's own
+    "deselecting these components will not uninstall them" warning would be wrong. The parts page marks what's
+    installed (from status, or Inno's record), not when the install is broken."""
+    components = {e["name"]: e for e in _entries("components")}
+    for name in ("robot", "inventor"):
+        assert "disablenouninstallwarning" in components[name].get("flags", "").split(), name
+    assert _messages()["PartInstalled"] == "installed"
+    page = _procedure("CurPageChanged")
+    m = re.search(r"if \(CurPageID = wpSelectComponents\) and Installed and not Broken then(.*?)\n  end", page, re.S)
+    assert m, page
+    marks = m.group(1)
+    assert "WizardForm.ComponentsList" in marks and "ItemSubItem[" in marks
+    assert "CustomMessage('PartInstalled')" in marks
+    for part in ("'robot'", "'inventor'"):
+        assert f"ListHas(PartsBefore, {part})" in marks, part
+
+
 def test_iss_parts_page_ticks_what_is_installed():
     """The parts page is pre-ticked from postinstall's status (what the computer has), Inno's record when it can't
     run; the Ready page and finish page say what a parts change adds and removes."""
