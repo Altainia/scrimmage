@@ -471,10 +471,28 @@ def test_end_to_end_stage_install_update(tmp_path, build, short_home):
     lay_out()
     install("scrimmage,robot")
     assert (root / "app" / installed.MARKER).is_file() and not (root / "wheels").exists()
-    r = subprocess.run([str(root / "python" / "Scripts" / "scrimmage.exe"), "bench", "run",
-                        str(root / "app" / "examples" / "bench" / "pinch_car.toml")], env=env, capture_output=True,
-                       text=True, encoding="utf-8", errors="replace", cwd=documents)
-    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    def bench_run() -> None:
+        r = subprocess.run([str(root / "python" / "Scripts" / "scrimmage.exe"), "bench", "run",
+                            str(root / "app" / "examples" / "bench" / "pinch_car.toml")], env=env, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", cwd=documents)
+        assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+
+    def postinstall_run(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([str(python), str(root / "postinstall.py"), *args], env=env, capture_output=True,
+                              text=True, encoding="utf-8", errors="replace")
+
+    def modify(add: str, remove: str) -> None:
+        r = postinstall_run("modify", "--root", str(root), "--add", add, "--remove", remove, "--documents",
+                            str(documents), "--plugins-to", str(home / "plugins"),
+                            "--key", f"ScrimmageInventorTest-{uuid.uuid4().hex[:8]}")
+        assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+
+    def status() -> str:
+        r = postinstall_run("status", "--root", str(root), "--plugins-to", str(home / "plugins"))
+        assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+        return r.stdout.strip()
+
+    bench_run()
     assert lockstep().returncode == 0, lockstep().stderr
     example = documents / "Scrimmage" / "examples" / "bench" / "pinch_car.toml"
     example.write_text(example.read_text(encoding="utf-8") + "# a student's edit\n", encoding="utf-8")
@@ -484,6 +502,26 @@ def test_end_to_end_stage_install_update(tmp_path, build, short_home):
     assert lockstep().returncode != 0
     assert example.read_text(encoding="utf-8").endswith("# a student's edit\n")
     assert (root / "app" / installed.MARKER).is_file()
+
+    # add and remove Robot code in place: python\ is not replaced, and removing leaves what the base needs
+    keep = root / "python" / "keep.txt"
+    keep.write_text("not replaced\n", encoding="utf-8")
+    assert status() == ""
+    shutil.copytree(out / "wheels", root / "wheels")
+    modify("robot", "")
+    assert not (root / "wheels").exists()
+    assert status() == "robot"
+    assert lockstep().returncode == 0, lockstep().stderr
+    assert keep.is_file()
+
+    modify("", "robot")
+    assert lockstep().returncode != 0
+    assert keep.is_file()
+    r = subprocess.run([str(python), "-m", "pip", "check"], env=env, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    bench_run()
+    assert status() == ""
 
 
 _DRIVER = r'''
