@@ -460,13 +460,10 @@ def test_end_to_end_stage_install_update(tmp_path, build, short_home):
     python = root / "python" / "python.exe"
     # FreeCAD 1.1 "installed" (an empty freecadcmd.exe) only in a tmp program folder, never the real one on this PC
     freecad_to = home / "Roaming" / "FreeCAD"
-    fake_programs = home / "Programs-FC"
-    (fake_programs / "FreeCAD 1.1" / "bin").mkdir(parents=True)
-    (fake_programs / "FreeCAD 1.1" / "bin" / "freecadcmd.exe").write_bytes(b"")
+    (home / "Local" / "Programs" / "FreeCAD 1.1" / "bin").mkdir(parents=True)
+    (home / "Local" / "Programs" / "FreeCAD 1.1" / "bin" / "freecadcmd.exe").write_bytes(b"")
     (home / "Empty").mkdir()
-    env.update(ProgramFiles=str(home / "Empty"), ProgramW6432=str(home / "Empty"), LOCALAPPDATA=str(home / "Local"))
-    (home / "Local" / "Programs").mkdir()
-    shutil.copytree(fake_programs / "FreeCAD 1.1", home / "Local" / "Programs" / "FreeCAD 1.1")
+    env.update(ProgramFiles=str(home / "Empty"), ProgramW6432=str(home / "Empty"))
 
     def lay_out() -> None:
         """What the installer does on every install and update: python\\ and app\\ fresh, the wheels beside them."""
@@ -917,6 +914,42 @@ def test_install_without_freecad_removes_only_the_owned_copy(tmp_path, postinsta
     _wheels(root)
     assert postinstall.main(_install_argv(root, "scrimmage", plugins, freecad)) == 0
     assert ran == [("install", freecad), ("uninstall", freecad)]
+
+
+def test_freecad_copies_that_cant_be_inspected_are_removed_by_the_script(tmp_path, postinstall, pip_calls,
+                                                                         monkeypatch, capsys):
+    """Looking for this Scrimmage's copies failing (any exception, not only ImportError) never rolls Scrimmage back:
+    the removal runs anyway (FREECAD_SCRIPT only removes copies naming this Scrimmage) and status says not installed."""
+    root, plugins, freecad = _root(tmp_path), tmp_path / "plugins", tmp_path / "FreeCAD"
+    (root / "python").mkdir(parents=True, exist_ok=True)
+    (root / "python" / "python.exe").write_bytes(b"")
+    ran = []
+    monkeypatch.setattr(postinstall, "_run_freecad", lambda root_, action, freecad_to, log: ran.append(
+        (action, freecad_to)) or 0)
+
+    def broken(*a, **k):
+        raise RuntimeError("the FreeCAD folder couldn't be read")
+    monkeypatch.setattr(freecad_tools, "mod_dirs", broken)
+    assert postinstall._freecad_owned(root, freecad) is None
+    _wheels(root)
+    assert postinstall.main(_install_argv(root, "scrimmage", plugins, freecad)) == 0     # unticked on an update
+    assert ran == [("uninstall", freecad)]
+    assert "ADDON-FAILED" not in capsys.readouterr().out
+    assert postinstall.main(["status", "--root", str(root), "--plugins-to", str(plugins), "--freecad-to",
+                             str(freecad)]) == 0
+    assert capsys.readouterr().out == "\n"
+
+
+@pytest.mark.parametrize("script", ["INVENTOR_SCRIPT", "FREECAD_SCRIPT"])
+def test_addon_scripts_say_when_scrimmage_cant_be_loaded(script, tmp_path, postinstall):
+    """The add-on scripts run by the installed Python: Scrimmage failing to import is exit 2 with a short message,
+    not a traceback."""
+    (tmp_path / "scrimmage").mkdir()
+    (tmp_path / "scrimmage" / "__init__.py").write_text("raise RuntimeError('a broken install')\n", encoding="utf-8")
+    r = subprocess.run([sys.executable, "-c", getattr(postinstall, script), "install", str(tmp_path / "to"), "x"],
+                       capture_output=True, text=True, encoding="utf-8", cwd=tmp_path)     # -c: cwd's scrimmage first
+    assert r.returncode == 2
+    assert r.stderr.strip() == "Couldn't load Scrimmage: a broken install"
 
 
 def test_uninstall_removes_owned_freecad_copies(tmp_path, postinstall, monkeypatch, capsys):

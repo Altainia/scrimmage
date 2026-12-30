@@ -89,7 +89,11 @@ LOG_LINES = 20
 INVENTOR_SCRIPT = '''
 import sys
 from pathlib import Path
-from scrimmage import inventor_tools as t
+try:
+    from scrimmage import inventor_tools as t
+except Exception as e:
+    print(f"Couldn't load Scrimmage: {e}", file=sys.stderr)
+    sys.exit(2)
 action, to, key = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
 try:
     if action == "install":
@@ -109,7 +113,11 @@ except (t.InventorError, OSError) as e:
 FREECAD_SCRIPT = '''
 import sys
 from pathlib import Path
-from scrimmage import freecad_tools as t
+try:
+    from scrimmage import freecad_tools as t
+except Exception as e:
+    print(f"Couldn't load Scrimmage: {e}", file=sys.stderr)
+    sys.exit(2)
 action, base, owner = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
 try:
     if action == "install":
@@ -224,27 +232,30 @@ def _uninstall_rule(root: Path, plugins_to: Path, key: str, log: Path) -> int:
     return _run_inventor(root, "uninstall", plugins_to, key, log)
 
 
-def _freecad_owned(root: Path, freecad_to: Path) -> bool:
-    """Some Mod folder of the FreeCAD user folder freecad_to holds a copy of the add-on naming this Scrimmage. False
-    when scrimmage.freecad_tools can't be imported. install's Python started before pip wrote the editable install's
-    .pth (python\\ is fresh on every update), so root\\app, this Scrimmage's code, is looked in too."""
+def _freecad_owned(root: Path, freecad_to: Path) -> bool | None:
+    """Some Mod folder of the FreeCAD user folder freecad_to holds a copy of the add-on naming this Scrimmage: True or
+    False, or None when that can't be told (scrimmage.freecad_tools can't be imported, or looking failed). install's
+    Python started before pip wrote the editable install's .pth (python\\ is fresh on every update), so root\\app,
+    this Scrimmage's code, is looked in too."""
     app = str(root / "app")
     added = app not in sys.path
     if added:
         sys.path.append(app)
     try:
         from scrimmage import freecad_tools
-    except ImportError:
-        return False
+        return any(freecad_tools.owned_by(d / freecad_tools.ADDON_NAME, _scrimmage(root))
+                   for d in freecad_tools.mod_dirs(freecad_to))
+    except Exception:
+        return None
     finally:
         if added:
             sys.path.remove(app)
-    return any(freecad_tools.owned_by(d / freecad_tools.ADDON_NAME, _scrimmage(root))
-               for d in freecad_tools.mod_dirs(freecad_to))
 
 
 def _freecad_uninstall_rule(root: Path, freecad_to: Path, log: Path) -> int:
-    if not _freecad_owned(root, freecad_to):
+    """Remove this Scrimmage's copies of the add-on. When it can't be told whether there are any, the removal is run
+    anyway: FREECAD_SCRIPT's uninstall only removes copies whose marker names this Scrimmage."""
+    if _freecad_owned(root, freecad_to) is False:
         return 0
     return _run_freecad(root, "uninstall", freecad_to, log)
 
@@ -428,7 +439,7 @@ def installed_parts(root: Path, plugins_to: Path, freecad_to: Path) -> list[str]
     bundle = plugins_to / BUNDLE
     if bundle.is_dir() and _ours(root, bundle):
         parts.append("inventor")
-    if _freecad_owned(root, freecad_to):
+    if _freecad_owned(root, freecad_to) is True:        # None (can't tell) counts as not installed
         parts.append("freecad")
     return parts
 
