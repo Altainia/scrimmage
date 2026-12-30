@@ -1347,6 +1347,24 @@ def test_new_shuffle_changes_the_seed_in_the_file(test_page, tmp_path):
     page.click("#test-sweep-dialog [data-close]")
 
 
+def test_setup_drawn_again_keeps_a_focused_boxs_selection(test_page, tmp_path):
+    """A box with focus and its text selected (nothing typed yet) keeps the selection when Setup is drawn again, as a
+    run's states or a file write redraw it: typing then replaces the text rather than adding to it (a redraw between
+    a select-all and the typing made 30 and 20 into 3020)."""
+    path = _example(tmp_path, "intake", "spread.test.toml")
+    page, _ = test_page(path=path)
+    _open_setup(page)
+    page.wait_for_selector("#test-spread-count")
+    box = "#test-spread-offset_in-to"
+    page.focus(box)
+    page.evaluate("""(s) => { const el = document.querySelector(s); el.select(); window.__oldBox = el;
+      document.getElementById('test-partner').click(); }""", box)   # a partner robot: Setup drawn again, focus kept
+    page.wait_for_function("!window.__oldBox.isConnected")
+    got = page.evaluate("""() => { const el = document.activeElement;
+      return [el.id, el.selectionStart, el.selectionEnd, el.value.length]; }""")
+    assert got[0] == box[1:] and got[1] == 0 and got[2] == got[3] > 0, got
+
+
 def test_the_floor_spread_counts_runs_and_refuses_more_than_25(test_page, tmp_path):
     path = _example(tmp_path, "intake", "spread.test.toml")
     page, _ = test_page(path=path)
@@ -2255,7 +2273,7 @@ def test_setup_shows_the_robot_files_hanging_partner(test_page, tmp_path):
     expect(page.locator("#test-partner")).to_be_checked()
     expect(page.locator("#test-partner-hang")).to_have_value("chain_blue_center")
     expect(page.locator("#test-partner-along")).to_have_value(re.compile(r"^35\.433"))       # 0.9 m
-    expect(page.locator("#test-partner-across")).to_have_value(re.compile(r"^-1\.968"))     # -0.05 m
+    expect(page.locator("#test-partner-across")).to_have_value("-1.969")                    # -0.05 m (-1.9685 in)
     expect(page.locator("#test-partner-ahead")).to_be_hidden()
     page.fill("#test-partner-along", "30")
     page.press("#test-partner-along", "Enter")
@@ -2507,13 +2525,13 @@ def test_the_blocks_show_the_chosen_units_and_write_the_files_own(test_page, tmp
     before = path.read_bytes()
     saved = page.evaluate("__scrimmageTest.state.test")
     assert page.evaluate(SHOWN) == {
-        "move": [4, "in"], "drive": [0.9843, "ft"], "pressure": [60, "psi"], "element": [6.5, "in"],
+        "move": [4, "in"], "drive": [0.98, "ft"], "pressure": [60, "psi"], "element": [6.5, "in"],
         "clears": "robot clears trench (not on the field) by at least 2.5 in", "moved": "partner moved at least 10 in"}
     assert page.evaluate("__scrimmageTest.toJSON()") == saved
     page_units(page, "metric")
     page.wait_for_function("__scrimmageTest.workspace.getAllBlocks(false).find((b) => b.type === 'move').getFieldValue('TO') === 101.6")
     assert page.evaluate(SHOWN) == {
-        "move": [101.6, "mm"], "drive": [0.3, "m"], "pressure": [413.685, "kPa"], "element": [165.1, "mm"],
+        "move": [101.6, "mm"], "drive": [0.3, "m"], "pressure": [413.7, "kPa"], "element": [165.1, "mm"],
         "clears": "robot clears trench (not on the field) by at least 63.5 mm", "moved": "partner moved at least 254 mm"}
     assert page.evaluate("__scrimmageTest.toJSON()") == saved      # switching writes nothing
     page.wait_for_timeout(1000)
@@ -2534,7 +2552,7 @@ def test_the_blocks_show_the_chosen_units_and_write_the_files_own(test_page, tmp
     # and read back in Imperial as typed
     page_units(page, "imperial")
     page.wait_for_function("__scrimmageTest.workspace.getAllBlocks(false).find((b) => b.type === 'cond_partner_moved').getFieldValue('MOVED') === 4")
-    assert page.evaluate(SHOWN)["move"] == [1.9685, "in"]
+    assert page.evaluate(SHOWN)["move"] == [1.969, "in"]
 
 
 def test_a_new_move_in_metric_writes_meters(test_page, units):

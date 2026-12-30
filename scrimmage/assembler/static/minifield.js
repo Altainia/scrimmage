@@ -16,7 +16,7 @@
 // Test hook: window.__scrimmage.miniField = {toScreen(x, y) -> {x, y} page pixels (x, y in the field frame), robot,
 // objects, enabled}.
 
-import { fieldGeometry, fieldFrame, drawField, fieldPoly, outline, hull } from "./fieldpick.js";
+import { fieldGeometry, fieldFrame, fitField, drawField, fieldPoly, outline, hull } from "./fieldpick.js";
 import { units } from "./units.js";
 import { theme } from "./theme.js";
 
@@ -95,26 +95,25 @@ export class MiniField {
     const W = Math.max(120, Math.floor((parent && parent.clientWidth) || 300));
     if (W === this.width && !force) return;
     const b = this.geo.floor.bounds;
-    this.width = W;
-    this.scale = W / (b.maxx - b.minx);
-    this.height = Math.round((b.maxy - b.miny) * this.scale);
+    this.fit = fitField(b, W);
+    this.width = W;      // the parent's width, to see a change; the canvas is fit.W wide
+    this.scale = this.fit.scale;
+    this.height = this.fit.H;
     const dpr = window.devicePixelRatio || 1;
-    this.canvas.width = Math.round(W * dpr);
+    this.canvas.width = Math.round(this.fit.W * dpr);
     this.canvas.height = Math.round(this.height * dpr);
-    this.canvas.style.width = `${W}px`;
+    this.canvas.style.width = `${this.fit.W}px`;
     this.canvas.style.height = `${this.height}px`;
     this.dpr = dpr;
     this.draw();
   }
 
   toPx(x, y) {
-    const b = this.geo.floor.bounds;
-    return [(x - b.minx) * this.scale, (b.maxy - y) * this.scale];
+    return this.fit.wpx(x, y);
   }
 
   toField(px, py) {
-    const b = this.geo.floor.bounds;
-    return [b.minx + px / this.scale, b.maxy - py / this.scale];
+    return this.fit.toWorld(px, py);
   }
 
   setRobot(x, y, headingDeg) {
@@ -224,7 +223,7 @@ export class MiniField {
 
   draw() {
     if (!this.width) return;
-    const ctx = this.ctx, W = this.width, H = this.height;
+    const ctx = this.ctx, W = this.fit.W, H = this.height;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     const c = theme.color;

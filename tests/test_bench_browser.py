@@ -630,7 +630,7 @@ def test_a_length_shows_in_the_units_and_is_written_as_the_file_writes_it(make_b
     before_switch = f.read_text()
     page_units(page, "imperial")                # shown again in inches; nothing is written
     page.wait_for_function("(s) => document.querySelector(s).value === '5'", arg=top)
-    assert page.input_value(bottom) == "4.33071"
+    assert page.input_value(bottom) == "4.331"      # 110 mm: the read-out's places, not 4.33071
     assert page.text_content("#bench-all [data-field='wheel.top.diameter'] .unit") == "in"
     page.press(top, "Enter")                    # unchanged: written back exactly
     page.wait_for_timeout(500)

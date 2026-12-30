@@ -10,7 +10,7 @@ import { h, api, edit, undo, notice, store, fmt, showMeasure, readMeasure, measu
 import { units } from "./units.js";
 import { theme } from "./theme.js";
 import { i18n, t } from "./i18n.js";
-import { fieldGeometry, fieldFrame, drawField, drawSides, fieldPoly, robotFootprint } from "./fieldpick.js";
+import { fieldGeometry, fieldFrame, fitField, drawField, drawSides, fieldPoly, robotFootprint } from "./fieldpick.js";
 import { code, els, loadState, loadView, FIELD_NAME } from "./code.js";
 
 // The robot is drawn in a color nothing on a field uses (dark slate with a white triangle; light gray with a dark one
@@ -69,14 +69,14 @@ export function drawPicture() {
   if (!els || !s || !s.start.picked || !s.start.pose || !code.view || els.canvas.hidden) return;
   const { geo, foot } = fieldFor(code.view);
   const b = geo.floor.bounds;
-  const W = Math.max(200, Math.min(640, Math.floor(els.canvas.parentElement.clientWidth || 480)));
-  const scale = W / (b.maxx - b.minx), H = Math.round((b.maxy - b.miny) * scale);
+  const fit = fitField(b, Math.max(200, Math.min(640, Math.floor(els.canvas.parentElement.clientWidth || 480))));
+  const { W, H } = fit;
   const dpr = window.devicePixelRatio || 1;
   els.canvas.width = Math.round(W * dpr); els.canvas.height = Math.round(H * dpr);
   els.canvas.style.width = `${W}px`; els.canvas.style.height = `${H}px`;
   const ctx = els.canvas.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const toPx = (x, y) => [(x - b.minx) * scale, (b.maxy - y) * scale];
+  const toPx = fit.wpx;
   const ff = fieldFrame(geo), fpx = (x, y) => toPx(ff.x(x), ff.y(y));   // the start is in the field frame
   ctx.fillStyle = theme.color("--field-surround"); ctx.fillRect(0, 0, W, H);
   drawField(ctx, geo, toPx);
@@ -115,7 +115,7 @@ async function openPicker() {
   const d = dlg;
   const st0 = code.state.start;
   const cur = { x: st0.pose ? st0.pose[0] : null, y: st0.pose ? st0.pose[1] : null, heading: st0.pose ? st0.pose[2] : 0 };
-  let view = await loadView(), geo = null, foot = [], W = 0, H = 0, scale = 1, b = null, ff = null;
+  let view = await loadView(), geo = null, foot = [], W = 0, H = 0, scale = 1, b = null, ff = null, fit = null;
   let changingField = false;
 
   return new Promise((resolve) => {
@@ -216,8 +216,8 @@ async function openPicker() {
       ff = fieldFrame(geo);
       b = geo.floor.bounds;
       const maxW = Math.min(980, window.innerWidth * 0.92 - 48), maxH = Math.max(220, window.innerHeight * 0.92 - 330);
-      scale = Math.min(maxW / (b.maxx - b.minx), maxH / (b.maxy - b.miny));
-      W = Math.round((b.maxx - b.minx) * scale); H = Math.round((b.maxy - b.miny) * scale);
+      fit = fitField(b, maxW, maxH);
+      ({ scale, W, H } = fit);
       const dpr = window.devicePixelRatio || 1;
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
       canvas.style.width = `${W}px`; canvas.style.height = `${H}px`;
@@ -225,9 +225,9 @@ async function openPicker() {
     }
     // the drawing is the world's (wpx: world meters to pixels); cur and the boxes are in the field frame (fieldFrame):
     // toPx and toField take and give field-frame meters
-    const wpx = (x, y) => [(x - b.minx) * scale, (b.maxy - y) * scale];
+    const wpx = (x, y) => fit.wpx(x, y);
     const toPx = (x, y) => wpx(ff.x(x), ff.y(y));
-    const toField = (px, py) => [ff.x(b.minx + px / scale), ff.y(b.maxy - py / scale)];
+    const toField = (px, py) => { const [x, y] = fit.toWorld(px, py); return [ff.x(x), ff.y(y)]; };
 
     function draw() {
       ctx.clearRect(0, 0, W, H);

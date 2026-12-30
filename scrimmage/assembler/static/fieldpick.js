@@ -129,6 +129,25 @@ export function fieldGeometry(view) {
   return { floor: { minx: fr.minx, maxx: fr.maxx, miny: fr.miny, maxy: fr.maxy, poly, bounds }, outlines };
 }
 
+// Room around the field for the grid's labels, in CSS pixels: they are text, so their room can't scale with the field
+// (a border in meters left a small map, Drive's Poke map, too little for "-10"). Left of the field for the y labels,
+// below it for the x labels, and right of it for half of the last x label, the one naming the unit.
+export const LABEL_ROOM = { left: 26, right: 18, bottom: 16 };
+
+// The field's bounds (fieldGeometry's floor.bounds, world meters) fitted into at most maxW x maxH CSS pixels with the
+// labels' room: { scale (pixels per meter), W, H, wpx(x, y) -> [px, py], toWorld(px, py) -> [x, y] }.
+export function fitField(b, maxW, maxH = Infinity) {
+  const { left, right, bottom } = LABEL_ROOM;
+  const bw = b.maxx - b.minx, bh = b.maxy - b.miny;
+  const scale = Math.max(1, Math.min((maxW - left - right) / bw, (maxH - bottom) / bh));
+  const W = Math.floor(left + bw * scale + right), H = Math.floor(bh * scale + bottom);
+  return {
+    scale, W, H,
+    wpx: (x, y) => [left + (x - b.minx) * scale, (b.maxy - y) * scale],
+    toWorld: (px, py) => [b.minx + (px - left) / scale, b.maxy - py / scale],
+  };
+}
+
 // WPILib 2027's field frame, which every number shown or typed uses: the origin at the floor's center and the frame
 // turned 180° from the drawing's (the world's, blue alliance wall on the left), so +x points at the blue wall (left in
 // the drawing) and +y down. Each axis turns on its own: x(v) is a world x as a field x and back again (the turn is its
@@ -241,12 +260,12 @@ function drawAxes(ctx, lx, ly) {
   ctx.fillText("x", -arm - 3, 0); ctx.textAlign = "center"; ctx.fillText("y", 0, arm + 8);
   ctx.font = "10px system-ui, sans-serif";
   ctx.textAlign = "right"; ctx.textBaseline = "top"; ctx.fillText("0°", -arm - 3, 6);
-  ctx.fillText("+θ", -arc * 0.72 - 3, arc * 0.72 + 1);
+  ctx.fillText("+θ", -arc * 0.72 - 3, 18);   // below 0°'s line (top 6, 10 px font), so no font's widths make them touch
   ctx.restore();
 }
 
 // The plain field's halves: blue (x below the middle, the blue alliance wall at x = 0) and red, with the center
-// line and BLUE / RED labels, over the floor drawField drew. The start picker uses it when no [range] is chosen.
+// line and BLUE / RED labels (RED clear of the axes legend), over the floor drawField drew. The start picker uses it when no [range] is chosen.
 export function drawSides(ctx, geometry, toCanvas) {
   const fr = geometry.floor, mid = (fr.minx + fr.maxx) / 2, c = theme.color;
   fieldPoly(ctx, toCanvas, [[fr.minx, fr.miny], [mid, fr.miny], [mid, fr.maxy], [fr.minx, fr.maxy]], c("--field-blue", 0.16), null);
@@ -259,7 +278,9 @@ export function drawSides(ctx, geometry, toCanvas) {
   ctx.font = "700 12px system-ui, sans-serif"; ctx.textBaseline = "top";
   const [lx, ly] = toCanvas(fr.minx, fr.maxy), [rx] = toCanvas(fr.maxx, fr.maxy);
   ctx.fillStyle = c("--accent-strong"); ctx.textAlign = "left"; ctx.fillText(t("BLUE"), lx + 6, ly + 5);
-  ctx.fillStyle = c("--field-red-text"); ctx.textAlign = "right"; ctx.fillText(t("RED"), rx - 6, ly + 5);
+  // RED left of the axes legend, which has the same corner (drawAxes: its "x" ends arm + 3 px left of its corner)
+  const legend = AXES_LEGEND.inset + AXES_LEGEND.arm + 14;
+  ctx.fillStyle = c("--field-red-text"); ctx.textAlign = "right"; ctx.fillText(t("RED"), rx - legend - 6, ly + 5);
   ctx.restore();
 }
 
@@ -332,15 +353,13 @@ export async function openFieldPicker({ step, check, spec, setSpec }) {
 
   // canvas size: fit the field into the dialog, keeping its aspect
   const maxW = Math.min(1100, window.innerWidth * 0.94 - 48), maxH = Math.max(220, window.innerHeight * 0.94 - 250);
-  const bw = b.maxx - b.minx, bh = b.maxy - b.miny;
-  const scale = Math.min(maxW / bw, maxH / bh);
-  const W = Math.round(bw * scale), H = Math.round(bh * scale);
+  const fit = fitField(b, maxW, maxH), { scale, W, H } = fit;
   // the drawing is the world's (wpx: world meters to pixels); the check's numbers are in the field frame (fieldFrame):
   // toPx and toField take and give field-frame meters, and a field-frame heading is turned for the drawing (ff.heading)
   const ff = fieldFrame(geo);
-  const wpx = (x, y) => [(x - b.minx) * scale, (b.maxy - y) * scale];
+  const wpx = fit.wpx;
   const toPx = (x, y) => wpx(ff.x(x), ff.y(y));
-  const toField = (px, py) => [ff.x(b.minx + px / scale), ff.y(b.maxy - py / scale)];
+  const toField = (px, py) => { const [x, y] = fit.toWorld(px, py); return [ff.x(x), ff.y(y)]; };
 
   const canvas = h("canvas", { id: "field-canvas", class: "field-canvas", tabindex: "0", role: "application", width: String(W), height: String(H),
     style: `width:${W}px;height:${H}px` });

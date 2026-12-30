@@ -523,7 +523,7 @@ def test_the_readouts_and_the_push_force_follow_the_units(drive_page):
     page.wait_for_function("document.querySelector('#drive-readouts').textContent.includes(' m ·')")
     assert "m/s" in page.text_content("#drive-readouts")
     assert page.inner_text("#push-force-unit") == "N"
-    assert page.input_value("#push-force") == "222.411"                # the force just pushed, now in newtons
+    assert page.input_value("#push-force") == "222.4"                  # the force just pushed, now in newtons
     page.fill("#push-force", "100 N")
     page.click("#push-go")
     page.wait_for_function("window.sent.filter((d) => d.includes('\"push\"')).length === 2")
