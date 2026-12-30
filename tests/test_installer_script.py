@@ -753,7 +753,7 @@ def test_workflow_smoke_tests_install_and_uninstall():
     wf = _workflow()
     job = next(iter(wf["jobs"].values()))
     text = _steps_text()
-    assert '/VERYSILENT' in text and '/COMPONENTS="scrimmage,robot"' in text and "/SUPPRESSMSGBOXES" in text
+    assert '/VERYSILENT' in text and '/COMPONENTS="scrimmage,robot,freecad"' in text and "/SUPPRESSMSGBOXES" in text
     assert re.search(r"scrimmage\.exe\W+bench run", text) and r"examples\bench\pinch_car.toml" in text
     assert 'import scrimmage_lockstep' in text
     assert 'GetFolderPath("MyDocuments")) "Scrimmage"' in text and r'"$docs\examples"' in text
@@ -762,8 +762,8 @@ def test_workflow_smoke_tests_install_and_uninstall():
     assert '"-s -P -m scrimmage edit"' in text and "CreateShortcut(" in text
     # an update with Robot code unticked, between the install's checks and the uninstall
     smoke = next(s["run"] for s in job["steps"] if "unins000.exe" in s.get("run", ""))
-    update = smoke.index("""'/COMPONENTS="scrimmage"'""")
-    assert smoke.index('/COMPONENTS="scrimmage,robot"') < smoke.index("import scrimmage_lockstep;") < update
+    update = smoke.index("""'/COMPONENTS="scrimmage,freecad"'""")
+    assert smoke.index('/COMPONENTS="scrimmage,robot,freecad"') < smoke.index("import scrimmage_lockstep;") < update
     assert update < smoke.index("unins000.exe")
     before, after = smoke[:update], smoke[update:smoke.index("unins000.exe")]
     assert "$sentinel" in before and r"$docs\examples" in before                        # dropped before the update
@@ -774,13 +774,14 @@ def test_workflow_smoke_tests_install_and_uninstall():
     # parts changes with /MODIFY, between the update's checks and the uninstall
     bench_after_update = re.search(r"bench run[^\n]*\n[^\n]*after the update", smoke).start()
     modify = [m.start() for m in re.finditer(r'"/MODIFY"', smoke)]
-    assert len(modify) == 3 and bench_after_update < modify[0] < smoke.index("unins000.exe")
+    assert len(modify) == 5 and bench_after_update < modify[0] < smoke.index("unins000.exe")
     runs = [smoke[a:b] for a, b in zip(modify, modify[1:] + [smoke.index("unins000.exe")])]
-    add, remove, nothing = runs
-    assert '/COMPONENTS="scrimmage,robot"' in add and '/COMPONENTS="scrimmage"' in remove and "/COMPONENTS" not in nothing
+    add, remove, nothing, fc_remove, fc_add = runs
+    assert '/COMPONENTS="scrimmage,robot,freecad"' in add and '/COMPONENTS="scrimmage,freecad"' in remove
+    assert "/COMPONENTS" not in nothing
     for run in runs:
         assert "/VERYSILENT" in run and "/CURRENTUSER" in run and "$marker" in run and "ExitCode" in run
-    assert smoke.count("Stopwatch]::StartNew()") == 3 and smoke.count("seconds") >= 3          # each run is timed
+    assert smoke.count("Stopwatch]::StartNew()") == 5 and smoke.count("seconds") >= 5          # each run is timed
     assert "$marker" in smoke[:modify[0]] and r"$dir\python" in smoke[:modify[0]]       # dropped before the first
     assert "Scrimmage guides.url" in smoke[:modify[0]] and "Remove-Item" in smoke[:modify[0]]
     assert re.search(r'import scrimmage_lockstep"[^\n]*\n\s*if \(\$LASTEXITCODE -ne 0\)', add)
@@ -796,6 +797,34 @@ def test_workflow_smoke_tests_install_and_uninstall():
     assert "ScrimmageSetup-" in str(release[0]["with"]["files"])
     perms = wf.get("permissions", {}) | job.get("permissions", {})
     assert perms.get("contents") == "write"
+
+
+def test_workflow_smoke_tests_the_freecad_add_on():
+    job = next(iter(_workflow()["jobs"].values()))
+    smoke = next(s["run"] for s in job["steps"] if "unins000.exe" in s.get("run", ""))
+    # a stand-in freecadcmd.exe is made, and no FreeCAD data folder exists, before the first install
+    first = smoke.index('/COMPONENTS="scrimmage,robot,freecad"')
+    standin = smoke.index(r"Programs\FreeCAD 1.1\bin")
+    assert standin < smoke.index("freecadcmd.exe") < smoke.index(r'Remove-Item -Recurse -Force -LiteralPath "$env:APPDATA\FreeCAD"') < first
+    # after it: the add-on's files, its marker (compared case-insensitively) and the offered-parts record
+    after_first = smoke[first:smoke.index("PYTHONNOUSERSITE")]
+    assert r"$env:APPDATA\FreeCAD\v1-1\Mod\Scrimmage" in smoke and r"package.xml" in after_first
+    assert "INSTALLED_BY.json" in after_first and "-ieq" in after_first
+    assert r"$dir\python\Scripts\scrimmage.exe" in after_first
+    assert "OfferedParts" in after_first and "freecad" in after_first.split("OfferedParts", 1)[1]
+    # every /COMPONENTS run names freecad (a /MODIFY that left it out would remove it), except the one removing it
+    modify = [m.start() for m in re.finditer(r'"/MODIFY"', smoke)]
+    comps = re.findall(r"/COMPONENTS=\"([^\"]*)\"", smoke)
+    assert comps == ["scrimmage,robot,freecad", "scrimmage,freecad", "scrimmage,robot,freecad",
+                     "scrimmage,freecad", "scrimmage", "scrimmage,freecad"]
+    nothing_run, remove_run, add_run = (smoke[modify[2]:modify[3]], smoke[modify[3]:modify[4]],
+                                        smoke[modify[4]:smoke.index("unins000.exe")])
+    assert "OfferedParts" in nothing_run                                       # [Registry] ran on the parts changes
+    assert "Test-Path -LiteralPath $addOn)" in remove_run and "is still there" in remove_run
+    assert "package.xml" in add_run and "INSTALLED_BY.json" in add_run
+    # after the uninstall: the add-on folder and HKCU:\Software\Scrimmage are gone
+    gone = smoke[smoke.index("unins000.exe"):]
+    assert "$addOn" in gone and r"HKCU:\Software\Scrimmage" in gone
 
 
 def test_version_info_is_numeric():
