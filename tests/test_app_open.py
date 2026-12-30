@@ -6,10 +6,11 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 
-from scrimmage.assembler import recent
+from scrimmage.assembler import app_files, recent
 from scrimmage.assembler.server import App, classify
 from test_assembler_server import Client
 
@@ -312,6 +313,7 @@ def test_browse_gives_a_path_bar_the_other_files_and_places_to_jump_to(tmp_path,
     folders of files opened lately, and on Windows each drive."""
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
+    monkeypatch.setattr(app_files, "_known_folder", lambda key: None)   # Windows' own answer: its own test below
     (tmp_path / "home" / "Documents").mkdir(parents=True)
     proj = tmp_path / "proj"
     (proj / "src").mkdir(parents=True)
@@ -332,6 +334,48 @@ def test_browse_gives_a_path_bar_the_other_files_and_places_to_jump_to(tmp_path,
     assert c.call("POST", "/api/app/open", {"path": str(proj / "robot.toml")})[0] == 200
     b = c.get(f"/api/app/browse?dir={tmp_path}")[1]
     assert {"key": "recent", "name": "proj", "path": str(proj)} in b["places"]
+
+
+def test_browse_places_follow_windows_when_it_has_moved_documents(tmp_path, start, monkeypatch):
+    """OneDrive (or a school's policy) can move Documents, Desktop and Downloads out of the home folder: the places are
+    where Windows says they are, and the home folder's own one only when Windows doesn't say."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
+    (tmp_path / "home" / "Documents").mkdir(parents=True)
+    (tmp_path / "home" / "Downloads").mkdir(parents=True)
+    moved = tmp_path / "home" / "OneDrive" / "Documents"
+    moved.mkdir(parents=True)
+    monkeypatch.setattr(app_files, "_known_folder", lambda key: moved if key == "documents" else None)
+    b = start().get(f"/api/app/browse?dir={tmp_path}")[1]
+    places = {p["key"]: p["path"] for p in b["places"]}
+    assert places["documents"] == str(moved)
+    assert places["downloads"] == str(tmp_path / "home" / "Downloads")   # Windows didn't say: the home folder's
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows' known folders")
+def test_known_folders_on_windows_are_folders():
+    docs = app_files._known_folder("documents")
+    assert docs is not None and docs.is_absolute() and docs.is_dir()
+
+
+def test_browse_takes_a_path_pasted_with_quotes(tmp_path, start):
+    """Explorer's Copy as path puts quotes around the path; spaces around it are dropped too."""
+    folder = tmp_path / "team code"
+    folder.mkdir()
+    c = start()
+    for typed in (f'"{folder}"', f'  "{folder}"  ', f"  {folder}  "):
+        s, b = c.get(f"/api/app/browse?dir={quote(typed)}")
+        assert s == 200 and b["dir"] == str(folder), typed
+
+
+@pytest.mark.skipif(os.name != "nt", reason="drive letters")
+def test_browse_takes_a_bare_drive_as_its_top(tmp_path, start):
+    """A bare `C:` means the top of the drive to a student (to Windows it's that drive's current folder)."""
+    drive = Path(str(tmp_path)[:2])
+    c = start()
+    for typed in (str(drive), str(drive).lower()):
+        s, b = c.get(f"/api/app/browse?dir={quote(typed)}")
+        assert s == 200 and b["dir"] == str(drive) + "\\", typed
 
 
 def test_browse_lists_at_most_some_other_files_and_says_how_many_more(tmp_path, start, monkeypatch):

@@ -103,6 +103,34 @@ CHOOSER_KINDS = {"bench": ("session",), "part": ("import",), "test": ("test",), 
 CHOOSER_MAX = 40        # files in one chooser
 OTHER_MAX = 200         # other files (not opened here) a folder's listing shows, greyed
 RECENT_PLACES = 5       # folders of files opened lately among Browse's places
+# Windows' known folders for Browse's places: OneDrive (or a school's policy) can move them out of the home folder
+KNOWN_FOLDERS = {"desktop": "B4BFCC3A-DB2C-424C-B029-7FE99A87C641",
+                 "documents": "FDD39AD0-238F-46AF-ADB4-6C85480369C7",
+                 "downloads": "374DE290-123F-4565-9164-39C4925E467B"}
+
+
+def _known_folder(key: str) -> Path | None:
+    """Where Windows keeps the user's Desktop, Documents or Downloads (SHGetKnownFolderPath); None elsewhere, or when
+    Windows doesn't say."""
+    if os.name != "nt":
+        return None
+    import ctypes
+    import uuid
+
+    class GUID(ctypes.Structure):
+        _fields_ = [("Data1", ctypes.c_uint32), ("Data2", ctypes.c_uint16), ("Data3", ctypes.c_uint16),
+                    ("Data4", ctypes.c_ubyte * 8)]
+    u = uuid.UUID(KNOWN_FOLDERS[key])
+    guid = GUID(u.fields[0], u.fields[1], u.fields[2], (ctypes.c_ubyte * 8).from_buffer_copy(u.bytes[8:]))
+    found = ctypes.c_wchar_p()
+    try:
+        hr = ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(guid), 0, None, ctypes.byref(found))
+    except (OSError, AttributeError):
+        return None
+    try:
+        return Path(found.value) if hr == 0 and found.value else None
+    finally:
+        ctypes.windll.ole32.CoTaskMemFree(found)
 EXAMPLES_ROOT = Path(__file__).resolve().parents[2] / "examples"   # the examples beside the code
 SCAN_MAX = 200          # .toml files read while looking (a big folder isn't read to the end)
 ROBOT_KEYS = ("part", "robot", "model", "range", "drivetrain")      # a robot config has one of these at the top
@@ -345,9 +373,9 @@ class FilesMixin:
 
     def _places(self) -> list[dict]:
         """Where the explorer can jump ({key, name, path}; the page words each key): the working folder ("here"),
-        home and its Desktop, Documents and Downloads, the examples, the team's CAD and code folders when set, the
-        folders of files opened lately ("recent", a few), and on Windows each drive ("drive"). Only folders that are
-        there."""
+        home, the Desktop, Documents and Downloads (where Windows keeps them, else in home), the examples, the team's
+        CAD and code folders when set, the folders of files opened lately ("recent", a few), and on Windows each drive
+        ("drive"). Only folders that are there."""
         out: list[dict] = []
         seen: set[str] = set()
 
@@ -363,7 +391,8 @@ class FilesMixin:
         home = Path.home()
         add("home", home)
         for key, sub in (("desktop", "Desktop"), ("documents", "Documents"), ("downloads", "Downloads")):
-            add(key, home / sub)
+            known = _known_folder(key)
+            add(key, known if known is not None and known.is_dir() else home / sub)
         add("examples", self.cwd / "examples" if (self.cwd / "examples").is_dir() else EXAMPLES_ROOT)
         for name, path in teamfolders.folders().items():
             if path is not None:
