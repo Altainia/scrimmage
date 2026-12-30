@@ -162,3 +162,37 @@ def test_main_gives_each_run_its_address_in_its_environment(tmp_path, monkeypatc
     test_local.main(["-n", "2", "--out", str(tmp_path), "--no-isolate"])
     assert seen["realtime"] is None
     assert len({seen[n] for n in ("shard-1-of-2", "shard-2-of-2", "apart")} - {None}) == 3
+
+
+def _fake_run(tmp_path, monkeypatch, ok):
+    """main over fake runs, each leaving a file in its temp folder and a report, with the summary's verdict ok."""
+    class Done:
+        returncode = 0
+
+        def __init__(self, cmd, **kw):
+            base = Path(_opt(cmd, "--basetemp"))
+            base.mkdir(parents=True)
+            (base / "left.txt").write_text("x")
+            Path(_opt(cmd, "--shard-report")).write_text("{}")
+
+        def poll(self):
+            return 0
+    monkeypatch.setattr(test_local.subprocess, "Popen", Done)
+    monkeypatch.setattr(test_local.time, "sleep", lambda s: None)
+    monkeypatch.setattr(test_local.ci_summary, "summarize", lambda *a: (ok, "verdict"))
+    return test_local.main(["-n", "2", "--out", str(tmp_path), "--no-isolate"])
+
+
+def test_a_passing_run_deletes_its_temp_folders_and_keeps_the_logs_and_reports(tmp_path, monkeypatch):
+    """The shards' temp folders (Java builds, test robots) come to hundreds of MB a run; nothing in them is needed
+    once every test has passed."""
+    assert _fake_run(tmp_path, monkeypatch, ok=True) == 0
+    assert not (tmp_path / "tmp").exists()
+    assert {p.name for p in tmp_path.glob("*.json")} == {"shard-1-of-2.json", "shard-2-of-2.json", "apart.json",
+                                                         "realtime.json"}
+    assert len(list(tmp_path.glob("*.log"))) == 4
+
+
+def test_a_failing_run_keeps_its_temp_folders_to_look_at(tmp_path, monkeypatch):
+    assert _fake_run(tmp_path, monkeypatch, ok=False) == 1
+    assert len(list((tmp_path / "tmp").glob("*/left.txt"))) == 4
