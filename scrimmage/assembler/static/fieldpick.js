@@ -260,7 +260,7 @@ function drawAxes(ctx, lx, ly) {
   ctx.fillText("x", -arm - 3, 0); ctx.textAlign = "center"; ctx.fillText("y", 0, arm + 8);
   ctx.font = "10px system-ui, sans-serif";
   ctx.textAlign = "right"; ctx.textBaseline = "top"; ctx.fillText("0°", -arm - 3, 6);
-  ctx.fillText("+θ", -arc * 0.72 - 3, arc * 0.72 + 1);
+  ctx.fillText("+θ", -arc * 0.72 - 3, 18);   // below 0°'s line (top 6, 10 px font), so no font's widths make them touch
   ctx.restore();
 }
 
