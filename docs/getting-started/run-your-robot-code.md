@@ -3,76 +3,66 @@
 For programmers who want their team's real robot code (Java or Python) to drive a simulated robot, with motors,
 wheels, friction and a sagging battery, before the real robot exists.
 
-[← All guides](README.md) · Needs: [the install](install.md), the robot-code line of step 3 (and, for Java,
-WPILib 2027 and `scrimmage java build`)
+[← All guides](README.md) · Needs: [the install](install.md) with robot code (the Windows installer's **Robot code**
+part, or the robot-code line of the source install's step 3); for Java, WPILib 2027 too
 
 Your robot code doesn't change. Scrimmage pretends to be the robot's hardware: it reads your motor commands and
 sends back encoder counts, gyro angles and battery voltage from the physics.
 
-## 1. Run an example first
-
-Before your own code, make sure an example runs on your computer. In the `scrimmage` folder, with the venv active:
-
-**Installed with the Windows installer?** Use **Scrimmage terminal**. It starts in `Documents\Scrimmage`, where the installer copied the `examples`, `configs` and `scenarios` folders, so the commands in this guide work as written. They're your copies: change them as you like, and updates leave them alone. Java teams: run **Build Scrimmage's Java support** from the Start menu once first.
-
-| Your team uses | Run | Takes about |
-|---|---|---|
-| Java | `scrimmage run scenarios/java_kitbot_auto.toml` | 10 s (the first time, a few minutes of Gradle downloads) |
-| Python (RobotPy) | `scrimmage run scenarios/kitbot_auto.toml` | a few seconds |
-
 Scrimmage runs WPILib 2027 robot code (Java 25, GradleRIO 2027). A WPILib 2026 Java project is refused with a message
 that says so, naming its vendor libraries that are for 2026 too: update it to WPILib 2027 first, and each vendor
-library to its 2027 release. Some example robots wait for their vendors' WPILib 2027 releases, and each config says
-so at its top: the `configs/fastmode*.toml` robots (PathPlanner). The ones that run now are the kitbot
-(`configs/kitbot.toml`, `configs/java_kitbot.toml`), `configs/elevator_arm.toml`, `configs/range_practice.toml`, the
-MAXSwerve robots (`configs/maxswerve.toml`, Java, and `configs/maxswerve_py.toml`, RobotPy, both on REVLib 2027), the
-Phoenix 6 swerve (`configs/swerve.toml`, on Phoenix 6 2027) and `examples/robotpy_hubshift/hubshift.toml`.
+library to its 2027 release.
 
-Each runs the example robot's autonomous routine with no window and ends with a verdict:
+## 1. Run an example first
 
-```
-PASS  java_kitbot_auto.toml
-  ok   [auto] pose within 0.67 ft and 1.6° of target (x=14.288 ft, y=-2.672 ft, heading=-91.6°)
-  ...
-report: runs/java_kitbot_auto-20261221-114318/report.md
-```
+Before your own code, make sure an example runs on your computer.
 
-Open the `report.md` it names: the checks, and a picture of the path the robot drove from above.
+1. Open Scrimmage (on Windows, **Scrimmage** in the Start menu; from the source code, `scrimmage edit` as in
+   [the install](install.md#4-start-scrimmage-and-check-that-it-works)).
+2. Press **Open ▾** at the top right, then **Browse…**. Go into `scenarios` and open `java_kitbot_auto.toml` (Java)
+   or `kitbot_auto.toml` (Python). The page opens on the **Scenario** tab: a short script that runs the example
+   robot's autonomous routine.
+3. **Java teams, the first time:** click the **Robot** tab, then **Robot code** above the 3D view. Under **Ready to
+   start?**, press **Build it** (Scrimmage's Java helper, about 10 s) and then **Build now** (the robot project; the
+   first build downloads libraries for a few minutes). Then go back to the **Scenario** tab. (On Windows,
+   **Build Scrimmage's Java support** in the Start menu also builds the helper.)
+4. Press **▶ Run** on the right. A Python robot takes a few seconds, the Java one about 10 s. The run ends
+   **Passed**, with each check and its message, such as
+   `pose within 0.67 ft and 1.6° of target (x=14.288 ft, y=-2.672 ft, heading=-91.6°)`, and a picture of the path
+   the robot drove from above.
+
+The other example robots that run on WPILib 2027 are in the `configs` folder: `elevator_arm.toml`,
+`range_practice.toml`, the REV MAXSwerve robots (`maxswerve.toml`, Java, and `maxswerve_py.toml`, RobotPy), the
+Phoenix 6 swerve (`swerve.toml`) and `examples/robotpy_hubshift/hubshift.toml`. The `configs/fastmode*.toml` robots
+need PathPlanner, which has no WPILib 2027 release ([#290](https://github.com/Altainia/scrimmage/issues/290)).
 
 ## 2. Drive it yourself
 
-```bash
-scrimmage edit configs/java_kitbot.toml   # or configs/kitbot.toml
-```
-
-A page opens in your web browser. Click the **Drive** tab, then **Start**. Pick **Teleop**, press **Enter** to enable,
-and drive with the keyboard (WASD and IJKL act as an Xbox controller's two sticks) or a plugged-in gamepad. **Space**
-disables. You can drag the robot around, pause, and record a drive. [docs/guide/drive.md](../guide/drive.md) has every control.
+Open `configs/java_kitbot.toml` (or `configs/kitbot.toml`) with **Open ▾** › **Browse…**. Click the **Drive** tab,
+then **Start**. Pick **Teleop**, press **Enter** to enable, and drive with the keyboard (WASD and IJKL act as an Xbox
+controller's two sticks) or a plugged-in gamepad. **Space** disables. You can drag the robot around, pause, and record
+a drive. [The Drive tab guide](../guide/drive.md) has every control.
 
 ## 3. Your own robot
 
-You need a robot config: a text file that says what the robot is made of (a chassis, swerve modules, an arm...) and
-which CAN ID each part has. Where it lives depends on your team:
+You need a robot file (a "robot config"): a text file that says what the robot is made of (a chassis, swerve modules,
+an arm...) and which CAN ID each part has. Where it lives depends on your team:
 
 - **Your team uses team folders** (the usual way when CAD and programming share files): robot files live in the
-  team's **CAD folder**, and robot projects in its **code folder**. On each computer, set both once: run
-  `scrimmage edit`, open **Settings**, and press **Where the CAD and code folders are…** (see
-  [the install, step 3](install.md#3-install-the-parts-you-need)). Then make or open the robot file in the CAD
-  folder, and point it at your project in the code folder (below): the file says "the code folder" instead of this
+  team's **CAD folder**, and robot projects in its **code folder**. Set both once on each computer
+  ([team folders](install.md#team-folders-optional)). The robot file then says "the code folder" instead of this
   laptop's path, so it works on every computer.
-- **On your own**: keep it in a `sim` folder inside your robot project, so it's saved with your code (the steps below
-  do this).
+- **On your own**: keep it in a `sim` folder inside your robot project, so it's saved with your code.
 
-**Make one from a template.** In a terminal in your robot project's folder (with Scrimmage's venv active: run
-`source <path to scrimmage>/.venv/bin/activate` first; installed with the Windows installer? Use **Scrimmage terminal** and `cd` to your robot project's folder):
+**Make one from a template.** Press **Open ▾**, then **New robot…**. Under **Start from**, pick **Swerve drive (four
+modules)** (CTRE: SDS MK4i, Krakens), **Swerve drive with REV motors** (REV MAXSwerve) or **Tank drive (two sides)**.
+Type a **File name** such as `robot` and press **Create**. The Robot tab opens on the new robot in 3D.
 
-```bash
-mkdir sim
-scrimmage edit sim/robot.toml --new swerve           # CTRE swerve (SDS MK4i, Krakens)
-```
-
-For other robots, use `--new swerve-rev` (REV MAXSwerve) or `--new differential` (tank drive). The page that
-opens shows the robot in 3D. Press Ctrl+C in the terminal when you're done with it.
+The page makes the file in the folder Scrimmage started in (`Documents\Scrimmage` with the Windows installer). It
+can't make it in another folder, or make a folder ([#184](https://github.com/Altainia/scrimmage/issues/184)).
+To keep the file with your code or in the CAD folder, move it there now, before the next step: make the `sim` folder
+in your file manager (File Explorer on Windows, Files on Linux), move `robot.toml` into it, then open it from there
+with **Open ▾** › **Browse…**.
 
 **Point it at your code.** On the page, click **Robot code** above the 3D view (the switch beside **3D view**).
 It has three numbered parts (a picture is in [the assembler guide](../guide/assembler.md#the-robot-code-panel)):
@@ -84,8 +74,8 @@ It has three numbered parts (a picture is in [the assembler guide](../guide/asse
    A missing item has a button that fixes it: **Build it** (Scrimmage's Java helper), **Build now** (your project,
    the first time takes a few minutes) or **Install it** (the lockstep add-on). The CTRE real-time note is the same
    one as in "Things that surprise people" below.
-3. **Where it starts.** There is no default, so you choose: press **Pick on the field**, choose the **2026 field** or
-   the **Plain field**, then click where the robot starts and hold the button down and drag to turn it. A 2026 field
+3. **Where it starts.** There is no default, so you choose: press **Pick on the field**, choose **2026 field (REBUILT)** or
+   **Plain field (red / blue)**, then click where the robot starts and hold the button down and drag to turn it. A 2026 field
    also has named starts to click, and a **No balls on the floor** switch (the field is quicker without 360 balls).
    **Exact position** has the numbers. **Cancel** takes back what you changed in the picker.
 
@@ -96,46 +86,27 @@ another file or run a scenario).
 
 **Do the devices match?** After a few seconds a table appears: one row per motor, encoder or gyro in the model, with
 **Model part**, **Model expects**, **Your code made** and a status: matches, nothing with this ID, not in the model, or
-another type. **Not checked yet** means Scrimmage doesn't compare that kind of device yet: PWM motors, DIO and
-analog encoders and sensors (the kitbot's motors are PWM, for example). Only Phoenix 6 (Talon FX, CANcoder, Pigeon 2),
-REV SPARK and Studica NavX3 devices are matched, so check the others' ports in your code by hand. Wrong CAN IDs are the first thing
+another type. Only Phoenix 6 (Talon FX, CANcoder, Pigeon 2), REV SPARK and Studica NavX3 devices are matched. PWM
+motors, DIO and analog encoders and sensors show **Not checked yet** (the kitbot's motors are PWM, for example), so
+check their ports in your code by hand ([#209](https://github.com/Altainia/scrimmage/issues/209)). Wrong CAN IDs are the first thing
 a team gets wrong, so look here. On a row that has no match, a
 **Use TalonFX 13**-style button picks the device your code made instead. Press **Apply the matches and restart** (it reads **Apply the matches** while the robot isn't running) to
 write them all to the robot file (one **Undo** takes them back). The **Drive** tab also says how many devices don't
 match.
 
-**Brake or coast, and invert.** Scrimmage can't read those from your code. Select a part: each motor in the
-inspector has **When stopped** (Default, Brake or Coast) and **Invert (turn the other way)**. Set them the way your
-code does.
+**Brake or coast, and invert.** Scrimmage doesn't read those from your code
+([#208](https://github.com/Altainia/scrimmage/issues/208)). Select a part: each motor in the inspector has **When
+stopped** (Default, Brake or Coast) and **Invert (turn the other way)**. Set them the way your code does.
 
 **Battery.** At the foot of the Robot code panel, **More settings** has the battery's voltage and resistance.
 
-**Without the page.** The page writes a `[robot_program]` section in the robot file. If you'd rather edit it by hand,
-open `sim/robot.toml` in a text editor and find the commented-out `[robot_program]` lines. Replace them with the one
-for your language:
+**Match your CAN IDs and parts.** Select each part in the **Robot** list on the right. The inspector shows its
+**Device IDs** (for a CTRE swerve made with Tuner X, the numbers are in `TunerConstants.java`) and its settings, such as
+the modules' gear ratio. If your robot has an arm, an elevator or a shooter, add it from the **Parts library** on the
+left with **Add**. More in [the assembler guide](../guide/assembler.md).
 
-```toml
-# Java (GradleRIO): the robot project is the folder above sim/
-[robot_program]
-command = ["./gradlew", "-I", "{scrimmage_java}/scrimmage.init.gradle", "run"]
-cwd = ".."
-```
-
-```toml
-# Python (RobotPy)
-[robot_program]
-command = ["{python}", "-m", "robotpy", "sim", "--nogui", "--ws-client", "--scrimmage-lockstep"]
-cwd = ".."
-```
-
-Type the `{scrimmage_java}` and `{python}` exactly as shown: Scrimmage fills them in. By hand, the start is
-`start_pose = [x, y, heading]` under `[robot]`.
-
-**Match your CAN IDs and parts.** Each `[[part]]` has an `ids = { ... }` line. Change the numbers to your robot's
-(for a CTRE swerve made with Tuner X, they're in `TunerConstants.java`), and `ratio` to your modules' gear ratio. If
-your robot has an arm, an elevator or a shooter, add them in the page (`scrimmage edit sim/robot.toml`, then **Add**
-in the parts library). `scrimmage parts` lists every part you can use. Brake mode and invert are set per motor in the inspector (see above), or by hand with
-`neutral = "brake"` and `invert = true`.
+The panel writes a `[robot_program]` section in the robot file. To write it by hand instead, see the README's
+[Java robots](../../README.md#java-robots-phoenix-6).
 
 **Drive it.** Press **Drive** on the Robot code panel, or open the **Drive** tab as in step 2.
 
@@ -156,16 +127,17 @@ To check your robot automatically every time the code changes, go on to
 ## If something goes wrong
 
 - **"the robot program didn't connect within 180 s"** on a Java robot: the first Gradle build can take minutes.
-  Press **Build now** in the Robot code panel (or run `./gradlew build` once in your robot project), then try again.
-- **A motor doesn't move, or a check fails for no clear reason**: look in the terminal output for a `WARNING` line
-  like `config expects Talon FX (v6)[21], but the robot program hasn't created it`. A CAN ID or device type in the
-  config doesn't match your code; the same line lists the devices your code did create. The device table on the Robot code panel
-  shows the same thing, and a scenario's report lists it as a note.
-- **"port 3300 is in use"** or **"NetworkTables port 5810 is already in use"**: another simulation is still running. Only one can run at a
-  time on a computer. Close the other one (the browser's Drive tab, an agent session or a terminal).
+  Press **Build now** in the Robot code panel, then try again.
+- **A motor doesn't move, or a check fails for no clear reason**: a CAN ID or device type in the robot file
+  probably doesn't match your code. The device table on the Robot code panel shows which, and a scenario's report
+  lists it as a note, with the devices your code did create.
+- **"port 3300 is in use"** or **"NetworkTables port 5810 is already in use"**: another simulation is still running.
+  Only one can run at a time on a computer ([#204](https://github.com/Altainia/scrimmage/issues/204)). Stop the other
+  one: **Stop the robot** on its page, or close the agent session or terminal that started it.
 - **The robot program crashed**: the error is in the run's `robot.log`, or shown in the Drive tab. Fix the code and
   run again.
-- **Windows** (x64; on ARM, real time only): runs are faster than real time and repeat, as on Linux. **macOS**: runs
-  are always real time, and untested so far.
+- **Windows** (x64): runs are faster than real time and repeat, as on Linux. On Windows on ARM and on macOS, runs
+  are real time only ([#206](https://github.com/Altainia/scrimmage/issues/206)), and macOS is untested
+  ([#312](https://github.com/Altainia/scrimmage/issues/312)).
 - More in the README: [Java robots](../../README.md#java-robots-phoenix-6),
   [REV robots](../guide/rev.md) and [troubleshooting](../../README.md#sessions-environment-and-troubleshooting).

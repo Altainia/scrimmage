@@ -3,17 +3,15 @@
 For students and mentors who want to try a mechanism on a robot: does the roller pick the ball up, does the climber
 reach the next bar? You snap blocks together, press **Run**, and watch a replay. No robot code and no programming.
 
-[← All guides](README.md) · Needs: [the install](install.md), the first line of step 3 (`pip install -e .`)
+[← All guides](README.md) · Needs: [the install](install.md) (from the source code: the first line of step 3, `pip install -e .`)
 
 ## 1. Open an example
 
-In the `scrimmage` folder, with the venv active (installed with the Windows installer? Use **Scrimmage terminal** from the Start menu instead):
+Open Scrimmage (on Windows, **Scrimmage** in the Start menu; from the source code, `scrimmage edit` as in
+[the install](install.md#4-start-scrimmage-and-check-that-it-works)). Press **Open ▾** at the top right, then
+**Browse…**. Go into `examples`, `blocks`, `intake`, and open `intake.test.toml`.
 
-```bash
-scrimmage edit examples/blocks/intake/intake.test.toml
-```
-
-A browser tab opens on the **Test** tab. On the left are the blocks. In the middle is the test: five blocks, from
+The page opens on the **Test** tab. On the left are the blocks. In the middle is the test: five blocks, from
 "spin intake.roller at 6 V" down to "expect a ball in intake.hopper". On the right is **Run**.
 
 ## 2. Run it
@@ -37,18 +35,13 @@ Open the Part tab on your CAD ([Bring your CAD in](bring-your-cad-in.md)). When 
 date**, press **Test it**. Scrimmage puts your part on a stand-in robot (the kitbot's frame and drive), gives its motors
 free IDs, and opens the Test tab with a test to start from. Change the blocks and press **Run**.
 
-You can also start from the start page (`scrimmage edit` with no file): press **A test…** on the **Part, Setup and
-Test** card, then **New test…**.
+You can also start from the start page: press **A test…** on the **Part, Setup and Test** card, then **New test…**.
+(Or **Open ▾** › **New test…** from any page.)
 
 ## 5. Feed it from a human player station
 
-Many games have a human player who feeds pieces to the robot through a chute. To see whether a hopper catches them:
-
-```bash
-scrimmage edit examples/blocks/station/feed.test.toml
-```
-
-Open the **Setup** tab. **The field** is the human player station, and **What holds a piece** has the bin ticked:
+Many games have a human player who feeds pieces to the robot through a chute. To see whether a hopper catches them,
+open `examples/blocks/station/feed.test.toml` with **Open ▾** › **Browse…**, then open the **Setup** tab. **The field** is the human player station, and **What holds a piece** has the bin ticked:
 that is where a ball counts as "in". A **Piece** picker lets you try a different ball, or a piece that isn't a ball. The test has three blocks: start feeding from the
 station, wait until 5 balls are in the hopper, stop feeding, and a check that at least 80% of the balls fed made it in.
 Press **Run**. The sentence on the right says how many: "5 of 5 made it in (100%)". A ball that lodged inside the robot
@@ -64,11 +57,8 @@ blocks** in Setup gives you the same three blocks.
 A grabber has a harder question than a bin: not whether it catches a piece, but whether it picks it up however the
 piece lies, holds it while the arm swings, and puts it where it belongs. The coral in the 2025 game is a PVC pipe, and
 it goes on a branch you slide it onto. Scrimmage has a field for that, `reef`: one pipe of the reef with three branches
-(L2, L3 and L4), a coral on the carpet and a coral station.
-
-```bash
-scrimmage edit examples/blocks/reef/place.test.toml
-```
+(L2, L3 and L4), a coral on the carpet and a coral station. Open `examples/blocks/reef/place.test.toml` with
+**Open ▾** › **Browse…**.
 
 Press **Run**. The robot is a box with a grabber on its front: an arm and two jaws. The blocks close the jaws on the
 coral, lift it, wait until the coral is **held** by the grabber, and check it is held **the whole time** while the arm
@@ -89,7 +79,7 @@ is in a lighter squeeze: grip tape holds where HDPE lets the coral slip. Measure
 trust a number ([how](../guide/test-tab.md#grip-material)).
 
 **How the coral lies.** A coral on the floor can be lying in line with the robot, across it, at any angle, or standing on
-end. Open `examples/blocks/reef/spread.test.toml` and press **Run the spread** in Setup: it tries six angles, and the
+end. Open `examples/blocks/reef/spread.test.toml` (**Open ▾** › **Browse…**) and press **Run the spread** in Setup: it tries six angles, and the
 sentence says which were picked up and which missed ("missed lying at 20°, lying at 45° and lying across"). Here the
 jaws, open, are only 17.4 cm apart, so a coral turned 20° or more is wider than the gap. That is a fact about the jaws:
 open them wider or make the pads shorter and the spread changes.
@@ -101,5 +91,5 @@ open them wider or make the pads shorter and the spread changes.
 - The reef example, `examples/blocks/reef`, has the whole grabber story, with its numbers.
 - The climber example, `examples/blocks/ladder_climber`, is honest about where it stops: it reaches the first rung and
   tips up on its back bumper instead of rising.
-- To run a test with no window, for example from a script: `scrimmage test run examples/blocks/intake/intake.test.toml`.
-  It exits 0 when every check passed.
+- From a script or CI, with no window: `scrimmage test run examples/blocks/intake/intake.test.toml` runs a test and
+  exits 0 when every check passed.
