@@ -67,11 +67,16 @@ def _version_key(name: str) -> tuple[int, ...]:
     return tuple(int(n) for n in re.findall(r"\d+", name))
 
 
-def _windows_install() -> str | None:
+def _windows_freecadcmds() -> list[Path]:
+    """Every FreeCAD*\\bin\\freecadcmd.exe in Program Files and the per-user Programs folder."""
     roots = {Path(p) for p in (os.environ.get("ProgramFiles"), os.environ.get("ProgramW6432")) if p}
     if os.environ.get("LOCALAPPDATA"):
         roots.add(Path(os.environ["LOCALAPPDATA"]) / "Programs")   # a just-for-me install
-    found = [exe for root in roots for exe in root.glob("FreeCAD*/bin/freecadcmd.exe") if exe.is_file()]
+    return [exe for root in roots for exe in root.glob("FreeCAD*/bin/freecadcmd.exe") if exe.is_file()]
+
+
+def _windows_install() -> str | None:
+    found = _windows_freecadcmds()
     if not found:
         return None
     return str(max(found, key=lambda exe: _version_key(exe.parent.parent.name)))
@@ -89,15 +94,18 @@ def _versioned_dirs(base: Path) -> list[Path]:
 
 
 def installed_version() -> tuple[int, int] | None:
-    """The newest FreeCAD 1.1+ that _windows_install() finds, read from its folder name ('FreeCAD 1.1' -> (1, 1)).
-    None when there is none, it is older than OLDEST, or this isn't Windows."""
+    """The newest FreeCAD 1.1+ in _windows_install()'s places, read from its folder name ('FreeCAD 1.1' -> (1, 1)).
+    Only folders named FreeCAD <major>.<minor>... count (the installer's rule, scrimmage.iss's FreeCADVersionOK, so
+    both agree on what is installed). None when there is none, it is older than OLDEST, or this isn't Windows."""
     if sys.platform != "win32":
         return None
-    exe = _windows_install()
-    if exe is None:
-        return None
-    key = _version_key(Path(exe).parent.parent.name)[:2]
-    return key if len(key) == 2 and key >= OLDEST else None
+    keys = []
+    for exe in _windows_freecadcmds():
+        m = re.match(r"FreeCAD (\d+)\.(\d+)", exe.parent.parent.name)
+        if m:
+            keys.append((int(m[1]), int(m[2])))
+    key = max(keys, default=None)
+    return key if key is not None and key >= OLDEST else None
 
 
 def mod_dirs(base: Path | None = None) -> list[Path]:

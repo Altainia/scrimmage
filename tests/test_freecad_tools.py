@@ -352,6 +352,25 @@ def test_installed_version_reads_the_folder_name(monkeypatch, tmp_path):
     assert freecad_tools.installed_version() is None
 
 
+def test_installed_version_counts_only_the_installers_folder_names(monkeypatch, tmp_path):
+    """Only FreeCAD <major>.<minor>... folders count, as in scrimmage.iss's FreeCADVersionOK, so Python and the
+    installer agree; another FreeCAD* folder can still be the one find_freecad runs."""
+    monkeypatch.setattr(freecad_tools.sys, "platform", "win32")
+    monkeypatch.setenv("ProgramFiles", str(tmp_path / "pf"))
+    monkeypatch.setenv("ProgramW6432", str(tmp_path / "pf"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    _fake_install(tmp_path / "pf", "FreeCAD_1.2-dev")
+    assert freecad_tools.installed_version() is None
+    _fake_install(tmp_path / "local" / "Programs", "FreeCAD 1.1")
+    assert freecad_tools.installed_version() == (1, 1)
+    _fake_install(tmp_path / "pf", "FreeCAD 1.1.0")
+    assert freecad_tools.installed_version() == (1, 1)
+    _fake_install(tmp_path / "pf", "FreeCAD 1.3 (beta)")
+    assert freecad_tools.installed_version() == (1, 3)
+    monkeypatch.setattr(freecad_tools.sys, "platform", "linux")
+    assert freecad_tools.installed_version() is None
+
+
 def test_mod_dirs_with_a_base_uses_the_windows_rule_anywhere(monkeypatch, tmp_path):
     monkeypatch.setattr(freecad_tools.sys, "platform", "linux")
     monkeypatch.setattr(freecad_tools, "installed_version", lambda: None)
