@@ -22,11 +22,11 @@ Everything a student reads in the web app:
   text;
 - the files written for people from the web app: `report.md`, a bench run's `summary.txt`, chart labels.
 
-These stay in American English for now:
+These stay in American English:
 
-- the docs (translations of them are welcome later, as separate files);
+- the docs ([#323](https://github.com/Altainia/scrimmage/issues/323));
 - the command line: what `scrimmage run`, `test`, `bench` and the other commands print, their `--help`, and the
-  report files they write;
+  report files they write ([#289](https://github.com/Altainia/scrimmage/issues/289));
 - everything a script or an agent reads by machine (see [Never translate these](#never-translate-these)).
 
 ## Add a language

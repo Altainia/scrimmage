@@ -42,7 +42,7 @@ Students then download `ScrimmageSetup-<version>.exe` from the
    go, a file in `Documents\Scrimmage\examples` stays, `scrimmage bench run` still works); then a silent uninstall
    that leaves `Documents\Scrimmage`. When all of that passes it attaches `ScrimmageSetup-<version>.exe` to the release.
 7. **Check the release.** On the Releases page, the release for the tag has `ScrimmageSetup-<version>.exe` among its
-   assets. Then do the hand checks below.
+   assets. Then do the [hand checks](#hand-checks-for-each-release) below.
 
 To build without releasing, start the workflow by hand (**Run workflow**, `workflow_dispatch`). It does everything
 above except the release: the installer is only an artifact of that run, on its page, for you to download and test.
@@ -50,9 +50,9 @@ above except the release: the installer is only an artifact of that run, on its 
 A silent update (`ScrimmageSetup-<version>.exe /VERYSILENT`) keeps the choices of the install before it, the desktop
 shortcut included (the workflow's smoke test checks this); give `/TASKS=...` only to change them.
 
-## Hand checks after the first real release
+## Hand checks for each release
 
-The workflow can't do these. Do them on a Windows computer that has Inventor 2025 or newer, with a student-style
+The workflow can't do these. Do them for each release on a Windows computer that has Inventor 2025 or newer, with a student-style
 account (no administrator):
 
 - **Download** the exe from the Releases page.
@@ -62,7 +62,7 @@ account (no administrator):
   window open while you use it; close it to stop Scrimmage." and a browser tab. **Open ▾ > Browse…** starts
   in `Documents\Scrimmage`.
 - **Scrimmage terminal:** `scrimmage bench run examples/bench/pinch_car.toml` works there.
-- **The Inventor box:** it was offered and ticked. After restarting Inventor, **Send to Scrimmage** is on the
+- **The Inventor box:** the installer offers it, and it is ticked. After restarting Inventor, **Send to Scrimmage** is on the
   **Assemble** tab and opens the Part tab.
 - **Update** with a newer build while Scrimmage is open: the installer asks to close it. Afterwards Scrimmage starts,
   the Inventor add-in is still there and your settings and `Documents\Scrimmage` are unchanged.

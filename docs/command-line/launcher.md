@@ -8,6 +8,9 @@ heavy a flywheel, what wheel speed, what hood angle.
 > [Measure these first](#measure-these-first)) and the label names what is measured. Until then, trust the trends
 > ("more flywheel, smaller dip") before the absolute numbers ("7.4 m/s").
 
+The app has no tab for this model, so `scrimmage launcher` runs from a terminal ([#173](https://github.com/Altainia/scrimmage/issues/173)). On a robot, the
+same model runs in the app: see [In the world: the test range](#in-the-world-the-test-range).
+
 - [Quick start](#quick-start)
 - [What is modeled](#what-is-modeled)
 - [The two regimes: grip and slip](#the-two-regimes-grip-and-slip)
@@ -92,13 +95,13 @@ altogether; the model handles that (it isn't an error).
 
 **Flight.** From the exit point the ball flies with gravity, air drag (`1/2 x density x Cd x area x speed^2`) and
 Magnus lift from its backspin (lift coefficient `lift_slope x S`, capped at `lift_max`, where S is the spin's surface
-speed over the ball's speed). The spin stays constant in flight (no spin decay: a modeling choice). The robot's
+speed over the ball's speed). The spin stays constant in flight. The robot's
 velocity is added to the ball's at launch. The goal is a level ring at `goal.height`: a ball scores if its center
 drops through the ring, clear of the rim.
 
 **Not modeled:** the ball's path is a circle in the plane of its wheel (no sideways drift inside the launcher);
 balls in the same lane don't touch each other; wheel wear, ball wear and temperature; the robot's own motion during
-the burst (only its velocity at launch); and the motor's rotor inertia.
+the burst (only its velocity at launch); spin decay in flight; and the motor's rotor inertia ([#242](https://github.com/Altainia/scrimmage/issues/242)).
 
 ## The two regimes: grip and slip
 
@@ -130,7 +133,7 @@ grips to past 66.7 rps and launches at about 9.8 m/s.
 20 m/s sanity range the model is checked against, and likely below what 2020 teams got from similar shooters (we
 have no measured figure to cite). The test suite carries this check as a known expected failure. Either the
 stiffness estimate is low or the model under-predicts grip; measuring `stiffness_n` (see
-[Measure these first](#measure-these-first)) decides which. Until then, read the model's exit speeds as low.
+[Measure these first](#measure-these-first)) decides which ([#307](https://github.com/Altainia/scrimmage/issues/307)). Read the model's exit speeds as low.
 
 ## Worked example: flywheel weight and squish
 
@@ -203,7 +206,7 @@ the 4 m goal. With the estimated ball, that is the grip limit, not the hood.
   exit speed. Ball stiffness matters most;
 - **the release loss**: how much of the squeeze's stored energy the ball gets back as it rolls off the hood's edge.
   The model damps it; with no damping at all the exit speed would be a few % higher (up to about 10% for a stiff
-  ball). This is the model's main remaining uncertainty;
+  ball). This is the model's main uncertainty ([#242](https://github.com/Altainia/scrimmage/issues/242));
 - **the wheel's own stiffness**: worked out from its durometer as a thick block of rubber, which ignores a thin
   tread on a hard hub (real thin-tread wheels are stiffer than the model thinks);
 - the entry flare angle (default 30 degrees, an estimate);
@@ -227,9 +230,10 @@ the preset.
    height matters: the model's foam bounces differently at different speeds, and it is set up for this one.
 3. **Wheel friction (`wheels.friction`): a [sled pull](../guide/measuring.md#sled-pull)** of your wheel's tread on the ball's
    material.
-4. **Exit speed, later: [filmed shots](../guide/measuring.md#launcher-shot).** Once the launcher is built, film one ball at a
-   time crossing tape marks, at two or more wheel speeds. `scrimmage measure` fits the ball's stiffness to the shots
-   (or the wheel's friction, with the squeeze measured) and says how well the model matches them.
+4. **Exit speed, once it's built: [filmed shots](../guide/measuring.md#launcher-shot).** Film one ball at a time
+   crossing tape marks, at two or more wheel speeds. In the Measure tab, the shot's **Fit** fits the ball's
+   stiffness to the shots (or the wheel's friction, with the squeeze measured) and says how well the model matches
+   them.
 
 ## Inputs
 
@@ -523,15 +527,16 @@ command or setup file.
   moving between the wheels for 0.5 s is "jammed" (a hard piece squeezed by rubber alone, or wheels too slow to pull
   it in). Gravity along a tilted channel is left out, as the disc launcher does.
 - **In the world.** On the built-in `2024` range a NOTE from a `pinch_shooter` scores in the SPEAKER and the AMP
-  ([`examples/blocks/speaker`](../../examples/blocks/speaker/README.md)). The exit speed itself is the model's, not yet
-  checked against the bench (below), so a shot's wheel speed is an estimate.
-- **Against the bench.** The bench's MuJoCo contact on the same geometry (the kickoff dry run's `note_shooter.toml`:
-  4 in. wheels, a 1.25 in. gap, 60 rps, the NOTE at 2000 N/m) doesn't agree yet: the model gives 9.6 m/s, the bench
-  7.1 m/s. Held still, the bench squeezes the NOTE as hard as the model does (its stiffness spread over its contact
-  points). The gap is in the pass: the bench's ring is 24 flat-sided slices, and their edges strike the wheels as it
-  goes in, with brief loads of several hundred newtons against the model's 19 N, and the NOTE rocks up and down
-  about 25 mm; the wheels slow 46% against the model's 4%. Until a squeeze test of a real NOTE settles it, treat
-  both as estimates (`tests/test_pinch_launcher.py`).
+  ([`examples/blocks/speaker`](../../examples/blocks/speaker/README.md)). No real NOTE has been measured, so a shot's
+  wheel speed is an estimate.
+- **Against the bench.** The bench's flex NOTE ([bench.md](../reference/bench.md)) on the same squeeze leaves within
+  15% of this model, at 3000 and 5000 rpm (`examples/bench/note_pinch_flex.toml`, checked by
+  `test_flex_note_matches_pinch_py`). The bench's rigid NOTE doesn't agree: on 4 in. wheels with a 1.25 in. gap at
+  60 rps, with the NOTE at 2000 N/m, the model gives 9.6 m/s and the rigid NOTE 7.1 m/s ([#234](https://github.com/Altainia/scrimmage/issues/234)). Held
+  still, the bench squeezes it as hard as the model does (its stiffness spread over its contact points). The gap is in
+  the pass: the rigid ring is 24 flat-sided slices, and their edges strike the wheels as it goes in, with brief loads
+  of several hundred newtons against the model's 19 N, and the NOTE rocks up and down about 25 mm; the wheels slow
+  46% against the model's 4% (`tests/test_pinch_launcher.py`).
 
 ## In the world: the test range
 
@@ -558,7 +563,8 @@ the world. What changes:
 
 ### `scrimmage launcher aim`
 
-An aiming table (wheel speed and hood angle for each distance to a goal) from a parts robot's launcher model:
+An aiming table (wheel speed and hood angle for each distance to a goal) from a parts robot's launcher model. The
+app has no button for it, so it runs from a terminal ([#174](https://github.com/Altainia/scrimmage/issues/174)):
 
 ```sh
 scrimmage launcher aim CONFIG --goal hub_blue --distances 1.5:6.0:0.25 --csv aim.csv

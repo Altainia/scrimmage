@@ -5,8 +5,8 @@ part is a small mechanism with joints, motor and encoder slots, and mount points
 robot config, say where each one attaches and which device ID goes in each slot, and Scrimmage assembles them
 into one MuJoCo model and binds your robot program's devices to it. You never write MJCF.
 
-This page is the reference. For a first robot, start with "Building a robot from parts" in the
-[README](../../README.md). The page is also the contract for anything that writes `part.toml`, such as a CAD
+This page is the reference. For a first robot, use [the Robot tab](../guide/assembler.md): it writes these
+files for you. The page is also the contract for anything that writes `part.toml`, such as a CAD
 exporter: if a file follows this page, Scrimmage loads it.
 
 There are two kinds of part:
@@ -25,7 +25,7 @@ A CAD exporter exists: the [FreeCAD add-on](../guide/freecad.md) turns an Assemb
 Units everywhere in a config and in `part.toml`: **meters, kilograms, seconds, degrees**. Joints rotate about
 their axis (degrees in files) or slide along it (meters). Coordinates are x forward, y left, z up.
 
-**From CAD.** You don't have to write a `part.toml` by hand. The Part tab (`scrimmage edit my_robot.step`; see
+**From CAD.** You don't have to write a `part.toml` by hand. The Part tab (**Open ▾ › New part from CAD…**; see
 [the Part tab](../guide/part-tab.md)) turns a STEP, STL or OBJ export into part folders in this format, and its choices are
 kept in a `<name>.import.toml` next to them. For a part folder made by a CAD plugin, edits made in the Part tab (weight,
 joint range, spring, damping, friction, collision, grip, drive wheels, bumpers, the frame, mounts) go in
@@ -274,7 +274,7 @@ What carries over from the Bench file:
 
 ### Device IDs
 
-Each slot in a part (listed by `scrimmage parts <name>` and by the `robot_parts` MCP tool) takes a device.
+Each slot in a part takes a device. A stock part's **Details** in the Robot tab's parts library lists its slots.
 
 | Form | Slot kind | Becomes |
 |---|---|---|
@@ -336,8 +336,7 @@ default module numbers: `"PCM:3"` is channel 3 of PCM 0, and `"PH:3"` is channel
 | `invert` | `true` swaps extend and retract (a cylinder plumbed the other way round). Default `false`. |
 
 A PCM's channels are 0 to 7 and a Pneumatic Hub's 0 to 15. All of one robot's valves must be on one kind of module
-(all PCM or all PH); a robot with both is an error that names a valve on each. Valves on a Pneumatic Hub need the
-lockstep extension 0.7.0 or later. Robot code for each form, and what each valve state does, are in
+(all PCM or all PH); a robot with both is an error that names a valve on each. Robot code for each form, and what each valve state does, are in
 [pneumatics.md](../guide/pneumatics.md#robot-code). Under the Test tab a valve needs no ID.
 
 ### The air system: `[pneumatics]`
@@ -346,6 +345,7 @@ A robot with cylinders has one air system: tanks, a compressor, a pressure switc
 cylinders and no `[pneumatics]` section gets the defaults. Pressures are in psi (gauge), the one exception to
 Scrimmage's metric units, since every FRC pneumatic part and rule uses psi. Every default is an estimate
 (UNCALIBRATED); [pneumatics.md](../guide/pneumatics.md#the-numbers-and-where-they-come-from) gives each one's source.
+The Robot tab has no editor for this section, so you write it by hand ([#176](https://github.com/Altainia/scrimmage/issues/176)).
 
 ```toml
 [pneumatics]
@@ -387,21 +387,19 @@ to = [0.12, -0.17, 0.08]
 dio = 4                       # the robot code's DigitalInput
 ```
 
-Every key, what each kind reads and the robot code are in [sensors.md](../guide/sensors.md).
+Every key, what each kind reads and the robot code are in [sensors.md](../guide/sensors.md). The Robot tab can't add
+or edit sensors, so you write these by hand ([#178](https://github.com/Altainia/scrimmage/issues/178)).
 
 ### Inspecting a robot
 
-```bash
-scrimmage parts                       # the stock parts, one line each
-scrimmage parts elevator              # one stock part: parameters, defaults, slots, mounts
-scrimmage model configs/kitbot.toml            # print the MJCF the parts assemble to
-scrimmage model configs/kitbot.toml -o kitbot.xml
-```
+In the Robot tab's parts library, each stock part and part folder has **Details**: its parameters, slots and
+mounts. The Robot tab's 3D view and checks show the robot the parts assemble to ([the Robot tab](../guide/assembler.md)).
 
-`scrimmage model` prints a snapshot you can open in any MuJoCo viewer. It fails for a hand-written
-`[model] mjcf` robot. In an agent session, the `robot_parts` MCP tool returns each instance with its source,
-attach point, slots (kind and device ID), mounts and prefixed joint names, and the same warnings are
-reported.
+From a terminal, `scrimmage parts` lists the stock parts and `scrimmage parts elevator` shows one (parameters,
+defaults, slots, mounts). For developers, `scrimmage model configs/kitbot.toml -o kitbot.xml` writes the MJCF the
+parts assemble to, for any MuJoCo viewer; it fails for a hand-written `[model] mjcf` robot. In an agent session, the
+`robot_parts` MCP tool returns each instance with its source, attach point, slots (kind and device ID), mounts and
+prefixed joint names, and the same warnings are reported.
 
 ## part.toml reference
 
@@ -618,14 +616,15 @@ returns unchanged:
 
 The signs and axes above (pitch and roll, the angular velocity's and the linear acceleration's axes, gravity left
 out) are Scrimmage's choice, not checked on a real NavX3: StudicaLib's simulation returns whatever is written, and we
-have no NavX3 to compare with. Yaw, Angle and the units are StudicaLib's own (measured in its simulation).
+have no NavX3 to compare with ([#215](https://github.com/Altainia/scrimmage/issues/215)). Yaw, Angle and the units are StudicaLib's own (measured in its
+simulation).
 
 A NavX3 the robot code opens after it connects (in `teleop_start`, say) gets all its values as soon as StudicaLib makes
 its SimDevice. A NavX3 the config doesn't bind goes in `[robot_program] not_modeled` as its ID: `"NavX3:7@CAN_S1"`,
 `"NavX3:USB1"`, `"NavX3:/dev/ttyACM0"`.
 
-There is no Java NavX3 vendordep for WPILib 2027 yet, so a NavX3 is simulated for RobotPy robots only; a Java robot
-whose config binds one is told so. `tests/navx_probe_py` is a small RobotPy robot that opens three NavX3s.
+There is no Java NavX3 vendordep for WPILib 2027, so a NavX3 is simulated for RobotPy robots only; a Java robot
+whose config binds one is told so ([#293](https://github.com/Altainia/scrimmage/issues/293)). `tests/navx_probe_py` is a small RobotPy robot that opens three NavX3s.
 
 ### `[[mount]]`
 
@@ -719,7 +718,7 @@ Things worth knowing when you set the stock parts' parameters, or model the same
   `kSteerMotorInverted`. Set `drive_invert = true` on the right-side modules to match Tuner X's
   `kInvertRightSide`. `ratio` takes a named ratio (`"L2"`) or a number, and `steer_ratio` overrides the
   steer reduction. The drive-steer coupling (the steer rotation turning the drive wheel through the bevel
-  gear) isn't modeled.
+  gear) isn't modeled ([#216](https://github.com/Altainia/scrimmage/issues/216)).
 - **MAXSwerve.** Bind the drive and steer slots with `SparkMax:<id>` (or `SparkFlex:<id>`) and the encoder slot,
   the steer SPARK's absolute encoder, with `SparkMaxAbs:<id>` (or `SparkFlexAbs:<id>`). `ratio` names the pinion
   teeth (12T, 13T, 14T: 45·22/(teeth·15), about 5.50, 5.08 and 4.71); the default is 14T (4.71), which REV's
@@ -731,7 +730,7 @@ Things worth knowing when you set the stock parts' parameters, or model the same
   so a turret with a slip ring is a wide range. Attach the launcher to `turret.top`: the shots leave from the launcher,
   so they go where the turret points. The Test tab's **aim** block points it at a goal (see
   [the Test tab](../guide/test-tab.md#aiming)). `scrimmage launcher aim` measures its table with the turret at 0, which is
-  close enough while the turret is near the robot's middle. The 60:1 gearing on one Kraken X60 is an estimate typical
+  close enough while the turret is near the robot's middle ([#280](https://github.com/Altainia/scrimmage/issues/280)). The 60:1 gearing on one Kraken X60 is an estimate typical
   of 2022 and 2026 turrets.
 - **Cylinder.** A double-acting air cylinder. Its barrel lies along the part's +x and its rod pushes out toward +x.
   It has two forms:
@@ -747,7 +746,7 @@ Things worth knowing when you set the stock parts' parameters, or model the same
   In both forms the force acts along the line between the two ends, and the rod stops at both ends of its stroke. The
   size, friction, masses and valve flow are estimates (UNCALIBRATED): see [pneumatics.md](../guide/pneumatics.md). A cylinder
   is a stock part only: a `part.toml` can't have one, so put a stock cylinder next to your CAD part and pin it with
-  `push`.
+  `push` ([#225](https://github.com/Altainia/scrimmage/issues/225)).
 - **Differential.** The right side is mirrored: its motor and encoder are inverted, as on a real robot, so robot
   code that doesn't call `setInverted` drives the sides in opposite directions.
 
@@ -801,8 +800,8 @@ Things to know:
 
 ## Stock parts
 
-This section is generated from `scrimmage parts <name>` and pasted here. **`scrimmage parts` is the live
-source**; if it and this page ever disagree, it is right. Parameters are set as keys of the `[[part]]` entry.
+In the app, a stock part's **Details** in the Robot tab's parts library shows the same parameters. This section is
+the output of `scrimmage parts <name>`; if it and this page ever disagree, `scrimmage parts` is right. Parameters are set as keys of the `[[part]]` entry.
 Each shows its default, unit and limits. Two stock parts aren't pasted here: `launcher` and `disc_shooter` (run
 `scrimmage parts launcher` or `scrimmage parts disc_shooter`); the test range's
 [launcher part](range-file.md#the-launcher-part) and [disc shooter](range-file.md#a-disc-shooter) explain them.
