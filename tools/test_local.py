@@ -30,7 +30,9 @@ first (tests/fake_ds.py), so they wait for each other while everything else runs
 
 Each process writes its output to DIR/<name>.log and its shard report to DIR/<name>.json; at the end the summary is
 tools/ci_summary.py's, the same verdict CI's `all tests` job gives (every file run exactly once, no failure, no
-collection error). Exit 0 only when that passes. Stopping it (Ctrl+C) stops every process it started.
+collection error). Exit 0 only when that passes. The shards' pytest temp folders (DIR/tmp: Java builds, test robots,
+hundreds of MB a run) are deleted when it passes and kept to look at when it doesn't. Stopping it (Ctrl+C) stops every
+process it started.
 Standard library only."""
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -166,6 +169,12 @@ def main(argv: list[str] | None = None) -> int:
     group = f"{platform_name()}-{sys.version_info.major}.{sys.version_info.minor}"
     ok, text = ci_summary.summarize(reports, {group: args.n}, {})
     print(text)
+    if ok:   # nothing in the temp folders is needed once every test has passed
+        shutil.rmtree(out / "tmp", ignore_errors=True)
+        if (out / "tmp").exists():
+            print(f"couldn't delete all of {out / 'tmp'} (a file still in use?)", flush=True)
+    else:
+        print(f"the tests' temp folders are kept in {out / 'tmp'}", flush=True)
     print(f"{(time.monotonic() - started) / 60:.1f} min in all; logs in {out}")
     return 0 if ok else 1
 
