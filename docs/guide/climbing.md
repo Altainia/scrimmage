@@ -1,12 +1,23 @@
 # Climbing: bars, hooks and climbers
 
-A range file can hold **bars to climb** (2022's HANGAR rungs, 2013's PYRAMID, 2020's GENERATOR SWITCH, 2024's
-CHAINS). A robot
-carries **stock climbers**: telescopes with J hooks that hold a bar by contact, not by a weld, so a hook can miss,
-slip, swing and let go. **Climb signals** tell a scenario whether the robot hangs, what it scores, how far it swings
-and how hard its hooks work. **`scrimmage climb run`** plays a scripted climb with no robot program and reports a
-timeline, the peak hook load, the swing and how the climb ended: the standalone component model of a climb, with the
-same physics the whole-robot simulation runs.
+A field can hold **bars to climb** (2022's HANGAR rungs, 2013's PYRAMID, 2020's GENERATOR SWITCH, 2024's
+CHAINS). A robot carries **climbers**: the stock `climber` part (telescopes with J hooks), or a climber from your own
+CAD. The hooks hold a bar by contact, not by a weld, so a hook can miss, slip, swing and let go. **Climb signals**
+tell a test or a scenario whether the robot hangs, what it scores, how far it swings and how hard its hooks work.
+
+**Try a climber in the app:**
+
+1. In the **Robot** tab, add the stock `climber` from the library, or bring your own climber in from CAD
+   ([the Part tab](part-tab.md)).
+2. In the **Setup** tab, under **The field**, pick a field with bars: **Generic ladder (a stand-in climb)** (or its
+   square-rung twin), or a game's field such as **FRC 2022 HANGAR** or **FRC 2024 CRESCENDO**.
+3. In Setup, under **Hooks: what grabs a bar**, tick the bodies of your climber that catch the bar.
+4. In the **Test** tab, add blocks that drive the climber and wait (**wait until** a hook **touches** a bar), then
+   checks such as **hanging from** a bar or **holding level**. Run it and watch the replay.
+   [The Test tab](test-tab.md) has the details.
+
+A scripted climb with no robot and no blocks (a climb script) runs only from the command line
+([#171](https://github.com/Altainia/scrimmage/issues/171)): see [climb scripts](../command-line/climb.md).
 
 > **The contact numbers are estimates.** Hook friction, the rung's give and the latch spring aren't measured (see
 > [Estimates](#estimates)). Trust the trends (a nitrile-lined hook damps the swing faster than UHMW) before the
@@ -14,9 +25,8 @@ same physics the whole-robot simulation runs.
 
 - [Elements and ranges](#elements-and-ranges)
 - [The climber part](#the-climber-part)
+- [ONSTAGE and HARMONY](#onstage-and-harmony)
 - [The climb signals](#the-climb-signals)
-- [`scrimmage climb run`](#scrimmage-climb-run)
-- [Scripts](#scripts)
 - [The examples](#the-examples)
 - [The climb scenario](#the-climb-scenario)
 - [Estimates](#estimates)
@@ -44,7 +54,7 @@ and `robot.stranded` doesn't fire for it. A range's `[climb]` table scores the c
 - `rule = "hang"` (2020): hanging from the named `switch` scores the first level, plus `level_bonus` while the
   switch is within its `level_deg` of level;
 - `rule = "lowest-point"` (2013): one level above the highest level whose bars are all below the robot's lowest
-  point. The manual's sequential-climb rule (a robot must climb level by level) isn't checked;
+  point. The manual's sequential-climb rule (a robot must climb level by level) isn't checked ([#256](https://github.com/Altainia/scrimmage/issues/256));
 - `rule = "off-carpet"` (2024): the level of the hold (a bar, a chain or a switch) the robot hangs from, while no part
   of it touches the carpet. Touching two leveled holds, it scores the higher level. It also takes `harmony`: see
   [ONSTAGE and HARMONY](#onstage-and-harmony).
@@ -56,7 +66,7 @@ Library ranges:
 | `2024` | the 2024 CRESCENDO field, with the two STAGES' six CHAINS as chains (ONSTAGE 3 points, HARMONY 2), `rule = "off-carpet"` ([docs/guide/test-range.md](test-range.md#the-2024-field)) | `blue_chain_center` |
 | `2022-hangar` | the four 2022 rungs (LOW, MID, HIGH, TRAVERSAL: 4, 6, 10, 15 points), the trusses and the floor protection, from drawing GE-22100 | `under_mid` |
 | `2020-switch` | the 2020 GENERATOR SWITCH: ±14.5°, about 42 kg, LEVEL within 8° | `approach` |
-| `2013-pyramid` | the 2013 PYRAMID's rungs at 30, 60 and 90 in, as bars (its legs aren't built) | `approach` |
+| `2013-pyramid` | the 2013 PYRAMID's rungs at 30, 60 and 90 in, as bars (its legs aren't built, [#256](https://github.com/Altainia/scrimmage/issues/256)) | `approach` |
 | `ladder`, `ladder-square` | a generic ladder (the [Test tab](test-tab.md)'s field choice puts a robot in front of it), not a game's field: rungs `rung1` to `rung4` with tops at 24, 36, 48 and 60 in, round or (`ladder-square`) 1.5 in square, nothing scores | `below` |
 
 To climb the 2013 PYRAMID use `2013-pyramid`. The built-in `2013` is the disc range ([docs/command-line/disc.md](../command-line/disc.md)): its
@@ -118,7 +128,8 @@ there). The hooks stay where they catch (see
 On the built-in `2024` range the STAGE legs are where FIRST's field CAD has them, upright 12 in posts at the chains'
 ends. A stock partner hanging on `chain_blue_center` fits between them only to about 0.65 m (25.6 in) from the low
 point; at 0.9 m (35.4 in) it starts inside `stage_blue_leg2` and is refused. With your robot at the low point there
-isn't room for both (the start check takes your robot as a 0.9 m square), so the HARMONY example
+isn't room for both (the start check takes your robot as a 0.9 m square, not its own outline: [#266](https://github.com/Altainia/scrimmage/issues/266)), so the
+HARMONY example
 (`examples/blocks/chain-climb/harmony.test.toml`) puts the two side by side, 0.45 m either side of the low point, where
 two robots that met at the low point would end up.
 
@@ -162,137 +173,11 @@ Notes:
   neither, even when it is what breaks G106, and it passes through bars; with it on it counts for both and can catch
   on a bar.
 
-## `scrimmage climb run`
-
-```
-scrimmage climb run configs/climber_robot.toml --script examples/climb/high.toml [--out DIR]
-```
-
-It builds the config's robot on its range (which needs a `[climb]` table), lets it settle on the carpet for 0.3 s and
-plays the script's steps from t = 0. The runner takes the robot program's place: it writes the motor controllers'
-outputs, so every drive goes through the config's own motors, gearing, battery and neutral modes (a motor's speed and
-torque limit the climb). A joint with several motors bound (a slot given a list of IDs, a lead and its followers)
-has every one of them written, as robot code drives each one and as the Test tab's runs do. A position drive is a
-proportional loop: 400 V/m on a slide, 60 V/rad on a hinge, clipped to the bus or the drive's `max_voltage`.
-
-Every physics step it checks how the climb is going, and ends the run on the first of:
-- **hit a bar**: a robot geom outside the hook assemblies (a tube, the frame; not the hooks or the bracket carrying
-  them, `<part>.bracket`, which are meant to touch bars) presses on a bar harder than `hit_force` (default
-  200 N), its contacts with that bar summed. A light brush doesn't count;
-- **hook walked off**: the robot has hung (0.1 s of `climb.hanging`), let go of every bar while a hook carried it
-  (more than 50 N at some step in the 0.2 s before it let go), and then really dropped: its CoM more than 5 cm below
-  where it let go, or onto the ground, whatever it lands on (the carpet, a lower rung). A hook that lets go when its
-  load reverses, or a telescope extended faster than the robot falls (the hooks rise off the bar), ends here;
-- **fell**: the robot has hung and touches the ground, with no carried hook letting go before it: a robot that
-  slides or is let down to the carpet. **A deliberate descent to the carpet after hanging is reported "fell"** too;
-- **timed out at step N**: step N's wait didn't happen within its timeout.
-
-A moment off the bar with no real drop is neither: hooks resting on a bar while the robot is let down lose it for a
-few milliseconds at a time, and a hook bouncing on a re-hook leaves it briefly; the run goes on.
-
-A run that plays every step ends **reached `<LEVEL>`** (the level it scores then, held for 0.1 s) or **not hanging**.
-**G107** (extension beyond the frame perimeter, default 16 in) and **G106** (the robot's height, default 66 in)
-breaches are notes: when the robot first went over, by how much at most and for how long. G106 is the robot's
-height in its own frame (its colliding geoms from lowest to highest along the chassis's up), as the rule measures a
-robot "resting normally on a flat floor"; on the carpet it is `climb.height`, hanging from TRAVERSAL it is not.
-
-Outputs, in `--out` (default `<script's folder>/<script stem>-climb`):
-- `timeline.csv`: `t, event, level, swing, hook_load`. Event rows (step starts and ends, `hanging`, `level MID`,
-  breaches, a hit, the end) and a sample row every 0.05 s with an empty event, its hook load peak-held since the last
-  row;
-- `summary.md`: the status, when each level was first held (0.1 s) and the largest swing hanging from it alone, the
-  peak hook load, the swing, the reach and height, the step table (when each step's wait fired) and the notes.
-
-The exit code is 0 when the climb reached the script's `goal` level or a higher one (with no goal: when it ended at a
-level), 1 when not, 2 on bad input (a script or config error, which says what's wrong).
-
-## Scripts
-
-A script is TOML (scrimmage/climb/script.py): an optional `goal`, optional `[limits]` and `[[step]]`s.
-
-```toml
-goal = "HIGH"
-
-[limits]               # optional
-extension_in = 16.0    # G107
-height_in = 66.0       # G106
-hit_force = 200.0      # N
-
-[[step]]
-name = "reach above MID"
-drive = { joint = "mid.stage1", to = 0.41 }
-wait = { joint_at = { joint = "mid.stage1", value = 0.41, tol = 0.003 } }
-timeout = 5.0
-```
-
-Each step sets its drives, then waits for one condition:
-- `drive = { joint, to = <position> }` (a position loop, optionally `max_voltage = <V>`), `{ joint, to_deg }` for a
-  hinge in degrees, or `{ joint, voltage = <V> }`; a list of them drives several joints. A drive holds until a later
-  step drives the same joint. Joints are named as the world names them (`<part>.<joint>`) and need a motor: drive a
-  telescope by its first stage (`mid.stage1`, which the tip follows), a pivot (`high.pivot`), a drive wheel
-  (`dt.left_2`).
-- `release = <output>` (-1 to 1) sets every latch's release motor, `release = { joint = "<inst>.latch0", output }`
-  one; it holds until changed.
-- `wait`:
-  - `{ time = <s> }`;
-  - `{ joint_at = { joint, value, tol } }` (or `value_deg`, `tol_deg`; tol defaults to 0.005);
-  - `{ swing_phase = "forward_zero" }`: the CoM passing straight under the bar heading forward (the robot's +x);
-    also `"backward_zero"`, and `"forward_peak"` / `"backward_peak"`, the swing's forward and backward ends;
-  - `{ hook_contact = "<bar>" }`: any hook touching that bar; `{ hook_contact = { bar, hook = "<part>" } }` one
-    climber's hooks (or one hook, `<part>.hook<i>`);
-  - `{ level = "<level>" }`: holding that level (or a higher one) for 0.1 s;
-  - no wait: the step ends at once.
-- `timeout` (default 10 s).
-
-The two length limits' defaults come from the range: when its `[game.rules]` gives `extension_in` or `height_in`
-(see [the test range](test-range.md)), those stand in for the 2022 defaults (G107's 16 in and G106's 66 in), and the
-notes name them "the extension limit" and "the height limit", not G107 and G106. A script's own `[limits]` key still
-wins, key by key, so a script that sets only `height_in` takes the range's `extension_in`. A script on a range with no
-`[game.rules]`, or rules without that length, keeps the 2022 numbers and names.
-
-There is no state machine: the waits are the simple conditions a driver or an auto-climb watches. The step table in
-`summary.md` records when each fired, which is how a timed setpoint script (the fake robot's `--climb` mode) gets its
-times.
-
 ## The examples
 
-`configs/climber_robot.toml` is the kitbot with two climbers, a 2022 "telescope + rotating telescope" climber obeying
-G106 and G107, on `2022-hangar`, starting under MID:
-- `mid`: a fixed two-stage telescope just behind the center, hooks opening backward;
-- `high`: a two-stage telescope on a pivot near the front, hooks opening forward.
-
-**`examples/climb/high.toml`** climbs to HIGH, the tested example:
-
-| | |
-|---|---|
-| status | reached HIGH |
-| MID held | 3.4 s (carpet, under MID, to hanging) |
-| HIGH held | 8.2 s |
-| peak hook load | 1.06 kN (pulling up onto MID) |
-| largest swing on HIGH | 32° (it decays about 2° a cycle on steel hooks) |
-| reach / height | 13.9 in beyond the frame, 65.6 in tall: within G107 and G106 |
-
-The sequence: drive forward so the mid hooks pass MID, reach above it, back over it (the rung passes just under the hooks' tips and stops against the stems and the hook bracket) and pull up; raise the high arm
-beside HIGH, lean it slowly so the hooks' tips lead over the rung, retract to hook it; extend the mid climber, which
-pushes the robot down onto the high hooks and lifts its own hooks off MID; the robot swings under HIGH. Two things
-the climb taught (and a script shows): a fast lean swings the robot and runs the arm into the rung, and after the
-hand-over the mid climber's hooks catch MID on the back swing unless the high arm's pivot tips them forward, away.
-Two more came from timing the climb for a robot program (below): drive the wheels gently (1.5 V; at 3 V they slip as
-the loop stops them, and the hooks can land beside MID), and keep extending the mid climber 0.2 s after HIGH is held
-(retracting the moment it is, the hooks can catch MID again). And one from the telescopes' rotor inertia
-([Estimates](#estimates)): a telescope that carries its motors' rotors starts moving later, so the script seats on HIGH
-for 0.8 s before lifting the mid hooks off MID. Lifted after 0.5 s, they were still low enough to catch MID again on
-the back swing, and the robot hung from both rungs.
-
-**`examples/climb/traversal.toml`** is the stretch: HIGH, then a hand-over to TRAVERSAL (not gated by a test). It
-takes high.toml's 1.5 V wheel drive and "clear of MID" step. As built, **it still does not reach TRAVERSAL: it ends
-"hit a bar" at step 21** (t = 17.1 s): the robot reaches HIGH (8.2 s), the mid climber hooks HIGH beside the high
-hooks, the high hooks let go of HIGH, and as the high arm swings forward under HIGH, the mid climber's tube hits HIGH
-(1.0 kN). Before the telescopes carried their motors' rotor inertia it got further: "hook walked off" at step 25
-(about 21.5 s), with the high hooks touching TRAVERSAL at the forward end of a swing (step 23) but not seating.
-Timing a catch on a swing of about 30–34° (34° at its largest; the robot hangs from HIGH, so TRAVERSAL moves against
-the arm as it swings) is the hard part, as it was for teams; damping the swing first, or a robot built for the
-traversal (a taller rotating arm, a reaction arm against the truss), are the next things to try.
+The climber examples that open in the app are tests with blocks: open one with **Open ▾ › Browse…** and run it in the
+Test tab. The climb scripts in `examples/climb/` run from the command line: see
+[climb scripts](../command-line/climb.md#the-examples).
 
 **`examples/blocks/chain-climb/`** climbs 2024's `chain_blue_center` with blocks, no robot program, on a 60 kg stand-in
 robot with one stock climber. `onstage.test.toml` reaches 0.14 m, drives 0.31 m into the chain, pulls down and hangs:
@@ -306,14 +191,13 @@ arms that rise and fall in turn (like a steam train's wheel rods), with spring h
 it, on the stand-in box robot in front of the `ladder` range. Its test (`climb.test.toml`, gated by
 tests/test_blocks_climber.py) **reaches rung1 and stops there for a physics reason**: the hooks are at the robot's
 front edge and its weight is in the middle, so the robot hangs from rung1 but tips up on its back bumper (17° at the
-top of a stroke) instead of rising, and that tilt swings the rising hook back from the ladder and below rung2. Its
-README has the numbers, what was tuned, and what to try next.
+top of a stroke) instead of rising, and that tilt swings the rising hook back from the ladder and below rung2
+([#255](https://github.com/Altainia/scrimmage/issues/255)). Its README has the numbers.
 
 ## The climb scenario
 
-```
-scrimmage run scenarios/climb_high.toml
-```
+To run it, open `scenarios/climb_high.toml` with **Open ▾ › Browse…** and press **Run** in the Scenario tab
+([the scenario editor](scenario-editor.md)).
 
 The whole robot climbs with a robot program: `configs/climber_robot.toml`'s `[robot_program]` is the test suite's
 fake robot (tests/fake_robot_main.py) in its `--climb` mode, playing `examples/climb/high_timed.toml`. A robot
@@ -329,25 +213,13 @@ doesn't wait 5 s for it. Checks:
 - `at_end climb.points >= 10`: still hanging from HIGH, not a moment's touch;
 - `always climb.hook_load max 4000` (it peaks at 1.07 kN).
 
-**Where the timed file comes from.** tests/climb_timed.py runs `examples/climb/high.toml` with `climb run` and writes
-each step's drives as `[[setpoint]]`s at the time the step started (when the previous step's wait fired), plus a
-`[[joint]]` per driven joint: its PWM motor, its encoder's channel and counts per m or rad, and the gain. It is a few
-dozen lines. Regenerate it after changing the climb, the robot or the physics (its header has the command):
-
-```
-.venv/bin/python tests/climb_timed.py configs/climber_robot.toml examples/climb/high.toml examples/climb/high_timed.toml
-```
-
-**How robust it is.** tests/test_climb_scenario.py moves every setpoint 20 ms later, and 20 ms earlier, and the
-climb still reaches HIGH and passes every check; while tuning, ±50 and ±100 ms did too. Removing the high pivot's
-setpoints fails on points and nothing else. Two runs give identical reports and run.csv (tests/test_climb_scenario.py compares them).
-
-What came before: replaying the runner's motor outputs open-loop (no encoders) was exact only to the last digit.
-Rounding those outputs to 4 decimals turned a HIGH climb into a walk-off, because the high pivot, held under load,
-drifts without its loop. With the loops closed, the two places the climb was still sensitive were the wheels and the
-hand-over (see [The examples](#the-examples)); high.toml now has margin at both.
+**Where the timed file comes from.** It is made from the `examples/climb/high.toml` climb script: see
+[climb scripts](../command-line/climb.md#the-timed-file-for-a-robot-program). Moving every setpoint 20 ms later or
+earlier still reaches HIGH and passes every check (tests/test_climb_scenario.py).
 
 ## Estimates
+
+These are not measured yet ([#304](https://github.com/Altainia/scrimmage/issues/304)).
 
 | number | value | where | how to measure it |
 |---|---|---|---|
@@ -369,7 +241,7 @@ From the research notes (Chief Delphi threads, team binders and the 2022 manual;
 | anchor | value | the model |
 |---|---|---|
 | Mid-tier full climb (elevator + static hooks) | 11 s (1918), 12–16 s; "to HIGH in 8 s" (one team) | the example holds HIGH at 8.2 s from under MID |
-| Elite carpet → TRAVERSAL | 4.8 s (254), 5.1 s (1678) | the example's traversal doesn't reach it |
+| Elite carpet → TRAVERSAL | 4.8 s (254), 5.1 s (1678) | the example's traversal doesn't reach it ([#254](https://github.com/Altainia/scrimmage/issues/254)) |
 | Swing period | 1.6–2.1 s (predicted) | the compound pendulum within 5 % (tests/test_climb_physics.py) |
 | Swing decay | 2.5–6° a cycle (Coulomb, μ 0.42–1.0) | within 1.5× of 4 μ r / d (tests); the example loses about 2° a cycle on steel |
 | Re-hook impact | 2.7–3.8 kN for a 2–5 cm drop; 254's "500+ lbs" | 3 cm onto a compliant rung under 4 kN, a rigid one higher (tests); 1.1 kN in the example |
@@ -380,15 +252,13 @@ From the research notes (Chief Delphi threads, team binders and the 2022 manual;
 - **Other mechanisms collide only when they say so.** A stock elevator, arm or launcher is `collide = false` by
   default: it passes through bars and doesn't count for `climb.extension` or `climb.height`. Set `collide = true` on
   the part ([docs/reference/parts.md](../reference/parts.md#stock-parts-that-collide)) to count it. The climber part always collides.
-- **Rope isn't modeled** (2017's rope): it needs cable simulation. A chain is (`kind = "chain"`).
-- **A hook on a chain settles at a link and doesn't slide toward the low point.** In the chain spike, moving a 60 kg
-  robot along the chain took about 200–250 N, with more links or less friction alike. A real hook on a roller chain
-  slides some. So two robots that would meet at the low point in a match stay apart in the sim; put a hanging partner
-  where it would end up.
-- **A chain is frictionless against bumpers.** A hook's `hook_material` sets the friction where it touches the chain.
-  A bumper has no say, so a chain slides freely across a bumper.
-- **2013's sequential rule isn't checked**: `"lowest-point"` scores where the robot is, not how it got there.
-- **No state machine**: a script waits on simple conditions; an auto-climb that reacts to the swing has to be
-  written as a robot program and run in a scenario.
-- **The rungs don't spin** (2022's are bolted), and only their vertical bending is modeled (one sprung slide).
-- The kitbot's drive is driven by its wheel joints in a script; it isn't a path follower.
+- **Rope isn't modeled** (2017's rope) ([#257](https://github.com/Altainia/scrimmage/issues/257)). A chain is (`kind = "chain"`).
+- **A hook on a chain settles at a link and doesn't slide toward the low point** ([#252](https://github.com/Altainia/scrimmage/issues/252)). Moving a 60 kg robot
+  along the chain takes about 200–250 N. A real hook on a roller chain slides some. So two robots that would meet at
+  the low point in a match stay apart in the sim; put a hanging partner where it would end up.
+- **A chain is frictionless against bumpers** ([#253](https://github.com/Altainia/scrimmage/issues/253)). A hook's `hook_material` sets the friction where it
+  touches the chain. A bumper has no say, so a chain slides freely across a bumper.
+- **2013's sequential rule isn't checked** ([#256](https://github.com/Altainia/scrimmage/issues/256)): `"lowest-point"` scores where the robot is, not how it got
+  there.
+- **The rungs don't spin** (2022's are bolted), and only their vertical bending is modeled (one sprung slide)
+  ([#258](https://github.com/Altainia/scrimmage/issues/258)).

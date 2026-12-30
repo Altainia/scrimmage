@@ -255,9 +255,9 @@ def test_the_field_stage_is_a_mesh_element(tmp_path):
     import re
     import time
     # The whole of GE-24200_Blue is 1.17 million triangles (three 125 000-triangle CHAINS and 750 bolts), over
-    # MAX_MESH_TRIANGLES. The element is the how-to's (docs/guide/test-range.md, step 4): the frame's 30 structure pieces,
+    # MAX_MESH_TRIANGLES. The element is the how-to's (docs/reference/range-file.md, step 4): the frame's 30 structure pieces,
     # placed as the how-to works out (the file is Y-up, its origin the field's middle, its +x toward blue).
-    doc = (Path(__file__).parent.parent / "docs" / "guide" / "test-range.md").read_text(encoding="utf-8")
+    doc = (Path(__file__).parent.parent / "docs" / "reference" / "range-file.md").read_text(encoding="utf-8")
     howto = re.search(r'```toml\n(\[\[element\]\]\nname = "stage_blue_frame".*?)```', doc, re.S).group(1)
     body = howto.replace('file = "cad/FE-2024.STEP"', f'file = "{FIELD_STEP.as_posix()}"')
     (tmp_path / "r.toml").write_text(HEAD + 'field = { length = 16.541, width = 8.211 }\n\n' + body)

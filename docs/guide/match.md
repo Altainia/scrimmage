@@ -162,8 +162,10 @@ session is live.
   If you change the box while the robot is enabled in Teleop, the new value is sent when you press **Enter** or
   leave the box. Changed while disabled or in Auto, it waits for the next Teleop enable.
 - **The HUD** over the live view shows the match time (`match 128.4 s`) while the timer is on.
-- **No length fields:** the Drive tab has no fields for the Auto and Teleop lengths. To change them, put
-  `auto_seconds` and `teleop_seconds` in the config's `[match]` (or a scenario's), or use the `set_match` tool.
+- **No length fields:** the Drive tab has no fields for the Auto and Teleop lengths
+  ([#179](https://github.com/Altainia/scrimmage/issues/179)). Set them for a scenario in the Scenario tab's **Match** row (see
+  [In the scenario editor](#in-the-scenario-editor)), or put `auto_seconds` and `teleop_seconds` in the config's
+  `[match]`.
 - **A restart keeps the match:** when the robot code panel restarts a running robot on new IDs, the station, FMS,
   timer and game data box stay, and the robot gets its game data back. **Start** (and **Restart** after an error,
   which starts a new session) goes back to the config's `[match]` with an empty box.
@@ -172,7 +174,8 @@ session is live.
 
 - The saved scenario gets a `[match]` with the station, FMS and timer settings you had when you pressed **Record**
   (every setting that differs from the default or from the config's, so a replay hears the same match).
-- Station, FMS and timer changes you make during a recording **aren't saved**. Set them before you press **Record**.
+- Station, FMS and timer changes you make during a recording **aren't saved**
+  ([#283](https://github.com/Altainia/scrimmage/issues/283)). Set them before you press **Record**.
 - Each time the robot's game data changes, a new recorded step starts, with that step's `game_data`.
 
 ## In the scenario editor

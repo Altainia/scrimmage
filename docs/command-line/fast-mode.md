@@ -377,7 +377,7 @@ scrimmage launcher aim configs/fastmode_range.toml --goal hub_blue --distances 1
     --java-class frc.robot.subsystems.shooter.AimTable
 ```
 
-It takes several minutes (see [the aiming-table command](../guide/test-range.md#aiming-tables-scrimmage-launcher-aim)).
+It takes several minutes (see [the aiming-table command](aiming-tables.md#aiming-tables-scrimmage-launcher-aim)).
 Distances beyond what the launcher can reach are marked unreachable and left out; the robot code holds fire beyond
 the table instead of clamping to its last row. Spotless leaves the file as made (`build.gradle` excludes it), and
 `tests/test_range_e2e.py` regenerates its first rows and checks they're the committed ones. The rows stop at the

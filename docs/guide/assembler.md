@@ -142,7 +142,7 @@ as 1 kg with a warning) and **Preload (balls)** (a whole number; 0 removes `prel
 idea's motorized shafts. When the idea file doesn't load, the section says why.
 
 On a robot with a `[shooter]`, a Bench idea part also has **Hand-off**: which end of the counted ball path it is (see
-[test-range.md](test-range.md#bench-ideas-at-the-ends-of-the-path)).
+[test-range.md](../reference/range-file.md#bench-ideas-at-the-ends-of-the-path)).
 
 - **Feeds the shooter's path** writes `[shooter] intake_part = "<part>"` and removes the `[shooter.intake]` zone.
 - **Fed by the shooter's path** writes `launcher_part = "<part>"` and removes the launcher model's `part`, `fit`,

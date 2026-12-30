@@ -81,7 +81,7 @@ InventorWarning=Scrimmage is installed, but its Inventor add-in isn't:
 InventorRemoveWarning=Scrimmage is installed, but its Inventor add-in couldn't be removed:
 FinishedDocuments=The examples, scenarios and configs are in Documents\Scrimmage (%1), where Scrimmage starts.
 FinishedInventor=To see Send to Scrimmage in Inventor, restart Inventor.
-FinishedInventorLater=The Inventor add-in isn't installed. To add it later: close Inventor, open Scrimmage terminal from the Start menu, and run: scrimmage inventor install
+FinishedInventorLater=The Inventor add-in isn't installed. To add it later: close Inventor and run the Scrimmage installer again with Inventor add-in ticked.
 FinishedInventorStill=The Inventor add-in is still there. To remove it: close Inventor and run the Scrimmage installer again, or open Scrimmage terminal from the Start menu and run: scrimmage inventor uninstall
 
 [Types]

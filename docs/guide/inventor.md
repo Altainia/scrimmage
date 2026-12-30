@@ -14,14 +14,15 @@ Teammates without Scrimmage install the add-in with `ScrimmageInventorSetup.exe`
 Contents: [Install](#install), [The buttons](#the-buttons), [What comes across](#what-comes-across),
 [Where the files go](#where-the-files-go), [Sharing through the CAD folder](#sharing-through-the-cad-folder),
 [Sending again](#sending-again), [Command line](#command-line), [Troubleshooting](#troubleshooting),
-[Getting good suggestions](#getting-good-suggestions), [Limits](#limits), [Hand-check list](#hand-check-list).
+[Getting good suggestions](#getting-good-suggestions), [Limits](#limits), [Hand checks](#hand-checks).
 
 ## Install
 
 **With the Windows installer.** The Scrimmage installer has an **Inventor add-in** box. It appears, ticked, when
 Inventor 2025 or newer is installed. Tick it, finish the installer, and restart Inventor: **Send to Scrimmage** is
-there. To add it later, close Inventor, open **Scrimmage terminal** from the Start menu and type
-`scrimmage inventor install`. See [Install Scrimmage](../getting-started/install.md#on-windows-the-installer).
+there. To add it later, or to remove it, close Inventor and run the Scrimmage installer again with **Inventor add-in**
+ticked (or unticked): each run installs or removes the add-in to match. See
+[Install Scrimmage](../getting-started/install.md#on-windows-the-installer).
 
 **From the source code.** You need Scrimmage on the computer you do CAD on ([the install](../getting-started/install.md)), installed from the git
 checkout with `pip install -e ".[cad]"`: the add-in ships prebuilt in the checkout's `inventor/dist/` folder, so you
@@ -49,8 +50,9 @@ expected; allow it.
 
 ### Without Scrimmage: the installer
 
-Teammates who only do CAD don't need Scrimmage. Send them `inventor\dist\ScrimmageInventorSetup.exe` from the
-checkout, with [The Inventor add-in without Scrimmage](inventor-addin-only.md), the page that walks them through it.
+Teammates who only do CAD don't need Scrimmage. Send them `ScrimmageInventorSetup.exe` (in
+`%LOCALAPPDATA%\Programs\Scrimmage\app\inventor\dist\` with the Windows installer, or `inventor\dist\` in a
+checkout), with [The Inventor add-in without Scrimmage](inventor-addin-only.md), the page that walks them through it.
 The installer needs no administrator, Python or Scrimmage. It runs on the .NET 8 desktop runtime that Inventor 2025
 and newer installs.
 
@@ -66,9 +68,8 @@ and newer installs.
   deletes the add-in and that entry, never the CAD folder setting, which Scrimmage shares.
 - `scrimmage inventor install` leaves an existing Apps entry as it is. That entry's version may then lag behind; the
   installer's window always shows the installed bundle's version.
-- Command line, for the Apps list and tests: `ScrimmageInventorSetup.exe /install [--to DIR] [--key NAME]
-  [--home DIR] [--cad PATH]`, `/remove [--to DIR] [--key NAME] [--home DIR]`, `/status --out FILE [--to DIR]`. It
-  exits 0 when done, 3 when Inventor is running (nothing changed), and 2 on bad use or a failed write.
+- Its command-line switches (for the Apps list and the tests) are in
+  [the CAD add-ins' maintainer notes](../maintainers/cad-add-ins.md#the-inventor-installers-switches).
 
 ## The buttons
 
@@ -84,12 +85,13 @@ All three are on the **Assemble** tab, in the **Scrimmage** panel.
 
 Then continue as in [Bring your CAD in](../getting-started/bring-your-cad-in.md), from step 4 (**Where's the robot?**):
 Inventor's Y is up is already chosen for you, so check it and press **Looks right**. The button is only there when
-the add-in finds Scrimmage as Inventor starts (the `scrimmage` that `scrimmage inventor install` wrote down, else
+the add-in finds Scrimmage as Inventor starts (the `scrimmage` its install wrote down, else
 `scrimmage.exe` on `PATH`); without Scrimmage on the computer the panel has the other two.
 
 **Export for Scrimmage** writes the same export and starts nothing. When it is done it says **Exported to** and the
 folder, and asks **Open the folder?** (Yes opens it in Explorer). Open the export in Scrimmage later, on this computer
-or a teammate's, with `scrimmage edit <the folder>`.
+or a teammate's: **Open ▾ › Browse…**, go to the export folder (`<name>.scrimmage-inventor`) and press **Open part**
+beside it.
 
 Both are greyed out unless the active document is an assembly.
 
@@ -100,7 +102,7 @@ If the `SCRIMMAGE_CAD` environment variable is set, it wins: the window shows it
 
 ## What comes across
 
-This first version sends:
+A send brings:
 
 - **Every part as a piece**, inside subassemblies too, named by its place in the assembly
   (`Shooter:1/Spur Gears:1/Gear1:1`). Those names stay the same each time you send, so Scrimmage keeps your choices
@@ -130,7 +132,7 @@ This first version sends:
   slide too: make it a slide if that's what it does). A joint's limits become the joint's range, measured from where
   the part is when you send, so you can leave a joint anywhere between its limits. A joint you locked in Inventor
   still comes across as a hinge or slide, with a **Check** item; fix the body to its parent if it shouldn't move.
-  Ball and planar joints have no Scrimmage joint: the checklist asks you to say how the part moves.
+  Ball and planar joints have no Scrimmage joint ([#226](https://github.com/Altainia/scrimmage/issues/226)): the checklist asks you to say how the part moves.
 
 ## Where the files go
 
@@ -160,8 +162,8 @@ This first version sends:
 ## Sharing through the CAD folder
 
 With the CAD folder set on each computer, one student can **Export for Scrimmage** (even with only the add-in and no
-Scrimmage), and a teammate opens `<CAD folder>\Inventor\<assembly name>.scrimmage-inventor` with `scrimmage edit` on
-their own computer. When the assembly is inside the CAD folder, an export records which assembly it is relative to
+Scrimmage), and a teammate opens `<CAD folder>\Inventor\<assembly name>.scrimmage-inventor` on their own computer
+(**Open ▾ › Browse…**, then **Open part** beside the export). When the assembly is inside the CAD folder, an export records which assembly it is relative to
 the CAD folder, so teammates whose sync folders are in different places agree on which assembly an export is (and
 are asked before replacing a different one's). An assembly outside the CAD folder is recorded by its full path.
 
@@ -190,12 +192,14 @@ you switch to it (a page can't bring itself to the front). The new console windo
 open for <name>." and closes after two seconds. If you closed the browser tab, the send opens it again on the same
 Scrimmage. If your browser put the old tab to sleep (Chrome's Memory Saver discards tabs you haven't looked at in a
 while), a send may open a new tab; the old one still works when you go back to it. A different assembly gets its own
-Scrimmage window, and so does a send after you closed the console window. (The same goes for any `scrimmage edit` on
-a part already open: it hands over instead of starting a second one.) If the open Scrimmage can't read the new
+Scrimmage window, and so does a send after you closed the console window. (The same goes for opening a part that is
+already open from the command line: it hands over instead of starting a second one.) If the open Scrimmage can't read the new
 export, or doesn't answer, the new console window says so for ten seconds and no second Scrimmage starts (a read
 that failed also shows in the Part tab).
 
 ## Command line
+
+The buttons are the usual way. For a script, the same export runs from a terminal:
 
 ```bash
 scrimmage inventor export "Flywheel.iam" "Flywheel.scrimmage-inventor"
@@ -211,22 +215,23 @@ export. `scrimmage edit` on the folder opens the Part tab as the button does.
 ## Troubleshooting
 
 - **No Send to Scrimmage button, only Export and Settings.** The add-in didn't find Scrimmage when Inventor started.
-  Run `scrimmage inventor install` from the Scrimmage you use and restart Inventor. Export for Scrimmage works
-  without it.
+  Close Inventor, run the Scrimmage installer again with **Inventor add-in** ticked (from source:
+  `scrimmage inventor install` from the Scrimmage you use), and restart Inventor. Export for Scrimmage works without
+  it.
 - **No Scrimmage panel after restarting Inventor.** Check **Tools > Add-Ins** for **Scrimmage**: tick **Loaded** and
-  **Load Automatically**. If it isn't listed, run `scrimmage inventor install` again and look in the folder it prints
-  for `Contents\Scrimmage.Inventor.addin`. Installed with `ScrimmageInventorSetup.exe`: run it again and press
-  **Update**.
-- **"Scrimmage wasn't found".** The add-in starts the `scrimmage` that `scrimmage inventor install` wrote down, else
-  `scrimmage` on `PATH`. Run `scrimmage inventor install` again from the Scrimmage you use, and restart Inventor. The
-  export folder is already written: you can also run `scrimmage edit` on it yourself.
+  **Load Automatically**. If it isn't listed, install it again: run the Scrimmage installer with **Inventor add-in**
+  ticked, or `ScrimmageInventorSetup.exe` and press **Update** (from source: `scrimmage inventor install`, then look
+  in the folder it prints for `Contents\Scrimmage.Inventor.addin`).
+- **"Scrimmage wasn't found".** The add-in starts the `scrimmage` its install wrote down, else `scrimmage` on `PATH`.
+  Install the add-in again (as above) from the Scrimmage you use, and restart Inventor. The export folder is already
+  written: you can also open it yourself with **Open ▾ › Browse…** and **Open part**.
 - **"... holds files but is not a Scrimmage export".** Something else has the `<name>.scrimmage-inventor` folder's
   name. Move it away, then send again; nothing was written.
 - **The export went beside the assembly, not into the CAD folder.** Either no CAD folder is set on this computer
   (press **Scrimmage settings**), the assembly is already inside the CAD folder, or you answered **Yes** to "Export
   beside the assembly instead?". **Scrimmage settings** shows where the open assembly's export will go.
-- **The console window opens and closes at once.** Run the `scrimmage edit` command it ran yourself (see [Command
-  line](#command-line)) to read the message.
+- **The console window opens and closes at once** ([#300](https://github.com/Altainia/scrimmage/issues/300)). Run the `scrimmage edit` command it ran yourself (see
+  [Command line](#command-line)) to read the message.
 - **Some parts are missing.** The checklist lists the parts Inventor couldn't read (a missing part file, a part with
   no solid). Fix them in Inventor and send again.
 - **A part's weight is wrong.** Check its material in Inventor (or pick one in the Part tab), or type its real weight
@@ -235,8 +240,8 @@ export. `scrimmage edit` on the folder opens the Part tab as the button does.
 ## Getting good suggestions
 
 Scrimmage reads the motion from your constraints, not from what the parts look like, so a constraint that is missing
-or extra in Inventor shows up as a wrong suggestion. On the team's own mechanisms (see the Hand-check list below),
-these were what made the difference:
+or extra in Inventor shows up as a wrong suggestion. On a team's real mechanisms, these were what made the
+difference:
 
 - **Hold every plate and bracket fully.** One forgotten constraint on a side plate let it slide, and every shaft and
   motor on it then came out sliding or "moves loosely" too. Before you send, drag the frame parts in Inventor: if one
@@ -250,7 +255,7 @@ these were what made the difference:
 - **Ground the part that doesn't move.** With nothing grounded, Scrimmage guesses the base and asks you to check it.
 - **Use Rotate-Rotate (gears, belts) and Rotate-Translate (rack and pinion) motion constraints** when parts should turn
   together. Scrimmage turns them into couplings with Inventor's ratio. It can't tell gears or belts from the parts'
-  shapes, and it can't read Custom motion constraints.
+  shapes, and it can't read Custom motion constraints ([#299](https://github.com/Altainia/scrimmage/issues/299)).
 - **Bolts, nuts and washers** with no constraint of their own go with the part they sit on. They don't need joints.
 
 If your team places parts with Inventor Joints instead of constraints (checked on a mechanism built only with
@@ -272,96 +277,23 @@ joint (press **Looks right**).
 
 ## Limits
 
-- Only checked with **Inventor 2027** so far. The add-in is built against the oldest Inventor installed on the
-  computer that builds it, and that computer has only 2027. On Inventor 2025 and 2026 the add-in asks .NET for its
-  own Inventor's interop in place of the newer one it was built with; this is untested there. If the add-in doesn't
-  load on 2025 or 2026, rebuild it on a computer with that Inventor installed (`python tools/build_inventor.py`, or
-  `-p:InventorInteropDir=<that Inventor's Bin\Public Assemblies>`) and install again.
+- Only checked with **Inventor 2027** ([#298](https://github.com/Altainia/scrimmage/issues/298)). On Inventor 2025 and 2026 the add-in is untested. If it doesn't
+  load there, it can be rebuilt for that Inventor: see
+  [the CAD add-ins' maintainer notes](../maintainers/cad-add-ins.md#building-the-inventor-add-in).
 - Windows only (Inventor is Windows only).
 - One send is one mechanism. A full-robot assembly may be slow or fail to read; send the mechanisms one at a time.
 - Suggestions are worked out from the assembly as it stands when you send it. Inventor joint kinds Scrimmage has no
-  joint for (planar, ball) are a checklist note, not a joint. The checklist's notes are worked out again each time
+  joint for (planar, ball) are a checklist note, not a joint ([#226](https://github.com/Altainia/scrimmage/issues/226)). The checklist's notes are worked out again each time
   the Part tab opens the export; they aren't saved in the import file.
-- Scrimmage trusts every constraint, even one Inventor marks as sick (a lost reference): fix those in Inventor first.
+- Scrimmage trusts every constraint, even one Inventor marks as sick (a lost reference): fix those in Inventor first
+  ([#299](https://github.com/Altainia/scrimmage/issues/299)).
 - A part is jointed to a part it is constrained to. A shaft held in place only through other shafts (a flush between
   two shaft ends) is "moves loosely", even when Inventor shows it turning: give it its own constraint to the frame or
   set its hinge by hand.
 - Inventor's own degrees of freedom (the DOF symbols) can disagree with Scrimmage. When they do, the checklist says
   so; drag the part in Inventor to see which is right.
 
-## Hand-check list
+## Hand checks
 
-The buttons themselves can't be tested automatically: they need an Inventor restart. Check them by hand after a
-change to the add-in, and note the date and Inventor version here. Use a test CAD folder, not the team's, for the
-CAD-folder checks.
-
-- [x] **Suggestions on the team's mechanisms** (2026-12-03, Inventor 2027): the Firing Mechanism, Flywheel Assembly
-  Plastic, Weenie Roller Reux, the shooter (`correct google drive send`), the rack and pinion and an empty assembly,
-  exported in 1 to 13 s each. The flywheel hub, the six weenie rollers, the shooter's rollers, flywheel and gears and
-  its three Rotate-Rotate couplings came out right; no bolt, nut or washer got a joint. What went wrong came from the
-  CAD (a side plate that slides, shafts and wheels held by one axis mate, flaps mated only to each other). The
-  results, part by part, are in `tests/inventor/expected.md`; that list is still a draft for a student to check.
-- [x] **Export and Part tab, checked automatically** (2026-12-03, Inventor 2027): `scrimmage inventor export` on the
-  team's `Flywheel Assembly Plastic.iam` through the running Inventor, then opened as the Part tab opens it: 29
-  pieces; the two VersaHubs (Aluminum 6061) as aluminum, the flywheel hub and nut plate (PBT Plastic) as
-  **Something else** at 1310 kg/m^3, the mild and stainless steel as steel, the high-strength steel screws as
-  **Something else** with Inventor's density; Y up. Sending a second time over the same export
-  re-read it with the same 29 pieces.
-- [ ] **The button** (to do by hand): `scrimmage inventor install`, restart Inventor, open `Flywheel Assembly
-  Plastic.iam`, press **Send to Scrimmage** on the Assemble tab. Expected: a progress bar, then a console window and
-  the Part tab with 29 pieces, aluminum and plastic parts carrying their materials, Y up.
-- [ ] **Sending again** (by hand): move a part in Inventor, change a material in the Part tab, press the button
-  again. Expected: a console window flashes "Sent to the Scrimmage already open for ..." and closes; no new browser
-  tab; the open tab shows the part moved, your material choice kept, and "New export from Inventor."; its title
-  flashes until you switch to it. Close the browser tab and press the button again: the tab opens again, once.
-- [ ] **Not an assembly** (by hand): with a part (`.ipt`) active, the button is greyed out.
-- [ ] **No Scrimmage** (by hand): rename `settings.json` in the installed `Contents` folder, take `scrimmage` off
-  `PATH` and restart Inventor. Expected: the Scrimmage panel has **Export for Scrimmage** and **Scrimmage settings**,
-  no **Send to Scrimmage**. Put `settings.json` back and restart: **Send to Scrimmage** is back, once.
-- [ ] **The panel** (by hand, 1.1.0): after `scrimmage inventor install` and a restart, the panel shows **Send to
-  Scrimmage**, **Export for Scrimmage** (large, a green download icon) and **Scrimmage settings** (small, a grey
-  gear). With a part (`.ipt`) or a drawing active, Send and Export are greyed out and Settings is not. The tooltips
-  don't say "beside it".
-- [ ] **Export for Scrimmage, no CAD folder** (by hand): clear the CAD folder in **Scrimmage settings**, open
-  `Flywheel Assembly Plastic.iam`, press **Export for Scrimmage**. Expected: a progress bar titled Export for
-  Scrimmage, then "Exported to" the folder beside the assembly and "Open the folder?"; Yes opens Explorer there. No
-  console window, no Scrimmage.
-- [ ] **Scrimmage settings** (by hand): press it with the assembly open. Expected: the CAD folder (or "not set"),
-  **Browse...**, **Clear**, and a line saying where the assembly's export goes; Browse to a test CAD folder outside
-  the assembly's folder and the line changes to `<CAD folder>\Inventor\...`. Cancel: nothing saved (open it again
-  to check). OK: saved, and Scrimmage's Settings → Team folders shows the same CAD folder. With `SCRIMMAGE_CAD` set before
-  starting Inventor, the folder is shown greyed with the environment-variable line.
-- [ ] **Export into the CAD folder** (by hand): with the test CAD folder set, press **Export for Scrimmage** on an
-  assembly outside it. Expected: the export in `<CAD folder>\Inventor\<name>.scrimmage-inventor`. Press it again:
-  replaced without a question. Press **Send to Scrimmage**: the same folder, then the Part tab.
-- [ ] **CAD folder missing** (by hand): set the CAD folder to a USB stick's folder, unplug it, press **Export for
-  Scrimmage**. Expected: "The CAD folder ... isn't there. Is the drive connected? Export beside the assembly
-  instead?"; No writes nothing; Yes writes beside the assembly.
-- [ ] **Another assembly's export** (by hand): copy the assembly to another folder outside the CAD folder under the
-  same name, export it. Expected: "... holds the export of <the first assembly's file>. Replace it with <this
-  file>?"; No says "Nothing was written. Rename the assembly to export it." and the first export is untouched; Yes
-  replaces it.
-- [ ] **The installer from Explorer** (by hand): copy `inventor\dist\ScrimmageInventorSetup.exe` to Downloads through
-  a browser download or a USB stick, so Windows marks it as downloaded, and double-click it. Expected: SmartScreen's
-  "Windows protected your PC", then **More info > Run anyway**, then the window, with no administrator prompt. It
-  shows "Not installed" (or the installed version), the CAD folder, **Install** and **Close**.
-- [ ] **Installer with Inventor open** (by hand): with Inventor running, the window says "Close Inventor first" and
-  Install is greyed out. Close Inventor and press **Try again**: Install is enabled.
-- [ ] **Install, then the buttons** (by hand): pick a test CAD folder, press **Install**, start Inventor and approve
-  the add-in. Expected: on a computer without Scrimmage, the panel has **Export for Scrimmage** and **Scrimmage
-  settings**, with no Send, and Settings shows the test CAD folder. On a computer where `scrimmage inventor install`
-  ran first, **Send to Scrimmage** is still there, because `settings.json` was kept.
-- [ ] **Remove from the Apps list** (by hand): **Settings > Apps**, **Scrimmage for Inventor** (publisher Scrimmage,
-  version 1.1.0) > **Uninstall**. Expected: a "was removed" message. `Scrimmage.bundle` is gone from
-  `%APPDATA%\Autodesk\ApplicationPlugins`, the entry is gone from the list, and
-  `%LOCALAPPDATA%\Programs\ScrimmageInventor\ScrimmageInventorSetup.exe` is gone a few seconds later.
-  `folders.json` still names the CAD folder. After a restart, Inventor has no Scrimmage panel.
-- [ ] **Updating keeps the choices** (by hand): with an earlier add-in installed, the CAD folder set and an
-  assembly outside it that was sent before, update to 1.1.0 and press **Send to Scrimmage**. Expected: the Part tab
-  keeps your choices, and no `<name>_2.import.toml` appears.
-- [ ] **A teammate opens the export** (by hand): on another computer with the same CAD folder set, open
-  `<CAD folder>\Inventor\<name>.scrimmage-inventor` with `scrimmage edit`. Expected: the Part tab shows the same
-  choices.
-- [ ] **An export Scrimmage can't read** (by hand): corrupt an export's `inventor.json` (e.g. delete half of it) and
-  export the assembly again. Expected: "... holds an export Scrimmage can't read. Replace it with <this file>?"; No
-  writes nothing; Yes replaces it.
+The buttons can't be tested automatically, as they need an Inventor restart. The list of checks to do by hand after
+a change to the add-in is in [#298](https://github.com/Altainia/scrimmage/issues/298).

@@ -18,14 +18,13 @@ These steps are for Java robots; RobotPy robots are set up as in [RobotPy](#robo
    beta, for WPILib 2027.1-1): in WPILib VS Code, Manage Vendor Libraries, Check for Updates, or REV's
    `https://software-metadata.revrobotics.com/REVLib-2027.json`. Robot code written for REVLib 2026 needs porting to
    REVLib 2027 first, as on a real robot (see [REVLib 2027](#revlib-2027)).
-2. Build the Scrimmage Java agent once: `scrimmage java build`. The agent is versioned, so if you built it
-   before REV support existed, run `scrimmage java build` again. This applies to CTRE teams too, because the
-   robot program loads the same agent jar.
-3. Use the usual Java robot setup (see [Java robots](../../README.md#java-robots-phoenix-6): the `[robot_program]`
-   section with the Gradle init script).
+2. In the Robot tab's **Robot code** panel ([the robot code panel](assembler.md#the-robot-code-panel)), **Browse…**
+   to your project and press **Use this folder**. It writes the `[robot_program]` section.
+3. Under **Ready to start?**, press **Build it** if Scrimmage's Java helper (the agent) is missing or too old, and
+   **Build now** to build your project.
 
-Try it first on the bundled example: `scrimmage run scenarios/maxswerve_drive.toml` (see
-[the example](#the-maxswerve-part)).
+Try it first on the bundled example: open `scenarios/maxswerve_drive.toml` with **Open ▾ › Browse…** and press
+**Run** in the Scenario tab (see [the example](#the-maxswerve-part)).
 
 ## RobotPy
 
@@ -34,20 +33,20 @@ RobotPy robots that use `robotpy-rev` work too, through Scrimmage's RobotPy lock
 
 **Setup.**
 
-1. Install robotpy-rev **2027.0.0b1** (REVLib 2027's first beta, for RobotPy 2027.1.0b1): `pip install
-   robotpy-rev==2027.0.0b1`, or install Scrimmage with its `robotpy` extra (`pip install -e ".[robotpy]"`), which
-   brings it. commands2 comes with RobotPy's 2027 beta (`python tools/robotpy_wheels.py install`). Robot code written for robotpy-rev 2026 needs porting to REVLib 2027 first, as on a real
-   robot (see [REVLib 2027](#revlib-2027)).
-2. Install the extension: `python tools/robotpy_wheels.py lockstep`, on any computer. A robot with REV SPARKs needs
-   version 0.10.0 or later, and 0.11.0 or later when the config names a SPARK's CAN bus (`@CAN_S1`); **reinstall it
-   after updating Scrimmage** (`python tools/robotpy_wheels.py lockstep` again). On Windows no C++ compiler is
-   needed: it carries the extension prebuilt (Windows x64). On macOS and Windows on ARM it installs the REV helper
-   only, without lockstep: the robot runs in real time there. A RobotPy config that binds REV SPARKs refuses to start
-   with an older one and says so. A robot with valves on a REV Pneumatic Hub needs it too (see
-   [pneumatics.md](pneumatics.md#robot-code)).
-3. Put `--scrimmage-lockstep` in `[robot_program] command`, the usual RobotPy command:
-   `command = ["{python}", "-m", "robotpy", "sim", "--nogui", "--ws-client", "--scrimmage-lockstep"]`. Without it the
-   REV helper isn't loaded: the run warns that the SPARKs aren't being driven and tells you to add it.
+1. Your robot needs robotpy-rev **2027.0.0b1** (REVLib 2027's first beta, for RobotPy 2027.1.0b1). The Windows
+   installer's **Robot code** part brings it; from source, install Scrimmage with its `robotpy` extra
+   (`pip install -e ".[robotpy]"`). Robot code written for robotpy-rev 2026 needs porting to REVLib 2027 first, as on
+   a real robot (see [REVLib 2027](#revlib-2027)).
+2. In the Robot tab's **Robot code** panel, **Browse…** to your project and press **Use this folder**. The command it
+   writes carries `--scrimmage-lockstep`, which loads the REV helper.
+3. Under **Ready to start?**, press **Install it** if the add-on (the lockstep extension) is missing or too old.
+   Install it again after updating Scrimmage. On macOS and Windows on ARM it installs the REV helper only, without
+   lockstep, so the robot runs in real time there ([#206](https://github.com/Altainia/scrimmage/issues/206)). A robot with valves on a REV Pneumatic Hub needs it too
+   (see [pneumatics.md](pneumatics.md#robot-code)).
+
+A `[robot_program] command` written by hand needs `--scrimmage-lockstep` too:
+`command = ["{python}", "-m", "robotpy", "sim", "--nogui", "--ws-client", "--scrimmage-lockstep"]`. Without it the
+REV helper isn't loaded: the run warns that the SPARKs aren't being driven and tells you to add it.
 
 The robot console then shows `scrimmage rev helper: loaded (python 0.12.0)`, with your extension's version. Bindings, parts and checks are the same
 as for Java; everything else on this page applies.
@@ -68,11 +67,8 @@ its sensor noise from a seed (a fixed default, which Scrimmage sets to its own),
 
 **Example.** `examples/robotpy_maxswerve` is robotpy-rev's MAXSwerve example (a RobotPy port of REV's template, for
 REVLib 2027.0.0-beta-1), copied unmodified, with its license files. `configs/maxswerve_py.toml` maps it onto the
-same stock parts as the Java example, and `scenarios/maxswerve_py_auto.toml` runs its autonomous routine:
-
-```bash
-scrimmage run scenarios/maxswerve_py_auto.toml
-```
+same stock parts as the Java example, and `scenarios/maxswerve_py_auto.toml` runs its autonomous routine (open it
+and press **Run** in the Scenario tab).
 
 The robot follows the whole S-curve and stops about 3.26 m ahead: it lags the trajectory, so it is still moving when
 the trajectory ends at 3 m. That is what the code does; its own odometry agrees with the simulated position to
@@ -156,8 +152,8 @@ When a slot needs more than the ID, give a table: `{ rev = "SparkMax:3", neutral
 | Key | Meaning |
 |---|---|
 | `rev` | The short form above. |
-| `neutral` | `"brake"` (default, REV's factory idle mode) or `"coast"`. Scrimmage can't read it from your code, so set it to what your code configures. |
-| `invert` | The motor is mechanically reversed against its joint. Not the same as the SPARK's inverted setting, which REV's code handles itself. |
+| `neutral` | `"brake"` (default, REV's factory idle mode) or `"coast"`. Scrimmage can't read it from your code ([#208](https://github.com/Altainia/scrimmage/issues/208)), so set it to what your code configures: the Robot tab's inspector has it as **When stopped**. |
+| `invert` | The motor is mechanically reversed against its joint (the inspector's **Invert (turn the other way)**). Not the same as the SPARK's inverted setting, which REV's code handles itself. |
 | `limits` | `true` drives the SPARK's limit switch inputs from the joint's range (the joint needs a `range`). The forward limit is pressed at the upper end of the joint's range and the reverse limit at the lower end, regardless of whether the SPARK is inverted. |
 | `offset` | Absolute encoders only: where the magnet sits, in rotations, added to the joint's position. Use it when the encoder was zeroed in a different orientation from the one the mechanism is mounted in. REVLib's own inversion and zero offset are applied on top of it. |
 
@@ -183,13 +179,10 @@ count, which is what its smart current limit sees; logs show the total.) What a 
 `swerve/MAXSwerve` is REV's MAXSwerve module: a 3 in wheel, NEO drive motor and NEO 550 steer motor. The `ratio`
 parameter picks the pinion: `12T` = 5.50, `13T` = 5.08, `14T` = 4.71 (the default, and what REV's template
 uses). The steer ratio is 9424/203. Its slots are `drive`, `steer` (both motor) and `encoder` (the steer SPARK's
-absolute encoder). `scrimmage parts swerve/MAXSwerve` lists everything.
+absolute encoder). The Robot tab's parts library lists its parameters and slots.
 
-```bash
-scrimmage edit my_robot.toml --new swerve-rev     # a chassis and four MAXSwerve modules
-```
-
-The new file has the CAN IDs of REV's MAXSwerve Java template (drive 11/13/15/17, steer 10/12/14/16), the
+To start a robot with four MAXSwerve modules, choose **Open ▾ › New robot…** and, under **Start from**, pick
+**Swerve drive with REV motors**. The new file has the CAN IDs of REV's MAXSwerve Java template (drive 11/13/15/17, steer 10/12/14/16), the
 onboard IMU, and the encoder offsets for modules calibrated as in REV's template.
 
 **Example.** `examples/java_maxswerve` is REV's own MAXSwerve Java template, from the 2027 branch of
@@ -201,11 +194,8 @@ removed (`org.wpilib.math.util.Units`, `NiDsXboxController`, the `xxxInit` hooks
 `ids = { gyro = { onboard = true } }`.
 
 The 2027 template has no autonomous routine (auto stops the robot), so `scenarios/maxswerve_drive.toml` drives it
-from its Xbox controller: the left stick halfway forward for 2 s, then let go.
-
-```bash
-scrimmage run scenarios/maxswerve_drive.toml
-```
+from its Xbox controller: the left stick halfway forward for 2 s, then let go. Open it and press **Run** in the
+Scenario tab.
 
 The robot drives about 3.7 m and stops. It averages about 1.9 m/s rather than the 2.4 m/s asked for, and its drive
 wheels chatter: the template keeps its drive P of 0.04, which REVLib 2027 applies per motor rpm rather than per m/s,
@@ -216,7 +206,7 @@ P scaled back to 0.04 / 1181 it drives smoothly, at 1.97 m/s.
 
 | | REV (SPARK) | CTRE (Phoenix 6) |
 |---|---|---|
-| Speed | Lockstep at any `--speed`, faster than real time | Real time only, not lockstep: Phoenix's simulation runs on the wall clock (CTRE confirmed in October 2026 that Phoenix simulation supports only real time) |
+| Speed | Lockstep at any `--speed`, faster than real time | Real time only, not lockstep: Phoenix's simulation runs on the wall clock (CTRE confirmed that Phoenix simulation supports only real time) |
 | Controller logic | REV's own simulated controller (`SparkSim`), driven by the agent | Phoenix's own simulation, driven through its sim state |
 | Repeatable | Yes: REV's simulation follows the simulated clock and its sensor noise is seeded, so the same config gives the same log (a SPARK created mid-run can differ in the last digits; see [Limitations](#limitations)) | No: Phoenix 6 follows the wall clock, so results are close from run to run but not identical |
 | Robot code changes | None | None |
@@ -234,12 +224,12 @@ A robot with both kinds of device runs in real time, not lockstep (the notice na
   naming it; it still runs in REV's simulation, with no physics behind it.
 - **Agent not driving the SPARKs.** If the robot program creates bound SPARKs but the Scrimmage agent makes no
   helper for any SPARK (it isn't loaded, for example `./gradlew run` without Scrimmage's init script; it
-  was disabled with `-Dscrimmage.agent.disable`; or it is too old to know REV), the warning about those SPARKs says so
-  instead of pointing at the CAN IDs. Run `scrimmage java build`, and run the robot program through Scrimmage or its Gradle init script
-  (`scrimmage java path`).
+  was disabled with `-Dscrimmage.agent.disable`; or it is too old), the warning about those SPARKs says so instead
+  of pointing at the CAN IDs. Press **Build it** in the Robot code panel, and run the robot program through Scrimmage
+  (or, by hand, its Gradle init script: `scrimmage java path`).
 - **RobotPy: REV helper not loaded or too old.** A RobotPy robot run without `--scrimmage-lockstep` gets the "isn't
   driving the robot's REV SPARKs" warning with the fix: add `--scrimmage-lockstep` to `[robot_program] command`, or
-  update scrimmage-lockstep (`python tools/robotpy_wheels.py lockstep`). An extension older than 0.10.0 stops the run at the start
+  update the add-on (**Install it** in the Robot code panel). An extension that is too old stops the run at the start
   with "reinstall it with `<python> -m pip install <scrimmage>/lockstep`", the robot's Python and the folder in full. If robotpy-rev lacks something the helper needs, the console
   says `scrimmage rev helper: REV sim unavailable: <reason>` and the "REV simulation available" check fails.
 
@@ -251,11 +241,11 @@ A robot with both kinds of device runs in real time, not lockstep (the notice na
   Hub and other REV devices.
 - **MAXMotion** in REVLib 2027.0.0-beta-1's own simulation barely moves: a MAXMotion position request crawls at
   about 1 rpm with 0 output, where plain position control on the same SPARK gets there in 0.6 s. That is REV's code
-  and does the same without scrimmage.
+  and does the same without scrimmage ([#296](https://github.com/Altainia/scrimmage/issues/296)).
 - A SPARK the robot creates mid-run, rather than at the start (Java: the robot's or a subsystem's constructor;
   RobotPy: `__init__` or a subsystem constructor), starts on the same step every run, but on a busy computer its values can
   differ in the last digits from run to run (seen in RobotPy: 2e-5 V on its first output, about one run in two, on two
   loaded cores). That happens inside REVLib 2027's own simulation. SPARKs created at the start repeat exactly.
 - Phoenix 6 devices on the same robot still force real time (not lockstep).
 - Lockstep (faster than real time, repeatable) runs on Linux and Windows x64. On macOS and Windows on ARM the REV
-  helper still drives the SPARKs, in real time.
+  helper still drives the SPARKs, in real time ([#206](https://github.com/Altainia/scrimmage/issues/206)).

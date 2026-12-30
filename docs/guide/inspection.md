@@ -1,15 +1,14 @@
 # Robot inspection
 
-`scrimmage inspect` compares the robot you modeled with a season's weight and size rules, the way an inspector does
-at an event: weight, frame perimeter, starting height, and how far the robot reaches past its frame. Each line names
-the rule and how far you are within or over; the report ends with the manual the numbers came from.
+Scrimmage compares the robot you modeled with a season's weight and size rules, the way an inspector does at an
+event: weight, frame perimeter, starting height, and how far the robot reaches past its frame. Each line names the
+rule and how far you are within or over.
 
-```
-scrimmage inspect configs/kitbot.toml --season 2024
-```
-
-It exits 0 when every checked limit is met and 1 when one is over, so you can run it in CI. A config that won't build,
-a bad `[inspection]` setting or an unknown `--season` exits 2.
+**In the app.** Add an `[inspection]` section to the robot file ([below](#the-inspection-section); the app can't add
+it, so type it in the file). The Robot tab's warnings then list each limit the robot is over at its start pose
+([the Robot tab](#the-robot-tab)), and a scenario's report gets inspection notes ([Scenarios](#scenarios)). The full
+report, with the lines within their limits and the manual the numbers came from, is on the command line only
+([#177](https://github.com/Altainia/scrimmage/issues/177)): see [`scrimmage inspect`](../command-line/inspect.md).
 
 **It is not a certification.** The weight is only as good as the masses the parts were given, the size is the
 model's, and some rules can't be written as one number (see [What isn't checked](#what-isnt-checked)). Use it to
@@ -39,7 +38,7 @@ allowance for the minor protrusions each season's perimeter rule allows, and the
 
 ## Choosing a season
 
-The season is, in order: `--season YEAR`, the config's `[inspection] season`, the year a built-in `[range]` file's
+The season is, in order: the command line's `--season YEAR`, the config's `[inspection] season`, the year a built-in `[range]` file's
 name starts with (`2024` or `2013-pyramid`), else the newest season. The first line of the report says which and why.
 
 ## The [inspection] section
@@ -51,8 +50,8 @@ battery_mass = 5.8     # kg: your battery, as you weighed it
 bumper_mass = 6.8      # kg: one set of bumpers, as you weighed it
 ```
 
-Having the section (even an empty one) also turns on the inspection notes in a scenario's report and the warnings in
-the assembler; without it those stay as they were. `scrimmage inspect` works with or without it.
+Having the section (even an empty one) turns on the inspection notes in a scenario's report and the warnings in the
+Robot tab. [`scrimmage inspect`](../command-line/inspect.md) works with or without it.
 
 ### Weight
 
@@ -65,7 +64,7 @@ weight without bumpers and battery: 36.85 kg (49.5 kg modeled − 5.847 kg batte
 ```
 
 Unset, the battery is 12.89 lb (AndyMark's listing for the MK ES17-12 most teams use; the rules allow 11.0 to 14.5 lb)
-and the bumpers 15 lb (an uncalibrated estimate with no source). Both say "estimate". **Weigh yours and set
+and the bumpers 15 lb (an uncalibrated estimate with no source: [#310](https://github.com/Altainia/scrimmage/issues/310)). Both say "estimate". **Weigh yours and set
 `battery_mass` and `bumper_mass`.** If your model leaves the battery or the bumpers out (a CAD model, say), **set them
 to 0**, or the report subtracts weight your model never had. An over-limit weight that rests on an estimate still
 exits 1, and its line says so; the report never calls an estimated weight legal. Marking bumper geoms (below)
@@ -129,12 +128,12 @@ as the [climb runs](climbing.md)' G106 and G107 breaches are.
 ```
 
 A season with no limit for a measure (2025's height) isn't watched for it. A limit with an exception is still noted,
-quoting it with "not checked" (a 2022 robot climbing in the hangar zone gets a height note it may dismiss). Sampling
+quoting it with "not checked" (a 2022 robot climbing in the hangar zone gets a height note it may dismiss: [#220](https://github.com/Altainia/scrimmage/issues/220)). Sampling
 every 20 ms means a flick past the line shorter than that can be missed; the rules' limits are judged over seconds.
 A world reset (restarting the robot program, putting the robot back) starts the watch over: a later breach is a new
 note.
 
-## The assembler
+## The Robot tab
 
 With an `[inspection]` section, the Robot tab's warnings list each limit the robot is over at its start pose, in the
 Units setting:
@@ -143,22 +142,12 @@ Units setting:
 2026 R104: frame perimeter 110.24 in, over the 110 in limit by 0.24 in
 ```
 
-Within-limit lines aren't warnings. The robot state (`/api/robot/state`) carries `inspection`: the season, why it was
-chosen, and each line's key, measured value, limit and how far over (in meters and kilograms), whether it rests on an
-estimate, and its words; `null` without the section.
-
-## MCP
-
-The `inspect_robot` tool inspects the running session's robot (its config, built fresh at its start pose, not the
-live world), with or without an `[inspection]` section, as `scrimmage inspect` does. `season` picks the year, like
-`--season`. It returns the season and why, each line in SI (key, rule, measured, limit, over, estimate, and its words
-in metric), the Not checked list and the advice; and, with an `[inspection]` section, the live
-session's breach notes since its last reset.
+Within-limit lines aren't warnings.
 
 ## What isn't checked
 
 Each season's report lists, under "Not checked", the rules a single number can't carry: reach over one side at a
-time, zone limits, the plane from the pyramid, and the zone exceptions to the height limits. A limit with an exception
+time, zone limits, the plane from the pyramid, and the zone exceptions to the height limits ([#220](https://github.com/Altainia/scrimmage/issues/220)). A limit with an exception
 (2022's hangar zone, say) that the robot is over still reports, quoting the exception and "not checked": decide
 for yourself whether the exception applies. Also not checked: bumper construction, electrical rules, part legality
 and cost.

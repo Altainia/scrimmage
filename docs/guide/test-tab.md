@@ -262,7 +262,7 @@ A check is a round-ended block that plugs into **wait until**, **repeat until** 
 | **hanging from** *bar* | The robot's hooks hold it up from that bar. |
 | **holding level** *level* | The robot holds that climb level (the field's own rule, such as the 2022 hangar's). |
 | *n* **scored in** *goal* | At least *n* balls have gone into the goal (**any goal**: into all of them together). On a field whose piece isn't a ball, such as 2024's NOTE, the check says "pieces". See [Shooting](#shooting). |
-| **robot is in** / **out of zone** *zone* | The robot's center, seen from above, is inside (or outside) one of the field's zones: an area marked on the carpet, such as 2024's starting zone or wing (a range file's `[[zone]]`, [docs/guide/test-range.md](test-range.md#floor-zones)). Only on a field with zones. In the test file: `{ in_zone = { zone = "blue_start", is = "out" } }` (`is` is `"in"`, the default, or `"out"`): "out of the starting zone" is 2024's LEAVE, by the robot's center. |
+| **robot is in** / **out of zone** *zone* | The robot's center, seen from above, is inside (or outside) one of the field's zones: an area marked on the carpet, such as 2024's starting zone or wing (a range file's `[[zone]]`, [docs/guide/test-range.md](../reference/range-file.md#floor-zones)). Only on a field with zones. In the test file: `{ in_zone = { zone = "blue_start", is = "out" } }` (`is` is `"in"`, the default, or `"out"`): "out of the starting zone" is 2024's LEAVE, by the robot's center. |
 | *turret* **aimed at** *goal* **within** *n* **°** | The turret's launcher points within *n*° of the goal's center. See [Aiming](#aiming). |
 | *cylinder* **is** *extended or retracted* | The cylinder's rod is all the way out, or all the way in. See [Pneumatics](#pneumatics). |
 | *stored or working* **air pressure above / below** *n* **psi** | The air in the tanks (stored), or after the regulator (working), is above or below that. See [Pneumatics](#pneumatics). |
@@ -812,7 +812,7 @@ file; Undo and Redo take back changes to the blocks only, so they are off in thi
   "fuel.measure.toml"` under `[setup]`, a ball measurement file with a `base` preset, relative to the test file
   ([measuring.md](measuring.md#using-a-measurement)); its measured numbers replace the preset's. The 2023 cube is a
   rigid stand-in: it doesn't squash. The 2024 NOTE turns soft near the robot
-  ([test-range.md](test-range.md#soft-pieces)).
+  ([test-range.md](../reference/range-file.md#soft-pieces)).
 - **Station.** One group of boxes for each station: time between balls, stock, and the spreads (each ± its value).
 - **Shuffle** and **New shuffle**: which draw of the spreads the stations feed.
 - **Floor spread.** Where the floor ball is tried. See [Floor spreads](#floor-spreads).

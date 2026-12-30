@@ -10,7 +10,8 @@ A **camera** reports which of the field's AprilTags it can see, by geometry, wit
 must the camera go to see the tags from where we shoot?". [A camera](#a-camera) says how, and
 [Vision in robot code](#vision-in-robot-code) shows how robot code simulates its own vision from scrimmage's true pose.
 
-**The readings are ideal.** There is no noise, no mounting tolerance and no delay beyond one physics step. Sensors see
+**The readings are ideal.** There is no noise, no mounting tolerance and no delay beyond one physics step
+([#221](https://github.com/Altainia/scrimmage/issues/221)). Sensors see
 balls, discs and rigid pieces alike, and never the robot's own parts. The color sensor's numbers are estimates:
 [Estimated or not yet checked](#estimated-or-not-yet-checked) says which.
 
@@ -24,6 +25,9 @@ Contents: [Adding a sensor](#adding-a-sensor), [The keys](#the-keys), [What the 
 [What isn't simulated](#what-isnt-simulated), [Errors](#errors).
 
 ## Adding a sensor
+
+The app can't add or edit sensors yet ([#178](https://github.com/Altainia/scrimmage/issues/178)): type each `[[sensor]]` table into the robot file by hand, in a
+text editor. The Test tab, the Scenario tab and the replay then use them.
 
 Each `[[sensor]]` is mounted on one of the robot's bodies, at points given in that body's frame (meters, or inches
 with the `_in` keys). The body is `"<part>.<body>"`, the same names a `[[part]]`'s joints use: `drive.chassis` for the
@@ -102,7 +106,7 @@ A distance sensor (`kind = "distance"`):
 | `grapple` | none | `"LaserCAN:<id>"` (id 0 to 62): the sensor is also a Grapple LaserCAN. One device key per sensor, alone or beside `analog` and `dio`. `max_range` then defaults to 4.0 m. [CAN distance sensors](#can-distance-sensors) |
 | `scrimmage` | none | `"<name>"` (no spaces): the sensor is also a fast-mode CANrange, `ScrimmageCANrange("<name>")` in the robot code ([fast-mode.md](../command-line/fast-mode.md)). One device key per sensor. `max_range` then defaults to 3.0 m. [CAN distance sensors](#can-distance-sensors) |
 | `fov_deg` | 27 with `ctre`, `grapple` or `scrimmage`, else none (one ray) | the cone it sees, as a full angle in degrees (more than 0, at most 60): [the cone](#the-distance-sensors-cone). Unset on a sensor with no CAN key, it is one ray |
-| `pwf` | none | not supported yet: it is an error (the Playing With Fusion Time of Flight is a CAN sensor scrimmage can't feed yet). In simulation, use an `analog` stand-in sensor |
+| `pwf` | none | not supported: it is an error (the Playing With Fusion Time of Flight is a CAN sensor scrimmage can't feed, [#292](https://github.com/Altainia/scrimmage/issues/292)). In simulation, use an `analog` stand-in sensor |
 | `dio` | none | a DIO channel that switches at `threshold`, like an IR proximity switch: on while something is closer than `threshold` |
 | `active_low` | `true` | `true`: the `dio` reads `false` while it is on. It goes with `dio` |
 | `threshold` (or `threshold_in`) | half of `max_range`; for a CANrange, 0.4 m (Phoenix's default) | the distance (m, or inches) it is on closer than: for its `dio`, and for the Test tab's **is on**. It can't be past `max_range` |
@@ -151,7 +155,7 @@ that line:
 - **Pieces are the field's balls, discs and rigid pieces** (a coral, a cone, a note), whatever their shape.
 - **Not the balls a `[shooter]` holds.** A `[shooter]`'s hopper is a count, not balls in the world: its balls are kept
   out of play, under the field, until they are launched, so no sensor sees them. Use
-  [`[[shooter.beam_break]]`](test-range.md#beam-breaks) for a beam break on the shooter's ball path.
+  [`[[shooter.beam_break]]`](../reference/range-file.md#beam-breaks) for a beam break on the shooter's ball path.
 
 **A beam break** reads broken while any piece touches the line between its two ends. The beam reaches 1 mm past each
 end, so a piece resting exactly on an end reads broken every step, and doesn't flicker on and off.
@@ -176,12 +180,12 @@ you give `fov_deg`. 27 is what both vendors' defaults are:
   default to 27, with a minimum of 6.75 and a maximum of 27 (Phoenix 6 26.3.0's documentation), and the CANrange User's
   Guide (11/25/2024) lists "Field of View 6.75 min, 27 typ, 27 max". If robot code narrows the CANrange's field of
   view (`cfg.FovParams.FOVRangeX` and `FOVRangeY`, at least 6.75), set `fov_deg` to match: scrimmage doesn't read
-  that configuration.
-- Grapple's LaserCAN: about 27 degrees, from memory of the ST VL53L1X datasheet (not checked). Its region of interest
+  that configuration ([#222](https://github.com/Altainia/scrimmage/issues/222)).
+- Grapple's LaserCAN: about 27 degrees, from memory of the ST VL53L1X datasheet (not checked, [#309](https://github.com/Altainia/scrimmage/issues/309)). Its region of interest
   defaults to the full 16x16 SPAD array (the firmware's default), and [Grapple's product
   page](https://grapplerobotics.au/product/lasercan/) says the region of interest is set within that 16x16 array. A
   robot that sets a smaller region of interest sees a narrower cone (set with `setRegionOfInterest` in Java, `set_roi`
-  in RobotPy): set `fov_deg` to match; scrimmage doesn't read it.
+  in RobotPy): set `fov_deg` to match; scrimmage doesn't read it ([#222](https://github.com/Altainia/scrimmage/issues/222)).
 
 **The gaps.** 17 rays are not a solid cone: a piece smaller than the gap between rays at its distance can slip through.
 At 27 degrees and 0.5 m the edge rays are about 9 cm apart, and at 1 m about 18 cm. A real sensor weights a
@@ -197,7 +201,7 @@ cone adds about 55 us a step (a second of simulated time is 1000 steps). Your ma
 
 A color sensor reads the color of the first piece in front of it, within `max_range`. Its values are the ones a REV
 Color Sensor V3 gives: red, green, blue and IR counts, and a proximity from 0 to 2047. **These numbers are estimates**,
-our own choice from REV's datasheet, not measured from a sensor:
+our own choice from REV's datasheet, not measured from a sensor ([#308](https://github.com/Altainia/scrimmage/issues/308)):
 
 | what | how it reads here |
 |---|---|
@@ -226,11 +230,12 @@ named by the robot code: `scrimmage = "<name>"` (any name without spaces). The d
 `grapple` and `scrimmage`, and two sensors can't name the same device. A CANrange can name its CAN bus,
 `ctre = "CANrange:2@CAN_S1"`, as a motor's ID can (see the README's [Things your robot code should
 know](../../README.md#things-your-robot-code-should-know)); then CANrange 2 on another bus is a different device. A
-LaserCAN takes no bus until Grapple has a WPILib 2027 release. As with motors, the fast-mode config and the Phoenix
-config differ ([Write two Scrimmage configs](../command-line/fast-mode.md)).
+LaserCAN takes no bus. As with motors, the fast-mode config and the Phoenix config differ
+([Write two Scrimmage configs](../command-line/fast-mode.md)).
 
-On WPILib 2027 the CANrange works (Phoenix 6 27.0.0-beta-1, Java and RobotPy). The LaserCAN waits for Grapple's
-WPILib 2027 release: libgrapplefrc has none yet, so what this page says about it is as it ran on WPILib 2026.
+On WPILib 2027 the CANrange works (Phoenix 6 27.0.0-beta-1, Java and RobotPy). The LaserCAN doesn't run on WPILib 2027,
+because Grapple's libgrapplefrc has no 2027 release ([#291](https://github.com/Altainia/scrimmage/issues/291)): what this page says about it is as it ran on
+WPILib 2026.
 
 ```toml
 [[part]]
@@ -272,8 +277,9 @@ the axis is seen as it would be on the real sensor. Give `fov_deg` for a narrowe
 | CANrange | `getIsDetected()` | whether the distance is inside the CANrange's own configured threshold (`ProximityParams.ProximityThreshold`, 0.4 m unless robot code sets it). Scrimmage's `threshold` isn't used; it defaults to the same 0.4 m, so the Test tab's **is on** matches when neither is set. Fast mode's `ScrimmageCANrange` takes the threshold through `setProximityThreshold` |
 | LaserCAN | `getMeasurement()` (Java), `get_measurement()` (RobotPy) | null (`None`) until the first reading. Then status 0 with the distance, or status 2 with the mode's reach when nothing is in range |
 
-With nothing in range a CANrange reads `max_range` (3.0 m by default). A LaserCAN's status 2 is the "weak signal" status. Scrimmage uses it for nothing in range because the
-firmware passes the ST chip's status through; that hasn't been seen on hardware. Grapple's own example tests
+With nothing in range a CANrange reads `max_range` (3.0 m by default). A LaserCAN's status 2 is the "weak signal"
+status. Scrimmage uses it for nothing in range because the firmware passes the ST chip's status through; that hasn't
+been seen on hardware ([#309](https://github.com/Altainia/scrimmage/issues/309)). Grapple's own example tests
 `status != 0`, which works.
 
 A CANrange whose `max_range` is at or under its ProximityThreshold plus hysteresis (0.4 m plus 0.01 m by default) reads
@@ -283,13 +289,12 @@ A CANrange whose `max_range` is at or under its ProximityThreshold plus hysteres
 [Simulation controls](drive.md#simulation-controls). In fast mode `ScrimmageCANrange` is not a Phoenix device, so it
 doesn't force real time.
 
-**The LaserCAN needs scrimmage's helper**, loaded as REV's is ([rev.md](rev.md#setup)). Java robots load it through
-scrimmage's agent, with the usual Gradle init script; run `scrimmage java build` again after updating scrimmage.
-RobotPy robots load it through `--scrimmage-lockstep` in `[robot_program] command` and `python tools/robotpy_wheels.py lockstep`
-(reinstall it after updating scrimmage), and install `libgrapplefrc-py`. On macOS and Windows on ARM
-`python tools/robotpy_wheels.py lockstep` installs the helper without lockstep (it runs on Linux and Windows x64), so the robot runs in
-real time there. Without the helper the run warns that the
-LaserCAN isn't being driven. On RobotPy (Linux), Grapple's real LaserCAN crashes the robot program in simulation before
+**The LaserCAN needs scrimmage's helper**, loaded as REV's is ([rev.md](rev.md#setup)). In the Robot tab's **Robot
+code** panel, **Ready to start?** offers **Build it** (Java: Scrimmage's agent) or **Install it** (RobotPy: the
+add-on) when the helper is missing or too old; do it again after updating scrimmage. RobotPy robots also need
+`--scrimmage-lockstep` in `[robot_program] command` (**Use this folder** writes it) and `libgrapplefrc-py`. On macOS
+and Windows on ARM the add-on installs the helper without lockstep, so the robot runs in real time there
+([#206](https://github.com/Altainia/scrimmage/issues/206)). Without the helper the run warns that the LaserCAN isn't being driven. On RobotPy (Linux), Grapple's real LaserCAN crashes the robot program in simulation before
 any warning, so load the helper (`--scrimmage-lockstep`).
 
 On RobotPy, scrimmage replaces libgrapplefrc's `LaserCAN` class with its own in simulation. Grapple's Python
@@ -343,8 +348,8 @@ gets the warning a motor's ID gets then: add the bus to `ctre` (`"CANrange:2@CAN
 not modeled; put `not_modeled = ["CANrange:<id>"]` (or `"LaserCAN:<id>"`) in
 `[robot_program]` to hide it.
 
-**Playing With Fusion's Time of Flight sensor isn't supported yet:** it is a CAN sensor whose library has no simulation
-hook, so scrimmage can't feed it yet. A `pwf` key is an error. In simulation, use an `analog` stand-in sensor.
+**Playing With Fusion's Time of Flight sensor isn't supported** ([#292](https://github.com/Altainia/scrimmage/issues/292)): it is a CAN sensor whose library has no
+simulation hook, so scrimmage can't feed it. A `pwf` key is an error. In simulation, use an `analog` stand-in sensor.
 
 ## A camera
 
@@ -404,7 +409,7 @@ camera.
 A color sensor reads a piece kind's color:
 
 - **The kind's `color`**, given in its `[piece.<name>]`, or in a range file's `[range]` for its own `ball`, `disc` or
-  `piece` (see [test-range.md](test-range.md#piecename-a-kind-of-piece)). A preset kind takes it too, so a 2022 field
+  `piece` (see [test-range.md](../reference/range-file.md#piecename-a-kind-of-piece)). A preset kind takes it too, so a 2022 field
   can have red and blue cargo as two kinds:
 
   ```toml
@@ -417,7 +422,7 @@ A color sensor reads a piece kind's color:
   color = "blue"
   ```
 
-- **Otherwise, the color its form was always drawn in:** a ball yellow, a disc white, a rigid piece off-white.
+- **Otherwise, its form's color:** a ball yellow, a disc white, a rigid piece off-white.
 
 The piece is drawn in the same color in the viewer and the replay. A **Piece** picked in the Test tab's Setup in place
 of a field's first `[piece.<name>]` (the red cargo of a red and blue field) keeps that table's `color` (it stays red),
@@ -541,8 +546,8 @@ own simulation, `VisionSystemSim`, takes a robot pose and a tag layout and simul
 latency inside your robot program, so your pose estimator gets results as on the real robot. Feed it scrimmage's true
 pose and the same tag layout the range uses, in the same frame: `/MuJoCo/GroundTruthPose` is in WPILib 2027's field
 frame (from the field's center, +x toward the blue wall), which is the frame of WPILib 2027's own `Field` tag poses
-(scrimmage's `2024-crescendo` tag 1 and WPILib 2027's `FRC_2024_CRESCENDO` tag 1 are the same place, checked
-2026-12-21). The 2026 snippets below load WPILib 2026's corner-origin layout; with WPILib 2027 load its `Field`
+(scrimmage's `2024-crescendo` tag 1 and WPILib 2027's `FRC_2024_CRESCENDO` tag 1 are the same place). The snippets
+below are written for PhotonLib 2026 and load WPILib 2026's corner-origin layout; with WPILib 2027 load its `Field`
 instead. For a layout scrimmage ships, WPILib ships the same file:
 `2024-crescendo` is the JSON of WPILib's `AprilTagFields.k2024Crescendo` byte for byte, so load it with
 `AprilTagFieldLayout.loadField(AprilTagFields.k2024Crescendo)` in Java or
@@ -551,11 +556,10 @@ your robot code doesn't point into scrimmage's files. For your own layout JSON, 
 `deploy` folder and give its path there to `AprilTagFieldLayout`'s constructor (the folder is
 `Filesystem.getDeployDirectory()` in Java, `wpilib.getDeployDirectory()` in Python).
 
-**This snippet isn't run in this repo's tests**: PhotonLib is a vendordep from the network, so nothing here checks it
-against PhotonLib's API. A test pins the topic's name and type. The snippets match **PhotonLib v2026.3.4**, checked by
-reading its sources (2026-11-10). PhotonLib 2027 changes `addAprilTags`: it takes a WPILib `Field`, not an
-`AprilTagFieldLayout` (and WPILib's Java packages move to `org.wpilib.*`), so check the names against PhotonLib's docs
-for your season.
+**These snippets are for PhotonLib 2026** (v2026.3.4). Their code isn't run in this repo's tests: nothing here
+checks it against PhotonLib's API. A test pins the topic's name and type. Scrimmage doesn't support PhotonLib 2027 yet
+([#202](https://github.com/Altainia/scrimmage/issues/202)). PhotonLib 2027 changes `addAprilTags`: it takes a WPILib `Field`, not an `AprilTagFieldLayout` (and
+WPILib's Java packages move to `org.wpilib.*`), so check the names against PhotonLib's docs for your season.
 
 Java (in `Robot.java`):
 
@@ -719,7 +723,8 @@ Two things here rest on our own numbers, not on a real sensor:
 - **Estimated: every number the color sensor gives.** The brightness (full up to 2 cm, half at 6 cm, nothing past
   10 cm), the 2047 counts at full brightness for red, green, blue and IR, the IR of something that isn't a piece (0.3
   of a piece's), the proximity's straight line from 2047 at contact to 0 at 10 cm, and the dark carpet's counts
-  (red 12, green 14, blue 12, IR 8). They are our choices from REV's datasheet, not measured from a Color Sensor V3.
+  (red 12, green 14, blue 12, IR 8). They are our choices from REV's datasheet, not measured from a Color Sensor V3
+  ([#308](https://github.com/Altainia/scrimmage/issues/308)).
   `getColor()` and `ColorMatch` don't depend on the scale; code that compares raw counts or IR with a real sensor's
   numbers does. Both RobotPy's and Java's `ColorSensorV3` have been run reading it, with REVLib 2027.0.0-beta-1 on
   WPILib 2027.1-1.
@@ -732,27 +737,26 @@ what a real one adds).
 
 ## What isn't simulated
 
-- **Noise, delay and mounting.** Every reading is exact, 1 ms behind the physics. A real beam is a few millimeters
-  wide, a real color sensor's numbers depend on its lighting and
-  gain. Allow for them on the real robot.
-- **A solid cone.** A cone is 17 rays ([the gaps](#the-distance-sensors-cone)), so a small piece can slip between them,
-  and a real sensor weights a zone by signal. A distance sensor with no CAN key and no `fov_deg` is one ray, and a
+- **Noise, delay and mounting** ([#221](https://github.com/Altainia/scrimmage/issues/221)). Every reading is exact, 1 ms behind the physics. A real beam is a few
+  millimeters wide, a real color sensor's numbers depend on its lighting and gain. Allow for them on the real robot.
+- **A solid cone** ([#221](https://github.com/Altainia/scrimmage/issues/221)). A cone is 17 rays ([the gaps](#the-distance-sensors-cone)), so a small piece can slip
+  between them, and a real sensor weights a zone by signal. A distance sensor with no CAN key and no `fov_deg` is one ray, and a
   beam, a color sensor and the drawn ray are one line (the replay doesn't draw the cone).
 - **A CAN sensor's signal.** Signal strength, ambient light, noise and a LaserCAN's timing budget (its effect on speed
   and accuracy) aren't simulated. The reading is the ray's distance, whole millimeters.
 - **CANrange in fast mode.** Supported with `ScrimmageCANrange` ([fast-mode.md](../command-line/fast-mode.md)); a `ctre` CANrange
   needs Phoenix mode. Its `getIsDetected()` is the latch seen with Phoenix 6 26.3.0, so a reading within 1 cm of the
   threshold may differ from the real one's.
-- **Playing With Fusion's Time of Flight.** Not supported yet; see [CAN distance sensors](#can-distance-sensors). A
-  distance sensor on an `analog` or `dio` input is the stand-in.
+- **Playing With Fusion's Time of Flight** ([#292](https://github.com/Altainia/scrimmage/issues/292)). See [CAN distance sensors](#can-distance-sensors). A distance
+  sensor on an `analog` or `dio` input is the stand-in.
 - **A camera's image.** A camera is a yes-or-no rule per tag, not a real detector: no image, no motion blur, no
   lighting, no pixel noise and no pose ambiguity (a tag seen far away or nearly edge-on is as good as one up close).
   And it publishes no PhotonVision or Limelight results on NetworkTables: robot code simulates its own vision from the
   true pose ([Vision in robot code](#vision-in-robot-code)).
-- **A chain.** A beam, a distance or color sensor and a camera all see through a range's
-  [chain](terrain.md#chains): a chain doesn't block a distance sensor or a camera.
-- **A screen for placing sensors.** Sensors live in the config's `[[sensor]]` tables, written by hand; there's no
-  picker for them in the Robot tab or the Part tab yet.
+- **A chain** ([#223](https://github.com/Altainia/scrimmage/issues/223)). A beam, a distance or color sensor and a camera all see through a range's
+  [chain](terrain.md#chains).
+- **A screen for placing sensors** ([#178](https://github.com/Altainia/scrimmage/issues/178)). Sensors live in the robot file's `[[sensor]]` tables, written by
+  hand.
 
 ## Errors
 

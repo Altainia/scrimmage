@@ -185,7 +185,7 @@ def test_the_view_labels_tags(tmp_path):
 
 def test_the_docs_two_tag_example_loads(tmp_path):
     import re
-    doc = (ROOT / "docs" / "guide" / "test-range.md").read_text(encoding="utf-8")
+    doc = (ROOT / "docs" / "reference" / "range-file.md").read_text(encoding="utf-8")
     block = re.search(r"### AprilTags.*?```json\n(.*?)```", doc, re.S).group(1)
     (tmp_path / "practice-tags.json").write_text(block, encoding="utf-8")
     rng = load(range_with(tmp_path, layout="practice-tags.json"))
