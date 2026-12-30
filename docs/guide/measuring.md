@@ -12,12 +12,12 @@ good enough) stops saying UNCALIBRATED and says "Calibrated from measurements" i
 
 Contents: [The six tests](#the-six-tests) (and two by hand for a NOTE), [How it goes](#how-it-goes), [The forms](#the-forms),
 [The Measure tab](#the-measure-tab), [A measurement file](#a-measurement-file),
-[Reading a file: `scrimmage measure`](#reading-a-file-scrimmage-measure), [Ball size and mass](#ball-size-and-mass),
+[Reading the results](#reading-the-results), [Ball size and mass](#ball-size-and-mass),
 [Ball squeeze](#ball-squeeze), [Ball drop](#ball-drop), [Sled pull](#sled-pull), [Launcher shot](#launcher-shot),
 [Cylinder stroke](#cylinder-stroke), [How the averaging works](#how-the-averaging-works),
 [How the launcher fit works](#how-the-launcher-fit-works), [How the cylinder fit works](#how-the-cylinder-fit-works),
-[Using a measurement](#using-a-measurement), [The labels](#the-labels),
-[What isn't covered yet](#what-isnt-covered-yet).
+[Using a measurement](#using-a-measurement), [The labels](#the-labels), [Limits](#limits),
+[From the command line](#from-the-command-line).
 
 The worked examples are in [`examples/measure`](../../examples/measure/README.md): a FUEL ball, a tread's friction, a
 launcher's shots, a cylinder's strokes, and two launcher setups that use them.
@@ -39,17 +39,19 @@ uses) many times and finds the number that makes the model match your trials. Th
 
 Two more tests are done by hand, with no form or file: [NOTE squeeze](#note-squeeze) and [NOTE drop](#note-drop).
 They give a foam ring's `[piece.note] stiffness` and `restitution` (the 2024 NOTE's are estimates) for a range or
-bench file, so the count is six tests for `scrimmage measure` and two by hand.
+bench file. They have no page in the Measure tab ([#246](https://github.com/Altainia/scrimmage/issues/246)).
 
 ## How it goes
 
-1. **Print a form** for the test ([The forms](#the-forms)) and take it to where you measure.
-2. **Measure.** Do the test at least 3 times (5 is better), writing each trial on its own row.
-3. **Type the trials in**: in the [Measure tab](#the-measure-tab), or into a [measurement file](#a-measurement-file)
-   (`<name>.measure.toml`) in a text editor.
-4. **Check them** with `scrimmage measure <file>` (or in the Measure tab, which shows the same thing as you type):
-   the average, the spread, any warnings, and for a shot or a stroke the fit.
-5. **Use the file**: name it in your launcher setup, range, test or robot config ([Using a
+1. **Make a measurement file** in the [Measure tab](#the-measure-tab): **Open ▾**, then **New measurement…**.
+2. **Print a form** for the test with **Print a blank form** ([The forms](#the-forms)) and take it to where you
+   measure.
+3. **Measure.** Do the test at least 3 times (5 is better), writing each trial on its own row.
+4. **Type the trials in** the Measure tab (or into the [measurement file](#a-measurement-file),
+   `<name>.measure.toml`, in a text editor).
+5. **Check them** in the Measure tab, which shows them as you type: the average, the spread, any warnings, and for a
+   shot or a stroke, **Fit**.
+6. **Use the file**: name it in your launcher setup, range, test or robot config ([Using a
    measurement](#using-a-measurement)). The result's label then names it.
 
 ## The forms
@@ -59,13 +61,8 @@ when, a setup box, 8 trial rows with each reading's units printed, how each tria
 four direct tests) boxes for the average, the lowest, the highest and the spread. A form prints on one page, on US
 Letter or A4, in black and white.
 
-```bash
-scrimmage measure form squeeze -o squeeze-form.html   # write the squeeze test's form, then open it and print it
-scrimmage measure form shot                           # or print the page's HTML to the terminal
-```
-
-The tests are `size`, `squeeze`, `drop`, `sled`, `shot` and `stroke`. The Measure tab's **Print a blank form** button
-opens the same form. Fill it in by hand, bring it back, and type it in.
+In the Measure tab, pick the test and press **Print a blank form**: the form opens in a new browser tab, ready to
+print. Fill it in by hand, bring it back, and type it in.
 
 **The forms follow the [Units setting](settings.md).** So do the Measure tab's instructions and pictures, and the
 examples in a new file. In Imperial they say what this page says (an 18 in drop, marks 24 in apart); in Metric they say
@@ -75,17 +72,18 @@ This page gives the Imperial numbers.
 
 ## The Measure tab
 
-`scrimmage edit fuel.measure.toml` opens a measurement file in the browser, in the **Measure tab**. To start a new
-one, press the **Measure** tab on any page (or **A measurement…** with nothing open) and then **New measurement…**: pick
-what you are measuring (a ball, a friction, a launcher or a cylinder file) and give it a name (`fuel` becomes
-`fuel.measure.toml`, made in the folder `scrimmage edit` started in).
+- **Open a measurement file:** press **Open ▾**, then **Browse…**, and pick a `.measure.toml` file (for example
+  `examples/measure/fuel.measure.toml`).
+- **Make a new one:** press **Open ▾**, then **New measurement…** (or the **Measure** tab on any page, or **A
+  measurement…** on **Pick where to start**, then **New measurement…**). In **What are you measuring?** pick a
+  ball, a friction, a launcher or a cylinder file, type a **File name** (`fuel` becomes `fuel.measure.toml`, made in
+  the folder Scrimmage started in) and press **Create**.
 
 The tab shows one test at a time (a ball file has size, squeeze and drop across the top). On the left are the
 test's picture, what you need and the steps, the same as the printed form's. On the right:
 
 - **Print a blank form**, the test's printable form.
-- Who measured it, when and with what. These are optional: the labels name them when they are given, and
-  `scrimmage measure` reminds you to add them.
+- Who measured it, when and with what. These are optional, but the labels name them when they are given.
 - The setup, once for all trials (a squeeze's tare, a drop's height and floor, a sled's weight and materials).
 - The trials: a row per trial, each reading with a unit picker over its column, the value each trial gives, and a
   flag on a trial that looks off.
@@ -100,13 +98,8 @@ Save button. A box with something other than a number where a number goes holds 
 
 A measurement file is a TOML text file whose name ends in `.measure.toml`. It holds what was measured, and every
 trial's readings in the units you read them in. It never holds the averages or the fits: those are worked out from
-the trials each time the file is read, so they can't go stale. `scrimmage measure new <test> <file>` starts one with
-the test's keys written in as comments. It takes a test (`squeeze`, `shot`), where the tab's **New measurement…**
-takes a kind of file (a ball, a launcher): a ball file made for one test can hold the others too.
-
-```bash
-scrimmage measure new squeeze fuel.measure.toml
-```
+the trials each time the file is read, so they can't go stale. The Measure tab's **New measurement…** writes one for
+a kind of file (a ball, a launcher), with examples: a ball file holds all three ball tests.
 
 ```toml
 [measure]
@@ -156,17 +149,12 @@ ones allowed. Units are lowercase.
 A few settings are plain numbers whose unit is in their name: `fps` (frames per second), `wheel_rps` (wheel
 rotations per second), `hood_deg` (degrees) and `working_psi` (psi).
 
-## Reading a file: `scrimmage measure`
+## Reading the results
 
-```bash
-scrimmage measure examples/measure/fuel.measure.toml
-```
-
-prints each test's trials with the value each gives, then the average, the lowest, the highest and the spread, with
-any warnings, and for a shot or a stroke the fit. Its last line says whether the file is good enough to use. It
-exits 0 when it is, 1 when it isn't yet, and 2 when the file can't be read (the message names the file, the table
-and the key). The sections below quote it on the [worked examples](../../examples/measure/README.md), in Imperial
-units; it prints in the Units setting (`scrimmage --units metric measure ...` for Metric).
+The Measure tab shows each trial's value, then the average, the lowest, the highest and the spread, with any
+warnings, and for a shot or a stroke the fit, and it says when the file is **Good enough to use**. The
+`scrimmage measure` command ([below](#from-the-command-line)) prints the same in a terminal. The sections below quote
+that printout on the [worked examples](../../examples/measure/README.md), in Imperial units.
 
 ## Ball size and mass
 
@@ -200,7 +188,7 @@ size: gives mass, diameter
 
 **Feeds** a launcher's, range's or test's ball (`diameter`, `mass`), and the squeeze test's gap (below).
 
-Form: `scrimmage measure form size -o size-form.html`.
+Form: the Measure tab's **Print a blank form**.
 
 ## Ball squeeze
 
@@ -241,7 +229,7 @@ squeeze: gives stiffness_n, the force that squeezes the ball by 25%
 **Feeds** a ball's `stiffness_n`, and a launcher shot fit: with the squeeze measured, the shots fit the wheel's
 friction instead of the ball's stiffness ([Launcher shot](#launcher-shot)).
 
-Form: `scrimmage measure form squeeze -o squeeze-form.html`.
+Form: the Measure tab's **Print a blank form**.
 
 ## Ball drop
 
@@ -279,7 +267,7 @@ drop: gives restitution, the bounce
 
 **Feeds** a ball's `restitution`.
 
-Form: `scrimmage measure form drop -o drop-form.html`.
+Form: the Measure tab's **Print a blank form**.
 
 ## NOTE squeeze
 
@@ -318,7 +306,8 @@ until it is 0.4 in (80 %), reading each at 5 seconds. Write down the force (in N
 The simulator's preset NOTE, at 2000 N/m, takes 133.5 N at 0.6 in and 494.3 N at 0.4 in. Those are large loads, about
 14 kg and 50 kg on the top bar, so press down with a lever or a bench vise instead of a stack of weights, with a
 bathroom scale under the bottom bar to read the force. There is no key for these readings: they check the simulator's
-estimate. If a real NOTE takes much less or much more force at those gaps, please report it, with the numbers.
+estimate. If a real NOTE takes much less or much more force at those gaps, please report it, with the numbers, in
+[the project's issues](https://github.com/Altainia/scrimmage/issues).
 
 ## NOTE drop
 
@@ -370,7 +359,7 @@ sled: gives friction
 
 **Feeds** a launcher's wheel `friction`, a grip pad's friction, a range piece's surface friction.
 
-Form: `scrimmage measure form sled -o sled-form.html`.
+Form: the Measure tab's **Print a blank form**.
 
 ## Launcher shot
 
@@ -425,7 +414,7 @@ says what else makes a fit good or not.
 **Feeds** a launcher setup's `[ball] measured` (when it fit the stiffness) or `[wheels] measured` (when it fit the
 friction).
 
-Form: `scrimmage measure form shot -o shot-form.html`. The shot form has no average boxes: shots at different wheel
+Form: the Measure tab's **Print a blank form**. The shot form has no average boxes: shots at different wheel
 speeds aren't averaged, they are fit.
 
 ## Cylinder stroke
@@ -476,7 +465,7 @@ stroke". Time the same cylinder with a lighter load.
 
 **Feeds** a stock cylinder's `measured` ([Using a measurement](#using-a-measurement)).
 
-Form: `scrimmage measure form stroke -o stroke-form.html`.
+Form: the Measure tab's **Print a blank form**.
 
 ## How the averaging works
 
@@ -675,13 +664,38 @@ compressor makes, which rests on the compressor's flow, the pressure switch's po
 not on how fast a valve lets air through. So its line is always "UNCALIBRATED: estimates (compressor flow, pressure
 switch points, tank volume, dead volume)", and a measured valve never makes it read calibrated.
 
-## What isn't covered yet
+## Limits
 
-- **The bench** ([bench.md](../reference/bench.md#piece)) doesn't take a measurement file yet. You can type a measured
-  `stiffness_n` or `restitution` (the averages `scrimmage measure` prints) into its `[piece]`, but its last line
-  still says UNCALIBRATED, and a wheel's tread friction comes from its tread preset.
-- **The `[surface.*]` presets** (a range piece's `material`) can't be replaced by a file; give the piece its own
-  `friction = "<file>.measure.toml"` instead.
-- **Other fits**: a disc launcher ([disc.md](../command-line/disc.md)), a drivetrain, climbing hooks and field elements have no
-  test here yet.
-- **Reading video**: you count the frames and read the ruler yourself.
+- **The bench** ([bench.md](../reference/bench.md#piece)) doesn't take a measurement file
+  ([#232](https://github.com/Altainia/scrimmage/issues/232)). You can type a measured `stiffness_n` or `restitution` (the averages the Measure tab shows) into
+  its `[piece]`, but its last line still says UNCALIBRATED, and a wheel's tread friction comes from its tread preset.
+- **The `[surface.*]` presets** (a range piece's `material`) can't be replaced by a file
+  ([#250](https://github.com/Altainia/scrimmage/issues/250)); give the piece its own `friction = "<file>.measure.toml"` instead.
+- **There is no test** for a disc launcher ([disc.md](../command-line/disc.md), [#247](https://github.com/Altainia/scrimmage/issues/247)), a drivetrain,
+  climbing hooks or field elements ([#248](https://github.com/Altainia/scrimmage/issues/248)).
+- **Reading video**: you count the frames and read the ruler yourself ([#251](https://github.com/Altainia/scrimmage/issues/251)).
+
+## From the command line
+
+`scrimmage measure FILE` prints a file's results, as quoted above. Its last line says whether the file is good
+enough to use. It exits 0 when it is, 1 when it isn't, and 2 when the file can't be read (the message names the file,
+the table and the key). It prints in the Units setting (`scrimmage --units metric measure ...` for Metric), and it
+reminds you to add who measured it and when.
+
+```bash
+scrimmage measure examples/measure/fuel.measure.toml
+scrimmage measure new squeeze fuel.measure.toml       # start a file, the test's keys written in as comments
+```
+
+`scrimmage measure new` takes a test (`squeeze`, `shot`), where the tab's **New measurement…** takes a kind of file.
+`scrimmage measure form` writes a test's blank form:
+
+```bash
+scrimmage measure form size -o size-form.html
+scrimmage measure form squeeze -o squeeze-form.html
+scrimmage measure form drop -o drop-form.html
+scrimmage measure form sled -o sled-form.html
+scrimmage measure form shot -o shot-form.html
+scrimmage measure form stroke -o stroke-form.html
+scrimmage measure form shot                           # or print the page's HTML to the terminal
+```

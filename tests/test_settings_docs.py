@@ -128,7 +128,7 @@ def test_machine_output_is_what_the_code_keeps():
     from test_units_machine_text import MAIN
     doc = flat(text())
     assert MAIN["drive"]["outcome"].endswith("m in 0.5 s (went 0.43 m)")
-    assert "in inches and psi as they always were" in doc
+    assert "in inches and psi whatever the setting" in doc
     for case in ("drive", "move m", "partner overlap"):    # the three always in meters, quoted as main wrote them
         outcome = MAIN[case].get("outcome") or MAIN[case]["error"]
         assert re.search(r"\d m\b", outcome), case

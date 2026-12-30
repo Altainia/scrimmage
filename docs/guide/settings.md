@@ -9,8 +9,8 @@ Contents: [The first time](#the-first-time), [Units](#units), [What each quantit
 [Typing a value](#typing-a-value), [Your files don't change](#your-files-dont-change),
 [What follows the setting](#what-follows-the-setting),
 [What never changes: machine output](#what-never-changes-machine-output),
-[The command line: --units](#the-command-line---units), [Language](#language), [Theme](#theme),
-[Where the setting is kept](#where-the-setting-is-kept), [Known gaps](#known-gaps).
+[Language](#language), [Theme](#theme), [Where the setting is kept](#where-the-setting-is-kept),
+[Limits](#limits), [From the command line](#from-the-command-line).
 
 ## The first time
 
@@ -24,8 +24,7 @@ whatever page opens. Both start from your browser's locale (its list of preferre
 
 **Save** writes the file, so you aren't asked again. **Ask me later** (or Escape) saves nothing: the defaults
 (Imperial, English (US)) apply, and you are asked again the next time you start the editor. Theme isn't asked: System
-already follows your computer. You aren't asked when you start the editor with `--units` or `--language`, or with
-the environment variable `SCRIMMAGE_FIRST_RUN=0` (for scripts that drive the page). The command line never asks.
+already follows your computer.
 
 ## Units
 
@@ -56,9 +55,9 @@ you changed the setting still says "0.5 in" until you run it again.
 | Density | lb/in³ | g/cm³ |
 | Spring rate | lbf/in | N/m |
 
-Angles are degrees, time is seconds, current is amps (A) and voltage is volts (V) in both. Angular speed stays in
-°/s or rpm, as it was. A few rare units have no Imperial form and are shown as they always were: damping (N·s/m,
-N·m·s/rad), a hinge spring (N·m/rad) and a moment of inertia (kg·m²).
+Angles are degrees, time is seconds, current is amps (A) and voltage is volts (V) in both. Angular speed is in °/s
+or rpm. A few rare units have no Imperial form and are shown in SI in both: damping (N·s/m, N·m·s/rad), a hinge
+spring (N·m/rad) and a moment of inertia (kg·m²).
 
 So a 4 in wheel reads **4 in** or **101.6 mm**, a 1/4 in gap **0.25 in** or **6.4 mm**, a robot 12.5 ft from the
 blue wall **12.5 ft** or **3.81 m**, and working pressure **60 psi** or **413.7 kPa**.
@@ -88,14 +87,14 @@ measurement file you don't edit stays byte for byte the same, whichever units yo
 
 When you do edit a value, it is saved in the file's own units:
 
-- **Robot, part, scenario and range files** keep meters, kilograms and degrees, as they always have. Type `4 in`
+- **Robot, part, scenario and range files** keep meters, kilograms and degrees. Type `4 in`
   and the file gets `0.1016`.
 - **A key with a unit in its name keeps that unit.** A bench file's `diameter_in`, a test's `at_least_in` or
   `ahead_in`, and a measurement file's `<name>_<unit>` keys (`mass_g`, `force_lb`) are written in inches, grams or
   pounds whatever the setting. Type `101.6 mm` into `ahead_in` and the file gets `4.0`.
 - **A block's `unit`** ("deg", "in" or "m") stays what the test file says. Its drop-down shows your system's name
   (in or mm), and the number you type is converted into the block's own unit.
-- **New keys** are written the way that kind of file always writes them (meters in a bench file, for example).
+- **New keys** are written in that kind of file's own units (meters in a bench file, for example).
 
 ## What follows the setting
 
@@ -120,8 +119,8 @@ Everything written for people to read, at the moment it is written:
 
 ## What never changes: machine output
 
-Scripts and agents read some output by machine. That output is the same whatever the setting, exactly as it was
-before the setting existed, so nothing that reads it breaks:
+Scripts and agents read some output by machine. That output is the same whatever the setting, so nothing that reads
+it breaks:
 
 - **JSON and CSV numbers stay SI** (meters, kilograms, newtons, m/s), or in the unit their name says: `min_in`
   is inches, a test's `signals.csv` keeps inches, psi and degrees, and a bench `results.csv` has `speed_m_s`.
@@ -131,7 +130,7 @@ before the setting existed, so nothing that reads it breaks:
   (their outcomes, check lines and refusals), a sweep's or floor spread's `table.csv`, and the fields of a run's
   `result.json` (a run kept this way also keeps its words in every setting, its `words`, for the Test tab; the
   sweep's or spread's `table.json` beside `table.csv` holds the table's). They are in inches and psi
-  as they always were, with one decimal where they had one ("120.0 psi", "0.0 in"), except for four things that
+  whatever the setting, with one decimal where they had one ("120.0 psi", "0.0 in"), except for four things that
   are in meters:
   - a drive's distance ("didn't reach 4 m in 0.5 s (went 0.43 m)");
   - a move or joint check whose block `unit` is "m" ("stopped at 0 m short of 0.5 m");
@@ -142,20 +141,6 @@ before the setting existed, so nothing that reads it breaks:
   write for people (`summary.txt`, the pictures) follow the setting, so the Bench tab shows them in your units.
 - **A message about a file's own numbers** names them in the file's units: a robot config's `[partner]` that starts
   inside the robot says by how much in meters, as its `start` is written.
-
-## The command line: --units
-
-`scrimmage --units imperial <command>` or `scrimmage --units metric <command>` uses those units for that one run,
-without changing the setting:
-
-```bash
-scrimmage --units metric measure examples/measure/fuel.measure.toml
-scrimmage --units metric run scenarios/kitbot_auto.toml
-scrimmage --units imperial edit configs/swerve.toml
-```
-
-`--units` goes before the command. Without it, a command uses the setting. If you start the editor with `--units`
-and then pick Units in its Settings menu, your pick wins for the rest of that run (and is saved as the setting).
 
 ## Language
 
@@ -185,21 +170,12 @@ agents and scripts see no change. File keys and values never change either: a fi
 `center = [1, 2]`, even when the page around them says "colour" and "centre".
 
 **The command line** is American English: what `scrimmage run`, `test`, `bench` and the other commands print, and
-the report files they write. `scrimmage --language en-GB <command>` sets the language for that one run of the web
-app (`edit` and `serve`) and the reports it writes; like `--units`, it goes before the command, and a pick in the
-Settings menu wins after that:
-
-```bash
-scrimmage --language en-GB edit configs/kitbot.toml
-```
+the report files they write ([#289](https://github.com/Altainia/scrimmage/issues/289)).
 
 ## Theme
 
-**Theme: System | Light | Dark.** System is the default: the page is light or dark as your computer is set, as it
-always was. Light and Dark keep the page that way whatever the computer says. Every tab follows a change at once:
+**Theme: System | Light | Dark.** System is the default: the page is light or dark as your computer is set. Light and Dark keep the page that way whatever the computer says. Every tab follows a change at once:
 its colors, the 3D views, the Test tab's blocks, the charts and the field drawings.
-
-Theme has no command-line flag: it only changes how the web app looks.
 
 ## Where the setting is kept
 
@@ -221,51 +197,52 @@ Set `SCRIMMAGE_CONFIG` to a folder to keep it there instead. With no file, the d
 System) apply, and the editor [asks](#the-first-time) for the first two. A file Scrimmage can't read, or a value it doesn't know, is reported once in the editor and on the
 command line, and the default is used for that setting; the others keep their values.
 
-## Known gaps
+## Limits
 
-- **A sweep or floor spread made by an older Scrimmage** (its folder has no `table.json`) shows its table in
-  inches and American English whatever the setting, as its `table.csv` has it, and so does a run kept inside it or
-  made by MCP `test_run` before this change. Run it again to see it in your setting. `scrimmage test spread` prints
-  `table.csv`'s table, as the command line always did.
-- **A bench sweep chart** is drawn in the setting it was made in (its axis follows the setting when written, as
-  every chart does); the stage table beside it switches at once.
-- **The swept values in a printed table** (`launcher sweep`, `disc sweep`, `bench sweep` and `bench compare`)
-  are as the file has them (`hood.gap` in meters, `wheel.top.diameter_in` in inches), so a row reads back as the
-  file's own numbers; the metrics beside them follow the setting. A swept angle, rps or count is charted as the file
-  has it too.
-- **Changing Units clears the Test tab's undo history**, because the steps hold numbers in the old units.
-- **Another open tab or editor** follows a change within about 2 seconds, not at once.
-
-For Language:
-
-- **The command line is American English throughout**, whatever the setting: what it prints and the files it
-  writes. Only the web app (`edit`, `serve`) and its files follow the Language.
-- **A scenario run started from the web app** shows session and config errors (a robot config that can't load, for
-  example) in American English on its run panel, because they are written into its `report.json`.
-- **A Test-tab sweep or floor spread that fails as a whole** (a session or config error, such as a robot config
-  that can't load) says why in American English, because the error is raised while the run writes its machine text
-  (`table.csv`).
-- **A sweep row that couldn't run** says why in American English: the error is raised while the sweep writes its
-  machine text.
-- **A language added after a run was kept** shows that run (kept by a sweep, a spread or MCP) in American English,
-  in your units: its words were kept for the languages Scrimmage had then.
-- **The Part tab's build and edit messages** (what a build or an edit left out or changed, and why a build failed) and why a CAD file
-  can't be read keep the language they were made in until the next build or read of the file: only a build can
-  make them again. Why the part can't be edited otherwise (an import file that was deleted or has a mistake, a team
-  folder this computer hasn't set, a CAD file with no pieces) follows a change at once.
-- **The robot code panel's Build now log** is the build program's own output, as it printed it. The result's
-  sentence and the checklist's line follow a change.
-- **A few warnings from a running simulation** are in American English in the terminal's log (a device the robot
-  code didn't create, a SPARK the REV helper doesn't drive). The ones a run's notes and the Scenario tab show (a
-  sensor the robot blocks, a valve on a hub the robot code never opened, both of a valve's channels on, a color
-  sensor the robot didn't create) are worded in your language when the run ends, as its check lines are, and stay
-  American English in `report.json` and MCP results.
+- **Changing Units clears the Test tab's undo history**, because the steps hold numbers in the old units
+  ([#287](https://github.com/Altainia/scrimmage/issues/287)).
+- **A bench sweep chart** is drawn in the units it was made in; the stage table beside it switches at once
+  ([#287](https://github.com/Altainia/scrimmage/issues/287)).
+- **The swept values in a printed table** (`launcher sweep`, `disc sweep`, `bench sweep` and `bench compare`) are as
+  the file has them (`hood.gap` in meters, `wheel.top.diameter_in` in inches); the metrics beside them follow the
+  setting ([#287](https://github.com/Altainia/scrimmage/issues/287)).
+- **Another open tab or editor** follows a change within about 2 seconds, not at once
+  ([#287](https://github.com/Altainia/scrimmage/issues/287)).
+- **A sweep or floor spread made by an older Scrimmage** (its folder has no `table.json`) shows its table in inches
+  and American English whatever the setting. **A language added after a run was kept** shows that run in American
+  English. Run it again to see it in your setting.
+- **Some web app messages are American English** whatever the Language: why a scenario run, a Test-tab sweep or
+  floor spread, or a sweep row failed as a whole, and the Part tab's build and edit messages, which keep the language
+  they were made in until the next build ([#288](https://github.com/Altainia/scrimmage/issues/288)).
+- **The command line is American English throughout**, whatever the setting: what it prints, the files it writes,
+  a running simulation's warnings in the terminal's log, and a `settings.toml` problem in the terminal's log
+  ([#289](https://github.com/Altainia/scrimmage/issues/289)). The web app's warning about the settings file is in
+  your language.
+- **The robot code panel's Build now log** is the build program's own output, as it printed it.
 - **MCP results stay American English** (machine output), even when the web app shows the same run in British
   English.
-- **The settings file's own problems** (a `settings.toml` that can't be read, or a value Scrimmage doesn't know,
-  such as "theme = … isn't system, light or dark; using the System theme") are in American English in the
-  terminal's log: they are found before the language is known. The web app's warning says them in your language.
-
-For Theme:
-
 - **Older browsers** (before Chrome 123, Safari 17.5 or Firefox 120) show the light theme only, whatever you pick.
+
+## From the command line
+
+`scrimmage --units imperial <command>` or `scrimmage --units metric <command>` uses those units for that one run,
+without changing the setting:
+
+```bash
+scrimmage --units metric measure examples/measure/fuel.measure.toml
+scrimmage --units metric run scenarios/kitbot_auto.toml
+scrimmage --units imperial edit configs/swerve.toml
+```
+
+`scrimmage --language en-GB <command>` sets the language for that one run of the web app (`edit` and `serve`) and the
+reports it writes:
+
+```bash
+scrimmage --language en-GB edit configs/kitbot.toml
+```
+
+Both go before the command. Without them, a command uses the setting. If you start the editor with one and then pick
+in its Settings menu, your pick wins for the rest of that run (and is saved as the setting). Starting the editor with
+`--units` or `--language`, or with the environment variable `SCRIMMAGE_FIRST_RUN=0` (for scripts that drive the
+page), skips [the first-time question](#the-first-time); the command line never asks. Theme has no command-line flag:
+it only changes how the web app looks.

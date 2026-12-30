@@ -31,7 +31,7 @@ def pytest_configure(config):
     os.environ["SCRIMMAGE_FIRST_RUN"] = "0"
     config.addinivalue_line("markers", "java: needs the WPILib 2027 JDK (25) and Gradle (skipped when SCRIMMAGE_SKIP_JAVA=1)")
     config.addinivalue_line("markers", "vendor(name): needs a vendor library that has no WPILib 2027 release yet (skipped)")
-    config.addinivalue_line("markers", "real_ds: talks to the FRC Driver Station socket (skipped: checked by hand with the FRC Driver Station 2027, docs/guide/driver-station.md)")
+    config.addinivalue_line("markers", "real_ds: talks to the FRC Driver Station socket (skipped: to be checked by hand with the FRC Driver Station 2027, issue #301)")
     config.addinivalue_line("markers", "network: downloads from the internet (skips itself if the download fails)")
     config.addinivalue_line("markers", "freecad: needs headless FreeCAD (skipped when SCRIMMAGE_SKIP_FREECAD=1 or none is found)")
     config.addinivalue_line("markers", "browser: drives the assembler in headless Chromium via Playwright (skipped when SCRIMMAGE_SKIP_BROWSER=1, or without playwright / a Chromium)")

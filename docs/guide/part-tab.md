@@ -3,7 +3,7 @@
 The Part tab turns a CAD export (a STEP file, or STL/OBJ files) into [part folders](../reference/parts.md) you can put in a robot,
 without leaving the browser. You say which pieces move together, what they are made of, and which ones turn or slide.
 Scrimmage works out the weights and the center of gravity (CG) and writes the files. It is the same page as the
-[assembler](assembler.md) (`scrimmage edit`), with the same habits: every change is saved at once, there is no Save
+[assembler](assembler.md), with the same habits: every change is saved at once, there is no Save
 button, and Undo steps back.
 
 ![The Part tab on a crank climber: its bodies and checklist, the 3D view, and the crank's inspector](../img/part-tab.png)
@@ -12,45 +12,36 @@ Contents: [Install](#install), [Starting it](#starting-it), [The three columns](
 [Where's the robot?](#wheres-the-robot), [Bodies](#bodies), [Materials and weight](#materials-and-weight),
 [Joints](#joints), [Motors and sensors](#motors-and-sensors), [Mounts](#mounts), [Touching things](#touching-things),
 [The checklist](#the-checklist), [Importing again](#importing-again), [Parts made by a CAD plugin](#parts-made-by-a-cad-plugin),
-[Using the parts in a robot](#using-the-parts-in-a-robot), [Testing the part](#testing-the-part), [Troubleshooting](#troubleshooting).
+[Using the parts in a robot](#using-the-parts-in-a-robot), [Testing the part](#testing-the-part), [Troubleshooting](#troubleshooting),
+[From the command line](#from-the-command-line).
 
 ## Install
 
-Reading CAD files needs two extra Python packages. In the `scrimmage` folder, with the venv on:
-
-```bash
-pip install -e ".[cad]"
-```
-
-(`[cad]` adds `cascadio`, which reads STEP, and `trimesh`, which reads STL and OBJ.) Without it the tab opens but
-says `Reading CAD files needs the cad extra: pip install "scrimmage[cad]"`.
+The Windows installer includes everything the Part tab needs to read CAD files. From the source code, install the
+`cad` extra (it adds `cascadio`, which reads STEP, and `trimesh`, which reads STL and OBJ): in the `scrimmage` folder,
+with the venv on, run `pip install -e ".[cad]"`. Without it the tab opens but says
+`Reading CAD files needs the cad extra: pip install "scrimmage[cad]"`.
 
 ## Starting it
 
 **From Inventor** (2025 or newer), use the add-in instead of a STEP file: open the assembly and press **Send to
 Scrimmage** ([inventor.md](inventor.md)). It writes `<assembly>.scrimmage-inventor\` beside the assembly and opens this
 tab on it, with Inventor's part names, materials, typed-in masses and Y up already filled in. Its import file goes in
-the `parts` folder of this computer's CAD team folder when one is set, else in `parts\` beside the assembly.
-`scrimmage edit "Flywheel.scrimmage-inventor"` opens one by hand.
+the `parts` folder of this computer's CAD team folder when one is set, else in `parts\` beside the assembly. To open
+one again later, press **Open ▾**, then **Browse…**, and press **Open part** beside the `.scrimmage-inventor` folder.
 
-Export your robot (or one mechanism) from your CAD program. In other CAD programs, save a copy as a **STEP** file
-(`.stp` or `.step`) from an assembly; each part in the assembly becomes a piece. Then:
-
-```bash
-scrimmage edit my_robot.step                      # a STEP file (or .stp)
-scrimmage edit my_robot.step --robot my_robot.toml  # same, and the parts go in parts/ next to that robot config
-scrimmage edit parts/my_robot.import.toml         # an import you made before
-scrimmage edit parts/arm                          # a part folder made by a CAD plugin (see below)
-```
-
-You can also start from the **Part** tab's chooser (on any page, or **A part…** with `scrimmage edit` and no file):
-**New part from CAD…** lets you pick the file
+**From other CAD programs,** save a copy of your robot (or one mechanism) as a **STEP** file (`.stp` or `.step`)
+from an assembly; each part in the assembly becomes a piece. Then press **Open ▾**, then **New part from CAD…** (or
+**A part…** on **Pick where to start**, or the **Part** tab's chooser, then **New part from CAD…**). Pick the file
 with **Use a file where it is…**, drop one on the page, or press **Choose a file to copy in…**. For a folder of STL
 files, pick the folder with **Use a file where it is…** and
 press **Use its STL files** (one piece per file), or drop (or choose) all the STL files at once: they make one part
 together, the same as the folder. Drop one STEP file at a time, and don't mix a STEP file with STL files. In the
-assembler, **Import CAD…** in the parts library does the same for the robot you
-have open.
+Robot tab, **Import CAD…** in the parts library does the same for the robot you have open, and its parts go in
+`parts/` next to that robot config.
+
+To open a part again later, press **Open ▾**, then **Browse…**: pick its import file (`parts/my_robot.import.toml`),
+its CAD file, or press **Open part** beside its part folder.
 
 The first time, Scrimmage reads the file, guesses the bodies, and writes `<name>.import.toml` into the `parts/` folder
 next to your robot config (or next to the CAD file). That file holds every choice you make, so the CAD file itself is
@@ -283,8 +274,8 @@ You changed the CAD? From Inventor, press **Send to Scrimmage** again: the tab r
 matches pieces by their Inventor names (`Frame:1`, `Shooter:1/Gear1:1`), so there is nothing to press here. From
 other CAD programs, export it again, then:
 
-- **If you opened the file with Use a file where it is… or `scrimmage edit`,** export it over the same file and press **Import
-  again**. Scrimmage reads that file again.
+- **If you picked the file with Use a file where it is…** (or opened the CAD file itself), export it over the same
+  file and press **Import again**. Scrimmage reads that file again.
 - **If you dropped the file or used Choose a file to copy in…,** Scrimmage works from its own copy, so press **Import again** and
   choose the new export in the window that opens (for STL files, choose all of them). You can also drop the new export
   on the page.
@@ -298,9 +289,9 @@ Your choices are stored in CAD coordinates, so re-importing does not move your a
 
 ## Parts made by a CAD plugin
 
-The FreeCAD add-on ([freecad.md](freecad.md)) writes part folders with their own `part.toml`. Open one with
-`scrimmage edit parts/arm`. The tab still shows the bodies, but there are no pieces to move, the frame is whatever the
-plugin wrote, and the joints, slots and axes come from the plugin and cannot be changed here. What you can change is
+The FreeCAD add-on ([freecad.md](freecad.md)) writes part folders with their own `part.toml`. Open one with **Open
+▾**, then **Browse…**, and **Open part** beside its folder (such as `parts/arm`). The tab still shows the bodies, but
+there are no pieces to move, the frame is whatever the plugin wrote, and the joints, slots and axes come from the plugin and cannot be changed here. What you can change is
 the weight, the joint's range, spring, damping, friction and stops, how it touches things, the grip, whether a wheel is
 a [drive wheel](#drive-wheels), whether a body is a [bumper](#bumpers) or [the frame](#the-frame), and mounts. Those
 edits go in `scrimmage-edits.toml` inside the part folder, never in `part.toml`. A value you changed here says **Changed here**;
@@ -324,7 +315,7 @@ A wheel can't be a bumper or the frame: both boxes are grayed out on it, and a d
 keeps its own friction). Each of these rows says **Changed here** or **From the CAD plugin**, and **Undo** takes a
 change back.
 
-A known limit: parts made by a plugin get no **Try it** slider.
+Parts made by a plugin get no **Try it** slider and no **Test it** ([#224](https://github.com/Altainia/scrimmage/issues/224)).
 
 **Grip.** On a body that touches things (not a wheel's tread), the Inspector has a **Grip** picker: what the pads are
 made of, for holding a game piece (rubber, nitrile, grip tape, polycarbonate, aluminum, HDPE / UHMW, or **My own
@@ -334,7 +325,7 @@ material](test-tab.md#grip-material) for how to measure yours. It is saved as `g
 
 ## Using the parts in a robot
 
-Open your robot config in the assembler (`scrimmage edit my_robot.toml`). The parts folders show under **Part folders**
+Open your robot config in the Robot tab (**Open ▾**, then **Browse…**). The parts folders show under **Part folders**
 in the library and can be added like any other part. For a part made from a CAD file:
 
 - **Import CAD…** in the library opens the Part tab for a new file. When you are done, press **Back to the robot** at the
@@ -389,7 +380,8 @@ plugin.
 
 ## Troubleshooting
 
-- **"Reading CAD files needs the cad extra".** Run `pip install -e ".[cad]"`, then press **Import again**.
+- **"Reading CAD files needs the cad extra".** This happens only with a source install: run `pip install -e ".[cad]"`
+  (see [Install](#install)), then press **Import again**.
 - **The robot lies on its side, or the CG height looks wrong.** The up direction is wrong. Open the Inspector's
   **Robot frame**, press **Check up and front**, and press **Y is up** or **Z is up**.
 - **The robot faces the wrong way.** Press **Turn front 90°** in the same step.
@@ -405,3 +397,10 @@ plugin.
   acceleration in the browser.
 - **"Parts not updated".** The background rebuild failed; the message says why. Fix it and edit again.
 - **A plugin-made part opens read-only.** Its `part.toml` has an error: export it again from the plugin.
+
+## From the command line
+
+`scrimmage edit` opens a part at once: `scrimmage edit my_robot.step` (a STEP file), `scrimmage edit
+parts/my_robot.import.toml` (an import you made before), `scrimmage edit parts/arm` (a plugin's part folder) or
+`scrimmage edit "Flywheel.scrimmage-inventor"` (an Inventor export). `scrimmage edit my_robot.step --robot
+my_robot.toml` puts the parts in `parts/` next to that robot config, as **Import CAD…** does.

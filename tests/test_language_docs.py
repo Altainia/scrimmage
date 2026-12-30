@@ -64,12 +64,12 @@ def test_language_on_the_command_line():
 
 def test_the_known_gaps_are_the_rulings():
     doc = flat(SETTINGS.read_text(encoding="utf-8"))
-    for gap in ("**A sweep or floor spread made by an older Scrimmage**", "**A sweep row that couldn't run**",
+    for gap in ("**A sweep or floor spread made by an older Scrimmage**", "or a sweep row failed as a whole",
                 "**The command line is American English throughout**",
-                "shows session and config errors", "**The Part tab's build and edit messages**",
-                "**A Test-tab sweep or floor spread that fails as a whole**",
+                "**Some web app messages are American English**", "the Part tab's build and edit messages",
+                "a Test-tab sweep or floor spread",
                 "**The robot code panel's Build now log**", "**A language added after a run was kept**",
-                "**A few warnings from a running simulation**", "**MCP results stay American English**",
+                "a running simulation's warnings in the terminal's log", "**MCP results stay American English**",
                 "**Older browsers** (before Chrome 123, Safari 17.5 or Firefox 120) show the light theme only"):
         assert gap in doc, gap
     css = (STATIC / "app.css").read_text(encoding="utf-8")
