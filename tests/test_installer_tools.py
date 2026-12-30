@@ -458,6 +458,15 @@ def test_end_to_end_stage_install_update(tmp_path, build, short_home):
                LOCALAPPDATA=str(home / "Local"), SCRIMMAGE_FOLDERS=str(home / "Local" / "folders.json"),
                SCRIMMAGE_CACHE=str(home / "Local" / "cache"), PYTHONIOENCODING="utf-8")
     python = root / "python" / "python.exe"
+    # FreeCAD 1.1 "installed" (an empty freecadcmd.exe) only in a tmp program folder, never the real one on this PC
+    freecad_to = home / "Roaming" / "FreeCAD"
+    fake_programs = home / "Programs-FC"
+    (fake_programs / "FreeCAD 1.1" / "bin").mkdir(parents=True)
+    (fake_programs / "FreeCAD 1.1" / "bin" / "freecadcmd.exe").write_bytes(b"")
+    (home / "Empty").mkdir()
+    env.update(ProgramFiles=str(home / "Empty"), ProgramW6432=str(home / "Empty"), LOCALAPPDATA=str(home / "Local"))
+    (home / "Local" / "Programs").mkdir()
+    shutil.copytree(fake_programs / "FreeCAD 1.1", home / "Local" / "Programs" / "FreeCAD 1.1")
 
     def lay_out() -> None:
         """What the installer does on every install and update: python\\ and app\\ fresh, the wheels beside them."""
@@ -470,6 +479,7 @@ def test_end_to_end_stage_install_update(tmp_path, build, short_home):
     def install(components: str) -> None:
         r = subprocess.run([str(python), str(root / "postinstall.py"), "install", "--root", str(root), "--components",
                             components, "--documents", str(documents), "--plugins-to", str(home / "plugins"),
+                            "--freecad-to", str(freecad_to),
                             "--key", f"ScrimmageInventorTest-{uuid.uuid4().hex[:8]}"],
                            env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
         assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
@@ -494,11 +504,12 @@ def test_end_to_end_stage_install_update(tmp_path, build, short_home):
     def modify(add: str, remove: str) -> None:
         r = postinstall_run("modify", "--root", str(root), "--add", add, "--remove", remove, "--documents",
                             str(documents), "--plugins-to", str(home / "plugins"),
-                            "--key", f"ScrimmageInventorTest-{uuid.uuid4().hex[:8]}")
+                            "--freecad-to", str(freecad_to), "--key", f"ScrimmageInventorTest-{uuid.uuid4().hex[:8]}")
         assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
 
     def status() -> str:
-        r = postinstall_run("status", "--root", str(root), "--plugins-to", str(home / "plugins"))
+        r = postinstall_run("status", "--root", str(root), "--plugins-to", str(home / "plugins"),
+                            "--freecad-to", str(freecad_to))
         assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
         return r.stdout.strip()
 
@@ -548,6 +559,22 @@ def test_end_to_end_stage_install_update(tmp_path, build, short_home):
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     bench_run()
     assert status() == ""
+
+    # the FreeCAD add-on: added, removed, added again, and removed by uninstall; the marker names this Scrimmage
+    package = freecad_to / "v1-1" / "Mod" / "Scrimmage" / "package.xml"
+    marker = package.parent / "INSTALLED_BY.json"
+    modify("freecad", "")
+    assert package.is_file(), list(freecad_to.rglob("*"))[:20]
+    assert json.loads(marker.read_text(encoding="utf-8")) == {"scrimmage": str(root / "python" / "Scripts" / "scrimmage.exe")}
+    assert "freecad" in status().split(",")
+    modify("", "freecad")
+    assert not package.parent.exists() and status() == ""
+    modify("freecad", "")
+    assert package.is_file() and "freecad" in status()
+    r = postinstall_run("uninstall", "--root", str(root), "--plugins-to", str(home / "plugins"), "--freecad-to",
+                        str(freecad_to), "--key", f"ScrimmageInventorTest-{uuid.uuid4().hex[:8]}")
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert not package.parent.exists()
 
 
 _DRIVER = r'''
