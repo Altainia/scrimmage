@@ -197,7 +197,7 @@ def _partner_signal(name: str, world) -> Signal:
         raise ScenarioError(t("unknown signal {signal}: the partner signals are {signals}", signal=repr(name),
                               signals=", ".join(SIGNALS)))
     if getattr(world, "partner", None) is None:
-        raise ScenarioError(t("{signal} needs a partner robot: add {partner_table} to the config (see README.md)",
+        raise ScenarioError(t("{signal} needs a partner robot: add {partner_table} to the config (see docs/reference/partner.md)",
                               signal=name, partner_table="[partner]"))
     return Signal(name, lambda s: s.world.partner.read(name))
 
