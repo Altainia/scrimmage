@@ -106,10 +106,10 @@ class World:
         self.parts = None
         if "part" not in cfg and "mjcf" not in mcfg:
             if "parts" in cfg:
-                raise ValueError(t("describe the robot with {part_table} entries (see docs/parts.md) or "
+                raise ValueError(t("describe the robot with {part_table} entries (see docs/reference/parts.md) or "
                                    "{model_table} {mjcf_setting} (did you mean {part_table}?)", part_table="[[part]]",
                                    model_table="[model]", mjcf_setting="mjcf = <file>"))
-            raise ValueError(t("describe the robot with {part_table} entries (see docs/parts.md) or {model_table} "
+            raise ValueError(t("describe the robot with {part_table} entries (see docs/reference/parts.md) or {model_table} "
                                "{mjcf_setting}", part_table="[[part]]", model_table="[model]",
                                mjcf_setting="mjcf = <file>"))
         if "range" in cfg and "part" not in cfg:

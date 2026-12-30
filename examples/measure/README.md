@@ -1,12 +1,12 @@
 # Measurement examples
 
-Worked examples of [docs/measuring.md](../../docs/measuring.md): one file for each kind of measurement, and two
+Worked examples of [docs/guide/measuring.md](../../docs/guide/measuring.md): one file for each kind of measurement, and two
 launcher setups that use them. The trials are made up, but each is what a student with a kitchen scale, a bathroom
 scale, a luggage scale and a phone could write down. Run each from the `scrimmage` folder.
 
 The output quoted here is in Imperial, the default **Units** setting; `scrimmage --units metric measure ...` prints it
 in metric. The files keep the units their keys name (`mass_g`, `force_lb`, `stiffness_n` in newtons), whatever the
-setting: see [docs/settings.md](../../docs/settings.md).
+setting: see [docs/guide/settings.md](../../docs/guide/settings.md).
 
 | file | kind | tests | what it shows |
 |---|---|---|---|
@@ -27,7 +27,7 @@ All three tests are good enough to use, and the file exits 0:
 
 - **Size:** mass 0.475 lb and diameter 5.914 in (0.2156 kg and 150.2 mm in metric), spread 1% each over 5 trials.
 - **Squeeze:** `stiffness_n` 27.68 lbf (123.1 N), spread 7% over 5 trials. That is well above the preset's 80 N
-  (18 lbf) estimate, and near the 130 N (29 lbf) docs/launcher.md works out from the FUEL whitepaper's chart.
+  (18 lbf) estimate, and near the 130 N (29 lbf) docs/command-line/launcher.md works out from the FUEL whitepaper's chart.
 - **Drop:** `restitution` 0.595, spread 10% over 6 trials, with "warning: trial 6 looks off: check it". Trial 6
   bounced to 5.5 in where the others reached 6.25 to 6.75 in. Its distance from the average (0.042) is more than
   twice the trials' average distance (0.016), so it is flagged. It is not dropped: the spread is still under 15%, so
@@ -66,7 +66,7 @@ It is a good fit: it misses the shots by under 5%, 20.6 lbf (91 N) is far from t
 **Why these shots fit well.** Both wheel speeds are above this launcher's knee, where the wheel slips on the ball and
 the ball's grip (its stiffness) sets the exit speed: that is why the model gives the same speed at 70 and 80 rps.
 Shots below the knee (40 and 50 rps here) hardly depend on the stiffness, and the fit says "shoot at a higher wheel
-speed" ([docs/measuring.md](../../docs/measuring.md#how-the-launcher-fit-works) shows that output). And this hood
+speed" ([docs/guide/measuring.md](../../docs/guide/measuring.md#how-the-launcher-fit-works) shows that output). And this hood
 launches at 50 degrees, so the ball crosses the marks at under 20 ft/s (6 m/s): 24 in at 240 fps gives 25 frames. A
 faster, flatter shot (30 ft/s, or 9 m/s, across) needs the marks about 30 in apart at 240 fps, or a 960 fps camera.
 

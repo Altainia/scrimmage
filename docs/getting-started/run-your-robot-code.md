@@ -47,7 +47,7 @@ scrimmage edit configs/java_kitbot.toml   # or configs/kitbot.toml
 
 A page opens in your web browser. Click the **Drive** tab, then **Start**. Pick **Teleop**, press **Enter** to enable,
 and drive with the keyboard (WASD and IJKL act as an Xbox controller's two sticks) or a plugged-in gamepad. **Space**
-disables. You can drag the robot around, pause, and record a drive. [docs/drive.md](../drive.md) has every control.
+disables. You can drag the robot around, pause, and record a drive. [docs/guide/drive.md](../guide/drive.md) has every control.
 
 ## 3. Your own robot
 
@@ -75,7 +75,7 @@ For other robots, use `--new swerve-rev` (REV MAXSwerve) or `--new differential`
 opens shows the robot in 3D. Press Ctrl+C in the terminal when you're done with it.
 
 **Point it at your code.** On the page, click **Robot code** above the 3D view (the switch beside **3D view**).
-It has three numbered parts (a picture is in [the assembler guide](../assembler.md#the-robot-code-panel)):
+It has three numbered parts (a picture is in [the assembler guide](../guide/assembler.md#the-robot-code-panel)):
 
 1. **Your robot code.** Click **Browse…** (it reads **Change…** once a folder is set), click through to your robot project's folder (the one with `build.gradle`
    for Java, or `robot.py` for Python) and press **Use this folder**. It answers in plain words, such as
@@ -146,7 +146,7 @@ To check your robot automatically every time the code changes, go on to
 
 - **"Phoenix 6 simulation runs on the wall clock, so this robot runs in real time."** Normal for CTRE robots. CTRE's
   simulation only runs in real time, so a 15 s auto takes 15 s. REV and Python robots run faster than real time. If
-  your CTRE team wants faster, exactly repeatable runs (for example in CI), read [fast mode](../fast-mode.md).
+  your CTRE team wants faster, exactly repeatable runs (for example in CI), read [fast mode](../command-line/fast-mode.md).
 - **"As expected, the scrimmage agent ignored the robot code's own simulation (1187 sim writes:
   SwerveDrivetrain.updateSimState ...)".** Also normal. Code made by Tuner X has its own small simulation that would fight Scrimmage's physics, so Scrimmage
   turns it off while the robot runs. Nothing in your files changes.
@@ -168,4 +168,4 @@ To check your robot automatically every time the code changes, go on to
 - **Windows** (x64; on ARM, real time only): runs are faster than real time and repeat, as on Linux. **macOS**: runs
   are always real time, and untested so far.
 - More in the README: [Java robots](../../README.md#java-robots-phoenix-6),
-  [REV robots](../rev.md) and [troubleshooting](../../README.md#sessions-environment-and-troubleshooting).
+  [REV robots](../guide/rev.md) and [troubleshooting](../../README.md#sessions-environment-and-troubleshooting).

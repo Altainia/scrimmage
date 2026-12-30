@@ -7,7 +7,7 @@
 #   - speed_drop_pct and recovery_s against added_inertia: a heavier flywheel dips less per ball and takes longer to
 #     spin back up (the same motor has more to accelerate);
 #   - exit_slip_pct: near 0 the wheel grips the ball all the way out; large, the shot is grip-limited.
-# The setup below is hooded.toml; see that file and docs/launcher.md for what each input means.
+# The setup below is hooded.toml; see that file and docs/command-line/launcher.md for what each input means.
 
 [ball]
 preset = "2020-power-cell"       # 7 in. foam ball; stiffness_n and restitution are estimates

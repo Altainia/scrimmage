@@ -20,7 +20,7 @@ from .model import ATM, CFM, COMPRESSORS, PSI, AirConfig, CylinderSpec
 BUDGET_MATTERS = ("compressor flow", "pressure switch points", "tank volume", "dead volume")
 def budget_line() -> str:
     """A budget's UNCALIBRATED line, in the language now (American English in the CLI)."""
-    return i18n.t("{line}; see docs/pneumatics.md.", line=line({}, BUDGET_MATTERS, estimates=i18n.N_("estimates")))
+    return i18n.t("{line}; see docs/guide/pneumatics.md.", line=line({}, BUDGET_MATTERS, estimates=i18n.N_("estimates")))
 
 
 

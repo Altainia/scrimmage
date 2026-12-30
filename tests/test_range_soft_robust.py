@@ -56,7 +56,7 @@ PULLS = (0, 5, 10, 20)  # source: K6-R11: a roller's drag on the NOTE (N)
 SQUASH_MAX = 0.021
 DEPTH_MAX = 0.024       # choice: 3 mm short of the 1/8 in flip at r + T/2; measured 23.1 mm at 1000 N/m, 8 m/s
 ENERGY_SLACK = 1.001    # choice: K6-P4; a hit never adds energy, within the integrator's rounding
-# choice: Task 3's ruling, a documented limit (docs/test-range.md, The soft NOTE). At 20000 N/m an 8 m/s slide gains
+# choice: Task 3's ruling, a documented limit (docs/guide/test-range.md, The soft NOTE). At 20000 N/m an 8 m/s slide gains
 # 6.8 % on the first step after the launch, from the carpet, not the wall. MuJoCo's soft friction lifts a contact
 # sliding fast: its friction rows aim at -B v with B = contact_b / dmin (1290 /s at 20000 N/m), stiffened by impratio
 # 10. A rigid box launched at 8 m/s with RIGID_SOLREF hops 219 mm too. Cutting the damping 10 % clears the gain but

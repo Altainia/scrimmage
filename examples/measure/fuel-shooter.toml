@@ -5,7 +5,7 @@
 #
 # It is examples/launcher/hooded.toml with a FUEL ball, 40A tread and a hood gap made for a 5.9 in. ball. The ball's
 # size, mass, stiffness and bounce come from fuel.measure.toml, and the tread's friction from tread-on-fuel.measure.toml
-# (both relative to this file). See docs/launcher.md for what each input means, and docs/measuring.md for the tests.
+# (both relative to this file). See docs/command-line/launcher.md for what each input means, and docs/guide/measuring.md for the tests.
 
 [ball]
 preset = "2026-fuel"             # the numbers fuel.measure.toml doesn't measure (the inertia factor) come from it

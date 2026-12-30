@@ -397,7 +397,7 @@ export function renderSetup({ keepTyping = false } = {}) {
   if (grips.length) {
     parts.push(h("fieldset", { class: "test-setup-grip" },
       h("legend", { text: t("Grip") }),
-      h("p", { class: "hint", text: t("What the pads are made of. Friction values are estimates (UNCALIBRATED); docs/test-tab.md says how to measure yours.") }),
+      h("p", { class: "hint", text: t("What the pads are made of. Friction values are estimates (UNCALIBRATED); docs/guide/test-tab.md says how to measure yours.") }),
       h("div", { class: "test-setup-grid" }, ...grips.flatMap((b, i) => gripRow(pal, b, i, !!s.running,
         !grips.slice(0, i).some((x) => x.split(".")[0] === b.split(".")[0]))))));
   }

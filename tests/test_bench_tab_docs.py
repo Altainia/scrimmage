@@ -1,4 +1,4 @@
-"""docs/bench-tab.md and the guides that use the Bench tab name only routes, tools, commands and pictures that exist."""
+"""docs/guide/bench-tab.md and the guides that use the Bench tab name only routes, tools, commands and pictures that exist."""
 
 import re
 from pathlib import Path
@@ -7,8 +7,8 @@ from scrimmage import mcp_server
 from scrimmage.assembler import server
 
 ROOT = Path(__file__).resolve().parent.parent
-PAGE = ROOT / "docs" / "bench-tab.md"
-DOCS = [PAGE, ROOT / "docs" / "assembler.md", ROOT / "docs" / "bench.md", ROOT / "README.md",
+PAGE = ROOT / "docs" / "guide" / "bench-tab.md"
+DOCS = [PAGE, ROOT / "docs" / "guide" / "assembler.md", ROOT / "docs" / "reference" / "bench.md", ROOT / "README.md",
         *sorted((ROOT / "docs" / "getting-started").glob("*.md"))]
 ROUTE = re.compile(r"(/api/(?:app|bench)/\w+)")
 
@@ -36,7 +36,8 @@ def test_bench_tools_named_exist():
 
 
 def test_the_guides_point_at_the_page():
-    for rel in ("docs/getting-started/try-a-mechanism.md", "docs/getting-started/install.md", "docs/bench.md", "README.md"):
+    for rel in ("docs/getting-started/try-a-mechanism.md", "docs/getting-started/install.md", "docs/reference/bench.md",
+                "README.md"):
         assert "bench-tab.md" in (ROOT / rel).read_text(encoding="utf-8"), rel
     assert "scrimmage edit" in (ROOT / "docs" / "getting-started" / "install.md").read_text(encoding="utf-8")
 

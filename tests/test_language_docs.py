@@ -1,4 +1,4 @@
-"""docs/settings.md's Language and Theme sections and docs/translating.md, as the code has them: the menu's languages
+"""docs/guide/settings.md's Language and Theme sections and docs/maintainers/translating.md, as the code has them: the menu's languages
 are i18n.languages(), the themes settings.py's and the page's, the file's keys settings.py's, `--language` the
 CLI's, and the guide's commands, file format, contexts and gate tests the tool's and the tests' (like
 test_settings_docs.py for Units)."""
@@ -15,8 +15,8 @@ from pathlib import Path
 from scrimmage import i18n, i18n_tool, settings
 
 ROOT = Path(__file__).resolve().parent.parent
-SETTINGS = ROOT / "docs" / "settings.md"
-GUIDE = ROOT / "docs" / "translating.md"
+SETTINGS = ROOT / "docs" / "guide" / "settings.md"
+GUIDE = ROOT / "docs" / "maintainers" / "translating.md"
 STATIC = ROOT / "scrimmage" / "assembler" / "static"
 
 
@@ -39,7 +39,7 @@ def test_the_menus_languages_and_themes_are_the_codes():
     app = (STATIC / "app.js").read_text(encoding="utf-8")
     for word in ("System", "Light", "Dark"):
         assert f't("{word}", {{ context: "theme" }})' in app, word
-    assert "[translating.md](translating.md)" in doc and "`scrimmage/locales/`" in doc
+    assert "[translating.md](../maintainers/translating.md)" in doc and "`scrimmage/locales/`" in doc
 
 
 def test_the_settings_file_block_is_valid():
@@ -108,5 +108,5 @@ def test_the_guide_is_the_tools_and_the_files():
 def test_the_readme_points_at_both():
     readme = flat((ROOT / "README.md").read_text(encoding="utf-8"))
     assert "`scrimmage --language en-GB edit <file>`" in readme
-    assert "[docs/translating.md](docs/translating.md)" in readme and "docs/settings.md#language" in readme
+    assert "[docs/maintainers/translating.md](docs/maintainers/translating.md)" in readme and "docs/guide/settings.md#language" in readme
     assert "**Theme: System**" in readme

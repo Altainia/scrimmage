@@ -1,4 +1,4 @@
-"""docs/test-range.md: its TOML examples parse, and its complete example builds a World."""
+"""docs/guide/test-range.md: its TOML examples parse, and its complete example builds a World."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from scrimmage.testrange.spec import BUILTIN_RANGES, load_range
 from scrimmage.world import World
 
 ROOT = Path(__file__).resolve().parent.parent
-DOC = ROOT / "docs" / "test-range.md"
+DOC = ROOT / "docs" / "guide" / "test-range.md"
 FENCE = re.compile(r"(<!-- complete -->\n)?```toml\n(.*?)```", re.S)
 
 
@@ -21,7 +21,7 @@ def blocks() -> list[tuple[bool, str]]:
 
 def test_docs_range_examples_parse():
     mine = [(done, text) for done, text in blocks() if text.lstrip().startswith(("[range]", "[shooter]"))]
-    assert mine, "docs/test-range.md has no [range] or [shooter] example"
+    assert mine, "docs/guide/test-range.md has no [range] or [shooter] example"
     for _, text in mine:
         tomllib.loads(text)
 
@@ -59,7 +59,7 @@ def test_docs_name_a_pieces_squeeze_keys_and_how_to_measure_them():
     text = DOC.read_text(encoding="utf-8")
     for key in ("`stiffness` (N/m)", "`restitution` (above 0", "`soft = true`"):
         assert key in text
-    measuring = (ROOT / "docs" / "measuring.md").read_text(encoding="utf-8")
+    measuring = (ROOT / "docs" / "guide" / "measuring.md").read_text(encoding="utf-8")
     for heading, key in (("## NOTE squeeze", "stiffness"), ("## NOTE drop", "restitution")):
         assert heading in measuring
         section = measuring.split(heading, 1)[1].split("\n## ", 1)[0]
@@ -67,9 +67,9 @@ def test_docs_name_a_pieces_squeeze_keys_and_how_to_measure_them():
 
 
 def test_climbing_docs_name_the_chain_and_harmony():
-    """docs/climbing.md (K5 D11): the chain element, the off-carpet rule, HARMONY and the hanging partner; rope stays
+    """docs/guide/climbing.md (K5 D11): the chain element, the off-carpet rule, HARMONY and the hanging partner; rope stays
     not modeled, a chain is."""
-    text = (ROOT / "docs" / "climbing.md").read_text(encoding="utf-8")
+    text = (ROOT / "docs" / "guide" / "climbing.md").read_text(encoding="utf-8")
     for word in ('kind = "chain"', "off-carpet", "harmony", "hang"):
         assert word in text, word
     assert "Chain and rope aren't modeled" not in text
@@ -77,7 +77,7 @@ def test_climbing_docs_name_the_chain_and_harmony():
 
 
 def test_the_2024_field_docs_say_the_note_turns_soft():
-    """K5: docs/test-range.md no longer calls the 2024 NOTE only a rigid stand-in, and has its soft pieces section."""
+    """K5: docs/guide/test-range.md no longer calls the 2024 NOTE only a rigid stand-in, and has its soft pieces section."""
     text = DOC.read_text(encoding="utf-8")
     assert "a rigid stand-in for the foam ring" not in text
     assert "### Soft pieces" in text and "The pool of 2" in text

@@ -9,7 +9,7 @@ import pytest
 from scrimmage.__main__ import main
 
 ROOT = Path(__file__).resolve().parent.parent
-GUIDES = sorted((ROOT / "docs" / "getting-started").glob("*.md")) + [ROOT / "docs" / "usability-future-work.md"]
+GUIDES = sorted((ROOT / "docs" / "getting-started").glob("*.md"))
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 CODE = re.compile(r"```[a-z]*\n(.*?)\n```", re.S)
 COMMAND = re.compile(r"^\s*scrimmage (\w+)(?: (\w+))?", re.M)
@@ -32,7 +32,7 @@ def _anchors(md: Path) -> set[str]:
 def test_guides_exist():
     names = {p.name for p in GUIDES}
     assert {"README.md", "install.md", "try-a-mechanism.md", "run-your-robot-code.md",
-            "test-your-robot-code.md", "usability-future-work.md"} <= names
+            "test-your-robot-code.md"} <= names
 
 
 @pytest.mark.parametrize("md", GUIDES, ids=lambda p: p.name)

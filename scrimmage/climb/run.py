@@ -1,5 +1,5 @@
 """`climb run`: play a climb script (script.py) on a robot config's climbing range with no robot program, and report
-the climb: a timeline, the peak hook load, the swing, the 2022 robot limits and how it ended (docs/climbing.md).
+the climb: a timeline, the peak hook load, the swing, the 2022 robot limits and how it ended (docs/guide/climbing.md).
 
 The runner takes the robot program's place: every physics step it writes the motor controllers' outputs, so each
 drive goes through the config's own motor, gearing, battery and neutral mode (a motor's speed and torque limits

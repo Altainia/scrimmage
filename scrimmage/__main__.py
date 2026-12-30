@@ -165,7 +165,7 @@ def main(argv: list[str] | None = None) -> None:
     dt.add_argument("--rpm", required=True, help="wheel rpm, FROM:TO:STEP (the first wheel group; others keep "
                                                   "their ratio to it)")
 
-    bp = sub.add_parser("bench", help="the component bench: try a mechanism idea with game pieces (docs/bench.md)")
+    bp = sub.add_parser("bench", help="the component bench: try a mechanism idea with game pieces (docs/reference/bench.md)")
     bp.add_argument("-v", "--verbose", action="store_true")
     bsub = bp.add_subparsers(dest="bench_command", required=True)
     bc = bsub.add_parser("check", help="check a bench file without running it (fast)")
@@ -210,7 +210,7 @@ def main(argv: list[str] | None = None) -> None:
     tp.add_argument("-v", "--verbose", action="store_true")
     tsub = tp.add_subparsers(dest="terrain_command", required=True)
     ts = tsub.add_parser("sweep", help="drive the robot straight over a field element at each speed (no robot "
-                                       "program) and find the fastest safe one (docs/terrain.md)")
+                                       "program) and find the fastest safe one (docs/guide/terrain.md)")
     ts.add_argument("config", type=Path, help="robot config TOML with a [range] whose range file has the element")
     ts.add_argument("--element", required=True, help="the element to drive over (a name in the range file)")
     ts.add_argument("--speeds", required=True, help="FROM:TO:STEP in m/s: FROM, FROM+STEP, ... up to TO")
@@ -227,7 +227,7 @@ def main(argv: list[str] | None = None) -> None:
     cp.add_argument("-v", "--verbose", action="store_true")
     csub = cp.add_subparsers(dest="climb_command", required=True)
     cr = csub.add_parser("run", help="play a climb script on the robot's climbing range and report the timeline, "
-                                     "hook loads, swing and outcome (docs/climbing.md)")
+                                     "hook loads, swing and outcome (docs/guide/climbing.md)")
     cr.add_argument("config", type=Path, help="robot config TOML with climbers, on a range with a [climb] table")
     cr.add_argument("--script", type=Path, required=True, help="the climb script TOML ([[step]]s)")
     cr.add_argument("--out", type=Path, help="results folder (default <SCRIPT's folder>/<SCRIPT stem>-climb)")
@@ -304,7 +304,7 @@ def main(argv: list[str] | None = None) -> None:
     fe.add_argument("out_dir", type=Path, help="the part folder to write (replaced if it already holds a part.toml)")
 
     np_ = sub.add_parser("inventor", help="Inventor add-in: install it into Inventor 2025 or later, remove it, or "
-                                          "export an assembly through the running Inventor (docs/inventor.md)")
+                                          "export an assembly through the running Inventor (docs/guide/inventor.md)")
     np_.add_argument("-v", "--verbose", action="store_true")
     nsub = np_.add_subparsers(dest="inventor_command", required=True)
     ni = nsub.add_parser("install", help="copy the Send to Scrimmage add-in into Inventor's ApplicationPlugins "
@@ -337,7 +337,7 @@ def main(argv: list[str] | None = None) -> None:
     ep.add_argument("-v", "--verbose", action="store_true")
 
     ip = sub.add_parser("i18n", help="translations: list the web app's source text for a new language, or check "
-                                     "a catalog in scrimmage/locales/ against it (docs/translating.md)")
+                                     "a catalog in scrimmage/locales/ against it (docs/maintainers/translating.md)")
     ip.add_argument("-v", "--verbose", action="store_true")
     isub = ip.add_subparsers(dest="i18n_command", required=True)
     it = isub.add_parser("template", help="list every source string with the file:line using it (exit 1 for a "
@@ -353,7 +353,7 @@ def main(argv: list[str] | None = None) -> None:
 
     # listed here for the help; its arguments (a file, or the form and new commands) are parsed by measure/cli.py
     sub.add_parser("measure", help="measurements: read a <name>.measure.toml file (its averages and fit), print a "
-                                   "blank form, or start a file (docs/measuring.md)")
+                                   "blank form, or start a file (docs/guide/measuring.md)")
 
     argv = sys.argv[1:] if argv is None else argv
     leading, argv = _leading(argv)
@@ -1140,7 +1140,7 @@ def _edit(args) -> None:
             fail(f"{args.file.name} is a range file (a season's field: its goals, pieces and starts), not a robot "
                  f"config, so the editor can't open it. Check it with: scrimmage range check {args.file}; see it "
                  f"with: scrimmage range view {args.file}; use it from a robot config's [range] file = "
-                 f"\"{args.file.name}\" (docs/test-range.md)")
+                 f"\"{args.file.name}\" (docs/guide/test-range.md)")
         from .assembler.server_common import classify
         if classify(args.file) == "climb":
             from .assembler.app_files import _not_opened

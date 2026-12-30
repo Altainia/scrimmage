@@ -160,9 +160,9 @@ def test_a_config_grip_overrides_the_folders(tmp_path):
     assert list(m.geom_solref[pad_geom(m, "jaw_b")]) == list(RIGID_SOLREF)
     assert grip_notes(world) == [
         "grabber.jaw_b grip: HDPE / UHMW, friction 0.2 (UNCALIBRATED estimate; measure yours with a sled pull, "
-        "docs/test-tab.md)",
+        "docs/guide/test-tab.md)",
         "grabber.jaw_f grip: nitrile, friction 0.8 (UNCALIBRATED estimate; measure yours with a sled pull, "
-        "docs/test-tab.md)"]
+        "docs/guide/test-tab.md)"]
 
 
 def test_the_pads_friction_governs_the_coral_contact(tmp_path):
@@ -232,7 +232,7 @@ def test_a_pads_own_friction_in_part_toml_is_the_one_the_note_names(tmp_path, fr
     assert pad_frictions(world) == {"grabber.jaw_b": frictions[0], "grabber.jaw_f": frictions[1]}
     (note,) = run_notes(world, load(path))
     assert note.startswith(words) and note.endswith("UNCALIBRATED estimate; pick a grip material for them in the "
-                                                    "Part tab, or measure yours with a sled pull (docs/test-tab.md)")
+                                                    "Part tab, or measure yours with a sled pull (docs/guide/test-tab.md)")
 
 
 def test_a_grip_pickers_default_is_the_friction_part_toml_gives(tmp_path):

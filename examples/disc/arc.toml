@@ -2,7 +2,7 @@
 #
 #   scrimmage disc run examples/disc/arc.toml
 #
-# See docs/disc.md. Everything marked ESTIMATE is a guess from published ranges, not a measurement.
+# See docs/command-line/disc.md. Everything marked ESTIMATE is a guess from published ranges, not a measurement.
 
 [disc]
 preset = "2013-frisbee"          # inertia and rim stiffness are ESTIMATES

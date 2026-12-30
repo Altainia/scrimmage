@@ -180,7 +180,7 @@ def test_a_slow_let_down_hangs_without_bouncing():
 
 def test_let_down_onto_the_carpet_fell():
     """Let down on the hooks until the wheels touch the carpet: a descent no hook let go of. Reported "fell", as a
-    deliberate descent is (docs/climbing.md)."""
+    deliberate descent is (docs/guide/climbing.md)."""
     r, _ = lowered_from_mid(3.0, 4.5)
     assert r.status == "fell"
     assert r.steps[-1].name == "let down"

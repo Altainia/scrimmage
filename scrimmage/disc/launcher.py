@@ -16,7 +16,7 @@ The layouts (`Layout.kind`), with c the compression:
 - "pinch": wheels on both sides and no fence; each wheel's center is R_w + r - c/2 from the center line.
 Guide walls, the channel's side plates, stand at y = +-r wherever there is no fence (the wheel side of a linear
 channel, both sides of a pinch, and the arc's straight lead-out from its exit end to x = L). The disc fits between
-them unsqueezed; they catch its recoil as a wheel lets go and so set its exit direction (docs/disc.md, Sources, the
+them unsqueezed; they catch its recoil as a wheel lets go and so set its exit direction (docs/command-line/disc.md, Sources, the
 exit guide). They are rigid, as slippery as the rails (`rail_friction`) and critically damped (`WALL_DAMPING_RATIO`), and run on
 to x = L + r, where the disc's trailing rim passes L and it leaves: an exit guide that holds the disc until it is
 clear, so the recoil dies in the guide and the disc leaves along the channel.
@@ -31,7 +31,7 @@ two contacts in series, so each side of the disc has 2 k_rim. A wheel contact ha
 `launcher.contact.wheel_stiffness` over a patch min(tread width, disc height) wide, or `Layout.wheel_stiffness`) in
 series with its side: k = 1 / (1/k_wheel + 1/(2 k_rim)). The fence and walls are rigid: k = 2 k_rim. So squeezed
 between a wheel and the fence, the disc carries N = k_series c with k_series = 1 / (1/k_wheel + 1/k_rim), as two
-springs in series (docs/disc.md, Sources). zeta is `Disc.rim_damping_ratio`. The arc's centripetal load comes out of the
+springs in series (docs/command-line/disc.md, Sources). zeta is `Disc.rim_damping_ratio`. The arc's centripetal load comes out of the
 geometry: the fence holds the disc on its curve, so as it speeds up it presses the fence harder and the wheel less
 (N_fence - N_wheel = m v^2 / rho), and the wheel's grip falls with speed. On the lead-in, where the fence's radius
 R(psi) changes, delta = rho + r - R(psi) and the force is -N grad delta (a conservative wedge, |grad delta| ~ 1).

@@ -1,4 +1,4 @@
-"""docs/driver-station.md: every switch that turns the FRC Driver Station app on (the Drive tab's choice, serve's
+"""docs/guide/driver-station.md: every switch that turns the FRC Driver Station app on (the Drive tab's choice, serve's
 --real-ds, MCP's real_ds, the config's [driver_station] real) and every port is documented, the refusal, waiting and
 note texts are the code's, and the README, the Drive tab doc and the match doc point at it."""
 
@@ -21,7 +21,7 @@ from scrimmage.session import DS_TCP_PORT, DS_UDP_PORT, NOT_LISTENING, REAL_DS_I
 from fake_ds import TCP_ROBOT, UDP_DS, UDP_ROBOT
 
 ROOT = Path(__file__).resolve().parent.parent
-DOC = ROOT / "docs" / "driver-station.md"
+DOC = ROOT / "docs" / "guide" / "driver-station.md"
 STATIC = ROOT / "scrimmage" / "assembler" / "static"
 
 
@@ -131,10 +131,10 @@ def test_the_java_switch_is_the_init_scripts():
 def test_the_other_docs_point_here():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     row = next(line for line in readme.splitlines() if line.startswith("| `start_session` |"))
-    assert "`real_ds`" in row and "docs/driver-station.md" in row and "[driver_station] real" in row
+    assert "`real_ds`" in row and "docs/guide/driver-station.md" in row and "[driver_station] real" in row
     block = readme.split("```toml\n[robot_program]", 1)[1].split("```", 1)[0]
     assert tomllib.loads("[robot_program]" + block)["driver_station"] == {"real": False}
-    assert "--real-ds" in readme and "docs/driver-station.md  " in readme
+    assert "--real-ds" in readme and "docs/guide/driver-station.md  " in readme
     for name in ("drive.md", "match.md"):
-        assert "driver-station.md" in (ROOT / "docs" / name).read_text(encoding="utf-8"), name
-    assert "ignores `[match]` too" in flat((ROOT / "docs" / "match.md").read_text(encoding="utf-8"))
+        assert "driver-station.md" in (ROOT / "docs" / "guide" / name).read_text(encoding="utf-8"), name
+    assert "ignores `[match]` too" in flat((ROOT / "docs" / "guide" / "match.md").read_text(encoding="utf-8"))

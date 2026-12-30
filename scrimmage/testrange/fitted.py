@@ -1,5 +1,6 @@
 """The fitted launcher: a Bench fit's table (bench/fitfile.py) standing in for the launcher model on the robot, when the
-config's [shooter] names one (`fit = "..."`). Spec: docs/superpowers/specs/2026-12-21-bench-fit-design.md, section 3.
+config's [shooter] names one (`fit = "..."`). Spec: d63ee2d:docs/superpowers/specs/2026-12-21-bench-fit-design.md,
+section 3.
 
 It has the members the range uses of launcher.model.Launcher, so Shooter, the ball path and the launch read it the
 same way. The shaft is the same ShaftModel (the part's motor, count, gearing and inertia; the world's bus). A ball fed

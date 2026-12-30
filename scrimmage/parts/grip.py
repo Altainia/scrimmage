@@ -65,7 +65,7 @@ GRIP_MATERIALS: dict[str, tuple[str, float]] = {
     # UHMW rigid_friction
     "hdpe": (N_("HDPE / UHMW"), float(_BENCH["UHMW"]["rigid_friction"])),
 }
-MEASURE = N_("measure yours with a sled pull, docs/test-tab.md")     # shown with translated()
+MEASURE = N_("measure yours with a sled pull, docs/guide/test-tab.md")     # shown with translated()
 
 
 def _number(x) -> bool:

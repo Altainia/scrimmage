@@ -466,7 +466,7 @@ def test_a_part_folder_changed_within_the_second_rebuilds_the_robot(tmp_path, te
 
 
 def test_a_part_given_as_its_file_next_to_the_robot_watches_only_what_it_reads(tmp_path, test_app):
-    """A part can be its part.toml file (docs/parts.md), here next to the robot config, the test and its runs folder.
+    """A part can be its part.toml file (docs/reference/parts.md), here next to the robot config, the test and its runs folder.
     Runs write only to the runs folder, so they aren't mistaken for Import again; the part's own mesh changing is."""
     t = write_test(tmp_path)
     robot = tmp_path / "robot.toml"

@@ -2,7 +2,7 @@
 #
 #   scrimmage measure examples/measure/fuel.measure.toml
 #
-# See docs/measuring.md for how each test is done, and README.md here for what this file shows.
+# See docs/guide/measuring.md for how each test is done, and README.md here for what this file shows.
 
 [measure]
 kind = "ball"

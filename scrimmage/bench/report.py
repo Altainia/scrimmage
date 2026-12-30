@@ -49,7 +49,7 @@ JAM_NEAR = 0.05         # m: a jammed piece is "at" the nearest shape within thi
 
 _MEASURE = {      # N_(): said with translated()
     "squishy": i18n.N_("measure the ball's stiffness (a squeeze test) and its bounce (a drop test) first; see "
-                       "docs/launcher.md, \"Measure these first\""),
+                       "docs/command-line/launcher.md, \"Measure these first\""),
     "rigid": i18n.N_("measure the tread's friction against the piece first (a sled pull: pull force / pressing "
                      "force)"),
 }
@@ -183,7 +183,7 @@ def _load_line(result: BenchResult) -> str | None:
              shape=_name(shape), peak=_force(peak), times=f"{peak / median:.1f}", median=_force(median))
 
 
-SLIPPING = 0.10  # exit slip at or above this is grip-limited (the launcher model's regime line, docs/launcher.md)
+SLIPPING = 0.10  # exit slip at or above this is grip-limited (the launcher model's regime line, docs/command-line/launcher.md)
 
 
 def _slip_line(result: BenchResult) -> str | None:

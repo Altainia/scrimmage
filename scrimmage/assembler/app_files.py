@@ -54,11 +54,11 @@ def _not_opened(path: Path) -> str | None:
     """What runs `path` when the editor doesn't open it (a climb script, a range file), else None."""
     kind = classify(path)
     if kind == "climb":
-        return i18n.t("{name} is a climb script, which the editor doesn't open: play it with {command} (docs/climbing.md)",
+        return i18n.t("{name} is a climb script, which the editor doesn't open: play it with {command} (docs/guide/climbing.md)",
                       name=path.name, command=f"scrimmage climb run <robot config> --script {path.name}")
     if kind == "range":
         return i18n.t("{name} is a range file (a season's field: its goals, pieces and starts), which the editor doesn't "
-                      "open: check it with {check}, or use it from a robot config's {range_table} (docs/test-range.md)",
+                      "open: check it with {check}, or use it from a robot config's {range_table} (docs/guide/test-range.md)",
                       name=path.name, check=f"scrimmage range check {path.name}", range_table="[range]")
     return None
 

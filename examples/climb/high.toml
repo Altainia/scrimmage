@@ -1,4 +1,4 @@
-# A climb to the 2022 HIGH rung: MID, then a transfer to HIGH (docs/climbing.md, "Scripts").
+# A climb to the 2022 HIGH rung: MID, then a transfer to HIGH (docs/guide/climbing.md, "Scripts").
 #   scrimmage climb run configs/climber_robot.toml --script examples/climb/high.toml
 #
 # The robot (configs/climber_robot.toml) starts under the MID rung, facing the wall. Its `mid` climber (fixed, hooks

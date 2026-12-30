@@ -23,7 +23,7 @@ ROLL_Q = [math.sqrt(0.5), math.sqrt(0.5), 0.0, 0.0]     # a cylinder's axis turn
 BITS = {"contype": 1, "conaffinity": 1}
 STILL = 0.02            # m/s: still (its center's speed plus its spin times the ring's radius), the spike's
 IN = 0.0254
-PLATE_FRICTION = [0.4, 0.005, 0.0001]  # source: k6 scenes: polycarbonate on foam (docs/parts.md)
+PLATE_FRICTION = [0.4, 0.005, 0.0001]  # source: k6 scenes: polycarbonate on foam (docs/reference/parts.md)
 SETTLE_STEPS = 300      # source: k6 scenes: the ring settles on the carpet before a scene starts
 
 # slam: the ring slides flat into a fixed wall

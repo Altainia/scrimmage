@@ -3,7 +3,7 @@
 # configs/fastmode.toml's robot (examples/java_fastmode in FAST MODE: a swerve chassis, an elevator and an arm on
 # Once the project is on 2027, the [robot_program] command must run Gradle's `run` task, not `simulateJava`.
 # its carriage) on the 2026-bump range: one 2026 REBUILT BUMP and a row of FUEL past it (sub-project 10, see
-# docs/terrain.md). The scenarios that use it drive the robot over the bump and fail if it leaves the ground or tips:
+# docs/guide/terrain.md). The scenarios that use it drive the robot over the bump and fail if it leaves the ground or tips:
 #   scrimmage run scenarios/fastmode_bump.toml               (also fastmode_bump_elevator_up.toml)
 #   scrimmage terrain sweep configs/fastmode_bump.toml --element bump --speeds 0.5:4:0.25
 # The robot code picks its auto from SCRIMMAGE_AUTO (the scenarios set it with robot_env) and its fast-mode IO from
@@ -45,7 +45,7 @@ not_modeled = ["elevator.encoder", "arm.encoder", "SimMotor:shooter_lead", "SimM
 name = "drive"
 stock = "chassis"         # 0.7 m square frame, 46 kg, bumpers; modules mount at its corners
 module_inset = 0.096      # m from each frame edge to a module center: modules at +-0.254 m (TunerConstants: 10 in)
-# The bumpers' bottom 8 cm up, as a 2026 robot built to cross the BUMP has them (docs/terrain.md, "Approach angle
+# The bumpers' bottom 8 cm up, as a 2026 robot built to cross the BUMP has them (docs/guide/terrain.md, "Approach angle
 # and breakover"). The stock 0.02 m gives a 6.5 deg approach angle: the bumper meets the BUMP's 15 deg ramp and the
 # robot stops against it. 0.06 m climbs the ramp but scrapes the crest (breakover needs about 0.068 m for this
 # 0.508 m wheelbase). 0.08 m clears both.

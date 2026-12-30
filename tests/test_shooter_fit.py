@@ -1,5 +1,5 @@
 """[shooter] fit: a Bench fit (bench/fitfile.py) as the robot's shooter, run by the fitted launcher
-(testrange/fitted.py). Spec: docs/superpowers/specs/2026-12-21-bench-fit-design.md, section 3."""
+(testrange/fitted.py). Spec: d63ee2d:docs/superpowers/specs/2026-12-21-bench-fit-design.md, section 3."""
 
 from __future__ import annotations
 

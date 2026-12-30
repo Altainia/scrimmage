@@ -1,7 +1,7 @@
 """A part: a mechanism's bodies, joints, couplings, device slots and mount points, and its part.toml form.
 
 Files use meters, kilograms and degrees; the dataclasses keep file units (degrees for hinge ranges and `rot`)
-and the assembler converts. See docs/parts.md for the format."""
+and the assembler converts. See docs/reference/parts.md for the format."""
 
 from __future__ import annotations
 

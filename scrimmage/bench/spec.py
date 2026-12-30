@@ -28,7 +28,7 @@ MATERIAL_DEFAULT = "polycarbonate"
 # estimate: 1/8 in polycarbonate sheet, the usual FRC hood material
 THICKNESS_DEFAULT = 0.125 * IN
 UNITS = {"m": 1.0, "mm": 0.001, "in": IN}
-PLATE_ROLES = ("part", "floor", "belt")  # what a plate is on a robot (docs/bench.md, [[plate]] role)
+PLATE_ROLES = ("part", "floor", "belt")  # what a plate is on a robot (docs/reference/bench.md, [[plate]] role)
 # estimate: a piece has no material, so piece-on-piece friction is a middling plastic-on-plastic figure (build.py's
 # contacts use it; a ring's kind carries it too)
 PIECE_FRICTION = 0.5

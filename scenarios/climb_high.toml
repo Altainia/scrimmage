@@ -1,6 +1,6 @@
 # The climber robot climbs the 2022 HANGAR to HIGH in the endgame: the fake robot (tests/fake_robot_main.py --climb)
 # plays examples/climb/high_timed.toml: high.toml's setpoints at the times its steps started in `climb run`, each held
-# by a position loop on the joint's encoder (docs/climbing.md, "The climb scenario").
+# by a position loop on the joint's encoder (docs/guide/climbing.md, "The climb scenario").
 #   scrimmage run scenarios/climb_high.toml
 config = "../configs/climber_robot.toml"
 description = "Climber robot climbs from under MID to HIGH in teleop"

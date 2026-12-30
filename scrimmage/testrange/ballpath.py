@@ -59,7 +59,7 @@ from .balls import BallState, Balls
 HOPPER, LAUNCHER = "hopper", "launcher"
 # Discs the robot holds when [shooter.hopper] capacity is left out: a disc shooter's (kind = "disc").
 # source: 2013 FRC Game Manual §3.2.5.4, G24: "ROBOTS may not actively control more than four (4) DISCS at any one
-# time" (docs/disc.md, Sources).
+# time" (docs/command-line/disc.md, Sources).
 DISC_CAPACITY = 4
 # Rigid pieces the robot holds when [shooter.hopper] capacity is left out: a piece shooter's (kind = "piece").
 # estimate: one, as the pinch holds one piece and the 2024 game lets a robot control one NOTE at a time (its game

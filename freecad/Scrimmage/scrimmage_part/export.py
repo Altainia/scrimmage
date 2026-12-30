@@ -1,6 +1,6 @@
 """Export a FreeCAD Assembly to a scrimmage part folder: `part.toml` plus `meshes/<body>.stl` (runs inside FreeCAD).
 
-Conventions (docs/parts.md is the format):
+Conventions (docs/reference/parts.md is the format):
 - The root body's frame is the Assembly origin; each child body's frame is its joint's frame on the child side, so
   its joint is `hinge = "z"` / `slide = "z"` at the body origin, reading 0 at the saved pose. Body `pos`/`rot` are
   relative to the parent body's frame.
@@ -41,7 +41,7 @@ WHEEL_OFF_AXIS_MM = 1.0
 # axle lies within FLAT_AXLE of flat and its lowest point is at most FLOOR_TOUCH above z = 0, or anywhere below it.
 FLOOR_TOUCH = 0.00635             # m (1/4 in)
 FLAT_AXLE = math.radians(15.0)
-NO_LIMIT = 1e6                    # the missing side of a one-sided joint limit: no limit (docs/parts.md, Joints)
+NO_LIMIT = 1e6                    # the missing side of a one-sided joint limit: no limit (docs/reference/parts.md, Joints)
 
 
 def _clean(x):
@@ -518,7 +518,7 @@ def _export(doc, out_dir):
                 if any(_clean(v) for v in ctr):
                     g["pos"] = [_clean(v) for v in ctr]
                 g["friction"] = fr[0] if fr else WHEEL_FRICTION        # a tread keeps it: its contact is
-                g["condim"] = 4                                         # only the spring (docs/parts.md, tread)
+                g["condim"] = 4                                         # only the spring (docs/reference/parts.md, tread)
                 import FreeCAD
                 world = _plc(b.frame_world)
                 axis = world.Rotation.multVec(FreeCAD.Vector(0.0, 0.0, 1.0))

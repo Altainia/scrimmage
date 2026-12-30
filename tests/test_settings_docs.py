@@ -1,4 +1,4 @@
-"""docs/settings.md: the Units setting as the code has it. The table is units.py's, the menu's name and choices are
+"""docs/guide/settings.md: the Units setting as the code has it. The table is units.py's, the menu's name and choices are
 the page's, the default, the file and its folder are settings.py's, `--units` is the CLI's, the typing examples
 parse and the refusal is units.js's, and the README, the assembler doc, the measure examples and the MCP
 instructions point at it."""
@@ -16,7 +16,7 @@ import pytest
 from scrimmage import mcp_server, settings, units
 
 ROOT = Path(__file__).resolve().parent.parent
-DOC = ROOT / "docs" / "settings.md"
+DOC = ROOT / "docs" / "guide" / "settings.md"
 STATIC = ROOT / "scrimmage" / "assembler" / "static"
 
 # the table's first column, by the kind each row is
@@ -147,7 +147,7 @@ def test_machine_output_is_what_the_code_keeps():
         assert now in doc, now
 
 
-@pytest.mark.parametrize("md", ["README.md", "docs/assembler.md", "examples/measure/README.md"])
+@pytest.mark.parametrize("md", ["README.md", "docs/guide/assembler.md", "examples/measure/README.md"])
 def test_the_other_docs_point_here(md):
     assert "settings.md" in (ROOT / md).read_text(encoding="utf-8")
 
@@ -185,4 +185,4 @@ def test_the_quoted_pose_lines_are_what_the_check_prints():
     assert f"  FAIL [auto] {fail.shown()}\n" in doc
     far = words((6.27, 0.0, 180.0), {"x": -60.19, "y": 0.0, "heading": 180})
     assert far.message.startswith("pose: 66.46 m from target")
-    assert f"`{far.shown()}`" in flat((ROOT / "docs" / "scenario-editor.md").read_text(encoding="utf-8"))
+    assert f"`{far.shown()}`" in flat((ROOT / "docs" / "guide" / "scenario-editor.md").read_text(encoding="utf-8"))

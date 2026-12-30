@@ -203,7 +203,7 @@ function jointMore(c, b) {
     part.errors.some((e) => ["range", "spring", "damping", "frictionloss", "limit_solref"].includes(e.field)));
 }
 
-// How hard the ends of the range are: MuJoCo's limit_solref ([time constant s, damping ratio]; docs/part-tab.md), in
+// How hard the ends of the range are: MuJoCo's limit_solref ([time constant s, damping ratio]; docs/guide/part-tab.md), in
 // plain words. Normal is MuJoCo's default (no key); a file's own numbers show as they are and stay until another is
 // picked.
 const STOPS = [["soft", [0.05, 1.0], () => t("Soft: gives a little")], ["normal", null, () => t("Normal")],
