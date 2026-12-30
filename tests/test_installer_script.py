@@ -85,7 +85,8 @@ def test_iss_names_components_shortcuts_and_lowest_privileges():
 
     components = {e["name"]: e for e in _entries("components")}
     assert {n: e["description"] for n, e in components.items()} == {
-        "scrimmage": "Scrimmage", "robot": "Robot code", "inventor": "Inventor add-in"}
+        "scrimmage": "Scrimmage", "robot": "Robot code", "inventor": "Inventor add-in", "freecad": "FreeCAD add-on"}
+    assert list(components) == ["scrimmage", "robot", "inventor", "freecad"]
     assert "fixed" in components["scrimmage"]["flags"].split()
     check = components["inventor"]["check"]
     # find_inventor's rule: a folder <Program Files 64-bit>\Autodesk\Inventor 20xx, 2025 or later
@@ -162,7 +163,8 @@ def test_iss_calls_postinstall_with_its_arguments():
     assert "couldn't be removed" in messages["InventorRemoveWarning"]
     assert "scrimmage inventor uninstall" in messages["FinishedInventorStill"]
     assert "installer again" in messages["FinishedInventorStill"]
-    assert "CustomMessage('InventorRemoveWarning')" in code and "CustomMessage('FinishedInventorStill')" in code
+    assert "ShowAddonBox('InventorWarning', 'InventorRemoveWarning'," in code
+    assert "CustomMessage('FinishedInventorStill')" in code
     # exit 1, however it fails, tells the student the way out (Ruling W8)
     again = re.search(r"^RunAgain=(.*)$", "\n".join(_sections()["custommessages"]), re.M)
     assert again and again.group(1) == "Scrimmage won't work until this finishes: run the Scrimmage installer again."
@@ -177,7 +179,7 @@ def test_iss_calls_postinstall_with_its_arguments():
     postinstall = (ROOT / "tools" / "installer" / "postinstall.py").read_text(encoding="utf-8")
     for opt in ('"--root"', '"--components"', '"--documents"', '"--add"', '"--remove"'):
         assert opt in postinstall
-    assert re.search(r"\{\s*\"scrimmage\",\s*\"robot\",\s*\"inventor\"\s*\}", postinstall)
+    assert 'PARTS = ("robot", "inventor", "freecad")' in postinstall and '{"scrimmage", *PARTS}' in postinstall
 
     uninstall = _entries("uninstallrun")
     assert len(uninstall) == 1
@@ -394,7 +396,7 @@ def test_iss_parts_page_says_which_parts_are_installed_and_that_unticking_remove
     "deselecting these components will not uninstall them" warning would be wrong. The parts page marks what's
     installed (from status, or Inno's record), not when the install is broken."""
     components = {e["name"]: e for e in _entries("components")}
-    for name in ("robot", "inventor"):
+    for name in ("robot", "inventor", "freecad"):
         assert "disablenouninstallwarning" in components[name].get("flags", "").split(), name
     # in the part's name, once: Inno rewrites the size column (ItemSubItem) whenever a box is ticked
     assert _messages()["PartInstalled"] == "%1 (installed)"
@@ -405,7 +407,7 @@ def test_iss_parts_page_says_which_parts_are_installed_and_that_unticking_remove
     marks = m.group(1)
     assert "WizardForm.ComponentsList" in marks and "ItemCaption[I] := FmtMessage(CustomMessage('PartInstalled')" in marks
     assert "ItemSubItem[" not in page and "PartsMarked := True" in marks
-    for part in ("'robot'", "'inventor'"):
+    for part in ("'robot'", "'inventor'", "'freecad'"):
         assert f"ListHas(PartsBefore, {part})" in marks, part
 
 
@@ -519,6 +521,196 @@ def test_iss_parts_page_ticks_what_is_installed():
                        ("InventorRemoved", "The Inventor add-in was removed.")):
         assert messages[name] == text
         assert f"CustomMessage('{name}')" in _procedure("CurPageChanged"), name
+
+
+def test_iss_offers_the_freecad_add_on_when_freecad_is_installed():
+    """The FreeCAD add-on is offered only with FreeCAD 1.1 or later installed: a folder FreeCAD <major>.<minor>... with
+    bin\\freecadcmd.exe, in Program Files (64-bit) or the per-user Programs folder (freecad_tools._windows_install's
+    places)."""
+    components = _entries("components")
+    names = [e["name"] for e in components]
+    assert names.index("freecad") == names.index("inventor") + 1
+    freecad = next(e for e in components if e["name"] == "freecad")
+    assert freecad == {"name": "freecad", "description": "FreeCAD add-on", "types": "custom",
+                       "flags": "disablenouninstallwarning", "check": "FreeCADInstalled"}
+    code = _code()
+    assert re.search(r"OLDEST_FREECAD_MAJOR = 1;", code) and re.search(r"OLDEST_FREECAD_MINOR = 1;", code)
+    found = _function("FreeCADInstalled")
+    assert "'{commonpf64}'" in found and r"'{localappdata}\Programs'" in found
+    folder = _function("FreeCADIn")
+    assert r"'\FreeCAD *'" in folder and "FILE_ATTRIBUTE_DIRECTORY" in folder
+    assert r"'\bin\freecadcmd.exe'" in folder and "FileExists(" in folder and "FindClose(" in folder
+    version = _function("FreeCADVersionOK")
+    assert "OLDEST_FREECAD_MAJOR" in version and "OLDEST_FREECAD_MINOR" in version
+    # the numbers after "FreeCAD ", major.minor, anything after the minor's digits
+    assert "'FreeCAD '" in version and "'0123456789'" in version and "'.'" in version
+
+
+def test_iss_freecad_is_a_part_wherever_inventor_is():
+    code = _code()
+    ticks = _function("StatusTicks")
+    assert "if FreeCADInstalled then" in ticks and ",!freecad'" in ticks and "',freecad'" in ticks
+    assert ticks.index("InventorInstalled") < ticks.index("FreeCADInstalled")
+    messages = _messages()
+    assert messages["PartFreeCAD"] == "FreeCAD add-on"
+    assert messages["PartFreeCADGone"] == "FreeCAD add-on (FreeCAD wasn't found)"
+    names = _function("PartNames")
+    assert "Parts[I] = 'inventor'" in names and "Parts[I] = 'freecad'" in names
+    assert "if FreeCADInstalled then" in names
+    assert "CustomMessage('PartFreeCAD')" in names and "CustomMessage('PartFreeCADGone')" in names
+    page = _procedure("CurPageChanged")
+    assert "(Caption = 'FreeCAD add-on') and ListHas(PartsBefore, 'freecad')" in page
+    # status may say freecad (this installer's postinstall does; 0.1.0's never does)
+    status = _function("RunStatus")
+    assert "(Parts[I] <> 'freecad')" in status
+    # postinstall gets the parts as Inno has them: install's --components is the wizard's list, modify's the
+    # additions and removals; the silent /MODIFY handling, the "nothing to change" check and Inno's record name no part
+    run = _procedure("RunPostinstall")
+    assert "' --components ' + WizardSelectedComponents(False)" in run
+    assert "' --add ' + Arg(PartsAdded) + ' --remove ' + Arg(PartsRemoved)" in run
+    assert "RecordParts := PartsMinus(Value, 'scrimmage');" in _procedure("InitializeSetup")
+    assert "'inventor'" not in _procedure("NextButtonClick") and "'freecad'" not in _procedure("NextButtonClick")
+    assert "--freecad-to" not in code   # postinstall's default, %APPDATA%\FreeCAD
+
+
+def test_iss_run_status_command_line_is_unchanged():
+    """status runs the INSTALLED postinstall.py, which may be 0.1.0's: it gets no argument 0.1.0 didn't know."""
+    status = _function("RunStatus")
+    params = re.findall(r"Params := (.*?);", status, re.S)
+    assert params == ["'-E -s ' + Arg(InstalledDir + '\\postinstall.py') + ' status --root ' + Arg(InstalledDir)"]
+
+
+def test_iss_addon_failed_lines_set_each_add_ons_problem():
+    """postinstall prints `ADDON-FAILED <inventor|freecad> <install|remove> <reason>` on stdout per failed add-on step:
+    each sets that add-on's problem (both can, in one run), and each shows its own box with its own reason. Exit 2 or 3
+    with no such line (an older postinstall) is today's Inventor behaviour."""
+    code = _code()
+    assert re.search(r"^\s*InventorProblem\s*:\s*String;", code, re.M)
+    assert re.search(r"^\s*FreeCADProblem\s*:\s*String;", code, re.M)
+    messages = _messages()
+    assert messages["FreeCADWarning"] == "Scrimmage is installed, but its FreeCAD add-on isn't:"
+    assert messages["FreeCADRemoveWarning"] == "Scrimmage is installed, but its FreeCAD add-on couldn't be removed:"
+    assert messages["InventorWarning"] == "Scrimmage is installed, but its Inventor add-in isn't:"
+    assert messages["InventorRemoveWarning"] == "Scrimmage is installed, but its Inventor add-in couldn't be removed:"
+    parse = _procedure("ReadAddonFailures")
+    assert "Copy(Line, 1, 13) = 'ADDON-FAILED '" in parse
+    # the part, the action, and the reason: the rest of the line
+    assert re.search(r"if Part = 'inventor' then\s*begin\s*InventorProblem := Reason;\s*InventorFailed := Action;",
+                     parse)
+    assert re.search(r"else if Part = 'freecad' then\s*begin\s*FreeCADProblem := Reason;\s*FreeCADFailed := Action;",
+                     parse)
+    assert "Result := Result + 1" in parse     # counted, so no line at all is told apart
+    run = _procedure("RunPostinstall")
+    m = re.search(r"if \(ResultCode = 2\) or \(ResultCode = 3\) then\s*begin(.*?)\n  end\n  else if ResultCode <> 0",
+                  run, re.S)
+    assert m, run
+    addon = m.group(1)
+    assert "ReadAddonFailures(Output.StdOut) = 0" in addon
+    # no ADDON-FAILED line: today's behaviour, the box picked by the exit code, the message stderr's
+    legacy = re.search(r"ReadAddonFailures\(Output.StdOut\) = 0 then\s*begin(.*?)\n    end\s*else", addon, re.S)
+    assert legacy, addon
+    legacy = legacy.group(1)
+    assert "InventorProblem := Message;" in legacy
+    assert re.search(r"if ResultCode = 2 then\s*InventorFailed := 'install'\s*else\s*InventorFailed := 'remove';",
+                     legacy)
+    # each problem's own box: Inventor's then FreeCAD's
+    boxes = _procedure("ShowAddonBox")
+    assert "SuppressibleMsgBox(" in boxes and "mbInformation" in boxes
+    assert "ShowAddonBox('InventorWarning', 'InventorRemoveWarning', InventorFailed, InventorProblem);" in addon
+    assert "ShowAddonBox('FreeCADWarning', 'FreeCADRemoveWarning', FreeCADFailed, FreeCADProblem);" in addon
+    assert addon.index("'InventorWarning'") < addon.index("'FreeCADWarning'")
+    assert re.search(r"if Action = '' then\s*Exit;", boxes)   # an older postinstall's empty message still shows
+    assert re.search(r"if Action = 'remove' then\s*Title := CustomMessage\(RemoveName\)\s*else\s*"
+                     r"Title := CustomMessage\(InstallName\);", boxes)
+    assert "Title + #13#10#13#10 + Problem" in boxes
+    # finish-page lines when a step failed
+    assert messages["FinishedFreeCADLater"] == ("The FreeCAD add-on isn't installed. To add it later, open Scrimmage "
+                                                "terminal from the Start menu and run: scrimmage freecad install")
+    assert messages["FinishedFreeCADStill"] == ("The FreeCAD add-on is still there. To remove it, run the Scrimmage "
+                                                "installer again, or open Scrimmage terminal from the Start menu and "
+                                                "run: scrimmage freecad uninstall")
+    page = _procedure("CurPageChanged")
+    assert page.count("FreeCADProblem = ''") >= 3 and "FreeCADProblem <> ''" in page
+    assert "CustomMessage('FinishedFreeCADLater')" in page and "CustomMessage('FinishedFreeCADStill')" in page
+
+
+def test_iss_ready_and_finish_pages_say_when_to_restart_freecad():
+    messages = _messages()
+    running = _function("FreeCADRunning")
+    assert "CreateOleObject('WbemScripting.SWbemLocator')" in running
+    assert "Win32_Process WHERE Name = ''FreeCAD.exe''" in running
+    assert re.search(r"try.*?Result := .*?\.Count > 0;.*?except.*?GetExceptionMessage.*?end;", running, re.S)
+    action = _function("FreeCADAction")
+    assert re.search(r"if ListHas\(PartsRemoved, 'freecad'\) then\s*Result := 'remove'", action)
+    assert re.search(r"if ModifyMode then\s*begin\s*if ListHas\(PartsAdded, 'freecad'\) then\s*Result := 'add';",
+                     action)
+    assert re.search(r"else if WizardIsComponentSelected\('freecad'\) then\s*begin\s*"
+                     r"if Installed and ListHas\(PartsBefore, 'freecad'\) then\s*Result := 'update'\s*"
+                     r"else\s*Result := 'add';", action)
+    # Ready page
+    assert messages["FreeCADOpenAdd"] == ("FreeCAD is open. After installing, restart FreeCAD to see the Scrimmage "
+                                          "workbench.")
+    assert messages["FreeCADOpenUpdate"] == ("FreeCAD is open. After installing, restart FreeCAD to use the new copy "
+                                             "of the FreeCAD add-on.")
+    assert messages["FreeCADOpenRemove"] == ("FreeCAD is open. After this, restart FreeCAD to remove the Scrimmage "
+                                             "workbench.")
+    note = _function("FreeCADOpenNote")
+    assert "if (FreeCADAction = '') or not FreeCADRunning then" in note
+    for act, name in (("add", "FreeCADOpenAdd"), ("update", "FreeCADOpenUpdate"), ("remove", "FreeCADOpenRemove")):
+        assert re.search(rf"'{act}':\s*Result := CustomMessage\('{name}'\);", note), act
+    memo = _procedure("UpdateReadyMemo")
+    m = re.search(r"Result := InventorOpenNote;\s*AddMemo\(Result, FreeCADOpenNote, NewLine\);", memo)
+    assert m, memo
+    assert m.start() < memo.index("if ModifyMode then")
+    # finish page
+    assert messages["FinishedFreeCAD"] == "To see the Scrimmage workbench in FreeCAD, restart FreeCAD."
+    assert messages["FinishedFreeCADNext"] == "The Scrimmage workbench appears in FreeCAD the next time you start it."
+    assert messages["FinishedFreeCADUpdated"] == "To use the new copy of the FreeCAD add-on, restart FreeCAD."
+    assert messages["FinishedFreeCADRemoved"] == "The Scrimmage workbench goes away when you restart FreeCAD."
+    assert messages["FreeCADAdded"] == "The FreeCAD add-on was added."
+    assert messages["FreeCADRemoved"] == "The FreeCAD add-on was removed."
+    restart = _function("FreeCADRestartLine")
+    assert "Running := FreeCADRunning;" in restart
+    assert re.search(r"'add':\s*if Running then\s*Result := CustomMessage\('FinishedFreeCAD'\)\s*"
+                     r"else\s*Result := CustomMessage\('FinishedFreeCADNext'\);", restart)
+    assert re.search(r"'update':\s*if Running then\s*Result := CustomMessage\('FinishedFreeCADUpdated'\);", restart)
+    assert re.search(r"'remove':\s*if Running then\s*Result := CustomMessage\('FinishedFreeCADRemoved'\);", restart)
+    page = _procedure("CurPageChanged")
+    assert "CustomMessage('FinishedFreeCAD')" not in page
+    assert page.count("FreeCADRestartLine") >= 3
+    assert "CustomMessage('FreeCADAdded') + ' ' + FreeCADRestartLine" in page
+    assert "Trim(CustomMessage('FreeCADRemoved') + ' ' + FreeCADRestartLine)" in page
+    # after Inventor's lines
+    assert page.index("ListHas(Added, 'inventor')") < page.index("ListHas(Added, 'freecad')")
+    assert page.index("WizardIsComponentSelected('inventor')") < page.index("WizardIsComponentSelected('freecad')")
+
+
+def test_iss_records_offered_parts_and_ticks_new_ones():
+    """Every run that installs (a full install or a parts change) records the parts it offered; the parts page ticks
+    a part offered now that the last run didn't offer (no record: 0.1.0's robot,inventor). Silent runs unchanged."""
+    registry = _entries("registry")
+    assert {"root": "HKCU", "subkey": r"Software\Scrimmage\Installer", "valuetype": "string",
+            "valuename": "OfferedParts", "valuedata": "{code:OfferedPartsNow}", "flags": "uninsdeletekey"} in registry
+    assert {"root": "HKCU", "subkey": r"Software\Scrimmage", "flags": "uninsdeletekeyifempty"} in registry
+    # written by a parts change too: nothing gates them
+    for e in registry:
+        assert not {"check", "components", "tasks"} & set(e), e
+    code = _code()
+    assert re.search(r"OFFERED_KEY = 'Software\\Scrimmage\\Installer';", code)
+    offered = _function("OfferedPartsNow")
+    assert re.search(r"Result := 'robot';\s*if InventorInstalled then\s*Result := Result \+ ',inventor';\s*"
+                     r"if FreeCADInstalled then\s*Result := Result \+ ',freecad';", offered)
+    setup = _procedure("InitializeSetup")
+    assert re.search(r"if not RegQueryStringValue\(HKCU, OFFERED_KEY, 'OfferedParts', OfferedBefore\) then\s*"
+                     r"OfferedBefore := 'robot,inventor';", setup)
+    assert "PartsMinus(OfferedPartsNow(''), OfferedBefore)" in _function("NewParts")
+    wizard = _procedure("InitializeWizard")
+    m = re.search(r"if Installed and not WizardSilent and \(NewParts <> ''\) then\s*begin(.*?)"
+                  r"WizardSelectComponents\(NewParts\);", wizard, re.S)
+    assert m, wizard
+    # after the status ticks, and not into PartsBefore (the "(installed)" marks follow status)
+    assert wizard.index("WizardSelectComponents(StatusTicks)") < m.start()
+    assert "PartsBefore" not in _function("NewParts") and "PartsBefore :=" not in wizard
 
 
 def test_iss_uninstall_hands_over_to_the_uninstaller():
