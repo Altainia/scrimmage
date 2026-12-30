@@ -113,7 +113,7 @@ harmony = 2                   # points for each robot beyond the first on one ho
 
 `harmony` is for `"off-carpet"` only, and can't be negative. The only other robot is a partner hanging on the chain
 (`[partner] hang = { hold = "chain_blue_center", along = 0.45, across = -0.05 }` in the robot config, or **Hangs on** in the Test
-tab's Setup): see the [README](../../README.md#a-partner-robot). `climb.hold.<hold>.robots` counts it, and
+tab's Setup): see [the partner robot](../reference/partner.md#a-partner-hanging-on-a-chain). `climb.hold.<hold>.robots` counts it, and
 `climb.harmony` is then 2 while your robot hangs on the same chain. A match ([Test tab](test-tab.md#playing-a-match))
 or a scenario adds the HARMONY points held at its end to the endgame, after ONSTAGE's: "HARMONY with 1 other robot:
 2 points".

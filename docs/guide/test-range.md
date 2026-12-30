@@ -431,7 +431,7 @@ by `SCRIMMAGE_AUTO`; they run on `configs/fastmode_range.toml` (fast mode) and `
 (Phoenix mode). See [Shooting on the test range](../command-line/fast-mode.md#shooting-on-the-test-range). The scenario files
 `scenarios/fastmode_shoot_*.toml` are working examples of `robot_env`, `[range]`, `by_time` and the report. The sample
 uses PathPlanner, which has no WPILib 2027 release, so it is still a 2026 project and doesn't run ([#290](https://github.com/Altainia/scrimmage/issues/290); see
-the README's [Java robots](../../README.md#java-robots-phoenix-6)). An aiming table on its configs needs no robot
+[Java robots set up by hand](../command-line/java.md)). An aiming table on its configs needs no robot
 program and works. For a range robot that runs today, use `configs/range_practice.toml`
 ([Endless balls](../reference/range-file.md#endless-balls-sources-and-sinks)).
 

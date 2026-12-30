@@ -43,8 +43,8 @@ way, with the Bench tab beside it so the room sees every run. Claude Code needs 
 
 ## After these guides
 
-[The docs index](../README.md) lists every page: a page per tab, the file formats, and the command line. The topic
-guides go deeper: [the Bench tab](../guide/bench-tab.md), [component bench](../reference/bench.md), [launcher model](../command-line/launcher.md), [disc launcher](../command-line/disc.md), [robot parts](../reference/parts.md),
+[The docs index](../README.md) lists every page: the app's tabs, the file formats and the command line. The topic guides go
+deeper: [the Bench tab](../guide/bench-tab.md), [component bench](../reference/bench.md), [launcher model](../command-line/launcher.md), [disc launcher](../command-line/disc.md), [robot parts](../reference/parts.md),
 [FreeCAD export](../guide/freecad.md), [the assembler](../guide/assembler.md), [the Part tab](../guide/part-tab.md), [the Test tab](../guide/test-tab.md), [driving in the browser](../guide/drive.md),
 [scenario editor](../guide/scenario-editor.md), [fast mode for CTRE robots](../command-line/fast-mode.md), [REV robots](../guide/rev.md),
 [test range](../guide/test-range.md), [terrain](../guide/terrain.md) and [climbing](../guide/climbing.md).

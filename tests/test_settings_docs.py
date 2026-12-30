@@ -1,6 +1,6 @@
 """docs/guide/settings.md: the Units setting as the code has it. The table is units.py's, the menu's name and choices are
 the page's, the default, the file and its folder are settings.py's, `--units` is the CLI's, the typing examples
-parse and the refusal is units.js's, and the README, the assembler doc, the measure examples and the MCP
+parse and the refusal is units.js's, and the docs index, the agents page, the assembler doc, the measure examples and the MCP
 instructions point at it."""
 
 from __future__ import annotations
@@ -147,16 +147,16 @@ def test_machine_output_is_what_the_code_keeps():
         assert now in doc, now
 
 
-@pytest.mark.parametrize("md", ["README.md", "docs/guide/assembler.md", "examples/measure/README.md"])
+@pytest.mark.parametrize("md", ["docs/README.md", "docs/guide/assembler.md", "examples/measure/README.md",
+                                "docs/command-line/agents.md"])
 def test_the_other_docs_point_here(md):
     assert "settings.md" in (ROOT / md).read_text(encoding="utf-8")
 
 
-def test_the_readme_and_the_agents_are_told():
-    readme = flat((ROOT / "README.md").read_text(encoding="utf-8"))
-    assert "`scrimmage --units metric <command>`" in readme
-    assert "MCP results, `report.json` and JSON and CSV numbers keep fixed units whatever the setting" in readme
-    assert "Tool results are in fixed units whatever the web app's Units setting" in readme
+def test_the_agents_page_and_the_agents_are_told():
+    agents = flat((ROOT / "docs" / "command-line" / "agents.md").read_text(encoding="utf-8"))
+    assert "Tool results are in fixed units whatever the web app's Units setting" in agents
+    assert "`scrimmage --units metric <command>`" in flat((ROOT / "docs" / "guide" / "settings.md").read_text(encoding="utf-8"))
     assert "Results are in fixed units whatever the web app's Units setting" in mcp_server.INSTRUCTIONS
 
 

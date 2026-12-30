@@ -1,5 +1,5 @@
 """docs/guide/sensors.md: every [[sensor]] key is in its tables, its TOML examples parse, its complete example builds a World
-with the sensors, and its numbers and names match the code. The Test tab's and the README's sensor rows are there."""
+with the sensors, and its numbers and names match the code. The Test tab's and the robot config page's sensor rows are there."""
 
 from __future__ import annotations
 
@@ -76,12 +76,12 @@ def test_the_robot_code_matches_the_e2e_probe():
         assert call in probe and call in doc, call
 
 
-def test_the_test_tab_and_the_readme_name_the_sensors():
+def test_the_test_tab_and_the_robot_config_name_the_sensors():
     tab = (ROOT / "docs" / "guide" / "test-tab.md").read_text(encoding="utf-8")
     assert "## Sensors" in tab and "[Sensors](#sensors)" in tab and "examples/blocks/beam" in tab
     assert "`{ sensor = { sensor = \"bin\", is = \"on\" } }`" in tab
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert '`[[sensor]] kind = "beam"`' in readme and "docs/guide/sensors.md" in readme
+    config = (ROOT / "docs" / "reference" / "robot-config.md").read_text(encoding="utf-8")
+    assert '`[[sensor]] kind = "beam"`' in config and "(../guide/sensors.md)" in config
     assert "sensors.md" in (ROOT / "docs" / "reference" / "parts.md").read_text(encoding="utf-8")
 
 

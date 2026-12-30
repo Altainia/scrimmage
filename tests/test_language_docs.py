@@ -105,8 +105,8 @@ def test_the_guide_is_the_tools_and_the_files():
     assert "`--language fr`" in doc and "scrimmage --language fr edit" in doc
 
 
-def test_the_readme_points_at_both():
-    readme = flat((ROOT / "README.md").read_text(encoding="utf-8"))
-    assert "`scrimmage --language en-GB edit <file>`" in readme
-    assert "[docs/maintainers/translating.md](docs/maintainers/translating.md)" in readme and "docs/guide/settings.md#language" in readme
-    assert "**Theme: System**" in readme
+def test_the_docs_index_points_at_both():
+    index = flat((ROOT / "docs" / "README.md").read_text(encoding="utf-8"))
+    assert "(maintainers/translating.md)" in index and "(guide/settings.md)" in index
+    running = flat((ROOT / "docs" / "command-line" / "running.md").read_text(encoding="utf-8"))
+    assert "`scrimmage --language en-GB edit`" in running and "(../guide/settings.md)" in running

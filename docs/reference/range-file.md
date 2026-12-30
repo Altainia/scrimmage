@@ -812,7 +812,7 @@ apriltag_size_in = 6.5         # the tags' side in inches; default 6.5, the 2024
   JSON file in WPILib's format.
 - **Frames:** the layout is used as it is, in the frame range files use: WPILib 2026's, the origin at the blue
   alliance wall's right corner, x toward red, y toward the left guardrail, z up (what people and robot programs see is
-  WPILib 2027's field frame, converted at scrimmage's edges: see the README's field coordinates). A WPILib 2027
+  WPILib 2027's field frame, converted at scrimmage's edges: see [field coordinates](robot-config.md#field-coordinates)). A WPILib 2027
   layout file, with its origin at the field's center, isn't read ([#271](https://github.com/Altainia/scrimmage/issues/271)). A tag's pose puts its outward normal along the tag's
   +x, so a tag on the blue wall facing the field has no rotation, and tag 7 of 2024 (the blue SPEAKER's) is at
   y = 5.55 m, in line with the SPEAKER.
@@ -1080,7 +1080,7 @@ which keep balls coming, and **sinks**, which take balls out of play so the sour
 has them as `[[source]]` and `[[sink]]` tables next to its `[[station]]`s; a robot config adds its own as
 `[[range.source]]` and `[[range.sink]]`, added to the range file's, so a team can practice on a built-in field without
 copying it. A config's or a scenario's area `center` is in WPILib 2027's field coordinates, as `[robot] start_pose` is
-(meters from the field's center, +x toward the blue alliance wall; see the README's field coordinates); a range file's
+(meters from the field's center, +x toward the blue alliance wall; see [field coordinates](robot-config.md#field-coordinates)); a range file's
 `[[source]]` and `[[sink]]` use the range file's corner frame, as its other positions do. A scenario's
 `[[range.source]]` and `[[range.sink]]` take the place of the config's and are added to the range file's
 ([Scenarios](../guide/test-range.md#scenarios-signals-by_time-range-robot_env)). They are built into the world, so a scenario run on an open

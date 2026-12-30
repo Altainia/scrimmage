@@ -102,7 +102,7 @@ simulation. The joint's physics (MuJoCo) takes the SPARK's output as motor volta
 
 Because REV's simulation steps with the simulated clock, REV robots run in lockstep: faster than real time at any
 `--speed`, and repeatable: the same config gives the same log, to the last digit (robot code that reads the wall
-clock can still vary, see [Lockstep](../../README.md#lockstep-repeatable-and-faster-than-real-time-runs)). REVLib 2027's
+clock can still vary, see [Lockstep](../command-line/lockstep.md)). REVLib 2027's
 sensor noise is off unless the robot turns it on (REVLib turns it on only with its simulation GUI, which Scrimmage
 doesn't run); Scrimmage seeds it (`REVSim.noise().setSeed`) for a robot that does. One exception: a SPARK the robot
 creates mid-run (in `teleopStart`, say) can differ in the last digits from run to run on a busy computer (see
@@ -126,7 +126,7 @@ Parts take the short forms in an `ids` table (see [Device IDs](../reference/part
 
 The number is the SPARK's CAN ID (0 to 62). When SPARKs on different CAN buses share an ID, add the bus, a WPILib 2027
 `CANPort` name (`CAN_S0` to `CAN_S4`, `CAN_D0` to `CAN_D19`): `"SparkMax:3@CAN_S2"`, `"SparkMaxAbs:3@CAN_S2"` (see
-[Things your robot code should know](../../README.md#things-your-robot-code-should-know)). The kind must match your robot
+[Several CAN buses](../reference/robot-config.md#several-can-buses)). The kind must match your robot
 code: `SparkMax` for a `SparkMax` object, `SparkFlex` for a `SparkFlex`. A hand-written robot (no `[[part]]`) uses the
 same value in a binding:
 

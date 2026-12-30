@@ -626,15 +626,15 @@ drive on the stock chassis, and it collides with your robot, the field and game 
 | **along** | 18 in | how far from the chain's low point it hangs, along the chain (signed) |
 | **across** | -2 in | how far to the side of the chain its center hangs, to the left of the chain's direction (signed) |
 
-A hanging partner faces along its chain and is held level under the chain's joint nearest **along** (see the
-[README](../../README.md#a-partner-robot)). One placed overlapping the field (a STAGE leg, the core) is refused before the
+A hanging partner faces along its chain and is held level under the chain's joint nearest **along** (see
+[the partner robot](../reference/partner.md#a-partner-hanging-on-a-chain)). One placed overlapping the field (a STAGE leg, the core) is refused before the
 run: `the partner robot (Setup) starts inside obstacle stage_blue_leg2 (their outlines overlap by 5.91 in)` (at
 **along** 35.4 in, **across** -2 in). One past its limits says so: `the partner robot (Setup) hangs 50 in from the
 chain's low point; at most 45.04 in either way`. It counts for HARMONY on an `"off-carpet"` field, and the chart's
 picker then offers `climb.harmony` and `climb.hold.<chain>.robots` ([climbing.md](climbing.md#onstage-and-harmony));
 they aren't in the default chart.
 
-If the robot file has its own `[partner]` ([README](../../README.md#a-partner-robot)), Setup shows it ticked, where the
+If the robot file has its own `[partner]` ([the partner robot](../reference/partner.md)), Setup shows it ticked, where the
 robot file puts it, until you change it here. Unticking it then keeps the robot file's partner out of this test.
 
 **Brake mode is not a lock.** A braked FRC drive resists being pushed through its motors' back-EMF, so a shoved

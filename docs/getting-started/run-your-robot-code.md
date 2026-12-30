@@ -139,5 +139,5 @@ To check your robot automatically every time the code changes, go on to
 - **Windows** (x64): runs are faster than real time and repeat, as on Linux. On Windows on ARM and on macOS, runs
   are real time only ([#206](https://github.com/Altainia/scrimmage/issues/206)), and macOS is untested
   ([#312](https://github.com/Altainia/scrimmage/issues/312)).
-- More in the README: [Java robots](../../README.md#java-robots-phoenix-6),
-  [REV robots](../guide/rev.md) and [troubleshooting](../../README.md#sessions-environment-and-troubleshooting).
+- More: [Java robots set up by hand](../command-line/java.md),
+  [REV robots](../guide/rev.md) and [troubleshooting](../command-line/sessions.md#troubleshooting).
