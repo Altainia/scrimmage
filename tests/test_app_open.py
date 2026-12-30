@@ -276,3 +276,17 @@ def test_the_part_chooser_lists_the_part_folders_in_parts(tmp_path, start):
     c = start()
     files = c.get("/api/app/files?group=part")[1]["files"]
     assert str(ex / "parts" / "grabber") in [f["path"] for f in files], files
+
+
+@pytest.mark.parametrize("example, test, part", [
+    ("ladder_climber", "climb.test.toml", "parts/climber.import.toml"),   # a CAD-made part: its import
+    ("reef", "place.test.toml", "parts/grabber"),                         # a plugin's part folder
+])
+def test_a_tests_part_tab_opens_the_part_its_robot_uses(tmp_path, start, example, test, part):
+    """The demo: opening a test and going to Part opened the generic chooser unless the test, its stand-in and the
+    import were named alike. The test's robot's first part folder ([[part]] path) is its part too."""
+    ex = _example_copy(tmp_path, example)
+    c = start()
+    assert c.call("POST", "/api/app/open", {"path": str(ex / test)})[0] == 200
+    back = c.get("/api/app/state")[1]["back"]
+    assert back is not None and back["kind"] == "part" and back["path"] == str(ex / part), back

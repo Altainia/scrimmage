@@ -52,7 +52,8 @@ The tabs are in groups, in the order the work goes: **Bench** (an idea tried wit
 Test** (a mechanism from CAD, where its test starts, and its test), **Robot · Scenario · Drive** (the robot, labeled
 "Stand-in robot" when it is the stand-in a part's test rides on), and **Measure**. Every group shows on every page.
 A tab of another file, such as the part's **Setup** and **Test** on the part's page, or **Part** on its test's page,
-opens that file in the same page. A group with nothing open yet, such as **Bench** or **Measure** on a robot's page,
+opens that file in the same page. A test's **Part** is the part **Test it** made it for, else the first part folder its
+robot uses (a `[[part]]` with a `path`; a part made from CAD opens its import). A group with nothing open yet, such as **Bench** or **Measure** on a robot's page,
 opens a chooser: that kind's files (the ones opened lately first, then those in the folder `scrimmage edit` started
 in; for **Part**, also the part folders in its `parts/` folder), **New…** to make one, and **Browse…** to click
 through folders for one that is in neither list (a part copied in from elsewhere, say), listing only that kind's

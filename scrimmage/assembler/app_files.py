@@ -23,6 +23,33 @@ from .server_common import ApiError, unset_folder, classify, remember_opened
 ROBOT_TEMPLATES = ("swerve", "swerve-rev", "differential")
 
 
+def _robot_part(robot: Path) -> Path | None:
+    """The first part folder a robot file uses (a [[part]] whose `path` is a folder holding part.toml): its
+    import file when the folder was made from CAD (import-origin.toml names it), else the folder. None for none."""
+    try:
+        raw = tomltext.loads(robot.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None
+    parts = raw.get("part")
+    for p in parts if isinstance(parts, list) else []:
+        rel = p.get("path") if isinstance(p, dict) else None
+        if not isinstance(rel, str):
+            continue
+        try:
+            folder = (robot.parent / teamfolders.expand(rel)).resolve()    # {cad}/... in the team's CAD folder
+        except teamfolders.TeamFolderError:
+            continue                                                   # a team folder this computer hasn't set
+
+        if not (folder / "part.toml").is_file():
+            continue
+        try:
+            imp = (folder / tomltext.loads((folder / part_session.MARKER).read_text(encoding="utf-8"))["import"]).resolve()
+            return imp if imp.is_file() else folder
+        except (OSError, UnicodeDecodeError, ValueError, KeyError, TypeError):
+            return folder
+    return None
+
+
 def _test_part(test: Path, robot: Path) -> Path | None:
     """The CAD import a test was made from by the Part tab's Test it (app_tests.test_from_part): the test is
     `<name>.test.toml` beside its stand-in `<name>-standin.toml`, and the import, named `<name>`, is in `parts/` there
@@ -87,7 +114,8 @@ class FilesMixin:
             back = self.back if mode == "part" else None
             test = str(self.test.path) if self.test is not None else None
             if mode == "robot" and self.test is not None:
-                back = _test_part(self.test.path, self.test.robot_path)
+                # the part Test it made the test for, else the first part folder the test's robot uses
+                back = _test_part(self.test.path, self.test.robot_path) or _robot_part(Path(self.test.robot_path))
             # a part's way back to the test Test it made for it is Test it again (it gives a motor added since an ID)
             via = mode == "part" and back is not None and back.name.endswith(".test.toml") \
                 and _test_part(back, back.parent / f"{back.name[:-len('.test.toml')]}-standin.toml") \
@@ -96,7 +124,7 @@ class FilesMixin:
             standin = mode == "robot" and self.test is not None and \
                 Path(self.test.robot_path).name.endswith("-standin.toml")
         kind = None if back is None else "test" if back.name.endswith(".test.toml") \
-            else "part" if back.name.endswith(".import.toml") else "robot"
+            else "part" if back.name.endswith(".import.toml") or back.is_dir() else "robot"
         return {"mode": mode, "test": test, "path": str(p) if p is not None else None,
                 "display_path": self._display(p) if p is not None else "", "recent": recent.recent(),
                 "back": {"path": str(back), "display_path": self._display(back), "kind": kind,
