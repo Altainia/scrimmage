@@ -234,7 +234,8 @@ The buttons above the strip:
 
 - **New idea**: a name, who it is from, what it is, and what to start from, then **Make it**. It starts as **a copy of**
   the idea on stage unless you pick another: a copy of any idea in the folder (its tweaks and comments kept, the
-  original untouched), one of the examples, or **Blank**. It is written into the folder and goes on stage. A
+  original untouched), one of the examples (those in subfolders, such as the hood shapes, aren't listed yet:
+  [#335](https://github.com/Altainia/scrimmage/issues/335)), or **Blank**. It is written into the folder and goes on stage. A
   **Blank** idea has only a game piece in it, so it opens in **Edit shape** instead: add its shapes, an inlet where the
   pieces come in and an outlet where they should go. Until it has something in it, it shows as empty (no red dot):
   the stage says what to add, and Run and Sweep are off. After the first shape, a hint on the stage and under

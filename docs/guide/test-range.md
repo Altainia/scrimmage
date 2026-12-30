@@ -52,7 +52,8 @@ error.
    also has **No balls on the floor**. The other `[range]` keys, such as `preload`, are typed in the robot file
    ([`[range]`](../reference/range-file.md#range)).
 3. Type a `[shooter]` table in the robot file, naming the launcher part, its lanes, the stages and the intake
-   ([`[shooter]`](../reference/range-file.md#shooter)). The app has no editor for the rest of it. A
+   ([`[shooter]`](../reference/range-file.md#shooter)). The app has no editor for the rest of it
+   ([#338](https://github.com/Altainia/scrimmage/issues/338)). A
    [Bench idea part](../reference/range-file.md#bench-ideas-at-the-ends-of-the-path) can stand at either end: in its
    inspector, **Hand-off** › **Feeds the shooter's path** makes it the intake, and **Fed by the shooter's path** the
    launcher. The Bench tab's **Fit for a robot…** makes the

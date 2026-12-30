@@ -108,10 +108,10 @@ folder and press **Open as idea session** beside it. Then they can rerun and twe
   and working with an agent.
 - **The full bench guide:** [docs/reference/bench.md](../reference/bench.md) has every shape you can use (wheels, plates, bars, rollers,
   curved hoods, your own CAD parts), how to write a bench file from scratch, sweeps, and how accurate it is.
-- **More examples:** **New idea**'s **Start from** list has every example: a toy-car pinch, a bounce bar, a curved
+- **More examples:** **New idea**'s **Start from** list has the examples in `examples/bench`: a toy-car pinch, a bounce bar, a curved
   ramp, the hooded shooter, the range robot's FUEL shooter and two soft NOTE ideas (a pinch shooter and a floor
   intake). Three more hood shapes are in `examples/bench/hood_shapes`: open that folder with **Open ▾** › **Browse…**
-  and **Open as idea session** to compare them.
+  and **Open as idea session** to compare them (listing them under **Start from** is [#335](https://github.com/Altainia/scrimmage/issues/335)).
 - **Your CAD:** a part folder exported from FreeCAD, or STL/OBJ meshes, can go straight into a bench file. See
   [CAD in the bench guide](../reference/bench.md#cad).
 - **A shooter only:** the launcher model is a more detailed model of a hooded ball shooter, including the flight
