@@ -507,16 +507,32 @@ def test_end_to_end_stage_install_update(tmp_path, build, short_home):
     keep = root / "python" / "keep.txt"
     keep.write_text("not replaced\n", encoding="utf-8")
     assert status() == ""
+
+    def distributions() -> set[str]:
+        r = subprocess.run([str(python), "-m", "pip", "list", "--format=json"], env=env, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace")
+        assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+        return {d["name"].lower().replace("_", "-") for d in json.loads(r.stdout)}
+    before = distributions()
     shutil.copytree(out / "wheels", root / "wheels")
     modify("robot", "")
     assert not (root / "wheels").exists()
     assert status() == "robot"
     assert lockstep().returncode == 0, lockstep().stderr
     assert keep.is_file()
+    added = distributions() - before
+    assert before <= distributions() and "scrimmage-lockstep" in added, sorted(added)
+    assert any(n.startswith(("wpilib", "robotpy")) for n in added), sorted(added)
 
     modify("", "robot")
     assert lockstep().returncode != 0
     assert keep.is_file()
+    after = distributions()
+    print("\nRobot code added:", sorted(added))
+    print("Left after removal (should be empty):", sorted(added & after))
+    print("Missing after removal (should be empty):", sorted(before - after))
+    print("Extra after removal (should be empty):", sorted(after - before))
+    assert after == before, (sorted(after - before), sorted(before - after))
     r = subprocess.run([str(python), "-m", "pip", "check"], env=env, capture_output=True, text=True,
                        encoding="utf-8", errors="replace")
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
