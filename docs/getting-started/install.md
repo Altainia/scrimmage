@@ -79,8 +79,8 @@ Connecting Claude Code needs the [From the source code](#from-the-source-code) i
 
 Download the newest `ScrimmageSetup-<version>.exe` from the [Releases page](https://github.com/Altainia/scrimmage/releases)
 and run it. When Scrimmage is already installed, the installer first shows a page of choices. Pick
-**Upgrade to <version>** and click **Next**. It updates Scrimmage in place and keeps which parts you ticked, and the
-next page lets you tick or untick parts as it does. Your settings, your team folders and
+**Upgrade to** and the new version number, and click **Next**. It updates Scrimmage in place and keeps which parts
+you ticked; the next page lets you change them. Your settings, your team folders and
 everything in `Documents\Scrimmage` stay as they are. If Scrimmage is open, the installer asks to close it first:
 say yes. Java teams: run **Build Scrimmage's Java support** again after an update.
 
@@ -92,7 +92,8 @@ so. Run it again, and if it fails twice, send the message it shows to the mentor
 You can add or remove **Robot code** or the **Inventor add-in** later, without updating.
 
 1. Find the installer for the version you have now. The [Releases page](https://github.com/Altainia/scrimmage/releases)
-   keeps every version. (A different version's installer offers **Upgrade to <version>** instead.)
+   keeps every version. (A newer installer offers **Upgrade to** its version instead, and an older one **Replace
+   with this older version**.)
 2. Run it and choose **Add or remove parts**, then click **Next**.
 3. Tick the parts you want and untick the ones you don't, then follow the pages to the end.
 

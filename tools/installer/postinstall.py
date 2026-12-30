@@ -28,8 +28,9 @@ install is broken (root\\python\\python.exe, root\\app or root\\app\\INSTALLED_B
 
 modify: PARTS is a comma list of robot and inventor, possibly empty. It refuses a broken install (the same check as
 status; the message says to choose Repair) and appends to the log (default root\\install.log) under a "Scrimmage modify"
-line. Adding robot runs the same pip arguments as install with robot (robot_install_args), then deletes root\\wheels;
-adding inventor installs the add-in, removing it removes this Scrimmage's add-in (only one naming this Scrimmage).
+line. Adding robot runs the same pip arguments as install with robot (robot_install_args), then deletes root\\wheels
+(pip failing, or the lockstep wheel or RobotPy's list missing, is exit 1: choose Repair; root\\wheels is kept); adding
+inventor installs the add-in, removing it removes this Scrimmage's add-in (only one naming this Scrimmage).
 --documents is accepted and unused (nothing to copy). Removing robot runs the hidden `robot-walk --root DIR` through
 root's own Python (the installed distributions reachable from the Robot roots but not from the base roots, as JSON),
 then pip uninstall -y those and pip check; either failing is exit 1 (choose Repair). Exit 0 done, 1 failed, 2 the
@@ -421,11 +422,11 @@ def _modify(a) -> int:
             try:
                 args = robot_install_args(root)
             except ValueError as e:
-                print(e, file=sys.stderr)
+                print(f"{e}\nAdding Robot code failed. Run the installer again and choose Repair.", file=sys.stderr)
                 return 1
             if _run_pip(root, args, log) != 0:
-                print("Adding Robot code failed. The last lines of the log:\n"
-                      f"{_tail(log)}\n\nThe whole log: {log}", file=sys.stderr)
+                print("Adding Robot code failed. Run the installer again and choose Repair. The last lines of the "
+                      f"log:\n{_tail(log)}\n\nThe whole log: {log}", file=sys.stderr)
                 return 1
             shutil.rmtree(root / "wheels", ignore_errors=True)
         if "inventor" in add:

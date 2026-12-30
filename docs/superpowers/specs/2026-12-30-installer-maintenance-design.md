@@ -199,7 +199,8 @@ unchanged.
 ### Tests
 
 - `tests/test_installer_script.py` (the .iss read as text): the maintenance page's choices and their order per case;
-  `[Files]`' order (icon and postinstall.py first, `wheels\` after a solidbreak, the step on the last entry);
+  `[Files]`' order (the icon first, `wheels\` after a solidbreak, `python\` and `app\` after another, `postinstall.py`
+  last in its own solid block, carrying the step);
   `python.exe` and its DLL registered for closing; the `[Icons]` `Check:`s;
   the `Check:` functions on `python\`/`app\` `[Files]` and `[InstallDelete]`; `wheels\` unpacked only when adding
   Robot code; `/MODIFY` named; the postinstall `modify` command line matches postinstall's arguments.

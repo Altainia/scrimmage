@@ -628,6 +628,29 @@ def test_modify_adds_robot_with_installs_pip_arguments(tmp_path, postinstall, pi
     assert not (root / "wheels").exists()
 
 
+def test_modify_add_robot_failure_keeps_wheels_and_says_repair(tmp_path, postinstall, monkeypatch, capsys):
+    root, plugins = _installed_root(tmp_path), tmp_path / "plugins"
+    log = tmp_path / "install.log"
+
+    def failing(root_, args, log_):
+        with open(log_, "a", encoding="utf-8") as f:
+            f.write("ERROR: No matching distribution\n")
+        return 1
+    monkeypatch.setattr(postinstall, "_run_pip", failing)
+    assert postinstall.main(_modify(root, plugins, "robot", "", "--log", str(log))) == 1
+    err = capsys.readouterr().err
+    assert "Adding Robot code failed" in err and "choose Repair" in err
+    assert "ERROR: No matching distribution" in err and str(log) in err
+    assert (root / "wheels").is_dir()
+    # the lockstep wheel missing: also exit 1, and Repair
+    for wheel in (root / "wheels").glob("scrimmage_lockstep-*.whl"):
+        wheel.unlink()
+    assert postinstall.main(_modify(root, plugins, "robot", "", "--log", str(log))) == 1
+    err = capsys.readouterr().err
+    assert "scrimmage_lockstep" in err and "choose Repair" in err
+    assert (root / "wheels").is_dir()
+
+
 def test_modify_inventor_add_and_remove(tmp_path, postinstall, pip_calls, monkeypatch):
     root, plugins = _installed_root(tmp_path), tmp_path / "plugins"
     actions, result = [], [0]

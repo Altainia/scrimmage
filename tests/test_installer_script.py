@@ -166,8 +166,13 @@ def test_iss_calls_postinstall_with_its_arguments():
     # exit 1, however it fails, tells the student the way out (Ruling W8)
     again = re.search(r"^RunAgain=(.*)$", "\n".join(_sections()["custommessages"]), re.M)
     assert again and again.group(1) == "Scrimmage won't work until this finishes: run the Scrimmage installer again."
+    # ...a full install's: run it again; a parts change's (pip may be half done): run it again and choose Repair
+    assert messages["ModifyFailed"] == "Scrimmage may not work until you run this installer again and choose Repair."
+    assert re.search(r"if FullInstall then\s*Again := CustomMessage\('RunAgain'\)\s*else\s*"
+                     r"Again := CustomMessage\('ModifyFailed'\);", body)
     raises = re.findall(r"RaiseException\((.*?)\);", code, re.S)
-    assert len(raises) >= 2 and all("CustomMessage('RunAgain')" in r for r in raises), raises
+    assert len(raises) >= 2 and all(re.search(r"\+\s*Again$", r.strip()) for r in raises), raises
+    assert code.count("CustomMessage('RunAgain')") == 1 and code.count("CustomMessage('ModifyFailed')") == 1
 
     postinstall = (ROOT / "tools" / "installer" / "postinstall.py").read_text(encoding="utf-8")
     for opt in ('"--root"', '"--components"', '"--documents"', '"--add"', '"--remove"'):
@@ -240,7 +245,8 @@ def test_iss_payload_order_lets_a_parts_change_skip_python_and_app():
     need = _function("NeedWheels")
     assert "not ModifyMode" in need and "AddingRobot" in need
     adding = _function("AddingRobot")
-    assert "PartsBefore" in adding and "'robot'" in adding
+    assert "PartsAdded" in adding and "'robot'" in adding
+    assert "PartsMinus(PartsNow, PartsBefore)" in _function("PartsAdded")
 
 
 def test_iss_asks_to_close_a_scrimmage_started_from_its_shortcut():
@@ -366,6 +372,18 @@ def test_iss_silent_runs_stay_full_installs_unless_modify():
     assert code.count("CustomMessage('NothingToChange')") == 1
     # a silent parts change with nothing to change says so in the log
     assert "Nothing to change" in _procedure("CurStepChanged")
+    # without /COMPONENTS it changes nothing: no additions or removals (not even an add-in Inno no longer offers, its
+    # Inventor gone), so postinstall's modify gets empty lists
+    assert re.search(r"KeepParts := not HasSwitchValue\('/COMPONENTS='\);", branch)
+    assert len(re.findall(r"KeepParts := ", code)) == 1
+    for name, minus in (("PartsAdded", "PartsMinus(PartsNow, PartsBefore)"),
+                        ("PartsRemoved", "PartsMinus(PartsBefore, PartsNow)")):
+        assert re.search(r"if KeepParts then\s*Result := ''\s*else\s*Result := " + re.escape(minus) + ";",
+                         _function(name)), name
+    run = _procedure("RunPostinstall")
+    assert "' --add ' + Arg(PartsAdded) + ' --remove ' + Arg(PartsRemoved)" in run
+    for name in ("RunPostinstall", "UpdateReadyMemo", "CurStepChanged", "CurPageChanged", "AddingRobot"):
+        assert "PartsMinus(" not in _procedure(name), name
     # no Tasks page for a parts change
     skip = _procedure("ShouldSkipPage")
     assert re.search(r"PageID = wpSelectTasks then\s*Result := ModifyMode", skip)
@@ -379,6 +397,9 @@ def test_iss_parts_page_ticks_what_is_installed():
     assert r"'\python\python.exe'" in status and r"'\postinstall.py'" in status
     assert "' status --root '" in status and "ExecAndCaptureOutput(" in status
     assert "'-E -s '" in status
+    # an exception from ExecAndCaptureOutput (InitializeSetup's) would abort Setup: logged, status unavailable
+    assert re.search(r"try\s*Started := ExecAndCaptureOutput\(.*?except.*?GetExceptionMessage.*?end;\s*"
+                     r"if not Started then\s*Exit;", status, re.S)
     setup = _procedure("InitializeSetup")
     # status when the install is whole; Inno's record when it's broken or status can't run
     assert re.search(r"if not Broken then\s*StatusOK := RunStatus;\s*if StatusOK then\s*PartsBefore := StatusParts"
@@ -393,8 +414,12 @@ def test_iss_parts_page_ticks_what_is_installed():
                      wizard)
     # Ready page: Add / Remove, an Inventor add-in Inno no longer offers named as removed
     memo = _procedure("UpdateReadyMemo")
-    assert "'Add: '" in memo and "'Remove: '" in memo and "'nothing'" in memo
     messages = _messages()
+    assert messages["ReadyAdd"] == "Add: %1" and messages["ReadyRemove"] == "Remove: %1"
+    assert messages["PartsNothing"] == "nothing"
+    for name in ("ReadyAdd", "ReadyRemove", "PartsNothing"):
+        assert f"CustomMessage('{name}')" in memo, name
+    assert "'Add: '" not in memo and "'nothing'" not in memo
     assert messages["PartInventorGone"] == "Inventor add-in (Inventor wasn't found)"
     assert "CustomMessage('PartInventorGone')" in code
     # finish page
@@ -481,7 +506,7 @@ def test_workflow_smoke_tests_install_and_uninstall():
     assert "pip check" in remove and re.search(r"scrimmage\.exe\W+bench run", remove)
     assert "$javaLnk" in remove
     assert "$guides" in nothing and "Scrimmage.lnk" in nothing             # not recreated; folder intact
-    uses =[s.get("uses", "") for s in job["steps"]]
+    uses = [s.get("uses", "") for s in job["steps"]]
     assert any(u.startswith("actions/upload-artifact@") for u in uses)
     release = [s for s in job["steps"] if s.get("uses", "").startswith("softprops/action-gh-release@")]
     assert len(release) == 1 and "refs/tags/" in release[0]["if"]

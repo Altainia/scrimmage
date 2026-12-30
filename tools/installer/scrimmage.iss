@@ -77,6 +77,7 @@ InstallingPackages=Installing Scrimmage's Python packages (a few minutes)...
 StepNotStarted=Scrimmage's install step couldn't start: %1
 StepFailed=Installing Scrimmage failed, and Setup didn't finish. The install log is %1.
 RunAgain=Scrimmage won't work until this finishes: run the Scrimmage installer again.
+ModifyFailed=Scrimmage may not work until you run this installer again and choose Repair.
 InventorWarning=Scrimmage is installed, but its Inventor add-in isn't:
 InventorRemoveWarning=Scrimmage is installed, but its Inventor add-in couldn't be removed:
 FinishedDocuments=The examples, scenarios and configs are in Documents\Scrimmage (%1), where Scrimmage starts.
@@ -107,6 +108,8 @@ PartRobot=Robot code
 PartInventor=Inventor add-in
 PartInventorGone=Inventor add-in (Inventor wasn't found)
 PartsNothing=nothing
+ReadyAdd=Add: %1
+ReadyRemove=Remove: %1
 ReadyUpgrade=Upgrade: Scrimmage %1 to %2
 RobotAdded=Robot code was added.
 RobotRemoved=Robot code was removed.
@@ -188,6 +191,7 @@ const
 var
   InventorProblem: String;   { postinstall's message when the add-in step failed (exit 2 or 3) }
   ModifyMode: Boolean;       { Add or remove parts (the maintenance page's choice); False: a full install }
+  KeepParts: Boolean;        { a silent /MODIFY without /COMPONENTS: nothing added or removed }
   PartsBefore: String;       { the installed parts, a comma list of robot, inventor (postinstall status) }
   Installed: Boolean;        { an Apps-list entry whose folder is there; False: a first install }
   Broken: Boolean;           { installed, but python.exe, app\ or app\INSTALLED_BY_SETUP is missing }
@@ -257,10 +261,29 @@ begin
     end;
 end;
 
+{ A parts change's additions: ticked now and not installed. None for a silent /MODIFY without /COMPONENTS (it does
+  nothing, even when Inventor is gone and the add-in, no longer offered, would otherwise count as unticked). }
+function PartsAdded: String;
+begin
+  if KeepParts then
+    Result := ''
+  else
+    Result := PartsMinus(PartsNow, PartsBefore);
+end;
+
+{ A parts change's removals: installed and not ticked now; none for a silent /MODIFY without /COMPONENTS. }
+function PartsRemoved: String;
+begin
+  if KeepParts then
+    Result := ''
+  else
+    Result := PartsMinus(PartsBefore, PartsNow);
+end;
+
 { A parts change that ticks Robot code (it wasn't installed). }
 function AddingRobot: Boolean;
 begin
-  Result := ModifyMode and WizardIsComponentSelected('robot') and not ListHas(PartsBefore, 'robot');
+  Result := ModifyMode and ListHas(PartsAdded, 'robot');
 end;
 
 { wheels\ is needed by a full install and by adding Robot code (the only part that installs packages). }
@@ -343,10 +366,15 @@ end;
   output is UTF-8 (it reconfigures its streams), which is how Inno decodes captured output. }
 procedure RunPostinstall;
 var
-  Params, Message: String;
+  Params, Message, Again: String;
   ResultCode, I: Integer;
   Output: TExecOutput;
 begin
+  { the way out of a failure: a full install must run again; a parts change may have left pip half done (Repair) }
+  if FullInstall then
+    Again := CustomMessage('RunAgain')
+  else
+    Again := CustomMessage('ModifyFailed');
   if FullInstall then
     WizardForm.StatusLabel.Caption := CustomMessage('InstallingPackages')
   else
@@ -358,13 +386,13 @@ begin
   else
     { a parts change: what's ticked now and wasn't, and what was and isn't; an empty list is passed as "" }
     Params := '-E -s ' + Arg(ExpandConstant('{app}\postinstall.py')) + ' modify --root ' + Arg(ExpandConstant('{app}'))
-      + ' --add ' + Arg(PartsMinus(PartsNow, PartsBefore)) + ' --remove ' + Arg(PartsMinus(PartsBefore, PartsNow))
+      + ' --add ' + Arg(PartsAdded) + ' --remove ' + Arg(PartsRemoved)
       + ' --documents ' + Arg(ExpandConstant('{userdocs}'));
   Log('Running: ' + ExpandConstant('{app}\python\python.exe') + ' ' + Params);
   if not ExecAndCaptureOutput(ExpandConstant('{app}\python\python.exe'), Params, ExpandConstant('{app}'), SW_HIDE,
                               ewWaitUntilTerminated, ResultCode, Output) then
     RaiseException(FmtMessage(CustomMessage('StepNotStarted'), [SysErrorMessage(ResultCode)]) + #13#10#13#10
-      + CustomMessage('RunAgain'));
+      + Again);
   for I := 0 to GetArrayLength(Output.StdOut) - 1 do
     Log('postinstall: ' + Output.StdOut[I]);
   for I := 0 to GetArrayLength(Output.StdErr) - 1 do
@@ -385,7 +413,7 @@ begin
   begin
     if Message = '' then
       Message := FmtMessage(CustomMessage('StepFailed'), [ExpandConstant('{app}\install.log')]);
-    RaiseException(Message + #13#10#13#10 + CustomMessage('RunAgain'));
+    RaiseException(Message + #13#10#13#10 + Again);
   end;
 end;
 
@@ -460,16 +488,25 @@ var
   ResultCode, I: Integer;
   Output: TExecOutput;
   Parts: TArrayOfString;
+  Started: Boolean;
 begin
   Result := False;
   Python := InstalledDir + '\python\python.exe';
   Params := '-E -s ' + Arg(InstalledDir + '\postinstall.py') + ' status --root ' + Arg(InstalledDir);
   Log('Running: ' + Python + ' ' + Params);
-  if not ExecAndCaptureOutput(Python, Params, InstalledDir, SW_HIDE, ewWaitUntilTerminated, ResultCode, Output) then
-  begin
-    Log('postinstall status didn''t start: ' + SysErrorMessage(ResultCode));
-    Exit;
+  { ExecAndCaptureOutput can raise (e.g. output it can't decode); here, in InitializeSetup, that would abort Setup:
+    status is unavailable instead, and Inno's record is used }
+  Started := False;
+  try
+    Started := ExecAndCaptureOutput(Python, Params, InstalledDir, SW_HIDE, ewWaitUntilTerminated, ResultCode, Output);
+    if not Started then
+      Log('postinstall status didn''t start: ' + SysErrorMessage(ResultCode));
+  except
+    Started := False;
+    Log('postinstall status failed: ' + GetExceptionMessage);
   end;
+  if not Started then
+    Exit;
   for I := 0 to GetArrayLength(Output.StdErr) - 1 do
     Log('postinstall status (stderr): ' + Output.StdErr[I]);
   Line := '';
@@ -612,6 +649,10 @@ begin
     begin
       ModifyMode := True;
       Log('/MODIFY: a parts change (Add or remove parts)');
+      { without /COMPONENTS there's nothing to change: it does nothing and exits 0 }
+      KeepParts := not HasSwitchValue('/COMPONENTS=');
+      if KeepParts then
+        Log('/MODIFY without /COMPONENTS: nothing to change');
     end;
   end;
   ShowMaintenance := Installed and not WizardSilent;
@@ -744,13 +785,14 @@ begin
   Result := '';
   if ModifyMode then
   begin
-    Added := PartNames(PartsMinus(PartsNow, PartsBefore));
-    Removed := PartNames(PartsMinus(PartsBefore, PartsNow));
+    Added := PartNames(PartsAdded);
+    Removed := PartNames(PartsRemoved);
     if Added = '' then
-      Added := 'nothing';
+      Added := CustomMessage('PartsNothing');
     if Removed = '' then
-      Removed := 'nothing';
-    Result := 'Add: ' + Added + NewLine + 'Remove: ' + Removed;
+      Removed := CustomMessage('PartsNothing');
+    Result := FmtMessage(CustomMessage('ReadyAdd'), [Added]) + NewLine
+      + FmtMessage(CustomMessage('ReadyRemove'), [Removed]);
     Exit;
   end;
   if MaintChoice = 'upgrade' then
@@ -767,11 +809,10 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if (CurStep = ssInstall) and ModifyMode then
   begin
-    if (PartsMinus(PartsNow, PartsBefore) = '') and (PartsMinus(PartsBefore, PartsNow) = '') then
+    if (PartsAdded = '') and (PartsRemoved = '') then
       Log('Nothing to change: the ticked parts are the installed ones')
     else
-      Log('Parts change: add "' + PartsMinus(PartsNow, PartsBefore) + '", remove "'
-        + PartsMinus(PartsBefore, PartsNow) + '"');
+      Log('Parts change: add "' + PartsAdded + '", remove "' + PartsRemoved + '"');
   end;
 end;
 
@@ -785,8 +826,8 @@ begin
     if ModifyMode then
     begin
       { what changed, and for the Inventor add-in today's restart-Inventor or how-to-add-it-later lines }
-      Added := PartsMinus(PartsNow, PartsBefore);
-      Removed := PartsMinus(PartsBefore, PartsNow);
+      Added := PartsAdded;
+      Removed := PartsRemoved;
       if ListHas(Added, 'robot') then
         Text := Text + #13#10#13#10 + CustomMessage('RobotAdded');
       if ListHas(Removed, 'robot') then
