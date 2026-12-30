@@ -5,7 +5,7 @@ event: weight, frame perimeter, starting height, and how far the robot reaches p
 rule and how far you are within or over.
 
 **In the app.** Add an `[inspection]` section to the robot file ([below](#the-inspection-section); the app can't add
-it, so type it in the file). The Robot tab's warnings then list each limit the robot is over at its start pose
+it yet, [#339](https://github.com/Altainia/scrimmage/issues/339), so type it in the file). The Robot tab's warnings then list each limit the robot is over at its start pose
 ([the Robot tab](#the-robot-tab)), and a scenario's report gets inspection notes ([Scenarios](#scenarios)). The full
 report, with the lines within their limits and the manual the numbers came from, is on the command line only
 ([#177](https://github.com/Altainia/scrimmage/issues/177)): see [`scrimmage inspect`](../command-line/inspect.md).
