@@ -59,7 +59,7 @@ from .bench_session import SessionError
 # part_files' names, used here and re-exported (the App's mixins, app_files.py, and the tests use them as part_session.<name>)
 from .part_files import (CAD_SUFFIXES, MAX_UPLOAD, MESH_FOLDER, SUFFIX, export_identity,  # noqa: F401
                          find_import_for_export, free_import, import_for_source,
-                         is_part_target, parts_dir_for, save_upload, save_uploads, source_text, upload_name,
+                         is_part_target, part_file_folder, parts_dir_for, save_upload, save_uploads, source_text, upload_name,
                          upload_set, upload_stem)
 from .. import tomltext
 
@@ -123,6 +123,7 @@ def open_part(path: Path, version: int, parts_dir: Path | None = None,
     path = Path(path).resolve()
     if source is not None:
         return PartSession(path, version, source=source)
+    path = part_file_folder(path) or path   # a part folder's part.toml: the folder
     if path.is_dir() and (path / "part.toml").is_file():
         if not (path / MARKER).is_file():
             from .plugin_session import PluginSession

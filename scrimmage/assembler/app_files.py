@@ -246,6 +246,15 @@ class FilesMixin:
                     k = classify(p)
                     if k in kinds and (k != "robot" or _looks_like_robot(p)):
                         found.append((p, k))
+            if group == "part" and (self.cwd / "parts").is_dir():
+                # part folders with no import file to list (made by hand, by a plugin, or copied in): the folder
+                try:
+                    subs = sorted((d for d in (self.cwd / "parts").iterdir() if d.is_dir() and not d.name.startswith(".")
+                                   and (d / "part.toml").is_file() and not (d / part_session.MARKER).is_file()),
+                                  key=lambda d: d.name.lower())
+                except OSError:
+                    subs = []
+                found.extend((d, "import") for d in subs)
         for p, k in found:
             add(p, k, False)
         return {"group": group, "files": out, "here": str(self.cwd)}
@@ -262,8 +271,8 @@ class FilesMixin:
         for p in items:
             if p.name.startswith("."):
                 continue
-            if p.is_dir():
-                folders.append({"name": p.name, "path": str(p), "kind": "folder"})
+            if p.is_dir():   # part: a part folder or an Inventor export, which opens as a part
+                folders.append({"name": p.name, "path": str(p), "kind": "folder", "part": part_session.is_part_target(p)})
             elif p.is_file() and p.suffix.lower() == ".toml":
                 files.append({"name": p.name, "path": str(p), "kind": classify(p)})
             elif p.is_file() and p.suffix.lower() in part_session.CAD_SUFFIXES:

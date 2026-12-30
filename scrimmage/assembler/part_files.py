@@ -235,12 +235,26 @@ def part_path(target: Path, parts_dir: Path | None = None) -> Path | None:
     return None
 
 
+def part_file_folder(path: Path) -> Path | None:
+    """The part folder whose part.toml `path` is (a file named part.toml with a [part] table: a robot config has
+    [[part]] entries instead), else None. Opening it opens the folder."""
+    p = Path(path)
+    if not (p.is_file() and p.name.lower() == "part.toml"):
+        return None
+    try:
+        import tomllib
+        with open(p, "rb") as f:
+            return p.parent if isinstance(tomllib.load(f).get("part"), dict) else None
+    except (OSError, ValueError):
+        return None
+
+
 def is_part_target(path: Path) -> bool:
-    """A CAD file, an Inventor export folder, or a folder holding a part.toml (classify's "import" besides the
-    import file itself)."""
+    """A CAD file, an Inventor export folder, a folder holding a part.toml, or that part.toml (classify's "import"
+    besides the import file itself)."""
     p = Path(path)
     return ((p.is_dir() and ((p / "part.toml").is_file() or is_export(p)))
-            or (p.is_file() and p.suffix.lower() in CAD_SUFFIXES))
+            or (p.is_file() and p.suffix.lower() in CAD_SUFFIXES) or part_file_folder(p) is not None)
 
 
 

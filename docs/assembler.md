@@ -39,7 +39,9 @@ browser's locale ([The first time](settings.md#the-first-time)).
 With no file, the page shows **Pick where to start**: a card per group of tabs, each opening that group's chooser (see
 [The tab bar](#the-tab-bar)), and your recent files and folders. **Open ▾** in the top bar lists the recent files and
 folders from any page, and its **Browse…** clicks through folders for a robot config, scenario, bench file, folder of
-bench files, part, test or measurement. Opening something else replaces what is open (it is refused while a drive
+bench files, part, test or measurement. A part is its import file, its CAD file, or its part folder: **Open part**
+beside the folder, or its `part.toml` (a part made from CAD opens its import, with every setting the CAD import has).
+Opening something else replaces what is open (it is refused while a drive
 session or a run is going). A file opened any way is remembered as opened lately.
 
 `--new` refuses to overwrite an existing file. Stop the server with Ctrl+C.
@@ -52,7 +54,9 @@ Test** (a mechanism from CAD, where its test starts, and its test), **Robot · S
 A tab of another file, such as the part's **Setup** and **Test** on the part's page, or **Part** on its test's page,
 opens that file in the same page. A group with nothing open yet, such as **Bench** or **Measure** on a robot's page,
 opens a chooser: that kind's files (the ones opened lately first, then those in the folder `scrimmage edit` started
-in), and **New…** to make one. The file picked opens on the tab you pressed.
+in; for **Part**, also the part folders in its `parts/` folder), **New…** to make one, and **Browse…** to click
+through folders for one that is in neither list (a part copied in from elsewhere, say), listing only that kind's
+files. The file picked opens on the tab you pressed.
 
 ## The three columns
 
