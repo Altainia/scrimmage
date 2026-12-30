@@ -985,7 +985,7 @@ leave an open one alone. The agent writes and edits bench files with its own fil
 A Bench idea can be the shooter on a robot. `scrimmage bench fit` runs the idea at several wheel speeds (and, for a
 hood that moves on the robot, several hood angles) and writes what the ball does at each: a **fit**, a small table
 in `<idea>.fit.toml` beside the idea. A robot config's `[shooter] fit = "..."` then shoots from that table instead
-of the launcher model ([test-range.md](../guide/test-range.md#a-bench-fit-as-the-shooter)). A fit is the cheap way to shoot:
+of the launcher model ([test-range.md](range-file.md#a-bench-fit-as-the-shooter)). A fit is the cheap way to shoot:
 it costs the robot nothing per ball. To put the idea itself on the robot, contacts and all, see the next section.
 
 ```bash
@@ -1020,7 +1020,7 @@ scrimmage bench fit pinch.toml --shaft top --speeds 30:90:7 --pieces 5 --out ../
   Bench run); the command has no limit.
 - **An idea on the robot:** with the idea itself as the launcher (`[shooter] launcher_part`, the next section),
   `scrimmage launcher aim` reads this file, `<idea>.fit.toml` beside the idea, to make its aiming table
-  ([test-range.md](../guide/test-range.md#bench-ideas-at-the-ends-of-the-path)).
+  ([test-range.md](range-file.md#bench-ideas-at-the-ends-of-the-path)).
 
 On the Bench tab it is **Fit for a robot…** ([bench-tab.md](../guide/bench-tab.md#other-ideas-and-session-tools)). The agent
 tool is `bench_fit(path, shaft, speeds, hood_curve, hood_angles, pieces, out)`.

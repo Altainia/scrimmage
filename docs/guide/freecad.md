@@ -7,13 +7,15 @@ joints, say which joints have motors, and export. The folder then goes into a ro
 your geometry.
 
 Contents: [Install](#install), [Prepare the Assembly](#prepare-the-assembly), [The panel](#the-panel),
-[Re-exporting](#re-exporting), [Command line](#command-line), [Troubleshooting](#troubleshooting),
-[Panel checklist](#panel-checklist).
+[Use the exported part](#use-the-exported-part), [Re-exporting](#re-exporting), [Command line](#command-line),
+[Troubleshooting](#troubleshooting).
 
 ## Install
 
-The add-on ships with the Scrimmage git checkout only (it is not in the pip wheel). Install Scrimmage from the
-checkout with `pip install -e <checkout>`, then:
+The add-on comes with the Windows installer and with the Scrimmage git checkout (it is not in the pip wheel: from
+source, install Scrimmage from the checkout with `pip install -e <checkout>`). The app can't install it into FreeCAD
+yet ([#180](https://github.com/Altainia/scrimmage/issues/180)), so it takes one command. On Windows, type it in **Scrimmage terminal** (in the Start menu); from
+source, in a terminal with Scrimmage's venv on:
 
 - **Linux:** `scrimmage freecad install` copies the add-on into FreeCAD's user Mod folder and prints where. It
   looks, in order, for the snap (`~/snap/freecad/common/Mod`), the Flatpak
@@ -29,13 +31,8 @@ checkout with `pip install -e <checkout>`, then:
   (create `Mod` if it isn't there; FreeCAD 1.1 may use a versioned folder such as `FreeCAD/v1-1/Mod`). The sure way
   is to type `FreeCAD.getUserAppDataDir()` in FreeCAD's Python console and use `Mod` inside the folder it prints.
 
-Restart FreeCAD. **Scrimmage** appears in the workbench selector. Update the add-on after pulling Scrimmage by
-running the same command again.
-
-The command-line export and the tests need a headless FreeCAD: `freecad.cmd` (snap), `FreeCADCmd` or `freecadcmd` on
-`PATH`, or set `SCRIMMAGE_FREECAD_CMD` to its path. On Windows, if none is on `PATH`, Scrimmage uses the newest
-`FreeCAD*\bin\freecadcmd.exe` installed under Program Files or `%LOCALAPPDATA%\Programs` (the installer's default
-places).
+Restart FreeCAD. **Scrimmage** appears in the workbench selector. After you update Scrimmage, run the same command
+again to update the add-on.
 
 ## Prepare the Assembly
 
@@ -48,9 +45,9 @@ save and export; the exporter reads the saved placements and warns when joints d
   exported as joints. **Gears, Belt and Rack and Pinion** become couplings between two joints; signs and ratios
   follow FreeCAD's own (set the pitch radii on the joint: its two radii, or just the radius for a rack and pinion).
   The two coupled joints must move relative to the same part (two pulleys on one frame, a pinion and a rack on one
-  rail). A chain from a sprocket on the frame to a wrist on a moving arm can't be expressed yet: give the wrist's
-  joint its own motor slot instead. A coupling's frame may sit anywhere on its joint's axis line.
-  Any other type (Ball, Cylindrical, Parallel, ...) is an error: use Revolute, Slider or Fixed. Suppressed joints are
+  rail). A chain from a sprocket on the frame to a wrist on a moving arm can't be expressed ([#227](https://github.com/Altainia/scrimmage/issues/227)): give the
+  wrist's joint its own motor slot instead. A coupling's frame may sit anywhere on its joint's axis line.
+  Any other type (Ball, Cylindrical, Parallel, ...) is an error ([#226](https://github.com/Altainia/scrimmage/issues/226)): use Revolute, Slider or Fixed. Suppressed joints are
   ignored.
 - **Creating joints:** in the Assembly workbench use Create Joint (Revolute, Slider, ...); to limit a joint, tick
   **Enable limits** in the joint's task panel (or the `EnableAngleMin/Max` and `EnableLengthMin/Max` properties).
@@ -104,7 +101,7 @@ save and export; the exporter reads the saved placements and warns when joints d
 ## The panel
 
 Switch to the **Scrimmage** workbench and click **Scrimmage part**. A panel opens in the Tasks tab with five
-sections (the [checklist](#panel-checklist) walks through each):
+sections:
 
 - **Bodies**: the rigid bodies and their computed masses. Per component: Override kg, Contact (`—`, wheel,
   collide, bumper or frame) and wheel Friction. Selecting a row selects the component in the 3D view.
@@ -126,14 +123,20 @@ Everything you set in the panel is saved **inside the `.FCStd` file** (a hidden 
 FreeCAD's internal names, so renaming parts or joints in the tree is safe. Settings that point at something you deleted
 produce a warning on the next export ("... no longer exists; dropped") and are dropped. Each change in the panel is
 one Edit > Undo step. Undoing or redoing a settings change closes the panel (the Report view says "settings
-changed outside the panel"); re-open it to see the restored settings.
+changed outside the panel"); re-open it to see the restored settings ([#228](https://github.com/Altainia/scrimmage/issues/228)).
 
 ## Use the exported part
 
-The exported folder is an ordinary [part folder](../reference/parts.md). Put it in a robot config as a `[[part]]`
-([Putting parts in a robot config](../reference/parts.md#putting-parts-in-a-robot-config) explains each key). This config was
-checked against a real export of an arm Assembly with one motor slot `pivot` and one encoder slot `encoder`
-(parts/arm next to the config):
+The exported folder is an ordinary [part folder](../reference/parts.md). To put it on a robot:
+
+1. Open the robot in the **Robot** tab. Export into a `parts/` folder next to the robot file and the parts library
+   lists it under **Part folders**; a folder elsewhere, add with the form at the bottom of the library.
+2. **Details** on its library entry shows its slots and mounts. Press **Add**, name it and pick what it attaches to.
+3. In the inspector, type each slot's device ID under **Device IDs**.
+
+Errors in the part show in the Robot tab's errors and warnings ([the assembler](assembler.md)). In the robot file
+([Putting parts in a robot config](../reference/parts.md#putting-parts-in-a-robot-config) explains each key), an arm
+with one motor slot `pivot` and one encoder slot `encoder` (parts/arm next to the config) looks like this:
 
 ```toml
 [[part]]
@@ -148,12 +151,9 @@ attach = "drive.top"          # <instance>.<mount or body> of the part it sits o
 ids = { pivot = "TalonFX:5", encoder = { channel_a = 0, counts_per_rev = 2048 } }
 ```
 
-- `ids` is keyed by the slot names you chose in the panel (`scrimmage parts` lists the stock parts' slots; for your
-  own part, they are the `slot` values in its `part.toml`).
+- `ids` is keyed by the slot names you chose in the panel (the `slot` values in the part's `part.toml`).
 - Mount names come from the panel's Mounts list and from `mount_<name>` coordinate systems. Another part attaches
   to one with `attach = "arm.<mount>"` (the arm's `top` mount is `arm.top`); a body name works too.
-- Check the result with `scrimmage model <config>` (it prints the assembled MJCF, or the error naming the part and
-  key) and `scrimmage parts` (the stock parts and their slots and mounts).
 
 ## Re-exporting
 
@@ -162,15 +162,18 @@ into a folder that already holds a `part.toml` replaces that part folder (the ne
 swapped in, so a failed export leaves the old one intact). A folder that holds other files but no `part.toml` is
 refused. If the old folder holds a `scrimmage-edits.toml` (the edits you made to this part in the Part tab; see
 [the Part tab](part-tab.md#parts-made-by-a-cad-plugin)), it is copied into the new folder, so exporting again does not
-lose them. Edits about a body that is no longer in the Assembly come back as a warning when the part is loaded. The panel reads the Assembly when it opens, so re-open it after editing the Assembly.
+lose them. Edits about a body that is no longer in the Assembly come back as a warning when the part is loaded. The
+panel reads the Assembly when it opens, so re-open it after editing the Assembly ([#228](https://github.com/Altainia/scrimmage/issues/228)).
 
 ## Command line
+
+The panel's **Export** is the usual way. For a script or CI, a headless export does the same:
 
 ```bash
 scrimmage freecad export my_robot.FCStd parts/arm
 ```
 
-Exports the Assembly in `my_robot.FCStd` with headless FreeCAD, using the settings saved in the file (set them up
+It exports the Assembly in `my_robot.FCStd` with headless FreeCAD, using the settings saved in the file (set them up
 once in the panel). Documents the file links to (App::Link into another `.FCStd`) must sit where the links expect
 them, normally next to it. FreeCAD opens the file where it is; a snap FreeCAD can only read non-hidden folders in
 your home folder, so a file elsewhere (such as `/tmp`) is copied, together with the `.FCStd` files next to it,
@@ -187,8 +190,12 @@ exported part 'Assembly' to /path/parts/arm
 ```
 
 On a problem it prints `scrimmage: can't export <file>:` with one `- ` line per problem and exits with status 2,
-writing nothing. It also exits 2 when FreeCAD can't be found or fails. `scrimmage freecad install` and
-`scrimmage freecad zip` are described under [Install](#install).
+writing nothing. It also exits 2 when FreeCAD can't be found or fails.
+
+It needs a headless FreeCAD: `freecad.cmd` (snap), `FreeCADCmd` or `freecadcmd` on `PATH`, or set
+`SCRIMMAGE_FREECAD_CMD` to its path. On Windows, if none is on `PATH`, Scrimmage uses the newest
+`FreeCAD*\bin\freecadcmd.exe` installed under Program Files or `%LOCALAPPDATA%\Programs` (the FreeCAD installer's
+default places).
 
 ## Troubleshooting
 
@@ -286,9 +293,9 @@ slot names from your file.
 - `the saved scrimmage settings (ScrimmagePart) are damaged (<why>); delete the ScrimmagePart object and set the part up again`,
   `... aren't a JSON object`, `... have a damaged '<list>' list` / `'<table>' table`: the hidden `ScrimmagePart` object
   in the document was edited by hand. It is hidden in the tree; delete it from the Python console
-  (`App.ActiveDocument.removeObject("ScrimmagePart")`) and set the slots up again.
-- `the scrimmage settings were saved by a newer add-on (format <n>); update the scrimmage add-on`: run
-  `scrimmage freecad install` from a newer checkout.
+  (`App.ActiveDocument.removeObject("ScrimmagePart")`) and set the slots up again ([#195](https://github.com/Altainia/scrimmage/issues/195)).
+- `the scrimmage settings were saved by a newer add-on (format <n>); update the scrimmage add-on`: update Scrimmage
+  and run `scrimmage freecad install` again.
 - `<what> was on component '<c>', which no longer exists; dropped` for mass overrides, contact marks, friction values
   (warnings): harmless; the panel removes them on the next save.
 
@@ -298,50 +305,7 @@ slot names from your file.
 - `FreeCAD not found: install FreeCAD 1.1+ (https://www.freecad.org/downloads.php, or `snap install freecad` on Linux) or set SCRIMMAGE_FREECAD_CMD to its freecad.cmd/FreeCADCmd`.
 - `SCRIMMAGE_FREECAD_CMD=<x> isn't an executable`: the variable is set but isn't a path or a command on `PATH`.
 - `the FreeCAD add-on ships with the scrimmage git checkout; install scrimmage with pip install -e <checkout>`:
-  you installed Scrimmage from a wheel.
+  you installed Scrimmage from a wheel. Use the Windows installer, or install from the checkout.
 - Panel dialogs: `Open a document with an Assembly first.` and `Another task is open in the Tasks panel; close it
   first (OK or Cancel there).`
 - Report view: `scrimmage: settings changed outside the panel (undo/redo?); re-open the scrimmage panel`.
-
-## Tests
-
-`pytest -m freecad` runs the exporter tests in headless FreeCAD (about 10 seconds once FreeCAD is found). They are
-skipped when `SCRIMMAGE_SKIP_FREECAD=1` or no FreeCAD binary is found (`SCRIMMAGE_FREECAD_CMD`, then `freecad.cmd`,
-`FreeCADCmd`, `freecadcmd` on `PATH`). The `freecad_gui` tests open a real FreeCAD window and run only with
-`SCRIMMAGE_FREECAD_GUI=1`. Fixture Assemblies are built at test time by `tests/freecad/make_fixtures.py`. In CI the
-`freecad` job downloads the pinned FreeCAD AppImage, extracts it (`--appimage-extract`) and points
-`SCRIMMAGE_FREECAD_CMD` at the extracted `usr/bin/freecadcmd`.
-
-## Panel checklist
-
-A manual pass over the Scrimmage task panel in the FreeCAD GUI. `tests/freecad/gui_smoke.py` automates the same
-steps (run it with `SCRIMMAGE_FREECAD_GUI=1 .venv/bin/python -m pytest tests/test_freecad_panel.py -k gui_smoke`; it
-opens a FreeCAD window for a few seconds, and `SCRIMMAGE_GUI_PNG=/path/shot.png` keeps its screenshots). Do the steps by
-hand after changing the panel, and whenever FreeCAD is upgraded.
-
-1. **Open the `arm` fixture.** Build it with `tests/freecad/make_fixtures.py` (`build("arm", path)`, for example from
-   FreeCAD's Python console) or open any saved Assembly. Switch to the **Scrimmage** workbench and click
-   **Scrimmage part**. The Tasks tab shows five sections: Bodies, Joints, Gyro, Mounts, Export.
-   - Bodies lists `Base` (0.216 kg) and `Arm` (0.324 kg); selecting a body row selects its parts in the 3D view.
-   - Joints lists `Hinge`, Revolute, role `tree`, limits -30° … 120°.
-   - Mounts lists `top` from the `mount_top` coordinate system.
-2. **Add a motor.** Joints → Add motor; rename the slot `pivot`, choose a motor, set the gear ratio to 50. The list
-   shows `pivot — <motor> on Hinge`. The spool radius stays grayed out (it applies only to Slider joints).
-3. **Add a mount by picking.** Click the arm's top face in the 3D view, then Mounts → Add from selection. A mount
-   `Arm_mount` appears at `(150, 10, 20) mm, z axis (0, 0, 1)` in the arm's frame. Try a straight edge or a vertex:
-   the section explains what to pick instead. A circular edge or a cylindrical face gives its center and axis; such an
-   axis has no inside or outside, so it points along whichever of the part's own x, y or z it is closest to, positive
-   side (rotate the mount in the robot config if you need the other way).
-4. **Override a mass.** Bodies → the `Arm` part's Override kg: 2.5. The `Arm` body's mass changes to 2.500; set it
-   back to — to use the computed mass again. Mark a part `wheel` and check its Friction box becomes editable. Each
-   change is one Edit → Undo step. An undo or redo of a settings change closes the panel (the report view says
-   "settings changed outside the panel"); re-open it to see the restored settings. It never overwrites them.
-5. **Export.** Export → choose a new or empty folder (or one holding an earlier export) and click Export. The box
-   shows the summary: bodies `Base, Arm`, joint `Hinge`, slot `pivot`, mounts `top, Arm_mount`, total mass
-   2.716 kg. Export into a folder that holds other files: the box lists the problem and nothing is written.
-6. **Re-open.** Close the panel, save the document, close it and open it again. Open the panel: the slot, the mount,
-   the override and the export folder are all still there. Close the document while the panel is open: the panel
-   closes with it.
-7. **Re-export.** Click Export again: the same summary, and the folder is replaced. Close the panel, delete the `Hinge`
-   joint, open the panel and export again: the summary warns that slot `pivot` was on a joint that no longer exists
-   and drops it (the panel reads the Assembly when it opens, so re-open it after editing the Assembly).

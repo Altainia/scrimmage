@@ -238,7 +238,7 @@ What carries over from the Bench file:
   note says how many are still waiting. A preload needs an inlet and a `[range]`. The field's `[range] preload` (the
   counted ball path's) is separate.
 - **Hand-offs.** `[shooter]` keeps the counted ball path (`[shooter.hopper]`, `[[shooter.stage]]`); two keys put ideas at its ends
-  (see [test-range.md](../guide/test-range.md#bench-ideas-at-the-ends-of-the-path)). `intake_part` names the idea whose first
+  (see [test-range.md](range-file.md#bench-ideas-at-the-ends-of-the-path)). `intake_part` names the idea whose first
   outlet the hopper takes its balls from, in place of the `[intake]` zone; `launcher_part` names the idea whose inlets
   the last stage places its balls at (lane k at inlet k), in place of the stock launcher, and whose first outlet is
   the launch. Either can be left out (that end stays the stock one), or both set:
@@ -259,7 +259,7 @@ What carries over from the Bench file:
   A ball is held once all the way: by the intake idea up to its outlet, by the counted path (`robot` in the ledger,
   `held_by` empty), then by the launcher idea from its inlet to its first outlet, where it is launched and no longer
   held. With a launcher idea no launcher model is built: `scrimmage launcher aim` aims from the idea's Bench fit,
-  `<idea>.fit.toml` beside it ([test-range.md](../guide/test-range.md#bench-ideas-at-the-ends-of-the-path)). Without that file it
+  `<idea>.fit.toml` beside it ([test-range.md](range-file.md#bench-ideas-at-the-ends-of-the-path)). Without that file it
   says to make it (`[shooter] launcher_part = "shooter": aiming a launcher idea reads its fit, …/shooter.fit.toml,
   which isn't there: make it with Fit for a robot… on the Bench tab, or scrimmage bench fit …/shooter.toml`). A
   block test's run still reports the goals.
@@ -369,7 +369,7 @@ switch_off_psi = 115
 | `switch_off_psi` | `115` | ... and off at this. At most 120, and above `switch_on_psi`. |
 
 An unknown key is an error that lists these. `scrimmage air <config>` gives the robot's air budget: see
-[pneumatics.md](../guide/pneumatics.md#the-air-budget-scrimmage-air).
+[the air budget](../command-line/air-budget.md).
 
 ### Sensors: `[[sensor]]`
 
@@ -805,7 +805,7 @@ This section is generated from `scrimmage parts <name>` and pasted here. **`scri
 source**; if it and this page ever disagree, it is right. Parameters are set as keys of the `[[part]]` entry.
 Each shows its default, unit and limits. Two stock parts aren't pasted here: `launcher` and `disc_shooter` (run
 `scrimmage parts launcher` or `scrimmage parts disc_shooter`); the test range's
-[launcher part](../guide/test-range.md#the-launcher-part) and [disc shooter](../guide/test-range.md#a-disc-shooter) explain them.
+[launcher part](range-file.md#the-launcher-part) and [disc shooter](range-file.md#a-disc-shooter) explain them.
 
 ```
 $ scrimmage parts
@@ -889,7 +889,7 @@ bumper_gaps = [{ side = "front", width = 0.36 }]           # a 36 cm opening in 
 ```
 
 That side's bumper is built as the pieces around its gaps, and nothing is in the gap: a ball rolls through it to
-whatever is behind (see [an intake behind a gap](../guide/test-range.md#an-intake-behind-a-bumper-gap)).
+whatever is behind (see [an intake behind a gap](range-file.md#an-intake-behind-a-bumper-gap)).
 
 A gap's optional `depth` (m) also cuts a notch that deep into the frame plate behind it, as wide as the gap: a
 U-shaped frame, the opening a mechanism deploys through from inside the frame. Without it the frame plate is whole

@@ -272,7 +272,7 @@ Form: the Measure tab's **Print a blank form**.
 ## NOTE squeeze
 
 **Gives** `[piece.note] stiffness` (N/m): how hard a foam ring pushes back per meter of squeeze, at 25 % of its
-thickness. It is for a [soft piece](test-range.md#piecename-a-kind-of-piece) such as the 2024 NOTE. Done by hand;
+thickness. It is for a [soft piece](../reference/range-file.md#piecename-a-kind-of-piece) such as the 2024 NOTE. Done by hand;
 there is no form.
 
 The simulator's `stiffness` means the push of a 4 in roller laid across the NOTE's middle, the way a shooter wheel
@@ -605,10 +605,10 @@ A measurement file stands in wherever its number is used. Its path is relative t
 |---|---|---|---|
 | a launcher setup's `[ball]` ([launcher.md](../command-line/launcher.md#ball)) | `measured = "fuel.measure.toml"` | a ball file, or a launcher file | the fields it measured, in place of the preset's: `diameter`, `mass`, `stiffness_n`, `restitution`; a launcher file, the stiffness it fit with its ball file's fields |
 | a launcher setup's `[wheels]` ([launcher.md](../command-line/launcher.md#wheels)) | `measured = "tread.measure.toml"` | a friction file, or a launcher file that fit the friction | `friction` |
-| a range's `[range] ball` and a `[piece.<name>] ball` ([test-range.md](test-range.md#range)) | `ball = "fuel.measure.toml"` | a ball file with a `base` preset | the base preset's ball with the measured fields in place |
+| a range's `[range] ball` and a `[piece.<name>] ball` ([test-range.md](../reference/range-file.md#range)) | `ball = "fuel.measure.toml"` | a ball file with a `base` preset | the base preset's ball with the measured fields in place |
 | a test's Setup ball (`[setup] ball`, [test-tab.md](test-tab.md#setup)) | `ball = "fuel.measure.toml"` | a ball file with a `base` preset | the same |
 | a grip (`[body.<name>] grip`, or a `[[part]]`'s `grip = { pad = ... }`; [test-tab.md](test-tab.md#grip-material)) | `grip = "pad.measure.toml"` | a friction file | the pad's friction |
-| a range piece's surface (`[piece.<name>] friction`, [test-range.md](test-range.md#piecename-a-kind-of-piece)) | `friction = "pvc.measure.toml"` | a friction file | the piece's friction |
+| a range piece's surface (`[piece.<name>] friction`, [test-range.md](../reference/range-file.md#piecename-a-kind-of-piece)) | `friction = "pvc.measure.toml"` | a friction file | the piece's friction |
 | a stock cylinder (a `[[part]]` with `stock = "cylinder"`, [pneumatics.md](pneumatics.md#measure-your-own)) | `measured = "deploy.measure.toml"` | a cylinder file | `conductance` |
 
 ```toml

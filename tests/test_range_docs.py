@@ -1,4 +1,5 @@
-"""docs/guide/test-range.md: its TOML examples parse, and its complete example builds a World."""
+"""docs/guide/test-range.md and docs/reference/range-file.md: their TOML examples parse, and the complete example
+builds a World."""
 
 from __future__ import annotations
 
@@ -11,17 +12,23 @@ from scrimmage.world import World
 
 ROOT = Path(__file__).resolve().parent.parent
 DOC = ROOT / "docs" / "guide" / "test-range.md"
+REF = ROOT / "docs" / "reference" / "range-file.md"
 FENCE = re.compile(r"(<!-- complete -->\n)?```toml\n(.*?)```", re.S)
+
+
+def doc_text() -> str:
+    """The guide and the range file reference together."""
+    return DOC.read_text(encoding="utf-8") + "\n" + REF.read_text(encoding="utf-8")
 
 
 def blocks() -> list[tuple[bool, str]]:
     """(marked complete, text) of every toml block in the doc."""
-    return [(m.group(1) is not None, m.group(2)) for m in FENCE.finditer(DOC.read_text(encoding="utf-8"))]
+    return [(m.group(1) is not None, m.group(2)) for m in FENCE.finditer(doc_text())]
 
 
 def test_docs_range_examples_parse():
     mine = [(done, text) for done, text in blocks() if text.lstrip().startswith(("[range]", "[shooter]"))]
-    assert mine, "docs/guide/test-range.md has no [range] or [shooter] example"
+    assert mine, "the range docs have no [range] or [shooter] example"
     for _, text in mine:
         tomllib.loads(text)
 
@@ -47,7 +54,7 @@ def test_docs_range_file_example_loads(tmp_path):
 
 def test_docs_names_match_the_code():
     """Keys and commands the doc relies on exist."""
-    text = DOC.read_text(encoding="utf-8")
+    text = doc_text()
     for name in BUILTIN_RANGES:
         assert f'"{name}"' in text
     for word in ("rolling_resistance", "LAUNCH_CLEAR_S", "/MuJoCo/Balls", "by_time", "robot_env", "launcher aim"):
@@ -56,7 +63,7 @@ def test_docs_names_match_the_code():
 
 def test_docs_name_a_pieces_squeeze_keys_and_how_to_measure_them():
     """The `[piece.<name>]` table's `stiffness`, `restitution` and `soft`, and measuring.md's two NOTE tests."""
-    text = DOC.read_text(encoding="utf-8")
+    text = doc_text()
     for key in ("`stiffness` (N/m)", "`restitution` (above 0", "`soft = true`"):
         assert key in text
     measuring = (ROOT / "docs" / "guide" / "measuring.md").read_text(encoding="utf-8")
@@ -77,8 +84,8 @@ def test_climbing_docs_name_the_chain_and_harmony():
 
 
 def test_the_2024_field_docs_say_the_note_turns_soft():
-    """K5: docs/guide/test-range.md no longer calls the 2024 NOTE only a rigid stand-in, and has its soft pieces section."""
-    text = DOC.read_text(encoding="utf-8")
+    """K5: the range docs no longer calls the 2024 NOTE only a rigid stand-in, and has its soft pieces section."""
+    text = doc_text()
     assert "a rigid stand-in for the foam ring" not in text
     assert "### Soft pieces" in text and "The pool of 2" in text
 

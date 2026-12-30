@@ -502,7 +502,7 @@ print(result.metrics["exit_speed"], [shot.status for shot, _ in result.shots])
 
 `scrimmage/launcher/pinch.py` is a second, smaller model for a flat rigid piece, such as the 2024 NOTE, shot by a
 top and a bottom wheel that squeeze its two faces. The test range runs it for a stock `pinch_shooter` part with
-`[shooter] kind = "piece"` ([docs/guide/test-range.md](../guide/test-range.md#a-piece-shooter-a-note)); it has no stand-alone
+`[shooter] kind = "piece"` ([docs/guide/test-range.md](../reference/range-file.md#a-piece-shooter-a-note)); it has no stand-alone
 command or setup file.
 
 - **Planar, in the launch plane.** The piece is a rigid slab: its thickness is its thinnest side (what the wheels
@@ -568,12 +568,12 @@ Unreachable distances are marked in the output and warned about; each row follow
 table interpolates smoothly. A [pinch shooter](#a-face-pinch-shooter-for-a-flat-piece)'s table aims a NOTE through a
 goal that isn't level, such as the built-in `2024` range's `speaker_blue`, its channel's tilt in place of the hood.
 Options, the Java output and what it assumes are in [the test range
-doc](../guide/test-range.md#aiming-tables-scrimmage-launcher-aim).
+doc](aiming-tables.md#aiming-tables-scrimmage-launcher-aim).
 
-With a [Bench fit](../guide/test-range.md#a-bench-fit-as-the-shooter) as the shooter (`[shooter] fit`), the table is made
+With a [Bench fit](../reference/range-file.md#a-bench-fit-as-the-shooter) as the shooter (`[shooter] fit`), the table is made
 from the fit instead of the launcher model: each shot is the fit's exit speed, elevation and backspin at that wheel
 speed and hood angle, flown with `[air]`. Only the fit's own speeds are searched, never past its edges, so a distance
 beyond them is unreachable with "the fit's speeds don't reach it: fit to higher speeds". A [launcher
-idea](../guide/test-range.md#bench-ideas-at-the-ends-of-the-path) (`[shooter] launcher_part`) aims the same way from its own fit,
+idea](../reference/range-file.md#bench-ideas-at-the-ends-of-the-path) (`[shooter] launcher_part`) aims the same way from its own fit,
 `<idea>.fit.toml` beside the idea, at the one hood angle the idea has on the robot, the ball leaving tangent to its
 lead shaft; without that file aim says how to make it.

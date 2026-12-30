@@ -137,13 +137,13 @@ the robot's velocity is added. It flies until it falls to half the disc's height
 crosses the goal's rectangle on the wall going downrange.
 
 **In the world.** A range file with `[range] disc = "2013-frisbee"` (the built-in `2013` range,
-[docs/guide/test-range.md](../guide/test-range.md#the-range-file); for climbing the pyramid use `2013-pyramid`, [docs/guide/climbing.md](../guide/climbing.md)) puts discs in the MuJoCo world as free cylinders. Each physics
+[docs/guide/test-range.md](../reference/range-file.md#the-range-file); for climbing the pyramid use `2013-pyramid`, [docs/guide/climbing.md](../guide/climbing.md)) puts discs in the MuJoCo world as free cylinders. Each physics
 step an airborne disc gets the same `aero.forces` as the standalone model, applied through `xfrc_applied` (the torque
 turned into the world frame). MuJoCo integrates it with the world's own integrator (implicitfast, 1 ms, the forces
 held over each step), not RK4, so the two differ: for the FRC shot (12.2 m/s from 0.76 m, 12 degrees, 90 rad/s) they
 agree within 1.4 mm over 5 m and 7 mm over 13 m, banking and curving to the same side
 (`tests/test_range_discs.py`). A robot shoots them with the stock `disc_shooter` part and `[shooter] kind = "disc"`
-([docs/guide/test-range.md](../guide/test-range.md#a-disc-shooter)), which runs this launcher model on the robot's battery and
+([docs/guide/test-range.md](../reference/range-file.md#a-disc-shooter)), which runs this launcher model on the robot's battery and
 launches each disc from the tilted channel with its orientation and spin.
 
 ## Disc scenario

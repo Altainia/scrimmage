@@ -17,14 +17,22 @@ a gauge on the robot reads, 0 at the atmosphere).
 
 Contents: [Adding a cylinder](#adding-a-cylinder), [How the air works](#how-the-air-works),
 [The numbers and where they come from](#the-numbers-and-where-they-come-from),
-[The air budget: `scrimmage air`](#the-air-budget-scrimmage-air), [Measure your own](#measure-your-own),
+[The air budget](#the-air-budget), [Measure your own](#measure-your-own),
 [Robot code](#robot-code), [Reading the air](#reading-the-air), [What isn't simulated](#what-isnt-simulated),
 [Errors and warnings](#errors-and-warnings).
 
 ## Adding a cylinder
 
-A cylinder is the stock part `cylinder`, set in a robot config or in the Robot tab's stock part form. Its `valve` slot
-takes the solenoid that drives it. A robot with cylinders and no `[pneumatics]` section gets the default air system.
+A cylinder is the stock part `cylinder`. To add one:
+
+1. In the **Robot** tab, press **Add** on `cylinder` in the parts library, name it and pick what to attach it to.
+2. In the inspector, set its parameters (`bore`, `rod`, `stroke` and the rest).
+3. Under **Device IDs**, type the solenoid that drives it in the `valve` slot, such as `PCM:3`
+   ([Robot code](#robot-code) has the forms).
+
+A robot with cylinders and no `[pneumatics]` section gets the default air system. The app doesn't edit the air system
+yet ([#176](https://github.com/Altainia/scrimmage/issues/176)): to change the tanks, the compressor or the pressures, add a `[pneumatics]` section to the robot file
+by hand. In the file, a cylinder and the air system look like this:
 
 ```toml
 [[part]]
@@ -118,50 +126,17 @@ Each is an estimate (UNCALIBRATED) unless it is an FRC rule.
 | Barrel and rod mass | 0.25 kg and 0.1 kg | the part's `mass`, `rod_mass` | Estimates. |
 | Valve flow | sonic conductance C = 0.8 dm³/(s·bar) (about Cv 0.2), critical ratio b = 0.3 | the part's `conductance`, in m³/(s·Pa): 0.8 dm³/(s·bar) is `8e-9`; or `measured`, a file of timed strokes ([Measure your own](#measure-your-own)) | The ISO 6358 flow model. The value is an estimate for FRC's small 5/2 valves (the SMC and Festo valves in the kits). |
 | Dead volume | 5 cm³ at each port | not a setting | An estimate: the port, its fitting and about 0.3 m of 5/32 in inside-diameter tube. |
-| Match length for the budget | 150 s | `scrimmage air --match-seconds` | An FRC match's 2 min 30 s. |
+| Match length for the budget | 150 s | `scrimmage air --match-seconds` ([the air budget](#the-air-budget)) | An FRC match's 2 min 30 s. |
 
 Scrimmage refuses a working pressure above 60 psi, or a start or switch pressure above 120 psi, and the message names
 the rule ("FRC allows at most 60 psi on the working side").
 
-## The air budget: `scrimmage air`
+## The air budget
 
-FRC teams often work out by hand how many times their cylinders can fire in a match. `scrimmage air` does that
-sum for a robot config:
-
-```bash
-scrimmage air examples/blocks/pneumatic/arm-standin.toml
-```
-
-The pneumatic example's robot (one 3/4 in bore, 8 in stroke cylinder named `lift`, and the default air) prints:
-
-```
-Working pressure 60 psi; the switch stops the compressor at 115 psi.
-Free air for one cycle (extend and retract):
-  lift: 0.597 L
-Stored air above the working pressure: 4.30 L
-Cycles from the tanks alone: 7
-Compressor air in a 150 s match: 13.2 L
-Cycles per match, tanks and compressor: 29
-UNCALIBRATED: estimates (compressor flow, pressure switch points, tank volume, dead volume); see docs/guide/pneumatics.md.
-```
-
-The tanks' 4.30 L pay for 4.30 / 0.597, about 7 cycles, and with the compressor's 13.2 L, (4.30 + 13.2) / 0.597,
-about 29. The cycle counts are whole cycles, rounded down (4.8 shows as 4): a fifth extend would start below the
-working pressure and push weaker, so it isn't counted. The stock cylinder (1-1/16 in bore, 6 in stroke) takes 0.889 L
-a cycle: 4 from the tanks, 19 in a match.
-
-- **Free air** is air measured at the atmosphere's pressure, the way compressors and tanks are rated.
-- **One cycle** is one extend and one retract, each side filled all the way to the working pressure. The piston's side
-  starts empty (at the atmosphere), so filling it to 60 psi takes 60 + 14.7 psi worth of air. The dead volume is
-  already at the atmosphere, so it takes only the 60.
-- **Stored air** is what the tanks hold between the switch's top (115 psi) and the working pressure: below the
-  working pressure, the cylinders push weaker.
-- **The compressor's air** is its flow halfway between the switch points, for the whole match.
-- `--match-seconds 135` (say) changes the match length.
-
-It is a quick sum, not a run: a real cylinder whose valve switches before the stroke ends uses less than a full
-cycle, and a run that starts at 120 psi has a little more than the budget counts. That is why the pneumatic example's
-test lifts its arm 10 times on the tanks where the budget says 7; its README compares the two.
+FRC teams often work out by hand how many times their cylinders can fire in a match. `scrimmage air` does that sum
+for a robot file: the free air one cycle of each cylinder takes, the cycles the tanks hold, and the cycles in a match
+with the compressor. The app doesn't show it yet ([#176](https://github.com/Altainia/scrimmage/issues/176)): see [the air budget](../command-line/air-budget.md) for
+the command and how to read it. A Test-tab run says when the tanks fell below the working pressure.
 
 ## Measure your own
 
@@ -170,9 +145,10 @@ The defaults are estimates. Two checks with things every team has tell you how c
 **How fast a cylinder fires: the valve's flow.** Film the cylinder firing with a phone's slow-motion video (240
 frames a second is common), with the robot enabled and at its working pressure, and count the frames from the
 valve's light (or the Pneumatic Hub channel's) coming on to the rod at full stroke. Write the strokes, the cylinder's
-size and its load in a cylinder measurement file: `scrimmage measure` fits the valve's `conductance` so the
-pneumatic model strokes in the same time, and says how closely your timing pins it down. Then name the file on the
-cylinder, `measured = "deploy.measure.toml"` (relative to the robot config), in place of a `conductance`:
+size and its load in a cylinder measurement: in the **Measure** tab, press **New measurement…** and pick a cylinder
+file, type your strokes, and press **Fit**. The fit finds the valve's `conductance` so the pneumatic model strokes in
+the same time, and says how closely your timing pins it down. Then, in the Robot tab's inspector, type the file's name
+(relative to the robot file) in the cylinder's `measured` parameter, in place of a `conductance`. In the file:
 
 ```toml
 [[part]]
@@ -195,17 +171,18 @@ the gauge again. The free air one cycle used is
     tank liters x (pressure drop in psi) / 14.7 / N
 
 For two 574 mL tanks (1.148 L) and a 20 psi drop over 10 cycles, that is 1.148 x 20 / 14.7 / 10 = 0.16 L a cycle.
-Compare it with the cycle line of `scrimmage air`. Count every tank on the stored side, and read the gauge after the
+Compare it with the cycle line of [the air budget](../command-line/air-budget.md). Count every tank on the stored side, and read the gauge after the
 air settles for a few seconds (air leaving a tank cools it, so the gauge creeps back up a little as it warms).
 
 **The compressor.** Time how long your compressor takes to fill the tanks from empty until it stops. The default
 system (two 574 mL tanks and a VIAIR 90C) takes about 50 s in Scrimmage. To try your own tanks, run a Test-tab test
-whose robot has `start_psi = 0` and that waits until the stored air pressure is above 114 psi; filling takes longer than a
-wait's usual 10 s limit, so give that block `timeout = 120` and the test `time_limit = 150` in the test file.
+whose robot has `start_psi = 0` and that waits until the stored air pressure is above 114 psi. Filling takes longer
+than a wait's usual 10 s limit, so give that block `timeout = 120` and the test `time_limit = 150` in the test file:
+the Test tab doesn't set these yet ([#186](https://github.com/Altainia/scrimmage/issues/186)).
 
 When you have measured another number, set it in the config (the cylinder's parameters, the `[pneumatics]` keys) and
 keep a note of how you measured it. The air budget's line always names its estimates (the compressor's flow, the
-pressure switch's points, the tank and dead volumes), so a measured valve doesn't make `scrimmage air` read
+pressure switch's points, the tank and dead volumes), so a measured valve doesn't make the budget read
 calibrated: the budget counts air, not how fast it flows.
 
 ## Robot code
@@ -230,9 +207,9 @@ RobotPy's are the same, with `wpilib.` in front: `wpilib.Solenoid(bus, wpilib.Pn
 
 The short forms use WPILib's default module numbers (0 for a PCM, 1 for a Pneumatic Hub). A table takes
 `invert = true` too. All of a robot's valves must be on one kind of module (all PCM or all Pneumatic Hub). The full
-table of ID forms is in [parts.md](../reference/parts.md#valve-ids). Modules are told apart by their number only, not by CAN bus:
-WPILib's simulation doesn't say which bus a PCM or PH is on, so give two modules different numbers even on different
-buses.
+table of ID forms is in [parts.md](../reference/parts.md#valve-ids). Modules are told apart by their number only, not by CAN bus
+([#295](https://github.com/Altainia/scrimmage/issues/295)): WPILib's simulation doesn't say which bus a PCM or PH is on, so give two modules different numbers even on
+different buses.
 
 **The compressor runs on its own.** A module's closed loop is on as soon as the robot program makes the module (any
 `Solenoid` or `DoubleSolenoid` on it does), so the compressor runs whenever the robot is enabled, and the pressure
@@ -273,11 +250,11 @@ private final Compressor compressor = new Compressor(CANPort.CAN_S0, PneumaticsM
 // optional, as the closed loop is already on: compressor.enableDigital();
 ```
 
-**A REV Pneumatic Hub needs the lockstep extension, version 0.9.0 or later**, for RobotPy and Java alike: the HALSim
-WebSocket client carries nothing for a hub, so the extension relays it. Install it with `python tools/robotpy_wheels.py lockstep`
-(reinstall it after updating Scrimmage). RobotPy also needs `--scrimmage-lockstep` in the `[robot_program]` command;
-Java's Gradle init script loads the extension when it is installed. A robot with valves on a hub refuses to start
-with an older extension, or with none, and says how to install it. The code is the same with `REV_PH` in place of
+**A REV Pneumatic Hub needs the fast-simulation add-on** (the lockstep extension), for RobotPy and Java alike: the
+HALSim WebSocket client carries nothing for a hub, so the add-on relays it. In the Robot tab's **Robot code** panel,
+**Ready to start?** lists it, with **Install it** when it is missing or too old. A robot program set up with
+**Use this folder** gets the `--scrimmage-lockstep` it needs (RobotPy); Java's Gradle init script loads the add-on when
+it is installed. A robot with valves on a hub refuses to start without the add-on, and says how to install it. The code is the same with `REV_PH` in place of
 `CTRE_PCM`, or with the hub itself:
 
 ```python
@@ -294,8 +271,8 @@ Robots with valves only on a PCM don't need the extension for their valves.
   for air (WPILib's "not full").
 - `isEnabled()` (`Compressor`) and `getCompressor()` (`PneumaticHub`) say whether the compressor is running.
 - `getCurrent()` (`Compressor`) and `getCompressorCurrent()` (`PneumaticHub`) read its current in amps.
-- **`getPressure()` reads 0 in simulation.** WPILib's simulation has no way to set a Pneumatic Hub's analog pressure
-  sensor, so robot code that reads the pressure (or runs `enableCompressorAnalog` or `enableCompressorHybrid`) can't
+- **`getPressure()` reads 0 in simulation** ([#295](https://github.com/Altainia/scrimmage/issues/295)). WPILib's simulation has no way to set a Pneumatic Hub's
+  analog pressure sensor, so robot code that reads the pressure (or runs `enableCompressorAnalog` or `enableCompressorHybrid`) can't
   see the simulated air. Use the digital switch in simulation, or read `air.psi` in a Test-tab run.
 
 ## Reading the air
@@ -313,14 +290,14 @@ Robots with valves only on a PCM don't need the extension for their valves.
 
 ## What isn't simulated
 
-- Single-acting cylinders, rotary actuators and vacuum.
-- More than one air system on a robot.
-- Flow-control valves on the ports (a cylinder's flow is the one `conductance`) and leaks.
+- Single-acting cylinders, rotary actuators and vacuum ([#229](https://github.com/Altainia/scrimmage/issues/229)).
+- More than one air system on a robot ([#229](https://github.com/Altainia/scrimmage/issues/229)).
+- Flow-control valves on the ports (a cylinder's flow is the one `conductance`) and leaks ([#229](https://github.com/Altainia/scrimmage/issues/229)).
 - Temperature: the air stays at 20 °C.
-- A Pneumatic Hub's analog pressure sensor (`getPressure()` reads 0).
-- Pneumatics on the [component bench](../reference/bench.md) (deferred: a feature of its own).
-- A Part-tab screen to add a cylinder: add the stock `cylinder` part to the robot file by hand (deferred: a feature of
-  its own).
+- A Pneumatic Hub's analog pressure sensor (`getPressure()` reads 0, [#295](https://github.com/Altainia/scrimmage/issues/295)).
+- Pneumatics on the [component bench](../reference/bench.md) ([#230](https://github.com/Altainia/scrimmage/issues/230)).
+- A cylinder in a CAD part: the Part tab can't make one ([#225](https://github.com/Altainia/scrimmage/issues/225)). Add the stock `cylinder` from the Robot tab's
+  library instead.
 
 ## Errors and warnings
 
@@ -329,7 +306,7 @@ Robots with valves only on a PCM don't need the extension for their valves.
 | `kicker.valve has no device ID, so robot code can't move it (the Test tab's blocks still can)` | Robot code can't reach a valve without an ID: give the slot one. Under the Test tab the valve needs none. |
 | `... is on a PCM and ... is on a PH: one robot's valves must all be on one kind of module` | Put every valve on PCMs, or every valve on Pneumatic Hubs. |
 | `...: both of the double solenoid's channels (4 and 5) are on, so the valve holds where it is; turn one off` | The robot code set both coils of a double solenoid. Set one. |
-| `... is on a REV Pneumatic Hub, which needs the lockstep extension` | Install it (`python tools/robotpy_wheels.py lockstep`), and for RobotPy add `--scrimmage-lockstep` to the command. |
+| `... is on a REV Pneumatic Hub, which needs the lockstep extension` | In the Robot tab's **Robot code** panel, press **Install it**. A RobotPy command written by hand needs `--scrimmage-lockstep` too. |
 | `...: the robot never opened Pneumatic Hub 2 (it opened Pneumatic Hub 1)` | The hub's number in the valve's ID doesn't match the robot code's. |
 | `The working pressure is 80 psi; FRC allows at most 60 psi on the working side` | Keep `working_psi` at 60 or below (and stored pressures at 120 or below). |
-| `the tanks fell below the 60 psi working pressure at 2.0 s: the cylinders pushed weaker from then on` | A Test-tab run used the air faster than the compressor made it. Use a smaller bore, fewer strokes, or more tanks; `scrimmage air` shows the budget. |
+| `the tanks fell below the 60 psi working pressure at 2.0 s: the cylinders pushed weaker from then on` | A Test-tab run used the air faster than the compressor made it. Use a smaller bore, fewer strokes, or more tanks; [the air budget](#the-air-budget) counts the cycles. |
