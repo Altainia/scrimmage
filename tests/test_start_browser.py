@@ -2,6 +2,7 @@
 
 The fixtures (Chromium lookup, the Server helper) live in tests/test_assembler_browser.py.
 """
+import json
 import shutil
 
 import pytest
@@ -212,7 +213,8 @@ def test_browse_is_a_folder_explorer_with_a_path_bar_a_typed_path_and_places(mak
     other = page.locator(f"{box} [data-other='notes.txt']")
     assert other.count() == 1 and other.evaluate("e => e.tagName") != "BUTTON"
     # the path bar: a click on a folder above goes there
-    page.click(f"{box} .browse-crumbs [data-crumb='{tmp_path / 'team'}']")
+    # the path as a CSS string: JSON's escaped backslashes are CSS's too (C:\\Users, not an escape \\U)
+    page.click(f"{box} .browse-crumbs [data-crumb={json.dumps(str(tmp_path / 'team'))}]")
     page.wait_for_selector(f"{box} [data-entry='2026']")
     assert page.input_value(f"{box} .browse-path") == str(tmp_path / "team")
     # a place: the folder Scrimmage started in
