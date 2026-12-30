@@ -41,6 +41,48 @@ def test_addon_copies_in_sync():
                     assert path.name in ("InitGui.py", "panel.py"), f"{path}: GUI import {n}"
 
 
+def test_initgui_loads_the_way_freecad_runs_it(monkeypatch):
+    """FreeCAD 1.1 runs each add-on's InitGui.py with exec() inside one of its own functions: the file's top-level
+    names land in a separate locals dict that class bodies and methods can't see (their globals are FreeCAD's
+    FreeCADGuiInit module, which has os, FreeCAD and FreeCADGui). The workbench must register, with its icon, and
+    its command must work, under exactly that."""
+    import types
+    added, commands = [], {}
+    fc = types.ModuleType("FreeCAD")
+    fc.getUserAppDataDir = lambda: "nowhere"
+    fc.ActiveDocument = None
+    gui = types.ModuleType("FreeCADGui")
+
+    class Workbench:
+        def appendToolbar(self, name, cmds):
+            pass
+
+        def appendMenu(self, name, cmds):
+            pass
+    gui.Workbench = Workbench
+    gui.addWorkbench = added.append
+    gui.addCommand = commands.__setitem__
+    monkeypatch.setitem(sys.modules, "FreeCAD", fc)
+    monkeypatch.setitem(sys.modules, "FreeCADGui", gui)
+    monkeypatch.syspath_prepend(str(ADDON))         # FreeCAD puts each Mod folder on sys.path
+    monkeypatch.delitem(sys.modules, "scrimmage_part", raising=False)
+    init = ADDON / "InitGui.py"
+    code = compile(init.read_text(encoding="utf-8"), str(init), "exec")
+    freecad_gui_init_globals = {"__builtins__": __builtins__, "os": os, "FreeCAD": fc, "FreeCADGui": gui}
+
+    def init_applications():                       # FreeCADGuiInit.InitApplications: exec(compile(...)) in a function
+        exec(code, freecad_gui_init_globals, dict(locals()))
+    init_applications()
+
+    assert len(added) == 1
+    wb = added[0]
+    assert wb.MenuText == "Scrimmage"
+    assert Path(wb.Icon) == ADDON / "icons" / "scrimmage.svg" and Path(wb.Icon).is_file()
+    wb.Initialize()
+    assert Path(commands["Scrimmage_Part"].GetResources()["Pixmap"]).is_file()
+    assert commands["Scrimmage_Part"].IsActive() is False
+
+
 def test_install_copies_addon(tmp_path):
     dest = freecad_tools.install(tmp_path)
     assert dest == tmp_path / "Scrimmage"

@@ -1,4 +1,4 @@
-"""The "scrimmage part" task panel (GUI only; opened by the Scrimmage_Part command in InitGui.py).
+"""The "scrimmage part" task panel (GUI only; opened by the Scrimmage_Part command, scrimmage_part/command.py).
 
 Five sections (spec, "The panel and saved choices"): Bodies, Joints (with motor and encoder slots), Gyro, Mounts,
 Export. The panel holds no logic of its own: it shows `overview.overview(doc)`, edits the document's saved choices
