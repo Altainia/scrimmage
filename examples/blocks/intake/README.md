@@ -42,7 +42,7 @@ scrimmage test run examples/blocks/intake/intake.test.toml
 
 ## What it does
 
-`finished` at 3.3 s, with `passed: a ball reaches intake.hopper`. The run's clock starts at 0.3 s (the robot settles
+The run says `1 of 1 made it in (100%)` and `passed: a ball reaches intake.hopper`, finished at 3.3 s. The run's clock starts at 0.3 s (the robot settles
 on its wheels first). The roller reaches the ball at about 1.0 s, pulls it in under itself and over the lip by about
 1.3 s, while the robot is still driving, and the lid stops it bouncing out. It ends resting on the bin's floor.
 

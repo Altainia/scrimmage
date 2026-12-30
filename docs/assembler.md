@@ -41,7 +41,8 @@ With no file, the page shows **Pick where to start**: a card per group of tabs, 
 folders from any page, and its **Browse…** clicks through folders for a robot config, scenario, bench file, folder of
 bench files, part, test or measurement. A part is its import file, its CAD file, or its part folder: **Open part**
 beside the folder, or its `part.toml` (a part made from CAD opens its import, with every setting the CAD import has).
-Opening something else replaces what is open (it is refused while a drive
+It names a climb script or a range file too, which the editor doesn't open: opening one says what runs it
+(`scrimmage climb run`, `scrimmage range check`). Opening something else replaces what is open (it is refused while a drive
 session or a run is going). A file opened any way is remembered as opened lately.
 
 `--new` refuses to overwrite an existing file. Stop the server with Ctrl+C.
