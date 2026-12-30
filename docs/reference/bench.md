@@ -25,8 +25,8 @@ winner's dimensions (gaps, wheel spacing, squeeze, hood shape, where a bar goes)
 ## The flow
 
 **In the room (year one).** Students don't need accounts. The mentor runs Claude Code on a laptop wired to the
-projector, with the Scrimmage MCP server added (see the README's "Agents (MCP)"), and `scrimmage edit <the session's folder>`
-open in a browser beside it: the [Bench tab](../guide/bench-tab.md) shows each idea, its picture and headlines as the agent
+projector, with the Scrimmage MCP server added (see [the install, step 5](../getting-started/install.md#5-optional-connect-claude-code)),
+and Scrimmage open on the session's folder beside it: the [Bench tab](../guide/bench-tab.md) shows each idea, its picture and headlines as the agent
 writes and runs it, and a student can change a number there and run it too. For each idea:
 
 1. A student says the idea out loud: "two wheels squeeze the ball and fire it straight out". The mentor repeats it to
@@ -40,28 +40,29 @@ writes and runs it, and a student can change a number there and run it too. For 
    numbers, and a table comparing them all. It opens in any browser with no server: put it on the projector, or send
    it to the team.
 
-**Without an agent.** The files are plain text and the commands need nothing else, so a student can rerun, tweak and
-watch any idea after the session:
+**Without an agent.** A student can rerun, tweak and watch any idea after the session, in
+[the Bench tab](../guide/bench-tab.md):
 
-```bash
-pip install -e .                                         # once, in the scrimmage folder
-scrimmage bench check examples/bench/pinch_car.toml     # is the file right? (fast)
-scrimmage bench run examples/bench/pinch_car.toml       # run it: headlines, tables and pictures
-scrimmage bench view examples/bench/pinch_car.toml      # watch it move in the 3D viewer, four times slower
-```
+1. Start Scrimmage: on Windows, the **Scrimmage** shortcut in the Start menu or on the desktop. On Linux and macOS,
+   run `scrimmage edit` in a terminal ([#181](https://github.com/Altainia/scrimmage/issues/181)).
+2. On **Pick where to start**, the Bench card's **An idea session…** opens a folder of ideas, and **New idea
+   session…** makes one. To try the examples, pick **Open ▾ › Browse…** and open `examples/bench/pinch_car.toml`.
+3. Change a number under **Change it**, and press **Run**. **Problems** lists the first problem in each part of the
+   file in one go (one per entry: each wheel, bar, hood or table), with the number it is about, and the warnings that
+   don't stop a run, such as a moving part overlapping another shape. Fixing them top to bottom works.
 
-Open the file in any text editor (or in [the Bench tab](../guide/bench-tab.md)), change a number, run it again. The folder of results is printed at the end:
-`path_side.png` is the picture, `pass.gif` the animation. **A rerun overwrites that folder**; to keep a run's pictures
-to compare with the next, give each run its own folder: `scrimmage bench run idea.toml --out idea-tight-gap`.
+The stage shows the side picture, and **Pass GIF** the animation of one piece going through. The tab also edits the
+shape in 3D, sweeps, compares and makes the gallery, all writing these same files: a bench file is plain text, and a
+change made in a text editor shows on the page too. The tab keeps a small hidden `.scrimmage-bench/` folder in the
+session folder (the run log, the pinned numbers and who is running now), which is how the page, the agent and the
+command line see each other's runs; add it to `.gitignore`. A run from the command line in that folder waits, and
+says so, while the page or the agent is running.
 
-`bench check` lists the first problem in each part of the file in one go (one per entry: each wheel, bar, hood or
-table; each names its key), not just the first in the file, and prints warnings that don't stop a run, such as a moving part overlapping another shape. Fixing them top to bottom works.
-
-**In the browser.** `scrimmage edit <folder or bench file>` opens the same ideas on [the Bench tab](../guide/bench-tab.md):
-run, change numbers, edit the shape in 3D, sweep, compare and gallery, all writing these same files. It keeps a small
-hidden `.scrimmage-bench/` folder in the session folder (the run log, the pinned numbers and who is running now), which
-is how the page, the agent and the command line see each other's runs; add it to `.gitignore`. A run from the
-command line in that folder waits, and says so, while the page or the agent is running.
+The results go in `<idea>-results/` beside the file: `path_side.png` is the picture, `pass.gif` the animation. **A
+rerun overwrites that folder** ([#192](https://github.com/Altainia/scrimmage/issues/192)). From a terminal, `scrimmage bench check FILE` and
+`scrimmage bench run FILE` do what **Problems** and **Run** do, and `scrimmage bench run FILE --out FOLDER` keeps a
+run in its own folder. `scrimmage bench view FILE` shows the run moving in a 3D window, four times slower; the Bench
+tab can't replay a run in 3D ([#189](https://github.com/Altainia/scrimmage/issues/189)).
 
 The examples in `examples/bench/` are each written as a student's idea:
 
@@ -78,8 +79,8 @@ The examples in `examples/bench/` are each written as a student's idea:
 
 ## A first bench file
 
-Two wheels, one above the other, squeeze a 2026 FUEL ball and fire it forward. Save this as `pinch.toml` and run
-`scrimmage bench run pinch.toml`:
+Two wheels, one above the other, squeeze a 2026 FUEL ball and fire it forward. Save this as `pinch.toml` in an
+idea session's folder, pick it in the Bench tab and press **Run** (or run `scrimmage bench run pinch.toml`):
 
 <!-- bench -->
 ```toml
@@ -173,7 +174,7 @@ This section is for the agent (and anyone writing a file by hand).
    student's own words, in one line. These go on the picture and in the gallery: keep the student's words.
 2. **Pick the piece.** Use the game's ball preset (`2020-power-cell`, `2022-cargo`, `2026-fuel`, or a past game's ball: see the preset table in [docs/command-line/launcher.md](../command-line/launcher.md#presets-and-their-sources)) for a foam ball. For
    anything else, a rigid custom piece (a box, a cylinder or a disc) with a rough mass. A squishy piece must be a
-   ball (see [Pieces and contact laws](#pieces-and-contact-laws)).
+   ball (see [Pieces and contact laws](#pieces-and-contact-laws); [#231](https://github.com/Altainia/scrimmage/issues/231)).
 3. **Guess sizes from the piece, and say which numbers were guessed.** Students say "two wheels", not "4 in. 40A at
    0.2 D squeeze". Good first guesses:
    - Shooter and intake wheels: 4 in. diameter, 40A tread (35A for a shooter flywheel), as wide as the piece.
@@ -362,9 +363,9 @@ The piece decides how every contact it has is worked out.
 - **Squishy** pieces are foam balls: the launcher model's laws (a power-law squeeze, in series with the tread's own
   rubber on a wheel; friction; rolling loss) on contact points MuJoCo finds. Contacts with one shape whose directions
   are within 30 degrees are merged, so a curve cut into flat pieces, or a CAD mesh, acts as one smooth surface. Balls
-  touch each other with the same law. **Squishy pieces are balls only, for now.** A squishy box, cylinder or mesh (a
-  foam ring like 2024's, a fabric cube like 2023's) is an error: use a rigid stand-in (`kind = "rigid"`, with its own
-  `stiffness`). Squishy non-ball pieces are a later project.
+  touch each other with the same law. **Squishy pieces are balls only.** A squishy box, cylinder or mesh (a foam
+  ring like 2024's, a fabric cube like 2023's) is an error: use a rigid stand-in (`kind = "rigid"`, with its own
+  `stiffness`) ([#231](https://github.com/Altainia/scrimmage/issues/231)).
 - **Rigid** pieces (toy cars, cubes, cones, discs, hard balls) use MuJoCo's own contacts. Wheel treads are compliant
   (the stock wheels' tread stiffness), and a rigid piece may carry its own contact `stiffness` (N/m) in series with
   the tread, so a pinch squeezes both: a soft plastic body at 3000 N/m takes most of the squeeze.
@@ -377,13 +378,14 @@ The piece decides how every contact it has is worked out.
   estimate), as on the range. A ring touches a wheel at many MuJoCo contact points (16 per wheel for the NOTE's face),
   and the bench spreads the stiffness over them, so held between wheels the NOTE is squeezed as hard as its
   `stiffness` says, no harder. Going through a pinch it still doesn't behave like foam (see [Known
-  limits](#known-limits)); `flex = true` makes it a soft body instead (below).
+  limits](#known-limits); [#234](https://github.com/Altainia/scrimmage/issues/234)); `flex = true` makes it a soft body instead (below).
 
 ### Flex NOTE (experimental)
 
 `flex = true` in the `[piece]` makes a ring (the 2024 NOTE, or your own `shape = "ring"`) a soft body that bends and
 squashes: MuJoCo's flex, a ring-shaped mesh of 288 small solid pieces (tetrahedra) joined at 112 points. Results
-say **experimental (MuJoCo flex)** in the headlines and the pieces table.
+say **experimental (MuJoCo flex)** in the headlines and the pieces table, because MuJoCo calls the integrator it
+runs on new and subject to change ([#324](https://github.com/Altainia/scrimmage/issues/324)).
 
 <!-- bench -->
 ```toml
@@ -414,15 +416,15 @@ size = [0.2, 0.8, 0.8]
 [the note-intake example](../../examples/blocks/note-intake/README.md), fed by a carpet plate moving at 1 m/s (the
 robot's approach speed). On a flat moving plate the flex NOTE comes up to the plate's speed from rest in under
 0.4 s (about 0.3 s at 1 m/s). Its front roller is fixed: the example's is on a sprung arm, which a bench wheel can't
-be, so the bench shows the nip at its 1.4 in gap, not how the arm opens.
+be ([#238](https://github.com/Altainia/scrimmage/issues/238)), so the bench shows the nip at its 1.4 in gap, not how the arm opens.
 
-- **It is opt-in.** Without `flex = true` nothing changes: the NOTE is the rigid stand-in, as fast as before. The
-  test range's own soft NOTE (near a robot) doesn't change the bench.
+- **It is opt-in.** Without `flex = true` the NOTE is the rigid stand-in. The test range's own soft NOTE (near a
+  robot) doesn't change the bench.
 - **It is slow: about 100 times a rigid run.** One shot through a pinch takes about half a second of computer time.
   Sweep and compare on the rigid NOTE first, then confirm the design you picked with `flex = true`: a sweep or
   compare over a flex file runs every combination at that cost, so 12 combinations take 12 flex runs. A bench holds
   at most 3 flex pieces (each parked one costs as much as a moving one), so `count` in the inlets adds up to 3 or
-  fewer. Flex NOTEs piled on each other are slower still ([Known limits](#known-limits)).
+  fewer. Flex NOTEs piled on each other are slower still ([Known limits](#known-limits); [#237](https://github.com/Altainia/scrimmage/issues/237)).
 - **Feed it on a floor.** A flex NOTE fed through the air sags: in the pinch example with no floor under the feed,
   its 12 in tail drooped while its front was in the wheels, and it left tilted 28 degrees and spinning at 25 rad/s.
   A plate under the feed, level with the NOTE's underside and ending just before the wheel, keeps it flat (as
@@ -445,12 +447,12 @@ be, so the bench shows the nip at its 1.4 in gap, not how the arm opens.
   0.5 ms, so another `timestep` fits it again on first use (up to about 20 s at 0.5 ms, longer at a smaller step)
   and caches that fit too. MuJoCo itself
   describes `discrete` as new, under active development and subject to change, so a MuJoCo update may move these
-  numbers (a test pins one shot, so a change is caught).
-- On the soft-note spike's pinch (1.5 in gap, 3000 and 5000 rpm), the flex leaves within 4% of the launcher
-  model's pinch (`launcher/pinch.py`) fed the same squeeze.
+  numbers (a test pins one shot, so a change is caught; [#324](https://github.com/Altainia/scrimmage/issues/324)).
+- On a pinch with a 1.5 in gap at 3000 and 5000 rpm (`note_pinch_flex.toml`), the flex leaves within 15% of the
+  launcher model's pinch (`launcher/pinch.py`) fed the same squeeze; a test checks it.
 
-There is no disc preset on the bench yet (the 2013 Frisbee and its flight are the disc launcher model's, a command of
-its own: [disc.md](../command-line/disc.md)). A custom rigid `shape = "disc"` (a short cylinder) works.
+There is no disc preset on the bench ([#233](https://github.com/Altainia/scrimmage/issues/233)): the 2013 Frisbee and its flight are the disc launcher model's,
+a command of its own ([disc.md](../command-line/disc.md)). A custom rigid `shape = "disc"` (a short cylinder) works.
 
 Ball presets come from `scrimmage/launcher/presets.toml`; their sources are in
 [docs/command-line/launcher.md](../command-line/launcher.md#presets-and-their-sources), and how to measure your own ball in
@@ -725,7 +727,7 @@ Flies each piece out through `outlet` from where and how it left, so the results
 with the launcher model's ball flight (drag and spin lift). A rigid piece (a NOTE, a box...) flies with its drag only:
 the drag of its shadow as it faces the air, turning as it tumbles, from its orientation and spin as it left
 (`scrimmage/launcher/rigid_aero.py`). There is no lift for a rigid piece, so a flat, backspun NOTE that really glides
-comes up short here: the drag numbers are estimates, and the result is UNCALIBRATED.
+comes up short here ([#235](https://github.com/Altainia/scrimmage/issues/235)): the drag numbers are estimates, and the result is UNCALIBRATED.
 
 | Key | Meaning | Default |
 |---|---|---|
@@ -803,6 +805,10 @@ gives a friction against foam and against rigid pieces; all are estimates
 piece ([measuring.md](../guide/measuring.md#sled-pull)).
 
 ### `[sweep]` and `[[chart]]`
+
+The Bench tab's **Sweep** tries one number at several values without changing the file. A `[sweep]` table in the
+file can vary two or more numbers at once; it runs from a terminal, with `scrimmage bench sweep FILE`
+([#190](https://github.com/Altainia/scrimmage/issues/190)).
 
 `[sweep]` lists values for dotted keys; `bench sweep` runs every combination (the first key varies slowest). List
 entries and shafts are reached by name: `"wheel.top.center"`, `"shaft.top.target_rps"`, `"curve.hood.end_deg"`,
@@ -889,12 +895,13 @@ first swept key. Charts need matplotlib; without it the table and CSV are still 
 
 ## Results
 
-`bench run` prints three to six **headlines**, then writes to `<file's folder>/<file name>-results/` (or `--out`):
+A run (**Run** in the Bench tab, or `bench run`) gives three to six **headlines**, then writes to
+`<file's folder>/<file name>-results/` (or `--out`):
 
 | File | What |
 |---|---|
 | `summary.txt` | the headlines and every table below |
-| `summary.json` | no words: how many lines the title block of `summary.txt` takes, how many headline lines follow it, that the last is the UNCALIBRATED line, whether the energy check failed, and the run's main numbers in SI with the last run's beside them (the Bench tab reads the headlines from `summary.txt` by position; a results folder from before `summary.json` shows its headlines, but no failed energy check) |
+| `summary.json` | no words: how many lines the title block of `summary.txt` takes, how many headline lines follow it, that the last is the UNCALIBRATED line, whether the energy check failed, and the run's main numbers in SI with the last run's beside them (the Bench tab reads the headlines from `summary.txt` by position) |
 | `pieces.csv` | each piece: outcome, outlet, times, exit speed, elevation, yaw, spin, tilt, exit slip, peak force, the energy check |
 | `shafts.csv` | each shaft: target, lowest speed, worst drop (%), recovery time, back to speed before the next piece, peak current, energy per piece |
 | `loads.csv` | each shape: peak contact force (N), peak impulse in one pass (N s), and where |
@@ -951,6 +958,9 @@ preset's) print as `scrimmage: warning: ...`, go in `summary.txt`, and come back
 
 ## Sweeps, comparisons and the gallery
 
+In the Bench tab, the buttons above the strip do these: **Sweep** (one number), **Compare** (tick two or more
+ideas) and **Gallery** ([bench-tab.md](../guide/bench-tab.md#other-ideas-and-session-tools)). From a terminal:
+
 ```bash
 scrimmage bench sweep pinch_sweep.toml                            # every [sweep] combination: table, CSV, charts
 scrimmage bench compare examples/bench/hood_shapes/*.toml         # the same ball, each its own feed: table, picture
@@ -967,7 +977,7 @@ scrimmage bench gallery examples/bench/hood_shapes                # one HTML pag
   ball in different places), and everything else (shapes, shafts, outlets, `[run]`) is each file's own too. So the
   piece must fit every design: one that can't take it is named before anything runs. `--feed-from maya.toml` gives
   every file Maya's `[piece]` and `[[inlet]]` instead, for variants of one design that should get exactly the same
-  feed. It prints each idea's headlines and one table, and writes `compare.csv` and `compare.png` (the side
+  feed; the Bench tab's **Compare** has no such choice ([#191](https://github.com/Altainia/scrimmage/issues/191)). It prints each idea's headlines and one table, and writes `compare.csv` and `compare.png` (the side
   pictures side by side, three to a row) to `<first file's folder>/compare-results/` or `--out`. Each picture keeps
   its own scale bar.
 - **gallery** runs every `*.toml` in the folder once (not subfolders, nor a `.fit.toml`; `[sweep]` is ignored) and writes
@@ -982,11 +992,15 @@ leave an open one alone. The agent writes and edits bench files with its own fil
 
 ## Fit for a robot
 
-A Bench idea can be the shooter on a robot. `scrimmage bench fit` runs the idea at several wheel speeds (and, for a
+A Bench idea can be the shooter on a robot. **Fit for a robot…** in the Bench tab
+([bench-tab.md](../guide/bench-tab.md#other-ideas-and-session-tools)) runs the idea at several wheel speeds (and, for a
 hood that moves on the robot, several hood angles) and writes what the ball does at each: a **fit**, a small table
 in `<idea>.fit.toml` beside the idea. A robot config's `[shooter] fit = "..."` then shoots from that table instead
 of the launcher model ([test-range.md](range-file.md#a-bench-fit-as-the-shooter)). A fit is the cheap way to shoot:
 it costs the robot nothing per ball. To put the idea itself on the robot, contacts and all, see the next section.
+
+The dialog shows the `[shooter]` line with **Copy**: paste it into the robot config yourself ([#188](https://github.com/Altainia/scrimmage/issues/188)). From a
+terminal, `scrimmage bench fit` does the same:
 
 ```bash
 scrimmage bench fit examples/bench/hooded_fuel.toml                             # 6 speeds, 40% to 120% of target_rps
@@ -995,7 +1009,7 @@ scrimmage bench fit pinch.toml --shaft top --speeds 30:90:7 --pieces 5 --out ../
 ```
 
 - **What it can fit:** an idea that shoots a ball (a `squishy` sphere piece) out of an outlet. A rigid piece, a disc
-  or a NOTE isn't fitted. With several speed-controlled shafts, `--shaft` names the one the robot's shooter motor
+  or a NOTE isn't fitted ([#239](https://github.com/Altainia/scrimmage/issues/239)). With several speed-controlled shafts, `--shaft` names the one the robot's shooter motor
   drives; the others keep their speed in proportion to it.
 - **What a point is:** the wheel at that speed as the ball meets it. A ball counts when it touched the lead shaft
   within 2% of the fastest touch in that run, so the shaft's dip from the balls before it isn't in the table (the
@@ -1012,18 +1026,17 @@ scrimmage bench fit pinch.toml --shaft top --speeds 30:90:7 --pieces 5 --out ../
   (`none_out`). Neither is called a jam: the table doesn't say why the Bench's balls stayed in.
 - **Several motors:** the robot part has one shaft, which carries the whole shot: a pinch idea's two driven shafts
   are the robot part's `count = 2`, and the table's energy is both shafts'.
-- **Always UNCALIBRATED:** the Bench takes no measurement files yet, so a fitted shooter's numbers are estimates
-  (the ball's stiffness and the tread's friction) wherever its results are reported.
+- **Always UNCALIBRATED:** a bench file can't use measurement files ([#232](https://github.com/Altainia/scrimmage/issues/232)), so a fitted shooter's numbers
+  are estimates (the ball's stiffness and the tread's friction) wherever its results are reported.
 - **The idea changes:** the fit keeps the idea's fingerprint. A robot config with a fit whose idea has changed since
   (or is gone) still loads, with a warning to fit it again, and the Bench tab's fit dialog says so above the chart.
 - **The page's limit:** the Bench tab's dialog fits at most 12 wheel speeds and 12 hood angles (each point is a whole
-  Bench run); the command has no limit.
+  Bench run); the command has no limit ([#241](https://github.com/Altainia/scrimmage/issues/241)).
 - **An idea on the robot:** with the idea itself as the launcher (`[shooter] launcher_part`, the next section),
   `scrimmage launcher aim` reads this file, `<idea>.fit.toml` beside the idea, to make its aiming table
   ([test-range.md](range-file.md#bench-ideas-at-the-ends-of-the-path)).
 
-On the Bench tab it is **Fit for a robot…** ([bench-tab.md](../guide/bench-tab.md#other-ideas-and-session-tools)). The agent
-tool is `bench_fit(path, shaft, speeds, hood_curve, hood_angles, pieces, out)`.
+The agent tool is `bench_fit(path, shaft, speeds, hood_curve, hood_angles, pieces, out)`.
 
 ## On a robot
 
@@ -1058,7 +1071,8 @@ two curves, fed one 2020 Power Cell from rest.
 
 This is where the two models differ in what they assume, not a bug in either. The launcher model holds the ball on a
 circle round the wheel; the bench lets it move outward under its own speed, so at high speed it presses harder on the
-hood and less on the wheel. Which is closer to a real shot is not known: no measured shot is available to settle it.
+hood and less on the wheel. Which is closer to a real shot is not known: no measured shot is available to settle it
+([#306](https://github.com/Altainia/scrimmage/issues/306)).
 At high wheel speeds and light squeezes, read the bench's speeds as possibly high, and compare designs at the same
 speed rather than across speeds.
 
@@ -1071,47 +1085,39 @@ built for 50 (the launcher model gives exactly 50 by construction).
 - No piece leaves with more energy than it was given (every example).
 - The same file gives the same results every time.
 
-A one-off measurement while building the bench (not repeated by the tests): a ten times smaller timestep changed
-the exit speed by 0.1%.
-
-**The design spike** (a throwaway test before the bench was built, 2026-10-30) found the same picture: within 1% of the
-launcher model at 2000 rpm, about 20% higher at 4000 rpm at 0.15 and 0.21 D and equal at 0.28 D, launch angles within
-1 to 4 degrees. It also fired a rigid toy car between two wheels: it left at 86 to 90% of the wheels' surface speed
-(the wheels slowed 9 to 12% under the load), stayed upright, and gave the same results at 1 ms and 0.1 ms steps; a
-5 mm off-center entry sent it 8 to 10 degrees off line, so guides matter. MuJoCo's own soft contacts were tried for
-foam balls and rejected: a curved hood cut into flat pieces gave exits 13 to 17% low and depended on how finely it was
-cut, which is why squishy pieces use the launcher model's laws with contacts merged.
+A ten times smaller timestep changes the exit speed by 0.1% (measured once; the tests don't repeat it).
 
 **Speed.** A foam ball takes about 0.3 s of computer time per ball (0.1 s of it the contact itself) on the
 development machine; `hooded.toml` with ten balls runs in about 3 s, with its pictures in about 4. Rigid pieces are
 faster.
 
 **What is not modeled.** Parts are rigid (no bending, no breaking); the bench reports loads only. Squishy pieces are
-balls only. Air drag inside the bench is ignored (it matters only in `[flight]`), and a rigid piece in `[flight]` has
-drag but no lift. Ball, tread and material numbers are estimates: **UNCALIBRATED**. Measure the ball's stiffness (a
+balls only ([#231](https://github.com/Altainia/scrimmage/issues/231)). Air drag inside the bench is ignored (it matters only in `[flight]`), and a rigid piece
+in `[flight]` has drag but no lift ([#235](https://github.com/Altainia/scrimmage/issues/235)). Ball, tread and material numbers are estimates: **UNCALIBRATED**. Measure the ball's stiffness (a
 squeeze test) and bounce (a drop test) first, then the
-tread's friction (a sled pull): [measuring.md](../guide/measuring.md) has each test. The bench doesn't take a measurement file
-yet: type a measured `stiffness_n` or `restitution` into the `[piece]` (the averages `scrimmage measure` prints). Its
-last line still says UNCALIBRATED, since it can't tell a typed number from an estimate.
+tread's friction (a sled pull): [measuring.md](../guide/measuring.md) has each test. A bench file can't use a measurement
+file ([#232](https://github.com/Altainia/scrimmage/issues/232)): type a measured `stiffness_n` or `restitution` into the `[piece]` (the averages the Measure tab
+shows). Its last line still says UNCALIBRATED, since it can't tell a typed number from an estimate.
 
 ### Known limits
 
 - **A rigid piece in a pinch.** A rigid NOTE squeezed between two wheels isn't foam. Held still, it is squeezed as
   hard as its `stiffness` says: the bench spreads the stiffness over the 16 contact points it makes with each wheel.
   Going through, though, the flat sides of its 24 slices strike the wheels (several hundred N, where the launcher
-  model's pinch has 19 N) and it rocks about 25 mm, so the wheels slow far more (46% against the model's 4% on the
-  dry run's 1.25 in pinch) and it leaves slower (7.1 m/s against the model's 9.6). Compare rigid-NOTE pinches with
-  each other, not with the launcher model, or use `flex = true` ([Flex NOTE](#flex-note-experimental)), which agrees
-  with the model within 4% on a quarter squeeze. (A test keeps the rigid case as a known failure.)
+  model's pinch has 19 N) and it rocks about 25 mm, so the wheels slow far more (46% against the model's 4% on a
+  1.25 in pinch) and it leaves slower (7.1 m/s against the model's 9.6). Compare rigid-NOTE pinches with each other,
+  not with the launcher model, or use `flex = true` ([Flex NOTE](#flex-note-experimental)), which agrees with the
+  model within 15% on a quarter squeeze. A test keeps the rigid case as a known failure ([#234](https://github.com/Altainia/scrimmage/issues/234)).
 - **Flex NOTEs touching each other are slow.** A flex NOTE resting flat on another makes about 900 contacts a step:
   one simulated second of two stacked NOTEs took about 12 s of computer time on the development machine, 11 s of it
   inside MuJoCo's own step, where one NOTE landing on another's rim and sliding off took about 3 s. A pinch shot is
-  unaffected (few contacts). Keep `count` low and space the feed out so flex NOTEs don't pile up.
-- **The flex NOTE is experimental**: fitted to estimates, on an integrator MuJoCo still calls new.
+  unaffected (few contacts). Keep `count` low and space the feed out so flex NOTEs don't pile up ([#237](https://github.com/Altainia/scrimmage/issues/237)).
+- **The flex NOTE is experimental**: fitted to estimates, on an integrator MuJoCo still calls new ([#324](https://github.com/Altainia/scrimmage/issues/324)).
 - **Wheels are drawn with flat sides.** With a rigid piece other than a ball, each wheel (and each CAD wheel on a
   shaft) touches it as a 64-sided prism, not a round cylinder, so the picture shows the flats. MuJoCo 4.0.1 gives a
   piece's edge only one contact on a round wheel's tread, off center, which tips the piece; the prism gives the two
-  the edge should have. The flats change a shot's speed by about half a percent. Balls still meet round wheels.
+  the edge should have. The flats change a shot's speed by about half a percent ([#297](https://github.com/Altainia/scrimmage/issues/297)). Balls still meet
+  round wheels.
 
 ### A coarser step
 
@@ -1181,7 +1187,8 @@ slots = { flywheel = "shooter" }   # the part's motor slot "flywheel" is turned 
 **Concave meshes.** MuJoCo collides a mesh as its convex hull, the shape a sheet of cling film would make round it: a
 curved hood's hull fills in the hollow the ball runs through. So the bench checks every mesh (a part's colliding
 meshes too): when its hull is more than 2% bigger than the mesh itself, it is concave and is split into convex pieces
-with [CoACD](https://github.com/SarahWeiii/CoACD), the optional extra:
+with [CoACD](https://github.com/SarahWeiii/CoACD). The Windows installer includes it. In a copy installed from
+source, it is the optional `bench` extra:
 
 ```sh
 pip install scrimmage[bench]
@@ -1223,4 +1230,4 @@ flare and hood, written as one OBJ in millimeters and split, gives the curves' e
 | `the run blew up at t = 0.4123 s: ...` | A contact is far too stiff for the timestep: a gap much smaller than the piece, or a rigid piece's `stiffness` too high. Check the squeeze, sizes and `stiffness`; a smaller `[run] timestep` can help. |
 | `scrimmage: no pictures: ...` | No OpenGL: on a machine without a GPU, `sudo apt-get install libosmesa6` and set `MUJOCO_GL=osmesa`. The tables are still written. |
 | A run takes minutes | Many foam balls touching many curve pieces is the slow case; fewer pieces (`count`) while trying ideas, more for the final numbers. |
-| `bench view` shows nothing | It needs a display; use `bench run` and `pass.gif` instead. |
+| `bench view` shows nothing | It needs a display; use **Run** and **Pass GIF** in the Bench tab instead. |

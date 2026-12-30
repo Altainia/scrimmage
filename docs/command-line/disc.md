@@ -10,6 +10,9 @@ wall by about a meter from the auto line, enough to miss the goal.
 > friction on the disc are estimates until you measure them (see [Measure these first](#measure-these-first)). Trust
 > trends ("more compression, faster exit") before absolute numbers ("10.5 m/s").
 
+The app has no tab for this model, so `scrimmage disc` runs from a terminal ([#173](https://github.com/Altainia/scrimmage/issues/173)). A robot with a disc
+shooter does run in the app: see [Disc scenario](#disc-scenario).
+
 - [Quick start](#quick-start)
 - [What is modeled](#what-is-modeled)
 - [Disc scenario](#disc-scenario)
@@ -18,7 +21,7 @@ wall by about a meter from the auto line, enough to miss the goal.
 - [Measure these first](#measure-these-first)
 - [The setup file](#the-setup-file)
 - [Reading results.csv](#reading-resultscsv)
-- [Calls made, and how to change them](#calls-made-and-how-to-change-them)
+- [Assumptions](#assumptions)
 
 ## Quick start
 
@@ -155,9 +158,9 @@ range at `auto_line_left` with 4 discs preloaded. Its robot program is the test 
 --shoot`: through autonomous it holds the shooter's PWM at a fixed output and runs the loader from a set time in
 (`--shooter-pwm 2 --shooter-output 1.0 --feed-pwm 3 --feed-at 1.5`, all flags).
 
-```bash
-scrimmage run scenarios/disc_auto_line.toml
-```
+To run it in the app, pick **Open ▾ › Browse…**, go to the `scenarios` folder and open `disc_auto_line.toml` (a
+**Scenario**). It opens in the Scenario tab: press **Run** ([the scenario editor](../guide/scenario-editor.md)). From
+a terminal, `scrimmage run scenarios/disc_auto_line.toml` does the same.
 
 The four discs leave at 13.25 m/s spinning at 900 rpm, about 1.8, 2.0, 2.2 and 2.3 s into auto, and all four score in
 the HIGH goal by 2.8 s. The checks are `by_time score.high >= 3 by t=6` and `at_end fired >= 4`
@@ -252,7 +255,8 @@ value, to be replaced by a measurement). The estimates rest on these.
 - **Field and rules** (source): the 2013 Game Manual. Section 2 "The Arena": §2.2.1 (alliance wall, 18 ft by 6.5 ft),
   §2.2.2 (AUTO LINES 108 in. either side of the center line), §2.2.3 (goal openings and heights), §2.2.5 (pyramid);
   section 3 "The Game": rule G24 (§3.2.5.4, a robot controls at most four discs); section 6 "Glossary": the AUTO ZONE
-  (between the alliance wall and the auto line). Goal depth, middle-goal spacing and pyramid position are estimates.
+  (between the alliance wall and the auto line). Goal depth, middle-goal spacing and pyramid position are estimates
+  ([#256](https://github.com/Altainia/scrimmage/issues/256)).
 - **Aerodynamics** (source): Hummel's 2003 thesis (UC Davis) and Potts and Crowther (AIAA 2002-3150), cited by page in
   `scrimmage/disc/aero.py`.
 
@@ -286,13 +290,14 @@ value, to be replaced by a measurement). The estimates rest on these.
   Robins-Magnus side force, wind, and, in the standalone model, the disc touching the goal's frame or back wall (scoring is the center crossing
   the opening). In the standalone model (`disc run`, `sweep` and `table`) discs are fed one at a time and there is no
   hopper or stack; on a disc range in the world there are the goal's frame, box and backing plate, and a hopper. Random spread (the ball launcher's `[spread]`)
-  is not included: no figures for it are published, so a run is deterministic.
+  is not included: no figures for it are published, so a run is deterministic ([#243](https://github.com/Altainia/scrimmage/issues/243)).
 - **Speed**: each disc's flight takes about a second of wall time, so a sweep of many combinations takes minutes.
   Cut `[feed] count` while exploring.
 
 ## Measure these first
 
-Three numbers set most of the answer and are estimates. Each takes an afternoon.
+Three numbers set most of the answer and are estimates. Each takes an afternoon. The Measure tab has no test for
+them: put what you measure in the setup file ([#247](https://github.com/Altainia/scrimmage/issues/247)).
 
 **Disc inertia (`[disc] izz`, `ixx`), by bifilar pendulum.** Hang the disc from two equal, parallel strings of length
 L, tied to opposite points of its rim a distance 2a apart, so it hangs level with its center of mass midway between
@@ -369,9 +374,9 @@ column's name (`landing (ft)`), as [settings.md](../guide/settings.md) says.
 `summary.md` holds the same table. `shaft.png` shows wheel group 0's speed; with a `[sweep]`, the line chart plots
 `exit_speed` against the first swept key.
 
-## Calls made, and how to change them
+## Assumptions
 
-These were decided without asking; each is a one-line change if you disagree.
+The model rests on these. Each is a one-line change in the code if a measurement says otherwise.
 
 - The launcher model is planar (x, y, spin). Out-of-plane behavior is not modeled.
 - Flight uses Hummel's 6-DOF form with Potts and Crowther and his long-flight damping, his own recommendation. Other

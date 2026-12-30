@@ -1,8 +1,7 @@
 # Fast mode (CTRE robots)
 
 Phoenix 6 simulates Talons, CANcoders and Pigeons on the wall clock, so a robot that uses them runs in real time
-under Scrimmage: never faster, and never exactly the same twice. CTRE confirmed in October 2026 that this won't
-change soon. Fast mode is the way round it for CI and quick iteration. The robot program swaps its Phoenix IO
+under Scrimmage: never faster, and never exactly the same twice. CTRE has said this won't change soon. Fast mode is the way round it for CI and quick iteration. The robot program swaps its Phoenix IO
 classes for small stand-ins built on Scrimmage's fast-mode library, which runs Talon-style control on the robot's
 simulated clock. The robot then runs in lockstep, at any speed, and repeats exactly.
 
@@ -22,23 +21,23 @@ before trusting a result that only fast mode has given.
 
 `examples/java_fastmode` is a complete sample: AdvantageKit's TalonFX swerve template (v26.0.2) with a two-Kraken
 elevator and an arm on its carriage added. Its auto drives a 2 m PathPlanner path, raises the elevator with Motion
-Magic, then swings the arm to 45 degrees.
+Magic, then swings the arm to 45 degrees. Its scenarios are `scenarios/fastmode_auto.toml` (fast mode: lockstep,
+about 3x real time) and `scenarios/fastmode_auto_phoenix.toml` (Phoenix mode: the same checks, in real time). To run
+one in the app, pick **Open ▾ › Browse…**, open it from the `scenarios` folder and press **Run** in the Scenario tab;
+from a terminal, `scrimmage run scenarios/fastmode_auto.toml`.
 
-```sh
-scrimmage run scenarios/fastmode_auto.toml            # fast mode: lockstep, about 3x real time here (WPILib 2026)
-scrimmage run scenarios/fastmode_auto_phoenix.toml    # Phoenix mode: the same checks, in real time
-```
-
-**The sample waits for PathPlanner.** Scrimmage runs on WPILib 2027, and PathPlanner has no 2027 release yet, so
-`examples/java_fastmode` is still a WPILib 2026 project and its scenarios (the two above, and the shooting and BUMP
-ones below) don't run until it is ported. The fast-mode library itself is built for WPILib 2027, so your own 2027
-project can use it now. The sample's numbers on this page (its speed, how closely the two modes agree, the
-shooting scores) were measured on WPILib 2026 runs, and will be measured again when the sample is ported.
+**The sample doesn't run on WPILib 2027.** PathPlannerLib has no 2027 release, so `examples/java_fastmode` is a
+WPILib 2026 project and its scenarios (the two above, and the shooting and BUMP ones below) don't run
+([#290](https://github.com/Altainia/scrimmage/issues/290)). The fast-mode library itself is built for WPILib 2027, so your own 2027 project can use it. The
+sample's numbers on this page (its speed, how closely the two modes agree, the shooting scores) were measured on
+WPILib 2026.
 
 ## Setting up a robot project
 
 Fast mode suits robots written AdvantageKit-style, with each subsystem's hardware behind an IO interface: the
 real IO class (Phoenix) and a fast-mode IO class (Scrimmage) implement the same interface.
+
+Steps 1 and 2 are commands: the Robot code panel can't add the library to a project ([#193](https://github.com/Altainia/scrimmage/issues/193)).
 
 1. **Build the library:** `scrimmage java build` (needs the WPILib JDK) builds the fast-mode library as well as
    the agent. Run it again after upgrading scrimmage.
@@ -54,10 +53,9 @@ real IO class (Phoenix) and a fast-mode IO class (Scrimmage) implement the same 
    !scrimmage-maven/**/*.jar
    ```
 
-   Re-run the command after upgrading scrimmage: a WPILib 2027 project needs library 0.5.0 or later, and
-   `ScrimmageCANrange` needs 0.4.0 or later (a build error "cannot find symbol ScrimmageCANrange" means the vendored
-   library is older: re-run it). For now the library travels in your repository; there is no hosted Maven
-   repository for it yet.
+   Re-run the command after upgrading scrimmage. A build error such as "cannot find symbol ScrimmageCANrange"
+   means the vendored library is older than your Scrimmage: re-run it. The library travels in your repository;
+   there is no hosted Maven repository for it ([#211](https://github.com/Altainia/scrimmage/issues/211)).
 3. **Choose the IO in `RobotContainer`** with `Scrimmage.fastMode()` (true when Scrimmage sets
    `SCRIMMAGE_MODE=fast`). From the sample:
 
@@ -118,7 +116,7 @@ takes the other binding keys). A distance sensor binds its `ScrimmageCANrange` t
 - A follower configured *opposed* turns the other way from its leader, so on a real mechanism it's mounted
   mirrored: bind it with `invert = true` in both modes.
 - `neutral` comes from the device (`KrakenSettings.brake`), so fast-mode motors don't need it. Phoenix motors do
-  (`neutral = "brake"`): Phoenix doesn't tell scrimmage.
+  (`neutral = "brake"`): Phoenix doesn't tell scrimmage ([#208](https://github.com/Altainia/scrimmage/issues/208)).
 - A bound device the robot never creates is reported as a fast-mode problem. With `--sim-mode fast`, any Phoenix
   6 device the robot still creates is reported too, since one is enough to put the run back on the wall clock.
 
@@ -173,7 +171,7 @@ with them enabled (and a fresh `TalonFXConfiguration` carries those defaults). C
 set the limits yourself. The sample sets its elevator's limits explicitly in both modes.
 
 Phoenix settings with no fast-mode equivalent are ignored: slots 1 and 2, Motion Magic Expo gains,
-torque-current limits, the supply current lower limit and time, limit switches, and so on.
+torque-current limits, the supply current lower limit and time, limit switches, and so on ([#210](https://github.com/Altainia/scrimmage/issues/210)).
 
 ### Followers
 
@@ -296,7 +294,7 @@ differ between the modes.
 **Not modeled at all:** Phoenix Pro features (TorqueCurrentFOC requests, Motion Magic Expo, Dynamic Motion Magic,
 FOC commutation, fused or synced CANcoder behavior beyond the above), slots 1 and 2, limit switches, the
 Pigeon's pitch and roll, CANcoder quantization (1/4096 rotation), CANivore timing, device faults and brownout
-behavior. `ModuleIOScrimmage` rejects TorqueCurrentFOC closed-loop output.
+behavior ([#210](https://github.com/Altainia/scrimmage/issues/210)). `ModuleIOScrimmage` rejects TorqueCurrentFOC closed-loop output.
 
 **Console:** Gradle's own console passes a task's output on in batches, seconds behind at first, which a fast
 run can outrun. So under Scrimmage the Gradle init script writes the robot's console to a file that Scrimmage reads
@@ -340,22 +338,20 @@ aims at a virtual target, the hub less the robot's velocity times the table's fl
 the drive turns to face it. It feeds only within the table's distances (1.5 to 5.75 m; it holds fire beyond), with the wheels within 2%
 of their target (for 0.06 s), the hood within 1 degree and the heading within 2 degrees, and pauses 0.2 s after
 each ball enters the launcher while the wheels recover. The environment variable `SCRIMMAGE_AUTO` picks the auto (the
-scenarios set it with `robot_env`; without it, "Drive and Raise" as before):
+scenarios set it with `robot_env`; without it, "Drive and Raise"):
 
 - `Shoot Left`, `Shoot Right`: from the range's `blue_left` / `blue_right` start, the 8 preloaded FUEL, standing.
 - `Shoot Moving`: from `blue_center`, along a line 2 m in front of the hub firing the preload on the move, through
   the left TRENCH lane (beside the BUMP, which its 2 cm bumpers can't climb) into the NEUTRAL ZONE FUEL with the
   intake running, then back toward the hub, firing what it picked up from the hub's far side.
 
-```sh
-scrimmage run scenarios/fastmode_shoot_left.toml       # also _right, _moving; _speed: Shoot Moving, no floor FUEL
-scrimmage run scenarios/fastmode_shoot_phoenix.toml    # Shoot Left in Phoenix mode: fired is checked, the score recorded
-```
+The scenarios are `scenarios/fastmode_shoot_left.toml` (also `_right` and `_moving`; `_speed` is Shoot Moving with
+no floor FUEL) and `scenarios/fastmode_shoot_phoenix.toml` (Shoot Left in Phoenix mode: fired is checked, the score
+recorded). Run them from the Scenario tab, as above.
 
 The scenarios check the firing and the score with `by_time` and read the robot's own console line, and each report
 has the per-ball table ([the test range doc](../guide/test-range.md#the-report-the-viewer-and-networktables)). Fast mode
-repeats exactly, so its thresholds are the measured values (measured on WPILib 2026, to be measured again when
-the sample is ported): Shoot Left and Right fire all 8 preloaded FUEL by about
+repeats exactly, so its thresholds are the measured values (measured on WPILib 2026): Shoot Left and Right fire all 8 preloaded FUEL by about
 2.0 s into auto and score all 8 (the last about 3.2 s in); Shoot Moving fires the 8 preloads on the move at 1.1 to 2
 m/s and scores 4 of them by 3.7 s, then collects 16 from the NEUTRAL ZONE and fires them standing, 13 of which score
 (17 in all, the last as auto ends). **Phoenix mode** runs on the wall clock, so the order of the robot loop and the
@@ -369,7 +365,7 @@ turn-acceleration limit in `ShootCommands` (`MAX_TURN_ACCEL`) keeps the swerve f
 practice, not a workaround for the sim.
 
 `AimTable.java` is made by the launcher model from the robot's config; after changing the launcher, regenerate it
-(from the repository root):
+from the repository root. The app has no button for this ([#174](https://github.com/Altainia/scrimmage/issues/174)):
 
 ```sh
 scrimmage launcher aim configs/fastmode_range.toml --goal hub_blue --distances 1.5:6.0:0.25 \
@@ -393,19 +389,17 @@ bump's 15 degree ramps). They start 1.5 m before the bump and drive 4 m, on past
 - `Over the Bump, Elevator Up`: raises the elevator to 0.9 m first, then drives at `BUMP_SPEED_ELEVATOR_UP`, 1 m/s.
 
 The speeds are the limits `scrimmage terrain sweep configs/fastmode_bump.toml --element bump` gives the robot
-([docs/guide/terrain.md](../guide/terrain.md)). Their scenarios fail if the robot leaves the ground by more than 5 cm or tips over,
+([docs/guide/terrain.md](../guide/terrain.md)); the app can't run a terrain sweep ([#175](https://github.com/Altainia/scrimmage/issues/175)). Their scenarios fail if the robot leaves the ground by more than 5 cm or tips over,
 and with the elevator up if it tilts more than 30 degrees. In simulation the environment variable
 `SCRIMMAGE_BUMP_SPEED` (m/s) replaces the speed, so a scenario can try another with `robot_env`:
 `tests/test_terrain_e2e.py` drives it at 3 m/s and checks the ground-gap check fails.
 
-```sh
-scrimmage run scenarios/fastmode_bump.toml
-scrimmage run scenarios/fastmode_bump_elevator_up.toml
-```
+Their scenarios are `scenarios/fastmode_bump.toml` and `scenarios/fastmode_bump_elevator_up.toml`; run them from the
+Scenario tab, as above.
 
 ## License position
 
-CTRE's support told us (October 2026) that writing new implementations of their C API is a derivative work and
+CTRE's support has told us that writing new implementations of their C API is a derivative work and
 prohibited, that using C functions outside their public headers could count as reverse engineering, and that
 modifying their Java bytecode is prohibited. Fast mode stays clear of all three:
 
