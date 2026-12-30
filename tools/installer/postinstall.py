@@ -1,10 +1,15 @@
 """The Windows installer's install step, run by the installed Python (`{app}\\python\\python.exe {app}\\postinstall.py`):
 
-    install --root DIR --components scrimmage[,robot][,inventor] --documents DIR [--plugins-to DIR] [--key NAME]
-            [--log FILE]
-    uninstall --root DIR [--plugins-to DIR] [--key NAME]
-    status --root DIR [--plugins-to DIR]
-    modify --root DIR --add PARTS --remove PARTS [--documents DIR] [--plugins-to DIR] [--key NAME] [--log FILE]
+    install --root DIR --components scrimmage[,robot][,inventor][,freecad] --documents DIR [--plugins-to DIR]
+            [--freecad-to DIR] [--key NAME] [--log FILE]
+    uninstall --root DIR [--plugins-to DIR] [--freecad-to DIR] [--key NAME]
+    status --root DIR [--plugins-to DIR] [--freecad-to DIR]
+    modify --root DIR --add PARTS --remove PARTS [--documents DIR] [--plugins-to DIR] [--freecad-to DIR] [--key NAME]
+           [--log FILE]
+
+--plugins-to is Inventor's ApplicationPlugins folder (default in %APPDATA%), --freecad-to the FreeCAD user folder
+(default %APPDATA%\\FreeCAD), whose Mod folders follow scrimmage.freecad_tools.mod_dirs(): each v<major>-<minor>\\Mod,
+newest first, then Mod.
 
 install: pip, offline (`--no-index --find-links root\\wheels`, pinned by root\\wheels\\constraints.txt), installs
 `root\\app` editable with the extras mcp,cad,bench plus matplotlib, and with robot also robotpy,nt, RobotPy 2027 (every
@@ -12,31 +17,45 @@ package root\\app\\tools\\robotpy2027.toml pins), the lockstep wheel and every v
 has a WPILib 2027 release (WAITING_VENDORS don't yet). Then it marks root\\app as an installed copy
 (INSTALLED_BY_SETUP), copies root\\app\\examples to documents\\Scrimmage\\examples when that isn't there yet, installs
 the Inventor add-in (taking it over from the Inventor-only installer: its Apps-list entry `--key`, default
-ScrimmageInventor, is removed when it names the same bundle) or, without inventor, removes this Scrimmage's add-in, and
-deletes root\\wheels.
+ScrimmageInventor, is removed when it names the same bundle) or, without inventor, removes this Scrimmage's add-in;
+installs the FreeCAD add-on in the newest Mod folder (and refreshes every other copy this Scrimmage owns) or, without
+freecad, removes this Scrimmage's copies; and deletes root\\wheels. Both add-ons are always attempted.
 Exit 0 when done; 1 when it failed (pip's last log lines and the log's path on stderr; root\\wheels is kept); 2 when
-Scrimmage is installed but installing the Inventor add-in failed; 3 when Scrimmage is installed but removing its add-in
-(inventor unticked on an update) failed (for 2 and 3, the reason and what to do on stderr, e.g. Inventor is running).
+Scrimmage is installed but installing an add-on failed; 3 when Scrimmage is installed but removing an add-on (unticked
+on an update) failed and no add-on install did. For 2 and 3, the reason and what to do on stderr, e.g. Inventor is
+running.
+
+Each failed add-on step also prints one line on stdout, which the installer reads (it captures stdout and stderr
+apart, so their order is lost):
+
+    ADDON-FAILED <inventor|freecad> <install|remove> <reason>
+
+the reason being the step's stderr on that one line (its line breaks turned into spaces), or `see <log>` when it said
+nothing.
 
 uninstall: removes the add-in bundle only when its Contents\\settings.json names this Scrimmage
-(root\\python\\Scripts\\scrimmage.exe); someone else's add-in is left alone.
+(root\\python\\Scripts\\scrimmage.exe), and the FreeCAD add-on copies whose INSTALLED_BY.json names it; someone else's
+are left alone. Exit 0, or 1 when either removal failed (both are attempted).
 
-status: prints the installed parts on one line, comma-separated in the order robot,inventor (an empty line when
-neither), read from the computer: robot is a scrimmage_lockstep-*.dist-info in root\\python\\Lib\\site-packages, inventor
-is an add-in bundle in the plugins folder that names this Scrimmage. Exit 0; exit 1 with a message on stderr when the
-install is broken (root\\python\\python.exe, root\\app or root\\app\\INSTALLED_BY_SETUP is missing).
+status: prints the installed parts on one line, comma-separated in the order robot,inventor,freecad (an empty line
+when none), read from the computer: robot is a scrimmage_lockstep-*.dist-info in root\\python\\Lib\\site-packages,
+inventor is an add-in bundle in the plugins folder that names this Scrimmage, freecad a copy of the add-on in one of
+the FreeCAD folder's Mod folders that names it. Exit 0; exit 1 with a message on stderr when the install is broken
+(root\\python\\python.exe, root\\app or root\\app\\INSTALLED_BY_SETUP is missing).
 
-modify: PARTS is a comma list of robot and inventor, possibly empty. It refuses a broken install (the same check as
-status; the message says to choose Repair) and appends to the log (default root\\install.log) under a "Scrimmage modify"
-line. Adding robot runs the same pip arguments as install with robot (robot_install_args), then deletes root\\wheels
-(pip failing, or the lockstep wheel or RobotPy's list missing, is exit 1: choose Repair; root\\wheels is kept); adding
-inventor installs the add-in, removing it removes this Scrimmage's add-in (only one naming this Scrimmage).
---documents is accepted and unused (nothing to copy). Removing robot runs the hidden `robot-walk --root DIR` through
-root's own Python (the installed distributions reachable from the Robot roots but not from the base roots, as JSON),
-then pip uninstall -y those and pip check; either failing is exit 1 (choose Repair). Exit 0 done, 1 failed, 2 the
-Inventor add-in install failed, 3 its removal failed.
+modify: PARTS is a comma list of robot, inventor and freecad, possibly empty. It refuses a broken install (the same
+check as status; the message says to choose Repair) and appends to the log (default root\\install.log) under a
+"Scrimmage modify" line. Adding robot runs the same pip arguments as install with robot (robot_install_args), then
+deletes root\\wheels (pip failing, or the lockstep wheel or RobotPy's list missing, is exit 1: choose Repair;
+root\\wheels is kept); adding inventor or freecad installs that add-on, removing it removes this Scrimmage's (only
+copies naming this Scrimmage). --documents is accepted and unused (nothing to copy). Removing robot runs the hidden
+`robot-walk --root DIR` through root's own Python (the installed distributions reachable from the Robot roots but not
+from the base roots, as JSON), then pip uninstall -y those and pip check; either failing is exit 1 (choose Repair).
+Exit 0 done, 1 failed, 2 an add-on install failed, 3 an add-on removal failed (and no install did), with the
+ADDON-FAILED lines as for install.
 
-Standard library only: it runs before Scrimmage is installed. Its messages are the installer's (English)."""
+Standard library only: it runs before Scrimmage is installed (status and the removal rule import
+scrimmage.freecad_tools when it is there). Its messages are the installer's (English)."""
 from __future__ import annotations
 
 import argparse
@@ -85,6 +104,28 @@ except (t.InventorError, OSError) as e:
     sys.exit(2)
 '''
 
+# run by the installed Python as
+# `python -c FREECAD_SCRIPT install|uninstall <FreeCAD user folder> <owner scrimmage.exe>`
+FREECAD_SCRIPT = '''
+import sys
+from pathlib import Path
+from scrimmage import freecad_tools as t
+action, base, owner = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
+try:
+    if action == "install":
+        dest = t.install(base=base)
+        for d in t.mod_dirs(base):
+            if d != dest.parent and t.owned_by(d / t.ADDON_NAME, owner):
+                t.install(to=d)
+        print(f"Installed the FreeCAD add-on in {dest}.")
+    else:
+        for path in t.uninstall(base=base, owner=owner):
+            print(f"Removed the FreeCAD add-on from {path}.")
+except (t.FreeCADError, OSError) as e:
+    print(e, file=sys.stderr)
+    sys.exit(2)
+'''
+
 
 def robotpy_packages(app: Path) -> list[str]:
     """RobotPy 2027's packages as name==version, from app's tools\\robotpy2027.toml (tools/robotpy_wheels.py's lock)."""
@@ -103,6 +144,11 @@ def _scrimmage(root: Path) -> Path:
 def _plugins_dir() -> Path:
     appdata = os.environ.get("APPDATA")
     return (Path(appdata) if appdata else Path.home() / "AppData" / "Roaming") / "Autodesk" / "ApplicationPlugins"
+
+
+def _freecad_dir() -> Path:
+    appdata = os.environ.get("APPDATA")
+    return (Path(appdata) if appdata else Path.home() / "AppData" / "Roaming") / "FreeCAD"
 
 
 def _env() -> dict[str, str]:
@@ -140,6 +186,24 @@ def _run_inventor(root: Path, action: str, plugins_to: Path, key: str, log: Path
     return r.returncode
 
 
+def _run_freecad(root: Path, action: str, freecad_to: Path, log: Path) -> int:
+    """`scrimmage freecad install|uninstall` through the installed Scrimmage (freecad_tools, FREECAD_SCRIPT) on the
+    FreeCAD user folder freecad_to, so the copy's INSTALLED_BY.json names root\\python\\Scripts\\scrimmage.exe."""
+    if not _python(root).is_file():
+        print(f"{_python(root)} is missing.", file=sys.stderr)
+        return 1
+    r = subprocess.run([str(_python(root)), "-c", FREECAD_SCRIPT, action, str(freecad_to), str(_scrimmage(root))],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL,
+                       env=_env())
+    with open(log, "a", encoding="utf-8", errors="replace") as f:
+        f.write(f"> freecad {action} {freecad_to}\n{r.stdout}{r.stderr}")
+    if r.stdout:
+        print(r.stdout, end="")
+    if r.stderr:
+        print(r.stderr, end="", file=sys.stderr)
+    return r.returncode
+
+
 def _same_file(a: str | Path, b: str | Path) -> bool:
     return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
 
@@ -158,6 +222,114 @@ def _uninstall_rule(root: Path, plugins_to: Path, key: str, log: Path) -> int:
     if not bundle.is_dir() or not _ours(root, bundle):
         return 0
     return _run_inventor(root, "uninstall", plugins_to, key, log)
+
+
+def _freecad_owned(root: Path, freecad_to: Path) -> bool:
+    """Some Mod folder of the FreeCAD user folder freecad_to holds a copy of the add-on naming this Scrimmage. False
+    when scrimmage.freecad_tools can't be imported. install's Python started before pip wrote the editable install's
+    .pth (python\\ is fresh on every update), so root\\app, this Scrimmage's code, is looked in too."""
+    app = str(root / "app")
+    added = app not in sys.path
+    if added:
+        sys.path.append(app)
+    try:
+        from scrimmage import freecad_tools
+    except ImportError:
+        return False
+    finally:
+        if added:
+            sys.path.remove(app)
+    return any(freecad_tools.owned_by(d / freecad_tools.ADDON_NAME, _scrimmage(root))
+               for d in freecad_tools.mod_dirs(freecad_to))
+
+
+def _freecad_uninstall_rule(root: Path, freecad_to: Path, log: Path) -> int:
+    if not _freecad_owned(root, freecad_to):
+        return 0
+    return _run_freecad(root, "uninstall", freecad_to, log)
+
+
+def _addon_failed(part: str, action: str, reason: str, log: Path | None = None) -> None:
+    """The line on stdout the installer reads: `ADDON-FAILED <part> <install|remove> <reason>`, the reason on one line
+    (`see <log>` when it is empty)."""
+    reason = re.sub(r"\r\n|\n|\r", " ", reason).strip()
+    if not reason:
+        reason = f"see {log}" if log is not None else "no reason given"
+    print(f"ADDON-FAILED {part} {action} {reason}", flush=True)
+
+
+class _Tee:
+    """A stream that writes through to another and keeps what was written."""
+
+    def __init__(self, stream):
+        self.stream, self.parts = stream, []
+
+    def write(self, text: str) -> int:
+        self.parts.append(text)
+        return self.stream.write(text)
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+
+def _step(run, *args) -> tuple[int, str]:
+    """run(*args)'s exit code and what it wrote to stderr (still shown)."""
+    tee = _Tee(sys.stderr)
+    sys.stderr = tee
+    try:
+        code = run(*args)
+    finally:
+        sys.stderr = tee.stream
+    return code, "".join(tee.parts)
+
+
+def _addon_steps(root: Path, add: set[str], remove: set[str], plugins_to: Path, freecad_to: Path, key: str,
+                 log: Path) -> list[tuple[str, str]]:
+    """Install the add-ons in add and remove this Scrimmage's of those in remove, Inventor's then FreeCAD's, each
+    attempted whatever the other did. The failed steps as (part, install|remove), each with its ADDON-FAILED line."""
+    steps = {
+        ("inventor", "install"): lambda: _run_inventor(root, "install", plugins_to, key, log),
+        ("inventor", "remove"): lambda: _uninstall_rule(root, plugins_to, key, log),
+        ("freecad", "install"): lambda: _run_freecad(root, "install", freecad_to, log),
+        ("freecad", "remove"): lambda: _freecad_uninstall_rule(root, freecad_to, log),
+    }
+    failed = []
+    shown_log = None if log == Path(os.devnull) else log     # uninstall keeps no log
+    for part in ("inventor", "freecad"):
+        action = "install" if part in add else "remove" if part in remove else None
+        if action is None:
+            continue
+        code, err = _step(steps[part, action])
+        if code != 0:
+            _addon_failed(part, action, err, shown_log)
+            failed.append((part, action))
+    return failed
+
+
+# what to do when an add-on step failed, for modify; install says "Scrimmage is installed, but <it>"
+HINTS = {
+    ("inventor", "install"): "The Inventor add-in step didn't finish (above). Close Inventor, then in the Scrimmage "
+                             "terminal run: scrimmage inventor install",
+    ("inventor", "remove"): "Removing the Inventor add-in didn't finish (above). Close Inventor, then run the "
+                            "Scrimmage installer again, or in the Scrimmage terminal run: scrimmage inventor uninstall",
+    ("freecad", "install"): "The FreeCAD add-on step didn't finish (above). Run the Scrimmage installer again, or in "
+                            "the Scrimmage terminal run: scrimmage freecad install",
+    ("freecad", "remove"): "Removing the FreeCAD add-on didn't finish (above). Run the Scrimmage installer again, or "
+                           "in the Scrimmage terminal run: scrimmage freecad uninstall",
+}
+INSTALL_HINTS = {**{k: f"Scrimmage is installed, but {v[0].lower()}{v[1:]}" for k, v in HINTS.items()},
+                 # today's wording
+                 ("inventor", "remove"): "Scrimmage is installed, but removing its Inventor add-in didn't finish "
+                                         "(above). Close Inventor, then run the Scrimmage installer again, or in the "
+                                         "Scrimmage terminal run: scrimmage inventor uninstall"}
+
+
+def _addon_exit(failed: list[tuple[str, str]], hints: dict[tuple[str, str], str]) -> int:
+    """Print each failed step's hint on stderr; 2 when an install failed, else 3 when a removal did, else 0."""
+    for step in failed:
+        print(hints[step], file=sys.stderr)
+    actions = {action for _, action in failed}
+    return 2 if "install" in actions else 3 if actions else 0
 
 
 def _tail(log: Path) -> str:
@@ -209,13 +381,13 @@ def robot_install_args(root: Path, robot: bool = True) -> list[str]:
 def _install(a) -> int:
     root = Path(os.path.abspath(a.root))
     components = {c.strip() for c in a.components.split(",") if c.strip()}
-    unknown = components - {"scrimmage", "robot", "inventor"}
+    unknown = components - {"scrimmage", *PARTS}
     if "scrimmage" not in components or unknown:
-        print(f"--components must name scrimmage, and only scrimmage, robot and inventor: {a.components}",
+        print(f"--components must name scrimmage, and only scrimmage, robot, inventor and freecad: {a.components}",
               file=sys.stderr)
         return 1
     log = Path(os.path.abspath(a.log)) if a.log else root / "install.log"
-    plugins_to = Path(os.path.abspath(a.plugins_to)) if a.plugins_to else _plugins_dir()
+    plugins_to, freecad_to = _addon_folders(a)
     wheels, app = root / "wheels", root / "app"
     try:
         log.parent.mkdir(parents=True, exist_ok=True)
@@ -231,24 +403,13 @@ def _install(a) -> int:
             return 1
         (app / MARKER).write_text("Installed by the Scrimmage installer (ScrimmageSetup).\n", encoding="utf-8")
         _copy_to_documents(root, Path(os.path.abspath(a.documents)))
-        if "inventor" in components:
-            addin = _run_inventor(root, "install", plugins_to, a.key, log)
-        else:
-            addin = _uninstall_rule(root, plugins_to, a.key, log)
+        addons = {"inventor", "freecad"}
+        failed = _addon_steps(root, components & addons, addons - components, plugins_to, freecad_to, a.key, log)
         shutil.rmtree(wheels, ignore_errors=True)
     except OSError as e:
         print(f"Installing Scrimmage failed: {e}. The log: {log}", file=sys.stderr)
         return 1
-    if addin != 0 and "inventor" in components:
-        print("Scrimmage is installed, but the Inventor add-in step didn't finish (above). Close Inventor, then in "
-              "the Scrimmage terminal run: scrimmage inventor install", file=sys.stderr)
-        return 2
-    if addin != 0:
-        print("Scrimmage is installed, but removing its Inventor add-in didn't finish (above). Close Inventor, then "
-              "run the Scrimmage installer again, or in the Scrimmage terminal run: scrimmage inventor uninstall",
-              file=sys.stderr)
-        return 3
-    return 0
+    return _addon_exit(failed, INSTALL_HINTS)
 
 
 def _broken(root: Path) -> str | None:
@@ -259,15 +420,23 @@ def _broken(root: Path) -> str | None:
     return None
 
 
-def installed_parts(root: Path, plugins_to: Path) -> list[str]:
-    """The optional parts the computer really has, in the order robot, inventor."""
+def installed_parts(root: Path, plugins_to: Path, freecad_to: Path) -> list[str]:
+    """The optional parts the computer really has, in the order robot, inventor, freecad."""
     parts = []
     if any((root / "python" / "Lib" / "site-packages").glob("scrimmage_lockstep-*.dist-info")):
         parts.append("robot")
     bundle = plugins_to / BUNDLE
     if bundle.is_dir() and _ours(root, bundle):
         parts.append("inventor")
+    if _freecad_owned(root, freecad_to):
+        parts.append("freecad")
     return parts
+
+
+def _addon_folders(a) -> tuple[Path, Path]:
+    """(Inventor's plugins folder, the FreeCAD user folder) from --plugins-to and --freecad-to, or their defaults."""
+    return (Path(os.path.abspath(a.plugins_to)) if a.plugins_to else _plugins_dir(),
+            Path(os.path.abspath(a.freecad_to)) if a.freecad_to else _freecad_dir())
 
 
 def _status(a) -> int:
@@ -276,12 +445,11 @@ def _status(a) -> int:
     if problem:
         print(problem, file=sys.stderr)
         return 1
-    plugins_to = Path(os.path.abspath(a.plugins_to)) if a.plugins_to else _plugins_dir()
-    print(",".join(installed_parts(root, plugins_to)))
+    print(",".join(installed_parts(root, *_addon_folders(a))))
     return 0
 
 
-PARTS = ("robot", "inventor")
+PARTS = ("robot", "inventor", "freecad")
 
 
 def _parts(text: str) -> set[str]:
@@ -392,7 +560,7 @@ def _modify(a) -> int:
     root = Path(os.path.abspath(a.root))
     add, remove = _parts(a.add), _parts(a.remove)
     if (add | remove) - set(PARTS) or add & remove:
-        print(f"--add and --remove must name robot and inventor, each at most once: add {a.add!r}, remove "
+        print(f"--add and --remove must name robot, inventor and freecad, each at most once: add {a.add!r}, remove "
               f"{a.remove!r}", file=sys.stderr)
         return 1
     problem = _broken(root)
@@ -400,8 +568,7 @@ def _modify(a) -> int:
         print(f"{problem} Run the installer again and choose Repair.", file=sys.stderr)
         return 1
     log = Path(os.path.abspath(a.log)) if a.log else root / "install.log"
-    plugins_to = Path(os.path.abspath(a.plugins_to)) if a.plugins_to else _plugins_dir()
-    addin = 0
+    plugins_to, freecad_to = _addon_folders(a)
     try:
         log.parent.mkdir(parents=True, exist_ok=True)
         with open(log, "a", encoding="utf-8") as f:
@@ -429,27 +596,19 @@ def _modify(a) -> int:
                       f"log:\n{_tail(log)}\n\nThe whole log: {log}", file=sys.stderr)
                 return 1
             shutil.rmtree(root / "wheels", ignore_errors=True)
-        if "inventor" in add:
-            addin = 2 if _run_inventor(root, "install", plugins_to, a.key, log) != 0 else 0
-        elif "inventor" in remove:
-            addin = 3 if _uninstall_rule(root, plugins_to, a.key, log) != 0 else 0
+        failed = _addon_steps(root, add, remove, plugins_to, freecad_to, a.key, log)
     except OSError as e:
         print(f"Changing Scrimmage's parts failed: {e}. The log: {log}", file=sys.stderr)
         return 1
-    if addin == 2:
-        print("The Inventor add-in step didn't finish (above). Close Inventor, then in the Scrimmage terminal run: "
-              "scrimmage inventor install", file=sys.stderr)
-    elif addin == 3:
-        print("Removing the Inventor add-in didn't finish (above). Close Inventor, then run the Scrimmage installer "
-              "again, or in the Scrimmage terminal run: scrimmage inventor uninstall", file=sys.stderr)
-    return addin
+    return _addon_exit(failed, HINTS)
 
 
 def _uninstall(a) -> int:
     root = Path(os.path.abspath(a.root))
-    plugins_to = Path(os.path.abspath(a.plugins_to)) if a.plugins_to else _plugins_dir()
+    plugins_to, freecad_to = _addon_folders(a)
     # no log file: the uninstaller removes root afterwards, and a file it didn't install would keep the folder
-    return 0 if _uninstall_rule(root, plugins_to, a.key, Path(os.devnull)) == 0 else 1
+    failed = _addon_steps(root, set(), {"inventor", "freecad"}, plugins_to, freecad_to, a.key, Path(os.devnull))
+    return 1 if failed else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -464,24 +623,28 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(dest="command", required=True)
     i = sub.add_parser("install")
     i.add_argument("--root", required=True, help="the install folder (holding python, app and wheels)")
-    i.add_argument("--components", required=True, help="scrimmage[,robot][,inventor]")
+    i.add_argument("--components", required=True, help="scrimmage[,robot][,inventor][,freecad]")
     i.add_argument("--documents", required=True, help="the Documents folder (examples go to <it>\\Scrimmage)")
     i.add_argument("--plugins-to", help="Inventor's ApplicationPlugins folder (default: in %%APPDATA%%)")
+    i.add_argument("--freecad-to", help="the FreeCAD user folder (default: %%APPDATA%%\\FreeCAD)")
     i.add_argument("--key", default=DEFAULT_KEY, help="the Inventor-only installer's Apps-list entry to take over")
     i.add_argument("--log", help="the install log (default: <root>\\install.log)")
     u = sub.add_parser("uninstall")
     u.add_argument("--root", required=True)
     u.add_argument("--plugins-to")
+    u.add_argument("--freecad-to")
     u.add_argument("--key", default=DEFAULT_KEY)
     t = sub.add_parser("status")
     t.add_argument("--root", required=True)
     t.add_argument("--plugins-to")
+    t.add_argument("--freecad-to")
     m = sub.add_parser("modify")
     m.add_argument("--root", required=True)
-    m.add_argument("--add", default="", help="comma list of robot, inventor (may be empty)")
-    m.add_argument("--remove", default="", help="comma list of robot, inventor (may be empty)")
+    m.add_argument("--add", default="", help="comma list of robot, inventor, freecad (may be empty)")
+    m.add_argument("--remove", default="", help="comma list of robot, inventor, freecad (may be empty)")
     m.add_argument("--documents", help="accepted for the installer's uniform command line; unused")
     m.add_argument("--plugins-to")
+    m.add_argument("--freecad-to")
     m.add_argument("--key", default=DEFAULT_KEY)
     m.add_argument("--log", help="the log to append to (default: <root>\\install.log)")
     w = sub.add_parser("robot-walk")   # internal: _modify runs it with root's Python
