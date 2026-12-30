@@ -262,10 +262,163 @@ def test_iss_parts_change_leaves_other_shortcuts_alone():
     assert icons
     for e in icons:
         if e["name"] == r"{group}\Build Scrimmage's Java support":
-            assert "check" not in e and e["components"] == "robot"
+            # Robot code's shortcut: on a parts change only when Robot code is being added
+            assert e["components"] == "robot" and e.get("check") == "JavaShortcut"
         else:
             assert e.get("check") == "OtherShortcuts", e["name"]
     assert re.search(r"Result\s*:=\s*not ModifyMode;", _function("OtherShortcuts"))
+    assert re.search(r"Result\s*:=\s*\(?not ModifyMode\)? or AddingRobot;", _function("JavaShortcut"))
+
+
+def _procedure(name: str) -> str:
+    m = re.search(r"(?:procedure|function) " + re.escape(name) + r"\b.*?\nend;", _code(), re.S)
+    assert m, f"{name} is missing from [Code]"
+    return m.group(0)
+
+
+def _messages() -> dict[str, str]:
+    return dict(line.split("=", 1) for line in _sections()["custommessages"])
+
+
+def test_iss_maintenance_page_offers_what_fits():
+    """Run again, the installer reads its own Apps-list entry and its first page offers the choices that fit the
+    installed version against this one (the spec's table), worded as the spec quotes."""
+    code = _code()
+    guid = _setup()["appid"].removeprefix("{")          # {{GUID} in [Setup] is {GUID}
+    assert "'Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" + guid + "_is1'" in code
+    reads = _procedure("InitializeSetup")
+    for value in ("DisplayVersion", "InstallLocation", "UninstallString", "Inno Setup: Selected Components"):
+        assert re.search(r"RegQueryStringValue\(HKCU, UNINSTALL_KEY, '" + re.escape(value) + "'", code), value
+    # an entry whose folder is gone is a first install; broken: python.exe, app\ or its marker missing
+    assert "DirExists(InstalledDir)" in reads
+    broken = _function("InstallBroken")
+    for part in (r"'\python\python.exe'", r"'\app'", r"'\app\INSTALLED_BY_SETUP'"):
+        assert part in broken, part
+    # Uninstall only when the registered uninstaller is there
+    assert re.search(r"FileExists\(UninstallExe\)", code)
+
+    # versions: the numeric part as the preprocessor cuts it, then the whole string
+    numeric = _function("NumericPart")
+    assert "'0123456789.'" in numeric
+    compare = _function("CompareVersions")
+    assert "NumericPart(" in compare and "StrToVersion(" in compare and "ComparePackedVersion(" in compare
+    assert "VC_SAME" in compare and "VC_NEWER" in compare and "VC_OLDER" in compare
+
+    # the choices, in order, per case (the spec's table); broken: the row's full install, then Uninstall
+    choices = _function("ChoicesFor")
+    broken, whole = re.search(r"if IsBroken then(.*?)\n  else(.*?)\n  if not UninstallOK then", choices, re.S).groups()
+    row = r"(VC_\w+):\s*Result\s*:=\s*'([a-z,]+)';"
+    assert dict(re.findall(row, broken)) == {"VC_OLDER": "upgrade,uninstall", "VC_SAME": "repair,uninstall",
+                                             "VC_NEWER": "replace,uninstall"}
+    assert dict(re.findall(row, whole)) == {"VC_OLDER": "upgrade,uninstall", "VC_SAME": "parts,repair,uninstall",
+                                            "VC_NEWER": "uninstall,replace"}
+    assert re.search(r"if not UninstallOK then\s*Result := PartsMinus\(Result, 'uninstall'\);", choices)
+
+    # the page: radio buttons after (the disabled) Welcome, skipped on a first install; the first choice selected
+    assert re.search(r"CreateInputOptionPage\(wpWelcome,.*True, False\)", code, re.S)
+    skip = _procedure("ShouldSkipPage")
+    assert re.search(r"PageID = MaintPage\.ID then\s*Result := not ShowMaintenance", skip)
+    assert re.search(r"ShowMaintenance := Installed and not WizardSilent", code)
+    assert "SelectedValueIndex := 0" in code
+
+    messages = _messages()
+    assert messages["MaintenanceHeading"] == "Scrimmage %1 is installed. This installer is Scrimmage %2."
+    assert messages["ChoiceUpgrade"] == "Upgrade to %1"
+    assert messages["ChoiceParts"] == "Add or remove parts"
+    assert messages["ChoiceRepair"] == "Repair"
+    assert messages["ChoiceUninstall"] == "Uninstall"
+    assert messages["ChoiceReplace"] == "Replace with this older version"
+    assert messages["ChoicePartsNote"] == "Tick or untick Robot code and the Inventor add-in. Nothing else changes."
+    assert messages["ChoiceRepairNote"] == ("Installs this version again with the same parts (a few minutes). Your "
+                                            "files and settings stay.")
+    assert messages["ChoiceUninstallNote"] == "Removes Scrimmage. Documents\\Scrimmage and your settings stay."
+    for name in ("Upgrade", "Parts", "Repair", "Uninstall", "Replace"):
+        assert f"CustomMessage('Choice{name}')" in code and f"CustomMessage('Choice{name}Note')" in code, name
+    # Add or remove parts is the maintenance page's choice; Repair, Upgrade and Replace are full installs
+    nxt = _procedure("NextButtonClick")
+    assert re.search(r"ModifyMode := Choice = 'parts';", nxt)
+
+
+def test_iss_silent_runs_stay_full_installs_unless_modify():
+    """Silent runs never see the page: without /MODIFY a full install as today; with it, a parts change, refused
+    (InitializeSetup fails, logged) unless the same version is installed and whole."""
+    code = _code()
+    find = _function("HasSwitch")
+    assert "ParamStr(I)" in find and "ParamCount" in find and "CompareText(" in find
+    setup = _procedure("InitializeSetup")
+    assert "HasSwitch('/MODIFY')" in setup
+    m = re.search(r"if WizardSilent and HasSwitch\('/MODIFY'\) then\s*begin(.*?)\n  end;", setup, re.S)
+    assert m, "the silent /MODIFY branch"
+    branch = m.group(1)
+    for reason in ("not Installed", "Broken", "VersionCase <> VC_SAME"):
+        assert reason in branch, reason
+    assert branch.count("Result := False") >= 3 and branch.count("Log(") >= 3
+    assert "ModifyMode := True" in branch
+    # ModifyMode is set only there and by the page's choice
+    assert len(re.findall(r"ModifyMode := ", code)) == 2
+    # the interactive "Nothing to change" check is off in silent mode
+    assert _messages()["NothingToChange"] == "Nothing to change: tick or untick a part, or Cancel."
+    nxt = _procedure("NextButtonClick")
+    m = re.search(r"if \(CurPageID = wpSelectComponents\) and ModifyMode and not WizardSilent\s+and "
+                  r"\(PartsMinus\(PartsNow, PartsBefore\) = ''\) and \(PartsMinus\(PartsBefore, PartsNow\) = ''\) "
+                  r"then\s*begin\s*MsgBox\(CustomMessage\('NothingToChange'\)", nxt)
+    assert m
+    assert code.count("CustomMessage('NothingToChange')") == 1
+    # a silent parts change with nothing to change says so in the log
+    assert "Nothing to change" in _procedure("CurStepChanged")
+    # no Tasks page for a parts change
+    skip = _procedure("ShouldSkipPage")
+    assert re.search(r"PageID = wpSelectTasks then\s*Result := ModifyMode", skip)
+
+
+def test_iss_parts_page_ticks_what_is_installed():
+    """The parts page is pre-ticked from postinstall's status (what the computer has), Inno's record when it can't
+    run; the Ready page and finish page say what a parts change adds and removes."""
+    code = _code()
+    status = _function("RunStatus")
+    assert r"'\python\python.exe'" in status and r"'\postinstall.py'" in status
+    assert "' status --root '" in status and "ExecAndCaptureOutput(" in status
+    assert "'-E -s '" in status
+    setup = _procedure("InitializeSetup")
+    # status when the install is whole; Inno's record when it's broken or status can't run
+    assert re.search(r"if not Broken then\s*StatusOK := RunStatus;\s*if StatusOK then\s*PartsBefore := StatusParts"
+                     r"\s*else\s*PartsBefore := RecordParts;", setup)
+    assert "StatusParts := Line" in status
+    wizard = _procedure("InitializeWizard")
+    assert "WizardSelectComponents(" in wizard
+    ticks = _function("StatusTicks")
+    assert "'!robot'" in ticks and ",!inventor'" in ticks and "if InventorInstalled then" in ticks
+    # silent: /COMPONENTS (or, for a full install, Inno's record) decides; interactive: always the computer's
+    assert re.search(r"StatusOK and \(not WizardSilent or \(ModifyMode and not HasSwitchValue\('/COMPONENTS='\)\)\)",
+                     wizard)
+    # Ready page: Add / Remove, an Inventor add-in Inno no longer offers named as removed
+    memo = _procedure("UpdateReadyMemo")
+    assert "'Add: '" in memo and "'Remove: '" in memo and "'nothing'" in memo
+    messages = _messages()
+    assert messages["PartInventorGone"] == "Inventor add-in (Inventor wasn't found)"
+    assert "CustomMessage('PartInventorGone')" in code
+    # finish page
+    for name, text in (("RobotAdded", "Robot code was added."), ("RobotRemoved", "Robot code was removed."),
+                       ("InventorAdded", "The Inventor add-in was added."),
+                       ("InventorRemoved", "The Inventor add-in was removed.")):
+        assert messages[name] == text
+        assert f"CustomMessage('{name}')" in _procedure("CurPageChanged"), name
+
+
+def test_iss_uninstall_hands_over_to_the_uninstaller():
+    """Uninstall starts the registered uninstaller (its own "are you sure?") and closes Setup without asking "Exit
+    Setup?" and without an error."""
+    code = _code()
+    assert re.search(r"UninstallExe := RemoveQuotes\(", code)
+    nxt = _procedure("NextButtonClick")
+    m = re.search(r"if Choice = 'uninstall' then\s*begin(.*?)\n    end", nxt, re.S)
+    assert m
+    body = m.group(1)
+    assert re.search(r"Exec\(UninstallExe, '', '', SW_SHOW, ewNoWait, ResultCode\)", body)
+    assert body.index("Uninstalling := True") < body.index("WizardForm.Close")
+    assert "Result := False" in body
+    cancel = _procedure("CancelButtonClick")
+    assert re.search(r"if Uninstalling then\s*Confirm := False", cancel)
 
 
 def test_workflow_checks_tag_against_pyproject():
