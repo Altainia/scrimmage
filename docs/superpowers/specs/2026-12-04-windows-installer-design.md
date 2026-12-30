@@ -145,6 +145,9 @@ ticks; Python packages reinstalled from the new `wheels\`. Settings (`%APPDATA%\
 `Documents\Scrimmage` and part files are untouched. If Scrimmage is running (its console window open), the installer
 asks to close it first (Inno's restart-manager / close-applications support on `python\` files).
 
+Running the installer again (upgrade, add or remove parts, repair, uninstall) is specified in
+`2026-12-30-installer-maintenance-design.md`.
+
 ### Installed-copy messages
 
 `scrimmage` knows it is an installed copy when `app\` has a marker file the installer writes

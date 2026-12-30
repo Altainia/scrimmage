@@ -129,10 +129,10 @@ doesn't come back), and the desktop shortcut's `[InstallDelete]` line is skipped
   that installs packages). `postinstall.py` and `scrimmage.ico` are written as today.
 - **The payload's order.** With `SolidCompression=yes`, Inno decompresses everything stored before a file it extracts,
   even files it skips; today postinstall.py comes last, so any parts change would unpack all ~190 MB. `[Files]` is
-  reordered so `scrimmage.ico` and `postinstall.py` come first and `wheels\` starts its own solid block
-  (`solidbreak`), with `python\` and `app\` after. The install step still runs from postinstall.py's `AfterInstall`,
-  but on the last `[Files]` entry, a tiny file stored at the end of its own block, so every file is in place when it
-  runs. *(Builder: keep the step in an `AfterInstall`. An exception there rolls the install back before Inno writes its
+  reordered so `scrimmage.ico` comes first, `wheels\` is in its own solid block (`solidbreak`), and `python\` then
+  `app\` are in another. `postinstall.py` comes last, in its own solid block, and carries the `AfterInstall` step: the
+  install step runs on the last `[Files]` entry, a tiny file stored at the end of its own block, so every file is in
+  place when it runs. *(Builder: keep the step in an `AfterInstall`. An exception there rolls the install back before Inno writes its
   record. In `CurStepChanged(ssPostInstall)` the record would already be written. Check the first-install size and
   time against today's.)*
 - **A running Scrimmage.** The shortcuts run `python\python.exe`, not `scrimmage.exe`. Today Inno catches a running
