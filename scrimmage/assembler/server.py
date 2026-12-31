@@ -205,7 +205,13 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
   POST /api/bench/compare          -> body {files: [two or more different ideas]}: as `bench compare` (the first
         idea's piece, each idea's own feed); compare.csv and compare.png in a new dated folder in <folder>/compare-results/ (as a sweep's). {ok: true, id}; 200
         {ok: false, errors} as for run.
-  POST /api/bench/remove_result    -> body {id: a kept result's id}: takes that sweep or compare off the list (a
+  POST /api/bench/keep_run         -> body {file, run: the idea's latest.run, name?: at most 80 characters}: copies
+        that run's results into a new dated folder, <folder>/<stem>-kept/<YYYYMMDD-HHMMSS>[-n]/, and lists it (a
+        "keep" log event) among the state's `results` (kind "keep", with label, headlines, numbers, gif; never the
+        `result`). No limit on how many. {ok: true, already} (already: that run was kept before, nothing copied);
+        200 {ok: false, errors} when the run isn't the latest any more, or didn't finish; 409 while anyone holds the
+        run lock. Each latest has run, keepable and kept.
+  POST /api/bench/remove_result    -> body {id: a kept result's id}: takes that sweep, compare or kept run off the list (a
         "remove" event in the session log, so it no longer counts toward the 10) and deletes its folder when it is
         its own (a dated folder the page made); a terminal's or the agent's folder is left. {ok: true, deleted};
         404 for an id that isn't a kept result (only kept results' folders can be deleted); 409 while a job runs.

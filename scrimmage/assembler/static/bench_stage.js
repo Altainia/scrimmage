@@ -33,9 +33,9 @@ export function picture(path, stamp) {
 }
 
 // The pictures of what the stage shows: {main, gif} paths. The session's result (a sweep or compare) shows its
-// chart, as the server names it; an idea's run its side path and pass GIF.
+// chart, as the server names it; an idea's run, or a kept one, its side path and pass GIF.
 function stagePictures(lt, result) {
-  if (result) return { main: (result.pictures || [])[0] || null, gif: null };
+  if (result) return { main: (result.pictures || [])[0] || null, gif: result.gif || null };
   const p = (lt && lt.pictures) || {};
   return { main: p.path_side || null, gif: p.pass_gif || null };
 }
@@ -113,12 +113,18 @@ export function sinceLine(now, was) {
 
 export const listOf = (xs) => (xs.length < 2 ? xs.join("") : t("{list} and {last}", { list: xs.slice(0, -1).join(", "), last: xs[xs.length - 1] }));
 
-// The stage's words for the session's result: {name, author, idea, changed, failed}.
+// The stage's words for the result on it (a sweep, a comparison or a kept run): {name, author, idea, changed, failed}.
 export function resultWords(r) {
   const names = r.files.map(ideaName);
   const authors = [...new Set(r.files.map((f) => (ideaOf(f) || {}).author).filter(Boolean))];
   const by = who(r.source);
   const keys = r.table ? r.table.columns.filter((c) => !COLUMN[c]) : [];
+  if (r.kind === "keep") {
+    const name = names[0] || t("An idea");
+    return { name: r.label ? t("{name}: {label}", { name, label: r.label }) : t("{name}, kept run", { name }),
+      author: listOf(authors) || t("someone"), idea: t("A kept run: its numbers and pictures as they were when it ran."),
+      changed: r.t ? DID.run({ who: by, ago: ago(r.t) }) : "", failed: (why) => t("The run failed: {why}", { why }) };
+  }
   if (r.kind === "compare") {
     return { name: names.length ? t("Comparing {names}", { names: listOf(names) }) : t("Comparing ideas"), author: listOf(authors) || t("someone"),
       idea: names.length ? t("Each idea with {name}'s game piece, fed its own way.", { name: names[0] }) : t("Each idea with the same game piece, fed its own way."),
@@ -186,7 +192,7 @@ export function renderStage() {
     $("#bench-changed").textContent = "";
     $("#bench-headlines").replaceChildren();
     renderTable(null);
-    for (const id of ["#bench-uncalibrated", "#bench-failure", "#bench-running", "#bench-picture", "#bench-since"]) $(id).hidden = true;
+    for (const id of ["#bench-keep", "#bench-uncalibrated", "#bench-failure", "#bench-running", "#bench-picture", "#bench-since"]) $(id).hidden = true;
     $("#bench-noresult").hidden = true;
     $("#bench-nopicture").hidden = false;
     $("#bench-nopicture").textContent = t("Nothing to show yet.");
@@ -197,7 +203,8 @@ export function renderStage() {
   }
   $("#tab-bench .bench-by").hidden = false;
   $("#bench-gallery").disabled = false;
-  const r = bench.result;   // a sweep or compare, in place of the idea's run
+  const r = bench.result;   // a sweep, compare or kept run, in place of the idea's run
+  const kept = r && r.kind === "keep" ? r : null;   // shown as a run is: headlines and pictures, no table
   const words = r ? resultWords(r) : null;
   $("#bench-name").textContent = words ? words.name : i.name;
   $("#bench-author").textContent = words ? words.author : i.author || t("someone");
@@ -220,6 +227,14 @@ export function renderStage() {
   }
 
   const lt = r ? null : i.latest;
+  const run = lt || kept;   // the run whose headlines are shown
+  // Keep this run…: the idea's own latest run, when it finished and nothing is writing over its results
+  const keep = $("#bench-keep");
+  keep.hidden = !lt || !lt.keepable;
+  keep.disabled = !lt || lt.kept || !!mine || !!s.lock;
+  keep.textContent = lt && lt.kept ? t("Kept") : t("Keep this run…");
+  keep.title = lt && lt.kept ? t("This run is kept: it is in the list on the idea's card")
+    : t("Copy this run's numbers and pictures, so the next run doesn't write over them");
   const shownResult = r || lt;   // what the stage shows: never without its UNCALIBRATED line
   const fail = $("#bench-failure");
   const jf = r ? null : jobFailures.get(i.file);
@@ -227,16 +242,16 @@ export function renderStage() {
   if (r && r.ok === false) why = words.failed(r.error || t("no reason given"));
   else if (jf && (!lt || !lt.t || jf.t > lt.t)) why = t("The run failed: {why}", { why: jf.error });
   else if (lt && lt.ok === false) why = t("The run failed: {why}", { why: lt.error || t("no reason given") });
-  else if (lt && lt.energy_failed) {
+  else if (run && run.energy_failed) {
     why = t("This run went wrong inside the simulation (its energy check failed), so its numbers can't be trusted. It is not a verdict on the design: run it again, or ask the agent to look.");
   }
   fail.hidden = !why;
   fail.textContent = why || "";
 
   // the UNCALIBRATED line (the headlines' last) is shown once, on its own line (L3: the server's field, not its words)
-  const heads = lt ? lt.headlines.filter((x) => x !== lt.uncalibrated) : [];
+  const heads = run ? run.headlines.filter((x) => x !== run.uncalibrated) : [];
   $("#bench-headlines").replaceChildren(...heads.map((x) => h("li", {}, ...ticks(x))));
-  if (r && r.ok !== false && !(r.table && r.table.rows.length)) {
+  if (r && !kept && r.ok !== false && !(r.table && r.table.rows.length)) {
     $("#bench-headlines").append(h("li", { class: "bench-head-note", text: t("Its numbers are in {file}.", { file: inFolder(r.out, s.folder) }) }));
   }
   const since = $("#bench-since");
@@ -253,7 +268,7 @@ export function renderStage() {
   const p = stagePictures(lt, r);
   const stamp = shownResult ? `${shownResult.t}` : "";
   const gifBtn = $("#bench-gif");
-  gifBtn.hidden = !!r;   // a chart has no moving picture
+  gifBtn.hidden = !!r && !kept;   // a chart has no moving picture
   gifBtn.disabled = !p.gif;
   if (!p.gif) bench.gif = false;
   gifBtn.setAttribute("aria-pressed", String(bench.gif));
@@ -262,7 +277,7 @@ export function renderStage() {
   const img = $("#bench-picture");
   if (url) {
     if (img.getAttribute("src") !== url) img.src = url;
-    img.alt = r ? t("{name}: the chart", { name: words.name }) : bench.gif ? t("{name}: a piece going through, moving", { name: i.name })
+    img.alt = r && !kept ? t("{name}: the chart", { name: words.name }) : bench.gif ? t("{name}: a piece going through, moving", { name: i.name })
       : t("{name}: the paths of the pieces, from the side", { name: i.name });
     img.hidden = false;
     $("#bench-nopicture").hidden = true;

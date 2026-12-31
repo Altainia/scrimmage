@@ -133,9 +133,9 @@ folder and press **Open as idea session** beside it. Then they can rerun and twe
   same push at any speed. More grip changes it: more squeeze, wider or more
   wheels, or a hood that keeps it against the wheel for longer. This is also the least certain part of the model, so
   treat the number with care.
-- **A rerun replaced my pictures.** Each run overwrites that idea's results folder. To keep both, make a copy first:
-  press **New idea** and choose `a copy of` your idea under **Start from**, then change the copy. (A run can't be
-  kept under its own name from the page: [#192](https://github.com/Altainia/scrimmage/issues/192).)
+- **A rerun replaced my pictures.** Each run overwrites that idea's results folder. To keep a run, press
+  [**Keep this run…**](../guide/bench-tab.md#keeping-a-run) on the stage before the next one: it stays in the list on
+  the idea's card.
 - **The page says "Not connected", or a button does nothing.** Scrimmage stopped. Open it again (the Start menu's
   **Scrimmage**, or `scrimmage edit` from the source code) and use the new tab. More in
   [the Bench tab guide](../guide/bench-tab.md#troubleshooting).

@@ -379,7 +379,8 @@ class BenchSession:
                 p = Path(f) if isinstance(f, str) else None
                 if p is None or p.parent != self.folder:
                     continue
-                if isinstance(e.get("t"), (int, float)):
+                # keeping a run does nothing to the idea: it isn't the idea's last touch
+                if isinstance(e.get("t"), (int, float)) and kind != "keep":
                     self._last_t[p.name] = e["t"]
                 if kind == "run":
                     self._latest[p.name] = e
@@ -388,19 +389,22 @@ class BenchSession:
             if kind in ("sweep", "compare"):   # the session's result, shown on stage until the next edit or run
                 self._result, self._result_on_stage = e, True
                 self._results.append(e)
+            elif kind == "keep":   # listed with the idea's sweeps, never the session's result
+                self._results.append(e)
             elif kind == "remove":   # a kept result taken off the list (Remove, or a redo replacing it)
                 gone = [r for r in self._results if r.get("out") == e.get("out")]
                 self._results = [r for r in self._results if r not in gone]
                 if self._result in gone:   # it was the newest: the one before it is, off the stage
-                    self._result = self._results[-1] if self._results else None
+                    self._result = next((r for r in reversed(self._results) if r.get("kind") != "keep"), None)
                     self._result_on_stage = False
         if events and not initial:
             self._bump()
 
     def _keep(self, events: list[dict]) -> list[dict]:
-        """The sweep and compare events the strip shows a card for (oldest first, as given): one per results folder
+        """The sweep, compare and keep events the strip lists (oldest first, as given): one per results folder
         (the newest that wrote it: an older one's numbers were written over), and of those the newest KEEP_RESULTS
-        sweeps of each idea (its first file) and the newest KEEP_RESULTS compares."""
+        sweeps of each idea (its first file), the newest KEEP_RESULTS compares, and every kept run (the student asked
+        for each: none is dropped on its own)."""
         seen: set = set()
         count: dict = {}
         kept = []
@@ -409,6 +413,9 @@ class BenchSession:
             if out in seen:
                 continue
             seen.add(out)
+            if e.get("kind") == "keep":
+                kept.append(e)
+                continue
             files = e.get("files") or []
             key = ("compare",) if e.get("kind") == "compare" else ("sweep", files[0] if files else None)
             if count.get(key, 0) >= KEEP_RESULTS:
@@ -483,28 +490,60 @@ class BenchSession:
         numbers, previous = _numbers(out)
         return {"kind": e.get("kind"), "ok": e.get("ok"), "error": e.get("error"), "t": e.get("t"),
                 "source": e.get("source"), "out": e.get("out"), "headlines": heads, "uncalibrated": unc,
+                "run": e.get("seq"), "keepable": self.keepable(e) is not None, "kept": self.kept_run(e) is not None,
                 "energy_failed": _energy_failed(out), "numbers": numbers, "previous": previous,
                 "pictures": {"path_side": pic("path_side.png"), "pass_gif": pic("pass.gif")}}
 
     def own_folder(self, out) -> bool:
         """Whether a result's folder is one the page made for it alone, which Remove deletes: a dated folder
-        (_DATED) in `<idea>-sweep/` or `compare-results/` in the session folder, not a link. A terminal's or the
+        (_DATED) in `<idea>-sweep/`, `<idea>-kept/` or `compare-results/` in the session folder, not a link. A terminal's or the
         agent's folder (perhaps shared with the idea's runs, perhaps anywhere) is only taken off the list."""
         if not isinstance(out, str) or not out:
             return False
         p = Path(out)
         return (p.parent.parent == self.folder and bool(_DATED.fullmatch(p.name)) and not p.is_symlink()
-                and (p.parent.name == "compare-results" or p.parent.name.endswith("-sweep")))
+                and (p.parent.name == "compare-results" or p.parent.name.endswith(("-sweep", "-kept"))))
+
+    def keepable(self, e: dict) -> Path | None:
+        """The results folder Keep this run would copy for the run event `e`: a finished run's, with its summary
+        still there; else None."""
+        out = self._out_root(e.get("out")) if e.get("kind") == "run" and e.get("ok") else None
+        return out if out is not None and (out / "summary.txt").is_file() else None
+
+    def kept_run(self, run: dict) -> dict | None:
+        """The listed keep event of the run event `run`, None when it isn't kept."""
+        return next((e for e in self._results if e.get("kind") == "keep" and e.get("run") == run.get("seq")), None)
 
     def kept_result(self, rid) -> dict | None:
-        """The kept sweep or compare event with log seq `rid`, None when there is none (or it isn't kept)."""
+        """The kept sweep, compare or run event with log seq `rid`, None when there is none (or it isn't kept)."""
         with self._lock:
             return next((e for e in self._keep(self._results) if e.get("seq") == rid and isinstance(rid, int)
                          and not isinstance(rid, bool)), None)
 
+    def _keep_state(self, e: dict) -> dict:
+        """A kept run for the page: what its idea's latest run shows (headlines, numbers, pictures), from the copy.
+        `t` and `source` are the run's, not the keeping's; `label`, the name it was given, may be ""."""
+        files = [Path(f).name for f in e.get("files") or [] if isinstance(f, str) and Path(f).parent == self.folder]
+        out = Path(e["out"]) if isinstance(e.get("out"), str) else None
+        heads, unc = _summary(out)
+        if unc is None:
+            idea = self.ideas.get(files[0]) if files else None
+            unc = bench_uncalibrated(idea.bench) if idea is not None and idea.bench is not None else picture_line()
+
+        def pic(name):
+            return str(out / name) if out is not None and (out / name).is_file() else None
+        side = pic("path_side.png")
+        return {"kind": "keep", "files": files, "ok": True, "error": None, "t": e.get("ran"),
+                "source": e.get("ran_by"), "out": e.get("out"), "uncalibrated": unc, "id": e.get("seq"),
+                "own": self.own_folder(e.get("out")), "on_stage": False, "label": e.get("label") or "",
+                "headlines": heads, "numbers": _numbers(out)[0], "energy_failed": _energy_failed(out),
+                "pictures": [side] if side else [], "gif": pic("pass.gif"), "table": None, "swept": None}
+
     def _result_state(self, e: dict) -> dict:
         """A sweep's or compare's result for the page, from its log event: `id` (its place in the log) tells the
         strip's cards apart; `on_stage` is true only for the session's newest, while nothing moved the stage since."""
+        if e.get("kind") == "keep":
+            return self._keep_state(e)
         files = [Path(f).name for f in e.get("files") or [] if isinstance(f, str) and Path(f).parent == self.folder]
         out = Path(e["out"]) if isinstance(e.get("out"), str) else None
         kind = e.get("kind")
@@ -620,11 +659,12 @@ class BenchSession:
     def state(self) -> dict:
         with self._lock:
             ideas = sorted(self.ideas.values(), key=lambda i: -i.touched)
-            # every kept sweep and compare, newest first: the newest of them is the session's `result`
+            # every listed sweep, compare and kept run, newest first: the newest sweep or compare is the session's
+            # `result`
             results = [self._result_state(e) for e in reversed(self._keep(self._results))]
             return {"version": self.version, "folder": str(self.folder), "display_folder": self._display(self.folder),
                     "stage": self.stage, "lock": self.lock_holder, "ideas": [self._idea_state(i) for i in ideas],
-                    "result": results[0] if results else None, "results": results}
+                    "result": next((r for r in results if r["kind"] != "keep"), None), "results": results}
 
     def wait_state(self, since: int | None) -> dict:
         end = time.monotonic() + POLL_SECONDS

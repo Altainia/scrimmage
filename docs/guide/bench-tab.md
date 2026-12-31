@@ -8,7 +8,7 @@ and it reads and writes the same plain-text bench files ([the bench guide](../re
 ![The Bench tab after a run: the idea, its picture and headline, the Change it panel and the other ideas](../img/bench-tab.png)
 
 Contents: [Starting it](#starting-it), [The stage](#the-stage),
-[Change it](#change-it), [Edit shape](#edit-shape), [Other ideas and session tools](#other-ideas-and-session-tools),
+[Keeping a run](#keeping-a-run), [Change it](#change-it), [Edit shape](#edit-shape), [Other ideas and session tools](#other-ideas-and-session-tools),
 [With an agent](#with-an-agent), [Where things are saved](#where-things-are-saved), [Troubleshooting](#troubleshooting),
 [From the command line](#from-the-command-line).
 
@@ -53,7 +53,8 @@ The stage is the newest idea: the one that was edited or run last, by anyone. It
 - always a separate `UNCALIBRATED` line, one line long: click it (or press Enter on it) to read all of it;
 - the side picture, full width: the wheels, bars and hoods, the path of every ball, and where it left. **Pass GIF**
   switches to the animation of one ball going through, and back;
-- **Run** (run this idea now) and **Edit shape**.
+- **Run** (run this idea now), **Keep this run…** (once it has run, see [Keeping a run](#keeping-a-run)) and
+  **Edit shape**.
 
 A banner says when someone else is running (the agent, or a `scrimmage bench run` command): "agent is running
 bounce bar". A run that fails shows "The run failed" and the reason. If the simulation's own energy check fails, the
@@ -68,6 +69,21 @@ number swept, or a comparison's side views side by side). It stays there until t
 idea keeps its own last run: click an idea in the strip to see it. Every sweep and comparison is kept (see
 [below](#other-ideas-and-session-tools)): an idea's card lists its sweeps, the **Compares** card the comparisons; pick
 one to bring that result back, an older sweep's numbers included. The table's headings wrap so every column fits.
+
+## Keeping a run
+
+The next run of an idea writes over its results. To hold on to one (the tight gap, before you try a loose one), press
+**Keep this run…** on the stage, give it a name if you like (`tight gap`), and press **Keep**. The run's numbers and
+pictures are copied to a folder of their own, `<idea>-kept/<date>-<time>/` (for example
+`bounce_bar-kept/20261228-101500/`); the latest results stay where they were. The button then says **Kept**: the same
+run is kept once.
+
+A kept run is listed on its idea's card in the [strip](#other-ideas-and-session-tools) ("1 kept run"). Pick it to put
+it on the stage again, with its headlines, side picture and **Pass GIF**, as they were when it ran; **×** removes it
+and its folder. Kept runs are never deleted on their own, however many there are.
+
+It keeps the results, not the bench file: to keep the numbers that made them too, start the next try as **a copy of**
+the idea (**New idea**). **Compare** runs ideas afresh, so it can't include a kept run.
 
 ## Change it
 
@@ -202,20 +218,21 @@ While the editor is open, the idea stays put even if the agent works on another 
 ## Other ideas and session tools
 
 Under the stage is a strip with a card for every idea in the folder, newest first: a small picture, its name, how its
-last run went ("3 of 3 out, 16.0 ft/s"), who it is from and, when it has kept sweeps, how many ("3 sweeps"). A red dot
-means the file has a problem. Click an idea with no sweeps to put it on stage (the page puts the newest idea back on
+last run went ("3 of 3 out, 16.0 ft/s"), who it is from and, when it has kept sweeps or runs, how many ("3 sweeps",
+"1 kept run"). A red dot means the file has a problem. Click an idea with neither to put it on stage (the page puts the newest idea back on
 stage when one changes).
 
-Click an idea that has sweeps and a list opens just above its card: first the idea itself (its last run), then its
-sweeps, newest first, each with a small copy of its chart, the number swept and when it was made. Pick a row to put it
+Click an idea that has sweeps or kept runs and a list opens just above its card: first the idea itself (its last run),
+then its sweeps and [kept runs](#keeping-a-run), newest first: a sweep with a small copy of its chart, the number swept
+and when it was made; a kept run with its picture, its name, how it went and when it ran. Pick a row to put it
 on stage; the list closes. Escape, a click elsewhere or its card again closes it too. From the keyboard: Enter on a
 card opens the list, the arrow keys (and Home, End) move between rows, Tab reaches each row's buttons, Enter picks.
 
 Comparisons span several ideas, so they have one card of their own at the front, **Compares · 2** (how many are kept),
 which opens the same kind of list of them.
 
-Whatever is on stage keeps its card marked with a blue border: the idea, the idea of the sweep on stage, or the
-Compares card while a comparison is; in an open list, its row is marked too.
+Whatever is on stage keeps its card marked with a blue border: the idea, the idea of the sweep or kept run on stage,
+or the Compares card while a comparison is; in an open list, its row is marked too.
 
 The last 10 sweeps of each idea and the last 10 comparisons are kept, wherever they were made (this page, the agent or
 a terminal), so you can look back at an earlier sweep of the same idea. In the list:
@@ -223,7 +240,7 @@ a terminal), so you can look back at an earlier sweep of the same idea. In the l
 - **Redo…** on a sweep opens the Sweep dialog filled with its number, its first and last values and its number of
   steps. Change them and press **Redo**: the new sweep takes that sweep's place (the old one's results are deleted once
   the new run is done), so it never pushes another sweep off the list. If the new run fails, the old sweep stays.
-- **×** removes a sweep or a comparison, after asking: its results folder is deleted and it no longer counts toward the
+- **×** removes a sweep, a comparison or a kept run, after asking: its results folder is deleted and it no longer counts toward the
   10. One the agent or a terminal wrote (its folder may hold the idea's run too) only comes off the list; its files
   stay. If it was on stage, its idea takes the stage. The idea's own row has no ×.
 
@@ -289,7 +306,8 @@ The room sees what the agent sees.
   `gallery.html`. A rerun overwrites its folder, except the page's sweeps and comparisons: each gets a dated folder of
   its own inside `<idea>-sweep/` or `compare-results/`, and only the newest 10 there are kept (older dated folders
   are deleted; anything else in the folder is left alone). Remove and Redo delete a dated folder too. A sweep or comparison the agent or a terminal writes again
-  into the same folder replaces its card, since its old numbers are gone.
+  into the same folder replaces its card, since its old numbers are gone. [Kept runs](#keeping-a-run) are in
+  `<idea>-kept/`, a dated folder each, with no limit.
 - A hidden `.scrimmage-bench/` folder in the session folder holds what the page, the agent and the command line share: a
   log of runs, the pinned numbers and who is running now. It is safe to delete when nothing is running; you only lose
   the "latest run" history on the page. Don't put it in git (add `.scrimmage-bench/` to `.gitignore`).
