@@ -56,13 +56,11 @@ an arm...) and which CAN ID each part has. Where it lives depends on your team:
 
 **Make one from a template.** Press **Open ▾**, then **New robot…**. Under **Start from**, pick **Swerve drive (four
 modules)** (CTRE: SDS MK4i, Krakens), **Swerve drive with REV motors** (REV MAXSwerve) or **Tank drive (two sides)**.
-Type a **File name** such as `robot` and press **Create**. The Robot tab opens on the new robot in 3D.
 
-The page makes the file in the folder Scrimmage started in (`Documents\Scrimmage` with the Windows installer). It
-can't make it in another folder, or make a folder ([#184](https://github.com/Altainia/scrimmage/issues/184)).
-To keep the file with your code or in the CAD folder, move it there now, before the next step: make the `sim` folder
-in your file manager (File Explorer on Windows, Files on Linux), move `robot.toml` into it, then open it from there
-with **Open ▾** › **Browse…**.
+Say where to keep it. The form shows the **Folder** it will be made in: press **Change…** and click through to your
+robot project (or your team's CAD folder), then press **Use the folder shown**. In **File name**, type `sim/robot`
+to make `robot.toml` in a `sim` folder of your project (the folder is made if it isn't there), or just `robot` to put
+it in the folder shown. Press **Create**. The Robot tab opens on the new robot in 3D.
 
 **Point it at your code.** On the page, click **Robot code** above the 3D view (the switch beside **3D view**).
 It has three numbered parts (a picture is in [the assembler guide](../guide/assembler.md#the-robot-code-panel)):

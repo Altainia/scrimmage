@@ -21,9 +21,9 @@ code, `scrimmage edit` as in [the install](install.md#4-start-scrimmage-and-chec
 press **An idea session…** on the **Bench** card, then **New idea session…**. Type `my-ideas` as the **Folder name**
 and press **Create**. The Bench tab opens and says "No ideas yet".
 
-Keeping your ideas in their own folder means they never get mixed up with the examples. The folder is made in the
-folder Scrimmage started in: `Documents\Scrimmage` with the Windows installer, the `scrimmage` folder from the source
-code. (The page can't put it anywhere else: [#184](https://github.com/Altainia/scrimmage/issues/184).)
+Keeping your ideas in their own folder means they never get mixed up with the examples. The form shows the **Folder**
+it goes in (at first the folder Scrimmage started in: `Documents\Scrimmage` with the Windows installer, the `scrimmage`
+folder from the source code). To keep your ideas somewhere else, press **Change…** and pick it.
 
 **2. Start from an example.** Press **New idea** at the bottom. Type a **Name of the idea** such as `slower hood`,
 your name under **Whose idea?** (say `Ava`), choose `the hooded example` under **Start from**, and press **Make it**.

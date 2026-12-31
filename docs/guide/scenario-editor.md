@@ -18,8 +18,9 @@ Start Scrimmage (on Windows, **Scrimmage** in the Start menu). Then:
 - **Open a scenario:** press **Open ▾**, then **Browse…**, and pick a scenario file (in `scenarios/`, for example
   `kitbot_auto.toml`).
 - **Make a new one:** press **Open ▾**, then **New scenario…**. Pick the robot in **Which robot?**, type a **File
-  name** and press **Create**. The new scenario has a 1 s disabled step and a 5 s auto step. It is made in the folder
-  Scrimmage started in, and an existing file is never overwritten.
+  name** and press **Create**. The new scenario has a 1 s disabled step and a 5 s auto step. It goes in the **Folder**
+  shown, which **Change…** changes, and the name can start with folders, such as `scenarios/auto` (see [Where a new
+  file goes](assembler.md#where-a-new-file-goes)).
 
 On Linux and macOS, Scrimmage is started from a terminal with `scrimmage edit`
 ([#181](https://github.com/Altainia/scrimmage/issues/181)).

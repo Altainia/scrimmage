@@ -4,8 +4,11 @@ The fixtures (Chromium lookup, the Server helper) live in tests/test_assembler_b
 """
 import json
 import shutil
+from pathlib import Path
 
 import pytest
+
+from scrimmage.assembler import recent
 
 from test_assembler_browser import REPO, Server, browser  # noqa: F401  (fixtures)
 from browser_harness import close_context
@@ -136,11 +139,111 @@ def test_a_new_test_is_of_a_robot_file_or_goes_through_the_part_tab(make_start_p
 
 
 def test_new_says_which_folder_it_is_made_in(make_start_page, tmp_path):
-    """"It is made here" left a student guessing where: the hint names the folder."""
+    """"It is made here" left a student guessing where: the form names the folder."""
     page = make_start_page()
     _new(page, "bench")
     page.wait_for_selector("#start-name")
-    assert str(tmp_path) in page.text_content("#start-new")
+    assert page.text_content("#start-folder") == str(tmp_path)
+
+
+def _new_item(page, key):
+    """Open ▾ > a New… item: that form straight away."""
+    page.click("#recent-btn")
+    page.click(f"#recent-menu [data-new='{key}']")
+    page.wait_for_selector("#chooser-dialog[open] #start-folder")
+
+
+def test_a_new_file_starts_beside_the_open_one_and_a_typed_folder_is_made(make_start_page, tmp_path):
+    """#184: the forms start in the open file's folder, not where Scrimmage started; a name may start with folders,
+    which are made and named in a notice on the page that opens."""
+    sim = tmp_path / "project" / "sim"
+    sim.mkdir(parents=True)
+    shutil.copy(REPO / "configs" / "kitbot.toml", sim / "kitbot.toml")
+    page = make_start_page(str(sim / "kitbot.toml"))
+    page.wait_for_function("__scrimmage.mode === 'robot' && __scrimmage.state")
+    for key in ("robot", "session", "measure", "test"):
+        _new_item(page, key)
+        assert page.text_content("#start-folder") == str(sim), key
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#chooser-dialog", state="hidden")
+    _new_item(page, "scenario")
+    assert page.text_content("#start-folder") == str(sim)
+    page.select_option("#start-robot", label="kitbot.toml")
+    page.fill("#start-name", "scenarios/drive")
+    page.click("#start-create")
+    page.wait_for_selector("#notices .notice:has-text('Made the folder')")
+    assert str(Path("project") / "sim" / "scenarios") in page.inner_text("#notices")
+    assert (sim / "scenarios" / "drive.toml").is_file()
+    # the next one starts beside the scenario now open
+    _new_item(page, "scenario")
+    assert page.text_content("#start-folder") == str(sim / "scenarios")
+
+
+def test_change_picks_another_folder_and_new_folder_makes_one_there(make_start_page, tmp_path):
+    (tmp_path / "team").mkdir()
+    (tmp_path / "team" / "taken").mkdir()
+    page = make_start_page()
+    _new(page, "robot")
+    page.click("#start-folder-change")
+    page.click("#start-folder-pick [data-entry='team']")
+    page.wait_for_selector("#start-folder-pick [data-entry='taken']")
+    # New folder: a name that is taken is refused beside the box; Escape puts the box away, not the form
+    page.click("#start-folder-pick .browse-new")
+    page.fill("#start-folder-pick .browse-new-name", "taken")
+    page.keyboard.press("Enter")
+    page.wait_for_selector("#start-folder-pick .browse-new-why:has-text('already exists')")
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#start-folder-pick .browse-new-name", state="hidden")
+    assert page.is_visible("#chooser-dialog")
+    page.click("#start-folder-pick .browse-new")
+    page.fill("#start-folder-pick .browse-new-name", "sim")
+    page.click("#start-folder-pick .browse-new-make")
+    page.wait_for_selector("#start-folder-pick .browse-crumb[aria-current]:has-text('sim')")   # it went into it
+    assert (tmp_path / "team" / "sim").is_dir()
+    page.click("#start-folder-pick [data-pick-here]")
+    assert page.text_content("#start-folder") == str(tmp_path / "team" / "sim")
+    assert not page.query_selector("#start-folder-pick .browse")          # the picker is put away
+    page.select_option("#start-template", "swerve")
+    page.fill("#start-name", "mybot")
+    page.click("#start-create")
+    page.wait_for_function("window.__scrimmage && __scrimmage.mode === 'robot' && __scrimmage.state")
+    assert (tmp_path / "team" / "sim" / "mybot.toml").is_file()
+    assert not page.query_selector("#notices .notice:has-text('Made the folder')")    # nothing was made by Create
+
+
+def test_a_new_test_goes_in_the_folder_picked_and_browse_has_new_folder(make_start_page, tmp_path):
+    from scrimmage.assembler.templates import new_config
+    (tmp_path / "box.toml").write_text(new_config("standin"), encoding="utf-8")
+    page = make_start_page()
+    page.click("#recent-btn")
+    page.click("#open-browse")
+    page.click("#chooser-dialog .browse-new")
+    page.fill("#chooser-dialog .browse-new-name", "tests")
+    page.keyboard.press("Enter")
+    page.wait_for_selector("#chooser-dialog .browse-crumb[aria-current]:has-text('tests')")
+    page.click("#chooser-close")
+    _new(page, "test")
+    page.click("#start-folder-change")
+    page.click("#start-folder-pick [data-pick='tests']")
+    page.select_option("#start-test-robot", label="box.toml")
+    assert page.text_content("#start-folder") == str(tmp_path / "tests")       # a picked folder stays
+    page.click("#start-test-go")
+    page.wait_for_function("window.__scrimmage && __scrimmage.mode === 'robot' && __scrimmage.tab === 'test'")
+    assert (tmp_path / "tests" / "box.test.toml").is_file()
+
+
+def test_with_nothing_open_a_scenario_goes_beside_its_robot(make_start_page, tmp_path, monkeypatch):
+    project = tmp_path / "project"
+    project.mkdir()
+    shutil.copy(REPO / "configs" / "kitbot.toml", project / "kitbot.toml")
+    shutil.copy(REPO / "configs" / "kitbot.toml", tmp_path / "here.toml")
+    monkeypatch.setenv("SCRIMMAGE_RECENT", str(tmp_path / "recent.json"))
+    recent.remember(project / "kitbot.toml", "robot")
+    page = make_start_page()
+    _new(page, "robot", "#chooser-new-scenario")
+    assert page.text_content("#start-folder") == str(tmp_path)
+    page.select_option("#start-robot", value=str(project / "kitbot.toml"))
+    assert page.text_content("#start-folder") == str(project)
 
 
 def test_every_group_shows_and_a_chooser_opens_a_file_on_the_tab_pressed(make_start_page, tmp_path):

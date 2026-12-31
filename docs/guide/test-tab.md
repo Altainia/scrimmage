@@ -29,7 +29,8 @@ A test is a file that ends in `.test.toml`. Three ways to get one:
 - **From the Test tab's chooser.** On a page with no test open, press the **Test** tab (or **A test…** on **Pick where
   to start**), then **New test…**. **Open ▾**, **New test…** does the same from any page.
   Press **From a CAD file…** to go through the Part tab first, or pick a robot file you already have (the open one
-  comes first) and press **Make the test**.
+  comes first) and press **Make the test**. The test is made in the **Folder** shown (see [Where a new file
+  goes](assembler.md#where-a-new-file-goes)).
 - **An existing test.** Press **Open ▾**, then **Browse…**, and pick a `.test.toml` file (for example
   `examples/blocks/ladder_climber/climb.test.toml`). The **Test** tab's chooser lists the tests opened lately and those
   in the folder Scrimmage started in.

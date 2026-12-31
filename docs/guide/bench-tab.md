@@ -26,7 +26,8 @@ it to stop Scrimmage. On Linux and macOS, type `scrimmage edit` in a terminal, a
 the files you opened lately. On the **Bench** card:
 
 - **An idea session…** lists idea sessions (folders of ideas). Pick one to open it.
-- In that list, **New idea session…** asks for a folder name and makes the folder.
+- In that list, **New idea session…** asks for a folder name and makes the folder, in the **Folder** shown (see
+  [Where a new file goes](assembler.md#where-a-new-file-goes)).
 
 To open one bench file, press **Open ▾**, then **Browse…**, and pick it (for example `examples/bench/bounce_bar.toml`):
 the folder holding it becomes the session. **Browse…** also has **Open as idea session** beside every folder.
