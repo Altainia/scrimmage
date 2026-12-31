@@ -496,6 +496,35 @@ def test_battery_edit(tmp_path, start):
     assert _raw(cfg)["battery"]["resistance"] == 0.015
 
 
+def test_match_edit(tmp_path, start):
+    cfg = _robot(tmp_path)
+    c = start(cfg)
+    defaults = {"station": "blue1", "fms": False, "timer": False, "auto_seconds": 20.0, "teleop_seconds": 140.0}
+    m = c.get("/api/robot/code")[1]["match"]
+    assert m == {**dict.fromkeys(defaults), "defaults": defaults,
+                 "stations": ["red1", "red2", "red3", "blue1", "blue2", "blue3"]}
+    for key, value in (("teleop_seconds", 90), ("auto_seconds", 15.5), ("station", "red2"), ("fms", True),
+                       ("timer", True)):
+        s, r = c.post("/api/robot/edit", {"op": "match", "key": key, "value": value})
+        assert s == 200 and r["ok"] is True, r
+    assert ('[match]\nstation = "red2"\nfms = true\ntimer = true\nauto_seconds = 15.5\nteleop_seconds = 90\n'
+            in cfg.read_text())
+    assert c.get("/api/robot/code")[1]["match"]["auto_seconds"] == 15.5
+    # a bad value or key is refused and nothing is written
+    before = cfg.read_text()
+    for key, value in (("auto_seconds", 0), ("auto_seconds", "long"), ("station", "green1"), ("game_data", "R")):
+        s, r = c.post("/api/robot/edit", {"op": "match", "key": key, "value": value})
+        assert s == 200 and r["ok"] is False and r["errors"], (key, value, r)
+    assert cfg.read_text() == before
+    assert c.post("/api/robot/undo")[1]["ok"] is True
+    assert "timer" not in _raw(cfg)["match"]
+    # null goes back to the default, and the last key takes the table with it
+    for key in ("station", "fms", "auto_seconds", "teleop_seconds"):
+        s, r = c.post("/api/robot/edit", {"op": "match", "key": key, "value": None})
+        assert s == 200 and r["ok"] is True, r
+    assert "match" not in _raw(cfg)
+
+
 # ---- the device check: rows from the running robot, applying matches, brake/coast and invert ----------------------
 
 TESTS = ROOT / "tests"

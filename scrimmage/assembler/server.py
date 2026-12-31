@@ -358,6 +358,9 @@ Robot (`/api/robot/*`):
                 names stay. Field error practice (another mode, or a robot not on the 2026 field)
         battery {nominal_voltage?, resistance?}   [battery] (V, ohm); null removes the key (the default);
                 field errors battery/nominal_voltage (a number above 0), battery/resistance (0 or more)
+        match {key, value}   a [match] key of the robot config (station / fms / timer / auto_seconds /
+                teleop_seconds), the robot code panel's Match settings; null removes it, and the table with its last
+                key. Field errors match and match.<key>; a value the loader refuses is its error, nothing written
         match_devices {matches: {slot: device}}   points each slot's ID (in its part's `ids`) at a device the robot code
                 made: slot as the device check names it ("fl.drive", "fl.drive[1]" for one motor of a list), device as
                 its rows' suggest_ids give it ("TalonFX:3", "TalonFX:3@CAN_S2" when the robot code uses several CAN
@@ -398,7 +401,7 @@ Robot (`/api/robot/*`):
         against the config's directory (~ is expanded); it must be an existing directory (else 400).
         Returns {ok: true}.
   GET  /api/robot/code             -> {folder, display_folder, cwd, problem, problem_text, info, checks, start,
-        battery, build_failed}: the
+        battery, match, build_failed}: the
         robot code panel. cwd is [robot_program] cwd as written (null without a [robot_program]); folder the
         absolute folder it names (display_folder relative to the working directory when under it), null when
         there is no program or a team folder isn't set. problem says why the code can't be used (an unset team
@@ -418,6 +421,8 @@ Robot (`/api/robot/*`):
         wall": the half of the field x is in, the wall within 45 deg of the heading, else "a side wall"; "Not
         picked yet")}. picked: the file has [robot] start_pose or [range] start. battery: {nominal_voltage,
         resistance (as written, null when left out), defaults: {nominal_voltage: 12.0, resistance: 0.02}}.
+        match: {station, fms, timer, auto_seconds, teleop_seconds (as written, null when left out), defaults (the same
+        keys, driverstation.MatchSettings's), stations}.
   POST /api/robot/code             -> body {folder, version?}: detects the robot project there (relative to the
         working directory, ~ expanded) and writes [robot_program] command and cwd (robotcode.program_table; its
         other keys stay; cwd as `{code}/...` when a team folder holds it but not the robot file, else relative) as

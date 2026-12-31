@@ -10,7 +10,8 @@
 // open the start picker first while nobody has picked where the robot starts, and refuse (with the build button
 // there) Java code that hasn't built on this computer (the server's start/not_built); Stop the robot while it runs.
 //
-// The device check and the battery are in code_devices.js; the start picture and the start picker in code_start.js.
+// The device check and the battery are in code_devices.js; the match settings in code_match.js; the start picture and
+// the start picker in code_start.js.
 //
 // Test hooks: window.__scrimmage.code = {state (the last /api/robot/code), devices (the last /api/robot/devices), picking (the picker is open or undoing), picture: {pose, footprint, triangle} (field
 // meters), labels: [the field's boxes labeled in it]} while a start is shown}; window.__scrimmage.startPicker = {toScreen(x, y) -> page pixels, value} while the
@@ -24,6 +25,7 @@ import { markDirty, onCommit } from "./inspector.js";
 import { browseList } from "./start.js";
 import { BATTERY, pollDevices, renderDevices, renderBattery, saveBattery, applyMatches } from "./code_devices.js";
 import { pickStart, picking, drawPicture } from "./code_start.js";
+import { buildMatch, renderMatchSettings } from "./code_match.js";
 
 export { pickStart };
 
@@ -131,6 +133,8 @@ function build() {
       h("p", { class: "hint" }, L(b.help)),
       h("div", { class: "field-msgs" })));
   }
+  more.append(h("h4", { class: "code-more-title" }, L(() => t("Match"))));
+  buildMatch(more, L);
   panel.replaceChildren(h("div", { class: "code-inner" },
     h("h2", { class: "code-title" }, L(() => t("Robot code"))),
     h("p", { class: "hint code-lead" }, L(() => t("Point scrimmage at your team's robot code, check it's ready, and pick where the robot starts."))),
@@ -181,6 +185,7 @@ function render() {
   els.checkBtn.disabled = els.driveBtn.disabled = ro;
   renderRun();
   renderBattery(ro);
+  renderMatchSettings(ro);
   renderDevices();
   if (st.picked && st.pose) loadView().then(drawPicture);
   else window.__scrimmage.code.picture = null;

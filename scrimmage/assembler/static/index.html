@@ -402,6 +402,10 @@
           <select id="drive-station" disabled></select>
           <label class="port-label" for="drive-game-data" data-i18n="Game data">Game data</label>
           <input type="text" id="drive-game-data" autocomplete="off" spellcheck="false" placeholder="e.g. R" data-i18n-placeholder="e.g. R" disabled>
+          <label class="port-label" for="drive-auto_seconds" data-i18n="Auto length">Auto length</label>
+          <span class="with-unit"><input type="number" id="drive-auto_seconds" min="0.1" step="any" inputmode="decimal" placeholder="config's" data-i18n-placeholder="config's" disabled><span class="unit">s</span></span>
+          <label class="port-label" for="drive-teleop_seconds" data-i18n="Teleop length">Teleop length</label>
+          <span class="with-unit"><input type="number" id="drive-teleop_seconds" min="0.1" step="any" inputmode="decimal" placeholder="config's" data-i18n-placeholder="config's" disabled><span class="unit">s</span></span>
         </div>
         <div class="row ds-match-checks">
           <label class="check-label"><input type="checkbox" id="drive-fms" disabled> <span data-i18n="FMS attached">FMS attached</span></label>

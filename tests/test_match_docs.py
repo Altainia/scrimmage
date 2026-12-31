@@ -133,9 +133,9 @@ def test_the_other_docs_point_here():
     scenarios = (ROOT / "docs" / "command-line" / "scenarios.md").read_text(encoding="utf-8")
     assert "(../guide/match.md)" in scenarios and "game_data" in scenarios
     drive = flat((ROOT / "docs" / "guide" / "drive.md").read_text(encoding="utf-8"))
-    for words in ("**Enter**", "aren't saved", "auto_seconds"):
+    for words in ("**Enter**", "aren't saved", "**Auto length**"):
         assert words in drive, words
     doc = flat(text())
     assert "`scrimmage serve` ignores `[match]`" in doc
-    for words in ("press **Enter** or leave the box", "**aren't saved**", "no fields for the Auto and Teleop lengths"):
+    for words in ("press **Enter** or leave the box", "**aren't saved**", "**Auto length and Teleop length** are in seconds", "## In the Robot tab"):
         assert words in doc, words
