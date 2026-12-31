@@ -388,8 +388,8 @@ bump's 15 degree ramps). They start 1.5 m before the bump and drive 4 m, on past
 - `Over the Bump`: at `BUMP_SPEED`, 2 m/s.
 - `Over the Bump, Elevator Up`: raises the elevator to 0.9 m first, then drives at `BUMP_SPEED_ELEVATOR_UP`, 1 m/s.
 
-The speeds are the limits `scrimmage terrain sweep configs/fastmode_bump.toml --element bump` gives the robot
-([docs/guide/terrain.md](../guide/terrain.md)); the app can't run a terrain sweep ([#175](https://github.com/Altainia/scrimmage/issues/175)). Their scenarios fail if the robot leaves the ground by more than 5 cm or tips over,
+The speeds are within the limits `scrimmage terrain sweep configs/fastmode_bump.toml --element bump` gives the robot
+(3 m/s and 1 m/s; [docs/guide/terrain.md](../guide/terrain.md)); the app can't run a terrain sweep ([#175](https://github.com/Altainia/scrimmage/issues/175)). Their scenarios fail if the robot leaves the ground by more than 5 cm or tips over,
 and with the elevator up if it tilts more than 30 degrees. In simulation the environment variable
 `SCRIMMAGE_BUMP_SPEED` (m/s) replaces the speed, so a scenario can try another with `robot_env`:
 `tests/test_terrain_e2e.py` drives it at 3 m/s and checks the ground-gap check fails.
