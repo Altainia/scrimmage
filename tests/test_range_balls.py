@@ -249,7 +249,8 @@ def test_ball_bouncing_off_rim_does_not_score():
     assert log["outcome"] == "on_field" and log["goal"] is None
     assert log["first_hit"].startswith("hub_blue.")
     assert log["apex_z"] == pytest.approx(RIM + 0.3)
-    assert log["last_pos"][2] < 0.1 and log["at_rest"] in (True, False)
+    # Down off the HUB: along the left BUMP's crest, back from the TRENCH's riser (inner face y = 6.49) beyond it
+    assert log["last_pos"][2] < 0.25 and log["last_pos"][1] < 6.49 and log["at_rest"] in (True, False)
 
 
 def test_ball_out_of_field():

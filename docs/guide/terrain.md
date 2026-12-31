@@ -71,7 +71,7 @@ The built-in ranges with elements:
 
 | range | elements |
 |---|---|
-| `2026` | the 2026 REBUILT field's four BUMPS, `bump_blue_left`, `bump_blue_right`, `bump_red_left` and `bump_red_right`, with its hubs and FUEL ([docs/guide/test-range.md](test-range.md)) |
+| `2026` | the 2026 REBUILT field's four BUMPS, `bump_blue_left`, `bump_blue_right`, `bump_red_left` and `bump_red_right`, and four TRENCHES beside them (`trench_blue_left_arm`, `_riser` and `_tags`, and so on: each arm's underside 22.25 in above the carpet, a 50.34 in opening from the guardrail to the riser), with its hubs and FUEL ([docs/guide/test-range.md](test-range.md)) |
 | `2026-bump` | one 2026 REBUILT BUMP, `bump` (44.40 in deep, 73.0 in wide, 6.51 in tall, 15 deg HDPE ramps, from the field CAD), a row of six FUEL 0.45 m past its far toe, and `[start.approach]` 1.5 m before it |
 | `2023-charge-station` | the 2023 CHARGE STATION, `charge_station`, a platform (96 x 48 in, 9 1/8 in up, +-15 deg) |
 | `terrain-library` | a generic ramp, the 2016 RAMPARTS, the 2012 bridge and the 2020 CONTROL PANEL wheel (`control_panel`, 32 in across, its bottom 30.25 in up, turning freely), as examples of describing other seasons |
@@ -420,7 +420,7 @@ These numbers aren't measured ([#305](https://github.com/Altainia/scrimmage/issu
   given, a panel has 0.05 N·m·s/rad (or N·s/m), enough to settle a panel knocked loose.
 - **The built-in moving elements**: the 2016 defenses' sizes, masses and springs (above; each marked in the range
   file), the 2020 CONTROL PANEL's 8 kg (its two 1/4 in polycarbonate discs) and its 0.2 N·m breakaway (a lazy susan
-  bearing's drag, not published), and the 2026 TRENCH arm's 47 x 18 in section (the manual gives its 22.25 in
+  bearing's drag, not published), and the `2026-trench` TRENCH arm's 47 x 18 in section (the manual gives its 22.25 in
   clearance and 50.34 in opening, not the arm's size).
 ## What isn't modeled
 

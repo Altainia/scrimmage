@@ -1272,6 +1272,10 @@ Every number in `2026.toml` cites its source on its line, or says it is our choi
   from the field center; the range file states the transform.
 - **The throat gap.** Depth and slope alone give a throat of 0.604 m; the CAD's funnel base narrows the opening to
   0.593 m. The range uses the CAD's value and says so in the file.
+- **The four TRENCHES** (`trench_<alliance>_<side>_riser`, `_arm` and `_tags`) are from the CAD: a 12 in riser, 47 in
+  deep, against each BUMP; a 6 by 4 in arm from it to the guardrail, its underside the manual's 22.25 in up, over the
+  manual's 50.34 in opening; and the AprilTag mounts on top, to the manual's 40.25 in. All are fixed: the far-side
+  arms swing only off the match. The riser is one box, an estimate. No FUEL starts in a trench, nor does a start.
 - **The four BUMPS** (`bump_blue_left`, `bump_blue_right`, `bump_red_left`, `bump_red_right`) are from the CAD, as in
   `2026-bump.toml` (one of them alone): see [docs/guide/terrain.md](../guide/terrain.md).
 - **The two OUTPOSTS** (`outpost_blue`, `outpost_red`) are stations: 24 FUEL each (manual 6.3.4), fed one every 0.25 s

@@ -1,9 +1,10 @@
-# The FRC 2026 REBUILT test range: both HUBS, the BUMPS, the NEUTRAL ZONE FUEL and both OUTPOSTS, in WPILib field
-# coordinates (blue alliance wall at x = 0, z up), SI units.
+# The FRC 2026 REBUILT test range: both HUBS, the BUMPS, the TRENCHES, the NEUTRAL ZONE FUEL and both OUTPOSTS, in
+# WPILib field coordinates (blue alliance wall at x = 0, z up), SI units.
 #
 # Every number cites the official field CAD, FE-2026-rev-rebuilt-playing-field.step (measured in FreeCAD 2026-10-28
-# by ~/snap/freecad/common/sp9/measure.py and net.py, the OUTPOSTS 2026-11-02 by ~/snap/freecad/common/sp21/outpost.py),
-# or the 2026 Game Manual, or says it is our choice.
+# by ~/snap/freecad/common/sp9/measure.py and net.py, the OUTPOSTS 2026-11-02 by ~/snap/freecad/common/sp21/outpost.py,
+# the TRENCHES' part bounding boxes 2026-12-31 by ~/snap/freecad/common/sp274/scripts/trench.py), or the 2026 Game
+# Manual, or says it is our choice.
 # CAD frame: millimeters, origin at the field's center, x along the field's length, z up; the blue ROBOT STARTING
 # LINE tape lies at CAD x = +4241.8..+4292.6, so blue is +x. CAD to field: x = 8.2705 - x_cad / 1000,
 # y = 4.035 - y_cad / 1000 (a half turn about z, keeping the frame right-handed; 8.2705 = 16.541 / 2, 4.035 =
@@ -98,6 +99,83 @@ ramp_deg = 15.0            # source: CAD (URL above), as bump_blue_left
 crest = 0.008              # source: CAD (URL above), as bump_blue_left
 lip_in = 0.61              # source: CAD (URL above), as bump_blue_left
 friction = 0.6             # estimate: as bump_blue_left
+
+# The four TRENCHES (manual 5.6 https://firstfrc.blob.core.windows.net/frc2026/Manual/HTML/2026GameManual.htm), one
+# between each guardrail and the BUMP beside each HUB, centered on the HUB's line. Manual: "65.65in (1.668m) wide,
+# 47.0in (1.194m) deep, and 40.25in (1.022m) tall", the space under the arm "50.34in (1.279m) wide, 22.25in
+# (56.52cm) tall". In the CAD (GE-26200) each is one riser against the BUMP and an arm from it over the opening to the
+# guardrail, with no post on the guardrail's side. Each is three boxes, all structure and fixed: the riser, the arm and
+# the AprilTag mounts on top. The CAD's far-side arms (y > 4.035) are hinged (GE-26201); they are latched down during
+# a match, so they are fixed here as the others. The arm's few cm past the field's edge, into the guardrail, is left
+# out. Left and right as the BUMPS'.
+[[element]]
+name = "trench_blue_left_riser"
+kind = "box"
+center = [4.625, 6.6390]   # source: CAD https://firstfrc.blob.core.windows.net/frc2026/FieldAssets/FE-2026-rev-rebuilt-playing-field.step: x the HUB's (side skirts GE-26213 at x_cad 3048.0..4241.8, center 3644.9); manual 5.6: its inner face 50.34 in from the guardrail, y = 8.07 - (50.34 + 12.0 / 2) in (CAD 2755.9 mm from the center line: 1.279 from the rail)
+size_in = [47.0, 12.0, 22.25]   # source: manual 5.6, 47.0 in deep (CAD 3048.0..4241.8); CAD (URL above): 12.0 in wide (skirts GE-26211, GE-26212 at y_cad 2451.1..2755.9, up against the BUMP's 2450.3); estimate: one box up to the arm (the skirts top out 2.4 in lower, the risers GE-26205 and GE-26221 carry the arm at 22.25 in)
+[[element]]
+name = "trench_blue_left_arm"
+kind = "box"
+center = [4.625, 7.2780]   # source: CAD (URL above): from the guardrail to the riser's outer face, y = 8.07 - (4.035 - 2.4511) / 2; x the HUB's (the arm tubes GE-26224 and GE-26214-01 are centered on x_cad 3644.9)
+size_in = [6.0, 62.36, 4.0]   # source: CAD (URL above): the arm is a 6.0 x 4.0 in tube (x_cad 3568.7..3721.1, z 565.1..666.7), 4.035 - 2.4511 = 1.584 m of it on the field; the hinged arm's side tubes (GE-26214-03) and the risers' tops above the arm are left out
+base_height_in = 22.25     # source: manual 5.6, the space under the arm is 22.25 in tall (CAD z 565.1)
+[[element]]
+name = "trench_blue_left_tags"
+kind = "box"
+center = [4.625, 7.4251]   # source: CAD (URL above): the AprilTag Mounts (GE-26203-01) at x_cad 3610.5..3679.3, y_cad 3244.1..3536.2, y = 8.07 - (4.035 - 3.3902)
+size_in = [2.71, 11.5, 14.0]   # source: CAD (URL above): 2.71 x 11.5 in, from the arm's top (z 666.7, 26.25 in) to z 1022.4, the manual's 40.25 in height; estimate: the two plates and the gap between them as one box
+base_height_in = 26.25     # source: CAD (URL above), on the arm's top: 22.25 + 4.0 in
+[[element]]
+name = "trench_blue_right_riser"
+kind = "box"
+center = [4.625, 1.4310]   # source: CAD (URL above), as trench_blue_left_riser; y against the y = 0 guardrail
+size_in = [47.0, 12.0, 22.25]   # source: CAD (URL above), as trench_blue_left_riser (estimate: as there)
+[[element]]
+name = "trench_blue_right_arm"
+kind = "box"
+center = [4.625, 0.7920]   # source: CAD (URL above), as trench_blue_left_arm; y against the y = 0 guardrail
+size_in = [6.0, 62.36, 4.0]   # source: CAD (URL above), as trench_blue_left_arm
+base_height_in = 22.25     # source: CAD (URL above), as trench_blue_left_arm
+[[element]]
+name = "trench_blue_right_tags"
+kind = "box"
+center = [4.625, 0.6449]   # source: CAD (URL above), as trench_blue_left_tags; y against the y = 0 guardrail
+size_in = [2.71, 11.5, 14.0]   # source: CAD (URL above), as trench_blue_left_tags (estimate: as there)
+base_height_in = 26.25     # source: CAD (URL above), as trench_blue_left_tags
+[[element]]
+name = "trench_red_left_riser"
+kind = "box"
+center = [11.916, 1.4310]  # source: CAD (URL above), as trench_blue_left_riser; y against the y = 0 guardrail
+size_in = [47.0, 12.0, 22.25]   # source: CAD (URL above), as trench_blue_left_riser (estimate: as there)
+[[element]]
+name = "trench_red_left_arm"
+kind = "box"
+center = [11.916, 0.7920]  # source: CAD (URL above), as trench_blue_left_arm; y against the y = 0 guardrail
+size_in = [6.0, 62.36, 4.0]   # source: CAD (URL above), as trench_blue_left_arm
+base_height_in = 22.25     # source: CAD (URL above), as trench_blue_left_arm
+[[element]]
+name = "trench_red_left_tags"
+kind = "box"
+center = [11.916, 0.6449]  # source: CAD (URL above), as trench_blue_left_tags; y against the y = 0 guardrail
+size_in = [2.71, 11.5, 14.0]   # source: CAD (URL above), as trench_blue_left_tags (estimate: as there)
+base_height_in = 26.25     # source: CAD (URL above), as trench_blue_left_tags
+[[element]]
+name = "trench_red_right_riser"
+kind = "box"
+center = [11.916, 6.6390]  # source: CAD (URL above), as trench_blue_left_riser
+size_in = [47.0, 12.0, 22.25]   # source: CAD (URL above), as trench_blue_left_riser (estimate: as there)
+[[element]]
+name = "trench_red_right_arm"
+kind = "box"
+center = [11.916, 7.2780]  # source: CAD (URL above), as trench_blue_left_arm
+size_in = [6.0, 62.36, 4.0]   # source: CAD (URL above), as trench_blue_left_arm
+base_height_in = 22.25     # source: CAD (URL above), as trench_blue_left_arm
+[[element]]
+name = "trench_red_right_tags"
+kind = "box"
+center = [11.916, 7.4251]  # source: CAD (URL above), as trench_blue_left_tags
+size_in = [2.71, 11.5, 14.0]   # source: CAD (URL above), as trench_blue_left_tags (estimate: as there)
+base_height_in = 26.25     # source: CAD (URL above), as trench_blue_left_tags
 
 # NEUTRAL ZONE FUEL: the CAD's 360 FUEL (GE-26900, 150 mm cubes' centers at z_cad 75) form a 12 x 30 grid on a 6 in
 # (152.4 mm) pitch: x_cad +-76.2..+-838.2, y_cad +-101.6..+-2235.2, two blocks of 15 rows split at the center line
