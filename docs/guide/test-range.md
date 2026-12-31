@@ -309,18 +309,15 @@ toward the robot; L4 is vertical), a coral on the carpet in front of the robot, 
 The built-in `2026-trench` field is one 2026 REBUILT TRENCH, to find out whether a robot fits under it: does it clear
 the arm with its elevator down and its arm stowed, and by how much? It has no hub, bump or FUEL around it.
 
-- **The elements.** `trench_arm`, a box across the top whose underside is 22.25 in above the carpet, standing on two
-  side structures, `trench_side_left` (+y) and `trench_side_right` (-y), with the 50.34 in opening between them. The
-  TRENCH stands against the guardrail (y = 0), at the same x as `2026-bump`'s BUMP (on the hub's line).
+- **The elements.** `trench_riser`, the side structure up to the arm, on the opening's +y side; `trench_arm`, a
+  6 by 4 in tube from the riser over the 50.34 in opening to the guardrail (y = 0), its underside 22.25 in above the
+  carpet; and `trench_tags`, the AprilTag mounts on top. There is no post on the guardrail's side. It is the `2026`
+  range's TRENCH beside the blue hub's BUMP against that guardrail, in the same place.
 - **The start.** `[start.approach]` faces the opening (heading 0 drives through it along +x), centered on it, 1.5 m
-  before its near face.
-- **The numbers.** The 22.25 in clearance, the 50.34 in opening and the TRENCH's 47.0 in depth, 65.65 in width and
-  40.25 in height are the 2026 manual's (section 5.6). The arm's 47 x 18 in section is an estimate: the manual gives
-  no arm size, so the arm is taken to fill the whole depth and the height above the opening. The two sides are taken
-  to be equal. The arm is fixed: the far-side TRENCHES' arms swing only off the match, and are latched down during one.
-- **The full field's trenches** are in the `2026` range, measured from the field CAD, and differ from this one: each
-  is one riser against the BUMP with an arm from it over the 50.34 in opening to the guardrail, with no post on the
-  guardrail's side, a 6 by 4 in arm, and the AprilTag mounts on top up to 40.25 in.
+  before the riser's near face.
+- **The numbers.** The 22.25 in clearance, the 50.34 in opening and the TRENCH's 47.0 in depth and 40.25 in height are
+  the 2026 manual's (section 5.6); the shape and the other sizes are measured from the official field CAD. The arm is
+  fixed: the far-side TRENCHES' arms swing only off the match, and are latched down during one.
 - **Your robot must collide to hit it.** A stock elevator or arm passes through the arm unless its part has
   [`collide = true`](../reference/parts.md#stock-parts-that-collide). The Test tab's
   [*robot clears*](test-tab.md#clearance-to-a-field-element) check measures how close the robot comes.

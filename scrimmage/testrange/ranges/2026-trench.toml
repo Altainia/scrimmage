@@ -4,37 +4,44 @@
 #
 # The 2026 Game Manual section 5.6 (https://firstfrc.blob.core.windows.net/frc2026/Manual/HTML/2026GameManual.htm):
 # "TRENCHES are a 65.65in (1.668m) wide, 47.0in (1.194m) deep, and 40.25in (1.022m) tall structure that ROBOTS drive
-# underneath", and "The space underneath each TRENCH arm is 50.34in (1.279m) wide, 22.25in (56.52cm) tall." The
-# manual gives no arm or side sizes beyond those, so the TRENCH is three boxes: an arm across the whole width, from
-# the 22.25 in clearance up to the 40.25 in top, on two equal side structures either side of the 50.34 in opening.
+# underneath", and "The space underneath each TRENCH arm is 50.34in (1.279m) wide, 22.25in (56.52cm) tall." The shape
+# is the official field CAD's, FE-2026-rev-rebuilt-playing-field.step, its parts' bounding boxes measured 2026-12-31 by
+# ~/snap/freecad/common/sp274/scripts/trench.py. This is the full field's (2026.toml) TRENCH beside the blue HUB's BUMP
+# against the y = 0 guardrail, the same boxes in the same place: in the CAD (GE-26200) one riser against the BUMP and an
+# arm from it over the opening to the guardrail, with no post on the guardrail's side, and the AprilTag mounts on top.
 # Everything is structure (not ground) and collides with a robot's colliding parts (collide = true). The arm is fixed:
-# the far-side TRENCHES' arms (manual 5.6) are latched down during a match. No HUB, BUMP or FUEL around it. The full
-# field's TRENCHES (2026.toml) are measured from the field CAD instead, which has no post on the guardrail's side.
+# the far-side TRENCHES' arms (manual 5.6) are latched down during a match. The arm's few cm past the field's edge, into
+# the guardrail, is left out. No HUB, BUMP or FUEL around it.
+# CAD frame to field, in meters: x = 8.2705 - x_cad / 1000, y = 4.035 - y_cad / 1000 (as 2026.toml).
 
 [range]
 name = "FRC 2026 TRENCH"   # source: the 2026 game (REBUILT) and its TRENCH, manual section 5.6
 ball = "2026-fuel"         # source: FUEL, manual section 5.10.1 (URL above); this range has no floor balls
 
-# The arm spanning the opening. Its underside is the manual's 22.25 in clearance.
+# The riser beside the BUMP's side of the opening.
+[[element]]
+name = "trench_riser"
+kind = "box"
+center = [4.625, 1.4310]   # source: CAD https://firstfrc.blob.core.windows.net/frc2026/FieldAssets/FE-2026-rev-rebuilt-playing-field.step (sp274): x the HUB's (side skirts GE-26213 at x_cad 3048.0..4241.8, center 3644.9); manual 5.6: its inner face 50.34 in from the guardrail, y = (50.34 + 12.0 / 2) in
+size_in = [47.0, 12.0, 22.25]   # source: manual 5.6, 47.0 in deep (CAD 3048.0..4241.8); CAD (URL above, sp274): 12.0 in wide (skirts GE-26211, GE-26212 at y_cad 2451.1..2755.9, up against the BUMP's 2450.3); estimate: one box up to the arm (the skirts top out 2.4 in lower, the risers GE-26205 and GE-26221 carry the arm at 22.25 in)
+
+# The arm from the riser over the opening to the guardrail. Its underside is the manual's 22.25 in clearance.
 [[element]]
 name = "trench_arm"
 kind = "box"
-center = [4.625, 0.83376]   # choice: x on the HUB's line as 2026-bump.toml's BUMP (the TRENCH extends from the guardrail to the BUMP, manual 5.6); y = 65.65 in / 2, its outer side against the guardrail (y = 0)
-size_in = [47.0, 65.65, 18.0]   # source: manual 5.6, 47.0 in deep and 65.65 in wide; z: 40.25 in tall less the 22.25 in clearance (estimate: the arm is taken to fill the whole depth and the height above the opening)
-base_height_in = 22.25     # source: manual 5.6, the space under the arm is 22.25 in tall
+center = [4.625, 0.7920]   # source: CAD (URL above, sp274): from the guardrail to the riser's outer face, y = (4.035 - 2.4511) / 2; x the HUB's (the arm tubes GE-26224 and GE-26214-01 are centered on x_cad 3644.9)
+size_in = [6.0, 62.36, 4.0]   # source: CAD (URL above, sp274): the arm is a 6.0 x 4.0 in tube (x_cad 3568.7..3721.1, z 565.1..666.7), 4.035 - 2.4511 = 1.584 m of it on the field; the hinged arm's side tubes (GE-26214-03) and the risers' tops above the arm are left out
+base_height_in = 22.25     # source: manual 5.6, the space under the arm is 22.25 in tall (CAD z 565.1)
 
-# The side structures under the arm's ends, each half of the 65.65 in width less the 50.34 in opening.
+# The AprilTag mounts on the arm, up to the manual's 40.25 in.
 [[element]]
-name = "trench_side_left"  # +y, the BUMP's side
+name = "trench_tags"
 kind = "box"
-center = [4.625, 1.5703]   # source: manual 5.6, beside the 50.34 in opening: y = 0.83376 + (50.34 + 7.655) / 2 in
-size_in = [47.0, 7.655, 22.25]   # source: manual 5.6, 47.0 in deep, (65.65 - 50.34) / 2 wide (estimate: the two sides equal), up to the arm
-[[element]]
-name = "trench_side_right" # -y, the guardrail's side
-kind = "box"
-center = [4.625, 0.09722]   # source: manual 5.6, beside the 50.34 in opening: y = 0.83376 - (50.34 + 7.655) / 2 in
-size_in = [47.0, 7.655, 22.25]   # source: as trench_side_left (estimate: the two sides equal)
+center = [4.625, 0.6449]   # source: CAD (URL above, sp274): the AprilTag Mounts (GE-26203-01) at x_cad 3610.5..3679.3, y_cad 3244.1..3536.2, y = 4.035 - 3.3902
+size_in = [2.71, 11.5, 14.0]   # source: CAD (URL above, sp274): 2.71 x 11.5 in, from the arm's top (z 666.7, 26.25 in) to z 1022.4, the manual's 40.25 in height; estimate: the two plates and the gap between them as one box
+base_height_in = 26.25     # source: CAD (URL above, sp274), on the arm's top: 22.25 + 4.0 in
 
-# Starts: facing the opening (heading 0 drives +x, through it), centered on it, 1.5 m before its near face (x 4.028).
+# Starts: facing the opening (heading 0 drives +x, through it), centered on it, 1.5 m before the TRENCH's near face
+# (the riser's, x 4.028).
 [start.approach]
-pose = [2.528, 0.83376, 0.0]   # choice: x = 4.625 - 47.0 in / 2 - 1.5, y on the opening's center line, facing it
+pose = [2.528, 0.6393, 0.0]   # choice: x = 4.625 - 47.0 in / 2 - 1.5, y on the opening's center line (50.34 in / 2), facing it

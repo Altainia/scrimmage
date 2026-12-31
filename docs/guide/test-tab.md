@@ -593,9 +593,9 @@ It is the smallest distance between any part of the robot that collides and any 
   `clearance counts only parts that collide: arm and elevator have collide off, so they aren't measured (set collide
   = true on them)`.
 - **It is measured out to 0.5 m (19.7 in).** Farther away it reads as clear, so *n* can be at most 19.6 in.
-- **The result** gets a line for each element the test measures: `closest to trench_arm: 2.89 in at 2.5 s`, or
+- **The result** gets a line for each element the test measures: `closest to trench_arm: 2.89 in at 2.1 s`, or
   `trench_arm: never within 20 in` when nothing came within 0.5 m. A failed check says the clearance then: `expected
-  the robot to clear trench_arm by at least 0.5 in, but it was 0.45 in at 1.7 s`. A touch reads 0.
+  the robot to clear trench_arm by at least 0.5 in, but it was 0.49 in at 2.1 s`. A touch reads 0.
 - **The chart** can show `clearance.<element>` in inches, with a gap while nothing is within 0.5 m. Clearance is
   only measured for the elements a test names (in a **robot clears** check or in its chart), so the chart's picker
   lists each field element's clearance under **From the next run:**. Picking one puts it in the test's chart, and
@@ -1007,7 +1007,7 @@ Fifteen worked examples are in `examples/blocks/`. Each has a README with the st
 - **`examples/blocks/trench`**, a stand-in robot with a stock elevator and an arm on its carriage, both
   `collide = true`, on the `2026-trench` field. It drives under the trench stowed and checks it clears `trench_arm`
   by at least 0.5 in the whole time: the closest it comes is 2.9 in, the elevator's top under the arm. With the arm
-  raised first, the check fails at 1.7 s, before the arm hits; without the check the arm runs into the trench and the
+  raised first, the check fails at 2.1 s, before the arm hits; without the check the arm runs into the trench and the
   robot stops. The README tries how high the arm can be (up to 50°) and a taller elevator.
 - **`examples/blocks/speaker`**, a stand-in robot with a stock `pinch_shooter` on the built-in `2024` field, against
   the blue SUBWOOFER with one NOTE. It tilts the channel to 58°, spins both wheels at 3.05 V (about 21.7 rps, a
