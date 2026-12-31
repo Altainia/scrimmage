@@ -563,6 +563,7 @@ function render() {
   $("#drive-stop").disabled = !active;
   guarded(renderStatus, s);
   guarded(renderBanner);
+  guarded(renderWarnings, s);
   guarded(renderPractice);
   guarded(renderSource, s);
   guarded(renderControls, s, live, active);
@@ -671,6 +672,27 @@ function renderDeviceLine(d) {
   if (!bad) { el.replaceChildren(); return; }
   el.replaceChildren(h("strong", { text: tn("{count} device doesn't match the model", "{count} devices don't match the model", bad) }), ": ",
     h("button", { type: "button", class: "linklike", onclick: async () => (await import("./code.js")).showDevices() }, t("see Robot code")));
+}
+
+// The session's warnings (the robot not listening for the Driver Station, Phoenix 6 devices in fast mode, the
+// world's own), in the server's words and order: the newest ones, with the earlier ones folded above them. Redrawn
+// only when they change, so what is folded out stays out.
+const WARNINGS_SHOWN = 3;
+let warningsDrawn = "";
+function renderWarnings(s) {
+  const list = s.warnings || [];
+  const earlier = list.slice(0, -WARNINGS_SHOWN);
+  const title = t("Warnings");
+  const more = earlier.length ? tn("{count} earlier warning", "{count} earlier warnings", earlier.length) : "";
+  const key = JSON.stringify([title, more, list]);
+  if (key === warningsDrawn) return;
+  warningsDrawn = key;
+  const el = $("#drive-warnings");
+  el.hidden = !list.length;
+  const items = (texts) => h("ul", {}, texts.map((text) => h("li", { text })));
+  el.replaceChildren(...(list.length ? [h("strong", { text: title }),
+    ...(earlier.length ? [h("details", {}, h("summary", { text: more }), items(earlier))] : []),
+    items(list.slice(-WARNINGS_SHOWN))] : []));
 }
 
 function renderBanner() {

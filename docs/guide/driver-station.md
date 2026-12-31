@@ -160,9 +160,9 @@ Poking the robot (dragging it, pushing it, moving game pieces) and **Reset robot
   under the init script (see [Starting the robot program yourself](#starting-the-robot-program-yourself)). The note
   comes once the start timeout has passed (`[robot_program] start_timeout`: 30 s, or 180 s for a Gradle project).
   For a program you started yourself, it comes that long after the program connects (30 s if the config has no
-  `[robot_program]`). The note is printed in the Scrimmage window (the terminal Scrimmage started in), and an
-  agent's `session_status` lists it under `warnings`; the Drive tab itself keeps saying "Waiting for the Driver
-  Station" ([#319](https://github.com/Altainia/scrimmage/issues/319)).
+  `[robot_program]`). The Drive tab shows the note under **Warnings**, above the panels, while the Driver Station
+  line keeps saying "Waiting for the Driver Station". It is also printed in the Scrimmage window (the terminal
+  Scrimmage started in), and an agent's `session_status` lists it under `warnings`.
 - **Stuck on "Waiting for the Driver Station":** check the app's Team Number (`127.0.0.1` or `localhost` on the same
   PC, the simulation computer's IP otherwise), and the firewall on both computers (the three ports above).
 - **The app connects, but the robot doesn't move:** enable it in the app, and check that the gamepad shows in the
