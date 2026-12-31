@@ -27,8 +27,9 @@ Every key of the range file, `[range]` and `[shooter]` is in [the range file ref
 ## What you get
 
 - Goals with a real opening, tilt and funnel. A ball **scores** when its path crosses the scoring surface going
-  in. The 2026 range ships with both hubs, the four bumps and the 360 FUEL in the neutral zone, all measured from the
-  field CAD. Robots drive over the bumps; see [docs/guide/terrain.md](terrain.md) for elements and the terrain signals.
+  in. The 2026 range ships with both hubs, the four bumps, the four trenches and the 360 FUEL in the neutral zone, all
+  measured from the field CAD. Robots drive over the bumps and under the trenches; see
+  [docs/guide/terrain.md](terrain.md) for elements and the terrain signals.
   The 2024 range ships with both SPEAKERS and AMPS, scored by a NOTE from a pinch shooter
   ([The 2024 field](#the-2024-field)).
 - Balls as MuJoCo bodies: they roll, bounce off the carpet, the hub and your robot, get pushed by your bumper (or
@@ -279,7 +280,10 @@ the arm with its elevator down and its arm stowed, and by how much? It has no hu
 - **The numbers.** The 22.25 in clearance, the 50.34 in opening and the TRENCH's 47.0 in depth, 65.65 in width and
   40.25 in height are the 2026 manual's (section 5.6). The arm's 47 x 18 in section is an estimate: the manual gives
   no arm size, so the arm is taken to fill the whole depth and the height above the opening. The two sides are taken
-  to be equal. The pivoting arm of the far-side TRENCHES isn't modeled: this arm is fixed ([#274](https://github.com/Altainia/scrimmage/issues/274)).
+  to be equal. The arm is fixed: the far-side TRENCHES' arms swing only off the match, and are latched down during one.
+- **The full field's trenches** are in the `2026` range, measured from the field CAD, and differ from this one: each
+  is one riser against the BUMP with an arm from it over the 50.34 in opening to the guardrail, with no post on the
+  guardrail's side, a 6 by 4 in arm, and the AprilTag mounts on top up to 40.25 in.
 - **Your robot must collide to hit it.** A stock elevator or arm passes through the arm unless its part has
   [`collide = true`](../reference/parts.md#stock-parts-that-collide). The Test tab's
   [*robot clears*](test-tab.md#clearance-to-a-field-element) check measures how close the robot comes.
@@ -443,9 +447,6 @@ program and works. For a range robot that runs today, use `configs/range_practic
 
 - **The hub's exits and the active/inactive timing** ([#273](https://github.com/Altainia/scrimmage/issues/273)). A scored ball is counted and then parked and hidden; the hub's
   funnel and its internal exits and the game's hub-activation rules are not modeled. Every goal always scores.
-- **Trenches on the full field** ([#274](https://github.com/Altainia/scrimmage/issues/274)). The `2026` range has its four bumps ([docs/guide/terrain.md](terrain.md))
-  but not the TRENCH structures: a robot drives through where a trench arm is. One TRENCH is in its own range,
-  `2026-trench`, to drive under ([The trench field](#the-trench-field)).
 - **Restocking over a match** ([#268](https://github.com/Altainia/scrimmage/issues/268)). A station feeds the balls it started with (its `stock`, or at most 50) and
   then stops. A human player who gets balls back from the field and feeds them again isn't modeled. For practice, a [source](../reference/range-file.md#endless-balls-sources-and-sinks) keeps balls coming without end, but it puts
   them in its area or the robot at once, not through a station as a human player would.

@@ -4,8 +4,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from scrimmage.testrange.elements import Bump, Platform, Ramp, footprint
-from scrimmage.testrange.spec import RangeError, load_range
+from scrimmage.testrange.elements import IN, Box, Bump, Platform, Ramp, footprint
+from scrimmage.testrange.spec import BUILTIN_RANGES, RangeError, load_range
 
 HEAD = '''
 [range]
@@ -113,13 +113,52 @@ def test_range_without_elements_unchanged(tmp_path):
 
 
 def test_2026_range_has_its_four_bumps():
-    bumps = {e.name: e for e in load_range("2026", Path(".")).elements}
+    bumps = {e.name: e for e in load_range("2026", Path(".")).elements if isinstance(e, Bump)}
     assert {n: e.center for n, e in bumps.items()} == {
         "bump_blue_left": (4.625, 5.557), "bump_blue_right": (4.625, 2.513),
         "bump_red_left": (11.916, 2.513), "bump_red_right": (11.916, 5.557)}
     assert all(isinstance(e, Bump) and e.depth == pytest.approx(1.12776) for e in bumps.values())
     # The same bump as 2026-bump.toml's, which is bump_blue_right alone
     assert load_range("2026-bump", Path(".")).elements[0] == replace(bumps["bump_blue_right"], name="bump")
+
+
+def test_2026_range_has_its_four_trenches():
+    """One TRENCH between each guardrail and the BUMP beside each HUB (manual 5.6), its arm fixed: a riser against
+    the BUMP, an arm 22.25 in above the carpet over a 50.34 in opening that runs to the guardrail, and the AprilTag
+    mounts that top it out at 40.25 in (the field CAD)."""
+    rng = load_range("2026", Path("."))
+    els = {e.name: e for e in rng.elements if e.name.startswith("trench_")}
+    sides = {"blue_right": (4.625, False), "blue_left": (4.625, True),
+             "red_left": (11.916, False), "red_right": (11.916, True)}     # name: (x, against the y = 8.07 rail)
+    assert set(els) == {f"trench_{s}_{part}" for s in sides for part in ("arm", "riser", "tags")}
+    assert all(isinstance(e, Box) and not e.ground for e in els.values())
+    for side, (x, far) in sides.items():
+        arm, riser, tags = (els[f"trench_{side}_{part}"] for part in ("arm", "riser", "tags"))
+        def from_rail(y):
+            return rng.field_width - y if far else y
+        assert [arm.center[0], riser.center[0], tags.center[0]] == [x, x, x]
+        assert arm.base_height == pytest.approx(22.25 * IN)
+        assert riser.base_height == 0.0 and riser.size[2] == pytest.approx(22.25 * IN)
+        assert riser.size[0] == pytest.approx(47.0 * IN) and riser.size[1] == pytest.approx(12.0 * IN)
+        inner = from_rail(riser.center[1]) - riser.size[1] / 2
+        assert inner == pytest.approx(50.34 * IN, abs=1e-4)                # the opening, from the guardrail
+        assert from_rail(arm.center[1]) - arm.size[1] / 2 == pytest.approx(0.0, abs=1e-4)
+        outer = from_rail(arm.center[1]) + arm.size[1] / 2
+        assert outer == pytest.approx(from_rail(riser.center[1]) + riser.size[1] / 2, abs=1e-3)
+        bump = next(e for e in rng.elements if e.name == f"bump_{side}")
+        assert 0.0 <= from_rail(bump.center[1]) - bump.width / 2 - outer < 0.005       # up against the BUMP
+        assert tags.base_height + tags.size[2] == pytest.approx(40.25 * IN, abs=1e-4)
+
+
+@pytest.mark.parametrize("layout", ["2026-rebuilt-welded", "2026-rebuilt-andymark"])
+def test_2026_trench_mounts_leave_the_apriltags_seen(tmp_path, layout):
+    """No 2026 AprilTag is buried in a TRENCH box (the trench tags sit on their mounts' faces)."""
+    text = BUILTIN_RANGES["2026"].read_text(encoding="utf-8")
+    text = text.replace("[range]\n", f'[range]\napriltags = "{layout}"\n', 1)
+    path = tmp_path / "tags.toml"
+    path.write_text(text, encoding="utf-8")
+    rng = load_range(str(path), tmp_path)
+    assert not [w for w in rng.warnings if "trench" in str(w)]
 
 
 def test_bump_whose_depth_misses_its_profile_rejected(tmp_path):

@@ -7,8 +7,9 @@
 # underneath", and "The space underneath each TRENCH arm is 50.34in (1.279m) wide, 22.25in (56.52cm) tall." The
 # manual gives no arm or side sizes beyond those, so the TRENCH is three boxes: an arm across the whole width, from
 # the 22.25 in clearance up to the 40.25 in top, on two equal side structures either side of the 50.34 in opening.
-# Everything is structure (not ground) and collides with a robot's colliding parts (collide = true). The pivot arm
-# of the far-side TRENCHES (manual 5.6) isn't modeled: the arm is fixed. No HUB, BUMP or FUEL around it.
+# Everything is structure (not ground) and collides with a robot's colliding parts (collide = true). The arm is fixed:
+# the far-side TRENCHES' arms (manual 5.6) are latched down during a match. No HUB, BUMP or FUEL around it. The full
+# field's TRENCHES (2026.toml) are measured from the field CAD instead, which has no post on the guardrail's side.
 
 [range]
 name = "FRC 2026 TRENCH"   # source: the 2026 game (REBUILT) and its TRENCH, manual section 5.6
