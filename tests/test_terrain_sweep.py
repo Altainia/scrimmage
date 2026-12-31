@@ -34,6 +34,19 @@ BUMP_DEG = 15.0
 ELEVATOR_UP = 0.9            # m of the elevator's 1 m travel
 
 
+def carpet_of_balls(tmp_path: Path, config: Path) -> Path:
+    """`config` with its range's one row of balls made a patch of them, from the far toe to 1.7 m past it: a robot
+    that leaves the BUMP's far side in the air lands on FUEL, wherever in there its trajectory (which differs a
+    little between machines) brings it down."""
+    text = (ROOT / "scrimmage" / "testrange" / "ranges" / "2026-bump.toml").read_text(encoding="utf-8")
+    patch = ", ".join(f"[{5.28 + 0.18 * i:.2f}, {2.063 + 0.18 * j:.3f}]" for i in range(10) for j in range(6))
+    text, n = re.subn(r"(?m)^at = \[\[.*$", f"at = [{patch}]", text)
+    assert n == 1
+    (tmp_path / "balls.toml").write_text(text, encoding="utf-8")
+    config.write_text(config.read_text().replace('file = "2026-bump"', 'file = "balls.toml"'))
+    return config
+
+
 def bump_config(tmp_path: Path, clearance: float | None = CLEARANCE, balls: bool = True) -> Path:
     """configs/fastmode.toml's robot (its device IDs kept: a team's config, unchanged) on ranges/2026-bump.toml, its
     chassis's bumpers `clearance` up (None: the stock default), with or without the range's row of balls."""
@@ -95,13 +108,13 @@ def test_sweep_rows_and_limit_on_the_2026_bump(tmp_path):
 
 
 def test_landing_is_past_the_crest_after_the_jump(tmp_path):
-    """At 3 m/s the robot jumps off the crest and lands down the far ramp, short of the balls (1.01 m past the
-    crest; its front wheels are 0.25 m ahead of its CoM)."""
-    row, faster = sweep(bump_config(tmp_path), "bump", [3.0, 4.0], {}, Limits()).rows
+    """At 3 m/s the robot jumps off the crest and lands down the far ramp (its front wheels are 0.25 m ahead of its
+    CoM). With FUEL there instead of bare carpet, the row says it landed on balls."""
+    row = sweep(bump_config(tmp_path, balls=False), "bump", [3.0], {}, Limits()).rows[0]
     assert row.air_time > 0.05
     assert 0.2 < row.landing < 1.0
     assert not row.landed_on_balls
-    assert faster.landed_on_balls          # at 4 m/s its front wheels come down on the row of balls
+    assert sweep(carpet_of_balls(tmp_path, bump_config(tmp_path)), "bump", [3.0], {}, Limits()).rows[0].landed_on_balls
 
 
 def test_holding_the_elevator_up_changes_peak_pitch(tmp_path):
@@ -217,10 +230,10 @@ def test_the_tilt_limit_is_on_tilt_not_pitch_and_roll_apart():
 
 def test_each_speed_runs_from_a_fresh_world(tmp_path):
     """A row doesn't depend on the runs before it: reset puts the balls back and clears the monitor's latches. The
-    first run, at 4 m/s, lands on the row of balls behind the bump and scatters them; whether it then tips is chaotic,
-    so the test needs only that it disturbed the world."""
-    cfg = bump_config(tmp_path)
+    first run lands on the FUEL past the bump and scatters it; whether it then tips is chaotic, so the test needs only
+    that the first run disturbed the world."""
+    cfg = carpet_of_balls(tmp_path, bump_config(tmp_path))
     alone = sweep(cfg, "bump", [3.0], {}, Limits()).rows[0]
-    after = sweep(cfg, "bump", [4.0, 3.0], {}, Limits()).rows
+    after = sweep(cfg, "bump", [3.5, 3.0], {}, Limits()).rows
     assert after[0].landed_on_balls
     assert after[1] == alone
