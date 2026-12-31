@@ -76,8 +76,8 @@ This page gives the Imperial numbers.
   `examples/measure/fuel.measure.toml`).
 - **Make a new one:** press **Open ▾**, then **New measurement…** (or the **Measure** tab on any page, or **A
   measurement…** on **Pick where to start**, then **New measurement…**). In **What are you measuring?** pick a
-  ball, a friction, a launcher or a cylinder file, type a **File name** (`fuel` becomes `fuel.measure.toml`, made in
-  the folder Scrimmage started in) and press **Create**.
+  ball, a friction, a launcher or a cylinder file, type a **File name** (`fuel` becomes `fuel.measure.toml`, in the
+  **Folder** shown: see [Where a new file goes](assembler.md#where-a-new-file-goes)) and press **Create**.
 
 The tab shows one test at a time (a ball file has size, squeeze and drop across the top). On the left are the
 test's picture, what you need and the steps, the same as the printed form's. On the right:

@@ -9,23 +9,13 @@ against your real robot code and checks the results.
 
 ## 1. Make a scenario
 
-**In the app:** open your robot file, then press **Open ▾** › **New scenario…**. Under **Which robot?** pick your
-robot, type a **File name** such as `auto`, and press **Create**. The page opens on the **Scenario** tab with a starter
-scenario.
+Open your robot file, then press **Open ▾** › **New scenario…**. Under **Which robot?** pick your robot. **Folder**
+already shows your robot file's folder (`sim`). Type `scenarios/auto` as the **File name** and press **Create**: the
+page makes a `scenarios` folder beside the robot file and opens a starter scenario on the **Scenario** tab. Keeping
+scenarios in their own folder makes them easy to run all at once (step 5).
 
-The page makes the scenario in the folder Scrimmage started in (`Documents\Scrimmage` with the Windows installer). It
-can't make it inside your robot project ([#184](https://github.com/Altainia/scrimmage/issues/184)), and a
-scenario names its robot file by where it is, so moving it afterwards breaks that link. To keep scenarios with your
-code (needed for step 6), make them from a terminal. In your robot project's folder (with the Windows
-installer, open **Scrimmage terminal** and `cd` there first; from the source code, with the venv active):
-
-```bash
-mkdir sim/scenarios
-scrimmage edit sim/scenarios/auto.toml --new-scenario --robot sim/robot.toml
-```
-
-This writes the starter scenario and opens it on the **Scenario** tab. Keeping scenarios in their own folder makes
-them easy to run all at once (step 5).
+(From a terminal, `scrimmage edit sim/scenarios/auto.toml --new-scenario --robot sim/robot.toml` writes the same file
+once the `sim/scenarios` folder exists.)
 
 Edit it on the Scenario tab: **Add step**, then **Add check ▾** on a step (see
 [the scenario editor](../guide/scenario-editor.md)). It is also a short text file. A scenario is a list of **steps**

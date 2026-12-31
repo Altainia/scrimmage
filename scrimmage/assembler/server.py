@@ -29,7 +29,9 @@ App (`/api/app/*`; in every mode):
   GET  /api/app/state              -> {mode: start|robot|bench|part|measure, path, display_path, test, recent: [{path,
         kind: robot|scenario|test|measure|session|import, t}] (newest first, see recent.py), examples: [stems of examples/bench/*.toml],
         needs_folder: "cad"|"code"|null, back: {path, display_path}|null, measure_kinds: [{kind, tests: [title]}]
-        (what "Measure something" offers: file.KIND_TESTS, each test by its form's title)}. back: in part mode, the robot config (or
+        (what "Measure something" offers: file.KIND_TESTS, each test by its form's title), folder, session_folder}.
+        folder: where the New forms start (the open file's folder; an open session folder itself), session_folder:
+        where a new idea session does (beside an open session, else as folder); null with nothing open. back: in part mode, the robot config (or
         scenario) that was open when an import made for it was opened (its import file in that robot's parts/, as the
         library's Import CAD... makes it): "Back to the robot" opens it again; null otherwise. path is the opened
         file (the scenario in scenario mode, the test with a test open), session folder,
@@ -60,6 +62,8 @@ App (`/api/app/*`; in every mode):
         progress, or this editor's bench job (below) is queued or running (never because another process, the
         agent or the CLI, holds the session's run lock). Every version keeps counting up across the switch, so
         open long polls return; the page reloads itself after it. Opening remembers the path in the recent list (a bench file as its folder).
+  POST /api/app/mkdir              -> body {dir, name}: Browse's New folder; makes the one folder `name` (no / or \\)
+        in `dir`; {ok, path}. 400 when it exists or `dir` isn't a folder.
   POST /api/app/handover           -> body {path, open_browser, inventor}: another `scrimmage edit` on the part open
         here (`path`, its import file or plugin part folder, as running.py's registry has it). The source is read
         again first (import mode, as /api/part/reimport). Read: {ok: true}; then the part state's `sent` {count,
@@ -67,15 +71,16 @@ App (`/api/app/*`; in every mode):
         and open_browser, the browser opens on this server (at most once per OPEN_AGAIN s). Not read: 200 {ok:
         false, error} (the reason; the part's state shows its error, `sent` stays). 409 when that part isn't open
         here.
-  POST /api/app/new                -> body {kind: robot|scenario|session|measure|import, path, template?, robot?,
-        measure?}: writes a robot config from a template (template: swerve|swerve-rev|differential), a scenario for
+  POST /api/app/new                -> body {kind: robot|scenario|session|measure|import, path, folder?, template?,
+        robot?, measure?}: `path` is relative to `folder` (default: the working directory) and may start with folders;
+        missing ones are made. writes a robot config from a template (template: swerve|swerve-rev|differential), a scenario for
         the robot config `robot` (its `config` relative to the scenario's folder), a measurement file (kind measure:
         `measure` is ball|friction|launcher|cylinder, the file the starter for its first test, forms.starter_toml;
         .measure.toml is added to a name without it) or makes the session folder, then opens it as /open does. kind import ("New part from CAD"): path is the Browse-picked source (a CAD file, or a folder of STL/OBJ
         files), referenced in place; its import file goes in parts/ next to it, or in the parts/ folder next to the
         robot config `robot` when given (an existing one naming that source is opened); 400 when path isn't a CAD
         file or such a folder.
-        A robot or scenario path without .toml gets it. {ok: true}; 400 for an existing path, a bad kind or
+        A robot or scenario path without .toml gets it. {ok: true, made: [folders made]}; 400 for an existing path, a bad kind or
         template, or a `robot` that isn't a robot config; 409 as for open. The templates write no start_pose
         (the robot code panel asks where the robot starts). A scenario's `config` is written as `{cad}/...` (or
         `{code}/...`) when a team folder holds the robot config but not the scenario.
@@ -583,8 +588,9 @@ Test (`/api/test/*`; 404 "no test is open" unless a test is open, except /api/te
   GET  /api/test/run/<id>          -> (<id>: "004", "sweep-002/003", "spread-001/002") result.json's fields plus id,
         signals and lines (the goal and air sentences `scrimmage test` prints); /view -> view.json; /motion -> motion.bin (application/octet-stream); 404 for a run that isn't
         kept.
-  POST /api/test/new               -> body {robot?, from_part?} (default: the open robot): writes <robot
-        stem>.test.toml next to it (<stem>-2.test.toml ... when taken) and opens it as /api/app/open does. Its
+  POST /api/test/new               -> body {robot?, folder?, from_part?} (default: the open robot): writes <robot
+        stem>.test.toml in `folder` (default: next to the robot; made when missing) (<stem>-2.test.toml ... when
+        taken) and opens it as /api/app/open does, answering {ok, made: [folders made]}. Its
         blocks are the starter blocks
         (test_session.starter_blocks: with a grabber on a field with rods, close its jaws at 4 V, lift with its arm,
         wait up to 10 s for a held piece and expect it held through 2 s; on a field with a station, its station_starter; else drive 0.3 m when the robot

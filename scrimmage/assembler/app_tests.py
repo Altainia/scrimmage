@@ -80,8 +80,9 @@ class TestMeasureMixin:
             return self.need_test().start(kind, body)
 
     def new_test(self, body: dict) -> dict:
-        """Write `<robot stem>.test.toml` next to the robot config `robot` (default: the open robot), or
-        `<stem>-2.test.toml` and so on when that is taken, with starter blocks and hooks, and open it. With
+        """Write `<robot stem>.test.toml` in `folder` (default: next to the robot config `robot`, itself by default
+        the open robot), or `<stem>-2.test.toml` and so on when that is taken, with starter blocks and hooks, and open
+        it; folders made for it are listed as `made`. With
         `from_part: true` it is the Part tab's "Test it": see test_from_part."""
         if body.get("from_part") is True:
             return self.test_from_part()
@@ -94,11 +95,13 @@ class TestMeasureMixin:
                 robot = self.robot.path if self.mode == "robot" and self.robot is not None else None
             if robot is None:
                 raise ApiError(400, i18n.t("say which robot config the test is for (robot)"))
+        folder = robot.parent if body.get("folder") is None else self._user_path(body.get("folder"), "a folder path")
         with self._lock:
             self._check_can_open()
-        text = self._starter_test(robot)
+        text = self._starter_test(robot, folder)
+        made = self._make_folders(folder)
         for k in range(1, 1000):
-            p = robot.parent / (f"{robot.stem}.test.toml" if k == 1 else f"{robot.stem}-{k}.test.toml")
+            p = folder / (f"{robot.stem}.test.toml" if k == 1 else f"{robot.stem}-{k}.test.toml")
             try:
                 if test_session.write_new(p, text):
                     break
@@ -106,7 +109,7 @@ class TestMeasureMixin:
                 raise ApiError(400, i18n.t("can't write {path}: {why}", path=self._display(p), why=e.strerror or e)) from None
         else:
             raise ApiError(400, i18n.t("there are too many tests of {name} already; delete some", name=robot.name))
-        return self.open_path(str(p))
+        return {**self.open_path(str(p)), "made": made}
 
     def _starter_test(self, robot: Path, folder: Path | None = None) -> str:
         """A new test's text for the robot config `robot` (the test in `folder`, default the robot's): starter blocks,

@@ -7,6 +7,7 @@ A mixin of server.py's App: it has no __init__ (App.__init__ sets every attribut
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 from .. import i18n, settings, teamfolders, tomltext, units
@@ -139,6 +140,9 @@ class FilesMixin:
             part_test = _part_test(Path(self.part.path)) if mode == "part" else None
             standin = mode == "robot" and self.test is not None and \
                 Path(self.test.robot_path).name.endswith("-standin.toml")
+        # where the New forms start: the open file's folder (a new idea session goes beside the open one, not in it)
+        folder = None if p is None else Path(p) if mode == "bench" else Path(p).parent
+        session_folder = None if p is None else Path(p).parent
         kind = None if back is None else "test" if back.name.endswith(".test.toml") \
             else "part" if back.name.endswith(".import.toml") or back.is_dir() else "robot"
         return {"mode": mode, "test": test, "path": str(p) if p is not None else None,
@@ -147,7 +151,9 @@ class FilesMixin:
                          "via_test_it": via} if back is not None else None,
                 "part_test": part_test, "standin": standin,
                 "examples": bench_session.examples(), "needs_folder": unset[0] if unset else None,
-                "measure_kinds": measure_session.kinds(), "here": str(self.cwd)}
+                "measure_kinds": measure_session.kinds(), "here": str(self.cwd),
+                "folder": str(folder) if folder is not None else None,
+                "session_folder": str(session_folder) if session_folder is not None else None}
 
     def _needs_folder(self) -> tuple[str, str] | None:
         """The team folder the open robot file (or the scenario's `config`) names that this computer hasn't set."""
@@ -463,16 +469,63 @@ class FilesMixin:
         self.remember_part()
         return 200, self.part.state()
 
+    def _new_folder_of(self, body: dict) -> Path:
+        """The folder a New form asks for (`folder`, default where Scrimmage started)."""
+        folder = body.get("folder")
+        return self.cwd if folder is None else self._user_path(folder, "a folder path")
+
+    def _make_folders(self, folder: Path) -> list[str]:
+        """Make `folder` and any missing folders above it; those made, top first, as the page shows paths."""
+        missing = []
+        for d in (folder, *folder.parents):
+            if d.exists():
+                break
+            missing.append(d)
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            raise ApiError(400, i18n.t("can't make the folder {path}: {why}", path=self._display(folder),
+                                       why=e.strerror or e)) from None
+        return [self._display(d) for d in reversed(missing)]
+
+    def make_folder(self, body: dict) -> dict:
+        """Browse's New folder: one folder `name` in the folder `dir`."""
+        d = self._user_path(body.get("dir"), "a folder path")
+        if not d.is_dir():
+            raise ApiError(400, i18n.t("{path} is not a folder", path=self._display(d)))
+        name = body.get("name")
+        name = name.strip() if isinstance(name, str) else ""
+        if name in ("", ".", "..") or re.search(r"[/\\\0]", name):
+            raise ApiError(400, i18n.t("type a folder name, without / or \\"))
+        p = d / name
+        try:
+            p.mkdir()
+        except FileExistsError:
+            raise ApiError(400, i18n.t("{path} already exists; choose another name", path=self._display(p))) from None
+        except OSError as e:
+            raise ApiError(400, i18n.t("can't make the folder {path}: {why}", path=self._display(p),
+                                       why=e.strerror or e)) from None
+        return {"ok": True, "path": str(p)}
+
     def new(self, body: dict) -> dict:
         """Write a new robot config (from a template), scenario (for a robot config), measurement file (a kind's
-        starter) or session folder, then open it. A path that exists is refused; a robot or scenario path without
-        .toml gets it, and a measurement file's name without .measure.toml gets that."""
+        starter) or session folder, then open it. `path` is relative to `folder` (default: where Scrimmage started)
+        and may start with folders; missing ones are made and listed as `made`. A path that exists is refused; a
+        robot or scenario path without .toml gets it, and a measurement file's name without .measure.toml gets
+        that."""
         kind = body.get("kind")
         if kind == "import":
             return self.new_import(body)
         if kind not in ("robot", "scenario", "session", "measure"):
             raise ApiError(400, i18n.t("kind must be robot, scenario, session, measure or import"))
-        p = self._user_path(body.get("path"), "a file or folder path")
+        name = body.get("path")
+        base = self._new_folder_of(body)
+        if not isinstance(name, str) or not name.strip():
+            raise ApiError(400, i18n.t("path must be {what}", what="a file or folder path"))
+        if re.split(r"[/\\]", name)[-1].strip() in ("", ".", ".."):
+            raise ApiError(400, i18n.t("{name} has no file name at the end; type one", name=name))
+        q = Path(name).expanduser()
+        p = (q if q.is_absolute() else base / q).resolve()
         if kind == "measure" and not p.name.lower().endswith(SUFFIX):
             p = p.with_name(p.name.removesuffix(".toml") + SUFFIX)
         elif kind not in ("session", "measure") and p.suffix.lower() != ".toml":
@@ -495,9 +548,10 @@ class FilesMixin:
                 text = measure_session.new_text(body.get("measure"))
             except SessionError as e:
                 raise ApiError(400, e.message) from None
+        made = self._make_folders(p.parent)
         try:
             if text is None:
-                p.mkdir(parents=True)
+                p.mkdir()
             else:
                 with open(p, "x", encoding="utf-8") as f:
                     f.write(text)
@@ -505,4 +559,4 @@ class FilesMixin:
             raise ApiError(400, i18n.t("{path} already exists; choose another name", path=self._display(p))) from None
         except OSError as e:
             raise ApiError(400, i18n.t("can't write {path}: {why}", path=self._display(p), why=e.strerror or e)) from None
-        return self.open_path(str(p))
+        return {**self.open_path(str(p)), "made": made}

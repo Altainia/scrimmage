@@ -30,10 +30,27 @@ chooser (see [The tab bar](#the-tab-bar)), and your recent files and folders. Fr
   The same menu lists the files and folders you opened lately.
 - **Make a new robot:** press **Open ▾**, then **New robot…**. In **Start from**, pick **Swerve drive (four
   modules)**, **Swerve drive with REV motors** (see [rev.md](rev.md)) or **Tank drive (two sides)**, type a **File
-  name** and press **Create**. The file is made in the folder Scrimmage started in; an existing file is never
-  overwritten.
+  name** and press **Create** (see [Where a new file goes](#where-a-new-file-goes)).
 - **Bring in a robot from CAD:** open a robot and press **Import CAD…** under the parts library (see
   [part-tab.md](part-tab.md)).
+
+### Where a new file goes
+
+The **New robot…**, **New scenario…**, **New measurement…**, **New idea session…** and **New test…** forms show the
+**Folder** the new file goes in:
+
+- It starts as the folder of the file that is open, so a new scenario lands beside the robot that is open. A new idea
+  session goes beside the open session, not inside it.
+- With nothing open, it is the folder Scrimmage started in (`Documents\Scrimmage` with the Windows installer). A new
+  scenario or test goes beside the robot picked in the form.
+- **Change…** picks another folder in the same explorer as **Browse…**. **New folder** there makes one.
+- The name can start with folders: `sim/mybot` in the **File name** box means `mybot.toml` in a folder `sim` inside the
+  folder shown.
+
+Folders that don't exist yet are made, and a note on the page that opens says which. An existing file is never
+overwritten.
+
+### Opening files
 
 **Browse…** opens a robot config, scenario, bench file, folder of bench files, part, test or measurement. A part is
 its import file, its CAD file, or its part folder: **Open part** beside the folder, or its `part.toml` (a part made
@@ -43,9 +60,10 @@ the app can't open: opening one says which command runs it ([#171](https://githu
 **Browse…** is a folder explorer: places down the side (where Scrimmage started, your home folder and its Desktop,
 Documents and Downloads, the examples, the team folders, the folders of files opened lately, and each drive on
 Windows), the folder's path as buttons along the top, and a box to type or paste a path into (a file's path shows its
-folder with the file picked out). Files it can't open are listed grayed, so a folder looks as it does on disk. The
-same explorer picks the robot code folder, the team folders, a CAD file for a new part, and a folder for the Robot
-tab's **Add folder…** (its **Browse…**).
+folder with the file picked out). Files it can't open are listed grayed, so a folder looks as it does on disk. Its
+**New folder** button makes a folder in the one shown. The same explorer picks a new file's folder, the robot code
+folder, the team folders, a CAD file for a new part, and a folder for the Robot tab's **Add folder…** (its
+**Browse…**).
 
 Opening something else replaces what is open (it is refused while a drive session or a run is going). A file opened
 any way is remembered as opened lately.

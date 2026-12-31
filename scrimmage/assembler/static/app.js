@@ -911,6 +911,9 @@ async function boot() {
   units.watch();
   if (units.warning) notice(units.warning, "warn", "settings-warning");
   units.onWarning((text) => notice(text, "warn", "settings-warning"));
+  let made = null;      // the folders a New form made before the page reloaded here (start.js MADE_NOTICE)
+  try { made = sessionStorage.getItem("scrimmage-new-notice"); sessionStorage.removeItem("scrimmage-new-notice"); } catch { made = null; }
+  if (made) notice(made, "info");
   const mode = status === 200 ? data.mode : "robot";   // without an answer, behave as before (it reports its own errors)
   window.__scrimmage.mode = mode;
   store.appPath = data.display_path || data.path || "";

@@ -881,6 +881,12 @@ body.on-start .tab-panel, body.on-start #undo, body.on-start #redo { display: no
 .browse-go > button { flex: none; }
 .browse-path { flex: 1; min-width: 0; font: inherit; font-size: 12.5px; }
 .browse-list { max-height: 34vh; overflow: auto; }
+.browse-newfolder, .browse-new-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.browse-new-row[hidden], .browse-newfolder > [hidden] { display: none; }
+.browse-new-row > label.browse-new-label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; margin: 0; white-space: nowrap; }
+.browse-new-row > label > .browse-new-name { width: 14em; }
+.browse-newfolder .error { flex-basis: 100%; margin: 0; }
+.start-folder-line > .mono { font-size: 12.5px; }
 .browse-other { padding: 3px 8px; color: var(--muted); font-size: 12.5px; }
 .browse-other .start-kind { color: var(--muted); background: transparent; }
 .start-item.is-selected { border-color: var(--accent); background: var(--accent-soft); }
