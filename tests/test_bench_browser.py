@@ -1197,9 +1197,10 @@ def test_axis_colors_are_the_themes_and_follow_a_switch(make_bench_page):
 
 
 def test_the_axis_and_handle_scripts_have_no_color_numbers():
-    """bench_axes.js and bench_handles.js draw only theme tokens (theme.color), never a hex color of their own."""
+    """bench_axes.js and the handles (bench_handles.js, handles_core.js, zone_handles.js) draw only theme tokens
+    (theme.color), never a hex color of their own."""
     static = REPO / "scrimmage" / "assembler" / "static"
-    for name in ("bench_axes.js", "bench_handles.js"):
+    for name in ("bench_axes.js", "bench_handles.js", "handles_core.js", "zone_handles.js"):
         code = "\n".join(line.split("//")[0] for line in (static / name).read_text(encoding="utf-8").splitlines())
         assert not re.findall(r"0x[0-9a-fA-F]{6}|[\"'`]#[0-9a-fA-F]{3,8}\b", code), name
 

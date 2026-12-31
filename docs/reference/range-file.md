@@ -147,6 +147,19 @@ range is an error. `[range] file` problems list what is valid (the built-in name
 `[shooter]` says how a stock `launcher` part works as a shooter on the range. It gives the **launcher model's
 inputs** that the part doesn't already fix.
 
+**In the app:** the Robot tab's **Shooter** section adds and removes `[shooter]` and edits `[hopper] capacity`, the
+`[[stage]]`s (add, remove, reorder, `name`, `part`, `path_length`), `[intake]` (every key; its box is also drawn in
+the 3D view, where **Zone handles** drag its `pos` and `size`) and the `[[beam_break]]`s (every key), lengths in the
+Units setting ([the guide's steps](../guide/test-range.md#putting-a-robot-on-the-range)). Each change is checked as
+the loader checks the file, and a refusal shows beside the box it is about. **Add a shooter** writes `part` (and
+`kind`, and for a pinch shooter the range's `piece`), one stage on the robot's first stock roller or flywheel, and
+the launcher model's keys the loader can't do without: for a ball shooter `[wheels] preset = "35A"`, `width = 0.05`
+and `[hood] friction = 0.3`; for a disc shooter `[wheels] preset = "urethane-60a-4in"` and `[layout] fence =
+"wedgetop"`; for a pinch shooter `[wheels] preset = "60A"`. The other keys (`lanes`, `[wheels]`, `[hood]`, `[air]`,
+`setup`, `fit`, `intake_part`, `launcher_part`, a disc shooter's `[layout]`) are shown under **Set in the file**:
+type them in the robot file as the table below says. Renaming a part in the Robot tab renames it in `[shooter]` too
+(`part`, a stage's `part`, `[intake] part` and `at`), and renaming a stage moves its beam breaks with it.
+
 | key | meaning |
 |---|---|
 | `part` | the stock launcher part's name (required, unless `launcher_part` names a Bench idea as the launcher) |

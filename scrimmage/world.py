@@ -64,6 +64,18 @@ def _reject_duplicate_devices(*groups) -> None:
                     raise PartError(message, fields=_slot_field(other[1]) + _slot_field(b))
 
 
+def dio_channels(world) -> set[int]:
+    """The DIO channels the world's devices take (a quadrature encoder's two, a beam break's, a limit switch's, a
+    [[sensor]]'s): what the Robot tab's new beam break keeps clear of."""
+    out: set[int] = set()
+    for group in getattr(world, "_device_groups", ()):
+        for b in group:
+            for typ, dev in _device_keys(b):
+                if typ == "DIO" and str(dev).isdigit():
+                    out.add(int(dev))
+    return out
+
+
 def _written(device: str, bus: str, b) -> str:
     """A bus-less CAN device name on `bus` as the config writes it: "TalonFX:1@CAN_S1", "SparkMaxAbs:3@CAN_S2" for a
     SPARK's absolute encoder (`b`, the binding)."""
@@ -76,6 +88,8 @@ def _written(device: str, bus: str, b) -> str:
 def _slot_field(b) -> tuple:
     """The Robot tab's field of a [[part]] slot's binding (named "<part>.<slot>" or "<part>.<slot>[i]"), for
     PartError.fields; () for a binding written by hand."""
+    if hasattr(b, "tab_fields"):        # a [[shooter.beam_break]] (testrange.shooter.BeamBreak)
+        return tuple(b.tab_fields)
     part, dot, slot = (getattr(b, "name", None) or "").partition(".")
     return ((part, "ids:" + slot.split("[")[0]),) if dot and part and slot else ()
 
@@ -206,9 +220,10 @@ class World:
         if "sensor" in cfg:
             from .sensors.spec import parse_sensors, sensor_devices
             sensor_specs = parse_sensors(cfg["sensor"])
-        _reject_duplicate_devices(self.motors, self.encoders, self.gyros, self.analogs, self.digitals,
-                                  self.test_range.devices() if self.test_range is not None else [],
-                                  sensor_devices(sensor_specs) if sensor_specs else [])
+        self._device_groups = (self.motors, self.encoders, self.gyros, self.analogs, self.digitals,
+                               self.test_range.devices() if self.test_range is not None else [],
+                               sensor_devices(sensor_specs) if sensor_specs else [])
+        _reject_duplicate_devices(*self._device_groups)
         # The terrain signals (scrimmage/terrain): read every physics step on a range with field elements, or once a
         # scenario asks for one (terrain_monitor()); otherwise None, and stepping costs nothing extra.
         self.terrain = None

@@ -9,6 +9,7 @@ import tomllib
 from pathlib import Path
 
 import mujoco
+import numpy as np
 import tomlkit
 
 from .. import i18n, teamfolders
@@ -18,7 +19,8 @@ from ..inspection.report import line_dict, render, warnings
 from ..inspection.spec import DEFAULT_BATTERY, DEFAULT_BUMPERS, SEASONS, choose_season
 from ..bench.spec import BenchError, load_bench
 from ..parts.assemble import PLACEMENT_KEYS, bench_path
-from . import edits, library, scenario_edits, snap, validate
+from ..world import dio_channels
+from . import edits, library, scenario_edits, shooter_edits, snap, validate
 from .doc import FileChanged
 from .edits import EditError
 from .live import LiveError, UnsavedRecording
@@ -60,6 +62,28 @@ def _inspection_settings(doc) -> dict | None:
     return {"present": "inspection" in raw, **{k: sec.get(k) for k in edits.INSPECTION_KEYS},
             "seasons": sorted(SEASONS, reverse=True), "field_season": field,
             "defaults": {"battery_mass": DEFAULT_BATTERY, "bumper_mass": DEFAULT_BUMPERS}}
+
+
+def _intake_zone(w) -> dict | None:
+    """[shooter.intake]'s zone at the start pose, for the Robot tab's 3D view to draw and drag: {pos (its center),
+    quat, size (full, m), origin and axes (its mount's frame: pos = axes^T (center - origin); axes' columns are the
+    frame's x, y, z)}, all in the world; None without one."""
+    cfg = getattr(getattr(w, "test_range", None), "shooter_config", None)
+    zone = getattr(cfg, "intake", None)
+    if zone is None:
+        return None
+    m = w.model
+    d = mujoco.MjData(m)
+    mujoco.mj_kinematics(m, d)
+    b = m.body(zone.body).id
+    Rb = d.xmat[b].reshape(3, 3)
+    axes = Rb @ np.asarray(zone.axes, float)
+    q = np.zeros(4)
+    mujoco.mju_mat2Quat(q, axes.ravel())
+    return {"pos": [float(v) for v in d.xpos[b] + Rb @ np.asarray(zone.center, float)],
+            "quat": [float(v) for v in q], "size": [float(v) for v in zone.size],
+            "origin": [float(v) for v in d.xpos[b] + Rb @ np.asarray(zone.mount_pos, float)],
+            "axes": [[float(v) for v in row] for row in axes]}
 
 
 class RobotMixin:
@@ -136,6 +160,7 @@ class RobotMixin:
                                             else [])
         out["inspection"] = _inspection(w)
         out["inspection_settings"] = _inspection_settings(d)
+        out["shooter_settings"] = shooter_edits.settings(d.doc, w) if d is not None and d.doc is not None else None
         if d is not None and d.doc is not None and any("bench" in p for p in edits.parts(d.doc)):
             out["shooter"] = self._shooter_ends(d.doc)    # only with an idea: a robot without one keeps its keys
         return out
@@ -356,6 +381,9 @@ class RobotMixin:
                 return {}
             if self._view is None:
                 self._view = model_view(w)
+                zone = _intake_zone(w)
+                if zone is not None:      # only a robot with one: a robot without keeps its view JSON as it was
+                    self._view["intake_zone"] = zone
             return self._view
 
     def _base_dir(self) -> Path:
@@ -438,6 +466,14 @@ class RobotMixin:
             return lambda doc: edits.set_battery(doc, {k: b[k] for k in ("nominal_voltage", "resistance") if k in b})
         if op == "inspection":
             return lambda doc: edits.set_inspection(doc, {k: b[k] for k in ("on", "key", "value") if k in b})
+        if op == "shooter":
+            world = self.result.world if self.result is not None and self.result.ok else None
+            mounts = ([f"{i.name}.{m.name}" for i in world.parts.instances for m in i.part.mounts]
+                      if world is not None and world.parts is not None else [])
+            rng = world.parts.range if world is not None and world.parts is not None else None
+            piece = getattr(getattr(rng, "range", None), "piece_kind", None)
+            dios = dio_channels(world) if world is not None else set()
+            return lambda doc: shooter_edits.apply(doc, b, mounts=mounts, taken_dios=dios, piece=piece)
         if op == "match":    # the config's [match], as the scenario's row edits its own
             return lambda doc: scenario_edits.set_match(doc, b.get("key"), b.get("value"), where="match")
         if op == "match_devices":
@@ -472,7 +508,7 @@ class RobotMixin:
             fn = lambda doc: removed.extend(edits.set_handoff(doc, name, b.get("role")))  # noqa: E731
             fn.removed = removed      # what the committed edit removed, for its answer
             return fn
-        raise ApiError(400, i18n.t("unknown op {op} (add, remove, rename, attach, params, ids, start, practice, battery, inspection, match, match_devices, motor, handoff, snap)",
+        raise ApiError(400, i18n.t("unknown op {op} (add, remove, rename, attach, params, ids, start, practice, battery, inspection, shooter, match, match_devices, motor, handoff, snap)",
                                    op=repr(op)))
 
     def edit(self, body: dict) -> tuple[int, dict]:
