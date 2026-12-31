@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from browser_harness import GL_ARGS, _unavailable, browser, close_context, page_units  # noqa: F401  (the fixture; see there)
+from deadline_plugin import at_deadline
 
 pytestmark = pytest.mark.browser
 
@@ -59,7 +60,15 @@ class Server:
             self.proc.kill()
 
 
+    @classmethod
+    def kill_all(cls):
+        """Kill every one still running at once (a browser test's deadline: the run ends right after)."""
+        for s in list(cls.running):
+            s.proc.kill()
+
+
 atexit.register(lambda: [s.stop() for s in list(Server.running)])
+at_deadline(Server.kill_all)   # the deadline's os._exit skips atexit
 
 
 @pytest.fixture
