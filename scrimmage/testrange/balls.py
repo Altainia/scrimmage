@@ -97,7 +97,8 @@ OUTCOME = {BallState.FIELD: "on_field", BallState.ROBOT: "held", BallState.STUCK
 class BallLog:
     """What happened to one ball. Floats are NaN and the rest None until set (ball_log() gives None for both)."""
     id: int
-    origin: str                                     # "floor", "preload", "station" or "source" (a [[source]]'s)
+    origin: str                                     # "floor", "preload", "station", "source" (a [[source]]'s) or
+    #                                                 "exit" (out of a goal's exit, after it scored: exits.py)
     fired_t: float = NAN
     robot_pose: tuple[float, float, float] | None = None       # x, y, heading_deg at the exit
     robot_velocity: tuple[float, float, float] | None = None   # vx, vy, omega deg/s at the exit
@@ -401,7 +402,8 @@ class Balls:
         self.mark_released(i)
 
     def restart_log(self, i: int, origin: str = "source") -> None:
-        """Ball i's log starts over (a ball a [[source]] makes again: testrange/recycle.py), from `origin`: nothing
+        """Ball i's log starts over (a ball a [[source]] makes again: testrange/recycle.py; one out of a goal's exit:
+        testrange/exits.py, origin "exit"), from `origin`: nothing
         fired, scored or tracked yet (its state, and so its outcome, is the caller's to set). The goal counts stay, and
         so does the log it replaces, in `retired` (unless nothing had happened to it yet), for the points and the
         report's ball table, and its row in `retired_rows` (nothing changes a retired log)."""

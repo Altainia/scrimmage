@@ -735,7 +735,8 @@ match = true
   if the blocks finished early: the robot just sits, motors as they were, to the match's end.
 - **The buzzer disables the robot.** The 3 s settle after the match runs with the robot disabled, as the field does at
   the buzzer. Pieces in the air land, but a piece that scores then is after the match and scores no points (it still
-  counts as in the goal). FRC counts a piece released before the buzzer, but Scrimmage doesn't ([#276](https://github.com/Altainia/scrimmage/issues/276)).
+  counts as in the goal), unless the game gives its goals time to count (2026: a FUEL in the hub within 3 s of the
+  buzzer still scores). FRC counts a piece released before the buzzer, but Scrimmage doesn't ([#276](https://github.com/Altainia/scrimmage/issues/276)).
 - **The pause disables the robot.** Every motor goes to neutral and the air is held, as a real robot held disabled
   would. Blocks keep running: a **drive** for 6 s that starts in auto counts the pause in its 6 s and starts the motors
   again when teleop begins.
@@ -752,6 +753,12 @@ match = true
   the points it would score if the match ended now (a range with a `[climb]`; none otherwise). So **expect points in
   endgame at least 3** passes while the robot holds ONSTAGE, even if it falls later. The result's points are scored
   at the match's end, with the level held then.
+- **The game data.** On a field whose goals take turns (the 2026 hubs), the **Match** box has a **Game data** choice:
+  none, `R` or `B`, the letter the field sends at the start of teleop. It decides which hub goes inactive first in
+  teleop's shifts, and a FUEL scored in an inactive hub counts for 0 points (its line says "while it was inactive").
+  None keeps both hubs active, as before. In a file: `game_data = "R"` in `[setup]`. It is off until the test is a
+  match, and a `game_data` in a test that isn't a match is listed as a hint: it changes nothing there. See
+  [The 2026 hubs](test-range.md#the-2026-hubs-shifts-and-exits).
 - **Problems.** `match = true` on a field with no `[game]` is listed under the fix-these-first problems, and so is a
   **match** or **points** check in a test that isn't a match.
 - **The result** gains a points line first, then a line for each item. The 2024 match example

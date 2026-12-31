@@ -3,8 +3,8 @@
 #
 # Every number cites the official field CAD, FE-2026-rev-rebuilt-playing-field.step (measured in FreeCAD 2026-10-28
 # by ~/snap/freecad/common/sp9/measure.py and net.py, the OUTPOSTS 2026-11-02 by ~/snap/freecad/common/sp21/outpost.py,
-# the TRENCHES' part bounding boxes 2026-12-31 by ~/snap/freecad/common/sp274/scripts/trench.py), or the 2026 Game
-# Manual, or says it is our choice.
+# the TRENCHES' part bounding boxes 2026-12-31 by ~/snap/freecad/common/sp274/scripts/trench.py, the HUB's exits
+# 2026-12-31 by ~/snap/freecad/common/sp273/scripts/exits.py), or the 2026 Game Manual, or says it is our choice.
 # CAD frame: millimeters, origin at the field's center, x along the field's length, z up; the blue ROBOT STARTING
 # LINE tape lies at CAD x = +4241.8..+4292.6, so blue is +x. CAD to field: x = 8.2705 - x_cad / 1000,
 # y = 4.035 - y_cad / 1000 (a half turn about z, keeping the frame right-handed; 8.2705 = 16.541 / 2, 4.035 =
@@ -26,11 +26,47 @@ tilt_deg = 0.0               # source: CAD (URL above): the rim is level, all si
 opening = { sides = 6, across_flats = 1.060, rotation_deg = 0.0 }   # source: CAD (URL above): funnel sides span x_cad 3032.1..4257.7 (corners on +-x, 1225.6 across corners = 1061.4 across flats) and y_cad +-529.9 at the rim; manual 5.4: "41.7in (~1.06m) hexagonal opening"
 funnel = { depth = 0.395, slope_deg = 60.0, throat = 0.593 }        # source: CAD (URL above): walls from z_cad 1828.8 down to 1433.6 (0.395 deep), their inner edge from y_cad 529.9 to 302.6 (atan(395.2 / 227.3) = 60.1 deg); the throat is the Hub Funnel Base (GE-26315-01) opening, y_cad +-296.3 = 0.593 across flats. Gap stated: depth and slope alone give 1.060 - 2 * 0.395 / tan 60 = 0.604, which matches where the walls end in the CAD (0.605); the base plate's lip narrows that to the 0.593 used for scoring.
 body = { size = [1.194, 1.194], height = 1.510 }                     # source: CAD (URL above): panels x_cad 3048.0..4242.1 and y_cad +-596.9 (manual 5.4: "47in by 47in"); height = the top of the front and side diffusers (GE-26309, GE-26311), z_cad 1510.2
+alliance = "blue"            # source: manual 5.4 https://firstfrc.blob.core.windows.net/frc2026/Manual/HTML/2026GameManual.htm: "Each ALLIANCE has a dedicated HUB"; the blue one is nearer the blue ALLIANCE WALL
 [[goal.plate]]
 name = "net"
 pos = [0.845, 0.0, 0.512]    # source: CAD (URL above): Hub Net (Aesthetic) (GE-26318) back panel at x_cad 2794.2..2804.9 (845 mm behind the opening's center, its normal 0.4 deg from horizontal), z_cad 1673.8..3008.5 (center 2341.2, 512 mm above the rim)
 size = [1.403, 1.335]        # source: CAD (URL above): the net's outer sides at y_cad +-701.7, its height 3008.5 - 1673.8. The net's two triangular side panels (y_cad +-701.7, reaching forward to x_cad 3441.9 only at the bottom) are left out.
 rpy_deg = [0.0, 0.0, 0.0]    # source: CAD (URL above): the back panel stands vertical, facing the opening
+
+# The HUB's exits (manual 5.4: "a series of exits at the base of the HUB facing towards the NEUTRAL ZONE ... one of
+# four exits", Figure 5-8). In the CAD a scored FUEL falls through the Hub Funnel Base onto the Hub Ramp, Large
+# (GE-26333, 21.0 deg), into the counter (GE-264xx: its sensors are the manual's "sensor array", 6.5.1), whose
+# dividers (GE-26404 at y_cad +-15.9..41.3, +-226.2..251.6, +-283.4..308.8, side plates GE-26401 at +-527.1) make four
+# lanes, each driven by 2 in tread wheels on CIM motors; it leaves over the Hub Ramp, Small (GE-26332, 21.0 deg) through
+# the slot in the HUB's back face between the Hub Rear Panel, Bottom (top z_cad 765.2) and the Front Panel, Top (bottom
+# z_cad 990.6), at x_cad 3048.0. A Ball Deflector (GE-26405-01) beside each outer lane turns it outward. The hub body
+# here is solid, so a FUEL waits out the trip inside, parked, and is set down just outside the back face
+# (scrimmage/testrange/exits.py); the four exits take turns. Goal frame: +x toward the back (the NEUTRAL ZONE), +y to
+# the HUB's left as its +x faces, z from the rim (1.829 m).
+[[goal.exit]]
+pos = [0.675, -0.418, -1.017]   # source: CAD https://firstfrc.blob.core.windows.net/frc2026/FieldAssets/FE-2026-rev-rebuilt-playing-field.step: y the lane at y_cad 308.8..527.1 (center 418.0); choice: x the body's back face (0.597, CAD x_cad 3048.0) plus a FUEL's radius and 3 mm; CAD: z = the FUEL's center leaving the small ramp's lip (top face z_cad 768.4 at x_cad 3055.4, sloping 21.0 deg) carried down its slope to that x, 0.812 m off the carpet
+heading_deg = -30.0          # estimate: the Ball Deflector's flap (CAD, normal (0.660, 0.707, 0.253)) stands 43.0 deg off the lane in plan, but catches only the inner 23 mm of a FUEL in it, so turns it less; manual Figure 5-8 https://firstfrc.blob.core.windows.net/frc2026/Manual/HTML/2026GameManual.htm draws the outer lanes fanning out about 25-30 deg
+pitch_deg = 21.0             # source: CAD (URL above): the Hub Ramp, Small's top face has normal (-0.3584, 0, 0.9336), 21.0 deg down toward the NEUTRAL ZONE
+speed = 1.9                  # estimate: chosen so a FUEL from an inner exit comes to rest 2.99 m out, just short of the CENTER LINE (3.05 m from the back face), where Figure 5-8's lanes end (an outer one: 2.6 m out, 1.9 m to the side); the lanes' tread wheels' free surface speed is an upper bound (CAD: a CIM through 16 t and 48 t gears to 2 in wheels, 4.7 m/s); not measured
+delay = 1.0                  # estimate: the FUEL's trip in the CAD from the funnel's throat (z 1.434 m) down onto the large ramp, along it and through the counter to the slot, about 1 m of path at 1 to 2 m/s; not measured
+[[goal.exit]]
+pos = [0.675, -0.134, -1.017]   # source: CAD (URL above): y the lane at y_cad 41.3..226.2 (center 133.8); x and z as the first exit
+heading_deg = 0.0            # source: CAD (URL above): nothing turns the inner lanes; Figure 5-8 (manual, URL above) draws them fanning out a few degrees
+pitch_deg = 21.0             # source: CAD (URL above), as the first exit
+speed = 1.9                  # estimate: as the first exit
+delay = 1.0                  # estimate: as the first exit
+[[goal.exit]]
+pos = [0.675, 0.134, -1.017]    # source: CAD (URL above): y the lane at y_cad -226.2..-41.3; x and z as the first exit
+heading_deg = 0.0            # source: CAD (URL above), as the second exit
+pitch_deg = 21.0             # source: CAD (URL above), as the first exit
+speed = 1.9                  # estimate: as the first exit
+delay = 1.0                  # estimate: as the first exit
+[[goal.exit]]
+pos = [0.675, 0.418, -1.017]    # source: CAD (URL above): y the lane at y_cad -527.1..-308.8; x and z as the first exit
+heading_deg = 30.0           # estimate: as the first exit, turned the other way by the other Ball Deflector
+pitch_deg = 21.0             # source: CAD (URL above), as the first exit
+speed = 1.9                  # estimate: as the first exit
+delay = 1.0                  # estimate: as the first exit
 
 [[goal]]
 name = "hub_red"
@@ -41,11 +77,36 @@ tilt_deg = 0.0               # source: CAD (URL above), as hub_blue
 opening = { sides = 6, across_flats = 1.060, rotation_deg = 0.0 }   # source: CAD (URL above), as hub_blue
 funnel = { depth = 0.395, slope_deg = 60.0, throat = 0.593 }        # source: CAD (URL above), as hub_blue (derived throat 0.604, CAD 0.593: see hub_blue)
 body = { size = [1.194, 1.194], height = 1.510 }                     # source: CAD (URL above), as hub_blue
+alliance = "red"             # source: manual 5.4 (URL above), as hub_blue
 [[goal.plate]]
 name = "net"
 pos = [0.845, 0.0, 0.512]    # source: CAD (URL above), as hub_blue (Hub Net (Aesthetic)001 at x_cad -2804.9..-2794.2)
 size = [1.403, 1.335]        # source: CAD (URL above), as hub_blue
 rpy_deg = [0.0, 0.0, 0.0]    # source: CAD (URL above), as hub_blue
+[[goal.exit]]
+pos = [0.675, -0.418, -1.017]   # source: CAD (URL above), as hub_blue's (the red HUB is the blue one turned a half turn)
+heading_deg = -30.0          # estimate: as hub_blue's
+pitch_deg = 21.0             # source: CAD (URL above), as hub_blue's
+speed = 1.9                  # estimate: as hub_blue's
+delay = 1.0                  # estimate: as hub_blue's
+[[goal.exit]]
+pos = [0.675, -0.134, -1.017]   # source: CAD (URL above), as hub_blue's
+heading_deg = 0.0            # source: CAD (URL above), as hub_blue's
+pitch_deg = 21.0             # source: CAD (URL above), as hub_blue's
+speed = 1.9                  # estimate: as hub_blue's
+delay = 1.0                  # estimate: as hub_blue's
+[[goal.exit]]
+pos = [0.675, 0.134, -1.017]    # source: CAD (URL above), as hub_blue's
+heading_deg = 0.0            # source: CAD (URL above), as hub_blue's
+pitch_deg = 21.0             # source: CAD (URL above), as hub_blue's
+speed = 1.9                  # estimate: as hub_blue's
+delay = 1.0                  # estimate: as hub_blue's
+[[goal.exit]]
+pos = [0.675, 0.418, -1.017]    # source: CAD (URL above), as hub_blue's
+heading_deg = 30.0           # estimate: as hub_blue's
+pitch_deg = 21.0             # source: CAD (URL above), as hub_blue's
+speed = 1.9                  # estimate: as hub_blue's
+delay = 1.0                  # estimate: as hub_blue's
 
 # The four BUMPS, one each side of each HUB (manual 5.5), crest on the HUB's center line. Their numbers as in
 # 2026-bump.toml (which is bump_blue_right alone): CAD crests at x_cad +-3644.9, ramps from y_cad +-594.1 to
@@ -221,6 +282,35 @@ stock = 24                   # source: manual 6.3.4 B (URL above), as outpost_bl
 spread_yaw_deg = 5.0         # estimate: as outpost_blue
 spread_pitch_deg = 5.0       # estimate: as outpost_blue
 spread_position = [0.0, 0.305, 0.0]   # source: CAD (URL above), as outpost_blue (the red notch at y_cad -3749.7..-2987.7)
+
+# The match (manual 6.4 and 6.5 https://firstfrc.blob.core.windows.net/frc2026/Manual/HTML/2026GameManual.htm): AUTO, a 3 s delay, TELEOP. In TELEOP the HUBS take turns: both are active in
+# the TRANSITION SHIFT and END GAME; in the four ALLIANCE SHIFTS one is inactive, first the HUB of the alliance the
+# game data names (manual 6.4.1, Table 6-3; examples/robotpy_hubshift reads it), and a FUEL scored in an inactive HUB
+# earns nothing. No game data (a block test or scenario that never sets it): both HUBS stay active.
+[game]
+name = "2026 REBUILT"        # source: the 2026 game's name, manual title page (URL above)
+auto_seconds = 20            # source: manual 6.4 Table 6-2 (URL above): AUTO 20 seconds
+pause_seconds = 3            # source: manual 6.4 (URL above): "There is a 3-second delay between AUTO and TELEOP for scoring purposes"
+teleop_seconds = 140         # source: manual 6.4 (URL above): TELEOP is "2 minutes and 20 seconds (2:20)"
+points = { hub_blue = 1, hub_red = 1 }   # source: manual 6.5.3 Table 6-4 (URL above): "FUEL scored in an active HUB", 1 in AUTO and 1 in TELEOP; in an inactive HUB, none. Each alliance's own HUB: a robot of either alliance scoring in it is counted here
+first_alliance = { R = "red", B = "blue" }   # source: manual 6.4.1 (URL above): "FMS Game Data relays the ALLIANCE who scored more FUEL during AUTO ... their HUB set to inactive for SHIFT 1"; the letters R and B as WPILib's "2026 Game Data Details" sends them (examples/robotpy_hubshift/README.md)
+grace_seconds = 3            # source: manual 6.5 (URL above): FUEL "continues for up to 3 seconds after the ARENA timer displays 0:00" after AUTO and after TELEOP (A, B), and "for 3 seconds after the HUB deactivates to account for FUEL processing time"
+[[game.window]]
+name = "SHIFT 1"                # source: manual 6.4 Table 6-2 (URL above): the timeframe's name
+left_seconds = [130, 105]    # source: manual 6.4 Table 6-2 (URL above): SHIFT 1, timer 2:10 to 1:45
+off = "first"                # source: manual 6.4.1 Table 6-3 (URL above): the named alliance's HUB is inactive
+[[game.window]]
+name = "SHIFT 2"                # source: manual 6.4 Table 6-2 (URL above): the timeframe's name
+left_seconds = [105, 80]     # source: manual 6.4 Table 6-2 (URL above): SHIFT 2, 1:45 to 1:20
+off = "second"               # source: manual 6.4.1 Table 6-3 (URL above): the other alliance's HUB is inactive
+[[game.window]]
+name = "SHIFT 3"                # source: manual 6.4 Table 6-2 (URL above): the timeframe's name
+left_seconds = [80, 55]      # source: manual 6.4 Table 6-2 (URL above): SHIFT 3, 1:20 to 0:55
+off = "first"                # source: manual 6.4.1 Table 6-3 (URL above)
+[[game.window]]
+name = "SHIFT 4"                # source: manual 6.4 Table 6-2 (URL above): the timeframe's name
+left_seconds = [55, 30]      # source: manual 6.4 Table 6-2 (URL above): SHIFT 4, 0:55 to 0:30; END GAME (0:30 to 0:00) has both active
+off = "second"               # source: manual 6.4.1 Table 6-3 (URL above)
 
 # Starts: the blue ROBOT STARTING LINE spans the field at the edge of the ALLIANCE ZONE (manual 5.3; tape at field
 # x 3.978..4.029 from the CAD), and a ROBOT starts with its BUMPERS overlapping it, not touching a BUMP (manual G303

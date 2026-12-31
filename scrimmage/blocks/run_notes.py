@@ -103,7 +103,7 @@ def points_lines(result: RunResult) -> list[str]:
     """A match's points as lines (none for a run that isn't a match): "12 points: 7 in auto, 5 in teleop, 0 in
     endgame", then one line per item ("3 scored in hub_blue in auto: 15 points", "left the starting zone: 2 points",
     "climbed to ONSTAGE: 3 points", "HARMONY with 1 other robot: 2 points", a pause piece "1 scored in hub_blue in
-    the pause: 0 points")."""
+    the pause: 0 points", one in a goal that was off "1 scored in hub_red while it was inactive: 0 points")."""
     pts = result.points
     if not pts:
         return []
@@ -129,6 +129,10 @@ def points_lines(result: RunResult) -> list[str]:
         elif item["phase"] == "pause":
             lines.append(i18n.tn("{count} scored in {source} in the pause: {points} point",
                                  "{count} scored in {source} in the pause: {points} points", item["points"], **p))
+        elif item["phase"] == "inactive":
+            lines.append(i18n.tn("{count} scored in {source} while it was inactive: {points} point",
+                                 "{count} scored in {source} while it was inactive: {points} points", item["points"],
+                                 **p))
         elif item["phase"] == "teleop":
             lines.append(i18n.tn("{count} scored in {source} in teleop: {points} point",
                                  "{count} scored in {source} in teleop: {points} points", item["points"], **p))

@@ -19,8 +19,12 @@ from scrimmage.blocks.program import TestFileError, dumps, from_json, loads
 from scrimmage.blocks.run import TestRun, points_lines, world_for
 from scrimmage.blocks.store import load_result, save_run
 
+from range_fixtures import without_game  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
-BASE = (ROOT / "scrimmage" / "testrange" / "ranges" / "2026.toml").read_text(encoding="utf-8")
+# the built-in 2026 range without its own [game]: each test adds its own
+BASE = without_game(
+    (ROOT / "scrimmage" / "testrange" / "ranges" / "2026.toml").read_text(encoding="utf-8"))
 GAME = '''
 [[zone]]
 name = "start_zone"
@@ -85,7 +89,7 @@ levels = { TOP = 4 }
 def make(tmp: Path, blocks: str, test: str = "match = true\n", name: str = "m.test.toml", ranged: bool = True,
          game: tuple = (AUTO, PAUSE, TELEOP), extra: str = ""):
     """The robot (configs/fastmode_range.toml with its robot program dropped, on the match range, with `extra` added
-    to the range file) and the test."""
+    to the range file; not `ranged`: on the 2026 range with no [game]) and the test."""
     text = (ROOT / "configs" / "fastmode_range.toml").read_text(encoding="utf-8")
     text, n = re.subn(r"\n\[robot_program\]\n.*?(?=\n# ---- Drive)", "\n", text, flags=re.S)
     assert n == 1
@@ -93,6 +97,9 @@ def make(tmp: Path, blocks: str, test: str = "match = true\n", name: str = "m.te
         text = text.replace('file = "2026"', 'file = "match_range.toml"')
         (tmp / "match_range.toml").write_text(BASE + GAME.format(auto=game[0], pause=game[1], teleop=game[2]) + extra,
                                               encoding="utf-8")
+    else:           # the 2026 range with no [game]
+        text = text.replace('file = "2026"', 'file = "plain_range.toml"')
+        (tmp / "plain_range.toml").write_text(BASE, encoding="utf-8")
     (tmp / "shooter.toml").write_text(text, encoding="utf-8")
     return loads('[test]\nrobot = "shooter.toml"\n' + test + blocks, tmp / name)
 
@@ -305,7 +312,7 @@ volts = 4.0
 
 def test_the_problems(tmp_path):
     # match = true on a range with no [game]
-    program = make(tmp_path, SHOOT, ranged=False)                   # the plain 2026 range
+    program = make(tmp_path, SHOOT, ranged=False)                   # the 2026 range with no [game]
     bad = problems(program, world_for(program))
     assert {"place": [], "message": "a match needs a field with a [game]; this field has none"} in bad
     # a match or points condition in a test that isn't a match
@@ -442,3 +449,45 @@ seconds = 1.0
     assert not {"match", "points", "rules"} & set(kept)
     assert points_lines(r1) == []
     assert r1.signals == r2.signals and r1.t_end == r2.t_end        # and the run is the same as ever
+
+
+# ------------------------------------------------------------------------------------ [setup] game_data (#273)
+
+def test_setup_game_data_is_read_written_and_checked(tmp_path):
+    program = make(tmp_path, SHOOT, test="match = true\n", ranged=False)
+    p = loads('[test]\nrobot = "shooter.toml"\nmatch = true\n[setup]\ngame_data = "R"\n' + SHOOT,
+              tmp_path / "g.test.toml")
+    assert p.setup["game_data"] == "R"
+    from scrimmage.blocks.program import to_json
+    assert 'game_data = "R"' in dumps(p)
+    assert from_json(json.loads(json.dumps(to_json(p))), p.path).setup == {"game_data": "R"}
+    for bad, why in (("3", "game_data must be text"), ('"' + "R" * 65 + '"', "at most 64 bytes")):
+        with pytest.raises(TestFileError, match=why):
+            loads(f'[test]\nrobot = "shooter.toml"\n[setup]\ngame_data = {bad}\n', tmp_path / "g.test.toml")
+    assert program.setup == {}
+
+
+def test_a_match_scores_by_the_setup_game_data():
+    from scrimmage.blocks.match import MatchState
+    from scrimmage.testrange.game import Game, GoalPoints, Window
+    game = Game("g", 5.0, 2.0, 10.0, points={"hub_blue": GoalPoints(3, 1)}, goals=("hub_blue",),
+                first_alliance={"B": "blue"}, alliances={"hub_blue": "blue"}, windows=(Window("", 8.0, 2.0, "first"),))
+    log = [{"goal": "hub_blue", "scored_t": 7.0 + 4.0}]          # teleop [7, 17]: 6 s left, in the window
+    assert MatchState(game, (), [], 0.0, "B").points(log).items[0].phase == "inactive"
+    assert MatchState(game, (), [], 0.0).points(log).items[0].phase == "teleop"
+
+
+def test_the_2026_palette_offers_its_letters_and_a_game_data_outside_a_match_is_a_hint(tmp_path):
+    from scrimmage.blocks.palette import hints, palette
+    program = make(tmp_path, SHOOT, test="", ranged=False)
+    (tmp_path / "shooter.toml").write_text((tmp_path / "shooter.toml").read_text(encoding="utf-8").replace(
+        'file = "plain_range.toml"', 'file = "2026"'), encoding="utf-8")
+    world = world_for(program)
+    assert palette(world, [], {})["game_letters"] == [["R", "red"], ["B", "blue"]]
+    p = loads('[test]\nrobot = "shooter.toml"\n[setup]\ngame_data = "R"\n' + SHOOT, tmp_path / "m.test.toml")
+    assert any("game data only changes a match's points" in h["message"] for h in hints(p, world))
+    p = loads('[test]\nrobot = "shooter.toml"\nmatch = true\n[setup]\ngame_data = "R"\n' + SHOOT,
+              tmp_path / "m.test.toml")
+    assert not any("game data" in h["message"] for h in hints(p, world))
+    plain = make(tmp_path, SHOOT, test="", ranged=False, name="p.test.toml")
+    assert palette(world_for(plain), [], {})["game_letters"] == []

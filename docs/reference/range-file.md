@@ -882,7 +882,41 @@ height_in = 48                 # source: the 2024 manual's 4 ft height limit
   ends.
 - `[game.rules]` has three optional limits: `possession` (pieces held at once, a whole number from 1), and
   `extension_in` and `height_in`, in inches.
-- A piece scored in the pause scores nothing, and a piece scored after teleop ends doesn't count.
+- A piece scored in the pause scores nothing, and a piece scored after teleop ends doesn't count, unless the game
+  has a `grace_seconds` (below).
+
+**Goals that take turns.** A game whose goals switch off for part of teleop (2026's hub shifts) says so with
+windows, by the match time left in teleop, and which alliance each turns off. Which alliance goes first is the
+field's game data: its first letter, read through `first_alliance`. From `2026.toml`:
+
+```toml
+[game]
+# ... the phase lengths and points as above
+first_alliance = { R = "red", B = "blue" }   # the game data's first letter -> the alliance that goes "first"
+grace_seconds = 3            # a goal counts what went in for this long after it stops scoring
+[[game.window]]
+name = "SHIFT 1"
+left_seconds = [130, 105]    # from 130 s of teleop left to 105 s
+off = "first"                # "first" (the alliance the letter names), "second" (the other one) or "both"
+[[game.window]]
+name = "SHIFT 2"
+left_seconds = [105, 80]
+off = "second"
+```
+
+- A goal belongs to an alliance with `alliance = "red"` or `"blue"` in its `[[goal]]`. A goal with none is off only
+  in a `"both"` window.
+- A piece scored in a goal while it is off counts, for 0 points: its points item is `inactive` ("1 scored in hub_red
+  while it was inactive: 0 points").
+- With no game data, or a letter `first_alliance` doesn't list, no window applies: every goal scores. A test sets
+  the game data in Setup (`[setup] game_data`), a scenario on a step (`game_data`).
+- `grace_seconds` (default 0) applies three times, as 2026's manual has it: a piece scored up to that long after
+  auto ends still counts as auto, after the match ends as teleop, and after a window turns its goal off as scored
+  while it was on.
+- Each window lies inside teleop (`left_seconds` from more time left to less, both within `teleop_seconds`), no two
+  overlap, and windows need `first_alliance`.
+- The windows count teleop's time from its start: in a test, the game's teleop; in a scenario, the first `teleop`
+  step's start.
 
 The range's phase lengths are the ones the Test tab uses. A scenario's `[match] auto_seconds` is the Driver Station's
 timer, and its steps set the phases there; the two can disagree, and then the scenario's steps win in that scenario.
@@ -1224,6 +1258,13 @@ does to the balls and the counts, while the robot program keeps running.
   adds any flat rectangle, in the goal's frame: at `rpy_deg = [0, 0, 0]` it stands vertical, `size` is its width
   (goal y) and height (z), its face normal is along x, and `pos` is its center. `rpy_deg` turns it (roll about x,
   then pitch about y, then yaw about z). The 2026 range has the hub's back net as a plate.
+- **Exits.** `[[goal.exit]]` is where a piece the goal scored comes back out into play, in the goal's frame as a
+  plate's `pos` is: `pos` (its center as it leaves), `heading_deg` (the way it leaves, about z from the goal's +x),
+  `pitch_deg` (below horizontal, -90 to 90), `speed` (m/s) and `delay` (seconds from scoring to coming out). A goal's
+  exits take turns, one piece each, in their order; a piece waits inside while something is in its exit's way. The
+  piece's scored life keeps its points, and it comes out as a new life (origin `exit`). A goal without exits keeps
+  what it scores. The 2026 hubs have four each ([The 2026 hubs](../guide/test-range.md#the-2026-hubs-shifts-and-exits)).
+- **Alliance.** `alliance = "red"` or `"blue"` says whose goal it is, for the game's windows (above).
 - **Floor balls** are either `grid = { corner, step, count }` (x outer, y inner) or `at = [[x, y], ...]`. Balls lying
   too close (overlapping), or off the field, are errors. A table may name a `kind`, and gives its pieces a `tip_deg` and
   `rotation_deg` ([how a piece lies](#putting-kinds-on-the-field)).
@@ -1287,6 +1328,12 @@ Every number in `2026.toml` cites its source on its line, or says it is our choi
   right bump. `blue_center` is behind the starting line so a bumper overlaps it. `blue_left` and `blue_right` are
   0.13 m further back: the shooting autos turn there to face the hub, and from the line the robot's bumper corner hit
   the bump turning.
+- **The hub's exits** are from the CAD: the four lanes of the counter inside the hub (its dividers), the slot in the
+  hub's back face they leave by and the 21 degree ramp at its bottom. The release point is just outside the hub's
+  back face (our choice); the outer lanes' turn (30 degrees, from the Ball Deflectors), the speed (1.9 m/s, so a FUEL
+  rests where the manual's Figure 5-8 draws its lanes ending) and the 1 s trip are estimates.
+- **The match** (`[game]`) is the manual's: 20 s auto, the 3 s delay, 140 s teleop, 1 point a FUEL in an active hub,
+  the four ALLIANCE SHIFTS by the match timer (Table 6-2, 6-3) and the 3 s a hub keeps counting (6.5).
 - **Carpet rolling resistance** is an estimate ([flight, rolling and sleeping](../guide/test-range.md#flight-rolling-and-sleeping)).
 
 To make a range for another field, measure its CAD or its manual the same way and cite each number on its line.

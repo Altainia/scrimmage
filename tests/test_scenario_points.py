@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 
 import scrimmage.session as session_mod
-from range_fixtures import drive, shooter_cfg, spares_world
+from range_fixtures import drive, range_2026, shooter_cfg, spares_world, without_exits, without_game
 from scrimmage.checks import ScenarioError, resolve_signal
 from scrimmage.scenario import load_scenario_text
 from scrimmage.protocol import HalState
@@ -30,7 +30,9 @@ from scrimmage.world import World
 from test_range_checks import HUB, RIM, Sess, write_config, write_scenario
 
 ROOT = Path(__file__).resolve().parent.parent
-BASE = (ROOT / "scrimmage" / "testrange" / "ranges" / "2026.toml").read_text(encoding="utf-8")
+# the built-in 2026 range without its own [game]: each test adds its own
+BASE = without_game(
+    (ROOT / "scrimmage" / "testrange" / "ranges" / "2026.toml").read_text(encoding="utf-8"))
 GAME = '''
 [[zone]]
 name = "start_zone"
@@ -148,7 +150,7 @@ def test_a_read_never_counts_a_piece_scored_after_it(game_range):
     drive(w, 2.0)
     at_two = auto.read(sess)
     assert at_two == 3.0
-    scored_t = [r["scored_t"] for r in w.test_range.ball_log() if r["goal"]][0]
+    scored_t = [r["scored_t"] for r in w.test_range.scoring_log() if r["goal"]][0]
     assert scored_t <= w.time and m.points(at=scored_t - 0.01).auto == 0.0
 
 
@@ -177,8 +179,11 @@ def test_leave_counts_in_an_at_end_read_of_the_auto_step(game_range):
 
 def test_a_scored_ball_keeps_its_points_when_a_source_makes_it_again(game_range):
     """Final review I2: past its reserve a [[source]] makes scored balls again; their points (and their rows in the
-    report's ball table) stay, as the goal counts do."""
+    report's ball table) stay, as the goal counts do. The hub's exits are taken out (a ball scored there would come
+    back out of the hub, not out of the source's pool)."""
     from scrimmage.scenario_runner import Report, _capture_range
+
+    game_range.write_text(without_exits(game_range.read_text(encoding="utf-8")), encoding="utf-8")
 
     w = World(shooter_cfg(range={"file": str(game_range), "floor_balls": False,
                                  "source": [{"name": "s", "center": [2.27, 0.035], "keep": 1}]}), None)
@@ -256,8 +261,8 @@ def test_a_2024_scenario_scores_the_endgame_when_it_ends_and_says_it_in_the_scor
 
 # ------------------------------------------------------------------------------------------------ the errors
 
-def test_a_points_signal_on_a_range_with_no_game_is_an_error():
-    w = World(shooter_cfg(), None)
+def test_a_points_signal_on_a_range_with_no_game_is_an_error(tmp_path):
+    w = World(shooter_cfg(range={"file": str(range_2026(tmp_path, game=False))}), None)
     with pytest.raises(ScenarioError, match=r"points.auto needs a \[game\] table in the range file"):
         resolve_signal("points.auto", w)
 
@@ -317,7 +322,7 @@ at_end = { signal = "points", equals = 0 }
 
 
 def test_a_scenario_on_a_range_with_no_game_has_no_points(tmp_path):
-    cfg = write_config(tmp_path, shooter_cfg())
+    cfg = write_config(tmp_path, shooter_cfg(range={"file": str(range_2026(tmp_path, game=False))}))
     scn = write_scenario(tmp_path, cfg, '''
 [[step]]
 name = "auto"
@@ -331,7 +336,7 @@ duration = 0.3
 
 
 def test_a_points_signal_in_a_scenario_with_no_game_is_reported_as_an_error(tmp_path):
-    cfg = write_config(tmp_path, shooter_cfg())
+    cfg = write_config(tmp_path, shooter_cfg(range={"file": str(range_2026(tmp_path, game=False))}))
     scn = write_scenario(tmp_path, cfg, '''
 [[step]]
 name = "auto"
@@ -342,3 +347,75 @@ at_end = { signal = "points", min = 0 }
 ''')
     report = asyncio.run(run_scenario(load_scenario_text(scn.read_text(), scn), tmp_path / "out"))
     assert report.error is not None and "needs a [game] table" in str(report.error)
+
+
+# ------------------------------------------------------------------------------------ 2026: the hub shifts (#273)
+
+RED_HUB = (16.541 - HUB[0], HUB[1])
+
+
+def shift_points(left: float, game_data: str):
+    """A ball dropped into hub_red on the built-in 2026 range (its own [game]) with `left` seconds of teleop left,
+    the teleop step having the game data `game_data`: the points and their items. Teleop is begun that long ago
+    rather than played out (the windows count from the first teleop step's start)."""
+    w = spares_world(shooter_cfg())
+    m = w.scenario_match = ScenarioMatch(w, 1)
+    m.begin("teleop", w.time - (140.0 - left), 140.0, game_data)
+    b = w.test_range.balls
+    i = int(np.flatnonzero(b.state == BallState.SPARE)[0])
+    b.place(i, np.array([RED_HUB[0], RED_HUB[1] + 0.40, RIM + 0.3]), np.zeros(3), np.zeros(3), BALL_BITS)
+    drive(w, 0.8)
+    assert w.test_range.balls.goal_counts["hub_red"] == 1
+    p = m.points()
+    return p, [(it.source, it.phase, it.count, it.points) for it in p.items]
+
+
+def test_a_shot_into_reds_hub_in_shift_1_with_R_counts_inactive_for_no_points():
+    p, items = shift_points(120.0, "R")
+    assert items == [("hub_red", "inactive", 1, 0.0)] and p.total == 0.0
+
+
+def test_the_same_shot_in_shift_2_scores():
+    p, items = shift_points(95.0, "R")
+    assert items == [("hub_red", "teleop", 1, 1.0)] and p.total == 1.0
+
+
+def test_with_no_game_data_the_hub_always_scores():
+    p, items = shift_points(120.0, "")
+    assert items == [("hub_red", "teleop", 1, 1.0)]
+
+
+def test_the_step_game_data_follows_the_steps():
+    from scrimmage.scenario_points import StepPhases
+    ph = StepPhases()
+    ph.steps = [["auto", 0.0, 20.0, ""], ["disabled", 20.0, 23.0, ""], ["teleop", 23.0, 163.0, "B"]]
+    assert (ph.game_data_at(10.0), ph.game_data_at(30.0), ph.game_data_at(163.0), ph.game_data_at(170.0)) == (
+        "", "B", "B", "")
+
+
+def test_a_scenarios_steps_give_the_match_their_game_data(tmp_path, monkeypatch):
+    """The runner tells the match each step's game data: its own, or what the steps before left (a scenario starts
+    with none)."""
+    seen = []
+    begin = ScenarioMatch.begin
+    monkeypatch.setattr(ScenarioMatch, "begin", lambda self, mode, start, duration, game_data="": (
+        seen.append((mode, game_data)), begin(self, mode, start, duration, game_data))[1])
+    cfg = write_config(tmp_path, shooter_cfg())          # the built-in 2026 range and its [game]
+    scn = write_scenario(tmp_path, cfg, '''
+[[step]]
+name = "auto"
+mode = "auto"
+duration = 0.2
+[[step]]
+name = "teleop"
+mode = "teleop"
+duration = 0.2
+game_data = "R"
+[[step]]
+name = "more"
+mode = "teleop"
+duration = 0.2
+''')
+    report = asyncio.run(run_scenario(load_scenario_text(scn.read_text(), scn), tmp_path / "out"))
+    assert report.error is None, report.summary()
+    assert seen == [("auto", ""), ("teleop", "R"), ("teleop", "R")]

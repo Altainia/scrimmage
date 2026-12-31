@@ -327,7 +327,8 @@ def finite(v) -> bool:
 
 def test_fired_ball_log_complete(scored):
     rt = scored.test_range
-    logs = [log for log in rt.ball_log() if log["outcome"] == "scored"]
+    # its scored life: it has come back out of the hub's exit since (#273)
+    logs = [log for log in rt.scoring_log() if log["outcome"] == "scored"]
     assert logs
     log = logs[0]
     assert all(finite(log[k]) for k in FIRING), {k: log[k] for k in FIRING}

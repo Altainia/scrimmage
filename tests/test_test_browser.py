@@ -2843,6 +2843,34 @@ def test_the_match_checkbox_writes_match_and_drops_the_time_limit(test_page, tmp
     _wait_file(lambda: "match" not in path.read_text(encoding="utf-8"), path)
 
 
+def test_the_game_data_choice_writes_setup_game_data_and_is_off_outside_a_match(test_page, tmp_path):
+    from test_blocks_match import make
+    windows = 'first_alliance = { R = "red", B = "blue" }\n[[game.window]]\nleft_seconds = [4, 2]\noff = "first"\n'
+    make(tmp_path, SPIN, "", extra=windows)
+    path = tmp_path / "m.test.toml"
+    path.write_text('[test]\nrobot = "shooter.toml"\n' + SPIN, encoding="utf-8")
+    page, _ = test_page(path=path)
+    _open_setup(page)
+    choice = page.locator("#test-game-data")
+    expect(choice).to_be_disabled()
+    expect(choice).to_have_value("")
+    assert page.locator("#test-game-data option").all_inner_texts() == [
+        "None: every goal stays on", "R: red's goals turn off first", "B: blue's goals turn off first"]
+    page.locator("#test-match").check()
+    expect(choice).to_be_enabled()
+    choice.select_option("B")
+    _wait_file(lambda: 'game_data = "B"' in path.read_text(encoding="utf-8"), path)
+    choice.select_option("")
+    _wait_file(lambda: "game_data" not in path.read_text(encoding="utf-8"), path)
+
+
+def test_a_field_whose_game_has_no_windows_has_no_game_data_choice(test_page, tmp_path):
+    page, _ = test_page(path=_match_test(tmp_path, SPIN))
+    _open_setup(page)
+    expect(page.locator("#test-match")).to_be_visible()
+    expect(page.locator("#test-game-data")).to_have_count(0)
+
+
 def test_the_time_limit_box_writes_the_time_limit_and_empty_is_the_default(test_page, tmp_path):
     page, path = test_page()
     _open_setup(page)

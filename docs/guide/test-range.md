@@ -29,7 +29,9 @@ Every key of the range file, `[range]` and `[shooter]` is in [the range file ref
 - Goals with a real opening, tilt and funnel. A ball **scores** when its path crosses the scoring surface going
   in. The 2026 range ships with both hubs, the four bumps, the four trenches and the 360 FUEL in the neutral zone, all
   measured from the field CAD. Robots drive over the bumps and under the trenches; see
-  [docs/guide/terrain.md](terrain.md) for elements and the terrain signals.
+  [docs/guide/terrain.md](terrain.md) for elements and the terrain signals. A FUEL a hub scores comes back out of
+  one of the hub's four exits into the neutral zone, and the game's hub shifts decide what it is worth
+  ([The 2026 hubs](#the-2026-hubs-shifts-and-exits)).
   The 2024 range ships with both SPEAKERS and AMPS, scored by a NOTE from a pinch shooter
   ([The 2024 field](#the-2024-field)).
 - Balls as MuJoCo bodies: they roll, bounce off the carpet, the hub and your robot, get pushed by your bumper (or
@@ -82,7 +84,9 @@ Every ball is a MuJoCo free body: `ball.0`, `ball.1` and so on, one for each flo
 
 **Parking.** Only `field` balls are in play. Every other ball is parked 20 m below the carpet, under its own x and y,
 with all its collisions off, and put back there after every physics step. **A scored ball is parked and hidden**: it
-isn't seen resting in the hub, but the goal's score counter has it.
+isn't seen resting in the hub, but the goal's score counter has it. In a goal with exits (the 2026 hubs) it stays
+parked only for the trip through the goal: then it comes back out of an exit, in play again
+([The 2026 hubs](#the-2026-hubs-shifts-and-exits)).
 
 ### The contact model
 
@@ -253,6 +257,39 @@ along the carpet faster than about 7 m/s can hop a little and come back with a f
 (about 7 % at 8 m/s) ([#317](https://github.com/Altainia/scrimmage/issues/317)). This comes from how the physics engine handles friction on a fast slide. A rigid
 piece sliding that fast hops too.
 
+## The 2026 hubs: shifts and exits
+
+In the 2026 game the two hubs take turns in teleop, and a FUEL that goes into a hub comes back out into the neutral
+zone. The built-in 2026 range has both.
+
+**Which hub counts.** The range has the game's match: 20 s auto, a 3 s pause, 140 s teleop, 1 point for a FUEL in a
+hub that is active. Both hubs are active in auto, in the first 10 s of teleop (the TRANSITION SHIFT) and in the last
+30 s (END GAME). In the four ALLIANCE SHIFTS between, one hub is inactive at a time, and which one goes first is the
+field's game data: `R` turns red's hub off in SHIFT 1 and SHIFT 3, blue's in SHIFT 2 and SHIFT 4; `B` the other way
+round ([examples/robotpy_hubshift](../../examples/robotpy_hubshift/README.md) has the table). A FUEL that goes into an
+inactive hub goes through as usual and comes back out, but counts for 0 points: the points list it as "1 scored in
+hub_red while it was inactive: 0 points", so you can see the shots you wasted. As on the real field, a hub counts
+what went in for 3 s after it turns off, after auto ends and after the match ends. With no game data, both hubs stay
+active the whole match.
+
+Where the game data comes from:
+
+- **In the Test tab:** tick **This test is a match** in Setup's **Match** box, then pick the **Game data**: none, `R`
+  or `B`. It is written to the test file as `[setup] game_data = "R"`.
+- **In a scenario:** give the teleop step `game_data = "R"`, as the real field sends it at the start of teleop
+  ([Match data](match.md)). Each step keeps the game data the step before left.
+- **On the Drive tab** nothing scores a match (its points signals read 0); its Game data box is only what your robot
+  code reads.
+
+**The exits.** A scored FUEL goes down through the hub, as in the field's CAD, and about 1 s after it scored it comes
+out of one of the four exits in the hub's back face, on the neutral-zone side: 0.81 m off the carpet, at 1.9 m/s, 21
+degrees down. The two middle exits send it straight back; the two outer ones about 30 degrees out to the side. The
+exits take turns, one FUEL each. A FUEL from a middle exit rolls to a stop about 3 m out, just short of the center
+line; one from an outer exit about 2.6 m out and 1.9 m to the side. If something is in the way of an exit (another
+FUEL, or a robot backed up against the hub), the FUEL waits inside until it is clear. Its trip through the hub is a
+new life in the ball table: one row for the shot that scored, one more for the FUEL that came out (origin `exit`).
+Every number cites its source in `2026.toml`; the exits' speed, delay and outer angle are estimates.
+
 ## The reef field
 
 The built-in `reef` field is a test field to try a grabber on, not the whole 2025 reef: one pipe, its three branches
@@ -358,7 +395,9 @@ On a range, scenario checks (`at_end`, `always`, `by_time`, ...) can read these 
 | `points`, `points.auto`, `points.teleop`, `points.endgame` | the points so far at the check's time (the total, or one phase), on a range with a `[game]`; without one they are an error that says the range needs a `[game]` table |
 
 The points use the scenario's steps as the match's phases. A piece scored during a step in mode `auto` is an auto piece,
-in `teleop` a teleop piece, and in a `disabled` step the pause (it scores nothing); a `test` step is none of them. The
+in `teleop` a teleop piece, and in a `disabled` step the pause (it scores nothing, unless the game counts it as auto: 2026's
+does for its first 3 s); a `test` step is none of them. The 2026 hub shifts count teleop's time from the start of the
+first `teleop` step, with each step's game data ([The 2026 hubs](#the-2026-hubs-shifts-and-exits)). The
 steps can repeat. LEAVE scores if the robot's center is inside the `leave` zone when the scenario starts and outside it
 when the last `auto` step ends: with auto steps on both sides of a teleop step, `points.auto` drops LEAVE again
 while the later auto step runs, and it comes back when that step ends. The endgame is the climb level the robot holds when the scenario ends, so
@@ -420,7 +459,8 @@ When the world has a range, the run's `report.json` and `report.md` add:
 A run with no range has none of these.
 
 In the viewer (the live and drive views), the balls in play are drawn and the hub is part of the field; a score
-overlay shows each goal's score and `fired` / `held`. Scored and held balls aren't drawn.
+overlay shows each goal's score and `fired` / `held`. Scored and held balls aren't drawn (a FUEL on its way through a
+2026 hub isn't, until it comes out of an exit).
 
 **NetworkTables.** When `pyntcore` is available, the balls in play are published as a `Pose3d[]` on
 `/MuJoCo/Balls` (for AdvantageScope's 3D field).
@@ -445,8 +485,9 @@ program and works. For a range robot that runs today, use `configs/range_practic
 
 ## What isn't modeled
 
-- **The hub's exits and the active/inactive timing** ([#273](https://github.com/Altainia/scrimmage/issues/273)). A scored ball is counted and then parked and hidden; the hub's
-  funnel and its internal exits and the game's hub-activation rules are not modeled. Every goal always scores.
+- **Inside the hub.** A FUEL's trip through the hub is a wait, not physics: the hub's body is solid, the FUEL inside
+  isn't drawn, and the exits take turns rather than sharing the FUEL at random or jamming when many go in at once.
+  The hub's lights (active, the 3 s warning) aren't shown.
 - **Restocking over a match** ([#268](https://github.com/Altainia/scrimmage/issues/268)). A station feeds the balls it started with (its `stock`, or at most 50) and
   then stops. A human player who gets balls back from the field and feeds them again isn't modeled. For practice, a [source](../reference/range-file.md#endless-balls-sources-and-sinks) keeps balls coming without end, but it puts
   them in its area or the robot at once, not through a station as a human player would.
