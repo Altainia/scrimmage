@@ -174,6 +174,7 @@ class LiveManager:
         self._console: collections.deque[str] = collections.deque(maxlen=CONSOLE_LINES)
         self._console_next = 0
         self._readouts: dict | None = None
+        self._warnings: list[str] = []          # the session's, as last read on its loop
         self._frame_seq = 0
         self._last_frame = self._last_state = -math.inf
         self._frame_t: float | None = None
@@ -218,6 +219,7 @@ class LiveManager:
             # as restart_robot keeps the game data
             kept = (dict(self._match), self._robot_game_data) if restarting and self._match is not None else None
             self._recorder, self._start_pose, self._match = None, None, None
+            self._warnings = []
             self._robot_game_data = ""
             self._dev_rows, self._dev_t, self._dev_settled = [], 0.0, False
             self._restart, self._restart_problem = ("restarted" if restarting else None), None
@@ -274,7 +276,8 @@ class LiveManager:
                    "can_save": rec is not None and not rec.empty and self._state not in ("idle", "starting"),
                    "real_ds": self._real_ds is True, "chosen_opmode": self._opmode,
                    "opmode": (self._readouts or {}).get("opmode"),
-                   "opmodes": (self._readouts or {}).get("opmodes", [])}
+                   "opmodes": (self._readouts or {}).get("opmodes", []),
+                   "warnings": list(self._warnings)}
             if self._real_ds:   # what the real DS is doing, per the robot program's own reports
                 report = self._ds_report
                 mode = report["mode"] if report is not None else "waiting"
@@ -784,11 +787,13 @@ class LiveManager:
         signals = {}
         if session is not None:   # set only while the session runs
             self._readouts = session.state()
+            warnings = session.drive_warnings()
             self._update_console(session)
             self._check_rev(session)
             self._update_devices(session)
             b = session.bridge
             with self._lock:
+                self._warnings = warnings
                 self._speed_locked = b.realtime_reason if b.frees_clock else None
                 if session.real_ds:
                     self._ds_report = dict(self._readouts["match"])

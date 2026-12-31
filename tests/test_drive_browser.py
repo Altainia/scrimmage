@@ -458,6 +458,42 @@ def test_the_frc_driver_station_choice_turns_the_page_controls_off(drive_page):
     assert page.input_value("#drive-ds-source") == "real"   # the student's pick stays for the next Start
 
 
+@pytest.mark.usefixtures("ds_ports")
+def test_the_tab_shows_that_the_robot_is_not_listening_for_the_ds(drive_page, tmp_path):
+    """The fake robot has no DS socket: once the start timeout passes, the tab says so, under "Warnings"."""
+    page = drive_page(config_copy(tmp_path, start_timeout=5))
+    assert page.is_hidden("#drive-warnings")
+    page.select_option("#drive-ds-source", "real")
+    start(page)
+    page.wait_for_selector("#drive-warnings", timeout=30000)
+    text = page.text_content("#drive-warnings")
+    assert "Warnings" in text and "isn't listening for the Driver Station (UDP 1110)" in text, text
+    stop(page)
+
+
+def test_many_warnings_show_the_newest_and_fold_the_earlier_ones(drive_page):
+    """The page shows the last three warnings; the earlier ones open from a line saying how many, which stays open
+    while state messages keep coming."""
+    # five warnings put into each state message as the page reads it
+    page = drive_page(init_script="""(() => { const parse = JSON.parse; JSON.parse = (...args) => {
+      const m = parse(...args);
+      if (m && m.type === 'state') m.warnings = [1, 2, 3, 4, 5].map((i) => `warning number ${i}`);
+      return m;
+    }; })();""")
+    start(page)
+    page.wait_for_selector("#drive-warnings")
+    shown = page.locator("#drive-warnings > ul > li")
+    assert shown.all_text_contents() == ["warning number 3", "warning number 4", "warning number 5"]
+    assert page.is_hidden("#drive-warnings details li >> nth=0")
+    assert page.text_content("#drive-warnings summary") == "2 earlier warnings"
+    page.click("#drive-warnings summary")
+    assert page.locator("#drive-warnings details li").all_text_contents() == ["warning number 1", "warning number 2"]
+    t = page.evaluate("__scrimmage.live.state.t")
+    page.wait_for_function(f"__scrimmage.live.state.t > {t} + 0.3")   # more state messages, the same warnings
+    assert page.is_visible("#drive-warnings details li >> nth=0")
+    stop(page)
+
+
 @pytest.mark.real_ds
 @pytest.mark.usefixtures("ds_ports")
 def test_the_bar_follows_the_frc_driver_station(drive_page, tmp_path):

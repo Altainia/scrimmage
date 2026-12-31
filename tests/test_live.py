@@ -789,6 +789,47 @@ def test_a_real_ds_session_refuses_the_ds_commands_and_shows_the_ds(tmp_path, mo
     assert mgr.status()["real_ds"] is True   # the last session's, until the next Start
 
 
+def test_status_lists_the_sessions_world_warnings_once_each(running):
+    """The session's warnings reach the Drive tab through status(), in the order given and without repeats."""
+    mgr, pub, lock = running
+    world = mgr._session.world
+    before = list(world.warnings)
+    try:
+        world.warnings.extend(["the fit is stale", "a second thing", "the fit is stale"])
+        s = fresh_state(pub, mgr, lambda s: "a second thing" in s["warnings"])
+        assert s["warnings"] == [*before, "the fit is stale", "a second thing"]
+        assert mgr.status()["warnings"] == s["warnings"]
+    finally:
+        world.warnings[:] = before
+
+
+@pytest.mark.usefixtures("ds_ports")
+def test_status_warns_that_the_robot_is_not_listening_for_the_ds(tmp_path, monkeypatch):
+    """A real-DS session whose program has no DS socket (the fake robot): once the start timeout passes, status()
+    carries the note the terminal and agents get, and it stays after Stop until the next Start. The "can't be paused"
+    message is not repeated there: the Drive tab says it beside the speed."""
+    monkeypatch.setattr(session_mod, "NT_CONNECT_TIMEOUT", 0.5)
+    pub = []
+    mgr = LiveManager(SimLock(), lambda kind, msg: pub.append((kind, msg)))
+    assert mgr.status()["warnings"] == []
+    mgr.start(config_copy(tmp_path, start_timeout=5), real_ds=True)
+    try:
+        note = session_mod.translated(session_mod.NOT_LISTENING)
+        wait_for(lambda: note in mgr.status()["warnings"] or mgr.status()["state"] == "error", 40, "the DS note")
+        assert mgr.status()["warnings"] == [note], mgr.status()
+        assert states(pub)[-1]["warnings"] == [note]
+    finally:
+        mgr.stop()
+        assert mgr.join(10)
+    assert mgr.status()["warnings"] == [note]
+    mgr.start(config_copy(tmp_path), real_ds=False)
+    try:
+        assert mgr.status()["warnings"] == []
+    finally:
+        mgr.stop()
+        assert mgr.join(10)
+
+
 @pytest.mark.usefixtures("ds_ports")
 def test_the_real_ds_choice_starts_from_the_config(tmp_path, monkeypatch):
     """real_ds=None takes the config's [driver_station] real; True or False overrides it (D3)."""

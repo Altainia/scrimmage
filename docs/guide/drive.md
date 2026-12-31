@@ -139,6 +139,10 @@ chosen speed, if that is lower), or when a real-time session skipped ahead. The 
 idea's ball contacts, the rest of the physics, or the robot program and the app. Time the simulation spends
 waiting to keep pace counts as none of them.
 
+What the session warns about shows under **Warnings** above the panels: a robot program that isn't listening for the
+FRC Driver Station, Phoenix 6 devices in fast mode, and the world's own warnings (from parts and a fitted shooter).
+The last three show, with any earlier ones folded above them. They stay after **Stop** until the next **Start**.
+
 On a test range ([docs/guide/test-range.md](test-range.md)), a score overlay in the view's corner counts each goal's
 balls and the balls fired and held (`fired 2 · held 6`). A range with sources or sinks, which keep balls coming for
 practice ([Endless balls](../reference/range-file.md#endless-balls-sources-and-sinks)), adds a line `made 8 · sunk 1`: the balls

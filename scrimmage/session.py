@@ -915,6 +915,13 @@ class Session:
             out.append(msg)
         return out
 
+    def drive_warnings(self) -> list[str]:
+        """The warnings for the web app's Drive tab, oldest source first and without repeats: status()'s "warnings"
+        but for the can't-be-paused message, which the tab says beside the speed."""
+        unpausable = [self._unpausable_message()] if self._unpausable() else []
+        return list(dict.fromkeys(w for w in (*self.world.warnings, *self.phoenix_warnings(), *self._ds_notes)
+                                  if w not in unpausable))
+
     def agent_summary(self) -> str | None:
         """The last summary of the robot-side sim writes the Java agent or RobotPy REV helper ignored, from the
         console."""
