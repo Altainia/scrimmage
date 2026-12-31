@@ -63,9 +63,12 @@ class SessionError(Exception):
 
 
 def examples() -> list[str]:
-    """The stems of the shipped example benches (`examples/bench/*.toml`) a new idea can start from."""
+    """The shipped example benches a new idea can start from, as paths under `examples/bench` without `.toml`: its own
+    (`hooded`), then its subfolders' (`hood_shapes/round`)."""
     try:
-        return sorted(p.stem for p in EXAMPLES.glob("*.toml") if p.is_file() and not p.name.endswith(".fit.toml"))
+        return [p.relative_to(EXAMPLES).with_suffix("").as_posix()
+                for pattern in ("*.toml", "*/*.toml") for p in sorted(EXAMPLES.glob(pattern))
+                if p.is_file() and not p.name.endswith(".fit.toml")]
     except OSError:
         return []
 

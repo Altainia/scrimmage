@@ -162,7 +162,7 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
   POST /api/bench/undo, /api/bench/redo -> body {file, version}; as edit (nothing to undo: 200 {ok: false}).
   GET  /api/bench/other_ideas      -> {ideas: [{path, name, session}]}: the ideas of the recent idea sessions but
         this one (at most 6 sessions), for New idea's "a copy of".
-  POST /api/bench/new_idea         -> body {name, author?, idea?, example? (a stem from /api/app/state's examples)
+  POST /api/bench/new_idea         -> body {name, author?, idea?, example? (one of /api/app/state's examples)
         or copy_of? (an idea's file in this session, or the path of one other_ideas lists)}: a new bench file named from `name` (lower case, made unique),
         from the blank bench, the example or a copy of the idea, with [bench] name, author and idea set; it goes on
         stage. {ok: true, file}; 200 {ok: false, errors} for no name, an unknown example or idea, or both given.

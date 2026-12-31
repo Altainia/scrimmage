@@ -34,6 +34,22 @@ export function askRemove(r) {
 let removing = null;
 const sweepHooks = { open: () => {} };
 
+// Start from's group for the examples in each subfolder of examples/bench (one not named here: its folder's name)
+const exampleFolders = { hood_shapes: () => t("Hood shapes") };
+
+// Start from's example groups: the examples themselves, then one group for each subfolder's
+function exampleGroups(examples) {
+  const by = new Map([["", []]]);
+  for (const x of examples) {
+    const cut = x.lastIndexOf("/");
+    const folder = cut < 0 ? "" : x.slice(0, cut);
+    const name = x.slice(cut + 1).replace(/_/g, " ");
+    by.set(folder, [...(by.get(folder) || []), h("option", { value: `example:${x}` }, t("the {name} example", { name }))]);
+  }
+  const label = (f) => (f === "" ? t("Examples") : exampleFolders[f] ? exampleFolders[f]() : f.replace(/_/g, " "));
+  return [...by].map(([folder, options]) => h("optgroup", { label: label(folder) }, ...options));
+}
+
 function dialogErrors(sel, errors) {
   const ul = $(sel);
   ul.replaceChildren(...errors.map((e) => h("li", { text: e.message })));
@@ -47,16 +63,14 @@ export function initDialogs() {
   // New idea
   $("#bench-new").addEventListener("click", () => {
     // a copy of one of the session's ideas (the one on stage first, and picked: a variant is the usual next idea),
-    // then the examples, then Blank
-    // then the ideas of the other recent sessions (one group each, when the server answers), the examples, Blank
+    // then the ideas of the other recent sessions (one group each, when the server answers), the examples (their
+    // subfolders' in groups of their own), Blank
     const sel = $("#bench-new-from");
     const ideas = [...bench.state.ideas].sort((a, b) => (b.file === bench.shown) - (a.file === bench.shown));
     const copy = (value, name) => h("option", { value: `copy:${value}` }, t("a copy of {name}", { name }));
-    const examples = h("optgroup", { label: t("Examples") },
-      ...bench.examples.map((x) => h("option", { value: `example:${x}` }, t("the {name} example", { name: x.replace(/_/g, " ") }))),
-      h("option", { value: "" }, t("Blank")));
+    const examples = [...exampleGroups(bench.examples), h("option", { value: "" }, t("Blank"))];
     const mine = ideas.length ? h("optgroup", { label: t("This session") }, ...ideas.map((i) => copy(i.file, i.name))) : null;
-    sel.replaceChildren(...[mine, examples].filter(Boolean));
+    sel.replaceChildren(...[mine, ...examples].filter(Boolean));
     sel.value = ideas.length ? `copy:${ideas[0].file}` : "";
     api("GET", "/api/bench/other_ideas").then(({ status, data }) => {
       if (status !== 200 || !data.ideas.length || !$("#bench-new-dialog").open) return;
@@ -64,7 +78,7 @@ export function initDialogs() {
       const by = new Map();
       for (const i of data.ideas) by.set(i.session, [...(by.get(i.session) || []), i]);
       const others = [...by].map(([session, list]) => h("optgroup", { label: session }, ...list.map((i) => copy(i.path, i.name))));
-      sel.replaceChildren(...[mine, ...others, examples].filter(Boolean));
+      sel.replaceChildren(...[mine, ...others, ...examples].filter(Boolean));
       sel.value = picked;   // what was picked (or the idea on stage) stays picked
     });
     for (const id of ["#bench-new-name", "#bench-new-author", "#bench-new-idea"]) $(id).value = "";

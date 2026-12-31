@@ -3186,7 +3186,7 @@ def test_new_idea_offers_ideas_from_other_recent_sessions(make_bench_page, tmp_p
     page.wait_for_selector(f"#bench-new-from option[value={json.dumps(value)}]", state="attached")   # \\ quoted
     assert page.text_content(f"#bench-new-from option[value={json.dumps(value)}]") == "a copy of hooded"
     groups = page.eval_on_selector_all("#bench-new-from optgroup", "xs => xs.map(x => x.label)")
-    assert groups == ["This session", "shooters", "Examples"], groups
+    assert groups == ["This session", "shooters", "Examples", "Hood shapes"], groups
     assert page.input_value("#bench-new-from") == "copy:bounce_bar.toml"     # the idea on stage stays picked
     page.select_option("#bench-new-from", value)
     page.fill("#bench-new-name", "Hood intake")
@@ -4133,3 +4133,22 @@ def test_ctrl_drag_anywhere_on_a_wheels_rim_resizes_its_diameter(make_bench_page
     text = _wait_file(f, lambda t: _entry(t, "wheel", "top")["diameter"] != 0.1016)
     assert _entry(text, "wheel", "top")["diameter"] == 0.12   # 1 cm out on each side, to the 1 cm step
     _edited(page, v)
+
+
+def test_new_idea_offers_a_subfolders_examples_under_its_own_group(make_bench_page, tmp_path):
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    page.click("#bench-new")
+    groups = page.eval_on_selector_all("#bench-new-from optgroup", "xs => xs.map(x => x.label)")
+    assert groups[-2:] == ["Examples", "Hood shapes"]
+    hoods = page.eval_on_selector_all("#bench-new-from optgroup[label='Hood shapes'] option",
+                                      "xs => xs.map(x => x.textContent)")
+    assert hoods == ["the flared example", "the long wrap example", "the round example"]
+    last = page.eval_on_selector("#bench-new-from", "s => s.options[s.options.length - 1].textContent")
+    assert last == "Blank"
+    page.fill("#bench-new-name", "Flatter hood")
+    page.select_option("#bench-new-from", "example:hood_shapes/long_wrap")
+    page.click("#bench-new-go")
+    _on_stage(page, "Flatter hood")
+    assert "end_deg = 120.0" in (tmp_path / "kickoff" / "flatter_hood.toml").read_text()
+    page.wait_for_function("!document.querySelector('#bench-run').disabled")

@@ -10,6 +10,7 @@ import pytest
 
 from scrimmage.assembler.server import App
 from scrimmage.bench import session
+from scrimmage.bench.spec import load_bench
 from test_assembler_server import Client
 from fs_helpers import try_symlink
 
@@ -1332,3 +1333,18 @@ def test_a_redo_replaces_its_sweep_and_a_failed_one_keeps_it(bench, monkeypatch)
     for bad in (other, 999, "x"):
         r = _page_sweep(c, [1, 2], replaces=bad)
         assert r["ok"] is False and r["errors"][0]["field"] == "replaces", r
+
+
+def test_a_new_idea_can_start_from_any_listed_example_subfolders_too(bench):
+    """Start from lists the examples in subfolders (the hood shapes, #335), and each one's copy checks in the
+    session's own folder: nothing it names is left behind."""
+    c, folder = bench()
+    _, state = c.call("GET", "/api/app/state")
+    listed = state["examples"]
+    assert {"hood_shapes/flared", "hood_shapes/long_wrap", "hood_shapes/round", "hooded"} <= set(listed)
+    for i, example in enumerate(listed):
+        s, made = c.call("POST", "/api/bench/new_idea", {"name": f"copy {i}", "example": example})
+        assert s == 200 and made["ok"], (example, made)
+        assert load_bench(folder / made["file"]).name == f"copy {i}", example
+    s, no = c.call("POST", "/api/bench/new_idea", {"name": "x", "example": "hood_shapes/../hooded"})
+    assert s == 200 and not no["ok"]
