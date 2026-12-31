@@ -3,7 +3,7 @@
 import { $, h, api, currentTab, setTab } from "./app.js";
 import { placeOf, sweepNumber, blockSettings, setBlockSettings } from "./blocks_defs.js";
 import { t } from "./i18n.js";
-import { schedule, flush, refresh, check, fits, renderTop } from "./test.js";
+import { flush, refresh, check, fits } from "./test.js";
 import { answered, T, fmt } from "./test_state.js";
 import { gripText } from "./test_floor.js";
 
@@ -12,7 +12,7 @@ const MAX_SWEEP = 12;       // scrimmage/blocks/sweep.py's
 // -- block settings ---------------------------------------------------------------------------------------------------
 // "Block settings…" (a block's context menu): the keys a block takes with no box on it (blocks_defs.js blockSettings:
 // a timeout, a drive's or turn's volts, a repeat until's max). Empty is the run's default (the key left out). Saved
-// like any change to the blocks; Undo doesn't take it back (Blockly has no event for a block's data).
+// and undone like any change to the blocks.
 export function registerSettings() {
   const B = window.Blockly;
   const reg = B.ContextMenuRegistry.registry;
@@ -77,11 +77,8 @@ export function submitSettings(e) {
     values[s.key] = v;
   });
   if (errors.length) { showSettingsErrors(errors); return; }
-  setBlockSettings(b, values);
+  setBlockSettings(b, values);      // its change event checks, saves and enables Undo (test.js onChange)
   $("#test-settings-dialog").close();
-  check();
-  schedule();       // no Blockly event carries a block's data: save it as a change to the blocks
-  renderTop();
 }
 
 // -- sweeps -----------------------------------------------------------------------------------------------------------

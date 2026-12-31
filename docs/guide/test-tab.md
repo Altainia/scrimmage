@@ -706,8 +706,8 @@ To change a block's own limit, right-click the block (or open its menu) and choo
 | **repeat until** | **Give up after** (rounds, 1 to 100, the default 20) |
 
 An empty box is the default (the file leaves the key out). They are the file's `timeout`, `volts` and `max` keys on
-the block, saved like any other change (Undo doesn't take one back: set it again, [#318](https://github.com/Altainia/scrimmage/issues/318)). The whole test's
-`time_limit` is in the `[test]` table: edit it in a text editor, and the tab keeps it when it saves
+the block, saved and undone like any other change to the blocks. The whole test's `time_limit` is in the `[test]`
+table: edit it in a text editor, and the tab keeps it when it saves
 ([#186](https://github.com/Altainia/scrimmage/issues/186)). The 3 s settle after the blocks
 is fixed, and the file can't change it.
 
