@@ -55,8 +55,9 @@ const FEED_KINDS = ["start_feeding", "stop_feeding", "feed_one"];
 // a start's id in words: "at_station" -> "At station"
 const startWords = (id) => { const w = id.replace(/_/g, " "); return w.charAt(0).toUpperCase() + w.slice(1); };
 
-// A number box: `blank` (when given) is what an empty box means, and a value equal to it shows empty.
-export function numberBox(id, value, label, commit, blank = null) {
+// A number box: `blank` (when given) is what an empty box means, and a value equal to it shows empty. `check(v)`
+// (when given) says why a number can't be taken, or null.
+export function numberBox(id, value, label, commit, blank = null, check = null) {
   const el = h("input", { id, class: "test-num", inputmode: "decimal", autocomplete: "off", "aria-label": label });
   el.value = el.dataset.orig = blank !== null && value === blank ? "" : fmt(value);
   const send = () => {
@@ -64,6 +65,8 @@ export function numberBox(id, value, label, commit, blank = null) {
     if (text === el.dataset.orig) return;
     const v = text === "" && blank !== null ? blank : Number(text);
     if ((text === "" && blank === null) || !isFinite(v)) { T.setupError = t("{label}: type a number", { label }); renderSetupError(); el.value = el.dataset.orig; return; }
+    const why = check && check(v);
+    if (why) { T.setupError = t("{label}: {why}", { label, why }); renderSetupError(); el.value = el.dataset.orig; return; }
     el.dataset.orig = text;
     commit(v);
   };
@@ -262,6 +265,25 @@ function partnerBox() {
   return h("fieldset", { class: "test-setup-partner" }, ...parts);
 }
 
+// The whole test's time_limit, in seconds. Empty is the default (the file leaves the key out). A match has none.
+function timeLimitBox(match, limit) {
+  const { time_limit: usual, settle } = T.state.block_defaults;
+  const label = t("Time limit (s)");
+  const box = numberBox("test-time-limit", match ? usual : limit ?? usual, label,
+    (v) => { T.setupError = null; setTest({ time_limit: v }); }, usual,
+    (v) => (v > settle ? null
+      : t("must be longer than {settle} s (the robot settles that long before the first block)", { settle })));
+  box.placeholder = match ? "" : String(usual);
+  box.disabled = match;
+  if (match) box.setAttribute("aria-describedby", "test-time-limit-why");
+  return h("fieldset", { class: "test-setup-time" },
+    h("legend", { text: t("Time limit") }),
+    h("p", { class: "hint", text: t("The run ends after this long, even if blocks are left. Empty means {seconds} s.", { seconds: usual }) }),
+    h("div", { class: "row" }, box, h("span", { text: "s" })),
+    h("p", { id: "test-time-limit-why", class: "hint", hidden: !match,
+      text: t("Off while this test is a match: the game's phases set how long the run lasts.") }));
+}
+
 const hasFeed = () => !!T.ws && T.ws.getAllBlocks(false).some((b) => FEED_KINDS.includes(b.type));
 
 function addStationBlocks() {
@@ -306,7 +328,7 @@ export function renderSetup({ keepTyping = false } = {}) {
   const key = canon([pal.bodies || [], [...mine], [...counted], [...hopper], drawn,
     floorKey(fs || {}) === T.floorFor ? null : fs, i18n.lang, pal.station_settings || {},
     pal.ball || null, pal.balls || [], !!pal.ball_choice, !!pal.floor_piece, s.station_starter, feeding, !!s.running,
-    !!pal.game, !!head.match, pal.piece || null, pal.piece_presets || null, pal.kinds || {}, pal.floor_kinds || {},
+    !!pal.game, !!head.match, head.time_limit ?? null, pal.piece || null, pal.piece_presets || null, pal.kinds || {}, pal.floor_kinds || {},
     pal.station_kinds || {},
     pal.floor_ball || null, !!pal.robot_partner, pal.grips || {}, pal.grip_materials || [], [...T.gripOwn], [...T.gripSent],
     (s.fields || []).length, T.robot ? [T.robot.version, T.robot.parts, ro] : null, !!T.stock, T.setupError, units.system]);
@@ -401,9 +423,11 @@ export function renderSetup({ keepTyping = false } = {}) {
       h("div", { class: "test-setup-grid" }, ...grips.flatMap((b, i) => gripRow(pal, b, i, !!s.running,
         !grips.slice(0, i).some((x) => x.split(".")[0] === b.split(".")[0]))))));
   }
+  // the time limit and, on a field with a game, Match: one column, so they stay side by side however Setup wraps
+  const run = [timeLimitBox(!!head.match, head.time_limit)];
   if (pal.game || head.match) {
     // a match takes the range's [game] phases for the run's length, so a time limit goes when it is ticked
-    parts.push(h("fieldset", { class: "test-setup-match" },
+    run.push(h("fieldset", { class: "test-setup-match" },
       h("legend", { text: t("Match") }),
       h("p", { class: "hint", text: t("Play the field's game as a match: auto, a pause with the robot disabled, then teleop. The match sets how long the run lasts. Ticking this box removes the test's time limit, and unticking it won't bring the time limit back.") }),
       h("label", { class: "row" },
@@ -411,6 +435,7 @@ export function renderSetup({ keepTyping = false } = {}) {
           setTest(e.target.checked ? { match: true, time_limit: undefined } : { match: undefined }) }),
         t("This test is a match"))));
   }
+  parts.push(h("div", { class: "test-setup-run" }, ...run));
   if (!climbing) parts.push(hooksSet);
   const own = pal.piece || pal.ball;
   if (pal.ball_choice && own) {

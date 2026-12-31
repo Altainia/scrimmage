@@ -1386,6 +1386,8 @@ dialog.start-dialog { width: auto; max-width: 96vw; }
 .test-setup fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 10px 10px; margin: 0; background: var(--panel);
   flex: 1 1 300px; min-width: 0; }
 .test-setup .test-setup-field { flex: 0 1 260px; }
+.test-setup-run { display: flex; flex-direction: column; gap: 12px; flex: 0 1 300px; }
+.test-setup .test-setup-run > fieldset { flex: none; }
 .test-setup .test-setup-mounts { flex-basis: 100%; }   /* a part name, four boxes and a button: a row of its own */
 .test-setup .btn { white-space: nowrap; }
 .test-setup-field select { max-width: 100%; }

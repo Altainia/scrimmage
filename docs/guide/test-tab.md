@@ -706,10 +706,15 @@ To change a block's own limit, right-click the block (or open its menu) and choo
 | **repeat until** | **Give up after** (rounds, 1 to 100, the default 20) |
 
 An empty box is the default (the file leaves the key out). They are the file's `timeout`, `volts` and `max` keys on
-the block, saved and undone like any other change to the blocks. The whole test's `time_limit` is in the `[test]`
-table: edit it in a text editor, and the tab keeps it when it saves
-([#186](https://github.com/Altainia/scrimmage/issues/186)). The 3 s settle after the blocks
-is fixed, and the file can't change it.
+the block, saved and undone like any other change to the blocks.
+
+The whole test also has a time limit: the run ends after it, even if blocks are left. Set it in the Setup tab's
+**Time limit** box, in seconds. An empty box is the default, 60 s. A new one must be longer than the 0.3 s the robot
+settles before the first block. Like the other changes in Setup, it is saved in the test at once and Undo doesn't
+take it back. In the file it is `time_limit` in the `[test]` table. A match has no time limit of its own: the box is
+off while **This test is a match** is ticked (see [Playing a match](#playing-a-match)).
+
+The 3 s settle after the blocks is fixed, and the file can't change it.
 
 ## Playing a match
 
@@ -734,7 +739,8 @@ match = true
   would. Blocks keep running: a **drive** for 6 s that starts in auto counts the pause in its 6 s and starts the motors
   again when teleop begins.
 - **The length is the game's.** `time_limit` can't be given with `match = true`: the test file is refused. Ticking
-  the box in Setup takes the time limit out for you, and unticking it doesn't put it back.
+  the box in Setup takes the time limit out for you and turns the **Time limit** box off, and unticking it doesn't put
+  the time limit back.
 - **The phase check.** **match is in** *auto*, *pause* or *teleop* works in **wait until** (to wait for teleop) and in
   **expect**. In a file: `{ match = { phase = "teleop" } }`. A **wait until** for a phase has no 10 s limit: it waits
   for as long as the match has left, unless you give it a **Give up after** time of your own.
