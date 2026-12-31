@@ -152,16 +152,23 @@ def test_main_gives_each_run_its_address_in_its_environment(tmp_path, monkeypatc
         returncode = 0
 
         def __init__(self, cmd, env=None, **kw):
-            seen[Path(_opt(cmd, "--shard-report")).stem] = env.get(test_local.NT_HOST_ENV)
+            name = Path(_opt(cmd, "--shard-report")).stem
+            seen[name] = env.get(test_local.NT_HOST_ENV)
+            groups[name] = env.get(test_local.GROUP_ENV)
 
         def poll(self):
             return 0
+    groups = {}
     monkeypatch.delenv(test_local.NT_HOST_ENV, raising=False)
     monkeypatch.setattr(test_local.subprocess, "Popen", Done)
     monkeypatch.setattr(test_local.time, "sleep", lambda s: None)
     test_local.main(["-n", "2", "--out", str(tmp_path), "--no-isolate"])
     assert seen["realtime"] is None
     assert len({seen[n] for n in ("shard-1-of-2", "shard-2-of-2", "apart")} - {None}) == 3
+    # each run a gate of its own (scrimmage.simslots): one running alone waits only for its own run's simulations
+    assert groups == {name: name for name in seen}
+    from scrimmage import simslots
+    assert test_local.GROUP_ENV == simslots.GROUP_ENV
 
 
 def _fake_run(tmp_path, monkeypatch, ok):

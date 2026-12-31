@@ -481,7 +481,8 @@ async def _run_scenario(scenario: Scenario, out_dir: Path, speed, session: Sessi
                 report.notes.append(_said(CONFIG_REAL_DS_NOTE, **CONFIG_REAL_DS_KEYS))
             session = Session(config, speed=scenario.speed if speed is UNSET else speed,
                               log_path=out_dir / "run.csv", robot_log=out_dir / "robot.log",
-                              picture_sizes=picture_sizes(scenario), sim_mode=sim_mode, real_ds=False)
+                              picture_sizes=picture_sizes(scenario), sim_mode=sim_mode, real_ds=False,
+                              who=t("a scenario run"))
             validate(scenario, build_world(config))
             await hooks.until_cancelled(session.start())
         else:

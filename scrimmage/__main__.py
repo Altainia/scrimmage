@@ -40,6 +40,24 @@ REAL_DS_HAND_START = ("the FRC Driver Station drives this robot: start the robot
                       "SCRIMMAGE_DS_SOCKET=1 instead)")
 
 
+def default_jobs() -> int:
+    """How many scenarios `scrimmage run` runs at once by default: half this computer's cores, at least 1."""
+    return max(1, (os.cpu_count() or 2) // 2)
+
+
+def _jobs(text: str) -> int:
+    try:
+        n = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a whole number: {text!r}") from None
+    if n < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1, not {n}")
+    return n
+
+
+_GLOBAL_ARGS: list[str] = []   # this run's --units / --language, for the scenario runs it starts (_run_parallel)
+
+
 def _speed(text: str) -> float | None:
     try:
         return parse_speed(text)
@@ -114,7 +132,13 @@ def main(argv: list[str] | None = None) -> None:
 
     rp = sub.add_parser("run", help="run scenario files and write a report for each (exit 0 all passed, 1 one failed, "
                                     "2 one couldn't run)")
-    rp.add_argument("scenario", type=Path, nargs="+", help="scenario files, run one after another")
+    rp.add_argument("scenario", type=Path, nargs="+",
+                    help="scenario files, several at once (see -j); each prints its result when it finishes")
+    rp.add_argument("-j", "--jobs", type=_jobs, default=None,
+                    help=f"with several scenarios, how many run at once (default: half this computer's cores, "
+                         f"{default_jobs()} here; 1 runs them one after another). A robot that must run alone "
+                         "(Phoenix 6 devices) or runs in real time waits for the others, then runs by itself")
+    rp.add_argument("--one-of-several", action="store_true", help=argparse.SUPPRESS)
     rp.add_argument("--out", type=Path, help="report directory (default runs/<scenario>-<timestamp>); with several "
                                              "scenarios, the folder their report directories go in (<out>/<scenario>)")
     rp.add_argument("--sim-mode", choices=SIM_MODES, help=SIM_MODE_HELP)
@@ -357,6 +381,7 @@ def main(argv: list[str] | None = None) -> None:
 
     argv = sys.argv[1:] if argv is None else argv
     leading, argv = _leading(argv)
+    _GLOBAL_ARGS[:] = [part for name, value in leading.items() for part in (name, value)]
     if "--units" in leading:   # validated once, by the settings file's own rule (any case), as --language is
         try:
             set_override(leading["--units"])
@@ -1268,6 +1293,20 @@ def _serve(args, ap) -> None:
             config = dataclasses.replace(config, robot_program=real_ds_program(config.robot_program))
     elif real_ds:
         print(REAL_DS_HAND_START, flush=True)
+    # this computer's other simulations (simslots): a launched robot program serves NetworkTables on its own address
+    from . import simslots
+    from .nt_reader import nt_host
+    from .session import alone_reason
+    try:
+        slot = simslots.claim(alone_reason(config, attach=not args.launch, real_ds=real_ds), "scrimmage serve",
+                              port=config.nt_port)
+    except simslots.SlotBusy as e:
+        print(f"scrimmage: {e}", file=sys.stderr)
+        sys.exit(2)
+    if args.launch:
+        bridge.nt_host = slot.host
+    if bridge.want_nt:
+        print(f"NetworkTables: {bridge.nt_host or nt_host()}:{config.nt_port} (point a dashboard there)", flush=True)
 
     robot = follow = None
 
@@ -1287,7 +1326,8 @@ def _serve(args, ap) -> None:
                 listening.cancel()
             if args.launch and bridge.listening.is_set():
                 p = config.robot_program
-                robot = RobotProcess(p.command, p.cwd, p.env, clock=lambda: world.time, echo=True)
+                robot = RobotProcess(p.command, p.cwd, p.env, clock=lambda: world.time, echo=True, nt_host=slot.host,
+                                     nt_port=config.nt_port)
                 await robot.start(bridge.bound_port)
             if real_ds:
                 from .session import DS_LISTEN_TIMEOUT
@@ -1309,6 +1349,8 @@ def _serve(args, ap) -> None:
     except (RuntimeError, OSError) as e:  # couldn't launch the robot program, or bind the port
         print(f"scrimmage: {e}", file=sys.stderr)
         sys.exit(2)
+    finally:
+        slot.release()
     sys.exit(bridge.exit_code)
 
 
@@ -1344,24 +1386,35 @@ def _run(args, ap) -> int:
     if args.real_ds:
         ap.error(REAL_DS_REFUSED)
     if len(args.scenario) == 1:
-        return _run_one(args, ap, args.scenario[0], args.out)
-    # several: each in turn (one simulation at a time), a file that can't run reported and skipped, then one line each
-    codes, stems = [], set()
-    for path in args.scenario:
-        out = None
-        if args.out is not None:
-            stem, n = path.stem, 2
-            while stem in stems:
-                stem, n = f"{path.stem}-{n}", n + 1
-            stems.add(stem)
-            out = args.out / stem
         try:
-            code = _run_one(args, ap, path, out, several=True)
-        except _CantRun as e:
-            print(i18n.t("scrimmage: {path}: {problem}", path=path, problem=e), file=sys.stderr)
-            code = 2
-        codes.append(code)
-        print()
+            return _run_one(args, ap, args.scenario[0], args.out, several=args.one_of_several)
+        except _CantRun as e:   # --one-of-several: worded as among several (_run_parallel starts it so)
+            print(i18n.t("scrimmage: {path}: {problem}", path=args.scenario[0], problem=e), file=sys.stderr)
+            return 2
+    jobs = args.jobs if args.jobs is not None else default_jobs()
+    from . import simslots
+    if jobs > 1 and simslots.one_address():
+        jobs = 1     # macOS: robot programs have one NetworkTables address, so one simulation at a time
+    if jobs > 1:
+        codes = _run_parallel(args, jobs)
+    else:
+        # one after another: a file that can't run reported and skipped, then one line each
+        codes, stems = [], set()
+        for path in args.scenario:
+            out = None
+            if args.out is not None:
+                stem, n = path.stem, 2
+                while stem in stems:
+                    stem, n = f"{path.stem}-{n}", n + 1
+                stems.add(stem)
+                out = args.out / stem
+            try:
+                code = _run_one(args, ap, path, out, several=True)
+            except _CantRun as e:
+                print(i18n.t("scrimmage: {path}: {problem}", path=path, problem=e), file=sys.stderr)
+                code = 2
+            codes.append(code)
+            print()
     # the CLI prints American English (the en-US guard); the words are wrapped like any other
     words = {0: "PASS ", 1: "FAIL ", 2: "ERROR"}     # as each report's own summary line starts
     passed = codes.count(0)
@@ -1374,6 +1427,111 @@ def _run(args, ap) -> int:
 
 class _CantRun(Exception):
     """A scenario among several that can't be loaded: reported, and the others still run."""
+
+
+def _report_dirs(args) -> list[Path]:
+    """Each scenario's report folder: <out>/<stem> with --out, else runs/<stem>-<timestamp>; a stem met again gets
+    -2, -3, ... (they start at once, so the same second)."""
+    stems: set[str] = set()
+    when = f"{datetime.now():%Y%m%d-%H%M%S}"
+    dirs = []
+    for path in args.scenario:
+        stem, n = path.stem, 2
+        while stem in stems:
+            stem, n = f"{path.stem}-{n}", n + 1
+        stems.add(stem)
+        dirs.append(args.out / stem if args.out is not None else runs_folder(Path("runs")) / f"{stem}-{when}")
+    return dirs
+
+
+def _runs_alone(path: Path, sim_mode: str | None) -> bool:
+    """Should this scenario run by itself, with no other at once? Its robot must run alone (simslots: Phoenix 6
+    devices, a robot program serving NetworkTables on every address), or runs in real time, which other simulations
+    would slow. _CantRun when the file doesn't load."""
+    from .scenario_runner import config_for
+    from .session import alone_reason, lockstep_platform
+    try:
+        scenario = load_scenario(path)
+        config = config_for(scenario, load_config(scenario.config_path))
+        set_sim_mode(config, sim_mode)
+    except (ScenarioError, ConfigError, ValueError) as e:
+        raise _CantRun(str(e)) from None
+    if alone_reason(config, real_ds=False) is not None:
+        return True
+    rp = config.robot_program
+    language = robot_language(rp.command)
+    lockstep = lockstep_platform() is not None and (
+        (language == "python" and "--scrimmage-lockstep" in rp.command)
+        or (language == "java" and any("scrimmage.init.gradle" in c for c in rp.command))
+        or (language is None and "--lockstep" in rp.command))    # the test suite's fake robot
+    return not lockstep
+
+
+def _child_command(args, path: Path, out: Path) -> list[str]:
+    """`scrimmage run` for one of several scenarios, in a process of its own."""
+    cmd = [sys.executable, *(["-s"] if sys.flags.no_user_site else []), "-m", "scrimmage", *_GLOBAL_ARGS, "run",
+           str(path), "--out", str(out), "--one-of-several"]
+    if args.sim_mode:
+        cmd += ["--sim-mode", args.sim_mode]
+    if args.speed is not UNSET:
+        cmd += ["--speed", "max" if args.speed is None else repr(args.speed)]
+    if args.verbose:
+        cmd.append("-v")
+    return cmd
+
+
+def _run_parallel(args, jobs: int) -> list[int]:
+    """Several scenarios, `jobs` at once, each in a process of its own (`scrimmage run` with one file): each robot
+    program serves NetworkTables on its own address (simslots). What each prints comes out whole when it finishes,
+    so two runs' lines never mix; the ones that run alone (_runs_alone) come after the others, one at a time. A file
+    that can't load is reported first. The exit codes, in the files' order."""
+    import subprocess
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    dirs = _report_dirs(args)
+    codes: list[int | None] = [None] * len(args.scenario)
+    together, alone = [], []
+    for i, path in enumerate(args.scenario):
+        try:
+            (alone if _runs_alone(path, args.sim_mode) else together).append(i)
+        except _CantRun as e:
+            print(i18n.t("scrimmage: {path}: {problem}", path=path, problem=e), file=sys.stderr)
+            print()
+            codes[i] = 2
+    printing = threading.Lock()
+    procs: set[subprocess.Popen] = set()
+    stopping = threading.Event()
+
+    def one(i: int) -> None:
+        if stopping.is_set():
+            return
+        p = subprocess.Popen(_child_command(args, args.scenario[i], dirs[i]), stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+        procs.add(p)
+        try:
+            out, err = p.communicate()
+        finally:
+            procs.discard(p)
+        with printing:
+            sys.stdout.write(out)
+            sys.stdout.flush()
+            sys.stderr.write(err)
+            sys.stderr.flush()
+            print(flush=True)
+        codes[i] = p.returncode if p.returncode in (0, 1) else 2
+
+    try:
+        with ThreadPoolExecutor(max_workers=min(jobs, max(1, len(together)))) as pool:
+            for _ in pool.map(one, together):
+                pass
+        for i in alone:
+            one(i)
+    except KeyboardInterrupt:
+        stopping.set()
+        for p in list(procs):
+            p.terminate()
+        raise
+    return [2 if c is None else c for c in codes]
 
 
 def _run_one(args, ap, path: Path, out: Path | None, several: bool = False) -> int:

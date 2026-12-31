@@ -1,6 +1,6 @@
 """The robot program's NetworkTables as scrimmage sees them: publish ground truth, read odometry, list and read topics.
 
-The robot program is the NT server (port 5810 locally, on $SCRIMMAGE_NT_HOST when that is set: nt_host); scrimmage
+The robot program is the NT server (port 5810, on its simulation's own loopback address: scrimmage.simslots); scrimmage
 is a client. NT updates travel on the robot's
 wall-clock flush timer (~100 ms), so at --speed max values lag the simulation; scenario checks hold for NT_SETTLE.
 """
@@ -19,10 +19,11 @@ class NTUnavailable(RuntimeError):
     pass
 
 
-# A loopback address (127.0.0.k) the robot programs scrimmage starts serve NetworkTables on, in place of every address,
-# and where scrimmage reads them: set by the test runner (tools/test_local.py) to give each of the test processes it
-# runs at once a port 5810 of its own (on Windows, where they share one network). The robot-side helpers start the
-# robot's server there: the lockstep package for RobotPy (scrimmage_lockstep.NT_HOST_ENV), the Java agent for Java.
+# The loopback address (127.0.0.k) a robot program scrimmage starts serves NetworkTables on, in place of every address,
+# and where scrimmage reads it: each simulation takes one of its own (scrimmage.simslots, issue 204) and sets this in
+# the robot program's environment; set in scrimmage's own, it is the address tried first (tools/test_local.py gives
+# each of its shards one). The robot-side helpers start the robot's server there: scrimmage's RobotPy launch helper
+# (scrimmage.robotpy_nt) and the lockstep package for RobotPy (scrimmage_lockstep.NT_HOST_ENV), the agent for Java.
 NT_HOST_ENV = "SCRIMMAGE_NT_HOST"
 
 

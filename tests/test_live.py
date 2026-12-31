@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import re
 import struct
 import threading
 import time
@@ -311,13 +312,18 @@ def test_client_gone_disables_and_pauses(running):
     assert ds.mode == "disabled" and ds.joysticks[1].axes == [0.0, 0.0] and mgr.status()["mode"] == "disabled"
 
 
-def test_live_blocks_a_scenario_run(running, tmp_path):
+def test_a_scenario_run_runs_beside_the_drive_session(running, tmp_path):
+    """Two robot programs at once (issue 204): each serves NetworkTables on an address of its own (simslots)."""
     mgr, _, lock = running
     runs = RunManager(lambda: None, runs_dir=tmp_path / "runs", simlock=lock)
     path = SCEN / "fake_pass.toml"
-    with pytest.raises(RunBusy, match="a drive session is live"):
-        runs.start(path, path.read_text())
-    assert not runs.running and lock.holder == "live"
+    runs.start(path, path.read_text())
+    assert sorted(lock.holders) == ["live", "run"]
+    assert runs.join(60)
+    st = runs.runs(0)["runs"][0]
+    assert st["state"] == "passed", st
+    assert mgr.status()["state"] == "running" and lock.holders == ["live"]
+    assert mgr.status()["nt_address"].startswith("127.0.0.")
 
 
 def test_nothing_recorded_cannot_be_saved(running, tmp_path):
@@ -329,66 +335,49 @@ def test_nothing_recorded_cannot_be_saved(running, tmp_path):
 
 # ---- separate sessions ----------------------------------------------------------------------------------------
 
-def test_a_run_blocks_live(tmp_path):
+def test_a_drive_session_runs_beside_a_scenario_run_but_not_beside_one_that_runs_alone(tmp_path, monkeypatch):
     lock = SimLock()
     runs = RunManager(lambda: None, runs_dir=tmp_path / "runs", simlock=lock)
     path = SCEN / "fake_pass.toml"
     runs.start(path, path.read_text())
     mgr = LiveManager(lock, lambda *a: None)
-    with pytest.raises(SimBusy, match="a scenario run is in progress"):
-        mgr.start(ROBOT)
-    assert mgr.status()["state"] == "idle"
+    mgr.start(ROBOT)
+    wait_for(lambda: mgr.status()["state"] in ("running", "error"), 30, "the session to run")
+    assert mgr.status()["state"] == "running", mgr.status()
+    assert runs.join(60) and runs.runs(0)["runs"][0]["state"] == "passed"
+    mgr.stop()
+    assert mgr.join(30)
+    # one that must run alone (here: the robot's Phoenix 6 devices) is refused, saying why, while the run goes on
+    monkeypatch.setattr(session_mod, "alone_reason", lambda *a, **k: "it has Phoenix 6 devices, which run in real time")
+    runs.start(path, path.read_text())
+    mgr.start(ROBOT)
+    wait_for(lambda: mgr.status()["state"] in ("running", "error"), 30, "the session to end")
+    st = mgr.status()
+    assert st["state"] == "error", st
+    # (this module's shared drive session may be the one named: it runs all along)
+    assert re.search(r"this simulation runs alone \(it has Phoenix 6 devices, which run in real time\), but (a "
+                     r"scenario run|the drive session) is running: wait for it to finish first", st["error"]), st
     runs.stop()
-    assert runs.join(30)
+    assert mgr.join(30) and runs.join(30)
     wait_for(lambda: lock.holder is None, 5)
 
 
 def test_simlock():
+    """One of each at a time, all four at once (issue 204)."""
     lock = SimLock()
     lock.acquire("run")
-    with pytest.raises(SimBusy, match="a scenario run is in progress"):
-        lock.acquire("live")
-    lock.release("live")  # not the holder: no-op
-    assert lock.holder == "run"
-    lock.release("run")
     lock.acquire("live")
-    with pytest.raises(SimBusy, match="a drive session is live"):
+    lock.acquire("bench")
+    lock.acquire("test")
+    with pytest.raises(SimBusy, match="a scenario run is in progress"):
         lock.acquire("run")
-    lock.release("live")
-    assert lock.holder is None
-
-
-def test_run_and_live_race_for_the_lock(tmp_path):
-    path = SCEN / "fake_pass.toml"
-    text = path.read_text()
-    for i in range(10):
-        lock = SimLock()
-        runs = RunManager(lambda: None, runs_dir=tmp_path / f"runs{i}", simlock=lock)
-        mgr = LiveManager(lock, lambda *a: None)
-        barrier = threading.Barrier(2)
-        outcome = {}
-
-        def go(name, fn):
-            barrier.wait()
-            try:
-                fn()
-                outcome[name] = "won"
-            except (SimBusy, RunBusy) as e:
-                outcome[name] = str(e)
-
-        threads = [threading.Thread(target=go, args=("live", lambda: mgr.start(ROBOT))),
-                   threading.Thread(target=go, args=("run", lambda: runs.start(path, text)))]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join(10)
-        assert sorted(outcome.values()).count("won") == 1, outcome
-        loser = "run" if outcome["live"] == "won" else "live"
-        assert outcome[loser] == ("a drive session is live" if loser == "run" else "a scenario run is in progress")
-        mgr.stop()
-        runs.stop()
-        assert mgr.join(30) and runs.join(30)
-        wait_for(lambda: lock.holder is None, 5)
+    assert lock.holders == ["run", "live", "bench", "test"] and lock.holder == "run"
+    lock.release("run")
+    lock.release("run")  # not a holder now: no-op
+    assert lock.holder == "live"
+    for owner in ("live", "bench", "test"):
+        lock.release(owner)
+    assert lock.holder is None and lock.holders == []
 
 
 def test_a_robot_crash_is_an_error_with_the_traceback_and_keeps_the_recording(tmp_path):
@@ -433,12 +422,10 @@ def test_an_unsaved_recording_is_discarded_only_when_asked(tmp_path):
         mgr.start(cfg)
     assert str(e.value) == UNSAVED
     assert lock.holder is None and mgr.status()["state"] == "error" and mgr.status()["can_save"]   # kept
-    lock.acquire("run")   # a busy simulation says so first: no point asking about the recording
-    with pytest.raises(SimBusy, match="a scenario run is in progress"):
-        mgr.start(cfg)
-    lock.release("run")
+    lock.acquire("run")   # a scenario run doesn't hold a drive session off (issue 204): the recording is asked about
     with pytest.raises(LiveError, match="hasn't been saved"):
         mgr.start(cfg)
+    lock.release("run")
     assert lock.holder is None   # the refusal let the lock go again
 
     mgr.save_recording(tmp_path / "one.toml", False)   # saved: Start goes ahead
@@ -748,7 +735,15 @@ def test_a_restart_keeps_the_match_settings_and_the_game_data(tmp_path, monkeypa
 
 # ---- the FRC Driver Station app drives (sub-project 28) -------------------------------------------------------
 
-@pytest.mark.usefixtures("ds_ports")
+@pytest.fixture
+def beside_the_shared_session(monkeypatch):
+    """A real-DS session runs alone (simslots), but this module's shared session (live) runs all along: these tests
+    are about the Driver Station, so here it runs beside it. test_a_drive_session_runs_beside_a_scenario_run_but_not_
+    beside_one_that_runs_alone is the one about running alone."""
+    monkeypatch.setattr(session_mod, "alone_reason", lambda *a, **k: None)
+
+
+@pytest.mark.usefixtures("ds_ports", "beside_the_shared_session")
 def test_a_real_ds_session_refuses_the_ds_commands_and_shows_the_ds(tmp_path, monkeypatch):
     """With real_ds the page can't drive: mode, enable, disable, match, the joystick feed, pause, step and record are
     refused with the reason; the state says the real DS drives, waiting for it (the fake robot has no DS socket),
@@ -803,7 +798,7 @@ def test_status_lists_the_sessions_world_warnings_once_each(running):
         world.warnings[:] = before
 
 
-@pytest.mark.usefixtures("ds_ports")
+@pytest.mark.usefixtures("ds_ports", "beside_the_shared_session")
 def test_status_warns_that_the_robot_is_not_listening_for_the_ds(tmp_path, monkeypatch):
     """A real-DS session whose program has no DS socket (the fake robot): once the start timeout passes, status()
     carries the note the terminal and agents get, and it stays after Stop until the next Start. The "can't be paused"
@@ -830,7 +825,7 @@ def test_status_warns_that_the_robot_is_not_listening_for_the_ds(tmp_path, monke
         assert mgr.join(10)
 
 
-@pytest.mark.usefixtures("ds_ports")
+@pytest.mark.usefixtures("ds_ports", "beside_the_shared_session")
 def test_the_real_ds_choice_starts_from_the_config(tmp_path, monkeypatch):
     """real_ds=None takes the config's [driver_station] real; True or False overrides it (D3)."""
     monkeypatch.setattr(session_mod, "NT_CONNECT_TIMEOUT", 0.5)

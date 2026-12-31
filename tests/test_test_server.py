@@ -148,23 +148,22 @@ def test_a_save_keeps_the_files_top_comments(tmp_path, test_app):
     assert text.startswith("# Spin the arm and wait.\n# Written by hand.\n[test]\n") and "seconds = 0.25" in text
 
 
-def test_run_waits_for_the_drive_session(tmp_path, test_app):
-    """Review Focus 3: Run while another simulation holds the lock is a plain busy message; once it's free the test
-    runs and its run is kept."""
+def test_a_test_runs_beside_a_drive_session(tmp_path, test_app):
+    """A block test has no robot program, so it runs beside a drive session (issue 204), and its run is kept."""
     t = write_test(tmp_path)
     c = test_app(t)
     c.app.simlock.acquire("live")
     try:
         s, b = c.call("POST", "/api/test/run", {})
-        assert s == 409 and b["error"] == "Wait for the drive session to stop first.", b
-        assert _state(c)["running"] is None
+        assert s == 200 and b["ok"], b
+        _wait_idle(c)
     finally:
         c.app.simlock.release("live")
     s, b = c.call("POST", "/api/test/run", {})
     assert s == 200 and b["ok"], b
     st = _wait_idle(c)
     assert st["run_error"] is None, st
-    assert len(st["runs"]) == 1 and st["runs"][0]["status"] == "finished", st["runs"]
+    assert len(st["runs"]) == 2 and all(r["status"] == "finished" for r in st["runs"]), st["runs"]
     assert c.app.simlock.holder is None
     run_id = st["runs"][0]["id"]
     s, body = c.get(f"/api/test/run/{run_id}/motion")

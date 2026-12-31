@@ -129,9 +129,11 @@ To check your robot automatically every time the code changes, go on to
 - **A motor doesn't move, or a check fails for no clear reason**: a CAN ID or device type in the robot file
   probably doesn't match your code. The device table on the Robot code panel shows which, and a scenario's report
   lists it as a note, with the devices your code did create.
-- **"port 3300 is in use"** or **"NetworkTables port 5810 is already in use"**: another simulation is still running.
-  Only one can run at a time on a computer ([#204](https://github.com/Altainia/scrimmage/issues/204)). Stop the other
-  one: **Stop the robot** on its page, or close the agent session or terminal that started it.
+- **"... runs alone ...: wait for it to finish first"**: a simulation that must run by itself (one the FRC Driver
+  Station app drives, or a robot with Phoenix 6 devices) and another one can't run together. Wait for the other, or
+  stop it: **Stop the robot** on its page, or close the agent session or terminal that started it. Other simulations
+  run side by side ([Several simulations at once](../guide/drive.md#several-simulations-at-once)).
+- **"port 3300 is in use"**: another attached session (one whose robot program you start yourself) is still running.
 - **The robot program crashed**: the error is in the run's `robot.log`, or shown in the Drive tab. Fix the code and
   run again.
 - **Windows** (x64): runs are faster than real time and repeat, as on Linux. On Windows on ARM and on macOS, runs

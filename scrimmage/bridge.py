@@ -456,7 +456,7 @@ class Bridge:
                  log_path: Path | None = None, viewer: bool = False, nt: bool = True,
                  speed: float | None = 1.0, step: float = DEFAULT_STEP, held: bool = False,
                  odometry_topic: str | None = DEFAULT_ODOMETRY, nt_port: int = 5810, sim_mode: str | None = None,
-                 real_ds: bool = False):
+                 real_ds: bool = False, nt_host: str | None = None):
         self.world = world
         self.real_ds = real_ds           # the FRC Driver Station app drives the robot: lockstep is freed on connect
         self.sim_mode = sim_mode         # the robot program's [robot_program] sim_mode, when scrimmage launched it
@@ -481,6 +481,7 @@ class Bridge:
         self.want_viewer = viewer
         self.want_nt = nt
         self.odometry_topic, self.nt_port = odometry_topic, nt_port
+        self.nt_host = nt_host           # where the robot serves NetworkTables (None: nt_reader.nt_host())
         self.recorder = Recorder()
         self.nt_link: NetworkTablesLink | None = None
         self.hal = HalState()
@@ -930,7 +931,7 @@ class Bridge:
         if not self.want_nt:
             return None
         try:
-            return NetworkTablesLink(self.odometry_topic, port=self.nt_port)
+            return NetworkTablesLink(self.odometry_topic, server=self.nt_host, port=self.nt_port)
         except NTUnavailable as e:
             log.info("%s; skipping NetworkTables", e)
             return None

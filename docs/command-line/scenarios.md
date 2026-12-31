@@ -17,8 +17,12 @@ scrimmage run scenarios/kitbot_auto.toml
 It starts the robot program, plays each step (Driver Station mode, duration, joysticks), evaluates the checks, takes
 the screenshots, and writes a report folder, `runs/<scenario>-<timestamp>/` by default (change it with `--out DIR`). A
 `runs/` folder Scrimmage makes holds a `.gitignore` of `*`, so the reports stay out of your commits. Several files run
-one after another (`scrimmage run sim/scenarios/*.toml`), each with its own report, then one line per file; `--out DIR`
-then holds a folder for each (`DIR/<scenario>`). In the report folder:
+at once (`scrimmage run sim/scenarios/*.toml`), each with its own report, then one line per file; `--out DIR`
+then holds a folder for each (`DIR/<scenario>`). `-j N` runs N at a time (default: half the computer's cores; `-j 1`
+one after another). Each runs in a process of its own, its robot program on a NetworkTables address of its own, and
+prints its results whole when it finishes. A scenario whose robot runs alone (Phoenix 6 devices) or runs in real time
+(no lockstep) waits for the others, then runs by itself, as do all of them on macOS
+([Several simulations at once](../guide/drive.md#several-simulations-at-once)). In the report folder:
 
 - `report.md`: a short readable summary with the screenshots inline
 - `report.json`: the same results for scripts, with the measured and expected value of every check

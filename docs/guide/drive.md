@@ -10,7 +10,7 @@ Contents: [Starting a session](#starting-a-session), [The Driver Station](#the-d
 [Keyboard and gamepad](#keyboard-and-gamepad), [Simulation controls](#simulation-controls), [Poking the robot](#poking-the-robot),
 [Readouts and signals](#readouts-and-signals), [Recording and saving](#recording-and-saving),
 [Input tracks (the CSV format)](#input-tracks-the-csv-format), [Watching scenario runs](#watching-scenario-runs),
-[Safety](#safety), [One simulation at a time](#one-simulation-at-a-time), [Troubleshooting](#troubleshooting).
+[Safety](#safety), [Several simulations at once](#several-simulations-at-once), [Troubleshooting](#troubleshooting).
 
 To drive with the real FRC Driver Station app and your team's gamepad instead of this page, pick **The FRC Driver
 Station app** before Start: see [driving with the FRC Driver Station app](driver-station.md).
@@ -265,11 +265,28 @@ you can't drive a run. Watch needs no extra setup; it uses the same connection a
   program.
 - Pressing Space disables the robot from anywhere on the Drive tab, except while you are typing in a text box.
 
-## One simulation at a time
+## Several simulations at once
 
-A drive session and a scenario run can't be active together ([#204](https://github.com/Altainia/scrimmage/issues/204)). **Start** says "a scenario run is in
-progress" while a run goes, and **Run** is refused while a session is live. Stop one before starting the other. The
-MCP server's own simulations are separate processes.
+You can drive while a scenario runs, and while bench jobs and block tests run, in this Scrimmage or in another one on
+the same computer (a `scrimmage run` in a terminal, an agent's session). Each robot program serves NetworkTables on
+port 5810 at a loopback address of its own: the first at `127.0.0.1`, where dashboards look by default, the next at
+`127.0.0.2`, and so on. While a session is live, the bar above the field shows its address (**NetworkTables
+127.0.0.2**): point a dashboard such as AdvantageScope or Elastic there to see this session's robot. Scrimmage moves
+the robot's server there itself: RobotPy programs run through a small helper that does only that, and Java programs
+through the Scrimmage agent. Nothing in your code changes.
+
+Some simulations run alone, with no other robot simulation on the computer:
+
+- a session the **FRC Driver Station app** drives (its ports are fixed, and it looks for the robot at `127.0.0.1`);
+- a robot with **Phoenix 6 devices** (they run in real time, so other simulations would slow it), unless it runs in
+  [fast mode](../command-line/fast-mode.md);
+- a robot program Scrimmage doesn't start itself (attach mode), or a RobotPy or Gradle command it can't move off
+  every address (`robotpy sim` without `python -m` and without `--scrimmage-lockstep`, Gradle without the Scrimmage
+  init script).
+
+One of these refuses to start while another robot simulation runs, and the others refuse to start while it runs, each
+with a message naming what to wait for. Bench jobs and block tests have no robot program, so they run beside any of
+them. On macOS, which gives programs only `127.0.0.1`, robot simulations still run one at a time.
 
 While a session is starting, running or paused, the robot it drives stays the page's robot. Opening a scenario (a
 recording you have just saved, for example) works when the scenario's `config` is that same robot config, however

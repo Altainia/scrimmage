@@ -359,6 +359,8 @@ def test_nt_reads_through_session(tmp_path, monkeypatch):
     ntcore = pytest.importorskip("ntcore")
     # srv stands in for the robot program's own NT server, so it isn't "another robot program" on the port
     monkeypatch.setattr(session_mod, "_listening", lambda host, port: False)
+    from scrimmage import simslots
+    monkeypatch.setattr(simslots, "_bindable", lambda host, port: True)   # nor is it on the address the session takes
     cfg = fake_config(tmp_path, '["{python}", "fake_robot_main.py", "--lockstep"]', "[telemetry]\nnt_port = 5892\n")
     srv = ntcore.NetworkTableInstance.create()
 
@@ -522,26 +524,37 @@ def test_contact_sheet_size_is_capped():
     run(main())
 
 
-def test_start_refuses_a_networktables_port_in_use(tmp_path, monkeypatch):
+def test_a_session_takes_another_address_when_its_port_is_in_use(tmp_path, monkeypatch):
+    """Another robot program's NetworkTables port taken on the address a session would take: it takes the next
+    loopback address instead (simslots), and tells the robot program ($SCRIMMAGE_NT_HOST)."""
     import socket
+    from scrimmage import simslots
     from scrimmage.nt_reader import nt_host
+    if simslots.one_address():
+        pytest.skip("this computer has one loopback address (macOS)")
     with socket.socket() as listener:
-        listener.bind((nt_host("127.0.0.1"), 0))   # where the robot would serve: this shard's address under test_local
+        taken = nt_host("127.0.0.1")    # where the robot would serve first: this shard's address under test_local
+        listener.bind((taken, 0))
         listener.listen()
         port = listener.getsockname()[1]
         cfg = fake_config(tmp_path, '["{python}", "fake_robot_main.py", "--lockstep"]',
                           f"[telemetry]\nnt_port = {port}\n")
+        monkeypatch.setattr(session_mod, "NT_CONNECT_TIMEOUT", 0.2)   # the fake robot serves no NetworkTables
 
         async def main():
             s = Session(cfg)
-            with pytest.raises(SessionError, match=f"NetworkTables port {port} is already in use"):
+            try:
                 await s.start()
-            assert s.robot is None  # nothing was launched
+                assert s.nt_address != taken and s.nt_address.startswith("127.0.0.")
+                assert s.status()["nt_address"] == s.nt_address and s.robot.nt_host == s.nt_address
+            finally:
+                await s.stop()
             monkeypatch.setattr(session_mod, "ATTACH_TIMEOUT", 0.3)
             att = Session(cfg, attach=True, port=0)  # attach mode expects the user's robot there: no check
             with pytest.raises(SessionError, match="no robot program connected"):
                 await att.start()
         run(main())
+        assert simslots.held() == []
 
 
 def test_advance_while_the_bridge_stops_says_so():

@@ -1,5 +1,5 @@
 """The Bench tab's page jobs (`BenchJobs`): the runs, sweeps, compares and galleries the page asks for, queued on one
-worker thread per App. Each job holds the App's SimLock and the session folder's run lock and is logged in the
+worker thread per App. Each job holds the App's SimLock (beside a drive session, a scenario run or a test run) and the session folder's run lock and is logged in the
 session log like a CLI or agent run, so the open idea session (bench_session.py) picks up its result. server.py
 imports BenchJobs from here.
 """
@@ -334,7 +334,7 @@ class BenchJobs:
     def _take_simlock(self) -> bool:
         try:
             self._simlock.acquire("bench")
-        except SimBusy:   # a drive session or a scenario run (not in bench mode, but never two at once)
+        except SimBusy:   # never: one bench job at a time, and a bench job runs beside anything
             return False
         return True
 

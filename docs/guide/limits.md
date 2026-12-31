@@ -12,9 +12,9 @@ on it is tracked. The pages for each tab and topic have their own limits too.
   ([#294](https://github.com/Altainia/scrimmage/issues/294)).
 - **On Linux and macOS the app starts from a terminal.** There is no shortcut: type `scrimmage edit`
   ([#181](https://github.com/Altainia/scrimmage/issues/181)).
-- **One simulation at a time per computer.** Every robot program serves NetworkTables on port 5810, so two runs on one
-  computer would read each other's values. A second one refuses to start
-  ([#204](https://github.com/Altainia/scrimmage/issues/204)).
+- **Some simulations run alone.** One the FRC Driver Station app drives, or a robot with Phoenix 6 devices, runs with no
+  other robot simulation on the computer, and on macOS every robot simulation does
+  ([Several simulations at once](drive.md#several-simulations-at-once)).
 - **One robot program per simulation.** The [partner robot](../reference/partner.md) has no program of its own
   ([#205](https://github.com/Altainia/scrimmage/issues/205)).
 

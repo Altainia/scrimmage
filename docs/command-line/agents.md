@@ -62,9 +62,9 @@ with `attach=true`, waits for a robot program you start yourself). There is one 
 | `test_run`, `test_sweep`, `test_spread` | Run a [block test](../guide/test-tab.md) (`<name>.test.toml`) with no robot program, as `scrimmage test run` does; try one number in the test or the robot at several values; or try the floor ball at each placement of the test's `[setup] floor_spread`. Each run is kept beside the test file, where the Test tab can replay it. |
 
 `run_scenario` uses the open session if its config matches the scenario's (the robot is restarted). With no session
-open it runs standalone in its own session. With a session open on another config it refuses (call `stop_session`
-first), because two robot programs would share NetworkTables. The result says which in its `mode` field (`"session"` or
-`"standalone"`). In a session, the session's speed is used (the result's `speed` field) and the scenario's `speed` is
+open, or with one open on another config, it runs standalone in its own session, beside the open one: each robot
+program has a NetworkTables address of its own ([Several simulations at once](../guide/drive.md#several-simulations-at-once)).
+The result says which in its `mode` field (`"session"` or `"standalone"`). In a session, the session's speed is used (the result's `speed` field) and the scenario's `speed` is
 ignored. Reports go to `runs/<scenario>-mcp` unless you pass `out_dir`.
 
 **Units and language.** Tool results are in fixed units whatever the web app's Units setting: numbers are SI (meters,
