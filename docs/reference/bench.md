@@ -59,10 +59,11 @@ command line see each other's runs; add it to `.gitignore`. A run from the comma
 says so, while the page or the agent is running.
 
 The results go in `<idea>-results/` beside the file: `path_side.png` is the picture, `pass.gif` the animation. **A
-rerun overwrites that folder** ([#192](https://github.com/Altainia/scrimmage/issues/192)). From a terminal, `scrimmage bench check FILE` and
-`scrimmage bench run FILE` do what **Problems** and **Run** do, and `scrimmage bench run FILE --out FOLDER` keeps a
-run in its own folder. `scrimmage bench view FILE` shows the run moving in a 3D window, four times slower; the Bench
-tab can't replay a run in 3D ([#189](https://github.com/Altainia/scrimmage/issues/189)).
+rerun overwrites that folder**: to hold on to a run, press [**Keep this run…**](../guide/bench-tab.md#keeping-a-run) on
+the stage, which copies it to a dated folder in `<idea>-kept/`. From a terminal, `scrimmage bench check FILE` and
+`scrimmage bench run FILE` do what **Problems** and **Run** do, and `scrimmage bench run FILE --out FOLDER` writes a
+run into a folder of its own. `scrimmage bench view FILE` shows the run moving in a 3D window, four times slower; the
+Bench tab can't replay a run in 3D ([#189](https://github.com/Altainia/scrimmage/issues/189)).
 
 The examples in `examples/bench/` are each written as a student's idea:
 

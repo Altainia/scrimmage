@@ -2735,7 +2735,9 @@ def test_an_ideas_card_counts_its_sweeps_and_opens_a_list_of_them(make_bench_pag
     texts = page.eval_on_selector_all("#bench-strip-list .bench-list-row", "rs => rs.map(r => r.textContent)")
     assert "bounce bar" in texts[0] and all("bar.kicker.spring" in x for x in texts[1:]), texts
     # above the card, on screen
-    lb, cb = page.query_selector("#bench-strip-list").bounding_box(), page.query_selector(card).bounding_box()
+    # both read in one go: a thumbnail arriving redraws the cards, and a handle to the old card has no box
+    lb, cb = page.evaluate("(c) => ['#bench-strip-list', c].map(s => document.querySelector(s).getBoundingClientRect().toJSON())",
+                           card)
     assert lb["y"] + lb["height"] <= cb["y"] + 1 and lb["y"] >= 0 and lb["x"] >= 0 and lb["x"] + lb["width"] <= 1400, (lb, cb)
     # the older sweep: its own chart and numbers; the list closes, focus back on the card, the card still current
     page.click("#bench-strip-list .bench-list-row >> nth=2")
@@ -4152,3 +4154,84 @@ def test_new_idea_offers_a_subfolders_examples_under_its_own_group(make_bench_pa
     _on_stage(page, "Flatter hood")
     assert "end_deg = 120.0" in (tmp_path / "kickoff" / "flatter_hood.toml").read_text()
     page.wait_for_function("!document.querySelector('#bench-run').disabled")
+
+
+# -- Keep this run -----------------------------------------------------------------------------------------
+
+def _a_run(folder, speed=16.0, width=40):
+    """bounce bar run again: the results folder written over, then logged."""
+    from PIL import Image
+    out = _fake_results(folder, "bounce_bar", "bounce bar (Priya)", [f"3 of 3 left at {speed} ft/s"],
+                        numbers=_nums(pieces=3, out=3))
+    Image.new("RGB", (width, 20), (200, 30, 30)).save(out / "path_side.png")
+    session.log_event(folder, "run", [folder / "bounce_bar.toml"], out, "page", True)
+
+
+def test_keep_this_run_then_look_at_it_after_a_rerun_and_remove_it(make_bench_page, tmp_path):
+    """Keep this run… asks for a name (not needed) and copies the run's results; the button then says Kept. After a
+    rerun, the idea's card lists the kept run: picking it shows its own headlines and pictures, and × removes it."""
+    page = make_bench_page(_a_run)
+    folder = tmp_path / "kickoff"
+    _on_stage(page, "bounce bar")
+    page.wait_for_selector("#bench-keep:not([hidden]):not([disabled])")
+    assert page.text_content("#bench-keep") == "Keep this run…"
+    page.click("#bench-keep")
+    page.wait_for_selector("#bench-keep-dialog[open]")
+    page.fill("#bench-keep-name", "tight gap")
+    page.press("#bench-keep-name", "Enter")
+    page.wait_for_function("document.querySelector('#bench-keep').textContent === 'Kept'")
+    assert page.is_disabled("#bench-keep") and not page.is_visible("#bench-keep-dialog")
+    (kept,) = (folder / "bounce_bar-kept").iterdir()
+    assert (kept / "path_side.png").is_file()
+    card = "#bench-strip [data-file='bounce_bar.toml']"
+    page.wait_for_function("(c) => document.querySelector(c).textContent.includes('1 kept run')", arg=card)
+    _on_stage(page, "bounce bar")   # keeping doesn't move the stage
+    _a_run(folder, speed=9.0, width=50)
+    page.wait_for_function("document.querySelector('#bench-headlines').textContent.includes('9.0 ft/s')")
+    page.wait_for_function("document.querySelector('#bench-keep').textContent === 'Keep this run…'")
+    page.click(card)
+    _list_open(page)
+    assert "tight gap" in page.text_content("#bench-strip-list")
+    page.click("#bench-strip-list .bench-list-row >> nth=1")
+    _on_stage(page, "bounce bar: tight gap")
+    page.wait_for_function("document.querySelector('#bench-headlines').textContent.includes('16.0 ft/s')")
+    page.wait_for_function("document.querySelector('#bench-picture').naturalWidth === 40")
+    assert page.text_content("#bench-uncalibrated").startswith("UNCALIBRATED")
+    assert not page.is_visible("#bench-keep") and not page.is_visible("#bench-since")
+    assert not page.is_visible("#bench-table-wrap")
+    assert page.text_content("#bench-run") == "Run bounce bar"
+    side = page.get_attribute("#bench-picture", "src")
+    page.click("#bench-gif")   # its moving picture too
+    page.wait_for_function("(s) => document.querySelector('#bench-picture').src !== s"
+                           " && document.querySelector('#bench-picture').src.startsWith('blob:')", arg=side)
+    page.click(card)
+    _list_open(page)
+    assert page.get_attribute("#bench-strip-list .bench-list-remove", "aria-label") == "Remove this kept run"
+    page.click("#bench-strip-list .bench-list-remove")
+    page.wait_for_selector("#bench-remove-dialog[open]")
+    text = page.text_content("#bench-remove-dialog")
+    assert "Remove this kept run?" in text and "Its results are deleted." in text
+    page.click("#bench-remove-go")
+    _on_stage(page, "bounce bar")
+    page.wait_for_function("(c) => !document.querySelector(c).textContent.includes('kept')", arg=card)
+    assert not kept.exists()
+
+
+def test_keep_is_only_offered_for_a_finished_run_and_says_why_it_was_refused(make_bench_page, tmp_path):
+    page = make_bench_page(_a_run)
+    folder = tmp_path / "kickoff"
+    _on_stage(page, "bounce bar")
+    page.click("#bench-strip [data-file='pinch_car.toml']")   # never run: nothing to keep
+    _on_stage(page, "pinch car")
+    assert not page.is_visible("#bench-keep")
+    page.click("#bench-strip [data-file='bounce_bar.toml']")
+    _on_stage(page, "bounce bar")
+    page.click("#bench-keep")
+    page.wait_for_selector("#bench-keep-dialog[open]")
+    _a_run(folder, speed=9.0)   # run again while the dialog is open: not the run that was asked about
+    page.wait_for_function("document.querySelector('#bench-headlines').textContent.includes('9.0 ft/s')")
+    page.click("#bench-keep-go")
+    page.wait_for_selector("#bench-keep-errors:not([hidden])")
+    assert "ran again" in page.text_content("#bench-keep-errors")
+    page.click("#bench-keep-dialog [data-close]")
+    assert not (folder / "bounce_bar-kept").exists()

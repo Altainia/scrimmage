@@ -251,6 +251,7 @@ ALLOWED = {
     ('scrimmage/assembler/static/bench_dialogs.js', '#bench-new-dialog form'): 'a CSS selector',
     ('scrimmage/assembler/static/bench_dialogs.js', '#bench-sweep-dialog form'): 'a CSS selector',
     ('scrimmage/assembler/static/bench_dialogs.js', '#bench-fit-dialog form'): 'a CSS selector',
+    ('scrimmage/assembler/static/bench_dialogs.js', '#bench-keep-dialog form'): 'a CSS selector',
     ('scrimmage/assembler/static/bench_dialogs.js', '#bench-remove-dialog form'): 'a CSS selector',
     ('scrimmage/assembler/static/bench_edit.js',
      'hood (curve)'):
