@@ -1,7 +1,7 @@
 # `scrimmage inspect`
 
-The full inspection report is on the command line only ([#177](https://github.com/Altainia/scrimmage/issues/177)). What it checks, and how each measure is read from
-a model, is in the guide's [robot inspection](../guide/inspection.md).
+In the app, the same report is **Show full report** in the Robot tab's **Inspection** section. What it checks, and how
+each measure is read from a model, is in the guide's [robot inspection](../guide/inspection.md).
 
 ```
 scrimmage inspect configs/kitbot.toml --season 2024
@@ -17,8 +17,9 @@ a bad `[inspection]` setting or an unknown `--season` exits 2.
 ## The robot state
 
 The robot state (`/api/robot/state`) carries `inspection`: the season, why it was chosen, and each line's key,
-measured value, limit and how far over (in meters and kilograms), whether it rests on an estimate, and its words;
-`null` without the section.
+measured value, limit and how far over (in meters and kilograms), whether it rests on an estimate, and its words,
+with `over` (the warnings for what is over) and `report` (the lines this command prints); `null` without the section.
+`inspection_settings` is the section as written and what the Inspection section offers.
 
 ## MCP
 

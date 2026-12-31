@@ -798,7 +798,9 @@ function bootRobot() {
   const library = loadLibrary();
   if (addBench) library.then(() => addBenchIdea(addBench));
   pollLoop();
-  units.onChange(() => renderAll());   // the inspector keeps what is half typed (renderInspector)
+  // the inspector keeps what is half typed (renderInspector); the warnings and the inspection are the server's words,
+  // in the Units setting, so they are asked for again
+  units.onChange(() => { renderAll(); refreshState(true); });
   // likewise; the library's part docs and the state's errors and read-only reason are the server's words, so they
   // are asked for again in the new language
   i18n.onChange(() => { renderAll(); loadLibrary(); refreshState(true); });
@@ -811,6 +813,11 @@ function bootRobot() {
   import("./code.js").then((m) => m.initCode()).catch((e) => {
     console.error(e);
     notice(t("The robot code panel failed to load: {why}", { why: e.message || e }), "error");
+  });
+  // the Inspection section, under the inspector, likewise
+  import("./inspection.js").then((m) => m.initInspection()).catch((e) => {
+    console.error(e);
+    notice(t("The Inspection section failed to load: {why}", { why: e.message || e }), "error");
   });
   // the Drive tab, likewise
   import("./drive.js").then((m) => m.initDrive()).catch((e) => {

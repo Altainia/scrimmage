@@ -93,7 +93,8 @@ files. The file picked opens on the tab you pressed.
   robot** fits it in the view. Click a part to select it; hovering a part highlights its row in the tree and the
   other way round. The colored triads are mounts (where parts attach); **Mounts** hides them.
 - **Right: Robot and Inspector.** The tree shows each part, what it attaches to, and a dot when it has problems.
-  The inspector edits the selected part.
+  The inspector edits the selected part; under it, **Inspection** checks the whole robot against a season's size and
+  weight rules ([Robot inspection](inspection.md)).
 
 The bottom bar shows whether the file is saved, the robot's mass, body and joint counts, and the number of
 errors and warnings. **Other sections (read-only)** shows the rest of the file (`[robot]`, `[field]` and so on).

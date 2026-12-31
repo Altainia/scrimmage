@@ -4,11 +4,11 @@ Scrimmage compares the robot you modeled with a season's weight and size rules, 
 event: weight, frame perimeter, starting height, and how far the robot reaches past its frame. Each line names the
 rule and how far you are within or over.
 
-**In the app.** Add an `[inspection]` section to the robot file ([below](#the-inspection-section); the app can't add
-it yet, [#339](https://github.com/Altainia/scrimmage/issues/339), so type it in the file). The Robot tab's warnings then list each limit the robot is over at its start pose
-([the Robot tab](#the-robot-tab)), and a scenario's report gets inspection notes ([Scenarios](#scenarios)). The full
-report, with the lines within their limits and the manual the numbers came from, is on the command line only
-([#177](https://github.com/Altainia/scrimmage/issues/177)): see [`scrimmage inspect`](../command-line/inspect.md).
+**In the app.** In the **Robot** tab, scroll to **Inspection** under the Inspector on the right and tick **Check
+against the rules** ([the Robot tab](#the-robot-tab)). It lists each limit the robot is over at its start pose, and
+**Show full report** shows every line: the ones within their limits, what isn't checked and the manual the numbers came
+from. With the box ticked, a scenario's report also gets inspection notes ([Scenarios](#scenarios)). The same report
+from a terminal or in CI is [`scrimmage inspect`](../command-line/inspect.md).
 
 **It is not a certification.** The weight is only as good as the masses the parts were given, the size is the
 model's, and some rules can't be written as one number (see [What isn't checked](#what-isnt-checked)). Use it to
@@ -38,10 +38,14 @@ allowance for the minor protrusions each season's perimeter rule allows, and the
 
 ## Choosing a season
 
-The season is, in order: the command line's `--season YEAR`, the config's `[inspection] season`, the year a built-in `[range]` file's
-name starts with (`2024` or `2013-pyramid`), else the newest season. The first line of the report says which and why.
+Pick it under **Season** in the Robot tab's [Inspection section](#the-robot-tab). **From the field (year)** is the
+year of the robot's field (`2024` for the 2024 field, `2013-pyramid` for 2013), else the newest season; any other choice
+is that season, whatever the field. The first line of the full report says which and why. On the command line,
+`--season YEAR` overrides both.
 
 ## The [inspection] section
+
+The **Inspection** section of the Robot tab writes this in the robot file; you can also type it there.
 
 ```toml
 [inspection]
@@ -50,8 +54,9 @@ battery_mass = 5.8     # kg: your battery, as you weighed it
 bumper_mass = 6.8      # kg: one set of bumpers, as you weighed it
 ```
 
-Having the section (even an empty one) turns on the inspection notes in a scenario's report and the warnings in the
-Robot tab. [`scrimmage inspect`](../command-line/inspect.md) works with or without it.
+Having the section (even an empty one: ticking **Check against the rules** writes it) turns on the inspection notes in
+a scenario's report and the warnings in the Robot tab. Clearing the box removes the section and the weights in it
+(**Undo** brings them back). [`scrimmage inspect`](../command-line/inspect.md) works with or without it.
 
 ### Weight
 
@@ -64,9 +69,9 @@ weight without bumpers and battery: 36.85 kg (49.5 kg modeled − 5.847 kg batte
 ```
 
 Unset, the battery is 12.89 lb (AndyMark's listing for the MK ES17-12 most teams use; the rules allow 11.0 to 14.5 lb)
-and the bumpers 15 lb (an uncalibrated estimate with no source: [#310](https://github.com/Altainia/scrimmage/issues/310)). Both say "estimate". **Weigh yours and set
-`battery_mass` and `bumper_mass`.** If your model leaves the battery or the bumpers out (a CAD model, say), **set them
-to 0**, or the report subtracts weight your model never had. An over-limit weight that rests on an estimate still
+and the bumpers 15 lb (an uncalibrated estimate with no source: [#310](https://github.com/Altainia/scrimmage/issues/310)). Both say "estimate". **Weigh yours and type
+them into Battery weight and Bumper weight** (`battery_mass` and `bumper_mass`). If your model leaves the battery or the
+bumpers out (a CAD model, say), **set them to 0**, or the report subtracts weight your model never had. An over-limit weight that rests on an estimate still
 exits 1, and its line says so; the report never calls an estimated weight legal. Marking bumper geoms (below)
 doesn't change the weight: a body's mass isn't split among its geoms, so the report still subtracts `bumper_mass`.
 
@@ -135,7 +140,16 @@ note.
 
 ## The Robot tab
 
-With an `[inspection]` section, the Robot tab's warnings list each limit the robot is over at its start pose, in the
+The **Inspection** section sits under the Inspector, below the selected part's settings, and is about the whole robot:
+
+- **Check against the rules** adds the `[inspection]` section or removes it.
+- **Season**: the rules to check against ([Choosing a season](#choosing-a-season)).
+- **Battery weight** and **Bumper weight (one set)**, in the Units setting (lb or kg). An empty box shows the estimate
+  used for it; type your own, or 0, and empty it again to go back to the estimate.
+- **Over a limit**: each limit the robot is over at its start pose.
+- **Show full report**: the report [`scrimmage inspect`](../command-line/inspect.md) prints.
+
+Each change is saved in the robot file and can be undone. The same over-limit lines are also the tab's warnings, in the
 Units setting:
 
 ```
