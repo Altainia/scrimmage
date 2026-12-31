@@ -327,6 +327,12 @@ Robot (`/api/robot/*`):
         read-only with the reason. The version keeps counting up when the robot document is replaced.
         scenario_open: true when the opened file is a scenario (the page then shows the Scenario tab). range: the
         config's [range] file as written (null: the plain field).
+        inspection: null without an [inspection] section (or while the robot doesn't load), else {season, reason,
+        lines: [{key, rule, measured, limit, over, estimate, text}] (SI; text in the Units and Language settings),
+        over: [the warnings for what is over], report: [the lines `scrimmage inspect` prints]}.
+        inspection_settings: [inspection] as written, {present, season, battery_mass, bumper_mass (kg; null when left
+        out), seasons (newest first), field_season (the season with none set), defaults: {battery_mass, bumper_mass}
+        (the estimates)}; null while the file doesn't parse.
   GET  /api/robot/view             -> model_view of the current world (com: the robot's CG in the world, for the 3D
         view's CG marker), or {} when read-only/invalid. A robot with a Bench idea part also has ideas: [{instance,
         boxes: [{kind: "inlet"|"outlet", name, size (half sizes, m), pos, quat (world, start pose), mover, lpos,
@@ -369,6 +375,9 @@ Robot (`/api/robot/*`):
                 names stay. Field error practice (another mode, or a robot not on the 2026 field)
         battery {nominal_voltage?, resistance?}   [battery] (V, ohm); null removes the key (the default);
                 field errors battery/nominal_voltage (a number above 0), battery/resistance (0 or more)
+        inspection {on} or {key, value}   [inspection]: on adds the (empty) section or removes it with what it holds;
+                key season / battery_mass / bumper_mass (kg), null removes it and keeps the section. Field errors
+                inspection/on, inspection/<key>
         match {key, value}   a [match] key of the robot config (station / fms / timer / auto_seconds /
                 teleop_seconds), the robot code panel's Match settings; null removes it, and the table with its last
                 key. Field errors match and match.<key>; a value the loader refuses is its error, nothing written

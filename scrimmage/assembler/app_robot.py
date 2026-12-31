@@ -12,7 +12,10 @@ import mujoco
 import tomlkit
 
 from .. import i18n, teamfolders
-from ..inspection.report import line_dict
+from ..config import ConfigError
+from ..checks import shown
+from ..inspection.report import line_dict, render, warnings
+from ..inspection.spec import DEFAULT_BATTERY, DEFAULT_BUMPERS, SEASONS, choose_season
 from ..bench.spec import BenchError, load_bench
 from ..parts.assemble import PLACEMENT_KEYS, bench_path
 from . import edits, library, scenario_edits, snap, validate
@@ -31,13 +34,32 @@ def _is_number(v) -> bool:
 
 def _inspection(w) -> dict | None:
     """The robot's inspection at its start pose (a config with [inspection]), its lines' numbers in SI and their
-    words in the Units and Language settings; None without the section."""
+    words in the Units and Language settings, with `over` (the Robot tab's warnings) and `report` (the lines
+    `scrimmage inspect` prints); None without the section."""
     mon = w.inspection if w is not None else None
     if mon is None or mon.start is None:
         return None
     r = mon.start
     return {"season": r.season.year, "reason": r.reason,
-            "lines": [line_dict(x, True) for x in r.lines]}
+            "lines": [line_dict(x, True) for x in r.lines],
+            "over": [shown(x) for x in warnings(r)], "report": render(r)}
+
+
+def _inspection_settings(doc) -> dict | None:
+    """The robot document's [inspection] as written (kg; None for a key it leaves out) and what the Inspection
+    section offers: the seasons (newest first), the one the field gives with no season set, and the estimates used
+    for a weight that isn't set. None while the file doesn't parse."""
+    if doc is None or doc.doc is None:
+        return None
+    raw = doc.doc.unwrap()
+    sec = raw.get("inspection") if isinstance(raw.get("inspection"), dict) else {}
+    try:
+        field = choose_season({k: v for k, v in raw.items() if k != "inspection"})[0].year
+    except (ConfigError, ValueError):       # a [range] that isn't a table: the robot's errors say so
+        field = max(SEASONS)
+    return {"present": "inspection" in raw, **{k: sec.get(k) for k in edits.INSPECTION_KEYS},
+            "seasons": sorted(SEASONS, reverse=True), "field_season": field,
+            "defaults": {"battery_mass": DEFAULT_BATTERY, "bumper_mass": DEFAULT_BUMPERS}}
 
 
 class RobotMixin:
@@ -113,6 +135,7 @@ class RobotMixin:
                 entry["idea"]["targets"] = (snap.targets(w, entry["name"]) if w is not None and w.parts is not None
                                             else [])
         out["inspection"] = _inspection(w)
+        out["inspection_settings"] = _inspection_settings(d)
         if d is not None and d.doc is not None and any("bench" in p for p in edits.parts(d.doc)):
             out["shooter"] = self._shooter_ends(d.doc)    # only with an idea: a robot without one keeps its keys
         return out
@@ -413,6 +436,8 @@ class RobotMixin:
             return lambda doc: edits.set_practice(doc, b.get("mode"))
         if op == "battery":
             return lambda doc: edits.set_battery(doc, {k: b[k] for k in ("nominal_voltage", "resistance") if k in b})
+        if op == "inspection":
+            return lambda doc: edits.set_inspection(doc, {k: b[k] for k in ("on", "key", "value") if k in b})
         if op == "match":    # the config's [match], as the scenario's row edits its own
             return lambda doc: scenario_edits.set_match(doc, b.get("key"), b.get("value"), where="match")
         if op == "match_devices":
@@ -447,7 +472,7 @@ class RobotMixin:
             fn = lambda doc: removed.extend(edits.set_handoff(doc, name, b.get("role")))  # noqa: E731
             fn.removed = removed      # what the committed edit removed, for its answer
             return fn
-        raise ApiError(400, i18n.t("unknown op {op} (add, remove, rename, attach, params, ids, start, practice, battery, match, match_devices, motor, handoff, snap)",
+        raise ApiError(400, i18n.t("unknown op {op} (add, remove, rename, attach, params, ids, start, practice, battery, inspection, match, match_devices, motor, handoff, snap)",
                                    op=repr(op)))
 
     def edit(self, body: dict) -> tuple[int, dict]:

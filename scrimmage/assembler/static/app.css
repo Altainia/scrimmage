@@ -408,6 +408,16 @@ body.picking .col-view #view { outline: 2px solid #e8590c; outline-offset: -2px;
 .kv-row { display: grid; grid-template-columns: 1fr 1.3fr auto; gap: 4px; }
 .list-row { display: grid; grid-template-columns: 1.2em 1fr; gap: 6px; align-items: center; margin-bottom: 4px; }
 .insp-section[data-field] > .field-msgs:not(:empty) { margin-bottom: 8px; }
+/* the robot-wide Inspection section (inspection.js), under the part's */
+.insp-rules-lead { margin-bottom: 8px; }
+.insp-rules-check { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 12.5px; }
+.insp-rules-body .field-label { font-family: var(--font); }
+.insp-rules-body select, .insp-rules-body input { width: 100%; }
+.insp-rules-over-title { font-size: 12.5px; margin: 0 0 4px; }
+.insp-rules-over { margin: 0 0 10px; padding-left: 18px; font-size: 12.5px; color: var(--error); }
+#insp-over > .hint { margin: 0 0 10px; }
+#insp-report-dialog { width: min(932px, 94vw); }
+#insp-report-text { width: 100%; box-sizing: border-box; }
 
 /* -- other sections, messages, status bar ------------------------------------------------- */
 .other-sections { background: var(--panel); border-top: 1px solid var(--line); padding: 0 16px; font-size: 13px; }

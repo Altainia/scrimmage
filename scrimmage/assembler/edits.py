@@ -20,12 +20,14 @@ from tomlkit.items import AoT, InlineTable, Table, Whitespace
 from .. import i18n
 from ..bindings import NAVX_KIND, _studica_device
 from ..canbus import parse_bus, split_spec, typed_suffix
+from ..config import ConfigError
+from ..inspection.spec import season_number
 from ..parts.assemble import PLACEMENT_KEYS
 from ..testrange.shooter import LAUNCHER_ONLY
 from ..testrange.spec import BUILTIN_RANGES
 from ..testrange.spec import FIELD_LENGTH, FIELD_WIDTH   # m: the generated field, the blue alliance wall at x = 0
 from .tomlutil import plain as _plain
-from .tomlutil import ensure_newline_end, insert_aot_item, remove_aot_item, remove_table as _remove_table
+from .tomlutil import ensure_newline_end, insert_aot_item, insert_first as _insert_first, remove_aot_item, remove_table as _remove_table
 from .tomlutil import set_value as _set_value, tail_start as _tail_start
 
 _NAME_RE = re.compile(r"[A-Za-z0-9_]+")
@@ -443,6 +445,60 @@ def set_battery(doc, values: dict) -> None:
         v = _number(f"battery/{key}", v, positive=positive)
         sec = sec or _section(doc, "battery")
         _set_value(sec, key, v, ("nominal_voltage",))
+
+
+INSPECTION_KEYS = ("season", "battery_mass", "bumper_mass")
+
+
+def set_inspection(doc, body: dict) -> None:
+    """[inspection]: {on} adds the section (empty) or removes it with what it holds; {key, value} sets season,
+    battery_mass or bumper_mass (kg), adding the section when there is none; a null value removes the key and keeps
+    the section."""
+    cur = doc.get("inspection")
+    if cur is not None and not isinstance(cur, (Table, InlineTable)):
+        raise EditError("inspection/on", i18n.t("inspection isn't written as an {table} table; edit the file by hand",
+                                                table="[inspection]"))
+    if "on" in body:
+        on = body["on"]
+        if not isinstance(on, bool):
+            raise EditError("inspection/on", i18n.t("on must be true or false, not {value}", value=repr(on)))
+        if on and cur is None:
+            _section(doc, "inspection")
+        elif not on and isinstance(cur, Table):
+            _remove_table(doc, "inspection")
+        elif not on and cur is not None:
+            del doc["inspection"]
+        return
+    key, value = body.get("key"), body.get("value")
+    if key not in INSPECTION_KEYS:
+        raise EditError(f"inspection/{key}", i18n.t("[{section}] has no setting {key} (it has season, battery_mass "
+                                                    "and bumper_mass)", section="inspection", key=key))
+    if value is not None:
+        if key == "season":
+            try:
+                season_number(value)
+            except ConfigError as e:
+                raise EditError("inspection/season", str(e)) from None
+        else:
+            value = _number(f"inspection/{key}", value, positive=False)
+    if cur is None:
+        if value is None:
+            return
+        cur = _section(doc, "inspection")
+    if isinstance(cur, InlineTable):    # `inspection = { ... }`: written again in key order
+        keys = {k: _plain(v) for k, v in cur.items()}
+        keys[key] = value
+        _set_value(doc, "inspection", _inline([(k, keys[k]) for k in dict.fromkeys((*INSPECTION_KEYS, *keys))
+                                               if keys.get(k) is not None]))
+        return
+    if value is None:
+        cur.pop(key, None)
+        return
+    earlier = tuple(reversed(INSPECTION_KEYS[:INSPECTION_KEYS.index(key)]))
+    if key not in cur and len(cur) and not any(k in cur for k in earlier):
+        _insert_first(cur, key, value)
+    else:
+        _set_value(cur, key, value, earlier)
 
 
 def _pose(v, size: tuple[float, float] = (FIELD_LENGTH, FIELD_WIDTH)) -> list[float]:

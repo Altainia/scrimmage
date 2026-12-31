@@ -22,8 +22,8 @@ terminal**. From a source install, activate the venv first.
 - [Fast mode](fast-mode.md): repeatable runs for CTRE robots.
 - [Launcher model](launcher.md) and [Disc launcher](disc.md): shooter design outside the robot sim.
 - [Aiming tables](aiming-tables.md), [climb scripts](climb.md), [terrain sweep](terrain-sweep.md),
-  [the air budget](air-budget.md) and [the inspection report](inspect.md): the tasks that have no tab yet, each
-  with its issue.
+  [the air budget](air-budget.md): the tasks that have no tab yet, each with its issue.
+- [Inspection report](inspect.md): `scrimmage inspect`, for a terminal or CI.
 
 ## Every command
 
@@ -41,7 +41,7 @@ the version.
 | `measure` | Read a measurement file, print a blank form, or start a file | **Measure** tab ([Measuring](../guide/measuring.md)) |
 | `parts` | List the stock parts, or describe one | The Robot tab's parts library and **Details** |
 | `cad` | List a CAD file's pieces | **Part** tab ([the Part tab](../guide/part-tab.md)) |
-| `inspect` | Compare a robot with a season's weight and size rules ([Robot inspection](../guide/inspection.md)) | The full report: [#177](https://github.com/Altainia/scrimmage/issues/177) |
+| `inspect` | Compare a robot with a season's weight and size rules ([Robot inspection](../guide/inspection.md)) | **Robot** tab, **Inspection**, **Show full report** |
 | `launcher` | The hooded ball launcher model: `run`, `sweep`, and `aim` for a robot's aiming table ([Launcher model](launcher.md)) | [#173](https://github.com/Altainia/scrimmage/issues/173); `aim`: [#174](https://github.com/Altainia/scrimmage/issues/174) |
 | `disc` | The disc (Frisbee) launcher model ([Disc launcher](disc.md)) | [#173](https://github.com/Altainia/scrimmage/issues/173) |
 | `air` | A robot's air budget ([Pneumatics](../guide/pneumatics.md)) | [#176](https://github.com/Altainia/scrimmage/issues/176) |
