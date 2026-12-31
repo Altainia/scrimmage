@@ -28,7 +28,11 @@ its faces in the channel's x-y plane, as it lay between the wheels), with its pi
 the channel's -y. The robot's motion is added as for a ball.
 
 **Clearing the robot.** A launched ball gets LAUNCHED_BITS (it touches the field and the balls, not the robot) for
-LAUNCH_CLEAR_S of flight, then BALL_BITS. That is a choice: the launcher's own geometry doesn't collide, but the
+at least LAUNCH_CLEAR_S of flight, then BALL_BITS in the first step it overlaps none of the robot's geoms
+(balls.py, `_clear_robot`): a very slow shot from deep inside the robot can still be inside it after
+LAUNCH_CLEAR_S, and a contact that starts that deep throws the ball out. One still overlapping after
+LAUNCH_CLEAR_MAX_S (it dropped inside the robot and lies there) is taken out of play, `stuck`, rather than left
+passing through the robot for good. That is a choice: the launcher's own geometry doesn't collide, but the
 robot's (the chassis, the bumpers) does, and a launcher mounted low can have its exit point inside the bumper volume.
 A ball born inside a collision box would be thrown out by the penetration recovery (or stick); ignoring the robot
 until it is clear lets it fly as in free air. 0.15 s is about 1 m at a slow 7 m/s shot, past any robot's frame
@@ -47,7 +51,8 @@ from ..launcher.flight6 import quat_from_matrix
 from ..launcher.model import ExitedBall
 from ..launcher.pinch import ExitedPiece
 
-LAUNCH_CLEAR_S = 0.15   # s of flight a launched ball ignores the robot for (LAUNCHED_BITS), then BALL_BITS
+LAUNCH_CLEAR_S = 0.15   # s of flight a launched ball ignores the robot for at least (LAUNCHED_BITS)
+LAUNCH_CLEAR_MAX_S = 1.0   # s: one still overlapping the robot then is taken out of play, `stuck`
 
 
 def exit_state(shot: ExitedBall, r_path: float, base_pos: np.ndarray, base_mat: np.ndarray, body_vel: np.ndarray,

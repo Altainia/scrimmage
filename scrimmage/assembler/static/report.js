@@ -380,6 +380,7 @@ export function ballResult(b) {
   const p = b.last_pos;
   const parts = [];
   if (b.outcome === "scored") parts.push(t("{goal} at t={t}", { goal: b.goal, t: f(b.scored_t) }));
+  else if (b.outcome === "stuck" && b.launcher_status === "launched") parts.push(t("launched, but never got out of the robot"));
   else if (b.outcome === "stuck") parts.push(t("launcher: {status}", { status: b.launcher_status }));
   else if (p) {
     const u = units.name("field");

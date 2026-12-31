@@ -50,7 +50,7 @@ from .ballpath import BallPath
 from .balls import BallState, Balls, log_dict
 from .build import BALL_BITS, LAUNCHED_BITS
 from .feeder import Feeder
-from .launch import LAUNCH_CLEAR_S, exit_state, exit_state_disc, exit_state_piece
+from .launch import LAUNCH_CLEAR_MAX_S, LAUNCH_CLEAR_S, exit_state, exit_state_disc, exit_state_piece
 from .shooter import Shooter, parse_shooter
 from .shooter_disc import DiscShooter
 from .shooter_piece import PieceShooter
@@ -134,7 +134,7 @@ class RangeRuntime:
             from .recycle import Recycler
             self.recycler = Recycler(self.balls, self.layout, self.range, self.ball_path, self._config["seed"])
         self._prev = np.zeros((self.balls.n, 3))
-        self.events: list[tuple[int, str]] = []     # the last step's (ball, "scored" | "out")
+        self.events: list[tuple[int, str]] = []     # the last step's (ball, "stuck" | "scored" | "out")
         self.unstable: list[float] = []             # each step-start time at which MuJoCo reset the state (_BAD)
         self._t0 = float(world.data.time)           # the step's start time (before_physics)
         self._bad = self._bad_count()
@@ -294,24 +294,26 @@ class RangeRuntime:
         log.launcher_status = shot.status
 
     def _launch(self, i: int, shot, t0: float, motion: dict) -> None:
-        """A launched ball (or disc) into the world at the exit point, ignoring the robot for LAUNCH_CLEAR_S. A disc
+        """A launched ball (or disc) into the world at the exit point, ignoring the robot until it is clear of it
+        (launch.py). A disc
         is turned to lie in the channel's plane and spins about its axis (launch.exit_state_disc); its log's
         exit_slip is left unset (the disc launcher reports slip energy, not a slip speed) and its spin_rpm is signed,
         positive counter-clockwise seen from above the channel. A rigid piece from a pinch shooter leaves face-parallel
         to the channel with its pitch spin (launch.exit_state_piece); its spin_rpm is backspin, as a ball's."""
         balls = self.balls
+        clear = {"full_bits_after": LAUNCH_CLEAR_S, "stuck_after": LAUNCH_CLEAR_MAX_S}
         if self.piece:
             pos, vel, quat, ang_vel = exit_state_piece(shot, motion["base_pos"], motion["base_mat"],
                                                        motion["base_vel"], t0, self.shooter.config.turn)
-            balls.place(i, pos, vel, ang_vel, LAUNCHED_BITS, full_bits_after=LAUNCH_CLEAR_S, quat=quat)
+            balls.place(i, pos, vel, ang_vel, LAUNCHED_BITS, quat=quat, **clear)
         elif self.disc:
             pos, vel, quat, ang_vel = exit_state_disc(shot, motion["base_pos"], motion["base_mat"],
                                                       motion["base_vel"], t0)
-            balls.place(i, pos, vel, ang_vel, LAUNCHED_BITS, full_bits_after=LAUNCH_CLEAR_S, quat=quat)
+            balls.place(i, pos, vel, ang_vel, LAUNCHED_BITS, quat=quat, **clear)
         else:
             pos, vel, ang_vel = exit_state(shot, self.shooter.launcher.r_path, motion["base_pos"],
                                            motion["base_mat"], motion["base_vel"], t0)
-            balls.place(i, pos, vel, ang_vel, LAUNCHED_BITS, full_bits_after=LAUNCH_CLEAR_S)
+            balls.place(i, pos, vel, ang_vel, LAUNCHED_BITS, **clear)
         self._log_exit(i, shot, motion)
         log = balls.log[i]
         log.fired_t = float(self.world.data.time + (shot.t_exit - t0))

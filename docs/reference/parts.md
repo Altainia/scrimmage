@@ -791,8 +791,8 @@ Things to know:
 - **A `[shooter]`'s intake can't collide.** A roller with `collide = true` that is also the `[shooter]`'s intake is an
   error naming the part, such as `intake has collide = true but is the [shooter]'s intake; the ball path moves those
   balls, so leave collide off`. Its roller would push the floor balls the intake zone collects. The launcher and the
-  stages may collide: the balls they hold are parked and touch nothing, and a launched ball ignores the robot for its
-  first 0.15 s ([docs/guide/test-range.md](../guide/test-range.md#launching-a-ball)).
+  stages may collide: the balls they hold are parked and touch nothing, and a launched ball ignores the robot until it is
+  clear of it ([launch clearance](../guide/test-range.md#launching-a-ball)).
 - **Clearance and touches.** Only colliding parts count for the Test tab's
   [*robot clears*](../guide/test-tab.md#clearance-to-a-field-element) check and its **touches** check.
 - **Climbing.** A stock part with `collide = true` counts for `climb.extension` and `climb.height`, which count every

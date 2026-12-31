@@ -390,8 +390,9 @@ diameter: it must be the range's disc's). The range gives the disc and its aerod
   and its `spin<g>` joint mirrors it. The model is stepped every physics step with the world's timestep (it takes
   its own 0.1 ms substeps while a disc is in the channel). A launched disc leaves from its center's exit point in the
   channel's frame, lying in the channel's plane, moving at the exit speed and yaw, spinning about its axis
-  (counter-clockwise from above for wheels on the right), plus the robot's motion; it ignores its robot for 0.15 s
-  as a ball does. Its log's `hood_deg` is the tilt and `spin_rpm` is signed. The same voltages give the standalone
+  (counter-clockwise from above for wheels on the right), plus the robot's motion; it ignores its robot
+  until it is clear of it, as a ball does. Its log's `hood_deg` is the tilt and `spin_rpm` is signed. The same voltages
+  give the standalone
   model's exit speed and spin (`tests/test_range_disc_shooter.py`).
 - [Aiming tables](../command-line/aiming-tables.md) (`scrimmage launcher aim`, command line only: [#174](https://github.com/Altainia/scrimmage/issues/174)) are for
   ball launchers and piece shooters; for a disc shooter use `scrimmage disc table` ([the disc model](../command-line/disc.md)).
@@ -452,7 +453,7 @@ it); and a `wheel_x` that puts the piece between the wheels before it is fed.
   its `spin0` (bottom) or `spin1` (top) joint mirrors it. A launched piece leaves from its center's exit point along
   the channel's x, at the model's exit speed, lying face-parallel to the channel (its faces across the gap, as it
   lay between the wheels), with its pitch spin as backspin about the channel's -y (none for equal wheels at equal
-  speeds), plus the robot's motion; it ignores its robot for 0.15 s and flies with its drag
+  speeds), plus the robot's motion; it ignores its robot until it is clear of it and flies with its drag
   (*A rigid piece in the air*, under [`[piece.<name>]`](#piecename-a-kind-of-piece)). Its log's `hood_deg` is the tilt, `spin_rpm` its backspin
   and `exit_slip` the wheels' slip under it as it left (`tests/test_range_piece_shooter.py`).
 - **Aiming.** [An aiming table](../command-line/aiming-tables.md) (command line only: [#174](https://github.com/Altainia/scrimmage/issues/174)) aims a piece shooter at a goal that isn't level (a SPEAKER, an AMP), with the
