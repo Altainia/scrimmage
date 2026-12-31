@@ -132,11 +132,11 @@ MAIN: dict = {
                     "7.4 s; 1 placed on branch_l2"},
     "clears":
         {"air_lines": [],
-         "checks": ["failed (block 2): expected the robot to clear trench_arm by at least 0.5 in, but it was 0.45 in "
-                    "at 1.7 s"],
-         "clearance_lines": ["closest to trench_arm: 0.45 in at 1.7 s"],
+         "checks": ["failed (block 2): expected the robot to clear trench_arm by at least 0.5 in, but it was 0.49 in "
+                    "at 2.1 s"],
+         "clearance_lines": ["closest to trench_arm: 0.49 in at 2.1 s"],
          "outcome": "a check failed (block 2): expected the robot to clear trench_arm by at least 0.5 in, but it was "
-                    "0.45 in at 1.7 s"},
+                    "0.49 in at 2.1 s"},
     "drive":
         {"air_lines": [],
          "checks": ["passed: the robot clears trench_arm by at least 0.5 in from 0.3 s on (block 1)"],

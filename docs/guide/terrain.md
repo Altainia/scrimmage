@@ -75,7 +75,7 @@ The built-in ranges with elements:
 | `2026-bump` | one 2026 REBUILT BUMP, `bump` (44.40 in deep, 73.0 in wide, 6.51 in tall, 15 deg HDPE ramps, from the field CAD), a row of six FUEL 0.45 m past its far toe, and `[start.approach]` 1.5 m before it |
 | `2023-charge-station` | the 2023 CHARGE STATION, `charge_station`, a platform (96 x 48 in, 9 1/8 in up, +-15 deg) |
 | `terrain-library` | a generic ramp, the 2016 RAMPARTS, the 2012 bridge and the 2020 CONTROL PANEL wheel (`control_panel`, 32 in across, its bottom 30.25 in up, turning freely), as examples of describing other seasons |
-| `2026-trench` | one 2026 REBUILT TRENCH against the guardrail: `trench_arm` (its underside 22.25 in above the carpet) on `trench_side_left` and `trench_side_right` (a 50.34 in opening), and `[start.approach]` 1.5 m before it |
+| `2026-trench` | one 2026 REBUILT TRENCH against the guardrail: `trench_arm` (its underside 22.25 in above the carpet) from `trench_riser` over a 50.34 in opening to the guardrail, `trench_tags` (the AprilTag mounts) on top, and `[start.approach]` 1.5 m before it |
 | `2016-defenses` | four 2016 STRONGHOLD DEFENSES on their PLATFORMS, in a line across the field: `portcullis` (a 5 lb door to lift), `sally_port` (a door that takes 1.5 lb at its edge to open), `drawbridge` (a sprung door to pull down and drive over) and `cheval_1` to `cheval_4` (the cheval de frise's tilting plates), each with a start before it |
 | `2022-hangar` | the 2022 RAPID REACT HANGAR in the blue corner: rungs `low`, `mid`, `high` and `traversal` (GE-22100's heights, the upper three above 3/8 in floor protection, each on a 160 kN/m slide), the truss as boxes, `floor_protection`, `[start.under_mid]` |
 | `2020-switch` | the 2020 GENERATOR SWITCH, `generator_switch` (+-14.5 deg, 42 kg, LEVEL within 8 deg), at the field's center, `[start.approach]` |
@@ -419,9 +419,8 @@ These numbers aren't measured ([#305](https://github.com/Altainia/scrimmage/issu
 - **Moving elements' stops and damping**: their stops are a platform's (above). With no spring and no `damping`
   given, a panel has 0.05 N·m·s/rad (or N·s/m), enough to settle a panel knocked loose.
 - **The built-in moving elements**: the 2016 defenses' sizes, masses and springs (above; each marked in the range
-  file), the 2020 CONTROL PANEL's 8 kg (its two 1/4 in polycarbonate discs) and its 0.2 N·m breakaway (a lazy susan
-  bearing's drag, not published), and the `2026-trench` TRENCH arm's 47 x 18 in section (the manual gives its 22.25 in
-  clearance and 50.34 in opening, not the arm's size).
+  file), and the 2020 CONTROL PANEL's 8 kg (its two 1/4 in polycarbonate discs) and its 0.2 N·m breakaway (a lazy susan
+  bearing's drag, not published).
 ## What isn't modeled
 
 - Suspension, or treads deforming beyond a contact stiffness ([#263](https://github.com/Altainia/scrimmage/issues/263)). No stock drivetrain has suspension.
