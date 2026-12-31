@@ -151,12 +151,12 @@ def test_the_robotpy_helper_moves_the_server_then_runs_robotpy(tmp_path):
     env = {**os.environ, nt_reader.NT_HOST_ENV: "127.0.0.44"}
     r = subprocess.run([sys.executable, str(HELPER), "-m", "robotpy", "--help"], cwd=tmp_path, env=env,
                        capture_output=True, text=True, timeout=120)
-    # robotpy's own --help ends with exit code 1
-    assert "scrimmage: NetworkTables serves on 127.0.0.44" in r.stdout and "usage: python -m robotpy" in r.stdout, r.stdout
+    # robotpy's own --help ends with exit code 1 (its usage line names the program as this Python names it)
+    assert "scrimmage: NetworkTables serves on 127.0.0.44" in r.stdout and "RobotPy CLI" in r.stdout, r.stdout
     r = subprocess.run([sys.executable, str(HELPER), "-m", "robotpy", "--help"], cwd=tmp_path,
                        env={k: v for k, v in os.environ.items() if k != nt_reader.NT_HOST_ENV},
                        capture_output=True, text=True, timeout=120)
-    assert "NetworkTables serves" not in r.stdout and "usage: python -m robotpy" in r.stdout, r.stdout
+    assert "NetworkTables serves" not in r.stdout and "RobotPy CLI" in r.stdout, r.stdout
 
 
 HOLD = """
