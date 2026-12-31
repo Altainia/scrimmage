@@ -37,7 +37,8 @@ A [range file](../reference/range-file.md) lists its elements as `[[element]]` t
 degrees. `center` is the element's (x, y) in the range file's field coordinates (WPILib 2026's, from the blue alliance wall's
 right corner); `yaw_deg` turns it about z from that frame's +x. Its
 `depth` or `length` runs along its own x, the direction robots drive over it, and `width` across. Every length key
-has an inch form, `<key>_in` (give one of the two). `friction` (default 0.6) is the surface's sliding friction.
+has an inch form, `<key>_in` (give one of the two). `friction` (default 0.6) is the surface's sliding friction; a
+drive wheel on an element's ground surface (a bump, a ramp, a platform, a ground box or mesh) gets exactly it.
 
 | kind | what it is | keys |
 |---|---|---|
@@ -361,28 +362,28 @@ reaches past the front wheels' axles. For the stock chassis on corner modules th
 `module_inset`.
 
 That angle says when the bumper touches the ramp, not when it stops the robot. Measured, the bumper's bottom edge
-slides up a ramp it touches (the bumpers' friction is 0.3) unless it sits almost on the carpet. On
-configs/fastmode.toml's robot (overhang 0.176 m), driven straight at the 2026 BUMP (15 deg ramps) at 1 m/s by
+slides up a ramp it touches unless it sits almost on the carpet, though the robot may then hang on the crest (see
+breakover, below). On the BUMP the bumpers slide with a friction of 0.6, the HDPE's (the larger of theirs, 0.3, and
+its). On configs/fastmode.toml's robot (overhang 0.176 m), driven straight at the 2026 BUMP (15 deg ramps) by
 [the terrain sweep](../command-line/terrain-sweep.md) (ranges/2026-bump.toml, start `approach`, the range's balls in place):
 
-| `bumper_clearance` | approach angle | at 1 m/s |
-|---|---|---|
-| 0.01 m | 3.3 deg | stops against the ramp, nose up 4 deg |
-| 0.015 m | 4.9 deg | stops against the ramp, nose up 6 deg |
-| 0.02 m (the default) | 6.5 deg | stops against the ramp, nose up 7 deg |
-| 0.022 m | 7.1 deg | drives on |
-| 0.025, 0.03, 0.035, 0.04, 0.05 m | 8.1 to 15.9 deg | drives on |
-| 0.06 m | 18.8 deg | drives on |
+| `bumper_clearance` | approach angle | at 1 m/s | crosses from |
+|---|---|---|---|
+| 0.01, 0.015 m | 3.3, 4.9 deg | stops against the ramp, nose up 4 to 6 deg | |
+| 0.02 m (the default) | 6.5 deg | stops against the ramp, nose up 7 deg | 2.5 m/s |
+| 0.022 m | 7.1 deg | climbs the ramp, hangs on the crest | 2 m/s |
+| 0.03, 0.04, 0.05 m | 9.7 to 15.9 deg | climbs the ramp, hangs on the crest | 1.5 m/s |
+| 0.06 m | 18.8 deg | drives over | 1 m/s |
 
-So on the BUMP only bumpers within about 2 cm of the carpet catch. That holds even where the geometric angle is
-under the ramp's 15 deg (0.025 to 0.045 m): the bumper touches the ramp and rides up it. Steeper ramps, slower
-approaches and other overhangs move the line. Measure your robot (with a drive test in the Test tab, or the terrain
-sweep) rather than trusting the formula. `tests/test_terrain_sweep.py` pins the default stopping and the 0.06 m test bumpers crossing. Every
-clearance here is `bumper_clearance`, as built. Resting on its treads the robot sinks about 1 mm, so the stock
-bumpers sit 19 mm up.
+So on the BUMP the bumpers catch at the foot of the ramp only within about 2 cm of the carpet, but a slow robot needs
+about 0.056 m to get over the crest: its wheels have only the HDPE's grip to drag its side bumpers across. Steeper
+ramps, slower approaches and other overhangs move these lines. Measure your robot (with a drive test in the Test tab,
+or the terrain sweep) rather than trusting the formula. `tests/test_terrain_sweep.py` pins the default stopping, 0.03 m
+hanging at 1 m/s and crossing at 1.5, and the 0.06 m test bumpers crossing. Every clearance here is
+`bumper_clearance`, as built. Resting on its treads the robot sinks about 1 mm, so the stock bumpers sit 19 mm up.
 
 The stock chassis's `bumper_clearance` defaults to 0.02 m. **The default can't climb the 2026 BUMP**: crawling at 1 m/s its bumper meets the ramp and it stops,
-nose up 7 deg. (Faster, it can bash its way on; 2 mm higher, it rides up.) Real 2026 robots were built to cross it: set your chassis's
+nose up 7 deg. (At 2.5 m/s it can bash its way over.) Real 2026 robots were built to cross it: set your chassis's
 `bumper_clearance` to your robot's. The 2023 CHARGE STATION's ramps are steeper still, 31 deg as modeled.
 
 `bumper_clearance` is the bumpers' vertical offset: lower it to see whether your robot gets stuck on a ramp, raise
@@ -405,10 +406,12 @@ These numbers aren't measured ([#305](https://github.com/Altainia/scrimmage/issu
   gives 1e5 to 3e5 N/m (k = E A / t). Dropped 0.15 m, a 49 kg swerve robot sinks 16 mm into its treads, short of
   the stock bumpers' 19 mm. Checked against hand calculations in `tests/test_terrain_physics.py`: a flight off a
   15 deg ramp lands where projectile motion says, within 2 cm, with no rebound.
-- **HDPE friction**: 0.6 for the 2026 BUMP's matte HDPE against a tread. **Known gap** ([#315](https://github.com/Altainia/scrimmage/issues/315)): MuJoCo combines two
-  surfaces' friction by taking the larger, so a tread (1.1 to 1.2) grips the bump as well as the carpet, and the 0.6
-  never applies to it; it applies to bumpers (0.3) and balls. Climbing 15 deg needs only 0.27, so traction doesn't
-  limit the climb, but slides on HDPE are understated.
+- **HDPE friction**: 0.6 for the 2026 BUMP's matte HDPE against a tread, and the default `friction` of every element.
+  A tread on an element's ground surface gets the element's `friction`, not its own (`wheel_friction` is the grip on
+  the carpet). Bumpers, balls and everything else take the larger of the two, as MuJoCo does, so bumpers (0.3) slide
+  on the BUMP with 0.6. Climbing 15 deg needs 0.27, so wheels still climb the BUMP, but a braking or turning robot
+  slides further on it. The 2023 CHARGE STATION's ramps (31 deg as modeled) need 0.6: a robot climbs them with some
+  speed, or once its weight tips the deck toward it.
 - **Platform damping**: 30 N m s/rad on each hinge of the 2023 CHARGE STATION. No damper is drawn; the station
   settles in one or two swings after a robot drives off (match video), which 20 to 50 gives.
 - **Platform stops**: the hinges' limits at +-`max_tilt_deg`, stiff (a 5 ms time constant) and critically damped, so

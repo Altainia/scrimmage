@@ -63,29 +63,28 @@ ramp it can't crawl up).
 
 | speed (m/s) | peak gap (m) | air time (s) | landing (m) | peak pitch (deg) | peak roll (deg) | peak tilt (deg) | tipped | stranded | landed on balls | crossed | pass |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 0.011 | 0.051 | 0.01 | 16.7 | -0.0 | 16.7 | no | no | no | yes | yes |
-| 1.5 | 0.011 | 0.025 | 0.44 | 18.3 | -0.0 | 18.3 | no | no | no | yes | yes |
-| 2 | 0.034 | 0.136 | 0.58 | 22.1 | -0.3 | 22.1 | no | no | no | yes | yes |
-| 2.5 | 0.078 | 0.133 | 0.79 | 21.3 | -0.0 | 21.3 | no | no | no | yes | no |
-| 3 | 0.123 | 0.143 | 2.46 | -42.4 | -2.7 | 42.4 | no | no | yes | yes | no |
-| 3.5 | 0.171 | 0.234 | 1.11 | 89.9 | -180.0 | 180.0 | yes | yes | yes | yes | no |
-| 4 | 0.202 | 0.253 | 1.28 | -16.7 | 2.5 | 16.7 | no | no | yes | yes | no |
+| 1 | 0.012 | 0.029 | 0.43 | 16.4 | 0.1 | 16.4 | no | no | no | yes | yes |
+| 1.5 | 0.012 | 0.061 | 0.51 | 20.0 | -0.3 | 20.0 | no | no | no | yes | yes |
+| 2 | 0.012 | 0.077 | 0.57 | 21.3 | -0.5 | 21.3 | no | no | no | yes | yes |
+| 2.5 | 0.011 | 0.055 | 0.57 | 21.1 | 0.8 | 21.1 | no | no | no | yes | yes |
+| 3 | 0.046 | 0.128 | 0.74 | 21.0 | -0.9 | 21.0 | no | no | no | yes | yes |
+| 3.5 | 0.080 | 0.133 | 1.00 | 19.0 | 1.7 | 19.0 | no | no | no | yes | no |
+| 4 | 0.216 | 0.230 | 2.86 | 88.7 | 180.0 | 180.0 | yes | yes | yes | yes | no |
 
-**speed limit over bump: 2 m/s**. With `--set elevator.carriage=0.9` the limit drops to 1 m/s: at 1.5 m/s the
-top-heavy robot pitches further off the crest (44 deg), rides onto the FUEL and is stranded, and at 2 m/s it lands
-on the FUEL and tips.
+**speed limit over bump: 3 m/s**. With `--set elevator.carriage=0.9` the limit drops to 1 m/s: at 1.5 m/s the
+top-heavy robot pitches further off the crest (57 deg) and is stranded, and at 2 m/s it tips.
 
 `2026-bump`'s FUEL lies 0.45 m past the far toe, where a robot that leaves the bump too fast lands. The run goes on
-1.5 s past the toe, so every robot reaches the row; past about 2.5 m/s, what happens on the FUEL decides the row (as
+1.5 s past the toe, so every robot reaches the row; past about 3.5 m/s, what happens on the FUEL decides the row (as
 on the field). To sweep the bump alone, set `floor_balls = false` in the config's `[range]`: then the same robot,
-elevator down, lands without tipping up to 4 m/s and the limit is still 2 m/s (the gap limit decides it).
+elevator down, lands without tipping up to 4 m/s and the limit is still 3 m/s (the gap limit decides it).
 
 ### In a robot program: the fast-mode sample
 
 `configs/fastmode_bump.toml` is the same robot on `2026-bump` with `bumper_clearance = 0.08`, clearing both the
-approach angle and breakover. Its sweep gives the same limits, 2 m/s elevator down and 1 m/s up (0.052 m of gap at
-2.25 m/s, elevator down). The fast-mode sample's "Over the Bump" autos ([fast mode](fast-mode.md#over-the-2026-bump)) put
-those in `ScrimmageConstants`, and their scenarios check them. The sample is a WPILib 2026 project, so these scenarios don't
+approach angle and breakover. Its sweep gives limits of 3 m/s elevator down and 1 m/s up. The fast-mode sample's "Over
+the Bump" autos ([fast mode](fast-mode.md#over-the-2026-bump)) keep to 2 m/s elevator down and 1 m/s up, in
+`ScrimmageConstants`, and their scenarios check them. The sample is a WPILib 2026 project, so these scenarios don't
 run until PathPlannerLib has a 2027 release ([#290](https://github.com/Altainia/scrimmage/issues/290)); the sweeps above do:
 
 ```toml
@@ -95,7 +94,8 @@ run until PathPlannerLib has a 2027 release ([#290](https://github.com/Altainia/
   always = { signal = "robot.tipped", equals = 0 }
 ```
 
-Driven by its own code (measured on WPILib 2026), the robot has
+Driven by its own code (measured on WPILib 2026, when its wheels still gripped the BUMP as
+they do the carpet), the robot had
 more margin than the sweep says, as the sweep's driver errs on the safe side
 ([below](#the-drivers-limits)): at 2 m/s it leaves the ground by 0.009 m, and told to go 2.5 m/s it slows to about 2 m/s on the climb and
 peaks at 0.043 m. At 3 m/s it fails the check (0.082 m). The sweep's limit is the one to put in the auto.
