@@ -9,6 +9,10 @@ Stations: a range with [[station]]s has a Feeder (feeder.py), stepped in before_
 the step's starting positions are recorded, so a fed ball's first step already moves. Its seed is a setting like
 start and preload (reset(seed=...)).
 
+Exits: a range with a goal that has [[goal.exit]]s has an Exits (exits.py): it takes the goal's scored pieces in
+after_physics, right after the ledger's work (before the sinks and the pool see them), and lets each out in
+before_physics after the sources, once its delay has passed.
+
 Sources and sinks: a range with [[source]]s or [[sink]]s has a Recycler (recycle.py): its sources make balls in
 before_physics after the feeder, and its sinks take them in after_physics once the ledger and the Bench ideas' watches
 have had the step; every ball that leaves play joins its pool there. Its seed is the stations' (plus 1).
@@ -133,6 +137,11 @@ class RangeRuntime:
         if self.range.sources or self.range.sinks:
             from .recycle import Recycler
             self.recycler = Recycler(self.balls, self.layout, self.range, self.ball_path, self._config["seed"])
+        # the goals' exits (exits.py): None on a range with no goal that has any
+        self.exits = None
+        if any(g.exits for g in self.range.goals):
+            from .exits import Exits
+            self.exits = Exits(self.balls, self.range)
         self._prev = np.zeros((self.balls.n, 3))
         self.events: list[tuple[int, str]] = []     # the last step's (ball, "stuck" | "scored" | "out")
         self.unstable: list[float] = []             # each step-start time at which MuJoCo reset the state (_BAD)
@@ -200,6 +209,8 @@ class RangeRuntime:
         self.ball_refused = False
         for preload in self.idea_preloads:
             preload.reset(float(self.world.data.time))
+        if self.exits is not None:
+            self.exits.reset()
         if self.recycler is not None:   # last: its floor sources fill around the balls already out and the robot
             self.recycler.reset(s["seed"])
         mujoco.mj_forward(self.world.model, self.world.data)
@@ -241,6 +252,8 @@ class RangeRuntime:
             self.feeder.step(float(self.world.data.time))
         if self.recycler is not None:
             self.recycler.before(float(self.world.data.time))
+        if self.exits is not None:
+            self.exits.step(float(self.world.data.time))
         for preload in self.idea_preloads:          # a Bench idea's preload enters at its inlet, as a feed does
             i = preload.step(self.world.model, self.world.data)
             if i is not None and self._launcher_watch is not None and preload.name == self._launcher_watch.name:
@@ -364,6 +377,8 @@ class RangeRuntime:
         if soft is not None:
             soft.shadow()
         self.events = self.balls.after_step(self._prev)
+        if self.exits is not None:      # a piece a goal with exits scored waits to come back out, off the pool
+            self.exits.see(self.events)
         for watch in self.idea_watches:   # after the ledger's work (a ball scored is out of play), before the intake
             watch.update(self.world.model, self.world.data, self.balls)
             if watch is self._launcher_watch:     # a launcher idea's first outlet: a handed-off ball's exit is a launch

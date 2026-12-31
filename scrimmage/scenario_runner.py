@@ -754,8 +754,9 @@ async def _run_steps(session: Session, scenario: Scenario, report: Report, out_d
     for i, step in enumerate(scenario.steps, 1):
         rep = StepReport(step.name, step.mode, round(session.t, 4))
         report.steps.append(rep)
-        if match is not None:
-            match.begin(step.mode, session.t, step.duration)
+        if match is not None:       # the game data the step will have: its own, or what the steps before left
+            match.begin(step.mode, session.t, step.duration,
+                        step.game_data if step.game_data is not None else session.bridge.ds.game_data)
         try:
             hooks.check()
             hooks.emit({"type": "step_start", "index": i - 1, "name": step.name, "mode": step.mode,

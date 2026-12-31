@@ -20,9 +20,13 @@ from scrimmage.climb.script import G106_HEIGHT, G107_EXTENSION, parse_script
 from scrimmage.config import build_world, load_config
 from scrimmage.testrange.game import Rules
 
+from range_fixtures import without_game  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 IN = 0.0254
-BASE = (ROOT / "scrimmage" / "testrange" / "ranges" / "2026.toml").read_text(encoding="utf-8")
+# the built-in 2026 range without its own [game]: each test adds its own
+BASE = without_game(
+    (ROOT / "scrimmage" / "testrange" / "ranges" / "2026.toml").read_text(encoding="utf-8"))
 HANGAR = (ROOT / "scrimmage" / "testrange" / "ranges" / "2022-hangar.toml").read_text(encoding="utf-8")
 
 

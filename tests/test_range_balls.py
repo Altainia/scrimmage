@@ -225,7 +225,7 @@ def test_ball_dropped_into_funnel_scores():
     i = _drop(w, HUB[0], HUB[1] + 0.40, RIM + 0.3)   # off center: its edge meets a funnel wall
     events = []
     hal = HalState()
-    for _ in range(3000):
+    for _ in range(1200):       # it scores at about 0.45 s; the hub's exit lets it out 1 s later (#273)
         w.step(hal)
         events += w.test_range.events
     c = w.test_range.counts()
@@ -262,7 +262,7 @@ def test_ball_out_of_field():
     on_field = w.test_range.counts()["on_field"]
     events = []
     hal = HalState()
-    for _ in range(3000):
+    for _ in range(1200):       # it scores at about 0.45 s; the hub's exit lets it out 1 s later (#273)
         w.step(hal)
         events += w.test_range.events
     assert events == [(i, "out")]
@@ -407,7 +407,7 @@ def _scripted_run():
                 LAUNCHED_BITS)
     balls.place(2, np.array([15.8, 2.0, 0.3]), np.array([5.7, 0.0, 5.7]), np.zeros(3), BALL_BITS)
     run(w, 2.0)
-    return w.test_range.ball_log(), w.data.qpos.copy()
+    return w.test_range.scoring_log(), w.data.qpos.copy()
 
 
 def test_same_inputs_same_outcome():
@@ -415,7 +415,9 @@ def test_same_inputs_same_outcome():
     log2, q2 = _scripted_run()
     assert log1 == log2
     np.testing.assert_array_equal(q1, q2)
-    assert [b["outcome"] for b in log1[:3]] == ["scored", "on_field", "out_of_field"]
+    # ball 0 scored, then came back out of one of the hub's exits (#273): its scored life is the last row
+    assert [b["outcome"] for b in log1[:3]] == ["on_field", "on_field", "out_of_field"]
+    assert [(b["id"], b["outcome"], b["goal"]) for b in log1[-1:]] == [(0, "scored", "hub_blue")]
     import json
     json.dumps(log1, allow_nan=False)   # the report's JSON: unset values are None, not NaN
 

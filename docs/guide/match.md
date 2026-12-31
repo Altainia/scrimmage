@@ -76,6 +76,10 @@ later Teleop step, if you want the robot to start Teleop without it):
 The scenario's report shows each step's game data in its heading, such as `## teleop (teleop, t=23.00–163.00 s,
 game data "R")`.
 
+On the 2026 range the field scores by the same game data: in the ALLIANCE SHIFTS a FUEL in the inactive hub counts
+for 0 points, and the report's Score section says so. With no game data both hubs stay active. See
+[The 2026 hubs](test-range.md#the-2026-hubs-shifts-and-exits).
+
 ## The match timer
 
 With `timer = true`, the match time is the seconds left in the current phase, Auto or Teleop:

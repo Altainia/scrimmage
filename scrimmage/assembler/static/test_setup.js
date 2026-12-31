@@ -284,6 +284,30 @@ function timeLimitBox(match, limit) {
       text: t("Off while this test is a match: the game's phases set how long the run lasts.") }));
 }
 
+// [setup] game_data on a field whose [game] turns goals off by the game data (2026's hub shifts): none, or one of the
+// letters the game reads. Only a match scores, so it is off until "This test is a match" is ticked.
+const ALLIANCE_WORDS = { red: () => t("red"), blue: () => t("blue") };
+function gameDataRow(pal, head) {
+  const letters = pal.game_letters || [];
+  const have = (head.setup || {}).game_data;
+  if (!letters.length && !have) return [];
+  const sel = h("select", { id: "test-game-data", disabled: !head.match, "aria-describedby": "test-game-data-why",
+    onchange: (e) => {
+      const s = setupOf();
+      if (e.target.value) s.game_data = e.target.value; else delete s.game_data;
+      setTest({ setup: s });
+    } },
+    h("option", { value: "", text: t("None: every goal stays on") }),
+    ...letters.map(([letter, alliance]) => h("option", { value: letter,
+      text: t("{letter}: {alliance}'s goals turn off first", { letter, alliance: (ALLIANCE_WORDS[alliance] || (() => alliance))() }) })));
+  if (have && !letters.some(([letter]) => letter === have)) sel.append(h("option", { value: have, text: have }));
+  sel.value = have || "";
+  return [
+    h("label", { class: "row", for: "test-game-data" }, t("Game data"), sel),
+    h("p", { id: "test-game-data-why", class: "hint",
+      text: t("The field's game data: which alliance's goals turn off first in the shifts. A piece scored in a goal that is off counts for 0 points.") })];
+}
+
 const hasFeed = () => !!T.ws && T.ws.getAllBlocks(false).some((b) => FEED_KINDS.includes(b.type));
 
 function addStationBlocks() {
@@ -328,7 +352,7 @@ export function renderSetup({ keepTyping = false } = {}) {
   const key = canon([pal.bodies || [], [...mine], [...counted], [...hopper], drawn,
     floorKey(fs || {}) === T.floorFor ? null : fs, i18n.lang, pal.station_settings || {},
     pal.ball || null, pal.balls || [], !!pal.ball_choice, !!pal.floor_piece, s.station_starter, feeding, !!s.running,
-    !!pal.game, !!head.match, head.time_limit ?? null, pal.piece || null, pal.piece_presets || null, pal.kinds || {}, pal.floor_kinds || {},
+    !!pal.game, !!head.match, head.time_limit ?? null, pal.game_letters || [], (head.setup || {}).game_data ?? null, pal.piece || null, pal.piece_presets || null, pal.kinds || {}, pal.floor_kinds || {},
     pal.station_kinds || {},
     pal.floor_ball || null, !!pal.robot_partner, pal.grips || {}, pal.grip_materials || [], [...T.gripOwn], [...T.gripSent],
     (s.fields || []).length, T.robot ? [T.robot.version, T.robot.parts, ro] : null, !!T.stock, T.setupError, units.system]);
@@ -433,7 +457,8 @@ export function renderSetup({ keepTyping = false } = {}) {
       h("label", { class: "row" },
         h("input", { type: "checkbox", id: "test-match", checked: !!head.match, onchange: (e) =>
           setTest(e.target.checked ? { match: true, time_limit: undefined } : { match: undefined }) }),
-        t("This test is a match"))));
+        t("This test is a match")),
+      ...gameDataRow(pal, head)));
   }
   parts.push(h("div", { class: "test-setup-run" }, ...run));
   if (!climbing) parts.push(hooksSet);
