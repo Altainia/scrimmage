@@ -4,6 +4,7 @@ Windows) each have a port 5810 of their own. Also the Driver Station ports' lock
 ports can't move."""
 
 import json
+import re
 import os
 import socket
 import subprocess
@@ -119,10 +120,43 @@ def test_a_robot_program_on_its_own_address_runs_beside_another_on_5810(tmp_path
 
 
 @pytest.mark.usefixtures("another_robot_on_5810")
-def test_without_its_own_address_the_run_refuses_to_start_beside_another_on_5810(tmp_path):
+def test_without_an_address_given_the_run_takes_the_next_free_one_beside_another_on_5810(tmp_path):
+    """Issue 204: a session takes the lowest loopback address whose port 5810 is free (scrimmage.simslots), here not
+    127.0.0.1, and its robot program serves there (scrimmage's RobotPy helper says so in its console)."""
     pytest.importorskip("wpilib")
-    r = _run_kitbot(tmp_path / "out", None)
-    assert r.returncode != 0 and "NetworkTables port 5810 is already in use" in r.stdout + r.stderr
+    from scrimmage import simslots
+    if simslots.one_address():
+        pytest.skip("this computer has one loopback address (macOS)")
+    out = tmp_path / "out"
+    r = _run_kitbot(out, None)
+    assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-3000:]
+    console = (out / "robot.log").read_text(encoding="utf-8", errors="replace")
+    served = re.findall(r"scrimmage: NetworkTables serves on (127\.0\.0\.\d+)", console)
+    assert served and served[0] != "127.0.0.1", console[-3000:]
+    _read_the_robots_odometry(out)
+
+
+HELPER = ROOT / "scrimmage" / "robotpy_nt" / "serve.py"
+
+
+def test_the_robotpy_helper_moves_the_server_then_runs_robotpy(tmp_path):
+    """scrimmage.robotpy_nt: `<python> serve.py -m robotpy ...` starts the server on $SCRIMMAGE_NT_HOST, then runs
+    robotpy with the rest of the command; with no address it only runs robotpy."""
+    pytest.importorskip("ntcore")
+    pytest.importorskip("robotpy")
+    from scrimmage import robotpy_nt
+    assert robotpy_nt.wrap([sys.executable, "-m", "robotpy", "sim"]) == [sys.executable, str(HELPER), "-m",
+                                                                          "robotpy", "sim"]
+    assert robotpy_nt.wrap(["robotpy", "sim"]) == ["robotpy", "sim"]   # no Python to run it with: as it is
+    env = {**os.environ, nt_reader.NT_HOST_ENV: "127.0.0.44"}
+    r = subprocess.run([sys.executable, str(HELPER), "-m", "robotpy", "--help"], cwd=tmp_path, env=env,
+                       capture_output=True, text=True, timeout=120)
+    # robotpy's own --help ends with exit code 1
+    assert "scrimmage: NetworkTables serves on 127.0.0.44" in r.stdout and "usage: python -m robotpy" in r.stdout, r.stdout
+    r = subprocess.run([sys.executable, str(HELPER), "-m", "robotpy", "--help"], cwd=tmp_path,
+                       env={k: v for k, v in os.environ.items() if k != nt_reader.NT_HOST_ENV},
+                       capture_output=True, text=True, timeout=120)
+    assert "NetworkTables serves" not in r.stdout and "usage: python -m robotpy" in r.stdout, r.stdout
 
 
 HOLD = """

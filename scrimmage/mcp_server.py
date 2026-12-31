@@ -155,7 +155,7 @@ async def start_session(config: str, attach: bool = False, viewer: bool = False,
             await old.stop()
         try:
             s = Session(Path(config).expanduser(), attach=attach, viewer=viewer, speed=parse_speed(str(speed)),
-                        sim_mode=sim_mode, real_ds=real_ds)
+                        sim_mode=sim_mode, real_ds=real_ds, who="the agent's session")
             result = await s.start()
         except (SessionError, ConfigError, ValueError) as e:
             raise _fail(e) from None
@@ -186,7 +186,8 @@ async def restart_robot() -> str:
 
 @_tool()
 async def session_status() -> str:
-    """Whether a session is running, lockstep is active, and which HAL devices the robot program created."""
+    """Whether a session is running, lockstep is active, and which HAL devices the robot program created;
+    nt_address is where its robot program serves NetworkTables (port 5810), where a dashboard connects."""
     return _json(_session.status() if _session is not None else {"session": None})
 
 
@@ -400,8 +401,9 @@ async def contact_sheet(seconds: float, frames: int = 8, view: str = "follow", w
 @_tool()
 async def run_scenario(path: str, out_dir: str | None = None, real_ds: bool | None = None) -> list:
     """Run a scenario file (steps, checks, screenshots). Uses the current session if its config matches (the robot
-    is restarted); with no session open, runs standalone in its own session (an open session with another config is
-    an error: stop_session first). Returns the report (with mode "session" or
+    is restarted); otherwise runs standalone in its own session, beside an open one with another config (each robot
+    program has its own NetworkTables address; a robot that must run alone, with Phoenix 6 devices, is refused while
+    another simulation runs). Returns the report (with mode "session" or
     "standalone") and up to 6 of its screenshots. out_dir defaults to runs/<scenario>-mcp, relative to the server's
     working directory, and is overwritten each run. real_ds=true is refused: the scenario is the Driver Station.
     Check messages are in meters whatever the Units setting; report.md follows the setting."""
@@ -415,9 +417,8 @@ async def run_scenario(path: str, out_dir: str | None = None, real_ds: bool | No
     if _session is None:
         use, note = None, "no session is open; ran in a standalone session"
     elif _session.config.path != sc.config_path:
-        # Two robot programs at once would share NetworkTables port 5810 and read each other's values.
-        raise ToolError(f"a session is open with a different config ({_session.config.path}); stop_session first, "
-                        f"or start a session with {sc.config_path}")
+        use, note = None, (f"the open session runs another config ({_session.config.path}); ran in a standalone "
+                           "session beside it")
     else:
         speed = "max" if _session.speed is None else _session.speed
         use, note = _session, (f"ran in the open session at its speed ({speed}); the scenario's speed "

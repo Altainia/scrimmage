@@ -642,6 +642,8 @@ function renderHud(s) {
   const match = live && s.readouts && s.readouts.match;
   if (match && (match.timer || s.real_ds) && match.match_time >= 0) items.splice(3, 0, h("span", { class: "hud-item", text: t("match {time} s", { time: match.match_time.toFixed(1) }) }));
   if (drive.started && !drive.connected) items.push(h("span", { class: "hud-item hud-bad", text: t("reconnecting…") }));
+  // where the robot program serves NetworkTables: each simulation on this computer has an address of its own
+  if (live && s.nt_address) items.push(h("span", { class: "hud-item hud-nt", title: t("Point a dashboard here: each simulation running on this computer has its own NetworkTables address (port 5810)"), text: t("NetworkTables {address}", { address: s.nt_address }) }));
   $("#drive-hud").replaceChildren(...items);
 }
 

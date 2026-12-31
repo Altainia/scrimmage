@@ -15,9 +15,12 @@ A session is one simulation with one robot program, as the Drive tab, an [agent]
 
 - **One robot** per session, the same as Synthesis ([#205](https://github.com/Altainia/scrimmage/issues/205)). An MCP
   server runs one session at a time.
-- **One robot program per computer at a time.** Scenario runs and sessions can't run side by side on one computer:
-  every robot program serves NetworkTables on port 5810, so they would read each other's values. A session refuses to
-  start while something already listens on that port ([#204](https://github.com/Altainia/scrimmage/issues/204)).
+- **Robot programs side by side.** Scenario runs and sessions run side by side on one computer, each robot program
+  serving NetworkTables on port 5810 at a loopback address of its own (127.0.0.1, then 127.0.0.2, ...): a session's
+  status says which (`nt_address`). A session the FRC Driver Station app drives, a robot with Phoenix 6 devices, an
+  attached session, and a RobotPy or Gradle command Scrimmage can't move run alone; on macOS (only 127.0.0.1) every
+  one does ([Several simulations at once](../guide/drive.md#several-simulations-at-once)). The MCP server's
+  `run_scenario` with another config runs in a standalone session beside the open one.
 - **NT values lag at `--speed max`.** Scenario checks that read NetworkTables hold the simulation briefly to let them
   settle ([NetworkTables timing](scenarios.md#checks)).
 

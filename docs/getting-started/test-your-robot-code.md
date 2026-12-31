@@ -119,9 +119,8 @@ The Scenario tab runs one scenario at a time; it can't run a whole folder
 scrimmage run sim/scenarios/*.toml
 ```
 
-It runs them one after another (only one simulation can run on a computer at a time:
-[#204](https://github.com/Altainia/scrimmage/issues/204)), prints each one's results as
-it goes, and ends with one line per file:
+It runs several at once (half your computer's cores; `-j 4` sets how many, `-j 1` runs them one after another), prints
+each one's results when it finishes, never mixed with another's, and ends with one line per file:
 
 ```
 2 of 3 scenarios passed
@@ -130,10 +129,12 @@ it goes, and ends with one line per file:
   PASS   sim/scenarios/shoot.toml
 ```
 
-The exit code is the worst of them: 0 when all passed, 1 when one failed, 2 when one couldn't run. Don't start two
-`scrimmage run`s at once.
+The exit code is the worst of them: 0 when all passed, 1 when one failed, 2 when one couldn't run. Each robot program
+gets a NetworkTables address of its own ([Several simulations at once](../guide/drive.md#several-simulations-at-once)),
+so the runs never read each other's values, and each run's results are the same as when it runs alone. You can keep
+driving in the Drive tab while they run.
 
-CTRE robots run in real time, so a 15 s auto takes 15 s to check. For faster checks that repeat exactly (for example
+CTRE robots run in real time, so a 15 s auto takes 15 s to check, and they run by themselves, after the others. For faster checks that repeat exactly (for example
 in GitHub Actions), see [fast mode](../command-line/fast-mode.md).
 
 ## 6. Run them on every push (GitHub Actions)

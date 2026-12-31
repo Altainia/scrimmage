@@ -44,8 +44,8 @@ class RunManager:
     # -- public ---------------------------------------------------------------------------------------------
 
     def start(self, scenario_path: Path | str, text: str, speed=UNSET) -> str:
-        """Snapshot `text` into a new run folder and run it; raises RunBusy (also when a drive session holds the
-        simulation), or ScenarioError when the text can't run (nothing is left behind then). `speed` overrides the
+        """Snapshot `text` into a new run folder and run it (beside a drive session, a bench job or a test run); raises
+        RunBusy while a run is in progress, or ScenarioError when the text can't run (nothing is left behind then). `speed` overrides the
         scenario's (None = as fast as possible); leave it out to use the scenario's own."""
         scenario_path = Path(scenario_path).resolve()
         with self._lock:

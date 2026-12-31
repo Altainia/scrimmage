@@ -22,8 +22,12 @@ ntcore's of "localhost") with no address at all. The apart and realtime processe
 --no-isolate, the shards share the network, and each shard (and the apart process) gets a loopback address of its own
 instead, 127.0.0.k in $SCRIMMAGE_NT_HOST: the robot programs scrimmage starts serve NetworkTables there, still on port
 5810 (scrimmage's helpers in the robot program start the server, scrimmage.nt_reader), and scrimmage reads them there.
-A robot program without those helpers (no lockstep extension, no Java agent) serves on every address, which would
-take port 5810 on every 127.0.0.k: its tests are marked nt_any_address and then run last, alone.
+That address is only the first a shard's sessions try: each simulation takes a free loopback address of its own
+(scrimmage.simslots), so a test running two at once gets two. A robot program without those helpers (the Java
+probe without the agent) serves on every address, which would take port 5810 on every 127.0.0.k: its tests are
+marked nt_any_address and then run last, alone. Every run also gets $SCRIMMAGE_SIM_GROUP, its name: a simulation that
+runs alone (the real Driver Station's, Phoenix 6 devices') then waits only for the ones in its own run, not for the
+other shards' (their fixed ports have locks of their own).
 Windows answers on every 127.x.y.z with no setup; Linux does too (macOS only on 127.0.0.1, unless aliased). The
 Driver Station's ports (UDP 1110, TCP 1740) are the protocol's and can't move: the tests that use them take a lock
 first (tests/fake_ds.py), so they wait for each other while everything else runs on.
@@ -54,6 +58,7 @@ import ci_summary  # noqa: E402
 from shard_plugin import platform_name  # noqa: E402
 
 NT_HOST_ENV = "SCRIMMAGE_NT_HOST"   # scrimmage.nt_reader.NT_HOST_ENV (this script imports nothing of scrimmage's)
+GROUP_ENV = "SCRIMMAGE_SIM_GROUP"   # scrimmage.simslots.GROUP_ENV
 APART = "java or freecad"         # beside the shards
 LAST = "realtime and not (java or freecad)"   # after everything else, alone
 # Robot programs that serve NetworkTables on every address (no lockstep extension, no Java agent): on a shared
@@ -135,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
 
     def run(batch: list[tuple[str, list[str]]], hosts: dict[str, str]) -> None:
         for name, cmd in batch:
-            run_env = {**env, NT_HOST_ENV: hosts[name]} if name in hosts else env
+            run_env = {**env, GROUP_ENV: name, **({NT_HOST_ENV: hosts[name]} if name in hosts else {})}
             with open(out / f"{name}.log", "w", encoding="utf-8") as log:
                 procs[name] = subprocess.Popen(cmd, cwd=ROOT, env=run_env, stdout=log, stderr=subprocess.STDOUT,
                                                **GROUP)

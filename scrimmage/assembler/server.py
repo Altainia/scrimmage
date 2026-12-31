@@ -222,8 +222,8 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
         404 for an id that isn't a kept result (only kept results' folders can be deleted); 409 while a job runs.
   POST /api/bench/gallery          -> body {}: as `bench gallery` on the folder; writes <folder>/gallery.html.
         {ok: true, id}.
-        Jobs run one at a time, in order, on one worker thread of this editor, each holding the editor's
-        simulation lock and the session folder's run lock (shared with the agent and the CLI): while another
+        Jobs run one at a time, in order, on one worker thread of this editor (beside a drive session, a
+        scenario run or a test run), each holding the session folder's run lock (shared with the agent and the CLI): while another
         process holds the run lock the job stays queued (the state's lock says who). A finished job is in the
         session log (source "page"), so it reaches the ideas' latest (a run) or the session's result (a sweep
         or compare) the same way an agent's does, before the job shows as done.
@@ -639,11 +639,14 @@ docstring gives the file's JSON (`file`):
   GET  /forms/<test>.html          -> the test's printable blank form (forms.form_html); like the static files it
         needs no token, so a plain link opens it. 404 for a test that isn't one.
 
-Live (`/api/live/*`; one simulation at a time: a drive session, a scenario run, a bench job or a test run):
+Live (`/api/live/*`; a drive session, a scenario run, a bench job and a test run may run at once, each one at a time;
+a simulation that runs alone (the FRC Driver Station app, Phoenix 6 devices) waits for no other and none starts
+beside it: scrimmage.simslots):
   GET  /api/live/info              -> {port, status, run_active, can_start, start_problem, start_picked,
         real_ds_default, station_default}: port is the stream's
         WebSocket port; status is the session's {state: idle|starting|running|paused|stopped|error, error, config,
-        t, mode, chosen_mode, enabled, paused, speed, speed_locked, recording, pokes, can_save, match, stations} (mode
+        t, mode, chosen_mode, enabled, paused, speed, speed_locked, recording, pokes, can_save, match, stations,
+        nt_address} (nt_address: where the robot program serves NetworkTables while live, else null; mode
         is the effective mode, "disabled" while not enabled; chosen_mode is the one Enable runs; match is the
         session's {station, fms, timer, auto_seconds, teleop_seconds, game_data} with game_data the Drive tab's box,
         null before the session runs; stations lists the six); run_active is true while a
@@ -675,8 +678,8 @@ Live (`/api/live/*`; one simulation at a time: a drive session, a scenario run, 
         errors: [{field: "live/unsaved", message}]} when the last session left a recording that was never saved
         (the page asks, then starts again with discard_recording: true, which drops it); a recording counts as
         saved after a successful save_recording, until the next record_start. 400 when discard_recording isn't
-        true or false; 409 while a scenario run is in progress ("a scenario run is in progress") or a session is
-        already live. Starting a run while live is 409 too.
+        true or false; 409 while a session is already live. A session that can't start beside another
+        simulation on this computer (one of them runs alone) ends in state error, whose error says why.
   POST /api/live/stop              -> {ok: true}; ends the session (also during the robot program's start-up).
         Closing the editor ends it the same way.
   POST /api/live/save_recording    -> body {path, overwrite?}: writes the recording as a scenario (NAME.toml and
@@ -808,7 +811,7 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
         self._runs_cond = threading.Condition()
         self._httpd: _Server | None = None
         self._thread: threading.Thread | None = None
-        # one simulation at a time: a drive session or a scenario run; both stream to the page through the hub
+        # a drive session and a scenario run may run at once; both stream to the page through the hub
         self.simlock = SimLock()
         self.hub = StreamHub(self.token, lambda: self.port, self._live_message, self._live_client_gone)
         self.live = LiveManager(self.simlock, self.hub.publish, frame_period=FRAME_PERIOD, state_period=STATE_PERIOD)

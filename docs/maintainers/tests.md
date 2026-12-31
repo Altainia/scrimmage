@@ -19,9 +19,13 @@ pytest -m java       # only the Java tests: they need WPILib 2027's JDK 25 (SCRI
 - The other `realtime` tests time the wall clock, so they run last, on their own, once the rest have finished.
 - On Linux each shard has a network of its own, so two robot programs can each serve NetworkTables on port 5810.
 - Elsewhere (Windows) the shards share the network, and each gets a loopback address of its own instead (127.0.0.k, in
-  `SCRIMMAGE_NT_HOST`). The robot programs Scrimmage starts serve NetworkTables on port 5810 there, as the lockstep
-  package and the Java agent start their server on it. A robot program with neither serves on every address, so its
-  tests are marked `nt_any_address` and then run last, alone.
+  `SCRIMMAGE_NT_HOST`), the first its simulations try. Each simulation takes a free loopback address of its own anyway
+  (`scrimmage/simslots.py`, held across processes by lock files in the temp folder), and the robot programs Scrimmage
+  starts serve NetworkTables on port 5810 there: RobotPy ones through Scrimmage's helper (`scrimmage/robotpy_nt/`),
+  Java ones through the agent. The Java probe started without the agent serves on every address, so its test is
+  marked `nt_any_address` and runs last, alone.
+- Every run also gets `SCRIMMAGE_SIM_GROUP` (its name), so a simulation that runs alone (a real-DS or Phoenix 6 one)
+  waits only for the simulations of its own run, not for the other shards'.
 - The Driver Station's ports can't move, so the tests that use them take turns (a lock in `tests/fake_ds.py`).
 - Each process's output goes to its own log, and the summary at the end is the **all tests** check's. The logs and
   reports stay; the pytest temp folders (hundreds of MB) are deleted when the run passes and kept when it fails.

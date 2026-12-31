@@ -110,6 +110,9 @@ def test_drive_with_the_keyboard_pause_step_speed(drive_page):
     page.click("#drive-enable")
     page.wait_for_function("__scrimmage.live.state.enabled && __scrimmage.live.state.mode === 'teleop'")
     assert "Enabled" in page.text_content("#drive-hud")
+    # where a dashboard connects: this session's own NetworkTables address (scrimmage.simslots)
+    address = page.evaluate("__scrimmage.live.state.nt_address")
+    assert address.startswith("127.0.0.") and page.text_content("#drive-hud .hud-nt") == f"NetworkTables {address}"
 
     # typing in a text box doesn't drive the robot
     page.click("#drive-signal-0")

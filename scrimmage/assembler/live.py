@@ -140,6 +140,7 @@ class LiveManager:
         self._speed_locked: str | None = None
         # what a slow session with Bench ideas spends its time on (SpeedWatch.slow); None without ideas
         self._slow: dict | None = None
+        self._nt_address: str | None = None   # where the live robot program serves NetworkTables (simslots)
         # the FRC Driver Station app drives (Session.real_ds): None from start() until the session has read its config
         # (start()'s real_ds, or the config's [driver_station] real); the last session's stays after it ends
         self._real_ds: bool | None = False
@@ -185,8 +186,8 @@ class LiveManager:
 
     def start(self, config_path: Path | str, speed: float | None = 1.0, discard_recording: bool = False,
               *, restarting: bool = False, real_ds: bool | None = None, station: str | None = None) -> None:
-        """Start a live session on `config_path`'s robot program; raises SimBusy when a scenario run holds the
-        simulation, LiveError when a session is already live (or `speed` is bad), and UnsavedRecording (a LiveError)
+        """Start a live session on `config_path`'s robot program (beside a scenario run, a bench job or a test run;
+        one that can't start beside another simulation ends in state error, saying why), LiveError when a session is already live (or `speed` is bad), and UnsavedRecording (a LiveError)
         when the last session left a recording that was never saved, unless `discard_recording`. `real_ds`: the FRC
         Driver Station app drives the robot (None: the config's [driver_station] real); fixed for the session.
         `station` (one of STATIONS): the station the session starts at instead of the config's [match] station (the
@@ -277,7 +278,7 @@ class LiveManager:
                    "real_ds": self._real_ds is True, "chosen_opmode": self._opmode,
                    "opmode": (self._readouts or {}).get("opmode"),
                    "opmodes": (self._readouts or {}).get("opmodes", []),
-                   "warnings": list(self._warnings)}
+                   "warnings": list(self._warnings), "nt_address": self._nt_address}
             if self._real_ds:   # what the real DS is doing, per the robot program's own reports
                 report = self._ds_report
                 mode = report["mode"] if report is not None else "waiting"
@@ -486,7 +487,7 @@ class LiveManager:
                     real_ds: bool | None, station: str | None = None) -> None:
         with self._lock:
             self._loop, self._wake = asyncio.get_running_loop(), asyncio.Event()
-        session = Session(config_path, speed=speed, real_ds=real_ds)
+        session = Session(config_path, speed=speed, real_ds=real_ds, who=i18n.t("the drive session"))
         session.set_speed(speed)   # the --speed rule for this config's step
         match = session.config.match
         if station is not None and kept is None and not session.real_ds:
@@ -502,6 +503,8 @@ class LiveManager:
             else:
                 await self._until_stopped(session.start(match=match), stopping)
             self._session = session
+            with self._lock:
+                self._nt_address = session.nt_address
             self._watch = SpeedWatch.for_world(session.world)
             self._rev_noticed = False
             if not session.real_ds:
@@ -516,6 +519,7 @@ class LiveManager:
             self._watch = None
             with self._lock:
                 self._slow = None
+                self._nt_address = None
             if session.bridge is not None:
                 with self._lock:
                     self._robot_game_data = session.bridge.ds.game_data

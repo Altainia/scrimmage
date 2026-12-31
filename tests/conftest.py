@@ -37,7 +37,7 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "browser: drives the assembler in headless Chromium via Playwright (skipped when SCRIMMAGE_SKIP_BROWSER=1, or without playwright / a Chromium)")
     config.addinivalue_line("markers", "inventor: drives the running Autodesk Inventor (skipped when SCRIMMAGE_SKIP_INVENTOR=1, no Inventor 2025+ is installed, or none is running)")
     config.addinivalue_line("markers", "realtime: the robot runs at wall-clock speed (Phoenix 6, fast mode) or the test asserts wall-clock pacing; rerun twice on CI (SCRIMMAGE_RERUN_FLAKY=1)")
-    config.addinivalue_line("markers", "nt_any_address: its robot program serves NetworkTables on every address, not on $SCRIMMAGE_NT_HOST (no lockstep extension, no Java agent): on a shared network tools/test_local.py runs it alone, at the end")
+    config.addinivalue_line("markers", "nt_any_address: its robot program serves NetworkTables on every address, not on $SCRIMMAGE_NT_HOST (the Java probe without the agent; scrimmage moves every RobotPy program): on a shared network tools/test_local.py runs it alone, at the end")
     config.addinivalue_line("markers", "freecad_gui: opens the FreeCAD GUI on this desktop (skipped unless SCRIMMAGE_FREECAD_GUI=1)")
 
 
