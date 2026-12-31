@@ -2691,6 +2691,50 @@ def test_block_settings_set_a_moves_timeout_on_the_block(test_page):
     assert _file_blocks(path)[1] == {"do": "move", "joint": "arm.pivot", "to": 40.0, "unit": "deg"}
 
 
+def test_undo_takes_a_blocks_settings_back_and_redo_puts_them_in_again(test_page):
+    """A change made in Block settings… is one undo step like any other change to the blocks: Undo (the button and
+    Ctrl+Z) puts the block's old setting back and Redo the new one, saved to the file each way; a key that was left
+    out is left out again; OK with nothing changed adds no step."""
+    page, path = test_page(SETTLED)
+    move = "__scrimmageTest.workspace.getTopBlocks(true)[0].getDescendants(true)[1]"
+
+    def settings(text):
+        page.evaluate(f"__scrimmageTest.openSettings({move}.id)")
+        page.wait_for_selector("#test-settings-dialog[open]")
+        page.fill("#test-settings-0", text)
+        page.click("#test-settings-go")
+        page.wait_for_function("!document.querySelector('#test-settings-dialog').open")
+
+    def timeout_is(value):
+        _wait_file(lambda: _file_blocks(path)[1].get("timeout") == value, path)
+
+    assert page.is_disabled("#undo")
+    settings("3")                                     # as it was: nothing to take back
+    page.evaluate("__scrimmageTest.saved")
+    assert page.is_disabled("#undo")
+    settings("2.5")
+    timeout_is(2.5)
+    page.wait_for_function("!document.querySelector('#undo').disabled")
+    page.click("#undo")
+    timeout_is(3.0)
+    page.wait_for_function("!document.querySelector('#redo').disabled")
+    assert page.is_disabled("#undo")                  # one step, and taking it back recorded no other
+    page.click("#redo")
+    timeout_is(2.5)
+    settings("")                                      # the default: the key left out
+    timeout_is(None)
+    page.wait_for_function("!document.querySelector('#undo').disabled")
+    page.keyboard.press("Control+z")
+    timeout_is(2.5)
+    page.keyboard.press("Control+Shift+z")
+    timeout_is(None)
+    page.click("#undo")
+    page.click("#undo")
+    timeout_is(3.0)
+    page.evaluate(f"__scrimmageTest.openSettings({move}.id)")
+    assert page.input_value("#test-settings-0") == "3"
+
+
 def test_block_settings_offer_each_blocks_own_keys(test_page):
     """A drive has its volts and (for a distance) its timeout; for seconds, the volts only. A repeat until has its
     max, a whole number of rounds."""
