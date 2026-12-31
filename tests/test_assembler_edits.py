@@ -243,6 +243,41 @@ def test_configdoc_commit_undo_redo_atomic(tmp_path):
     assert sorted(os.listdir(tmp_path)) == ["kitbot.toml"]
 
 
+def test_a_commit_waits_out_a_brief_hold_on_the_file(tmp_path, monkeypatch):
+    """Windows CI: a save just after another (the Bench tab's next value) was refused "can't write the file" while a
+    virus scanner, or a program reading the file, still held it (the rename over it raised PermissionError). The
+    write is tried again for about a second, as the CAD import's is; a file changed meanwhile is never written over."""
+    from scrimmage.cad import settings
+    from scrimmage.assembler.doc import FileChanged
+    cd = doc_for(tmp_path, "kitbot")
+    real, tries = os.replace, []
+    monkeypatch.setattr(settings.time, "sleep", lambda s: None)
+
+    def held(n, then=None):
+        def replace(a, b):
+            tries.append(1)
+            if len(tries) <= n:
+                if then is not None and len(tries) == n:
+                    then()
+                raise PermissionError(13, "Access is denied")
+            real(a, b)
+        return replace
+
+    monkeypatch.setattr(settings.os, "replace", held(2))
+    t1 = cd.apply(lambda d: edits.add_part(d, name="a1", stock="arm"))
+    cd.commit(t1)
+    assert cd.path.read_text() == t1 and len(tries) == 3
+    assert sorted(os.listdir(tmp_path)) == ["kitbot.toml"]
+
+    tries.clear()
+    outside = cd.text + "\n# outside\n"
+    monkeypatch.setattr(settings.os, "replace", held(1, then=lambda: cd.path.write_text(outside)))
+    with pytest.raises(FileChanged):
+        cd.commit(cd.apply(lambda d: edits.add_part(d, name="a2", stock="arm")))
+    assert cd.path.read_text() == outside and cd.text == t1
+    assert sorted(os.listdir(tmp_path)) == ["kitbot.toml"]
+
+
 def test_reload_if_changed(tmp_path):
     cd = doc_for(tmp_path, "kitbot")
     assert not cd.reload_if_changed()
