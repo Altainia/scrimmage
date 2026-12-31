@@ -63,6 +63,9 @@ def test_stuck_with_a_server(tmp_path):
 
 
 def _alive(pid: int) -> bool:
+    if sys.platform == "win32":   # there os.kill(pid, 0) ends the process, or raises once it has ended
+        from fs_helpers import pid_alive   # its POSIX side asks after a process group; the server leads none
+        return pid_alive(pid)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
