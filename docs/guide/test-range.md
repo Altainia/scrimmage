@@ -74,7 +74,7 @@ Every ball is a MuJoCo free body: `ball.0`, `ball.1` and so on, one for each flo
 |---|---|
 | `field` | in play: lying on the floor or flying |
 | `robot` | held in the hopper, a stage or the launcher (parked; the path tracks it) |
-| `stuck` | the launcher turned it away (`no_contact`, `no_wheel`) or jammed |
+| `stuck` | the launcher turned it away (`no_contact`, `no_wheel`) or jammed, or it was launched but [never got out of the robot](#launching-a-ball) |
 | `scored` | went through a goal's scoring surface, going in |
 | `out` | its center left the field rectangle |
 | `spare` | an unused slot of the robot's |
@@ -152,12 +152,15 @@ having left).
 
 **Launch clearance.** The launcher's own geometry doesn't collide (unless its part has
 [`collide = true`](../reference/parts.md#stock-parts-that-collide)), but the robot's frame and bumpers do, and an exit
-point can sit inside them. A launched ball therefore **ignores its own robot for 0.15 s** (`LAUNCH_CLEAR_S` in
-`scrimmage/testrange/launch.py`), then collides with everything. 0.15 s is about 1 m of flight at a slow 7 m/s shot,
-past the frame of any robot. It still collides with the field, the hub and other balls from the start.
+point can sit inside them. A launched ball therefore **ignores its own robot until it is clear of it**: for at least
+0.15 s (`LAUNCH_CLEAR_S` in `scrimmage/testrange/launch.py`), and then for as long as it still overlaps one of the
+robot's shapes. In the first step it overlaps none, it collides with everything again. 0.15 s is about 1 m of flight
+at a slow 7 m/s shot, past the frame of any robot, so only a very slow shot from inside the robot takes longer. It
+still collides with the field, the hub and other balls from the start.
 
-> **Known limitation** ([#316](https://github.com/Altainia/scrimmage/issues/316)): a very slow shot from deep inside the robot can still be overlapping the robot when
-> the 0.15 s are up. It is then thrown out by the contact solver.
+A ball still overlapping the robot 1 s after it was launched (`LAUNCH_CLEAR_MAX_S`), for example one too slow to get
+out that dropped to the carpet under the chassis, is taken out of play as `stuck`. The report's ball table says it was
+launched but never got out of the robot.
 
 ## Pieces that aren't balls
 

@@ -283,6 +283,8 @@ def _ball_result(b: dict) -> str:
     parts = []
     if out == "scored":
         parts.append(t("{goal} at t={t}", goal=b["goal"], t=_f(b["scored_t"])))
+    elif out == "stuck" and b["launcher_status"] == "launched":
+        parts.append(t("launched, but never got out of the robot"))
     elif out == "stuck":
         parts.append(t("launcher: {status}", status=b["launcher_status"]))
     elif pos is not None:

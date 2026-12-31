@@ -15,9 +15,10 @@ import pytest
 from range_fixtures import shooter_cfg
 from scrimmage.launcher.model import Energy, ExitedBall
 from scrimmage.protocol import HalState, pwm_key
+from scrimmage.scenario_runner import _ball_result
 from scrimmage.testrange.balls import AT_REST_SPEED, BallState
 from scrimmage.testrange.build import BALL_BITS, LAUNCHED_BITS
-from scrimmage.testrange.launch import LAUNCH_CLEAR_S, exit_state
+from scrimmage.testrange.launch import LAUNCH_CLEAR_MAX_S, LAUNCH_CLEAR_S, exit_state
 from scrimmage.world import World
 
 R_PATH = 0.11
@@ -203,6 +204,60 @@ def free_flight(v0: np.ndarray, seconds: float, balls) -> np.ndarray:
         k4 = acc(v + h * k3)
         v = v + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
     return v
+
+
+def slow_shot(ex: float, ez: float, output: float, seconds: float = 2.5):
+    """One ball shot slowly from an exit point (ex ahead of the chassis center, ez up) inside the robot, with the
+    50 deg hood: (world, ball, [(seconds since it left, speed, collides with the robot, state)] per step)."""
+    phi = math.radians(140.0)
+    pos = [ex - R_PATH_FIXTURE * math.cos(phi), 0.0, ez - R_PATH_FIXTURE * math.sin(phi) - 0.12]
+    w = robot_world(50.0, 1, pos=pos)
+    rt = w.test_range
+    i = rt.layout.n_floor
+    rows = []
+
+    def each(w):
+        if rt.balls.fired:
+            since = w.time - rt.balls.log[i].fired_t
+            solid = rt.balls.model.geom_conaffinity[rt.balls.geoms[i]] == BALL_BITS["conaffinity"]
+            rows.append((since, float(np.linalg.norm(rt.balls.velocity(i))), bool(solid), rt.balls.state[i]))
+
+    shoot(w, 1.0, seconds, shooter=output, each=each)
+    assert rows, "no ball launched"
+    return w, i, rows
+
+
+def test_slow_shot_stays_clear_of_the_robot_until_it_is_out():
+    """A shot at about 1 m/s out of the front bumper still overlaps it after LAUNCH_CLEAR_S. Colliding again then
+    would have the contact solver throw it out (27 m/s); it ignores the robot until it no longer overlaps it."""
+    w, i, rows = slow_shot(0.33, 0.115, 0.08)
+    launch_speed = w.test_range.balls.log[i].exit_speed
+    assert launch_speed < 1.2
+    back = next(t for t, _, solid, _ in rows if solid)           # when it touches the robot again
+    assert LAUNCH_CLEAR_S + 0.02 < back < LAUNCH_CLEAR_MAX_S
+    assert max(v for _, v, _, _ in rows) < 2.0                   # never thrown
+    assert w.test_range.balls.state[i] == BallState.FIELD
+    assert no_warnings(w)
+
+
+def test_slow_shot_that_never_gets_out_is_stuck():
+    """Shot at under 1 m/s from inside the frame, the ball drops to the carpet under the chassis, still overlapping
+    the frame. It doesn't stay a ghost: after LAUNCH_CLEAR_MAX_S it is taken out of play as `stuck` (colliding after
+    LAUNCH_CLEAR_S would have thrown it out at 47 m/s)."""
+    w, i, rows = slow_shot(0.0, 0.14, 0.06)
+    rt = w.test_range
+    assert max(v for _, v, _, _ in rows) < 2.5
+    gone = next(t for t, _, _, state in rows if state == BallState.STUCK)
+    assert gone == pytest.approx(LAUNCH_CLEAR_MAX_S, abs=0.005)
+    assert not any(solid for _, _, solid, _ in rows)
+    log = rt.ball_log()[i]
+    assert log["outcome"] == "stuck" and log["launcher_status"] == "launched"
+    assert log["last_pos"] is not None and log["last_pos"][2] < 0.1
+    c = rt.counts()
+    assert c["fired"] == 1 and c["ledger"]["stuck"] == 1
+    assert "never got out of the robot" in _ball_result(log)      # not "launcher: launched"
+    again, _, rows_again = slow_shot(0.0, 0.14, 0.06)
+    assert rows_again == rows and again.test_range.ball_log() == rt.ball_log()
 
 
 def test_stuck_ball_logged():
