@@ -2843,6 +2843,60 @@ def test_the_match_checkbox_writes_match_and_drops_the_time_limit(test_page, tmp
     _wait_file(lambda: "match" not in path.read_text(encoding="utf-8"), path)
 
 
+def test_the_time_limit_box_writes_the_time_limit_and_empty_is_the_default(test_page, tmp_path):
+    page, path = test_page()
+    _open_setup(page)
+    box = page.locator("#test-time-limit")
+    expect(box).to_be_enabled()
+    expect(box).to_have_value("")
+    expect(box).to_have_attribute("placeholder", "60")
+    box.fill("150")
+    box.press("Enter")
+    _wait_file(lambda: "time_limit = 150.0" in path.read_text(encoding="utf-8"), path)
+    expect(box).to_have_value("150")
+    box.fill("")
+    box.press("Enter")
+    _wait_file(lambda: "time_limit" not in path.read_text(encoding="utf-8"), path)
+    expect(box).to_have_value("")
+
+
+def test_the_time_limit_box_refuses_what_the_test_file_would(test_page, tmp_path):
+    page, path = test_page()
+    _open_setup(page)
+    box = page.locator("#test-time-limit")
+    box.fill("90")
+    box.press("Enter")
+    _wait_file(lambda: "time_limit = 90.0" in path.read_text(encoding="utf-8"), path)
+    error = page.locator("#test-setup-error")
+    for text, why in (("0.3", "longer than 0.3 s"), ("-5", "longer than 0.3 s"), ("soon", "type a number")):
+        box.fill(text)
+        box.press("Enter")
+        expect(error).to_contain_text(f"Time limit (s): {'must be ' if why.startswith('longer') else ''}{why}")
+        expect(box).to_have_value("90")
+    assert "time_limit = 90.0" in path.read_text(encoding="utf-8")
+    box.fill("100")
+    box.press("Enter")
+    _wait_file(lambda: "time_limit = 100.0" in path.read_text(encoding="utf-8"), path)
+    expect(error).to_be_hidden()
+
+
+def test_the_time_limit_box_is_off_for_a_match_and_says_why(test_page, tmp_path):
+    path = _match_test(tmp_path, SPIN, head="time_limit = 30.0\n")
+    page, _ = test_page(path=path)
+    _open_setup(page)
+    box = page.locator("#test-time-limit")
+    reason = page.locator("#test-time-limit-why")
+    expect(box).to_have_value("30")
+    expect(reason).to_be_hidden()
+    page.locator("#test-match").check()
+    expect(box).to_be_disabled()
+    expect(box).to_have_value("")
+    expect(reason).to_contain_text("match")
+    page.locator("#test-match").uncheck()
+    expect(box).to_be_enabled()
+    expect(box).to_have_value("")
+
+
 def test_a_match_run_shows_its_points_lines_and_phase_marks(test_page, tmp_path):
     blocks = MATCH_BLOCKS[:MATCH_BLOCKS.index('[[block]]\ndo = "wait_until"\nuntil = { points')]
     page, _ = test_page(path=_match_test(tmp_path, blocks))

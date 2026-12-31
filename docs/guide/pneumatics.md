@@ -177,8 +177,9 @@ air settles for a few seconds (air leaving a tank cools it, so the gauge creeps 
 **The compressor.** Time how long your compressor takes to fill the tanks from empty until it stops. The default
 system (two 574 mL tanks and a VIAIR 90C) takes about 50 s in Scrimmage. To try your own tanks, run a Test-tab test
 whose robot has `start_psi = 0` and that waits until the stored air pressure is above 114 psi. Filling takes longer
-than a wait's usual 10 s limit, so give that block `timeout = 120` and the test `time_limit = 150` in the test file:
-the Test tab doesn't set these yet ([#186](https://github.com/Altainia/scrimmage/issues/186)).
+than a wait's usual 10 s limit and nearly all of a test's usual 60 s, so raise both: on the wait block choose **Block
+settings…** and set **Give up after** to 120, and in the Setup tab set **Time limit** to 150. (In the test file these
+are `timeout = 120` on the block and `time_limit = 150` in `[test]`.)
 
 When you have measured another number, set it in the config (the cylinder's parameters, the `[pneumatics]` keys) and
 keep a note of how you measured it. The air budget's line always names its estimates (the compressor's flow, the

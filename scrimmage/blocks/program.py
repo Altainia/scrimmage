@@ -749,10 +749,12 @@ def block_json(b: Block) -> dict:
 def block_defaults() -> dict:
     """The run's defaults for the keys a block has no box for, as the Test tab's Block settings… shows them (one source,
     so the page's placeholders can't drift from what a run does): each timeout by block, a drive's and turn's volts
-    and their limit, a repeat until's max and its limit."""
+    and their limit, a repeat until's max and its limit; and Setup's time limit box: the test's default time_limit and
+    the settle a time_limit must be longer than."""
     return {"timeout": {"move": MOVE_TIMEOUT, "wait_until": WAIT_TIMEOUT, "feed_one": WAIT_TIMEOUT,
                         "drive": DRIVE_TIMEOUT, "turn": DRIVE_TIMEOUT},
-            "volts": DRIVE_VOLTS, "max_volts": MAX_VOLTS, "repeat_max": REPEAT_MAX, "max_times": MAX_TIMES}
+            "volts": DRIVE_VOLTS, "max_volts": MAX_VOLTS, "repeat_max": REPEAT_MAX, "max_times": MAX_TIMES,
+            "time_limit": TIME_LIMIT, "settle": SETTLE_S}
 
 
 def to_json(p: Program) -> dict:
