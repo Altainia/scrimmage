@@ -82,7 +82,7 @@ def test_without_a_shooter(robot):
                   "stage": [{"name": "feeder", "part": "hopper_floor", "path_length": 0.3}]}
     assert _settings(c)["present"] is True
     assert c.post("/api/robot/undo")[1]["ok"] is True
-    assert cfg.read_text() == text
+    assert cfg.read_text(encoding="utf-8") == text
     _refused(edit(action="add", part="drive"), "[shooter]/part")
     _refused(edit(action="add", part="nope"), "[shooter]/part")
 
@@ -103,7 +103,7 @@ def test_remove_the_section(robot):
     assert r["ok"] is False and "preload" in r["errors"][0]["message"], r
     c2, cfg2, edit2 = robot(PRACTICE.replace("preload = 8", "preload = 0"))
     assert edit2(action="remove")["ok"] is True
-    text = cfg2.read_text()
+    text = cfg2.read_text(encoding="utf-8")
     assert "shooter" not in _raw(cfg2) and "[shooter" not in text
     assert c2.post("/api/robot/undo")[1]["ok"] is True
     assert _raw(cfg2)["shooter"]["stage"][1]["name"] == "feeder"
@@ -113,7 +113,7 @@ def test_hopper_capacity(robot):
     c, cfg, edit = robot()
     assert edit(action="set", key="hopper.capacity", value=16)["ok"] is True
     assert _raw(cfg)["shooter"]["hopper"] == {"capacity": 16}
-    assert "capacity = 16             # the 8 preloaded" in cfg.read_text()   # its comment kept
+    assert "capacity = 16             # the 8 preloaded" in cfg.read_text(encoding="utf-8")   # its comment kept
     _refused(edit(action="set", key="hopper.capacity", value=2.5), "[shooter]/hopper.capacity")
     _refused(edit(action="set", key="hopper.capacity", value=-1), "[shooter]/hopper.capacity")
     # fewer than the 8 preloaded: the loader's refusal, on the same field
