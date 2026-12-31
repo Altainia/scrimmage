@@ -54,9 +54,23 @@ error.
    starts**). That writes the robot's `[range]`: which range file and which start. On the 2026 field the start picker
    also has **No balls on the floor**. The other `[range]` keys, such as `preload`, are typed in the robot file
    ([`[range]`](../reference/range-file.md#range)).
-3. Type a `[shooter]` table in the robot file, naming the launcher part, its lanes, the stages and the intake
-   ([`[shooter]`](../reference/range-file.md#shooter)). The app has no editor for the rest of it
-   ([#338](https://github.com/Altainia/scrimmage/issues/338)). A
+3. In the Robot tab's **Shooter** section (under the inspector), pick the launcher part and press **Add a
+   shooter**. That writes the robot's `[shooter]` with one stage on a roller. Then, in the same section:
+   - **Balls the robot holds**: the hopper's capacity, the whole robot's (empty: the default).
+   - **Stages, from the hopper to the launcher**: each stage's name, the stock roller or flywheel that carries the
+     balls, and its path length. **Add stage**, **Remove** and the arrows add, remove and reorder them.
+   - **Intake zone**: **Add intake zone** puts a box on a roller no stage uses, centered on it. Set its roller, the
+     mount it rides on (**Rides on**), its center and size (in that mount's directions), its rate and its least
+     surface speed. The 3D view draws the zone; turn on **Zone handles** there and drag the arrows to move it and
+     the squares to size it. Each drag is one change, and Undo takes it back.
+   - **Beam breaks**: **Add beam break** puts one at the hopper on the first DIO channel nothing else uses. Pick where
+     it is (the hopper, a stage, the launcher), how far along a stage, the lane, the DIO channel and whether it is
+     active low.
+
+   Lengths are in the Units setting. Each change is checked as the robot file is checked when it loads, and a
+   refusal shows beside the box it is about. **Set in the file** lists the keys the section doesn't edit yet (lanes,
+   wheels, hood, air, `setup`, `fit` and the Bench idea ends): change those in the robot file
+   ([`[shooter]`](../reference/range-file.md#shooter)). **Remove shooter** takes the whole section out. A
    [Bench idea part](../reference/range-file.md#bench-ideas-at-the-ends-of-the-path) can stand at either end: in its
    inspector, **Hand-off** › **Feeds the shooter's path** makes it the intake, and **Fed by the shooter's path** the
    launcher. The Bench tab's **Fit for a robot…** makes the

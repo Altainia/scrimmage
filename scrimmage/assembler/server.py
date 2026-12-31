@@ -333,10 +333,17 @@ Robot (`/api/robot/*`):
         inspection_settings: [inspection] as written, {present, season, battery_mass, bumper_mass (kg; null when left
         out), seasons (newest first), field_season (the season with none set), defaults: {battery_mass, bumper_mass}
         (the estimates)}; null while the file doesn't parse.
+        shooter_settings: the Shooter section's [shooter] (shooter_edits.settings): {present, editable, launchers
+        [{name, kind}], spinners, rollers, mounts, intake_default_speed, and with a [shooter]: kind, part, hopper
+        {capacity, default}, stages [{name, part, path_length}], intake ({part, at, pos, size, rate,
+        min_surface_speed} or null), beam_breaks [{at, fraction, lane, dio, active_low}], lanes (a count), read_only
+        [{key, text}], intake_part, launcher_part} (null for a key left out); null while the file doesn't parse.
   GET  /api/robot/view             -> model_view of the current world (com: the robot's CG in the world, for the 3D
         view's CG marker), or {} when read-only/invalid. A robot with a Bench idea part also has ideas: [{instance,
         boxes: [{kind: "inlet"|"outlet", name, size (half sizes, m), pos, quat (world, start pose), mover, lpos,
         lquat (in the mover's frame, as a geom's)}]}], inlets first; a robot without one has no ideas key.
+        A robot with a [shooter.intake] also has intake_zone: {pos, quat, size (full, m), origin, axes (its mount's
+        frame)} in the world at the start pose (app_robot._intake_zone); one without has no intake_zone key.
   GET  /api/robot/library          -> {stock, folders, ideas}; folders lists each part folder (a folder holding part.toml)
         in the config's directory, in its parts/ subfolder, and in any added folders, once each: {name, path,
         slots, mounts, error, cad} (cad: {import_id, part, attach} from its import-origin.toml when it was built
@@ -378,6 +385,11 @@ Robot (`/api/robot/*`):
         inspection {on} or {key, value}   [inspection]: on adds the (empty) section or removes it with what it holds;
                 key season / battery_mass / bumper_mass (kg), null removes it and keeps the section. Field errors
                 inspection/on, inspection/<key>
+        shooter {action, ...}   [shooter] (shooter_edits.apply): add {part}, remove, set {key, value} or {values:
+                {key: value}} (hopper.capacity, stage.<i>.<name|part|path_length>, intake.<key>,
+                beam_break.<i>.<key>; null removes the key), add_stage, remove_stage {index}, move_stage {index, to},
+                add_intake, remove_intake, add_beam, remove_beam {index}. Field errors [shooter]/<key path> (the
+                loader's too), [shooter]/section
         match {key, value}   a [match] key of the robot config (station / fms / timer / auto_seconds /
                 teleop_seconds), the robot code panel's Match settings; null removes it, and the table with its last
                 key. Field errors match and match.<key>; a value the loader refuses is its error, nothing written

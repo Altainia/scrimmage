@@ -119,11 +119,13 @@ def _parse_piece(sec: dict, built) -> PieceShooterConfig:
     name = sec.get("part")
     by_name = {i.name: i for i in built.instances}
     if not isinstance(name, str) or name not in by_name:
-        raise _err(i18n.t("part {name}: no such part; parts: {parts}", name=repr(name), parts=', '.join(by_name)))
+        raise _err(i18n.t("part {name}: no such part; parts: {parts}", name=repr(name), parts=', '.join(by_name)),
+                   "part")
     inst = by_name[name]
     if inst.source != "stock pinch_shooter":
         raise _err(i18n.t("part {name} is a {source} part; a piece shooter ({kind_setting}) runs in a stock "
-                          "pinch_shooter part", name=repr(name), source=inst.source, kind_setting="kind = \"piece\""))
+                          "pinch_shooter part", name=repr(name), source=inst.source, kind_setting="kind = \"piece\""),
+                   "part")
     kind = _piece_kind(sec, rng)
     p = inst.stock_params
     box = piece_box(kind)

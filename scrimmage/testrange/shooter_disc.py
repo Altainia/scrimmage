@@ -137,11 +137,13 @@ def _parse_disc(sec: dict, built, cfg_dir: Path | None) -> DiscShooterConfig:
     name = sec.get("part")
     by_name = {i.name: i for i in built.instances}
     if not isinstance(name, str) or name not in by_name:
-        raise _err(i18n.t("part {name}: no such part; parts: {parts}", name=repr(name), parts=', '.join(by_name)))
+        raise _err(i18n.t("part {name}: no such part; parts: {parts}", name=repr(name), parts=', '.join(by_name)),
+                   "part")
     inst = by_name[name]
     if inst.source != "stock disc_shooter":
         raise _err(i18n.t("part {name} is a {source} part; a disc shooter ({kind_setting}) runs in a stock "
-                          "disc_shooter part", name=repr(name), source=inst.source, kind_setting="kind = \"disc\""))
+                          "disc_shooter part", name=repr(name), source=inst.source, kind_setting="kind = \"disc\""),
+                   "part")
     p = inst.stock_params
     if not math.isclose(p["channel_width"], rng.disc.diameter, abs_tol=1e-9):
         raise _err(i18n.t("part {name}: channel_width {channel_width} isn't the diameter of the range's disc "

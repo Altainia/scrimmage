@@ -402,9 +402,12 @@ function renderErrors() {
       inst ? h("button", { type: "button", class: "linklike", onclick: () => select(inst), text: inst }) : null,
       h("span", { text: inst ? String(e.message).replace(/^parts\[\d+\] '[^']*': /, "") : e.message })));
   };
-  for (const e of leftover.errors) add(e, "error");
+  // a [shooter] mistake is shown in the Shooter section (shooter.js), beside its field, while the section shows
+  const inShooter = (e) => String(e.field || "").startsWith("[shooter]/") && $("#shooter") && !$("#shooter").hidden;
+  for (const e of leftover.errors) if (!inShooter(e)) add(e, "error");
   for (const w of leftover.warnings) add(w, "warning");
   box.hidden = !box.children.length;
+  window.dispatchEvent(new CustomEvent("scrimmage:errors"));
 }
 
 function renderSaved() {
@@ -813,6 +816,11 @@ function bootRobot() {
   import("./code.js").then((m) => m.initCode()).catch((e) => {
     console.error(e);
     notice(t("The robot code panel failed to load: {why}", { why: e.message || e }), "error");
+  });
+  // the Shooter section, under the inspector, likewise
+  import("./shooter.js").then((m) => m.initShooter()).catch((e) => {
+    console.error(e);
+    notice(t("The Shooter section failed to load: {why}", { why: e.message || e }), "error");
   });
   // the Inspection section, under the inspector, likewise
   import("./inspection.js").then((m) => m.initInspection()).catch((e) => {

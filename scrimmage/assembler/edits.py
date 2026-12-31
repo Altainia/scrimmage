@@ -179,12 +179,14 @@ def rename_part(doc, old: str, new: str) -> None:
         b = sn.get("body") if isinstance(sn, dict) else None
         if isinstance(b, str) and b.split(".", 1)[0] == old and "." in b:
             _set_value(sn, "body", new + b[len(old):])
-    # [shooter] intake_part / launcher_part name a Bench idea part
+    # [shooter] intake_part / launcher_part name a Bench idea part; its part, stages and intake name stock parts
     shooter = doc.get("shooter")
     if isinstance(shooter, dict):
         for key in ("intake_part", "launcher_part"):
             if shooter.get(key) == old:
                 _set_value(shooter, key, new)
+    from .shooter_edits import follow_rename     # here: shooter_edits imports this module
+    follow_rename(doc, old, new)
 
 
 HANDOFF_ROLES = ("feeds", "fed", None)    # intake_part, launcher_part, neither
