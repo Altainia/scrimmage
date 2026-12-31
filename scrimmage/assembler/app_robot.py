@@ -15,7 +15,7 @@ from .. import i18n, teamfolders
 from ..inspection.report import line_dict
 from ..bench.spec import BenchError, load_bench
 from ..parts.assemble import PLACEMENT_KEYS, bench_path
-from . import edits, library, snap, validate
+from . import edits, library, scenario_edits, snap, validate
 from .doc import FileChanged
 from .edits import EditError
 from .live import LiveError, UnsavedRecording
@@ -413,6 +413,8 @@ class RobotMixin:
             return lambda doc: edits.set_practice(doc, b.get("mode"))
         if op == "battery":
             return lambda doc: edits.set_battery(doc, {k: b[k] for k in ("nominal_voltage", "resistance") if k in b})
+        if op == "match":    # the config's [match], as the scenario's row edits its own
+            return lambda doc: scenario_edits.set_match(doc, b.get("key"), b.get("value"), where="match")
         if op == "match_devices":
             return lambda doc: edits.match_devices(doc, b.get("matches"))
         if op == "motor":
@@ -445,7 +447,7 @@ class RobotMixin:
             fn = lambda doc: removed.extend(edits.set_handoff(doc, name, b.get("role")))  # noqa: E731
             fn.removed = removed      # what the committed edit removed, for its answer
             return fn
-        raise ApiError(400, i18n.t("unknown op {op} (add, remove, rename, attach, params, ids, start, practice, battery, match_devices, motor, handoff, snap)",
+        raise ApiError(400, i18n.t("unknown op {op} (add, remove, rename, attach, params, ids, start, practice, battery, match, match_devices, motor, handoff, snap)",
                                    op=repr(op)))
 
     def edit(self, body: dict) -> tuple[int, dict]:

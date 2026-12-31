@@ -47,7 +47,9 @@ const MAX_AXES = 12, MAX_BUTTONS = 32, MAX_POVS = 12;   // what the server takes
 const MODES = ["teleop", "auto", "utility"];
 const RTF_WINDOW = 1000;          // ms of wall time the real-time factor is measured over
 const MODE_SETTLE = 1000;         // ms a mode sent from this page outranks an older chosen_mode from the server
-const MATCH_CONTROLS = { station: "#drive-station", fms: "#drive-fms", timer: "#drive-timer", game_data: "#drive-game-data" };
+const MATCH_CONTROLS = { station: "#drive-station", fms: "#drive-fms", timer: "#drive-timer", game_data: "#drive-game-data",
+                         auto_seconds: "#drive-auto_seconds", teleop_seconds: "#drive-teleop_seconds" };
+const LENGTHS = { auto_seconds: () => t("Auto length"), teleop_seconds: () => t("Teleop length") };
 // What is off while the FRC Driver Station app drives, and why (the tooltips); the server refuses these commands too.
 const realDsWhy = () => t("The FRC Driver Station app is driving: use it instead");
 const realDsNoPause = () => t("The FRC Driver Station runs the robot in real time, so it can't be paused");
@@ -421,6 +423,18 @@ function sendMatch(key, value) {
   if (cmd("match", { [key]: value })) drive.matchSent[key] = { value, at: performance.now() };
 }
 
+// A length box: a positive number of seconds goes to the session (it counts from the next time the phase starts);
+// an empty box, or anything else, gets the session's length back and nothing is sent.
+function sendLength(key, el) {
+  const v = Number(el.value), label = LENGTHS[key]();
+  if (!el.validity.badInput && el.value.trim() !== "" && v > 0) { sendMatch(key, v); return; }
+  if (el.validity.badInput) notice(t("{label} must be a number", { label }), "warn");
+  else if (el.value.trim() !== "") notice(t("{key} must be a positive number of seconds, not {value}", { key: label, value: el.value }), "warn");
+  const m = isLive(drive.state) && drive.state.match;
+  const sent = drive.matchSent[key];
+  el.value = sent ? sent.value : m ? m[key] : "";
+}
+
 // The station the next Start begins at: the one picked, else the config's.
 const chosenStation = () => drive.stationChoice || drive.stationDefault;
 
@@ -456,6 +470,7 @@ function renderMatch(s) {
     if (drive.view) drive.view.setStation(viewStation(s));
     $("#drive-fms").checked = !!m.fms;
     $("#drive-game-data").value = shown ? m.game_data : "";
+    for (const key of Object.keys(LENGTHS)) $(MATCH_CONTROLS[key]).value = "";   // the app times its own match
     return;
   }
   $("#drive-timer").indeterminate = false;
@@ -993,6 +1008,7 @@ export function initDrive() {
   });
   for (const key of ["fms", "timer"]) $(MATCH_CONTROLS[key]).addEventListener("change", (e) => sendMatch(key, e.target.checked));
   $("#drive-game-data").addEventListener("change", (e) => sendMatch("game_data", e.target.value));
+  for (const key of Object.keys(LENGTHS)) $(MATCH_CONTROLS[key]).addEventListener("change", (e) => sendLength(key, e.target));
   $("#drive-enable").addEventListener("click", () => cmd("enable"));
   $("#drive-disable").addEventListener("click", () => cmd("disable"));
   $("#drive-pause").addEventListener("click", () => cmd(drive.state && drive.state.paused ? "resume" : "pause"));

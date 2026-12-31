@@ -385,10 +385,39 @@ def test_the_match_controls_start_from_the_config_and_set_the_station(drive_page
     stop(page)
 
 
+def test_the_auto_and_teleop_lengths_are_set_in_the_match_section(drive_page, tmp_path):
+    cfg = config_copy(tmp_path)
+    cfg.write_text(cfg.read_text() + '\n[match]\ntimer = true\nauto_seconds = 15\n')
+    page = drive_page(cfg)
+    assert page.is_disabled("#drive-auto_seconds") and page.is_disabled("#drive-teleop_seconds")
+    start(page)
+    page.wait_for_function("document.querySelector('#drive-auto_seconds').value === '15'")
+    assert page.input_value("#drive-teleop_seconds") == "140"
+    page.fill("#drive-teleop_seconds", "90")
+    page.press("#drive-teleop_seconds", "Tab")
+    page.wait_for_function("__scrimmage.live.state.match.teleop_seconds === 90")
+    page.fill("#drive-auto_seconds", "25")
+    page.press("#drive-auto_seconds", "Tab")
+    page.wait_for_function("__scrimmage.live.state.match.auto_seconds === 25")
+    # an emptied box, or a length of 0, gets the session's length back and sends nothing
+    for bad in ("", "0"):
+        page.fill("#drive-auto_seconds", bad)
+        page.press("#drive-auto_seconds", "Tab")
+        page.wait_for_function("document.querySelector('#drive-auto_seconds').value === '25'")
+    assert page.evaluate("__scrimmage.live.state.match.auto_seconds") == 25
+    page.click("[data-key='mode-teleop']")
+    page.click("#drive-enable")
+    page.wait_for_function("(() => { const m = __scrimmage.live.state.readouts.match; "
+                           "return m.match_time > 80 && m.match_time <= 90; })()")
+    page.click("#drive-disable")
+    stop(page)
+
+
 # ---- the FRC Driver Station app drives (sub-project 28) -------------------------------------------------------
 
 REAL_DS_OFF = ["[data-key='mode-teleop']", "[data-key='mode-auto']", "[data-key='mode-utility']", "#drive-enable",
                "#drive-disable", "#drive-station", "#drive-fms", "#drive-timer", "#drive-game-data", "#drive-port-0",
+                "#drive-auto_seconds", "#drive-teleop_seconds",
                "#drive-pause", "#drive-step", "#drive-record", "#drive-ds-source"]
 
 

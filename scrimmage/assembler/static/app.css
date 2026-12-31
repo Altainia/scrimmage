@@ -750,6 +750,8 @@ dialog.run-viewer { width: auto; max-width: 94vw; max-height: 92vh; }
 .ds-disable-btn:not(:disabled) { color: var(--error); border-color: var(--error-line); font-weight: 600; }
 .ds-match { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 8px; align-items: center; width: 100%; }
 .ds-match select, .ds-match input { width: 100%; font-size: 12px; padding: 2px 4px; }
+.ds-match .with-unit { flex-wrap: nowrap; }
+.ds-match .with-unit input { min-width: 0; }
 .ds-match-checks { gap: 12px; flex-wrap: wrap; }
 .ds-match-checks .check-label { font-size: 12.5px; padding-top: 0; }
 .drive-ports { display: flex; flex-direction: column; gap: 6px; width: 100%; }
@@ -1142,6 +1144,8 @@ body.on-start .tab-panel, body.on-start #undo, body.on-start #redo { display: no
 .code-more > .hint { margin: 6px 0 10px; }
 .code-field { margin-bottom: 10px; }
 .code-field input { width: 8em; }
+#code-match-auto_seconds, #code-match-teleop_seconds { width: 11em; }
+.code-more-title { margin: 14px 0 0; font-size: 13px; }
 /* the inspector's brake / coast and invert */
 .motor-settings { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line); display: flex; flex-direction: column; gap: 4px; }
 .motor-set { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }

@@ -190,7 +190,9 @@ line while any don't match. The same notes go into a scenario's `report.md`, `re
 **Brake or coast, and invert.** Scrimmage can't read these from your code, so each motor slot in the inspector has
 **When stopped** (Default, Brake or Coast) and **Invert (turn the other way)**. Each change is one edit.
 
-**More settings** at the foot of the panel holds the battery's voltage and resistance (`[battery]`).
+**More settings** at the foot of the panel holds the battery's voltage and resistance (`[battery]`) and, under
+**Match**, the station, FMS attached, match timer, Auto length and Teleop length that sessions start with (`[match]`,
+see [match data](match.md#in-the-robot-tab)).
 
 **Team folders.** A path in a robot file can say `{cad}` or `{code}`; **Settings → Team folders** sets where those are
 on this computer (or `SCRIMMAGE_CAD` and `SCRIMMAGE_CODE`, which win). If the open

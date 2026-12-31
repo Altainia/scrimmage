@@ -62,15 +62,15 @@ The controls are in the left column.
   typing never drives the robot or enables it) and while the Save dialog is open.
 - **Joysticks:** ports 0 to 5, each set to None, the Keyboard or a gamepad (below). Small bars show each port's
   axes and buttons, so you can see what the robot is being sent.
-- **Match:** the **Station** menu (red1 to blue3), the **Game data** box, and the **FMS attached** and **Match timer**
-  checkboxes. They start at the robot config's `[match]` when you press Start. The Station menu also works while
-  the robot is stopped: it picks the station the next Start begins at, and the Driver station camera moves there.
-  After a session, it keeps that session's station. (When the FRC Driver Station app drives, the app sets the
-  station.) The station, FMS and timer reach the robot at once. The game data box works like the real
-  Driver Station's: the robot gets it each time it is enabled in Teleop, and a change made while it is enabled in
-  Teleop is sent when you press **Enter** or leave the box. The Auto and Teleop lengths are set in a text editor, as
-  `auto_seconds` and `teleop_seconds` in the config's `[match]` ([#179](https://github.com/Altainia/scrimmage/issues/179)). See
-  [match data](match.md#in-the-drive-tab).
+- **Match:** the **Station** menu (red1 to blue3), the **Game data** box, the **Auto length** and **Teleop length**
+  boxes, and the **FMS attached** and **Match timer** checkboxes. They start at the robot config's `[match]` when
+  you press Start. The Station menu also works while the robot is stopped: it picks the station the next Start
+  begins at, and the Driver station camera moves there. After a session, it keeps that session's station. (When the
+  FRC Driver Station app drives, the app sets the station.) The station, FMS and timer reach the robot at once. The
+  game data box works like the real Driver Station's: the robot gets it each time it is enabled in Teleop, and a
+  change made while it is enabled in Teleop is sent when you press **Enter** or leave the box. The Auto and Teleop
+  lengths are in seconds, and a new one counts from the next time that phase starts. To change what a session starts
+  with, set the config's `[match]` in the Robot tab. See [match data](match.md#in-the-drive-tab).
 
 ## Keyboard and gamepad
 
@@ -187,7 +187,7 @@ same names the scenario checks use.
 1. Press **Record**. Everything from the next robot step is recorded: the joystick inputs of every port and the mode
    changes (a new scenario step starts each time the effective mode changes, including Enable and Disable, and each
    time the robot's game data changes). The match settings you have when you press Record become the scenario's
-   `[match]`: station, FMS and timer changes made during the recording aren't saved, so set them before Record.
+   `[match]`: station, FMS, timer and length changes made during the recording aren't saved, so set them before Record.
 2. Drive. Press **Record** again to stop.
 3. Press **Save as scenario…**, enter a file name (for example `scenarios/my_drive.toml`) and Save. A scenario
    that exists is not overwritten unless you confirm, and only an earlier recording is ever replaced (a scenario

@@ -20,7 +20,9 @@ Contents: [The keys](#the-keys), [A match, step by step](#a-match-step-by-step),
 
 ## The keys
 
-A `[match]` table can go in a robot config and in a scenario. All of its keys are optional:
+A `[match]` table can go in a robot config and in a scenario. All of its keys are optional. In the app, set the
+config's on the Robot tab ([In the Robot tab](#in-the-robot-tab)) and a scenario's in the Scenario tab
+([In the scenario editor](#in-the-scenario-editor)):
 
 | Key | Default | What it does | Robot code reads it with |
 |---|---|---|---|
@@ -151,30 +153,36 @@ if alliance == Alliance.RED and game_data.startswith("R"):
 
 `examples/robotpy_hubshift/robot.py` has a whole `is_hub_active()`, written from WPILib's 2026 example.
 
+## In the Robot tab
+
+To set what every session with this robot starts with, open the **Robot** tab, press **Robot code** above the 3D view,
+and open **More settings** at the foot of the panel. Under **Match** are **Station**, **FMS attached**,
+**Match timer**, **Auto length** and **Teleop length**: the robot file's `[match]`. A setting left empty (its menu at
+"(the default)") leaves the key out. Each change is saved to the file at once, and **Undo** takes it back. A session
+already running keeps what it started with.
+
 ## In the Drive tab
 
-The Driver Station column has a **Match** section: a **Station** menu, a **Game data** box, and **FMS attached** and
-**Match timer** checkboxes. They start at the config's `[match]` when you press **Start**, and work while the
-session is live.
+The Driver Station column has a **Match** section: a **Station** menu, a **Game data** box, **Auto length** and
+**Teleop length** boxes, and **FMS attached** and **Match timer** checkboxes. They start at the config's `[match]` when
+you press **Start**, and work while the session is live.
 
 - **Station, FMS attached and Match timer** reach the robot at once.
 - **The Game data box** works like the real Driver Station's: the robot gets it each time it is enabled in Teleop.
   If you change the box while the robot is enabled in Teleop, the new value is sent when you press **Enter** or
   leave the box. Changed while disabled or in Auto, it waits for the next Teleop enable.
 - **The HUD** over the live view shows the match time (`match 128.4 s`) while the timer is on.
-- **No length fields:** the Drive tab has no fields for the Auto and Teleop lengths
-  ([#179](https://github.com/Altainia/scrimmage/issues/179)). Set them for a scenario in the Scenario tab's **Match** row (see
-  [In the scenario editor](#in-the-scenario-editor)), or put `auto_seconds` and `teleop_seconds` in the config's
-  `[match]`.
+- **Auto length and Teleop length** are in seconds. A new length counts from the next time that phase starts, with
+  the match timer on. An empty box, or a length of 0 or less, gets the session's length back.
 - **A restart keeps the match:** when the robot code panel restarts a running robot on new IDs, the station, FMS,
-  timer and game data box stay, and the robot gets its game data back. **Start** (and **Restart** after an error,
-  which starts a new session) goes back to the config's `[match]` with an empty box.
+  timer, lengths and game data box stay, and the robot gets its game data back. **Start** (and **Restart** after an
+  error, which starts a new session) goes back to the config's `[match]` with an empty box.
 
 **Recording.** A recording saves the match too:
 
 - The saved scenario gets a `[match]` with the station, FMS and timer settings you had when you pressed **Record**
   (every setting that differs from the default or from the config's, so a replay hears the same match).
-- Station, FMS and timer changes you make during a recording **aren't saved**
+- Station, FMS, timer and length changes you make during a recording **aren't saved**
   ([#283](https://github.com/Altainia/scrimmage/issues/283)). Set them before you press **Record**.
 - Each time the robot's game data changes, a new recorded step starts, with that step's `game_data`.
 
