@@ -185,6 +185,8 @@ def test_iss_calls_postinstall_with_its_arguments():
     assert len(uninstall) == 1
     assert uninstall[0]["filename"] == r"{app}\python\python.exe"
     assert re.search(r'"\{app\}\\postinstall\.py" uninstall --root "\{app\}"', uninstall[0]["parameters"])
+    # Claude Code's server entry leaves Documents\Scrimmage\.mcp.json (#303)
+    assert re.search(r'uninstall --root "\{app\}" --documents "\{userdocs\}"', uninstall[0]["parameters"])
     assert uninstall[0].get("runonceid")
     # after a failed update there is no python.exe: no "Unable to execute file" on uninstall
     assert "skipifdoesntexist" in uninstall[0]["flags"].split()
@@ -769,6 +771,11 @@ def test_workflow_smoke_tests_install_and_uninstall():
     assert 'import scrimmage_lockstep' in text
     assert 'GetFolderPath("MyDocuments")) "Scrimmage"' in text and r'"$docs\examples"' in text
     assert "unins000.exe" in text
+    # Claude Code's files in Documents\Scrimmage (#303): there after the install, the server entry gone after uninstall
+    smoke_run = text[text.index('/COMPONENTS="scrimmage,robot,freecad"'):]
+    assert r'"$docs\.mcp.json"' in smoke_run[:smoke_run.index("import scrimmage_lockstep")]
+    assert r'"$docs\.claude\settings.json"' in smoke_run[:smoke_run.index("import scrimmage_lockstep")]
+    assert r'"$docs\.mcp.json"' in text[text.index("unins000.exe"):]
     # the Scrimmage shortcut runs the private Python (Ruling W14)
     assert '"-s -P -m scrimmage edit"' in text and "CreateShortcut(" in text
     # an update with Robot code unticked, between the install's checks and the uninstall

@@ -101,6 +101,12 @@ jobs:
           if (-not ($by.scrimmage -ieq "$dir\python\Scripts\scrimmage.exe")) { throw "INSTALLED_BY.json names $($by.scrimmage), not $dir\python\Scripts\scrimmage.exe" }
           if ((Get-ItemProperty $installerKey).OfferedParts -notmatch "freecad") { throw "OfferedParts doesn't list freecad after the install" }
 
+          # Claude Code started in Documents\Scrimmage finds this Scrimmage's MCP server, approved, with the bench tools allowed (#303)
+          $mcp = Get-Content -Raw -Encoding utf8 -LiteralPath "$docs\.mcp.json" | ConvertFrom-Json
+          if (-not ($mcp.mcpServers.scrimmage.command -ieq "$dir\python\python.exe")) { throw ".mcp.json's scrimmage server runs $($mcp.mcpServers.scrimmage.command), not $dir\python\python.exe" }
+          $claude = Get-Content -Raw -Encoding utf8 -LiteralPath "$docs\.claude\settings.json" | ConvertFrom-Json
+          if ($claude.enabledMcpjsonServers -notcontains "scrimmage" -or $claude.permissions.allow -notcontains "mcp__scrimmage__bench_*") { throw ".claude\settings.json doesn't approve the scrimmage server and its bench tools" }
+
           $env:PYTHONNOUSERSITE = "1"
           & "$dir\python\Scripts\scrimmage.exe" bench run "$dir\app\examples\bench\pinch_car.toml"
           if ($LASTEXITCODE -ne 0) { throw "scrimmage bench run failed ($LASTEXITCODE)" }
@@ -216,6 +222,7 @@ jobs:
           if (Test-Path $menu) { throw "the Start menu folder $menu is still there after the uninstall" }
           if (Test-Path -LiteralPath $desktop) { throw "the desktop shortcut is still there after the uninstall" }
           if (-not (Test-Path "$docs\examples")) { throw "the uninstall removed $docs" }
+          if (Test-Path -LiteralPath "$docs\.mcp.json") { throw "$docs\.mcp.json is still there after the uninstall (it held only the scrimmage server)" }
           if (Test-Path -LiteralPath $addOn) { throw "$addOn is still there after the uninstall" }
           if (Test-Path -LiteralPath "HKCU:\Software\Scrimmage") { throw "HKCU:\Software\Scrimmage is still there after the uninstall" }
           Write-Output "installed, ran, updated, changed parts, uninstalled; $docs stays"

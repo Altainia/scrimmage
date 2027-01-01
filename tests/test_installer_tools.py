@@ -568,10 +568,15 @@ def test_end_to_end_stage_install_update(tmp_path, build, short_home):
     assert not package.parent.exists() and status() == ""
     modify("freecad", "")
     assert package.is_file() and "freecad" in status()
+    # Claude Code in Documents\Scrimmage finds this Scrimmage's server (#303), and uninstall takes it out
+    mcp = documents / "Scrimmage" / ".mcp.json"
+    assert json.loads(mcp.read_text(encoding="utf-8"))["mcpServers"]["scrimmage"]["command"] == str(python)
+    assert (documents / "Scrimmage" / ".claude" / "settings.json").is_file()
     r = postinstall_run("uninstall", "--root", str(root), "--plugins-to", str(home / "plugins"), "--freecad-to",
-                        str(freecad_to), "--key", f"ScrimmageInventorTest-{uuid.uuid4().hex[:8]}")
+                        str(freecad_to), "--key", f"ScrimmageInventorTest-{uuid.uuid4().hex[:8]}",
+                        "--documents", str(documents))
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
-    assert not package.parent.exists()
+    assert not package.parent.exists() and not mcp.exists()
 
 
 _DRIVER = r'''
