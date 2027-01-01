@@ -6,7 +6,7 @@ module_inset 0.096 m): an approach angle of atan(0.02 / 0.176) = 6.5 deg. At 1 m
 The sweeps here raise the bumpers to CLEARANCE, 0.06 m: atan(0.06 / 0.176) = 18.8 deg, which clears the 15 deg ramp
 outright. test_default_bumpers_stop_against_the_bump pins the stock chassis's limit. The angle only says when the
 bumper touches the ramp: measured (docs/guide/terrain.md), bumpers from about 0.022 m up ride up it, but at 1 m/s the
-HDPE's grip can't drag a robot with less than about 0.056 m of clearance over the crest
+HDPE's grip can't drag a robot with less than about 0.046 m of clearance over the crest
 (test_low_bumpers_ride_up_the_ramp_and_hang_on_the_crest pins 0.03 m).
 """
 
@@ -158,6 +158,14 @@ def test_low_bumpers_ride_up_the_ramp_and_hang_on_the_crest(tmp_path):
     slow, faster = sweep(bump_config(tmp_path, clearance=0.03), "bump", [1.0, 1.5], {}, Limits()).rows
     assert not slow.crossed and slow.peak_pitch < -13.0           # nose up: the whole front climbed the ramp
     assert faster.crossed
+
+
+def test_bumpers_slide_over_the_crest_with_their_own_friction(tmp_path):
+    """Bumpers 0.05 m up, under the breakover clearance, brush the crest: they slide across it with their own 0.3, not
+    the HDPE's 0.6, so at 1 m/s the wheels drag the robot over (it hung there while the bumpers had 0.6). Measured,
+    the robot hangs up to about 0.045 m (docs/guide/terrain.md)."""
+    row, = sweep(bump_config(tmp_path, clearance=0.05), "bump", [1.0], {}, Limits()).rows
+    assert row.crossed and not row.stranded
 
 
 def test_cli_writes_csv_and_md(tmp_path, capsys):

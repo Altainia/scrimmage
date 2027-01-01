@@ -63,8 +63,8 @@ ramp it can't crawl up).
 
 | speed (m/s) | peak gap (m) | air time (s) | landing (m) | peak pitch (deg) | peak roll (deg) | peak tilt (deg) | tipped | stranded | landed on balls | crossed | pass |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 0.012 | 0.029 | 0.43 | 16.4 | 0.1 | 16.4 | no | no | no | yes | yes |
-| 1.5 | 0.012 | 0.061 | 0.51 | 20.0 | -0.3 | 20.0 | no | no | no | yes | yes |
+| 1 | 0.012 | 0.029 | 0.43 | 16.5 | -0.0 | 16.5 | no | no | no | yes | yes |
+| 1.5 | 0.011 | 0.057 | 0.51 | 19.6 | 0.1 | 19.6 | no | no | no | yes | yes |
 | 2 | 0.012 | 0.077 | 0.57 | 21.3 | -0.5 | 21.3 | no | no | no | yes | yes |
 | 2.5 | 0.011 | 0.055 | 0.57 | 21.1 | 0.8 | 21.1 | no | no | no | yes | yes |
 | 3 | 0.046 | 0.128 | 0.74 | 21.0 | -0.9 | 21.0 | no | no | no | yes | yes |

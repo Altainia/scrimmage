@@ -17,9 +17,12 @@ ROOT = Path(__file__).resolve().parent.parent
 PROJECT = ROOT / "examples" / "java_fastmode"
 BUMP = ROOT / "scenarios" / "fastmode_bump.toml"
 ELEVATOR_UP = ROOT / "scenarios" / "fastmode_bump_elevator_up.toml"
-# Faster than the sample's 2 m/s. The sweep's limit is 2 m/s (0.058 m of gap at 2.25, 0.084 at 2.5), but its driver
-# holds speed up the ramp with no torque limit, and the sample's drive doesn't: commanded 2.5 m/s, it slows to about
-# 2 m/s on the climb and still passes (0.043 m). At 3 m/s it leaves the ground by 0.082 m and doesn't tip.
+# Faster than the sample's 2 m/s. Measured on WPILib 2026, before treads took the BUMP's HDPE friction (#352): the
+# sweep's limit was 2 m/s (0.058 m of gap at 2.25, 0.084 at 2.5), but its driver holds speed up the ramp with no torque
+# limit, and the sample's drive doesn't: commanded 2.5 m/s, it slowed to about 2 m/s on the climb and still passed
+# (0.043 m). At 3 m/s it left the ground by 0.082 m and didn't tip. Since #352 the sweep's limit is 3 m/s (0.041 m at
+# 3, 0.072 at 3.25, 0.080 at 3.5, tipped at 3.75), so 3 m/s may pass now: measure TOO_FAST again once #290 lets this
+# run (#355).
 TOO_FAST = 3.0
 GAP_CHECK = "always robot.ground_gap"
 # the sample is a WPILib 2026 project on Phoenix 6 (with AdvantageKit, PathPlanner and Studica)

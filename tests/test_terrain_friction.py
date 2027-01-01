@@ -1,8 +1,10 @@
-"""A tread on a field element gets the element's friction (the 2026 BUMP's HDPE), not the larger of the two.
+"""A tread on a field element gets the element's friction (the 2026 BUMP's HDPE), not the larger of the two; a bumper
+gets its own.
 
 MuJoCo combines two geoms' frictions by taking the larger, so a 1.2 tread on the 0.6 BUMP would grip it as it does
-the carpet. Each tread and element ground surface is an explicit contact pair instead (build_elements.pair_treads):
-the contact MuJoCo would make, but with the element's sliding friction. Balls, bumpers and the carpet are as before.
+the carpet, and a 0.3 bumper would slide on it with 0.6. Each tread, each bumper and each element ground surface is
+an explicit contact pair instead (build_elements.pair_treads): the contact MuJoCo would make, but with the element's
+sliding friction for a tread and the bumper's own for a bumper. Balls and the carpet are as before.
 """
 
 from __future__ import annotations
@@ -16,13 +18,14 @@ import pytest
 
 from range_fixtures import range_cfg
 from scrimmage.protocol import HalState
-from scrimmage.testrange.build_elements import ELEMENT_GROUP
+from scrimmage.testrange.build_elements import ELEMENT_GROUP, mix_tread_pairs, pair_treads
 from scrimmage.world import World
 from test_terrain_physics import (COASTING_KITBOT, G, TOE_X, lock_joint, onto_slope, ramp_world, settle, tread_wheels)
 
 HAL = HalState()
 TREAD_MU = 1.1          # the stock differential's wheel_friction
 HDPE_MU = 0.6           # the BUMP's friction
+BUMPER_MU = 0.3         # the stock chassis's bumpers' (scrimmage/parts/assemble.py BUMPER_FRICTION)
 BUMP_X, BUMP_Y = 4.625, 2.513       # 2026-bump's BUMP's crest
 
 
@@ -39,6 +42,10 @@ def contacts(w: World, a: set[int], b: set[int]) -> list:
 
 def treads(w: World) -> set[int]:
     return {w.model.geom(n).id for n in w.parts.tread_geoms}
+
+
+def bumpers(w: World) -> set[int]:
+    return {w.model.geom(n).id for n in w.parts.bumper_geoms}
 
 
 def surfaces(w: World) -> set[int]:
@@ -85,25 +92,42 @@ def test_a_tread_on_the_bump_has_the_hdpes_friction_and_on_the_carpet_its_own():
     assert max(geoms.count(p) for p in geoms) <= 4       # the pair's contacts alone, not doubled by a dynamic pair
 
 
-def test_every_tread_is_paired_with_every_bump_surface_of_the_full_field():
+def test_every_tread_and_bumper_is_paired_with_every_bump_surface_of_the_full_field():
     w = World(range_cfg(), None)        # the whole 2026 field, four BUMPs
-    want = {(t, s) for t in treads(w) for s in surfaces(w)}
+    want = {(g, s) for g in treads(w) | bumpers(w) for s in surfaces(w)}
     m = w.model
     got = {tuple(sorted((int(m.pair_geom1[i]), int(m.pair_geom2[i])))) for i in range(m.npair)}
-    assert len(treads(w)) > 0 and len(surfaces(w)) >= 4 * 5
+    assert len(treads(w)) > 0 and len(bumpers(w)) > 0 and len(surfaces(w)) >= 4 * 5
     assert got == {tuple(sorted(p)) for p in want}
     assert m.npair == len(want)
 
 
-def test_the_partners_treads_are_paired_too():
+def test_the_partners_treads_and_bumpers_are_paired_too():
     w = World(range_cfg(partner={"start": [3.0, 6.0, 0.0]}), None)
     m = w.model
-    partners = {g for g in range(m.ngeom) if m.geom(g).name.startswith("partner.") and ".tread" in m.geom(g).name}
-    assert partners
-    assert partners <= {int(g) for i in range(m.npair) for g in (m.pair_geom1[i], m.pair_geom2[i])}
+    paired = {int(g) for i in range(m.npair) for g in (m.pair_geom1[i], m.pair_geom2[i])}
+    for kind in (".tread", ".bumper"):
+        partners = {g for g in range(m.ngeom) if m.geom(g).name.startswith("partner.") and kind in m.geom(g).name}
+        assert partners, kind
+        assert partners <= paired, kind
 
 
-def test_balls_and_bumpers_on_the_bump_are_as_before():
+def test_a_geom_that_doesnt_collide_or_has_a_priority_gets_no_pair():
+    """An explicit pair ignores contype and conaffinity, so a bumper drawn with collide = false (a bumper's look)
+    would start touching the BUMP; and a geom with its own priority is left to it."""
+    spec = mujoco.MjSpec()
+    spec.worldbody.add_geom(name="element.bump.ramp", type=mujoco.mjtGeom.mjGEOM_BOX, size=[1, 1, 0.1],
+                            group=ELEMENT_GROUP, contype=1, conaffinity=2)
+    body = spec.worldbody.add_body(name="robot", pos=[0, 0, 1])
+    for name, kw in {"solid": {"contype": 2, "conaffinity": 1}, "look": {"contype": 0, "conaffinity": 0},
+                     "first": {"contype": 2, "conaffinity": 1, "priority": 1}}.items():
+        body.add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.1, 0.1, 0.1], **kw)
+    pairs = pair_treads(spec, ["solid", "look", "first"], bumpers=["solid", "look", "first"])
+    assert [(g, surface) for _name, g, surface, _own in pairs] == [("solid", "element.bump.ramp")] * 2
+    assert [own for *_rest, own in pairs] == [False, True]      # a tread takes the surface's friction, a bumper its own
+
+
+def test_balls_on_the_bump_are_as_before_and_bumpers_have_their_own_friction():
     w = bump_world(floor_balls=True)
     m = w.model
     ball = next(g for g in range(m.ngeom) if m.geom(g).name.startswith("ball."))
@@ -116,14 +140,46 @@ def test_balls_and_bumpers_on_the_bump_are_as_before():
         if hit:
             break
     assert hit and all(c.friction[0] == pytest.approx(HDPE_MU) and c.dim == 6 for c in hit)
-    bumpers = {m.geom(n).id for n in w.parts.bumper_geoms}
     rest_z = float(w.data.qpos[w.free_qadr + 2])
     for z in np.arange(rest_z + 0.2, rest_z, -0.005):       # lower the robot over the crest until a bumper meets it
         park(w, BUMP_X, float(z))
-        hit = contacts(w, bumpers, surfaces(w))
+        hit = contacts(w, bumpers(w), surfaces(w))
         if hit:
             break
-    assert hit and all(c.friction[0] == pytest.approx(HDPE_MU) and c.dim == 3 for c in hit)
+    assert hit
+    for c in hit:
+        a, b = (int(g) for g in c.geom)
+        bumper, surface = (a, b) if a in bumpers(w) else (b, a)
+        assert c.friction[0] == c.friction[1] == pytest.approx(BUMPER_MU)
+        # the rest as MuJoCo would mix the two geoms (equal solmix: the mean solref and solimp)
+        assert c.dim == max(m.geom_condim[bumper], m.geom_condim[surface]) == 3
+        larger = np.maximum(m.geom_friction[bumper], m.geom_friction[surface])
+        np.testing.assert_allclose(c.friction[2:], larger[[1, 2, 2]])
+        np.testing.assert_allclose(c.solref, (m.geom_solref[bumper] + m.geom_solref[surface]) / 2.0)
+        np.testing.assert_allclose(c.solimp, (m.geom_solimp[bumper] + m.geom_solimp[surface]) / 2.0)
+    geoms = [tuple(sorted(c.geom)) for c in hit]
+    assert max(geoms.count(p) for p in geoms) <= 4       # the pair's contacts alone, not doubled by a dynamic pair
+
+
+def test_a_bumper_with_its_own_friction_keeps_it_on_an_element_and_a_tread_takes_the_elements():
+    """A bumper geom's own `friction` is its friction on an element too, above the HDPE's or below it; a tread's is
+    the element's either way."""
+    spec = mujoco.MjSpec()
+    spec.worldbody.add_geom(name="element.bump.ramp", type=mujoco.mjtGeom.mjGEOM_BOX, size=[1, 1, 0.1],
+                            group=ELEMENT_GROUP, contype=1, conaffinity=2, friction=[HDPE_MU, 0.005, 0.0001])
+    body = spec.worldbody.add_body(name="robot", pos=[0, 0, 1])
+    body.add_freejoint()
+    for name, mu in {"grippy": 0.9, "slick": 0.1, "tread": 1.2}.items():
+        body.add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_BOX, size=[0.1, 0.1, 0.1], contype=2, conaffinity=1,
+                      friction=[mu, 0.01, 0.001])
+    pairs = pair_treads(spec, ["tread"], bumpers=["grippy", "slick"])
+    model = spec.compile()
+    mix_tread_pairs(spec, model, pairs)
+    got = {g: model.pair_friction[model.pair(name).id].tolist() for name, g, _surface, _own in pairs}
+    assert got == {"tread": pytest.approx([HDPE_MU, HDPE_MU, 0.01, 0.001, 0.001]),
+                   "grippy": pytest.approx([0.9, 0.9, 0.01, 0.001, 0.001]),
+                   "slick": pytest.approx([0.1, 0.1, 0.01, 0.001, 0.001])}
+    assert spec.pair(pairs[1][0]).friction[0] == pytest.approx(0.9)       # the spec says so too
 
 
 SLIDE_DEG = 15.0         # the BUMP's ramps

@@ -224,31 +224,38 @@ def add_chute(spec: mujoco.MjSpec, st: Station, kind: PieceKind) -> None:
                       group=NON_GROUND_GROUP, **FIELD_BITS)
 
 
-def pair_treads(spec: mujoco.MjSpec, treads: list[str]) -> list[tuple[str, str, str]]:
-    """Make each tread geom in `treads` and each element ground surface an explicit contact pair, so their contact
-    takes the element's sliding friction (mix_tread_pairs, once the model is compiled): (pair, tread, surface) names.
-    A tread with a MuJoCo priority is left to it."""
-    surfaces = [g.name for g in spec.geoms if g.group == ELEMENT_GROUP and g.name.startswith("element.")]
+def pair_treads(spec: mujoco.MjSpec, treads: list[str], bumpers: list[str] = ()) -> list[tuple[str, str, str, bool]]:
+    """Make each tread geom in `treads`, each bumper geom in `bumpers` and each element ground surface an explicit
+    contact pair, so their contact takes the element's sliding friction for a tread and the bumper's own for a bumper
+    (mix_tread_pairs, once the model is compiled): (pair, geom, surface, own) with own true for a bumper. A geom with
+    a MuJoCo priority is left to it, and one that doesn't collide with the surface (a bumper's look, collide = false)
+    gets no pair: an explicit pair would touch whatever its contype and conaffinity say."""
+    surfaces = [g for g in spec.geoms if g.group == ELEMENT_GROUP and g.name.startswith("element.")]
     pairs = []
-    for tread in treads:
-        if spec.geom(tread).priority:
-            continue
-        for surface in surfaces:
-            name = f"tread_pair.{len(pairs)}"
-            spec.add_pair(name=name, geomname1=tread, geomname2=surface)
-            pairs.append((name, tread, surface))
+    for names, own, prefix in ((treads, False, "tread_pair"), (bumpers, True, "bumper_pair")):
+        for name in names:
+            geom = spec.geom(name)
+            if geom.priority:
+                continue
+            for surface in surfaces:
+                if not (geom.contype & surface.conaffinity or surface.contype & geom.conaffinity):
+                    continue
+                pair = f"{prefix}.{len(pairs)}"
+                spec.add_pair(name=pair, geomname1=name, geomname2=surface.name)
+                pairs.append((pair, name, surface.name, own))
     return pairs
 
 
-def mix_tread_pairs(spec: mujoco.MjSpec, model: mujoco.MjModel, pairs: list[tuple[str, str, str]]) -> None:
+def mix_tread_pairs(spec: mujoco.MjSpec, model: mujoco.MjModel, pairs: list[tuple[str, str, str, bool]]) -> None:
     """Give each of pair_treads' pairs, in the compiled model and the spec, the contact MuJoCo would make of its two
     geoms (the larger condim, torsional and rolling friction; solref and solimp weighted by solmix), except that its
-    sliding friction is the surface's own, not the larger of the two. Run it once the treads' contacts are set."""
-    for name, tread, surface in pairs:
-        a, b, k = model.geom(tread).id, model.geom(surface).id, model.pair(name).id
+    sliding friction is the surface's own for a tread and the geom's own for a bumper (`own`), not the larger of the
+    two. Run it once the treads' contacts are set."""
+    for name, geom, surface, own in pairs:
+        a, b, k = model.geom(geom).id, model.geom(surface).id, model.pair(name).id
         mix = float(model.geom_solmix[a] / (model.geom_solmix[a] + model.geom_solmix[b]))
         friction = np.maximum(model.geom_friction[a], model.geom_friction[b])
-        slide = float(model.geom_friction[b][0])
+        slide = float(model.geom_friction[a if own else b][0])
         values = {"condim": int(max(model.geom_condim[a], model.geom_condim[b])),
                   "friction": [slide, slide, float(friction[1]), float(friction[2]), float(friction[2])],
                   "solref": list(mix * model.geom_solref[a] + (1.0 - mix) * model.geom_solref[b]),
@@ -256,9 +263,9 @@ def mix_tread_pairs(spec: mujoco.MjSpec, model: mujoco.MjModel, pairs: list[tupl
         model.pair_dim[k] = values["condim"]
         model.pair_friction[k], model.pair_solref[k] = values["friction"], values["solref"]
         model.pair_solimp[k] = values["solimp"]
-        pair = spec.pair(name)
+        spec_pair = spec.pair(name)
         for key, value in values.items():
-            setattr(pair, key, value)
+            setattr(spec_pair, key, value)
 
 
 def platform_parts(e: Platform) -> dict:
