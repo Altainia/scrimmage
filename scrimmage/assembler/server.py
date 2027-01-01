@@ -219,8 +219,8 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
   POST /api/bench/compare          -> body {files: [different ideas], kept?: [kept runs' ids]}, two or more in all:
         as `bench compare` (the first idea's piece, each idea's own feed); compare.csv and compare.png in a new dated
         folder in <folder>/compare-results/ (as a sweep's). Each kept run is a row after the ideas' from its stored
-        numbers (summary.json's), nothing run for it, marked in compare.json; the picture is the ideas' (none with no
-        idea). {ok: true, id}; 200 {ok: false, errors} as for run (field kept: an id that isn't a kept run's).
+        numbers (summary.json's), nothing run for it, marked in compare.json; the picture has every row, a kept run's from
+        the path_side.png it kept, marked kept. {ok: true, id}; 200 {ok: false, errors} as for run (field kept: an id that isn't a kept run's).
   POST /api/bench/keep_run         -> body {file, run: the idea's latest.run, name?: at most 80 characters}: copies
         that run's results into a new dated folder, <folder>/<stem>-kept/<YYYYMMDD-HHMMSS>[-n]/, and lists it (a
         "keep" log event) among the state's `results` (kind "keep", with label, headlines, numbers, gif; never the

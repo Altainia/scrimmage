@@ -8,9 +8,11 @@ from pathlib import Path
 from urllib.parse import quote
 
 import pytest
+from PIL import Image
 
 from scrimmage.assembler.server import App
 from scrimmage.bench import session
+from scrimmage.bench.gallery import COMPARE_SIZE, GUTTER
 from scrimmage.bench.spec import load_bench
 from test_assembler_server import Client
 from fs_helpers import try_symlink
@@ -1529,6 +1531,9 @@ def test_removing_the_newest_sweep_never_makes_a_kept_run_the_result(bench):
 
 # ----------------------------------------------------------------------------------------------------- kept runs in Compare
 
+KEPT_RED = (201, 30, 40)   # a kept run's stored side picture, one color, to find in compare.png
+
+
 def _kept_id(c, folder, speed, name=None):
     """Run (faked) and keep pinch car's run at `speed`: the kept run's id."""
     _fake_bench_run(folder, speed)
@@ -1551,8 +1556,11 @@ def test_a_kept_run_in_compare_shows_its_stored_numbers_beside_a_fresh_idea(benc
     assert job["state"] == "done", job
     assert job["files"] == ["bounce_bar.toml"]            # the ideas that ran
     out = Path(job["out"])
-    assert (out / "compare.png").is_file()                # the fresh ideas' pictures
     when = time.strftime("%Y-%m-%d %H:%M", time.localtime(kept["t"]))
+    # compare.png draws both rows (#390): the fresh idea's side path picture, then the kept run's stored one (this
+    # kept run's path_side.png isn't a picture, so its panel says so), in the table's order
+    with Image.open(out / "compare.png") as pic:
+        assert pic.size == (2 * COMPARE_SIZE[0] + GUTTER, COMPARE_SIZE[1]), pic.size
     lines = (out / "compare.csv").read_text().splitlines()
     assert len(lines) == 3 and lines[0].startswith("idea,out,")
     header = lines[0].split(",")
@@ -1582,16 +1590,24 @@ def test_a_kept_run_in_compare_shows_its_stored_numbers_beside_a_fresh_idea(benc
 def test_kept_runs_alone_are_compared_without_running_anything(bench):
     c, folder = bench()
     a = _kept_id(c, folder, 7)
+    kept_a = next(r for r in _state(c)["results"] if r["id"] == a)
+    Image.new("RGB", (1280, 720), KEPT_RED).save(Path(kept_a["out"]) / "path_side.png")   # a's stored picture
     b = _kept_id(c, folder, 9, "loose")
     s, cm = c.call("POST", "/api/bench/compare", {"files": [], "kept": [a, b]})
     assert s == 200 and cm["ok"], cm
     job = _wait_job(c, cm["id"])
     assert job["state"] == "done" and job["files"] == [], job
     out = Path(job["out"])
-    assert not (out / "compare.png").exists()             # no idea ran: no picture
+    # compare.png from the kept runs' stored side path pictures (#390), nothing run: a's is drawn as it was kept,
+    # shrunk to its panel and marked kept
+    with Image.open(out / "compare.png") as pic:
+        assert pic.size == (2 * COMPARE_SIZE[0] + GUTTER, COMPARE_SIZE[1]), pic.size
+        sheet = pic.convert("RGB")
+    assert sheet.getpixel((COMPARE_SIZE[0] // 2, COMPARE_SIZE[1] // 2)) == KEPT_RED
+    assert sheet.getpixel((COMPARE_SIZE[0] + GUTTER + COMPARE_SIZE[0] // 2, COMPARE_SIZE[1] // 2)) != KEPT_RED
     assert [e["kind"] for e in session.read_events(folder)][-1] == "compare"
     r = _state(c)["result"]
-    assert r["kind"] == "compare" and r["files"] == [] and r["pictures"] == []
+    assert r["kind"] == "compare" and r["files"] == [] and r["pictures"] == [str(out / "compare.png")]
     assert [k["id"] for k in r["kept"]] == [a, b]
     assert [row[0].split(" (kept ")[0] for row in r["table"]["rows"]] == ["pinch car", "pinch car: loose"]
     assert all(m["kept"] for m in r["table"]["marks"])

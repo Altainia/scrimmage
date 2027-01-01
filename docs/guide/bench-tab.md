@@ -89,8 +89,10 @@ the idea (**New idea**).
 A kept run can be ticked in **Compare** (its own list under the ideas). It isn't run again: its stored numbers go in
 the table beside the ideas that ran, in a row marked **kept** and the day it ran (hover over the row for the time).
 They are the numbers of its own run, with its own game piece and feed, not the first idea's. A number a kept run
-doesn't store (peak load, for one) is an empty cell; hover over it to see why. The picture shows only the ideas that
-ran, so comparing two kept runs alone gives a table and no picture.
+doesn't store (peak load, for one) is an empty cell; hover over it to see why. The picture shows every row too, in
+the table's order: a kept run by the side picture it kept, framed in purple and marked "kept" with when it ran (and
+the name it was kept under), so comparing two kept runs alone still gives a picture. A kept run with no picture (the
+run couldn't draw one) gets a panel that says so.
 
 ## Change it
 
@@ -291,7 +293,7 @@ The buttons above the strip:
   [parts.md](../reference/parts.md#bench-ideas-on-a-robot)), so it isn't asked again. **Open in the Robot tab** opens the robot
   with the Add dialog filled in for the idea: pick where it attaches and press OK. The button is off, saying why,
   for an idea with problems or one tried with a piece that isn't a ball ([#240](https://github.com/Altainia/scrimmage/issues/240)).
-- **Compare**: tick two or more ideas, press **Compare** and they run side by side with the same game piece (the first ticked idea's), each fed its own way: one picture and a table on the stage (`compare-results/<date>-<time>/`). [Kept runs](#keeping-a-run) can be ticked too: their stored numbers join the table, marked **kept**, and aren't run again. The dialog opens with the last comparison's ideas and kept runs and the idea on stage already ticked, so comparing again after a tweak is one click.
+- **Compare**: tick two or more ideas, press **Compare** and they run side by side with the same game piece (the first ticked idea's), each fed its own way: one picture and a table on the stage (`compare-results/<date>-<time>/`). [Kept runs](#keeping-a-run) can be ticked too: their stored numbers join the table and their kept pictures join the picture, marked **kept**, and aren't run again. The dialog opens with the last comparison's ideas and kept runs and the idea on stage already ticked, so comparing again after a tweak is one click.
 - **Gallery**: writes `gallery.html` for the folder and opens it in a new window: every idea with its author,
   picture and numbers. It also works emailed, with no server.
 
