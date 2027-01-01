@@ -65,6 +65,9 @@ internal static class Program
 /// <item><c>--occupant FOLDER FILE</c>: <c>{"kind": "free"|"same"|"other", "other": str|null}</c></item>
 /// <item><c>--find-scrimmage ADDIN_DIR</c>: <c>{"scrimmage": str|null}</c>, the Scrimmage the add-in in that folder
 /// would start (ScrimmageExe.Find)</item>
+/// <item><c>--send-check SECONDS EXE ARG...</c>: <c>{"message": str|null}</c>, what Send to Scrimmage would say
+/// after starting EXE as it starts Scrimmage (ScrimmageStart), watching it for SECONDS; EXE is killed if it is still
+/// running then</item>
 /// </list></summary>
 internal static class Subcommands
 {
@@ -72,6 +75,8 @@ internal static class Subcommands
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         string cmd = args[0];
+        if (cmd == "--send-check")
+            return SendCheck(args);
         int want = cmd switch
         {
             "--cad" => 0,
@@ -101,6 +106,21 @@ internal static class Subcommands
             Console.Error.WriteLine($"{cmd} failed: {e.Message.ReplaceLineEndings(" ")}");
             return 1;
         }
+    }
+
+    private static int SendCheck(string[] args)
+    {
+        if (args.Length < 3 || !double.TryParse(args[1], System.Globalization.NumberStyles.Float,
+                                                System.Globalization.CultureInfo.InvariantCulture, out double seconds))
+            return Usage("usage: ScrimmageInventorExport --send-check <seconds> <program> [<argument>...]");
+        string[] rest = args[3..];
+        string failureFile = ScrimmageStart.NewFailureFile();
+        using var p = ScrimmageStart.Start(args[2], rest, null, failureFile);
+        string? message = ScrimmageStart.Failure(p, failureFile, TimeSpan.FromSeconds(seconds),
+                                                 ScrimmageStart.CommandLine(args[2], rest), "(the export folder)");
+        ScrimmageStart.Forget(p, failureFile);
+        Console.WriteLine(JsonSerializer.Serialize(new Dictionary<string, object?> { ["message"] = message }));
+        return 0;
     }
 
     private static Dictionary<string, object?> Answer(string cmd, string[] args)

@@ -188,7 +188,8 @@ public sealed class AddInServer : ApplicationAddInServer
     {
         if (!Export(app, SendTitle, out string? folder))
             return;
-        string? problem = Launch.Edit(folder);
+        IntPtr owner = Message.Hwnd(app);   // read here: Inventor's objects are for this thread only
+        string? problem = Launch.Edit(folder, failure => Message.Show(owner, failure));
         if (problem != null)
             Message.Show(app, problem, warning: true);
     }
@@ -386,6 +387,10 @@ internal static class Message
     public static void Show(global::Inventor.Application app, string text, bool warning = false) =>
         MessageBoxW(Hwnd(app), text, AddInServer.Title, Ok | (warning ? Warning : Information));
 
+    /// <summary>A warning owned by the window <paramref name="owner"/>, from any thread.</summary>
+    public static void Show(IntPtr owner, string text) =>
+        MessageBoxW(owner, text, AddInServer.Title, Ok | Warning);
+
     /// <summary>A Yes/No question; true for Yes.</summary>
     public static bool Ask(global::Inventor.Application app, string text) =>
         MessageBoxW(Hwnd(app), text, AddInServer.Title, YesNo | Question) == IdYes;
@@ -397,7 +402,7 @@ internal static class Message
         return h == IntPtr.Zero ? null : new Window(h);
     }
 
-    private static IntPtr Hwnd(global::Inventor.Application app)
+    public static IntPtr Hwnd(global::Inventor.Application app)
     {
         try
         {
