@@ -8,7 +8,7 @@ do. `pos` puts the file's origin on the field, after the file is turned by `rpy_
 axes, as a plate's); a file drawn Y-up needs `rpy_deg = [90, 0, 0]`. `ground = true` makes the shape floor for the
 terrain signals, as a box's does.
 
-The selected pieces are read once and cached (`MESH_CACHE`, keyed by the file's bytes, `select`, `exclude`, `units`
+The selected pieces are read once and cached (`MESH_CACHE`, which `scrimmage cad list` shares for its own reads, keyed by the file's bytes, `select`, `exclude`, `units`
 and `scale`), then each piece is split into convex parts on its own (`convex_split`), in the file's axes, so moving
 the element (`pos`, `rpy_deg`) re-reads nothing. A piece that isn't a closed solid (a sheet body, a flat piece) can't
 be split: it is left out, and one warning counts and names them. This module imports no CAD reader until a range has a
@@ -102,13 +102,16 @@ def _write(path: Path, meta: dict, arrays: dict) -> None:
         tmp.unlink(missing_ok=True)        # a cache that can't be written is only a slower next time
 
 
-def _read(path: Path, count_key: str):
+def _read(path: Path, count_key: str | None):
     """(meta, arrays) of a cache file, or None (a miss) when it is missing, cut short, damaged, or doesn't hold what
-    its meta says: `count_key` is "keys" (a selection) or "count" (convex parts), the list or number of v/f pairs."""
+    its meta says: `count_key` is "keys" (a selection) or "count" (convex parts), the list or number of v/f pairs;
+    None for an entry with no v/f pairs (`scrimmage cad list`'s, which checks its own arrays)."""
     try:
         with np.load(path, allow_pickle=False) as z:
             meta = json.loads(str(z["meta"]))
             arrays = {k: z[k] for k in z.files if k != "meta"}
+        if count_key is None:
+            return meta, arrays
         n = meta[count_key]
         n = len(n) if isinstance(n, list) else int(n)
         if not all(f"v{i}" in arrays and f"f{i}" in arrays for i in range(n)):

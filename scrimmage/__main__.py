@@ -310,6 +310,8 @@ def main(argv: list[str] | None = None) -> None:
                     help="order of the lines: largest first by bounding-box volume (default), by name, or as the "
                          "file has them")
     cl.add_argument("--json", action="store_true", help="write the full table as JSON")
+    cl.add_argument("--no-cache", action="store_true", help="read the file again instead of using the read kept from "
+                                                            "an earlier run (and keep this one)")
     cl.add_argument("-v", "--verbose", action="store_true")
 
     pp = sub.add_parser("parts", help="list the stock parts, or describe one")
@@ -1064,7 +1066,6 @@ def _cad(args) -> None:
     import json
     from . import i18n
     from .cad import CadError, listing
-    from .cad.source import load_source
 
     def fail(message: str, code: int = 2) -> None:
         print(f"scrimmage: {message}", file=sys.stderr)
@@ -1083,10 +1084,13 @@ def _cad(args) -> None:
         if not args.within >= 0:
             fail(i18n.t("--within is a distance in meters, 0 or more."))
     try:
-        src = load_source(args.file)
+        read = listing.read(args.file, cache=not args.no_cache)
     except CadError as e:
         fail(str(e))
-    found = listing.rows(src)
+    if read.cached:
+        print(i18n.t("Listed from the cache of an earlier read of this file (--no-cache reads it again)."),
+              file=sys.stderr)
+    found = read.rows
     if args.match is not None:
         kept = [r for r in found if listing.matches(r, args.match)]
         if not kept:
@@ -1099,11 +1103,11 @@ def _cad(args) -> None:
         found = kept
     if point is not None:
         found = listing.near(found, point, args.within)
-    units = args.cad_units or listing.file_units(src)
+    units = args.cad_units or read.units
     if args.json:
         print(json.dumps(listing.to_json(listing.sort_rows(found, args.sort), units, str(args.file)), indent=2))
     else:
-        guessed = src.kind == "mesh" and args.cad_units is None     # an STL/OBJ doesn't carry its unit
+        guessed = read.kind == "mesh" and args.cad_units is None     # an STL/OBJ doesn't carry its unit
         print("\n".join(listing.table_lines(listing.sort_rows(listing.grouped(found), args.sort), units, guessed)))
 
 

@@ -14,6 +14,26 @@ DATA = Path(__file__).parent / "data" / "cad"
 CLIMBER = DATA / "climber.step"
 
 
+@pytest.fixture(autouse=True)
+def cache(tmp_path, monkeypatch):
+    """Each test its own cache folder, so no read is left over from another test or an earlier run."""
+    from scrimmage.testrange import mesh
+    monkeypatch.setattr(mesh, "MESH_CACHE", tmp_path / "mesh-cache")
+
+
+@pytest.fixture
+def reads(monkeypatch):
+    """The paths `cad list` read from the file itself (not from the cache)."""
+    seen = []
+    real = listing.load_source
+
+    def counting(path, *a, **kw):
+        seen.append(Path(path))
+        return real(path, *a, **kw)
+    monkeypatch.setattr(listing, "load_source", counting)
+    return seen
+
+
 def run(capsys, *argv):
     capsys.readouterr()
     try:
@@ -155,3 +175,67 @@ def test_list_the_field_step_finds_the_stage(capsys):
     code, out, _ = run(capsys, FIELD_STEP, "--match", "GE-2420*")
     assert code == 0 and len(out.splitlines()) >= 2
     assert time.time() - t0 < 60
+
+
+def test_a_second_run_lists_from_the_cache(capsys, reads):
+    code, first, err = run(capsys, CLIMBER, "--match", "hook*")
+    assert code == 0 and len(reads) == 1 and "cache" not in err
+    code, fresh_all, _ = run(capsys, CLIMBER, "--no-cache")
+    assert code == 0 and len(reads) == 2
+    code, again, err = run(capsys, CLIMBER)
+    assert code == 0 and len(reads) == 2                    # no new read
+    assert again == fresh_all
+    assert len(err.splitlines()) == 1 and "cache" in err and "--no-cache" in err
+
+
+def test_the_cache_filters_by_match_and_near(capsys, reads):
+    _, fresh_hooks, _ = run(capsys, CLIMBER, "--match", "hook*", "--no-cache")
+    arm = next(r for r in listing.rows(load_source(CLIMBER)) if r.name == "arm_A")
+    near = ("--near", ",".join(map(str, arm.center_m)), "--within", "0.05")
+    _, fresh_near, _ = run(capsys, CLIMBER, *near, "--no-cache")
+    n = len(reads)
+    assert run(capsys, CLIMBER, "--match", "hook*")[1] == fresh_hooks
+    assert run(capsys, CLIMBER, *near)[1] == fresh_near
+    code, _, err = run(capsys, CLIMBER, "--match", "bolts")
+    assert code == 1 and "bolt" in err                      # close names from the cached read
+    assert len(reads) == n
+
+
+def test_json_from_the_cache_is_the_same(capsys, reads):
+    _, fresh, _ = run(capsys, CLIMBER, "--json")
+    _, cached, err = run(capsys, CLIMBER, "--json")
+    assert len(reads) == 1 and "cache" in err
+    assert json.loads(cached) == json.loads(fresh)
+
+
+def test_a_changed_file_is_read_again(capsys, reads, tmp_path):
+    step = tmp_path / "climber.step"
+    step.write_bytes(CLIMBER.read_bytes())
+    run(capsys, step)
+    run(capsys, step)
+    assert len(reads) == 1
+    step.write_bytes(CLIMBER.read_bytes().replace(b"arm_A", b"arm_Q"))
+    code, out, err = run(capsys, step)
+    assert code == 0 and len(reads) == 2 and "cache" not in err
+    assert "arm_Q" in out and "arm_A" not in out
+
+
+def test_a_guessed_unit_comes_back_from_the_cache(capsys, reads):
+    _, fresh, _ = run(capsys, DATA / "stl")
+    _, cached, err = run(capsys, DATA / "stl")
+    assert len(reads) == 1 and "cache" in err
+    assert cached == fresh and "mm (guessed)" in cached.splitlines()[0]
+
+
+def test_no_cache_reads_the_file(capsys, reads):
+    run(capsys, CLIMBER)
+    code, _, err = run(capsys, CLIMBER, "--no-cache")
+    assert code == 0 and len(reads) == 2 and "cache" not in err
+
+
+def test_a_damaged_cache_entry_is_read_again(capsys, reads, tmp_path):
+    run(capsys, CLIMBER)
+    for f in (tmp_path / "mesh-cache").iterdir():
+        f.write_bytes(b"not a cache file")
+    code, _, err = run(capsys, CLIMBER)
+    assert code == 0 and len(reads) == 2 and "cache" not in err

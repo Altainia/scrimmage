@@ -1381,6 +1381,7 @@ scrimmage cad list field.step --json > pieces.json
 | `--units m\|mm\|cm\|in\|ft` | the units of the first group of numbers (default: the file's own; an STL/OBJ's is guessed from its size, and the header says `(guessed)`) |
 | `--sort size\|name\|file` | the order of the lines: `size` (the default) puts the largest bounding box first, so the big structures come first and ties keep file order; `name` is alphabetical; `file` is the order the file has them |
 | `--json` | the full table for scripts, one entry per piece (not grouped) |
+| `--no-cache` | read the file again instead of using the read kept from an earlier run (the new read is kept) |
 
 Each line holds a piece's name, `×N` when N pieces share the name, the center and size of its bounding box in the
 file's units and then in meters, and its triangle count. On a `×N` line the center and size cover all N pieces
@@ -1389,14 +1390,20 @@ rotated, so a file drawn Y-up shows its height in the second number. The JSON ha
 `key`, `name`, `center_m`, `size_m`, `center_file`, `size_file` and `triangles`. Wrong options and unreadable files
 exit 2 with `scrimmage: <message>`.
 
+The first run on a file reads it all, which takes about 20 seconds for an 88 MB field STEP. What it read is kept in
+the same cache as the mesh elements' reads (a `scrimmage-cad-shaped` folder in the system's temporary folder), keyed
+by the file's contents, so later runs on the same file, with any `--match`, `--near`, `--units` or `--sort`, take
+well under a second and print `Listed from the cache of an earlier read of this file` on stderr (so `--json` output
+stays clean). A changed file is read again. An Inventor export folder is read every time.
+
 ## From the field's CAD to a range
 
 FIRST gives teams the field's CAD, but the file is FIRST's, so scrimmage doesn't ship it and the built-in ranges have
 no mesh elements. This is how to make a range from your own copy. The examples use the 2024 field's STEP, `FE-2024.STEP`
 (88 MB); its piece names are real, and yours will match if you have the same file.
 
-**1. List the pieces.** Every `cad list` run reads the whole file, so each one takes about 20 seconds (nothing is
-kept between runs: [#265](https://github.com/Altainia/scrimmage/issues/265)).
+**1. List the pieces.** The first `cad list` run reads the whole file, which takes about 20 seconds. What it read is
+kept, so the runs after it, as you narrow the list, take well under a second.
 
 ```bash
 scrimmage cad list FE-2024.STEP --units in | head
