@@ -16,7 +16,7 @@ from typing import Callable
 
 from .. import i18n, robot_process
 from ..bridge import MISSING_AFTER
-from ..checks import consume_peaks, resolve_signal
+from ..checks import consume_peaks, resolve_signal, shown
 from ..devicecheck import check_devices
 from ..driverstation import MATCH_KEYS, REAL_DS_WAITING, STATIONS, MatchSettings, check_game_data, normalize_mode
 from ..session import REAL_DS_INPUTS, Session, SessionError
@@ -175,7 +175,7 @@ class LiveManager:
         self._console: collections.deque[str] = collections.deque(maxlen=CONSOLE_LINES)
         self._console_next = 0
         self._readouts: dict | None = None
-        self._warnings: list[str] = []          # the session's, as last read on its loop
+        self._warnings: list[str] = []          # the session's, as last read on its loop (a Said: worded in status())
         self._frame_seq = 0
         self._last_frame = self._last_state = -math.inf
         self._frame_t: float | None = None
@@ -278,7 +278,7 @@ class LiveManager:
                    "real_ds": self._real_ds is True, "chosen_opmode": self._opmode,
                    "opmode": (self._readouts or {}).get("opmode"),
                    "opmodes": (self._readouts or {}).get("opmodes", []),
-                   "warnings": list(self._warnings), "nt_address": self._nt_address}
+                   "warnings": [shown(w) for w in self._warnings], "nt_address": self._nt_address}
             if self._real_ds:   # what the real DS is doing, per the robot program's own reports
                 report = self._ds_report
                 mode = report["mode"] if report is not None else "waiting"
