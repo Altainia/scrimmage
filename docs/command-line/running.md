@@ -57,8 +57,9 @@ Terminal 2 opens the WPILib sim GUI. Enable Autonomous or Teleop there, and drag
 drives 2 m, turns 90° left and drives 1 m using only its encoders and gyro. In teleop it arcade-drives from an Xbox
 controller on port 0.
 
-`--viewer` opens MuJoCo's standard passive viewer window. It hasn't been tried on a desktop
-([#311](https://github.com/Altainia/scrimmage/issues/311)); the app's Drive tab has its own 3D view.
+`--viewer` opens MuJoCo's standard passive viewer window, which follows the simulation while `serve` runs. It has
+been tried on Windows, not yet on Linux ([#311](https://github.com/Altainia/scrimmage/issues/311)); the app's Drive tab
+has its own 3D view.
 
 `serve --launch` starts the config's `[robot_program]` command for you and stops it when you quit. In
 `configs/kitbot.toml` that command is headless (`--nogui`), so there is no Driver Station to enable the robot: use
