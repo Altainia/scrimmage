@@ -118,9 +118,15 @@ exactly what you did, and you add checks to it like any other. See [Recording an
 
 ## 5. Run them all
 
-The Scenario tab runs one scenario at a time; it can't run a whole folder
-([#185](https://github.com/Altainia/scrimmage/issues/185)). From a terminal, give `scrimmage run` every scenario in
-`sim/scenarios/`:
+Open any scenario in `sim/scenarios/` and press **Run all in this folder** under **Run** on the Scenario tab. It runs
+every scenario file in that folder, as saved, several at once, and lists them one line per file as each finishes:
+**Passed**, **Failed**, **Couldn't run** (with the reason, such as a robot file that isn't there) or **Stopped**, with
+a line such as `2 of 3 scenarios passed` above. Click a line to read that scenario's report; a scenario other than
+the open one opens in the tab first. **Stop** stops them all. Other files in the folder (robot files, test files)
+are left out, and so are the folders inside it. See
+[Run all in this folder](../guide/scenario-editor.md#run-all-in-this-folder).
+
+From a terminal, give `scrimmage run` every scenario in `sim/scenarios/`:
 
 ```bash
 scrimmage run sim/scenarios/*.toml

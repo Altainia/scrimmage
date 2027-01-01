@@ -41,7 +41,8 @@ The Scenario tab only shows when a scenario is open (see [the tab bar](assembler
 - **Step editor (center):** name, mode (disabled, auto, teleop, utility: a file's `test` shows as utility), duration and game data; joystick inputs;
   checks; screenshots and an optional contact sheet. An empty Game data box keeps what the step before left (the box
   shows it, such as `keeps "R"`), and **Clear it here** clears it for this step and the ones after.
-- **Run (right):** Run, Stop, a speed override, live progress, the report and recent runs.
+- **Run (right):** Run, Stop, **Run all in this folder**, a speed override, live progress, the report and recent
+  runs.
 
 ## Walkthrough
 
@@ -102,6 +103,28 @@ run is marked **Stopped** and the partial report (everything judged so far) is s
 afterwards. If the run ended for another reason at the same moment (the robot program crashed, say), it shows as
 **Error** with that reason instead. Closing the editor stops a run the same way, and no robot program outlives it.
 
+## Run all in this folder
+
+**Run all in this folder** runs every scenario file in the open scenario's folder, as `scrimmage run
+<folder>/*.toml` would from a terminal (see [Run them all](../getting-started/test-your-robot-code.md#5-run-them-all)):
+
+- **Which files:** the scenario files in that folder, each as saved (every change the page accepted is already in
+  its file). Other files there (robot files, test files, bench ideas) are left out, and so are the folders inside
+  it.
+- **Several at once:** half your computer's cores at a time (one at a time on macOS), as `scrimmage run` does. A
+  robot that must run alone (Phoenix 6 devices) or runs in real time waits for the others, then runs by itself.
+- **The list:** one line per file, in name order, filling in as each finishes: **Waiting**, **Running**,
+  **Passed**, **Failed**, **Couldn't run** (with the reason) or **Stopped**, under a line such as `2 of 3 scenarios
+  passed`. Click a finished line to read that scenario's report, the same report a single Run shows. A scenario
+  other than the open one opens in the tab first; if your last change to the open one was refused (its box still
+  shows it, but the file doesn't have it), the page asks before dropping it. A line that couldn't run opens its
+  scenario so you can fix it. The list stays until the next Run all.
+- **Stop** stops them all: the runs going end as a stopped Run does (the robot programs are shut down and each keeps
+  its partial report), and the ones waiting don't start. Closing the editor stops them the same way.
+- **One at a time with Run:** while Run all goes, Run waits (the panel says so), and while a Run goes, Run all
+  waits. You can keep driving in the Drive tab, and you can open the reports that are done while the others run.
+- **Reports** go where a single Run's go, `runs/<scenario>-<timestamp>/`.
+
 ## Read-only cases and invalid files
 
 The Scenario tab is read-only (a banner says why, and you can still look around) when:
@@ -149,8 +172,9 @@ Run replays the track on robot-step boundaries. **Watch** (beside Run) shows a r
 ## Where reports go
 
 Each run writes a folder `runs/<scenario>-<timestamp>/` in the folder Scrimmage started in, with
-`report.md`, `report.json`, `robot.log`, `run.csv` and any screenshots. The page shows the folder's path with a
-Copy button and keeps the last 10 runs of the session in its list; the folders stay on disk.
+`report.md`, `report.json`, `robot.log`, `run.csv` and any screenshots; Run all in this folder's runs too. The page
+shows the folder's path with a Copy button and keeps the last 10 runs of the session in its list; the folders stay
+on disk.
 
 ## Undo and outside edits
 

@@ -789,6 +789,17 @@
   </form>
 </dialog>
 
+<dialog id="sc-leave-dialog" aria-labelledby="sc-leave-title" aria-describedby="sc-leave-why">
+  <form method="dialog" novalidate>
+    <h2 id="sc-leave-title" data-i18n="Open the other scenario and drop the change that wasn't saved?">Open the other scenario and drop the change that wasn't saved?</h2>
+    <p id="sc-leave-why" class="hint" data-i18n="Your last change to this scenario was refused, so it isn't in the file (its error says why). Cancel to fix it first.">Your last change to this scenario was refused, so it isn't in the file (its error says why). Cancel to fix it first.</p>
+    <div class="dialog-actions">
+      <button type="button" id="sc-leave-cancel" class="btn" autofocus data-i18n="Cancel">Cancel</button>
+      <button type="submit" id="sc-leave-go" class="btn btn-danger" value="go" data-i18n="Drop it and open">Drop it and open</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="discard-dialog" aria-labelledby="discard-title" aria-describedby="discard-why">
   <form id="discard-form" method="dialog" novalidate>
     <h2 id="discard-title" data-i18n="Start a new session and discard the recording?">Start a new session and discard the recording?</h2>
