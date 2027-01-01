@@ -16,6 +16,7 @@ import pytest
 from playwright.sync_api import expect
 
 from browser_harness import page_units, close_context
+from scrimmage.cad.settings import read_text_held
 from test_assembler_browser import Server, browser  # noqa: F401  (fixtures)
 
 pytestmark = pytest.mark.browser
@@ -328,8 +329,9 @@ def _wait_file(path_fn, pred, timeout=60):
     end = time.time() + timeout
     while time.time() < end:
         p = path_fn()
-        if p is not None and p.is_file() and pred(p.read_text()):
-            return p.read_text()
+        # read_text_held: on Windows a read while the server's save renames over the file is refused for a moment
+        if p is not None and p.is_file() and pred(read_text_held(p)):
+            return read_text_held(p)
         time.sleep(0.25)
     raise AssertionError("the part folder never got the expected change")
 

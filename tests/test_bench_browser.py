@@ -15,6 +15,7 @@ import pytest
 
 from browser_harness import page_units, close_context
 from scrimmage.bench import session
+from scrimmage.cad.settings import read_text_held
 from test_assembler_browser import REPO, Server, browser  # noqa: F401  (fixtures)
 
 pytestmark = pytest.mark.browser
@@ -586,7 +587,7 @@ def test_half_typed_value_waits_for_enter_across_redraws(make_bench_page, tmp_pa
 
 def _diameters(f: Path) -> dict:
     import tomllib
-    return {w["name"]: {k: v for k, v in w.items() if k.startswith("diameter")} for w in tomllib.loads(f.read_text())["wheel"]}
+    return {w["name"]: {k: v for k, v in w.items() if k.startswith("diameter")} for w in tomllib.loads(read_text_held(f))["wheel"]}
 
 
 def test_a_length_shows_in_the_units_and_is_written_as_the_file_writes_it(make_bench_page, tmp_path, units):
@@ -736,11 +737,12 @@ def test_a_refusal_stays_until_its_own_field_commits(make_bench_page, tmp_path, 
 
 # -- the shape editor (Edit shape) ------------------------------------------------------------------------------------
 def _wait_file(f: Path, pred, timeout=5.0) -> str:
+    # read_text_held: on Windows a read while the server's save renames over the file is refused for a moment
     deadline = time.time() + timeout
-    text = f.read_text()
+    text = read_text_held(f)
     while not pred(text) and time.time() < deadline:
         time.sleep(0.1)
-        text = f.read_text()
+        text = read_text_held(f)
     assert pred(text), text
     return text
 
