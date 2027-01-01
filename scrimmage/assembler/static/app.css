@@ -71,6 +71,8 @@
   --idea-inlet: #2da44e; --idea-outlet: #2f81f7;
   /* ... and the shooter's intake zone (orange), see-through too */
   --intake-zone: #d4660a;
+  /* ... and, while the Shooter section's launcher is open, a ghost ball on each lane and a disc at each wheel */
+  --lane-ghost: #bf3989; --wheel-mark: #0969da;
   /* canvas drawings (theme.color): the field pictures (fieldpick.js drawField, the start picker, the mini-field) */
   --field-surround: #dfe3e8;   /* around the floor */
   --field-floor: #f7f8fa;
@@ -151,6 +153,8 @@
     --idea-inlet: light-dark(#2da44e, #56d364);
     --idea-outlet: light-dark(#2f81f7, #58a6ff);
     --intake-zone: light-dark(#d4660a, #f0883e);
+    --lane-ghost: light-dark(#bf3989, #ff7eb6);
+    --wheel-mark: light-dark(#0969da, #58a6ff);
     --ok-tint: light-dark(#eef8f1, #12301b);
     --hover-2: light-dark(#f3f6fa, #1f2630);
     --faint-2: light-dark(#b0b6bd, #6e7681);
@@ -431,6 +435,18 @@ body.picking .col-view #view { outline: 2px solid #e8590c; outline-offset: -2px;
 .shooter-vec { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 .shooter-vec .vec-part { display: flex; flex-direction: column; font-size: 11.5px; color: var(--muted); min-width: 0; }
 .shooter-launcher { margin: 0 0 6px; }
+.shooter-launcher-box > summary { cursor: pointer; }
+.shooter-sub2 { font-size: 12px; margin: 10px 0 4px; color: var(--muted); }
+.shooter-source { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.shooter-path { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.shooter-path code { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.shooter-list-row { display: grid; grid-template-columns: 1.4em 1fr auto; align-items: center; gap: 4px; margin: 0 0 4px; }
+.shooter-list-row > .field-msgs { grid-column: 1 / -1; }
+.shooter-list-n { font-size: 11.5px; color: var(--muted); text-align: right; }
+.shooter-from-file { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.shooter-from-file > .field-msgs { flex-basis: 100%; }
+.shooter-file-value { color: var(--placeholder); font-style: italic; }
+.shooter-unset { margin-top: 4px; }
 .shooter-ro-text { font-family: var(--mono); font-size: 12px; background: var(--track); border: 1px solid var(--line);
   border-radius: var(--radius-sm); padding: 4px 6px; margin: 0 0 6px; white-space: pre-wrap; }
 

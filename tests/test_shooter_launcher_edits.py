@@ -86,7 +86,7 @@ def test_settings_launcher_as_written(robot):
     assert la["lane_positions"] == [-0.08, 0.08] and la["inlets"] is None
     assert la["presets"]["wheels"] == ["30A", "35A", "40A", "45A", "60A"] and la["presets"]["air"] == ["default"]
     assert la["preset_values"]["wheels"]["35A"] == {"durometer": 35.0, "friction": 0.95}
-    assert la["defaults"]["air"] == "default"
+    assert la["defaults"]["air"] == "default" and la["key_defaults"]["hood.flare_deg"] == 30.0
     assert la["file_values"] is None and la["file_error"] is None
     # what the section doesn't edit is still shown: nothing left for this robot
     assert _settings(c)["read_only"] == []

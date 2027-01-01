@@ -85,6 +85,20 @@ def fid(where: str) -> str:
     return f"{SECTION_FIELD}/{where}"
 
 
+# The model's own default for a key left out ("hood.flare_deg": 30.0), shown as a box's placeholder.
+_MODELS = {"ball": {"wheels": Wheels, "hood": Hood, "air": Air}, "piece": {"air": Air},
+           "disc": {"layout": disc_inputs.Layout, "air": disc_inputs.DiscAir}}
+
+
+def _key_defaults(kind: str) -> dict:
+    out = {}
+    for section, cls in _MODELS.get(kind, {}).items():
+        for f in dataclasses.fields(cls):
+            if isinstance(f.default, (int, float)) and not isinstance(f.default, bool):
+                out[f"{section}.{f.name}"] = f.default
+    return out
+
+
 def _presets(kind: str) -> dict:
     """{section: {name: {key: value}}}: each preset the kind's sub-tables take, with the values Custom writes."""
     if kind == "disc":
@@ -138,6 +152,12 @@ def file_values(sec: dict, kind: str, keys: dict, cfg_dir: Path | None) -> dict:
     return out
 
 
+def _ball_diameter(world) -> float | None:
+    """The range's ball's diameter (m): a new lane goes this far past the last one."""
+    ball = getattr(getattr(getattr(world, "parts", None), "range", None), "ball", None)
+    return float(ball.diameter) if ball is not None else None
+
+
 def _launcher(sec: dict, kind: str, world, cfg_dir: Path | None) -> dict:
     """The Launcher subsection's settings (see settings)."""
     idea = sec.get("launcher_part")
@@ -168,7 +188,8 @@ def _launcher(sec: dict, kind: str, world, cfg_dir: Path | None) -> dict:
             "lanes_editable": kind == "ball",
             "inlets": inlets,
             "presets": {k: list(v) for k, v in presets.items()}, "preset_values": presets,
-            "defaults": {"air": DEFAULT_PRESET.get("air") if kind != "disc" else None}}
+            "defaults": {"air": DEFAULT_PRESET.get("air") if kind != "disc" else None},
+            "key_defaults": _key_defaults(kind)}
 
 
 def _stocks(raw: dict) -> list[tuple[str, str]]:
@@ -201,7 +222,8 @@ def _shown(key: str, value) -> str:
 def settings(doc, world, cfg_dir: Path | None = None) -> dict:
     """What the Shooter section shows: whether there is a [shooter] (`present`) and the section can edit it
     (`editable`), the parts it can pick (launchers [{name, kind}], spinners: stock rollers and flywheels for a
-    stage, rollers for the intake, mounts for the zone), and the section as written: kind, part, hopper {capacity
+    stage, rollers for the intake, mounts for the zone), ball_diameter (the range's ball's, m; None without a world
+    or a ball), and the section as written: kind, part, hopper {capacity
     (None: left out), default}, stages [{name, part, path_length}], intake (None, or {part, at, pos, size, rate,
     min_surface_speed}), beam_breaks [{at, fraction, lane, dio, active_low}] (None for a key left out), lanes (how
     many), read_only [{key, text}] in the file's order, intake_part, launcher_part; and launcher, the launcher's
@@ -212,7 +234,8 @@ def settings(doc, world, cfg_dir: Path | None = None) -> dict:
     only air), keys ({section: the keys [shooter] can set there}), wheel_keys, lane_positions (lanes as written,
     [0.0] when left out), lanes_editable (a ball shooter's), inlets (with launcher_part: the idea's inlet count),
     presets ({wheels, air or fence: [names]}), preset_values ({...: {name: the values Custom writes}}), defaults
-    ({air: the preset an [air] without one takes})}. `cfg_dir` is the robot file's folder: the setup file is found
+    ({air: the preset an [air] without one takes}), key_defaults ({"hood.flare_deg": the model's value for a key left
+    out})}. `cfg_dir` is the robot file's folder: the setup file is found
     from it."""
     raw = doc.unwrap()
     stocks = _stocks(raw)
@@ -223,7 +246,8 @@ def settings(doc, world, cfg_dir: Path | None = None) -> dict:
            "launchers": [{"name": n, "kind": LAUNCHER_STOCKS[s]} for n, s in stocks if s in LAUNCHER_STOCKS],
            "spinners": [n for n, s in stocks if s in SPINNER_STOCKS],
            "rollers": [n for n, s in stocks if s == "roller"], "mounts": mounts,
-           "intake_default_speed": DEFAULT_MIN_SURFACE_SPEED}
+           "intake_default_speed": DEFAULT_MIN_SURFACE_SPEED,
+           "ball_diameter": _ball_diameter(world)}
     if not isinstance(sec, dict):
         return out
     kind = sec.get("kind", "ball")
