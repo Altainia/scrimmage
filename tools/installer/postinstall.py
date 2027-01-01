@@ -2,7 +2,7 @@
 
     install --root DIR --components scrimmage[,robot][,inventor][,freecad] --documents DIR [--plugins-to DIR]
             [--freecad-to DIR] [--key NAME] [--log FILE]
-    uninstall --root DIR [--plugins-to DIR] [--freecad-to DIR] [--key NAME]
+    uninstall --root DIR [--plugins-to DIR] [--freecad-to DIR] [--key NAME] [--documents DIR]
     status --root DIR [--plugins-to DIR] [--freecad-to DIR]
     modify --root DIR --add PARTS --remove PARTS [--documents DIR] [--plugins-to DIR] [--freecad-to DIR] [--key NAME]
            [--log FILE]
@@ -19,7 +19,8 @@ has a WPILib 2027 release (WAITING_VENDORS don't yet). Then it marks root\\app a
 the Inventor add-in (taking it over from the Inventor-only installer: its Apps-list entry `--key`, default
 ScrimmageInventor, is removed when it names the same bundle) or, without inventor, removes this Scrimmage's add-in;
 installs the FreeCAD add-on in the newest Mod folder (and refreshes every other copy this Scrimmage owns) or, without
-freecad, removes this Scrimmage's copies; and deletes root\\wheels. Both add-ons are always attempted.
+freecad, removes this Scrimmage's copies; connects Claude Code started in documents\\Scrimmage (claude_code_files,
+which modify runs too when given --documents); and deletes root\\wheels. Both add-ons are always attempted.
 Exit 0 when done; 1 when it failed (pip's last log lines and the log's path on stderr; root\\wheels is kept); 2 when
 Scrimmage is installed but installing an add-on failed; 3 when Scrimmage is installed but removing an add-on (unticked
 on an update) failed and no add-on install did. For 2 and 3, the reason and what to do on stderr, e.g. Inventor is
@@ -35,7 +36,8 @@ nothing.
 
 uninstall: removes the add-in bundle only when its Contents\\settings.json names this Scrimmage
 (root\\python\\Scripts\\scrimmage.exe), and the FreeCAD add-on copies whose INSTALLED_BY.json names it; someone else's
-are left alone. Exit 0, or 1 when either removal failed (both are attempted).
+are left alone. With --documents it also takes this Scrimmage's server out of documents\\Scrimmage\\.mcp.json
+(remove_claude_code_server). Exit 0, or 1 when either removal failed (both are attempted).
 
 status: prints the installed parts on one line, comma-separated in the order robot,inventor,freecad (an empty line
 when none), read from the computer: robot is a scrimmage_lockstep-*.dist-info in root\\python\\Lib\\site-packages,
@@ -369,6 +371,108 @@ def _copy_to_documents(root: Path, documents: Path) -> None:
         tmp.rename(dest)
 
 
+MCP_SERVER = "scrimmage"                              # the server's name in Documents\Scrimmage\.mcp.json
+CLAUDE_ALLOW = ("mcp__scrimmage__bench_*", "Edit(/**)")   # the bench tools, and edits inside Documents\Scrimmage
+
+
+def _mcp_server(root: Path) -> dict:
+    """Documents\\Scrimmage\\.mcp.json's entry: the installed Python, started as the Start-menu shortcuts start it."""
+    return {"command": str(_python(root)), "args": ["-s", "-P", "-m", "scrimmage.mcp_server"]}
+
+
+def _note(log: Path, line: str) -> None:
+    try:
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass
+
+
+def _merge_json(path: Path, change, log: Path, create: bool = True) -> None:
+    """Read path's JSON object (none yet: {}, or with create False nothing to do), let change() edit it, and write it
+    back in one step when it changed. A file that isn't a JSON object, or whose parts change() needs have another
+    shape (ValueError), is left as it is and said in the log: it is the mentor's; so is one that can't be read or
+    saved (OSError: no temporary file is left beside it). change() returning False deletes the file."""
+    tmp = None
+    try:
+        exists = path.exists()
+        if not exists and not create:
+            return
+        text = path.read_text(encoding="utf-8-sig") if exists else "{}"   # -sig: PowerShell 5 writes a BOM
+        data = json.loads(text)
+        if not isinstance(data, dict):
+            raise ValueError("not a JSON object")
+        before = json.dumps(data, sort_keys=True)
+        keep = change(data)
+        if keep is False:
+            path.unlink(missing_ok=True)
+        elif json.dumps(data, sort_keys=True) != before or not exists:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(path.name + ".new")
+            tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            os.replace(tmp, path)
+    except (OSError, ValueError) as e:
+        if tmp is not None:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+        _note(log, f"Left {path} as it is ({e}): Claude Code's Scrimmage settings there weren't changed.")
+
+
+def _object(data: dict, key: str) -> dict:
+    value = data.setdefault(key, {})
+    if not isinstance(value, dict):
+        raise ValueError(f"its {key} isn't an object")
+    return value
+
+
+def _list(data: dict, key: str) -> list:
+    value = data.setdefault(key, [])
+    if not isinstance(value, list):
+        raise ValueError(f"its {key} isn't a list")
+    return value
+
+
+def claude_code_files(root: Path, documents: Path, log: Path) -> None:
+    """Connect Claude Code started in Documents\\Scrimmage to this Scrimmage (#303): the `scrimmage` server in
+    .mcp.json (an older entry replaced, the mentor's other servers kept) and, in .claude\\settings.json, that server
+    approved and CLAUDE_ALLOW allowed (added once; the mentor's own settings kept)."""
+    folder = documents / "Scrimmage"
+
+    def server(data: dict) -> None:
+        _object(data, "mcpServers")[MCP_SERVER] = _mcp_server(root)
+
+    def settings(data: dict) -> None:
+        enabled = _list(data, "enabledMcpjsonServers")
+        allow = _list(_object(data, "permissions"), "allow")
+        for have, want in ((enabled, (MCP_SERVER,)), (allow, CLAUDE_ALLOW)):
+            have.extend(w for w in want if w not in have)
+
+    _merge_json(folder / ".mcp.json", server, log)
+    _merge_json(folder / ".claude" / "settings.json", settings, log)
+
+
+def remove_claude_code_server(root: Path, documents: Path, log: Path) -> None:
+    """Take this Scrimmage's `scrimmage` server out of Documents\\Scrimmage\\.mcp.json (another Scrimmage's is left);
+    the file goes when nothing else is in it. .claude\\settings.json stays (the design's choice): its bench rule does
+    nothing without the server, but its Edit(/**) rule still allows edits in Documents\\Scrimmage (install.md says so)."""
+    path = documents / "Scrimmage" / ".mcp.json"
+
+    def change(data: dict):
+        servers = data.get("mcpServers")
+        entry = servers.get(MCP_SERVER) if isinstance(servers, dict) else None
+        command = entry.get("command") if isinstance(entry, dict) else None
+        if not (isinstance(command, str) and command and _same_file(command, _python(root))):
+            return None                              # not this Scrimmage's: the file stays exactly as it is
+        del servers[MCP_SERVER]
+        if not servers:
+            del data["mcpServers"]
+        return bool(data)
+
+    _merge_json(path, change, log, create=False)
+
+
 def robot_install_args(root: Path, robot: bool = True) -> list[str]:
     """pip's arguments for installing root\\app (install and modify share them) with EXTRAS and, with robot, ROBOT_EXTRAS,
     the lockstep wheel, RobotPy 2027 and the vendor libraries. ValueError (the message to show) when a file it needs is
@@ -414,6 +518,7 @@ def _install(a) -> int:
             return 1
         (app / MARKER).write_text("Installed by the Scrimmage installer (ScrimmageSetup).\n", encoding="utf-8")
         _copy_to_documents(root, Path(os.path.abspath(a.documents)))
+        claude_code_files(root, Path(os.path.abspath(a.documents)), log)
         addons = {"inventor", "freecad"}
         failed = _addon_steps(root, components & addons, addons - components, plugins_to, freecad_to, a.key, log)
         shutil.rmtree(wheels, ignore_errors=True)
@@ -607,6 +712,8 @@ def _modify(a) -> int:
                       f"log:\n{_tail(log)}\n\nThe whole log: {log}", file=sys.stderr)
                 return 1
             shutil.rmtree(root / "wheels", ignore_errors=True)
+        if a.documents:
+            claude_code_files(root, Path(os.path.abspath(a.documents)), log)
         failed = _addon_steps(root, add, remove, plugins_to, freecad_to, a.key, log)
     except OSError as e:
         print(f"Changing Scrimmage's parts failed: {e}. The log: {log}", file=sys.stderr)
@@ -619,6 +726,8 @@ def _uninstall(a) -> int:
     plugins_to, freecad_to = _addon_folders(a)
     # no log file: the uninstaller removes root afterwards, and a file it didn't install would keep the folder
     failed = _addon_steps(root, set(), {"inventor", "freecad"}, plugins_to, freecad_to, a.key, Path(os.devnull))
+    if a.documents:
+        remove_claude_code_server(root, Path(os.path.abspath(a.documents)), Path(os.devnull))
     return 1 if failed else 0
 
 
@@ -645,6 +754,7 @@ def main(argv: list[str] | None = None) -> int:
     u.add_argument("--plugins-to")
     u.add_argument("--freecad-to")
     u.add_argument("--key", default=DEFAULT_KEY)
+    u.add_argument("--documents", help="the Documents folder (Claude Code's server entry leaves <it>\\Scrimmage)")
     t = sub.add_parser("status")
     t.add_argument("--root", required=True)
     t.add_argument("--plugins-to")
@@ -653,7 +763,7 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--root", required=True)
     m.add_argument("--add", default="", help="comma list of robot, inventor, freecad (may be empty)")
     m.add_argument("--remove", default="", help="comma list of robot, inventor, freecad (may be empty)")
-    m.add_argument("--documents", help="accepted for the installer's uniform command line; unused")
+    m.add_argument("--documents", help="the Documents folder (Claude Code's files go to <it>\\Scrimmage)")
     m.add_argument("--plugins-to")
     m.add_argument("--freecad-to")
     m.add_argument("--key", default=DEFAULT_KEY)

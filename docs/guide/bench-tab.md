@@ -286,7 +286,8 @@ Jobs run one at a time. While another one is running, the new one waits ("Waitin
 
 ## With an agent
 
-Connect Claude Code as in [the install, step 5](../getting-started/install.md#5-optional-connect-claude-code), open
+Connect Claude Code as in [Connecting Claude Code](../getting-started/install.md#connecting-claude-code) (the Windows
+installer) or [the install, step 5](../getting-started/install.md#5-optional-connect-claude-code) (source code), open
 the idea session on the page, and tell the agent to use that folder (give it the absolute path: `pwd` in that folder
 prints it). Put the browser on the projector and the agent's terminal beside it.
 

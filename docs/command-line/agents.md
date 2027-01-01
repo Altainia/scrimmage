@@ -22,8 +22,8 @@ claude mcp add --scope user scrimmage -- "$(pwd)/.venv/bin/scrimmage-mcp"
 ```
 
 On Windows `.mcp.json` names the Linux path: [Connect Claude Code](../getting-started/install.md#5-optional-connect-claude-code)
-has the PowerShell line. An installed copy (the Windows installer) doesn't set up Claude Code
-([#303](https://github.com/Altainia/scrimmage/issues/303)).
+has the PowerShell line. The Windows installer sets up Claude Code for its copy in `Documents\Scrimmage`: see
+[Connecting Claude Code](../getting-started/install.md#connecting-claude-code).
 
 Other MCP clients: run `scrimmage-mcp` over stdio. It has no flags (it doesn't print help). Give agents absolute paths
 for configs and scenarios: relative ones resolve against the MCP server's working folder.

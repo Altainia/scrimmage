@@ -208,9 +208,10 @@ Name: "{group}\Build Scrimmage's Java support"; Filename: "{cmd}"; Parameters: "
 Name: "{group}\Scrimmage guides"; Filename: "https://github.com/Altainia/scrimmage/tree/main/docs/getting-started"; Comment: "Scrimmage's getting-started guides"; Check: OtherShortcuts
 
 [UninstallRun]
-; removes the Inventor add-in and the FreeCAD add-on copies only when they name this Scrimmage; skipped when a
-; failed update left no python.exe (the RunOnceId keeps its old name)
-Filename: "{app}\python\python.exe"; Parameters: "-E -s ""{app}\postinstall.py"" uninstall --root ""{app}"""; Flags: runhidden skipifdoesntexist; RunOnceId: "RemoveInventorAddin"
+; removes the Inventor add-in and the FreeCAD add-on copies only when they name this Scrimmage, and this Scrimmage's
+; server from Documents\Scrimmage\.mcp.json (Claude Code, #303); skipped when a failed update left no python.exe
+; (the RunOnceId keeps its old name)
+Filename: "{app}\python\python.exe"; Parameters: "-E -s ""{app}\postinstall.py"" uninstall --root ""{app}"" --documents ""{userdocs}"""; Flags: runhidden skipifdoesntexist; RunOnceId: "RemoveInventorAddin"
 
 [UninstallDelete]
 ; what pip and Python wrote (Scripts, site-packages, __pycache__), the wheels a failed install kept, the install log

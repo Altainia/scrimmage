@@ -71,15 +71,17 @@ result line, plus tables) and CSV files that open in a spreadsheet.
 This is how the bench is meant to be used the week after kickoff. Every student gets to see their idea run, not just
 the ones who can draw it.
 
-**Set up once** (a mentor's laptop on the projector). This needs the source-code install with the agent line
-(`pip install -e ".[mcp]"`) and Claude Code connected, as in [the install's step 5](install.md#5-optional-connect-claude-code):
-Claude Code doesn't work with the Windows installer's copy ([#303](https://github.com/Altainia/scrimmage/issues/303)).
+**Set up once** (a mentor's laptop on the projector). This needs Claude Code connected: with the Windows installer,
+as in [Connecting Claude Code](install.md#connecting-claude-code); with the source-code install, its agent line
+(`pip install -e ".[mcp]"`) and [the install's step 5](install.md#5-optional-connect-claude-code).
 
-1. Open Scrimmage (`scrimmage edit` in the `scrimmage` folder). On the start page, press **An idea session…**, then
-   **New idea session…**, type `kickoff` as the **Folder name** and press **Create**. The folder is made in the
-   `scrimmage` folder.
+1. Open Scrimmage: **Scrimmage** from the Start menu with the Windows installer, or `scrimmage edit` in the
+   `scrimmage` folder. On the start page, press **An idea session…**, then **New idea session…**, type `kickoff` as
+   the **Folder name** and press **Create**. The folder is made in the folder Scrimmage started in
+   (`Documents\Scrimmage` with the installer).
 2. Put the browser tab on the projector.
-3. Start Claude Code in the `scrimmage` folder, in a second terminal beside it.
+3. Start Claude Code in that same folder, in a second terminal beside it: with the installer, open
+   **Scrimmage terminal** from the Start menu and type `claude`.
 
 Nobody has to ask the agent to open pictures: whatever the agent writes or runs shows up on the page by itself.
 

@@ -32,3 +32,7 @@ examples/blocks/**/*-runs/
 tools/installer/out/
 # the installer ISCC compiles from tools/installer/scrimmage.iss (ScrimmageSetup-<version>.exe)
 tools/installer/dist/
+
+# Claude Code: only the shared settings are committed (#303); each developer's own stay local
+.claude/*
+!.claude/settings.json

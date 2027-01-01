@@ -1,0 +1,5 @@
+{
+  "permissions": {
+    "allow": ["mcp__scrimmage__bench_*"]
+  }
+}
