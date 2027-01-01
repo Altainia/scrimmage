@@ -12,6 +12,14 @@ pytest_plugins = ["shard_plugin", "deadline_plugin"]
 
 
 def pytest_configure(config):
+    # every child Python the tests start (`python -m scrimmage edit` and the like, in a temp folder) imports this
+    # checkout's scrimmage: without this a pytest started with no PYTHONPATH gave them the venv's editable install,
+    # which may be another checkout's (a worktree sharing a venv), so a browser test drove another version's page
+    from pathlib import Path
+    root = str(Path(__file__).resolve().parent.parent)
+    path = os.environ.get("PYTHONPATH", "")
+    if root not in path.split(os.pathsep):
+        os.environ["PYTHONPATH"] = os.pathsep.join(p for p in (root, path) if p)
     # every editor the tests start (in this process or as `scrimmage edit` subprocesses) keeps its recent list in a
     # scratch file, never the user's own start page
     if "SCRIMMAGE_RECENT" not in os.environ:
