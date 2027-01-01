@@ -471,10 +471,28 @@ def test_end_to_end_stage_install_update(tmp_path, build, short_home):
     lay_out()
     install("scrimmage,robot")
     assert (root / "app" / installed.MARKER).is_file() and not (root / "wheels").exists()
-    r = subprocess.run([str(root / "python" / "Scripts" / "scrimmage.exe"), "bench", "run",
-                        str(root / "app" / "examples" / "bench" / "pinch_car.toml")], env=env, capture_output=True,
-                       text=True, encoding="utf-8", errors="replace", cwd=documents)
-    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    def bench_run() -> None:
+        r = subprocess.run([str(root / "python" / "Scripts" / "scrimmage.exe"), "bench", "run",
+                            str(root / "app" / "examples" / "bench" / "pinch_car.toml")], env=env, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", cwd=documents)
+        assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+
+    def postinstall_run(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([str(python), str(root / "postinstall.py"), *args], env=env, capture_output=True,
+                              text=True, encoding="utf-8", errors="replace")
+
+    def modify(add: str, remove: str) -> None:
+        r = postinstall_run("modify", "--root", str(root), "--add", add, "--remove", remove, "--documents",
+                            str(documents), "--plugins-to", str(home / "plugins"),
+                            "--key", f"ScrimmageInventorTest-{uuid.uuid4().hex[:8]}")
+        assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+
+    def status() -> str:
+        r = postinstall_run("status", "--root", str(root), "--plugins-to", str(home / "plugins"))
+        assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+        return r.stdout.strip()
+
+    bench_run()
     assert lockstep().returncode == 0, lockstep().stderr
     example = documents / "Scrimmage" / "examples" / "bench" / "pinch_car.toml"
     example.write_text(example.read_text(encoding="utf-8") + "# a student's edit\n", encoding="utf-8")
@@ -484,6 +502,42 @@ def test_end_to_end_stage_install_update(tmp_path, build, short_home):
     assert lockstep().returncode != 0
     assert example.read_text(encoding="utf-8").endswith("# a student's edit\n")
     assert (root / "app" / installed.MARKER).is_file()
+
+    # add and remove Robot code in place: python\ is not replaced, and removing leaves what the base needs
+    keep = root / "python" / "keep.txt"
+    keep.write_text("not replaced\n", encoding="utf-8")
+    assert status() == ""
+
+    def distributions() -> set[str]:
+        r = subprocess.run([str(python), "-m", "pip", "list", "--format=json"], env=env, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace")
+        assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+        return {d["name"].lower().replace("_", "-") for d in json.loads(r.stdout)}
+    before = distributions()
+    shutil.copytree(out / "wheels", root / "wheels")
+    modify("robot", "")
+    assert not (root / "wheels").exists()
+    assert status() == "robot"
+    assert lockstep().returncode == 0, lockstep().stderr
+    assert keep.is_file()
+    added = distributions() - before
+    assert before <= distributions() and "scrimmage-lockstep" in added, sorted(added)
+    assert any(n.startswith(("wpilib", "robotpy")) for n in added), sorted(added)
+
+    modify("", "robot")
+    assert lockstep().returncode != 0
+    assert keep.is_file()
+    after = distributions()
+    print("\nRobot code added:", sorted(added))
+    print("Left after removal (should be empty):", sorted(added & after))
+    print("Missing after removal (should be empty):", sorted(before - after))
+    print("Extra after removal (should be empty):", sorted(after - before))
+    assert after == before, (sorted(after - before), sorted(before - after))
+    r = subprocess.run([str(python), "-m", "pip", "check"], env=env, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    bench_run()
+    assert status() == ""
 
 
 _DRIVER = r'''
@@ -515,3 +569,198 @@ def test_postinstall_output_never_fails_on_a_user_name(tmp_path):
     assert r.returncode == 0, r.stderr.decode("utf-8", "replace")
     assert "王伟" in r.stdout.decode("utf-8") and "王伟" in r.stderr.decode("utf-8")
     assert not (root / "wheels").exists()
+
+
+def _installed_root(tmp_path: Path) -> Path:
+    root = _root(tmp_path)
+    (root / "python" / "python.exe").write_bytes(b"")
+    (root / "app" / "INSTALLED_BY_SETUP").write_text("x\n", encoding="utf-8")
+    return root
+
+
+def _bundle(plugins: Path, names: Path) -> None:
+    (plugins / "Scrimmage.bundle" / "Contents").mkdir(parents=True)
+    (plugins / "Scrimmage.bundle" / "Contents" / "settings.json").write_text(
+        json.dumps({"scrimmage": str(names)}), encoding="utf-8")
+
+
+def test_status_reports_parts_from_the_computer(tmp_path, postinstall, capsys):
+    root, plugins = _installed_root(tmp_path), tmp_path / "plugins"
+    plugins.mkdir()
+    assert postinstall.installed_parts(root, plugins) == []
+    (root / "python" / "Lib" / "site-packages" / "scrimmage_lockstep-0.12.0.dist-info").mkdir(parents=True)
+    assert postinstall.installed_parts(root, plugins) == ["robot"]
+    _bundle(plugins, root / "python" / "Scripts" / "scrimmage.exe")
+    assert postinstall.installed_parts(root, plugins) == ["robot", "inventor"]
+    assert postinstall.main(["status", "--root", str(root), "--plugins-to", str(plugins)]) == 0
+    assert capsys.readouterr().out.strip() == "robot,inventor"
+    other = tmp_path / "other"
+    other.mkdir()
+    _bundle(other, tmp_path / "elsewhere" / "scrimmage.exe")
+    assert postinstall.installed_parts(root, other) == ["robot"]
+
+
+def test_status_says_a_broken_install_is_broken(tmp_path, postinstall, capsys):
+    root = _installed_root(tmp_path)
+    argv = ["status", "--root", str(root), "--plugins-to", str(tmp_path / "plugins")]
+    (root / "app" / "INSTALLED_BY_SETUP").unlink()
+    assert postinstall.main(argv) == 1
+    assert "INSTALLED_BY_SETUP" in capsys.readouterr().err
+    (root / "app" / "INSTALLED_BY_SETUP").write_text("x\n", encoding="utf-8")
+    (root / "python" / "python.exe").unlink()
+    assert postinstall.main(argv) == 1
+    assert "python.exe" in capsys.readouterr().err
+
+
+def _modify(root: Path, plugins: Path, add: str, remove: str, *extra: str) -> list[str]:
+    return ["modify", "--root", str(root), "--add", add, "--remove", remove, "--documents", str(root.parent / "Docs"),
+            "--plugins-to", str(plugins), *extra]
+
+
+def test_modify_adds_robot_with_installs_pip_arguments(tmp_path, postinstall, pip_calls):
+    root, plugins = _installed_root(tmp_path), tmp_path / "plugins"
+    assert postinstall.main(["install", "--root", str(root), "--components", "scrimmage,robot", "--documents",
+                             str(tmp_path / "Docs"), "--plugins-to", str(plugins)]) == 0
+    from_install = pip_calls[-1]
+    _wheels(root)
+    assert postinstall.main(_modify(root, plugins, "robot", "")) == 0
+    assert pip_calls[-1] == from_install
+    assert not (root / "wheels").exists()
+
+
+def test_modify_add_robot_failure_keeps_wheels_and_says_repair(tmp_path, postinstall, monkeypatch, capsys):
+    root, plugins = _installed_root(tmp_path), tmp_path / "plugins"
+    log = tmp_path / "install.log"
+
+    def failing(root_, args, log_):
+        with open(log_, "a", encoding="utf-8") as f:
+            f.write("ERROR: No matching distribution\n")
+        return 1
+    monkeypatch.setattr(postinstall, "_run_pip", failing)
+    assert postinstall.main(_modify(root, plugins, "robot", "", "--log", str(log))) == 1
+    err = capsys.readouterr().err
+    assert "Adding Robot code failed" in err and "choose Repair" in err
+    assert "ERROR: No matching distribution" in err and str(log) in err
+    assert (root / "wheels").is_dir()
+    # the lockstep wheel missing: also exit 1, and Repair
+    for wheel in (root / "wheels").glob("scrimmage_lockstep-*.whl"):
+        wheel.unlink()
+    assert postinstall.main(_modify(root, plugins, "robot", "", "--log", str(log))) == 1
+    err = capsys.readouterr().err
+    assert "scrimmage_lockstep" in err and "choose Repair" in err
+    assert (root / "wheels").is_dir()
+
+
+def test_modify_inventor_add_and_remove(tmp_path, postinstall, pip_calls, monkeypatch):
+    root, plugins = _installed_root(tmp_path), tmp_path / "plugins"
+    actions, result = [], [0]
+
+    def fake(root, action, plugins_to, key, log):
+        actions.append(action)
+        return result[0]
+    monkeypatch.setattr(postinstall, "_run_inventor", fake)
+    assert postinstall.main(_modify(root, plugins, "inventor", "")) == 0
+    assert actions == ["install"]
+    _bundle(plugins, root / "python" / "Scripts" / "scrimmage.exe")
+    assert postinstall.main(_modify(root, plugins, "", "inventor")) == 0
+    assert actions == ["install", "uninstall"]
+    result[0] = 2
+    assert postinstall.main(_modify(root, plugins, "inventor", "")) == 2
+    result[0] = 1
+    assert postinstall.main(_modify(root, plugins, "", "inventor")) == 3
+    assert pip_calls == []
+
+
+def test_modify_refuses_a_broken_install(tmp_path, postinstall, pip_calls, capsys):
+    root = _installed_root(tmp_path)
+    (root / "python" / "python.exe").unlink()
+    assert postinstall.main(_modify(root, tmp_path / "plugins", "robot", "")) == 1
+    assert "Repair" in capsys.readouterr().err
+    assert pip_calls == []
+
+
+def test_modify_with_nothing_to_change_does_nothing(tmp_path, postinstall, pip_calls, monkeypatch):
+    root = _installed_root(tmp_path)
+    called = []
+    monkeypatch.setattr(postinstall, "_run_inventor", lambda *a: called.append(a) or 0)
+    assert postinstall.main(_modify(root, tmp_path / "plugins", "", "")) == 0
+    assert pip_calls == [] and called == []
+
+
+def test_modify_appends_to_the_log(tmp_path, postinstall, pip_calls):
+    root = _installed_root(tmp_path)
+    (root / "install.log").write_text("before\n", encoding="utf-8")
+    assert postinstall.main(_modify(root, tmp_path / "plugins", "robot", "")) == 0
+    lines = (root / "install.log").read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "before" and any(line.startswith("Scrimmage modify") for line in lines)
+
+
+def test_modify_rejects_unknown_parts(tmp_path, postinstall, pip_calls):
+    root = _installed_root(tmp_path)
+    assert postinstall.main(_modify(root, tmp_path / "plugins", "scrimmage", "")) == 1
+    assert postinstall.main(_modify(root, tmp_path / "plugins", "", "bogus")) == 1
+    assert pip_calls == []
+
+
+def test_robot_only_keeps_what_the_base_needs(postinstall):
+    dists = {"scrimmage": ["numpy", 'pyntcore; extra == "nt"', 'robotpy-cli; extra == "robotpy"'],
+             "numpy": [], "pyntcore": ["robotpy-wpiutil", "numpy"], "robotpy-wpiutil": [],
+             "robotpy-cli": ["tomli"], "tomli": [], "scrimmage-lockstep": ["numpy"]}
+    extras = {"scrimmage": ["nt", "robotpy", "mcp"]}
+    assert postinstall.robot_only(dists, extras, ["scrimmage[mcp]"], ["scrimmage[robotpy,nt]", "scrimmage-lockstep"]) \
+        == ["pyntcore", "robotpy-cli", "robotpy-wpiutil", "scrimmage-lockstep", "tomli"]
+
+
+def test_robot_only_ignores_requirements_not_installed(postinstall):
+    dists = {"scrimmage": ['gone; extra == "nt"'], "scrimmage-lockstep": ["absent>=1", "Some_Pkg"],
+             "some-pkg": []}
+    assert postinstall.robot_only(dists, {"scrimmage": ["nt"]}, ["scrimmage"], ["scrimmage[nt]", "scrimmage-lockstep",
+                                                                              "never-installed"]) \
+        == ["scrimmage-lockstep", "some-pkg"]
+
+
+def test_modify_removes_robot_then_checks(tmp_path, postinstall, pip_calls, monkeypatch):
+    root = _installed_root(tmp_path)
+    monkeypatch.setattr(postinstall, "_robot_walk", lambda root, log: ["pyntcore"])
+    assert postinstall.main(_modify(root, tmp_path / "plugins", "", "robot")) == 0
+    assert pip_calls == [["uninstall", "-y", "pyntcore"], ["check"]]
+
+
+def test_modify_remove_robot_with_nothing_to_remove_still_checks(tmp_path, postinstall, pip_calls, monkeypatch):
+    root = _installed_root(tmp_path)
+    monkeypatch.setattr(postinstall, "_robot_walk", lambda root, log: [])
+    assert postinstall.main(_modify(root, tmp_path / "plugins", "", "robot")) == 0
+    assert pip_calls == [["check"]]
+
+
+def test_modify_remove_robot_fails_when_check_fails(tmp_path, postinstall, monkeypatch, capsys):
+    root = _installed_root(tmp_path)
+    monkeypatch.setattr(postinstall, "_robot_walk", lambda root, log: ["pyntcore"])
+    monkeypatch.setattr(postinstall, "_run_pip", lambda r, args, log: 1 if args == ["check"] else 0)
+    assert postinstall.main(_modify(root, tmp_path / "plugins", "", "robot")) == 1
+    assert "Repair" in capsys.readouterr().err
+
+
+def test_modify_remove_robot_fails_when_uninstall_fails_or_walk_fails(tmp_path, postinstall, monkeypatch, capsys):
+    root = _installed_root(tmp_path)
+    calls = []
+    monkeypatch.setattr(postinstall, "_robot_walk", lambda root, log: ["pyntcore"])
+    monkeypatch.setattr(postinstall, "_run_pip", lambda r, args, log: calls.append(args) or 1)
+    assert postinstall.main(_modify(root, tmp_path / "plugins", "", "robot")) == 1
+    assert calls == [["uninstall", "-y", "pyntcore"]] and "Repair" in capsys.readouterr().err
+
+    def walk_fails(root, log):
+        raise ValueError("the walk broke")
+    monkeypatch.setattr(postinstall, "_robot_walk", walk_fails)
+    assert postinstall.main(_modify(root, tmp_path / "plugins", "", "robot")) == 1
+    err = capsys.readouterr().err
+    assert "the walk broke" in err and "Repair" in err
+    assert calls == [["uninstall", "-y", "pyntcore"]]
+
+
+def test_robot_walk_subcommand_prints_json(tmp_path, postinstall, monkeypatch, capsys):
+    root = _installed_root(tmp_path)
+    monkeypatch.setattr(postinstall, "_installed_dists", lambda: ({"scrimmage": ['x; extra == "nt"'], "x": []},
+                                                                   {"scrimmage": ["nt"]}))
+    assert postinstall.main(["robot-walk", "--root", str(root)]) == 0
+    assert json.loads(capsys.readouterr().out) == ["x"]

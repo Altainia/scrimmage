@@ -34,7 +34,7 @@ It also asks whether to **Create a desktop shortcut**. Then press **Install** an
 the file you downloaded and doesn't need the internet while it works. A few minutes is normal.
 
 **4. Finish.** The last page tells you where your examples are: `Documents\Scrimmage`. If you installed the Inventor
-add-in, restart Inventor to see **Send to Scrimmage**.
+add-in while Inventor was open, restart Inventor to see **Send to Scrimmage**.
 
 ### What you get
 
@@ -69,17 +69,40 @@ Connecting Claude Code needs the [From the source code](#from-the-source-code) i
 ### Updating
 
 Download the newest `ScrimmageSetup-<version>.exe` from the [Releases page](https://github.com/Altainia/scrimmage/releases)
-and run it. It updates Scrimmage in place and keeps which parts you ticked. Your settings, your team folders and
+and run it. When Scrimmage is already installed, the installer first shows a page of choices. Pick
+**Upgrade to** and the new version number, and click **Next**. It updates Scrimmage in place and keeps which parts
+you ticked; the next page lets you change them. Your settings, your team folders and
 everything in `Documents\Scrimmage` stay as they are. If Scrimmage is open, the installer asks to close it first:
 say yes. Java teams: run **Build Scrimmage's Java support** again after an update.
 
 If an install or update fails partway, Scrimmage may not work until you run the installer again. The installer says
 so. Run it again, and if it fails twice, send the message it shows to the mentor who runs Scrimmage.
 
+### Adding or removing parts
+
+You can add or remove **Robot code** or the **Inventor add-in** later, without updating.
+
+1. Find the installer for the version you have now. The [Releases page](https://github.com/Altainia/scrimmage/releases)
+   keeps every version. (A newer installer offers **Upgrade to** its version instead, and an older one **Replace
+   with this older version**.)
+2. Run it and choose **Add or remove parts**, then click **Next**.
+3. Tick the parts you want and untick the ones you don't, then follow the pages to the end.
+
+Only the part you changed changes. Adding **Robot code** takes about a minute, and the Inventor add-in a few seconds.
+If Inventor is open, the Ready page says so: close it before you remove the add-in or update Scrimmage with the
+add-in, and restart it after you add the add-in. If you tick or untick nothing, the installer says "Nothing to
+change". Your settings and `Documents\Scrimmage` stay as they are.
+
+If a change fails, run the installer again and choose **Repair**. It installs that version again with the same parts.
+
 ### Uninstalling
 
-Open Windows **Settings > Apps**, find **Scrimmage** and click **Uninstall**. It removes Scrimmage and its shortcuts
-and keeps `Documents\Scrimmage`, so your files stay. Delete that folder yourself if you don't want it.
+Open Windows **Settings > Apps**, find **Scrimmage** and click **Uninstall**. Or run any Scrimmage installer and choose
+**Uninstall**. It removes Scrimmage and its shortcuts and keeps `Documents\Scrimmage`, so your files stay. Delete that
+folder yourself if you don't want it.
+
+If you run an older installer than the one you have, the choices are **Uninstall** and **Replace with this older
+version**.
 
 ## From the source code
 

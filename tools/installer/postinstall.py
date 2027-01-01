@@ -3,6 +3,8 @@
     install --root DIR --components scrimmage[,robot][,inventor] --documents DIR [--plugins-to DIR] [--key NAME]
             [--log FILE]
     uninstall --root DIR [--plugins-to DIR] [--key NAME]
+    status --root DIR [--plugins-to DIR]
+    modify --root DIR --add PARTS --remove PARTS [--documents DIR] [--plugins-to DIR] [--key NAME] [--log FILE]
 
 install: pip, offline (`--no-index --find-links root\\wheels`, pinned by root\\wheels\\constraints.txt), installs
 `root\\app` editable with the extras mcp,cad,bench plus matplotlib, and with robot also robotpy,nt, RobotPy 2027 (every
@@ -19,12 +21,28 @@ Scrimmage is installed but installing the Inventor add-in failed; 3 when Scrimma
 uninstall: removes the add-in bundle only when its Contents\\settings.json names this Scrimmage
 (root\\python\\Scripts\\scrimmage.exe); someone else's add-in is left alone.
 
+status: prints the installed parts on one line, comma-separated in the order robot,inventor (an empty line when
+neither), read from the computer: robot is a scrimmage_lockstep-*.dist-info in root\\python\\Lib\\site-packages, inventor
+is an add-in bundle in the plugins folder that names this Scrimmage. Exit 0; exit 1 with a message on stderr when the
+install is broken (root\\python\\python.exe, root\\app or root\\app\\INSTALLED_BY_SETUP is missing).
+
+modify: PARTS is a comma list of robot and inventor, possibly empty. It refuses a broken install (the same check as
+status; the message says to choose Repair) and appends to the log (default root\\install.log) under a "Scrimmage modify"
+line. Adding robot runs the same pip arguments as install with robot (robot_install_args), then deletes root\\wheels
+(pip failing, or the lockstep wheel or RobotPy's list missing, is exit 1: choose Repair; root\\wheels is kept); adding
+inventor installs the add-in, removing it removes this Scrimmage's add-in (only one naming this Scrimmage).
+--documents is accepted and unused (nothing to copy). Removing robot runs the hidden `robot-walk --root DIR` through
+root's own Python (the installed distributions reachable from the Robot roots but not from the base roots, as JSON),
+then pip uninstall -y those and pip check; either failing is exit 1 (choose Repair). Exit 0 done, 1 failed, 2 the
+Inventor add-in install failed, 3 its removal failed.
+
 Standard library only: it runs before Scrimmage is installed. Its messages are the installer's (English)."""
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -168,6 +186,26 @@ def _copy_to_documents(root: Path, documents: Path) -> None:
         tmp.rename(dest)
 
 
+def robot_install_args(root: Path, robot: bool = True) -> list[str]:
+    """pip's arguments for installing root\\app (install and modify share them) with EXTRAS and, with robot, ROBOT_EXTRAS,
+    the lockstep wheel, RobotPy 2027 and the vendor libraries. ValueError (the message to show) when a file it needs is
+    missing."""
+    wheels, app = root / "wheels", root / "app"
+    extras = EXTRAS + ("," + ROBOT_EXTRAS if robot else "")
+    args = ["install", "--no-index", "--find-links", str(wheels), "--constraint", str(wheels / "constraints.txt"),
+            "--no-warn-script-location", "-e", f"{app}[{extras}]", "matplotlib"]
+    if robot:
+        lockstep = sorted(wheels.glob(LOCKSTEP_WHEELS))
+        if not lockstep:
+            raise ValueError(f"The lockstep wheel ({LOCKSTEP_WHEELS}) is missing from {wheels}.")
+        try:
+            robotpy = robotpy_packages(app)
+        except (OSError, tomllib.TOMLDecodeError, KeyError) as e:
+            raise ValueError(f"RobotPy's package list ({app.joinpath(*ROBOTPY_LOCK)}) can't be read: {e}") from e
+        args += [str(lockstep[-1]), *robotpy, *ROBOT_PACKAGES]
+    return args
+
+
 def _install(a) -> int:
     root = Path(os.path.abspath(a.root))
     components = {c.strip() for c in a.components.split(",") if c.strip()}
@@ -182,20 +220,11 @@ def _install(a) -> int:
     try:
         log.parent.mkdir(parents=True, exist_ok=True)
         log.write_text(f"Scrimmage install into {root}: {','.join(sorted(components))}\n", encoding="utf-8")
-        extras = EXTRAS + ("," + ROBOT_EXTRAS if "robot" in components else "")
-        args = ["install", "--no-index", "--find-links", str(wheels), "--constraint", str(wheels / "constraints.txt"),
-                "--no-warn-script-location", "-e", f"{app}[{extras}]", "matplotlib"]
-        if "robot" in components:
-            lockstep = sorted(wheels.glob(LOCKSTEP_WHEELS))
-            if not lockstep:
-                print(f"The lockstep wheel ({LOCKSTEP_WHEELS}) is missing from {wheels}.", file=sys.stderr)
-                return 1
-            try:
-                robotpy = robotpy_packages(app)
-            except (OSError, tomllib.TOMLDecodeError, KeyError) as e:
-                print(f"RobotPy's package list ({app.joinpath(*ROBOTPY_LOCK)}) can't be read: {e}", file=sys.stderr)
-                return 1
-            args += [str(lockstep[-1]), *robotpy, *ROBOT_PACKAGES]
+        try:
+            args = robot_install_args(root, robot="robot" in components)
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            return 1
         if _run_pip(root, args, log) != 0:
             print("Installing Scrimmage's Python packages failed. The last lines of the log:\n"
                   f"{_tail(log)}\n\nThe whole log: {log}", file=sys.stderr)
@@ -220,6 +249,200 @@ def _install(a) -> int:
               file=sys.stderr)
         return 3
     return 0
+
+
+def _broken(root: Path) -> str | None:
+    """A message naming what an installed Scrimmage in root is missing (python.exe, app or its marker), or None."""
+    for path in (_python(root), root / "app", root / "app" / MARKER):
+        if not path.exists():
+            return f"{path} is missing, so Scrimmage in {root} is broken."
+    return None
+
+
+def installed_parts(root: Path, plugins_to: Path) -> list[str]:
+    """The optional parts the computer really has, in the order robot, inventor."""
+    parts = []
+    if any((root / "python" / "Lib" / "site-packages").glob("scrimmage_lockstep-*.dist-info")):
+        parts.append("robot")
+    bundle = plugins_to / BUNDLE
+    if bundle.is_dir() and _ours(root, bundle):
+        parts.append("inventor")
+    return parts
+
+
+def _status(a) -> int:
+    root = Path(os.path.abspath(a.root))
+    problem = _broken(root)
+    if problem:
+        print(problem, file=sys.stderr)
+        return 1
+    plugins_to = Path(os.path.abspath(a.plugins_to)) if a.plugins_to else _plugins_dir()
+    print(",".join(installed_parts(root, plugins_to)))
+    return 0
+
+
+PARTS = ("robot", "inventor")
+
+
+def _parts(text: str) -> set[str]:
+    return {p.strip() for p in text.split(",") if p.strip()}
+
+
+def _canon(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def robot_only(dists: dict[str, list[str]], provides_extras: dict[str, list[str]], base_roots: list[str],
+               robot_roots: list[str]) -> list[str]:
+    """The installed distributions (sorted canonical names) reachable from robot_roots but not from base_roots.
+    dists maps a canonical name to its Requires-Dist strings, provides_extras to its Provides-Extra names. A root or
+    requirement may carry extras (`scrimmage[nt]`) and a marker: the requirements applying under those extras are
+    followed. A root of a robot_roots entry with extras counts only the requirements that exist because of them (so
+    `scrimmage[robotpy,nt]` doesn't reach scrimmage's base requirements, nor scrimmage). Names not installed are skipped.
+    pip's vendored packaging does the parsing and marker evaluation (imported here: pip is the installed Python's)."""
+    from pip._vendor.packaging.requirements import Requirement
+
+    def applies(req, extra: str) -> bool:
+        return req.marker is None or req.marker.evaluate({"extra": extra})
+
+    def children(name: str, extras: frozenset[str], extra_only: bool):
+        if name in provides_extras:
+            extras = extras & {_canon(e) for e in provides_extras[name]}
+        for text in dists[name]:
+            req = Requirement(text)
+            under = [e for e in extras if applies(req, e)]
+            if extra_only:
+                if under and not applies(req, ""):
+                    yield req
+            elif under or applies(req, ""):
+                yield req
+
+    def reach(roots: list[str], extra_only: bool) -> set[str]:
+        seen: set[tuple[str, frozenset[str]]] = set()
+        todo = []
+        for root in roots:
+            req = Requirement(root)
+            todo.append((_canon(req.name), frozenset(_canon(e) for e in req.extras), extra_only and bool(req.extras)))
+        names: set[str] = set()
+        while todo:
+            name, extras, only = todo.pop()
+            if name not in dists or (name, extras) in seen:
+                continue
+            seen.add((name, extras))
+            names.add(name)
+            for req in children(name, extras, only):
+                todo.append((_canon(req.name), frozenset(_canon(e) for e in req.extras), False))
+        return names
+
+    return sorted(reach(robot_roots, True) - reach(base_roots, False))
+
+
+def _installed_dists() -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """(canonical name -> Requires-Dist strings, canonical name -> Provides-Extra names) of the running Python."""
+    import importlib.metadata as md
+    dists: dict[str, list[str]] = {}
+    extras: dict[str, list[str]] = {}
+    for d in md.distributions():
+        name = d.metadata["Name"]
+        if name:
+            dists[_canon(name)] = list(d.requires or [])
+            extras[_canon(name)] = d.metadata.get_all("Provides-Extra") or []
+    return dists, extras
+
+
+def _robot_roots(root: Path) -> tuple[list[str], list[str]]:
+    """(base roots, robot roots): what a fresh install without Robot code installs, and what Robot code adds."""
+    base = [f"scrimmage[{EXTRAS}]", "matplotlib", "pip", "setuptools", "wheel"]
+    names = [re.split(r"[=<>!~\s\[;]", p, maxsplit=1)[0] for p in robotpy_packages(root / "app")]
+    return base, [f"scrimmage[{ROBOT_EXTRAS}]", "scrimmage-lockstep", *names, *ROBOT_PACKAGES]
+
+
+def _robot_walk_cmd(a) -> int:
+    """Hidden subcommand, run by root's own Python: print the JSON list of distributions only Robot code needs."""
+    try:
+        dists, extras = _installed_dists()
+        base, robot = _robot_roots(Path(os.path.abspath(a.root)))
+        print(json.dumps(robot_only(dists, extras, base, robot)))
+    except Exception as e:  # any failure is reported, not a traceback
+        print(f"{type(e).__name__}: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _robot_walk(root: Path, log: Path) -> list[str]:
+    """The names to uninstall to remove Robot code, from `root\\python\\python.exe postinstall.py robot-walk`.
+    ValueError (the message to show) when that fails."""
+    if not _python(root).is_file():
+        raise ValueError(f"{_python(root)} is missing.")
+    r = subprocess.run([str(_python(root)), "-I", str(Path(__file__).resolve()), "robot-walk", "--root", str(root)],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL,
+                       env=_env())
+    with open(log, "a", encoding="utf-8", errors="replace") as f:
+        f.write(f"> robot-walk\n{r.stdout}{r.stderr}")
+    try:
+        names = json.loads(r.stdout)
+    except ValueError:
+        names = None
+    if r.returncode != 0 or not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+        raise ValueError(f"Working out which packages only Robot code needs failed: {r.stderr.strip() or r.stdout.strip()}")
+    return names
+
+
+def _modify(a) -> int:
+    root = Path(os.path.abspath(a.root))
+    add, remove = _parts(a.add), _parts(a.remove)
+    if (add | remove) - set(PARTS) or add & remove:
+        print(f"--add and --remove must name robot and inventor, each at most once: add {a.add!r}, remove "
+              f"{a.remove!r}", file=sys.stderr)
+        return 1
+    problem = _broken(root)
+    if problem:
+        print(f"{problem} Run the installer again and choose Repair.", file=sys.stderr)
+        return 1
+    log = Path(os.path.abspath(a.log)) if a.log else root / "install.log"
+    plugins_to = Path(os.path.abspath(a.plugins_to)) if a.plugins_to else _plugins_dir()
+    addin = 0
+    try:
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(f"Scrimmage modify in {root}: add {','.join(sorted(add)) or '-'}, "
+                    f"remove {','.join(sorted(remove)) or '-'}\n")
+        if "robot" in remove:
+            try:
+                names = _robot_walk(root, log)
+            except ValueError as e:
+                print(f"{e}\nRemoving Robot code failed. Run the installer again and choose Repair. The log: {log}",
+                      file=sys.stderr)
+                return 1
+            if (names and _run_pip(root, ["uninstall", "-y", *names], log) != 0) or _run_pip(root, ["check"], log) != 0:
+                print("Removing Robot code failed. Run the installer again and choose Repair. The last lines of the "
+                      f"log:\n{_tail(log)}\n\nThe whole log: {log}", file=sys.stderr)
+                return 1
+        if "robot" in add:
+            try:
+                args = robot_install_args(root)
+            except ValueError as e:
+                print(f"{e}\nAdding Robot code failed. Run the installer again and choose Repair.", file=sys.stderr)
+                return 1
+            if _run_pip(root, args, log) != 0:
+                print("Adding Robot code failed. Run the installer again and choose Repair. The last lines of the "
+                      f"log:\n{_tail(log)}\n\nThe whole log: {log}", file=sys.stderr)
+                return 1
+            shutil.rmtree(root / "wheels", ignore_errors=True)
+        if "inventor" in add:
+            addin = 2 if _run_inventor(root, "install", plugins_to, a.key, log) != 0 else 0
+        elif "inventor" in remove:
+            addin = 3 if _uninstall_rule(root, plugins_to, a.key, log) != 0 else 0
+    except OSError as e:
+        print(f"Changing Scrimmage's parts failed: {e}. The log: {log}", file=sys.stderr)
+        return 1
+    if addin == 2:
+        print("The Inventor add-in step didn't finish (above). Close Inventor, then in the Scrimmage terminal run: "
+              "scrimmage inventor install", file=sys.stderr)
+    elif addin == 3:
+        print("Removing the Inventor add-in didn't finish (above). Close Inventor, then run the Scrimmage installer "
+              "again, or in the Scrimmage terminal run: scrimmage inventor uninstall", file=sys.stderr)
+    return addin
 
 
 def _uninstall(a) -> int:
@@ -250,8 +473,22 @@ def main(argv: list[str] | None = None) -> int:
     u.add_argument("--root", required=True)
     u.add_argument("--plugins-to")
     u.add_argument("--key", default=DEFAULT_KEY)
+    t = sub.add_parser("status")
+    t.add_argument("--root", required=True)
+    t.add_argument("--plugins-to")
+    m = sub.add_parser("modify")
+    m.add_argument("--root", required=True)
+    m.add_argument("--add", default="", help="comma list of robot, inventor (may be empty)")
+    m.add_argument("--remove", default="", help="comma list of robot, inventor (may be empty)")
+    m.add_argument("--documents", help="accepted for the installer's uniform command line; unused")
+    m.add_argument("--plugins-to")
+    m.add_argument("--key", default=DEFAULT_KEY)
+    m.add_argument("--log", help="the log to append to (default: <root>\\install.log)")
+    w = sub.add_parser("robot-walk")   # internal: _modify runs it with root's Python
+    w.add_argument("--root", required=True)
     a = p.parse_args(argv)
-    return _install(a) if a.command == "install" else _uninstall(a)
+    return {"install": _install, "uninstall": _uninstall, "status": _status, "modify": _modify,
+            "robot-walk": _robot_walk_cmd}[a.command](a)
 
 
 if __name__ == "__main__":
