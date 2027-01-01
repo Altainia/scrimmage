@@ -155,10 +155,22 @@ the loader checks the file, and a refusal shows beside the box it is about. **Ad
 `kind`, and for a pinch shooter the range's `piece`), one stage on the robot's first stock roller or flywheel, and
 the launcher model's keys the loader can't do without: for a ball shooter `[wheels] preset = "35A"`, `width = 0.05`
 and `[hood] friction = 0.3`; for a disc shooter `[wheels] preset = "urethane-60a-4in"` and `[layout] fence =
-"wedgetop"`; for a pinch shooter `[wheels] preset = "60A"`. The other keys (`lanes`, `[wheels]`, `[hood]`, `[air]`,
-`setup`, `fit`, `intake_part`, `launcher_part`, a disc shooter's `[layout]`) are shown under **Set in the file**:
-type them in the robot file as the table below says. Renaming a part in the Robot tab renames it in `[shooter]` too
-(`part`, a stage's `part`, `[intake] part` and `at`), and renaming a stage moves its beam breaks with it.
+"wedgetop"`; for a pinch shooter `[wheels] preset = "60A"`. Its **Launcher** part (click it open) edits the rest:
+where the launcher's settings come from (**In this file**; **Setup file**, which writes `setup`; **Bench fit**, which
+writes `fit` and removes `setup`, `[wheels]` and `[hood]`; the file is picked with the Browse explorer and written
+relative to the robot file), `lanes`, `[wheels]` (a preset or **Custom**, which writes the preset's `durometer` and
+`friction`; `width`; `roller`; `positions`, kept equal to `lanes` while **A wheel under each lane** is ticked),
+`[hood]`, `[air]` (a preset or **Custom**) and a disc shooter's `[layout]` (a `fence` preset or **Custom**
+`fence_friction`, `rail_friction`, `wheel_stiffness`). With a setup file, each key shows the file's value with
+**Override**, which writes it in the robot file to change; **×** removes that key again, back to the file's value.
+Going back to **In this file** writes the setup file's values in the robot file (what is already there stays), so
+the shooter shoots the same; from a Bench fit it writes the **Add a shooter** wheels and hood. While the Launcher
+part is open the 3D view draws a ghost ball on each lane and a disc at each wheel on the launcher; the one whose box
+the pointer is on is lit. A Bench idea at an end (`intake_part`, `launcher_part`) is set by the idea part's
+**Hand-off**; the section shows it with **Go to Hand-off**, and a launcher idea's lanes are one per inlet. If the
+`setup` or `fit` file goes missing, the Robot tab stays editable so the section can pick another or go back to **In
+this file**. Renaming a part in the Robot tab renames it in `[shooter]` too (`part`, a stage's `part`, `[intake]
+part` and `at`), and renaming a stage moves its beam breaks with it.
 
 | key | meaning |
 |---|---|

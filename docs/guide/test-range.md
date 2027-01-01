@@ -66,14 +66,22 @@ error.
    - **Beam breaks**: **Add beam break** puts one at the hopper on the first DIO channel nothing else uses. Pick where
      it is (the hopper, a stage, the launcher), how far along a stage, the lane, the DIO channel and whether it is
      active low.
+   - **Launcher** (click it open): where the launcher's settings come from: **In this file**, a **Setup file** (a
+     [launcher setup file](../command-line/launcher.md#inputs)) or a **Bench fit**, each file picked with the Browse
+     explorer. Then the **Lanes** (where each ball goes through, across the wheels; **+ Add** and **×** add and
+     remove one), the **Wheels** (a **Tread** preset or **Custom** durometer and friction, the width, **One roller**,
+     and **A wheel under each lane**, which keeps the wheels under the lanes; untick it to place them yourself), the
+     **Hood** and the **Air**; a disc shooter has its **Layout** instead of the hood. With a setup file each setting
+     shows the file's value: **Override** to change it here, **×** to go back to the file's. A Bench fit sets the
+     wheels and the hood itself. While the Launcher part is open, the 3D view shows a ghost ball on each lane and a
+     disc at each wheel; point at a lane's box to light its ball.
 
    Lengths are in the Units setting. Each change is checked as the robot file is checked when it loads, and a
-   refusal shows beside the box it is about. **Set in the file** lists the keys the section doesn't edit yet (lanes,
-   wheels, hood, air, `setup`, `fit` and the Bench idea ends): change those in the robot file
-   ([`[shooter]`](../reference/range-file.md#shooter)). **Remove shooter** takes the whole section out. A
+   refusal shows beside the box it is about ([`[shooter]`](../reference/range-file.md#shooter) has every key).
+   **Remove shooter** takes the whole section out. A
    [Bench idea part](../reference/range-file.md#bench-ideas-at-the-ends-of-the-path) can stand at either end: in its
    inspector, **Hand-off** › **Feeds the shooter's path** makes it the intake, and **Fed by the shooter's path** the
-   launcher. The Bench tab's **Fit for a robot…** makes the
+   launcher; the Shooter section's **Go to Hand-off** takes you there. The Bench tab's **Fit for a robot…** makes the
    [Bench fit](../reference/range-file.md#a-bench-fit-as-the-shooter) a shooter can shoot from.
 4. Set `[model] timestep = 0.001` or less in the robot file (see [the contact model](#the-contact-model)).
 5. Run it: drive it in the Drive tab (**Start**), or run a scenario in the Scenario tab (**Run**). On the 2026 field
