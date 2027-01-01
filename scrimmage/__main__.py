@@ -321,6 +321,8 @@ def main(argv: list[str] | None = None) -> None:
     fsub = fp.add_subparsers(dest="freecad_command", required=True)
     fi = fsub.add_parser("install", help="copy the add-on into FreeCAD's user Mod folder")
     fi.add_argument("--to", type=Path, help="Mod folder to install into (default: FreeCAD's user Mod folder)")
+    fu = fsub.add_parser("uninstall", help="remove the add-on from FreeCAD's user Mod folders")
+    fu.add_argument("--to", type=Path, help="Mod folder to remove it from (default: FreeCAD's user Mod folders)")
     fz = fsub.add_parser("zip", help="write the add-on as a zip (Scrimmage/ top folder)")
     fz.add_argument("-o", "--output", type=Path, default=Path("Scrimmage.zip"))
     fe = fsub.add_parser("export", help="export a FreeCAD Assembly to a part folder (part.toml + meshes)")
@@ -477,6 +479,12 @@ def _freecad(args) -> None:
     try:
         if args.freecad_command == "install":
             print(freecad_tools.install(args.to))
+        elif args.freecad_command == "uninstall":
+            removed = freecad_tools.uninstall(args.to)
+            for path in removed:
+                print(path)
+            if not removed:
+                print(i18n.t("No FreeCAD add-on to remove."))
         elif args.freecad_command == "export":
             _print_export(freecad_tools.export_part(args.file, args.out_dir))
         else:

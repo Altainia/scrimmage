@@ -22,8 +22,14 @@ source, in a terminal with Scrimmage's venv on:
   (`~/.var/app/org.freecad.FreeCAD/data/FreeCAD/Mod`) and `~/.local/share/FreeCAD/Mod`, and uses the first that
   exists (the last one is created if none does). `scrimmage freecad install --to <Mod folder>` installs somewhere
   else, for an AppImage or a nonstandard setup. Re-running it replaces the old copy.
-- **Windows:** `scrimmage freecad install` works as on Linux. It installs into the newest versioned folder under
-  `%APPDATA%\FreeCAD` that exists (FreeCAD 1.1 uses `%APPDATA%\FreeCAD\v1-1\Mod`), else into `%APPDATA%\FreeCAD\Mod`.
+- **Windows:** The Scrimmage installer's **FreeCAD add-on** part installs it for you (and updates and removes it).
+  The installer replaces a Scrimmage add-on that is already in that folder and from then on owns it: removing the
+  part, or uninstalling Scrimmage, removes it. Copies it doesn't own, in other folders, are left alone.
+  `scrimmage freecad install` works as on Linux. It installs into the newest of the versioned folders under
+  `%APPDATA%\FreeCAD` that exist and the folder for the newest installed FreeCAD 1.1 or newer (FreeCAD 1.1 uses
+  `%APPDATA%\FreeCAD\v1-1\Mod`). A FreeCAD 1.1 that has never been started has no folder yet, so `v1-1\Mod` is
+  created. With no FreeCAD installed and no versioned folder, it installs into `%APPDATA%\FreeCAD\Mod`. It also writes
+  an `INSTALLED_BY.json` file beside the add-on, which says which Scrimmage installed it.
   If FreeCAD shows no Scrimmage workbench afterwards, type `FreeCAD.getUserAppDataDir()` in FreeCAD's Python
   console and re-run with `--to` and the `Mod` folder inside the folder it prints.
 - **macOS:** `scrimmage freecad zip` writes `Scrimmage.zip` (`-o path` to name it). Unzip it so that the
@@ -33,6 +39,12 @@ source, in a terminal with Scrimmage's venv on:
 
 Restart FreeCAD. **Scrimmage** appears in the workbench selector. After you update Scrimmage, run the same command
 again to update the add-on.
+
+To remove the add-on, run `scrimmage freecad uninstall`. It removes it from every FreeCAD `Mod` folder it knows (on
+Windows the `%APPDATA%\FreeCAD\v<major>-<minor>\Mod` folders and `%APPDATA%\FreeCAD\Mod`) and prints each copy it
+removed (`...\Mod\Scrimmage`), or `No FreeCAD add-on to remove.`. It removes the add-on whoever installed it: unlike
+the installer, which removes only the copies it installed, it doesn't check.
+`scrimmage freecad uninstall --to <Mod folder>` removes it from that folder only.
 
 ## Prepare the Assembly
 

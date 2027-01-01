@@ -29,12 +29,14 @@ installer. You don't need an administrator password: it installs for you only.
 | **Scrimmage** | Everything for the Bench tab, the Part tab, CAD and the reports. Always installed. |
 | **Robot code** | What you need to run your team's robot code on a simulated robot, Python or Java, as in [Run your robot code](run-your-robot-code.md). It is ticked for you. Untick it if you won't run robot code: the install is then quicker and takes less disk space (the download is the same size). It brings RobotPy 2027 (the beta) and the WPILib 2027 betas of REV's library, CTRE Phoenix 6 and Studica's NavX3. Scrimmage doesn't support PhotonLib ([#202](https://github.com/Altainia/scrimmage/issues/202)), PathPlanner ([#290](https://github.com/Altainia/scrimmage/issues/290)) or Grapple's LaserCAN ([#291](https://github.com/Altainia/scrimmage/issues/291)) on WPILib 2027. |
 | **Inventor add-in** | The **Send to Scrimmage** button in Inventor. Only offered when Inventor 2025 or newer is installed on this computer, and then ticked for you. |
+| **FreeCAD add-on** | The **Scrimmage** workbench in FreeCAD. Only offered when FreeCAD 1.1 or newer is installed on this computer, and then ticked for you. |
 
 It also asks whether to **Create a desktop shortcut**. Then press **Install** and wait. It installs everything from
 the file you downloaded and doesn't need the internet while it works. A few minutes is normal.
 
 **4. Finish.** The last page tells you where your examples are: `Documents\Scrimmage`. If you installed the Inventor
-add-in while Inventor was open, restart Inventor to see **Send to Scrimmage**.
+add-in while Inventor was open, restart Inventor to see **Send to Scrimmage**. If you installed the FreeCAD add-on
+while FreeCAD was open, restart FreeCAD to see the **Scrimmage** workbench.
 
 ### What you get
 
@@ -80,7 +82,7 @@ so. Run it again, and if it fails twice, send the message it shows to the mentor
 
 ### Adding or removing parts
 
-You can add or remove **Robot code** or the **Inventor add-in** later, without updating.
+You can add or remove **Robot code**, the **Inventor add-in** or the **FreeCAD add-on** later, without updating.
 
 1. Find the installer for the version you have now. The [Releases page](https://github.com/Altainia/scrimmage/releases)
    keeps every version. (A newer installer offers **Upgrade to** its version instead, and an older one **Replace
@@ -88,10 +90,11 @@ You can add or remove **Robot code** or the **Inventor add-in** later, without u
 2. Run it and choose **Add or remove parts**, then click **Next**.
 3. Tick the parts you want and untick the ones you don't, then follow the pages to the end.
 
-Only the part you changed changes. Adding **Robot code** takes about a minute, and the Inventor add-in a few seconds.
+Only the part you changed changes. Adding **Robot code** takes about a minute, and an add-in a few seconds.
 If Inventor is open, the Ready page says so: close it before you remove the add-in or update Scrimmage with the
-add-in, and restart it after you add the add-in. If you tick or untick nothing, the installer says "Nothing to
-change". Your settings and `Documents\Scrimmage` stay as they are.
+add-in, and restart it after you add the add-in. If FreeCAD is open, restart it afterwards to see the change. If you
+tick or untick nothing, the installer says "Nothing to change". Your settings and `Documents\Scrimmage` stay as they
+are.
 
 If a change fails, run the installer again and choose **Repair**. It installs that version again with the same parts.
 

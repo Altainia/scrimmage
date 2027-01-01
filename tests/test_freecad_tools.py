@@ -1,4 +1,5 @@
 import ast
+import json
 import os
 import subprocess
 import sys
@@ -38,6 +39,48 @@ def test_addon_copies_in_sync():
                 assert top in stdlib or top in ALLOWED or top == "scrimmage_part", f"{path}: imports {n}"
                 if top in ("FreeCADGui", "PySide"):
                     assert path.name in ("InitGui.py", "panel.py"), f"{path}: GUI import {n}"
+
+
+def test_initgui_loads_the_way_freecad_runs_it(monkeypatch):
+    """FreeCAD 1.1 runs each add-on's InitGui.py with exec() inside one of its own functions: the file's top-level
+    names land in a separate locals dict that class bodies and methods can't see (their globals are FreeCAD's
+    FreeCADGuiInit module, which has os, FreeCAD and FreeCADGui). The workbench must register, with its icon, and
+    its command must work, under exactly that."""
+    import types
+    added, commands = [], {}
+    fc = types.ModuleType("FreeCAD")
+    fc.getUserAppDataDir = lambda: "nowhere"
+    fc.ActiveDocument = None
+    gui = types.ModuleType("FreeCADGui")
+
+    class Workbench:
+        def appendToolbar(self, name, cmds):
+            pass
+
+        def appendMenu(self, name, cmds):
+            pass
+    gui.Workbench = Workbench
+    gui.addWorkbench = added.append
+    gui.addCommand = commands.__setitem__
+    monkeypatch.setitem(sys.modules, "FreeCAD", fc)
+    monkeypatch.setitem(sys.modules, "FreeCADGui", gui)
+    monkeypatch.syspath_prepend(str(ADDON))         # FreeCAD puts each Mod folder on sys.path
+    monkeypatch.delitem(sys.modules, "scrimmage_part", raising=False)
+    init = ADDON / "InitGui.py"
+    code = compile(init.read_text(encoding="utf-8"), str(init), "exec")
+    freecad_gui_init_globals = {"__builtins__": __builtins__, "os": os, "FreeCAD": fc, "FreeCADGui": gui}
+
+    def init_applications():                       # FreeCADGuiInit.InitApplications: exec(compile(...)) in a function
+        exec(code, freecad_gui_init_globals, dict(locals()))
+    init_applications()
+
+    assert len(added) == 1
+    wb = added[0]
+    assert wb.MenuText == "Scrimmage"
+    assert Path(wb.Icon) == ADDON / "icons" / "scrimmage.svg" and Path(wb.Icon).is_file()
+    wb.Initialize()
+    assert Path(commands["Scrimmage_Part"].GetResources()["Pixmap"]).is_file()
+    assert commands["Scrimmage_Part"].IsActive() is False
 
 
 def test_install_copies_addon(tmp_path):
@@ -164,6 +207,7 @@ def test_windows_finds_the_newest_install_off_path(monkeypatch, tmp_path):
 
 def test_windows_installs_into_the_newest_versioned_mod_folder(monkeypatch, tmp_path):
     monkeypatch.setattr(freecad_tools.sys, "platform", "win32")
+    monkeypatch.setattr(freecad_tools, "installed_version", lambda: None)   # this PC has a real FreeCAD
     monkeypatch.setenv("APPDATA", str(tmp_path))
     base = tmp_path / "FreeCAD"
     assert freecad_tools._default_mod_dir() == base / "Mod"       # FreeCAD before 1.1, or never started
@@ -298,3 +342,141 @@ def test_snap_reads_non_hidden_home_paths_in_place(monkeypatch, tmp_path):
     where, files = freecad_tools._export_inputs(g, "/snap/bin/freecad.cmd")
     assert where == "in/robot.FCStd" and files == {"in/robot.FCStd": b"r", "in/lib.fcstd": b"l"}
     assert freecad_tools._export_inputs(g, "/usr/bin/FreeCADCmd") == (str(g), {})
+
+
+# ---------------------------------------------------------------- installer part: marker, never-started rule, uninstall
+
+def test_install_writes_the_marker_naming_this_scrimmage(tmp_path, monkeypatch):
+    from scrimmage import inventor_tools
+    monkeypatch.setattr(inventor_tools, "scrimmage_executable", lambda: tmp_path / "s.exe")
+    freecad_tools.install(tmp_path)
+    marker = tmp_path / "Scrimmage" / "INSTALLED_BY.json"
+    assert json.loads(marker.read_text())["scrimmage"] == str(tmp_path / "s.exe")
+    monkeypatch.setattr(inventor_tools, "scrimmage_executable", lambda: None)
+    freecad_tools.install(tmp_path)
+    assert json.loads(marker.read_text())["scrimmage"] is None
+    assert not (freecad_tools.addon_dir() / "INSTALLED_BY.json").exists()
+    out = freecad_tools.make_zip(tmp_path / "a.zip")
+    assert not any(n.endswith("INSTALLED_BY.json") for n in zipfile.ZipFile(out).namelist())
+
+
+def test_never_started_freecad_gets_its_version_folder(monkeypatch, tmp_path):
+    monkeypatch.setattr(freecad_tools.sys, "platform", "win32")
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    base = tmp_path / "FreeCAD"
+    monkeypatch.setattr(freecad_tools, "installed_version", lambda: (1, 1))
+    assert freecad_tools._default_mod_dir() == base / "v1-1" / "Mod"
+    assert freecad_tools.install() == base / "v1-1" / "Mod" / "Scrimmage"
+    monkeypatch.setattr(freecad_tools, "installed_version", lambda: (1, 2))
+    assert freecad_tools._default_mod_dir() == base / "v1-2" / "Mod"     # v1-1 exists, 1.2 is newer
+    monkeypatch.setattr(freecad_tools, "installed_version", lambda: (1, 1))
+    (base / "v1-2").mkdir()
+    assert freecad_tools._default_mod_dir() == base / "v1-2" / "Mod"
+    monkeypatch.setattr(freecad_tools, "installed_version", lambda: None)
+    other = tmp_path / "other"
+    monkeypatch.setenv("APPDATA", str(other))
+    assert freecad_tools._default_mod_dir() == other / "FreeCAD" / "Mod"
+
+
+def test_installed_version_reads_the_folder_name(monkeypatch, tmp_path):
+    monkeypatch.setattr(freecad_tools.sys, "platform", "win32")
+    monkeypatch.setenv("ProgramFiles", str(tmp_path / "pf"))
+    monkeypatch.setenv("ProgramW6432", str(tmp_path / "pf"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    assert freecad_tools.installed_version() is None
+    _fake_install(tmp_path / "pf", "FreeCAD 1.0")
+    assert freecad_tools.installed_version() is None
+    _fake_install(tmp_path / "pf", "FreeCAD 1.1")
+    assert freecad_tools.installed_version() == (1, 1)
+    _fake_install(tmp_path / "pf", "FreeCAD 1.2")
+    assert freecad_tools.installed_version() == (1, 2)
+    monkeypatch.setattr(freecad_tools.sys, "platform", "linux")
+    assert freecad_tools.installed_version() is None
+
+
+def test_installed_version_counts_only_the_installers_folder_names(monkeypatch, tmp_path):
+    """Only FreeCAD <major>.<minor>... folders count, as in scrimmage.iss's FreeCADVersionOK, so Python and the
+    installer agree; another FreeCAD* folder can still be the one find_freecad runs."""
+    monkeypatch.setattr(freecad_tools.sys, "platform", "win32")
+    monkeypatch.setenv("ProgramFiles", str(tmp_path / "pf"))
+    monkeypatch.setenv("ProgramW6432", str(tmp_path / "pf"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    _fake_install(tmp_path / "pf", "FreeCAD_1.2-dev")
+    assert freecad_tools.installed_version() is None
+    _fake_install(tmp_path / "local" / "Programs", "FreeCAD 1.1")
+    assert freecad_tools.installed_version() == (1, 1)
+    _fake_install(tmp_path / "pf", "FreeCAD 1.1.0")
+    assert freecad_tools.installed_version() == (1, 1)
+    _fake_install(tmp_path / "pf", "FreeCAD 1.3 (beta)")
+    assert freecad_tools.installed_version() == (1, 3)
+    monkeypatch.setattr(freecad_tools.sys, "platform", "linux")
+    assert freecad_tools.installed_version() is None
+
+
+def test_mod_dirs_with_a_base_uses_the_windows_rule_anywhere(monkeypatch, tmp_path):
+    monkeypatch.setattr(freecad_tools.sys, "platform", "linux")
+    monkeypatch.setattr(freecad_tools, "installed_version", lambda: None)
+    (tmp_path / "v1-1").mkdir()
+    assert freecad_tools.mod_dirs(tmp_path) == [tmp_path / "v1-1" / "Mod", tmp_path / "Mod"]
+    (tmp_path / "v1-1" / "Mod").mkdir()
+    (tmp_path / "v1-2").mkdir()                   # started once, no Mod yet: still the newest version's folder
+    assert freecad_tools._default_mod_dir(tmp_path) == tmp_path / "v1-2" / "Mod"
+
+
+def _owned_copy(mod, owner):
+    d = mod / "Scrimmage"
+    d.mkdir(parents=True)
+    (d / "INSTALLED_BY.json").write_text(json.dumps({"scrimmage": str(owner)}))
+    return d
+
+
+def test_uninstall_removes_only_owned_copies(tmp_path, monkeypatch):
+    monkeypatch.setattr(freecad_tools, "installed_version", lambda: None)
+    base = tmp_path / "FreeCAD"
+    a = _owned_copy(base / "v1-2" / "Mod", tmp_path / "A.exe")
+    b = _owned_copy(base / "v1-1" / "Mod", tmp_path / "B.exe")
+    assert freecad_tools.uninstall(base=tmp_path / "nothing") == []
+    assert freecad_tools.uninstall(base=base, owner=tmp_path / "A.exe") == [a]
+    assert not a.exists() and b.exists()
+    assert freecad_tools.uninstall(base=base) == [b]
+    assert not b.exists()
+    assert not freecad_tools.owned_by(tmp_path / "gone", tmp_path / "A.exe")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="junctions are Windows")
+def test_replacing_or_removing_a_junction_leaves_its_target(tmp_path):
+    import _winapi
+    keep = tmp_path / "checkout" / "keep.txt"
+    keep.parent.mkdir()
+    keep.write_text("x")
+    mod = tmp_path / "Mod"
+    mod.mkdir()
+    _winapi.CreateJunction(str(keep.parent), str(mod / "Scrimmage"))
+    dest = freecad_tools.install(mod)
+    assert not dest.is_junction() and (dest / "InitGui.py").is_file() and keep.is_file()
+    freecad_tools._remove_copy(dest)
+    _winapi.CreateJunction(str(keep.parent), str(dest))
+    assert freecad_tools.uninstall(to=mod) == [dest]
+    assert not dest.exists() and keep.is_file()
+
+
+def test_uninstall_failure_names_the_folder(tmp_path, monkeypatch):
+    mod = tmp_path / "Mod"
+    _owned_copy(mod, tmp_path / "A.exe")
+
+    def busy(path):
+        raise OSError("busy")
+
+    monkeypatch.setattr(freecad_tools, "_remove_copy", busy)
+    with pytest.raises(freecad_tools.FreeCADError) as e:
+        freecad_tools.uninstall(to=mod)
+    assert str(mod / "Scrimmage") in str(e.value)
+
+
+def test_cli_uninstall(tmp_path, capsys):
+    main(["freecad", "install", "--to", str(tmp_path)])
+    capsys.readouterr()
+    main(["freecad", "uninstall", "--to", str(tmp_path)])
+    assert str(tmp_path / "Scrimmage") in capsys.readouterr().out
+    main(["freecad", "uninstall", "--to", str(tmp_path)])
+    assert "No FreeCAD add-on to remove." in capsys.readouterr().out

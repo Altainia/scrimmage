@@ -15,9 +15,12 @@ import uuid
 import zipfile
 from pathlib import Path
 
+from . import i18n
 from .robot_process import kill_tree
 
 ADDON_NAME = "Scrimmage"
+MARKER = "INSTALLED_BY.json"
+OLDEST = (1, 1)     # the oldest FreeCAD the add-on supports
 _NOT_FOUND = ("the FreeCAD add-on ships with the scrimmage git checkout; "
               "install scrimmage with pip install -e <checkout>")
 
@@ -64,11 +67,16 @@ def _version_key(name: str) -> tuple[int, ...]:
     return tuple(int(n) for n in re.findall(r"\d+", name))
 
 
-def _windows_install() -> str | None:
+def _windows_freecadcmds() -> list[Path]:
+    """Every FreeCAD*\\bin\\freecadcmd.exe in Program Files and the per-user Programs folder."""
     roots = {Path(p) for p in (os.environ.get("ProgramFiles"), os.environ.get("ProgramW6432")) if p}
     if os.environ.get("LOCALAPPDATA"):
         roots.add(Path(os.environ["LOCALAPPDATA"]) / "Programs")   # a just-for-me install
-    found = [exe for root in roots for exe in root.glob("FreeCAD*/bin/freecadcmd.exe") if exe.is_file()]
+    return [exe for root in roots for exe in root.glob("FreeCAD*/bin/freecadcmd.exe") if exe.is_file()]
+
+
+def _windows_install() -> str | None:
+    found = _windows_freecadcmds()
     if not found:
         return None
     return str(max(found, key=lambda exe: _version_key(exe.parent.parent.name)))
@@ -85,20 +93,44 @@ def _versioned_dirs(base: Path) -> list[Path]:
     return sorted(dirs, key=lambda d: _version_key(d.name), reverse=True)
 
 
-def mod_dirs() -> list[Path]:
-    if sys.platform == "win32":
-        base = _windows_freecad_dir()
-        return [d / "Mod" for d in _versioned_dirs(base)] + [base / "Mod"]
+def installed_version() -> tuple[int, int] | None:
+    """The newest FreeCAD 1.1+ in _windows_install()'s places, read from its folder name ('FreeCAD 1.1' -> (1, 1)).
+    Only folders named FreeCAD <major>.<minor>... count (the installer's rule, scrimmage.iss's FreeCADVersionOK, so
+    both agree on what is installed). None when there is none, it is older than OLDEST, or this isn't Windows."""
+    if sys.platform != "win32":
+        return None
+    keys = []
+    for exe in _windows_freecadcmds():
+        m = re.match(r"FreeCAD (\d+)\.(\d+)", exe.parent.parent.name)
+        if m:
+            keys.append((int(m[1]), int(m[2])))
+    key = max(keys, default=None)
+    return key if key is not None and key >= OLDEST else None
+
+
+def mod_dirs(base: Path | None = None) -> list[Path]:
+    """Where FreeCAD looks for add-ons, newest first. On Windows (or with a base, a FreeCAD user folder, anywhere)
+    that is each v<major>-<minor> folder's Mod, then base/Mod. A FreeCAD that is installed but was never started has
+    no versioned folder yet, so its own is added when it's newer than every existing one."""
+    if base is not None or sys.platform == "win32":
+        base = Path(base) if base is not None else _windows_freecad_dir()
+        versioned = _versioned_dirs(base)
+        dirs = [d / "Mod" for d in versioned]
+        version = installed_version()
+        if version is not None and (not versioned or version > _version_key(versioned[0].name)):
+            dirs.insert(0, base / f"v{version[0]}-{version[1]}" / "Mod")
+        return dirs + [base / "Mod"]
     home = Path.home()
     return [home / "snap/freecad/common/Mod",
             home / ".var/app/org.freecad.FreeCAD/data/FreeCAD/Mod",
             home / ".local/share/FreeCAD/Mod"]
 
 
-def _default_mod_dir() -> Path:
-    dirs = mod_dirs()
-    if sys.platform == "win32":
-        # the newest version's folder (FreeCAD makes it on first start, without a Mod inside), else the unversioned one
+def _default_mod_dir(base: Path | None = None) -> Path:
+    dirs = mod_dirs(base)
+    if base is not None or sys.platform == "win32":
+        # the newest version's folder (FreeCAD makes it on first start, without a Mod inside), else the unversioned one;
+        # a base is a FreeCAD user folder laid out the Windows way (mod_dirs), wherever this runs
         return dirs[0]
     return next((d for d in dirs if d.exists()), dirs[-1])
 
@@ -109,17 +141,47 @@ def _addon_files(src: Path):
             yield p
 
 
-def install(to: Path | None = None) -> Path:
-    """Copy the add-on to <to>/Scrimmage (default: the FreeCAD user Mod folder), replacing any previous copy."""
+def _is_link(path: Path) -> bool:
+    return os.path.islink(path) or path.is_junction()
+
+
+def _delete(path: Path) -> None:
+    """Delete a copy: a link is unlinked (never followed into its target), a folder is removed with its contents."""
+    if _is_link(path):
+        try:
+            path.unlink()
+        except OSError:
+            path.rmdir()                      # a junction or directory link on Windows
+    else:
+        shutil.rmtree(path, ignore_errors=True)
+
+
+def _remove_copy(path: Path) -> None:
+    """Remove an installed copy. A link goes without touching its target; a real folder is renamed aside first, so
+    a copy that is in use fails at once, not half-deleted."""
+    if _is_link(path):
+        _delete(path)
+        return
+    aside = path.parent / f".{path.name}.old-{uuid.uuid4().hex[:8]}"
+    path.rename(aside)
+    _delete(aside)
+
+
+def install(to: Path | None = None, base: Path | None = None) -> Path:
+    """Copy the add-on to <to>/Scrimmage (default: the FreeCAD user Mod folder), replacing any previous copy. An
+    INSTALLED_BY.json beside it names the scrimmage that installed it, so an uninstall removes only its own."""
+    from . import inventor_tools
     src = addon_dir()
-    dest = Path(to if to is not None else _default_mod_dir()) / ADDON_NAME
+    dest = Path(to if to is not None else _default_mod_dir(base)) / ADDON_NAME
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.parent / f".{ADDON_NAME}.new-{uuid.uuid4().hex[:8]}"
     old = dest.parent / f".{ADDON_NAME}.old-{uuid.uuid4().hex[:8]}"
     try:
         shutil.copytree(src, tmp, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        exe = inventor_tools.scrimmage_executable()
+        (tmp / MARKER).write_text(json.dumps({"scrimmage": str(exe) if exe else None}), encoding="utf-8")
         moved = False
-        if dest.exists():
+        if os.path.lexists(dest):
             dest.rename(old)
             moved = True
         try:
@@ -129,9 +191,38 @@ def install(to: Path | None = None) -> Path:
                 old.rename(dest)
             raise
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
-        shutil.rmtree(old, ignore_errors=True)
+        if os.path.lexists(tmp):
+            _delete(tmp)
+        if os.path.lexists(old):
+            _delete(old)
     return dest
+
+
+def owned_by(copy: Path, owner: Path) -> bool:
+    """True when copy's INSTALLED_BY.json names owner (the same file once resolved). False if it's missing or unreadable."""
+    try:
+        named = json.loads((Path(copy) / MARKER).read_text(encoding="utf-8")).get("scrimmage")
+        if not isinstance(named, str):
+            return False
+        return os.path.normcase(os.path.realpath(named)) == os.path.normcase(os.path.realpath(owner))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def uninstall(to: Path | None = None, base: Path | None = None, owner: Path | None = None) -> list[Path]:
+    """Remove the add-on from each Mod folder (just `to` if given, else all of mod_dirs(base)): with an owner, only
+    copies its marker names. Returns the removed Mod/Scrimmage paths; a copy that can't go raises FreeCADError."""
+    removed = []
+    for mod in ([Path(to)] if to is not None else mod_dirs(base)):
+        copy = mod / ADDON_NAME
+        if not os.path.lexists(copy) or (owner is not None and not owned_by(copy, owner)):
+            continue
+        try:
+            _remove_copy(copy)
+        except OSError as e:
+            raise FreeCADError(i18n.t("Couldn't remove {folder} ({why}).", folder=copy, why=e)) from e
+        removed.append(copy)
+    return removed
 
 
 def make_zip(out: Path) -> Path:
