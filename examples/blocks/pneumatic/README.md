@@ -44,7 +44,7 @@ scrimmage test run examples/blocks/pneumatic/cycles.test.toml
 finished
   passed: the stored air pressure is above 60 psi from 0.3 s on (block 1)
   air: 120 psi at the start, 67 psi at the end, lowest 67 psi at 4.1 s; the compressor ran 2.1 s
-  note: UNCALIBRATED: pneumatic numbers are estimates (lift valve conductance); see docs/pneumatics.md.
+  note: UNCALIBRATED: pneumatic numbers are estimates (lift valve conductance); see docs/guide/pneumatics.md.
 ```
 
 Each lift-and-drop cycle takes about 0.4 s, so the 10 are done by about 4.1 s. The arm swings fast enough to carry the rod to
@@ -62,14 +62,14 @@ Stored air above the working pressure: 4.30 L
 Cycles from the tanks alone: 7
 Compressor air in a 150 s match: 13.2 L
 Cycles per match, tanks and compressor: 29
-UNCALIBRATED: estimates (compressor flow, pressure switch points, tank volume, dead volume); see docs/pneumatics.md.
+UNCALIBRATED: estimates (compressor flow, pressure switch points, tank volume, dead volume); see docs/guide/pneumatics.md.
 ```
 
 It says 7 cycles from the tanks, but the test made 10. Two reasons. The tanks start at 120 psi, a little above the
 115 psi the budget counts from. And the budget counts each side of the cylinder filled all the way to 60 psi every
 time, but here the valve switches as soon as the arm gets past 60° or below 5°, before the cylinder has filled. With a
 1 s wait after each switch, so the cylinder fills, each cycle uses about 8 psi, which is what the budget says. All of
-these numbers are estimates (see `docs/pneumatics.md`), not measured on a real robot.
+these numbers are estimates (see `docs/guide/pneumatics.md`), not measured on a real robot.
 
 ## Change it and run it again
 

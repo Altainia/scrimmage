@@ -2,9 +2,9 @@
 #
 #   scrimmage launcher run examples/launcher/hooded.toml
 #
-# Every number is in SI units (meters, kilograms, seconds, newtons); angles end in _deg. See docs/launcher.md for
+# Every number is in SI units (meters, kilograms, seconds, newtons); angles end in _deg. See docs/command-line/launcher.md for
 # what each input means. The ball and wheel numbers come from presets that are ESTIMATES: measure your own ball
-# (docs/launcher.md, "Measure these first") before trusting the absolute numbers.
+# (docs/command-line/launcher.md, "Measure these first") before trusting the absolute numbers.
 
 [ball]
 preset = "2020-power-cell"       # 7 in. foam ball; stiffness_n and restitution are estimates

@@ -11,6 +11,9 @@ from pathlib import Path
 import pytest
 
 from scrimmage import robotcode, teamfolders
+from scrimmage.config import build_world, load_config
+from scrimmage.inspection.report import inspect_world, render, warnings
+from scrimmage.inspection.spec import DEFAULT_BATTERY, DEFAULT_BUMPERS
 from scrimmage.assembler import templates
 from scrimmage.assembler.live import LiveError
 from scrimmage.assembler.server import App
@@ -496,6 +499,35 @@ def test_battery_edit(tmp_path, start):
     assert _raw(cfg)["battery"]["resistance"] == 0.015
 
 
+def test_match_edit(tmp_path, start):
+    cfg = _robot(tmp_path)
+    c = start(cfg)
+    defaults = {"station": "blue1", "fms": False, "timer": False, "auto_seconds": 20.0, "teleop_seconds": 140.0}
+    m = c.get("/api/robot/code")[1]["match"]
+    assert m == {**dict.fromkeys(defaults), "defaults": defaults,
+                 "stations": ["red1", "red2", "red3", "blue1", "blue2", "blue3"]}
+    for key, value in (("teleop_seconds", 90), ("auto_seconds", 15.5), ("station", "red2"), ("fms", True),
+                       ("timer", True)):
+        s, r = c.post("/api/robot/edit", {"op": "match", "key": key, "value": value})
+        assert s == 200 and r["ok"] is True, r
+    assert ('[match]\nstation = "red2"\nfms = true\ntimer = true\nauto_seconds = 15.5\nteleop_seconds = 90\n'
+            in cfg.read_text())
+    assert c.get("/api/robot/code")[1]["match"]["auto_seconds"] == 15.5
+    # a bad value or key is refused and nothing is written
+    before = cfg.read_text()
+    for key, value in (("auto_seconds", 0), ("auto_seconds", "long"), ("station", "green1"), ("game_data", "R")):
+        s, r = c.post("/api/robot/edit", {"op": "match", "key": key, "value": value})
+        assert s == 200 and r["ok"] is False and r["errors"], (key, value, r)
+    assert cfg.read_text() == before
+    assert c.post("/api/robot/undo")[1]["ok"] is True
+    assert "timer" not in _raw(cfg)["match"]
+    # null goes back to the default, and the last key takes the table with it
+    for key in ("station", "fms", "auto_seconds", "teleop_seconds"):
+        s, r = c.post("/api/robot/edit", {"op": "match", "key": key, "value": None})
+        assert s == 200 and r["ok"] is True, r
+    assert "match" not in _raw(cfg)
+
+
 # ---- the device check: rows from the running robot, applying matches, brake/coast and invert ----------------------
 
 TESTS = ROOT / "tests"
@@ -663,3 +695,69 @@ def test_check_refused_while_unpicked(tmp_path, start):
     c = start(cfg)
     assert c.call("POST", "/api/robot/check", {}) == (200, {"ok": False, "errors": [UNPICKED]})
     assert c.app.live.status()["state"] == "idle" and c.get("/api/robot/devices")[1]["live"] is False
+
+
+def test_inspection_edit(tmp_path, start):
+    cfg = _robot(tmp_path)
+    original = cfg.read_text()
+    c = start(cfg)
+    s = c.get("/api/robot/state")[1]
+    have = s["inspection_settings"]
+    assert have["present"] is False and have["season"] is have["battery_mass"] is have["bumper_mass"] is None
+    assert have["seasons"][0] == have["field_season"] == 2026 and have["seasons"][-1] == 2013
+    assert have["defaults"] == {"battery_mass": DEFAULT_BATTERY, "bumper_mass": DEFAULT_BUMPERS}
+    assert s["inspection"] is None
+
+    def edit(**body):
+        status, r = c.post("/api/robot/edit", {"op": "inspection", **body})
+        assert status == 200, r
+        return r
+
+    assert edit(on=True)["ok"] is True
+    assert _raw(cfg)["inspection"] == {}
+    assert c.get("/api/robot/state")[1]["inspection_settings"]["present"] is True
+    for key, value in (("bumper_mass", 6.5), ("season", 2024), ("battery_mass", 5.8)):
+        assert edit(key=key, value=value)["ok"] is True
+    assert "[inspection]\nseason = 2024\nbattery_mass = 5.8\nbumper_mass = 6.5\n" in cfg.read_text()
+    s = c.get("/api/robot/state")[1]
+    assert s["inspection"]["season"] == 2024 and s["inspection_settings"]["battery_mass"] == 5.8
+    # unset again: the key goes, the section stays
+    assert edit(key="season", value=None)["ok"] is True
+    assert _raw(cfg)["inspection"] == {"battery_mass": 5.8, "bumper_mass": 6.5}
+    for body, field in (({"key": "season", "value": 1999}, "inspection/season"),
+                        ({"key": "season", "value": "2024"}, "inspection/season"),
+                        ({"key": "battery_mass", "value": -1}, "inspection/battery_mass"),
+                        ({"key": "bumper_mass", "value": "heavy"}, "inspection/bumper_mass"),
+                        ({"key": "color", "value": 1}, "inspection/color"),
+                        ({"on": "yes"}, "inspection/on")):
+        r = edit(**body)
+        assert r["ok"] is False and r["errors"][0]["field"] == field, (body, r)
+    assert edit(on=False)["ok"] is True
+    assert cfg.read_text().rstrip() == original.rstrip()
+    assert c.post("/api/robot/undo")[1]["ok"] is True
+    assert _raw(cfg)["inspection"] == {"battery_mass": 5.8, "bumper_mass": 6.5}
+
+
+def test_inspection_edit_of_an_inline_table(tmp_path, start):
+    cfg = _robot(tmp_path)
+    cfg.write_text("inspection = { season = 2024 }\n" + cfg.read_text())
+    c = start(cfg)
+    for body in ({"key": "battery_mass", "value": 5.8}, {"key": "season", "value": None}):
+        assert c.post("/api/robot/edit", {"op": "inspection", **body})[1]["ok"] is True
+    assert _raw(cfg)["inspection"] == {"battery_mass": 5.8}
+    assert c.post("/api/robot/edit", {"op": "inspection", "on": False})[1]["ok"] is True
+    assert "inspection" not in _raw(cfg)
+
+
+def test_inspection_report_is_the_one_inspect_prints(tmp_path, start):
+    cfg = _robot(tmp_path, extra='\n[range]\nfile = "2024"\n\n[inspection]\n')
+    c = start(cfg)
+    s = c.get("/api/robot/state")[1]
+    config = load_config(cfg)
+    result = inspect_world(build_world(config), config.raw)
+    assert s["inspection"]["report"] == render(result)
+    assert s["inspection"]["over"] == [str(w.words()) for w in warnings(result)]
+    assert s["inspection_settings"]["field_season"] == 2024
+    # the field's season, whatever the section asks for
+    assert c.post("/api/robot/edit", {"op": "inspection", "key": "season", "value": 2016})[1]["ok"] is True
+    assert c.get("/api/robot/state")[1]["inspection_settings"]["field_season"] == 2024

@@ -92,7 +92,8 @@ def test_score_signals_read_counts():
             for name in ("score", "score.hub_blue", "score.hub_red", "fired", "held", "on_field")}
     assert read == {"score": c["score"], "score.hub_blue": c["goals"]["hub_blue"], "score.hub_red": 0,
                     "fired": c["fired"], "held": c["held"], "on_field": c["on_field"]}
-    assert read["score"] == 1 and read["held"] == 2 and read["fired"] == 0 and read["on_field"] == 0
+    # the scored ball came back out of one of the hub's exits (#273): it is on the field again, still scored
+    assert read["score"] == 1 and read["held"] == 2 and read["fired"] == 0 and read["on_field"] == 1
     assert all(type(v) is int for v in read.values())
 
 
@@ -101,7 +102,7 @@ def test_score_signal_without_range_explains(name):
     w = World({"part": KITBOT}, None)
     with pytest.raises(ScenarioError, match=r"needs a robot on a test range: add \[range\] to the config") as e:
         resolve_signal(name, w)
-    assert str(e.value).startswith(name) and "docs/test-range.md" in str(e.value)
+    assert str(e.value).startswith(name) and "docs/guide/test-range.md" in str(e.value)
 
 
 def test_score_signal_without_range_fails_before_the_run(tmp_path):
@@ -139,7 +140,7 @@ def test_by_time_passes_when_reached_early():
     c.begin(s)
     drop_in_hub(w)
     run(w, 3.0, [c], s)
-    scored_t = w.test_range.ball_log()[0]["scored_t"]
+    scored_t = next(b["scored_t"] for b in w.test_range.scoring_log() if b["goal"])    # out of an exit since
     r = c.end(s)
     assert r.passed, r.message
     t = round(scored_t, 4)
@@ -154,7 +155,7 @@ def test_by_time_fails_with_value_at_t():
     c.begin(s)
     drop_in_hub(w)
     run(w, 2.5, [c], s)
-    assert w.test_range.ball_log()[0]["scored_t"] < 2
+    assert next(b["scored_t"] for b in w.test_range.scoring_log() if b["goal"]) < 2
     r = c.end(s)
     assert not r.passed
     assert r.message == "score was 1 at t=2; expected >= 2 by t=2"
@@ -408,7 +409,8 @@ def test_log_row_publishes_ball_poses():
 def test_signals_list_the_range():
     from scrimmage.assembler.signals import signals
     assert signals(World(range_cfg(), None))["range"] == ["score", "score.hub_blue", "score.hub_red", "fired", "held",
-                                                          "on_field"]
+                                                          "on_field", "points", "points.auto", "points.teleop",
+                                                          "points.endgame"]     # 2026's [game] (#273)
     assert "range" not in signals(World({"part": KITBOT}, None))
 
 
@@ -440,17 +442,21 @@ def test_editor_places_range_and_by_time_errors(tmp_path):
 
 
 def test_report_ball_row_says_where_it_scored(tmp_path):
-    from scrimmage.scenario_runner import Report
+    """The ball's scored life has its row, and the life it began coming out of the hub's exit (#273) its own."""
+    from types import SimpleNamespace
+    from scrimmage.scenario_runner import Report, _capture_range
     w = spares_world(range_cfg())
     i = drop_in_hub(w)
     run(w, 2.0)
     rep = Report("s.toml", "")
-    rep.range, rep.balls = w.test_range.counts(), w.test_range.ball_log()
+    _capture_range(SimpleNamespace(world=w), rep, True)
     rep.write(tmp_path)
     rows = [ln for ln in (tmp_path / "report.md").read_text(encoding="utf-8").splitlines() if ln.startswith(f"| {i} |")]
-    assert len(rows) == 1 and "| scored |" in rows[0]
-    assert f"hub_blue at t={rep.balls[i]['scored_t']:.2f}; first hit hub_blue.funnel_" in rows[0]
-    assert json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))["balls"][i]["goal"] == "hub_blue"
+    scored = next(b for b in rep.balls if b["id"] == i and b["goal"])
+    assert len(rows) == 2 and "| scored |" in rows[0] and "| on_field |" in rows[1]
+    assert f"hub_blue at t={scored['scored_t']:.2f}; first hit hub_blue.funnel_" in rows[0]
+    balls = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))["balls"]
+    assert [b["goal"] for b in balls if b["id"] == i] == ["hub_blue", None]
 
 
 @pytest.mark.parametrize("outcome,where", [("on_field", "rest at (6.10, 4.20) m"),
@@ -487,17 +493,19 @@ def test_report_lists_only_balls_that_took_part(tmp_path):
     rep = Report("s.toml", "")
     _capture_range(SimpleNamespace(world=w), rep, True)
     n = len(start)
-    assert [b["id"] for b in rep.balls] == [1, 2]
-    assert rep.balls[0]["outcome"] == "scored" and rep.balls[1]["outcome"] == "on_field"
+    # ball 1 scored, then came back out of the hub's exit (#273): a row for each life
+    assert [b["id"] for b in rep.balls] == [1, 1, 2]
+    assert [b["outcome"] for b in rep.balls] == ["scored", "on_field", "on_field"]
+    assert rep.balls[1]["origin"] == "exit"
     pool = sum(len(s) for s in w.parts.layout.station_slots.values())     # the OUTPOSTS' FUEL, parked
     assert rep.ball_summary == {"untouched": n - 2, "spare": pool}
-    assert len(rep.ball_states) == n + pool and rep.ball_states[1] == "scored" and rep.ball_states[0] == "on_field"
+    assert len(rep.ball_states) == n + pool and rep.ball_states[1] == "on_field" and rep.ball_states[0] == "on_field"
     assert set(rep.ball_states[n:]) <= {"spare"}
     rep.write(tmp_path)
     md = (tmp_path / "report.md").read_text(encoding="utf-8")
     assert (f"Not listed: {n - 2} floor balls untouched (still where the range put them); {pool} spare balls"
             in md)
-    assert sum(ln.startswith("| ") and "---" not in ln for ln in md.split("## Balls", 1)[1].splitlines()) == 3
+    assert sum(ln.startswith("| ") and "---" not in ln for ln in md.split("## Balls", 1)[1].splitlines()) == 4
     json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))       # valid JSON
 
 

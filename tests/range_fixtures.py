@@ -83,3 +83,41 @@ def range_2024_with_tags(tmp_path) -> Path:
     """The built-in 2024 range, which has `apriltags = "2024-crescendo"` (K4); `tmp_path` is unused, kept for callers."""
     from scrimmage.testrange.spec import BUILTIN_RANGES
     return Path(BUILTIN_RANGES["2024"])
+
+
+def without_game(text: str) -> str:
+    """A range file's text with its `[game]` table and `[[game.window]]`s taken out (a test adds its own game), every
+    other line kept."""
+    out, skip = [], False
+    for line in text.splitlines(keepends=True):
+        head = line.strip()
+        if head.startswith("["):
+            skip = head == "[game]" or head.startswith("[[game.") or head.startswith("[game.")
+        if not skip:
+            out.append(line)
+    return "".join(out)
+
+
+def without_exits(text: str) -> str:
+    """A range file's text with its goals' `[[goal.exit]]`s taken out (scored pieces park, as before #273)."""
+    out, skip = [], False
+    for line in text.splitlines(keepends=True):
+        head = line.strip()
+        if head.startswith("["):
+            skip = head == "[[goal.exit]]"
+        if not skip:
+            out.append(line)
+    return "".join(out)
+
+
+def range_2026(tmp, game: bool = True, exits: bool = True, name: str = "r2026.toml") -> Path:
+    """A copy of the built-in 2026 range in folder `tmp`, without its `[game]` or its exits when asked; its path."""
+    text = (Path(__file__).resolve().parent.parent / "scrimmage" / "testrange" / "ranges" / "2026.toml").read_text(
+        encoding="utf-8")
+    if not game:
+        text = without_game(text)
+    if not exits:
+        text = without_exits(text)
+    path = Path(tmp) / name
+    path.write_text(text, encoding="utf-8")
+    return path

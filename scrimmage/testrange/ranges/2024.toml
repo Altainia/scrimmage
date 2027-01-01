@@ -182,7 +182,7 @@ spread_yaw_deg = 5.0           # estimate: a human player's aim
 
 # ------------------------------------------------------------------------------------------------ the STAGES
 # The blue STAGE (M 5.5): core center derived from tags 14, 15, 16 (WPI). Its three legs and the trusses from their tops
-# to the core are measured on FIRST's field CAD (FE-2024.STEP, placed as K4's how-to says: docs/test-range.md): the
+# to the core are measured on FIRST's field CAD (FE-2024.STEP, placed as K4's how-to says: docs/guide/test-range.md): the
 # legs are upright 12 in posts 58.6 in from the core's center, not leaning. The three CHAINS hang between the legs.
 [[element]]
 name = "stage_blue_core"

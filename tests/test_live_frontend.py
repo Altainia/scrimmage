@@ -286,13 +286,15 @@ def test_ball_result_compares_a_misses_apex_with_the_rim(live_page):
         first_hit: 'hub_blue.funnel_0', apex_z: 1.7, rim_height: 1.829, nearest_goal: 'hub_blue' };
       return [ballResult(b), ballResult({ ...b, fired_t: null, apex_z: null, nearest_goal: null, first_hit: null }),
               ballResult({ ...b, outcome: 'scored', goal: 'hub_blue', scored_t: 2 }),
-              ballResult({ ...b, outcome: 'sunk', fired_t: null, apex_z: null, nearest_goal: null, first_hit: null })];
+              ballResult({ ...b, outcome: 'sunk', fired_t: null, apex_z: null, nearest_goal: null, first_hit: null }),
+              ballResult({ ...b, outcome: 'stuck', launcher_status: 'launched', fired_t: null, first_hit: null })];
     }""")
     # in the chosen units: feet (the default, Imperial) here
     assert r[0] == "rest at (20.01, 13.78) ft; first hit hub_blue.funnel_0; apex 5.58 ft vs rim 6.00 ft (hub_blue)"
     assert r[1] == "rest at (20.01, 13.78) ft"
     assert "apex" not in r[2]
     assert r[3] == "sunk at (20.01, 13.78, 0.26) ft"     # a sink took it there
+    assert r[4] == "launched, but never got out of the robot"
 
 
 def test_the_live_view_labels_each_apriltag(live_page):

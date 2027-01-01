@@ -292,14 +292,7 @@ class Recycler:
         for s, kind in zip(self.sources, self._kinds):
             if s.at == "robot":
                 self._check_robot(s, kind, rng)
-        m = balls.model
-        # the solids a made piece must clear: every geom but the balls' (the two-radii rule's) and the carpet's
-        # (planes and height fields: the floor it is set down on); which of them collide is read at each check
-        own = np.zeros(m.ngeom, dtype=bool)
-        for g in balls._slot_geoms:
-            own[g] = True
-        floor = np.isin(m.geom_type, [int(mujoco.mjtGeom.mjGEOM_PLANE), int(mujoco.mjtGeom.mjGEOM_HFIELD)])
-        self._solids = np.flatnonzero(~own & ~floor)
+        self._solids = solids(balls)
         # each sink's center and half size, as after() compares them
         self._sink_box = [(float(k.center[0]), float(k.center[1]), k.size[0] / 2.0, k.size[1] / 2.0, float(k.height))
                           for k in self.sinks]
@@ -460,30 +453,7 @@ class Recycler:
         return None
 
     def _touches(self, i: int, pos: np.ndarray, quat: np.ndarray, r: float) -> bool:
-        """Whether piece i, set at `pos` turned to `quat`, comes within GAP of a solid it would collide with: the
-        robot, a partner, a field element (a bump's ramps) or a goal, but not another ball or the carpet. Its geoms
-        are posed there in `data` for MuJoCo's mj_geomDistance; the next step's kinematics puts them back."""
-        from .build import BALL_BITS
-
-        b = self.balls
-        m, d = b.model, b.data
-        g = self._solids
-        hits = ((m.geom_contype[g] & BALL_BITS["conaffinity"]) | (m.geom_conaffinity[g] & BALL_BITS["contype"])) != 0
-        g = g[hits]
-        near = g[np.linalg.norm(d.geom_xpos[g] - pos, axis=1) - m.geom_rbound[g] < r + GAP]
-        if not len(near):
-            return False
-        rot = np.zeros(9)
-        mujoco.mju_quat2Mat(rot, quat)
-        rot = rot.reshape(3, 3)
-        own = b._slot_geoms[i]
-        for j in own.tolist():
-            local = np.zeros(9)
-            mujoco.mju_quat2Mat(local, m.geom_quat[j])
-            d.geom_xpos[j] = pos + rot @ m.geom_pos[j]
-            d.geom_xmat[j] = (rot @ local.reshape(3, 3)).ravel()
-        return any(mujoco.mj_geomDistance(m, d, j, int(o), GAP, None) < GAP for j in own.tolist()
-                   for o in near.tolist())
+        return touches(self.balls, self._solids, i, pos, quat, r)
 
     def after(self) -> None:
         """After the ledger's work: the sinks take their balls, then every ball out of play since (Balls.left_play)
@@ -518,3 +488,41 @@ class Recycler:
     def _pool_ball(self, i: int) -> None:
         self._pool.setdefault(str(self.balls.kind[i]), deque()).append(i)
         self._queued[i] = True
+
+
+def solids(balls: Balls) -> np.ndarray:
+    """The geoms a piece set down in play must clear: every geom but the balls' (the two-radii rule's) and the
+    carpet's (planes and height fields: the floor it is set down on); which of them collide is read at each check."""
+    m = balls.model
+    own = np.zeros(m.ngeom, dtype=bool)
+    for g in balls._slot_geoms:
+        own[g] = True
+    floor = np.isin(m.geom_type, [int(mujoco.mjtGeom.mjGEOM_PLANE), int(mujoco.mjtGeom.mjGEOM_HFIELD)])
+    return np.flatnonzero(~own & ~floor)
+
+
+def touches(balls: Balls, solids: np.ndarray, i: int, pos: np.ndarray, quat: np.ndarray, r: float) -> bool:
+    """Whether piece i, set at `pos` turned to `quat`, comes within GAP of one of `solids` it would collide with: the
+    robot, a partner, a field element (a bump's ramps) or a goal, but not another ball or the carpet. Its geoms are
+    posed there in `data` for MuJoCo's mj_geomDistance; the next step's kinematics puts them back. The solids are
+    read where `data` has them: run mj_kinematics first after a step."""
+    from .build import BALL_BITS
+
+    m, d = balls.model, balls.data
+    g = solids
+    hits = ((m.geom_contype[g] & BALL_BITS["conaffinity"]) | (m.geom_conaffinity[g] & BALL_BITS["contype"])) != 0
+    g = g[hits]
+    near = g[np.linalg.norm(d.geom_xpos[g] - pos, axis=1) - m.geom_rbound[g] < r + GAP]
+    if not len(near):
+        return False
+    rot = np.zeros(9)
+    mujoco.mju_quat2Mat(rot, quat)
+    rot = rot.reshape(3, 3)
+    own = balls._slot_geoms[i]
+    for j in own.tolist():
+        local = np.zeros(9)
+        mujoco.mju_quat2Mat(local, m.geom_quat[j])
+        d.geom_xpos[j] = pos + rot @ m.geom_pos[j]
+        d.geom_xmat[j] = (rot @ local.reshape(3, 3)).ravel()
+    return any(mujoco.mj_geomDistance(m, d, j, int(o), GAP, None) < GAP for j in own.tolist()
+               for o in near.tolist())

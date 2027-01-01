@@ -60,7 +60,7 @@ def test_air_cli_no_cylinders(tmp_path, capsys):
 
 
 def test_format_budget_ends_with_note():
-    assert format_budget(budget(AirConfig(), [CYL])).endswith("see docs/pneumatics.md.")
+    assert format_budget(budget(AirConfig(), [CYL])).endswith("see docs/guide/pneumatics.md.")
 
 
 def test_cycles_are_whole_cycles_rounded_down():

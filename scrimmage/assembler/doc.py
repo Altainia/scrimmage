@@ -12,6 +12,7 @@ import tomlkit
 from tomlkit.exceptions import TOMLKitError
 
 from .. import i18n, tomltext
+from ..cad.settings import FileChanged as HeldFileChanged, replace_file
 from .edits import EditError
 
 
@@ -85,14 +86,15 @@ class ConfigDoc:
                 fd.write(text.encode("utf-8"))
                 fd.flush()
                 os.fsync(fd.fileno())
-            try:
-                if self.path.read_bytes() != self._raw:   # narrow the race with an outside editor
-                    raise FileChanged()
-            except FileNotFoundError:
-                pass
             if self.path.exists():
                 os.chmod(fd.name, self.path.stat().st_mode & 0o7777)
-            os.replace(fd.name, self.path)
+            # asked before each try whether the file changed (narrows the race with an outside editor). On Windows a
+            # virus scanner, or a program reading the file, can hold it for a moment just after the last save, and
+            # the rename over it is refused meanwhile: it is tried again for about a second
+            try:
+                replace_file(fd.name, self.path, self._unchanged)
+            except HeldFileChanged:
+                raise FileChanged() from None
         except BaseException:
             try:
                 os.unlink(fd.name)
@@ -103,6 +105,13 @@ class ConfigDoc:
         self._raw = text.encode("utf-8")
         self.doc = tomlkit.parse(text)
         self.version += 1
+
+    def _unchanged(self) -> bool:
+        """The file on disk is still what was last loaded or written (or is gone)."""
+        try:
+            return self.path.read_bytes() == self._raw
+        except FileNotFoundError:
+            return True
 
     @staticmethod
     def _push(stack: list[str], text: str) -> None:

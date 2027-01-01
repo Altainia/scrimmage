@@ -5,7 +5,7 @@
 # The hood pivots about the wheel shaft with the ball's entry fixed, so a larger exit_angle_deg launches steeper AND
 # shortens the wrap (the arc the ball is squeezed over), which changes the exit speed too. landing.png shows each
 # ball's landing spot against the goal circle; scored counts the balls that pass through it.
-# The setup below is hooded.toml; see that file and docs/launcher.md for what each input means.
+# The setup below is hooded.toml; see that file and docs/command-line/launcher.md for what each input means.
 
 [ball]
 preset = "2020-power-cell"       # 7 in. foam ball; stiffness_n and restitution are estimates

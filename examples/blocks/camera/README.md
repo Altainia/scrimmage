@@ -47,7 +47,7 @@ Other things to try:
   the AMP there, and the camera sees the AMP's tag 6. From `blue_amp_side` it sees none: the robot faces the
   SPEAKER wall, but tags 7 and 8 are more than 35 degrees off to the side, outside the camera's 70 degree view.
 
-The camera's keys are in [docs/sensors.md](../../../docs/sensors.md#a-camera).
+The camera's keys are in [docs/guide/sensors.md](../../../docs/guide/sensors.md#a-camera).
 
 ## What isn't modeled
 

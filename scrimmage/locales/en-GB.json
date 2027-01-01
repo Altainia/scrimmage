@@ -110,5 +110,7 @@
   "area ({x0}..{x1} x {y0}..{y1} m) must lie inside the field ({lo_x}..{hi_x} x {lo_y}..{hi_y} m from its center)": "area ({x0}..{x1} x {y0}..{y1} m) must lie inside the field ({lo_x}..{hi_x} x {lo_y}..{hi_y} m from its centre)",
   "Drag on the field to place the robot (drag direction = heading); drag an object to move it. In the corner: heading 0° points along +x, and a positive heading turns toward +y.": "Drag on the field to place the robot (drag direction = heading); drag an object to move it. In the corner: heading 0° points along +x, and a positive heading turns towards +y.",
   "a ball reached the shooter with its wheel turning backward ({rps} rps), so it wasn't shot": "a ball reached the shooter with its wheel turning backwards ({rps} rps), so it wasn't shot",
-  "a few centimeters": "a few centimetres"
+  "a few centimeters": "a few centimetres",
+  "The mount the box moves with; its center and size are in that mount's directions.": "The mount the box moves with; its centre and size are in that mount's directions.",
+  "Center": "Centre"
 }

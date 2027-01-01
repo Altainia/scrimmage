@@ -168,7 +168,7 @@ register(Stock(
      Param("frame_height", "m", 0.12, N_("height of the frame's middle above the floor"), positive=True),
      Param("bumper", "m", 0.08, N_("bumper thickness"), positive=True),
      Param("bumper_clearance", "m", 0.02, N_("height of the bumpers' bottom above the carpet (their vertical offset): "
-           "bumpers near the carpet catch on a ramp, higher ones ride up it or clear it (docs/terrain.md)"), positive=True),
+           "bumpers near the carpet catch on a ramp, higher ones ride up it or clear it (docs/guide/terrain.md)"), positive=True),
      Param("bumper_height", "m", 0.12, N_("height of the bumpers from their bottom to their top"), positive=True),
      Param("bumper_gaps", "m", [], N_("openings in the bumpers, so a mechanism can deploy through one, each "
            "{gap_example}; offset is from the side's middle, + to the robot's left on front and back, + forward on "

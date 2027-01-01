@@ -1,5 +1,5 @@
 """`terrain sweep`: drive a robot straight over one field element at each of several speeds, with no robot program,
-and find the fastest speed it takes the element safely: the speed limit a team puts in its auto (docs/terrain.md).
+and find the fastest speed it takes the element safely: the speed limit a team puts in its auto (docs/guide/terrain.md).
 
 Each run:
 - puts the robot at the range's [start.approach] when that start faces the element, else APPROACH m before the

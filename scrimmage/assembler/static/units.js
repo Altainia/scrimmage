@@ -96,7 +96,7 @@ const typedText = (v, kind) => number(toDisplay(v, kind), unit(kind).decimals + 
 
 // Text typed in `from` (a box being typed in when the Units setting changed), in the setting now: the same value,
 // converted ("4" typed in inches is "101.6" in millimeters; each of a list "1, 2" too). Text that isn't a value yet
-// ("1e", "-", the other system's unit) is kept as typed. docs/settings.md: a box being typed in.
+// ("1e", "-", the other system's unit) is kept as typed. docs/guide/settings.md: a box being typed in.
 export function convert(text, kind, from) {
   const s = String(text ?? "");
   if (!kind || !from || from === system || !table) return s;

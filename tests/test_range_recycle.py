@@ -187,7 +187,7 @@ def test_without_zones_the_range_is_as_before(tmp_path):
 import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
 
-from range_fixtures import range_cfg, shooter_cfg  # noqa: E402
+from range_fixtures import range_2026, range_cfg, shooter_cfg  # noqa: E402
 from scrimmage.protocol import HalState  # noqa: E402
 from scrimmage.testrange.balls import BallState  # noqa: E402
 from scrimmage.testrange.build import BALL_BITS  # noqa: E402
@@ -285,9 +285,10 @@ def test_a_robot_source_over_capacity_is_refused():
         World(shooter_cfg(range=intake_range(source=[{"name": "r", "at": "robot", "keep": 5}])), None)
 
 
-def test_scored_balls_come_back():
-    """Review focus 1: a robot that scores every ball keeps getting balls back, past what its reserve alone holds."""
-    cfg = shooter_cfg(range={"file": "2026", "floor_balls": False,
+def test_scored_balls_come_back(tmp_path):
+    """Review focus 1: a robot that scores every ball keeps getting balls back, past what its reserve alone holds. On
+    the 2026 range without its hubs' exits (#273): with them a scored ball comes back out of the hub instead."""
+    cfg = shooter_cfg(range={"file": str(range_2026(tmp_path, exits=False)), "floor_balls": False,
                              "source": [{"name": "r", "at": "robot", "keep": 2}]})
     w = zone_world(cfg)
     rt = w.test_range
@@ -692,15 +693,16 @@ def left_unpooled(rec) -> list[int]:
                                                      | (state == BallState.STUCK))).tolist()
 
 
-def test_the_pool_from_the_steps_events_matches_a_full_scan():
+def test_the_pool_from_the_steps_events_matches_a_full_scan(tmp_path):
     """Over a long run where balls are sunk, scored, shot out of the field and stuck in the launcher, the pool built
     from each step's own events holds the same balls in the same order as the old scan of every slot, and the run
-    is the same: the same balls made in the same places, the same counts."""
+    is the same: the same balls made in the same places, the same counts. On the 2026 range without its hubs' exits
+    (#273: a ball inside a hub isn't out of play for good, so the old scan's rule doesn't hold there)."""
     import types
 
     from scrimmage.protocol import pwm_key
 
-    rng = {"file": "2026", "floor_balls": True,
+    rng = {"file": str(range_2026(tmp_path, exits=False)), "floor_balls": True,
            "source": [{"name": "s", "center": f27(*AREA)}, {"name": "r", "at": "robot", "keep": 2}],
            "sink": [{"name": "k", "center": f27(10.0, 2.0)}]}
     worlds = [zone_world(shooter_cfg(range=rng)) for _ in range(2)]

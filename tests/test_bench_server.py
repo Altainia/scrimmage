@@ -5,11 +5,13 @@ import shutil
 import threading
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 
 from scrimmage.assembler.server import App
 from scrimmage.bench import session
+from scrimmage.bench.spec import load_bench
 from test_assembler_server import Client
 from fs_helpers import try_symlink
 
@@ -1332,3 +1334,153 @@ def test_a_redo_replaces_its_sweep_and_a_failed_one_keeps_it(bench, monkeypatch)
     for bad in (other, 999, "x"):
         r = _page_sweep(c, [1, 2], replaces=bad)
         assert r["ok"] is False and r["errors"][0]["field"] == "replaces", r
+
+
+def test_a_new_idea_can_start_from_any_listed_example_subfolders_too(bench):
+    """Start from lists the examples in subfolders (the hood shapes, #335), and each one's copy checks in the
+    session's own folder: nothing it names is left behind."""
+    c, folder = bench()
+    _, state = c.call("GET", "/api/app/state")
+    listed = state["examples"]
+    assert {"hood_shapes/flared", "hood_shapes/long_wrap", "hood_shapes/round", "hooded"} <= set(listed)
+    for i, example in enumerate(listed):
+        s, made = c.call("POST", "/api/bench/new_idea", {"name": f"copy {i}", "example": example})
+        assert s == 200 and made["ok"], (example, made)
+        assert load_bench(folder / made["file"]).name == f"copy {i}", example
+    s, no = c.call("POST", "/api/bench/new_idea", {"name": "x", "example": "hood_shapes/../hooded"})
+    assert s == 200 and not no["ok"]
+
+
+# ----------------------------------------------------------------------------------------------------- kept runs
+
+def _fake_bench_run(folder, speed, stem="pinch_car", source="page", ok=True):
+    """A run as `bench run` leaves it: the results folder written over, then the log event."""
+    out = folder / f"{stem}-results"
+    out.mkdir(exist_ok=True)
+    (out / "summary.txt").write_text(f"{stem}\n\nout at {speed} ft/s\nUNCALIBRATED: estimates.\n")
+    (out / "summary.json").write_text(json.dumps({"title_lines": 1, "headlines": 2, "energy_failed": False,
+                                                  "numbers": {"out": 3, "pieces": 3, "exit_speed": speed}}))
+    (out / "path_side.png").write_bytes(b"\x89PNG side %d" % speed)
+    (out / "pass.gif").write_bytes(b"GIF89a %d" % speed)
+    session.log_event(folder, "run", [folder / f"{stem}.toml"], out, source, ok, None if ok else "boom")
+    return out
+
+
+def _latest(c, file="pinch_car.toml"):
+    return next(i for i in _state(c)["ideas"] if i["file"] == file)["latest"]
+
+
+def _ran(c, folder):
+    """The state's latest run of pinch car once it shows the newest logged run."""
+    seq = [e["seq"] for e in session.read_events(folder) if e["kind"] == "run"][-1]
+    _wait_for(c, lambda st: any(i["latest"] and i["latest"]["run"] == seq for i in st["ideas"]))
+    return _latest(c)
+
+
+def _keep(c, run, name=None, file="pinch_car.toml"):
+    body = {"file": file, "run": run}
+    if name is not None:
+        body["name"] = name
+    return c.call("POST", "/api/bench/keep_run", body)
+
+
+def test_keeping_a_run_copies_it_to_a_dated_folder_and_lists_it(bench):
+    from scrimmage.assembler import bench_jobs
+    c, folder = bench()
+    out = _fake_bench_run(folder, 7, source="agent")
+    lt = _ran(c, folder)
+    assert lt["keepable"] and not lt["kept"]
+    s, body = _keep(c, lt["run"], "  tight gap  ")
+    assert s == 200 and body["ok"], body
+    st = _state(c)
+    (r,) = st["results"]
+    kept = Path(r["out"])
+    assert kept.parent == folder / "pinch_car-kept" and bench_jobs._DATED.fullmatch(kept.name), kept
+    assert sorted(p.name for p in kept.iterdir()) == ["pass.gif", "path_side.png", "summary.json", "summary.txt"]
+    assert (out / "summary.txt").is_file()   # copied: the latest results stay
+    assert r["kind"] == "keep" and r["label"] == "tight gap" and r["own"] and r["files"] == ["pinch_car.toml"]
+    assert r["source"] == "agent" and r["t"] == lt["t"] and not r["on_stage"]
+    assert r["headlines"][0] == "out at 7 ft/s" and r["uncalibrated"].startswith("UNCALIBRATED")
+    assert r["numbers"]["exit_speed"] == 7 and not r["energy_failed"]
+    assert r["pictures"] == [str(kept / "path_side.png")] and r["gif"] == str(kept / "pass.gif")
+    assert st["result"] is None   # a kept run never takes the stage the way a sweep does
+    assert _latest(c)["kept"]
+    assert c.get(f"/api/bench/file?path={quote(r['gif'])}")[0] == 200
+    # the next run writes over the results folder, not the kept one
+    _fake_bench_run(folder, 9)
+    lt2 = _ran(c, folder)
+    assert not lt2["kept"] and lt2["run"] != lt["run"]
+    assert (kept / "path_side.png").read_bytes().endswith(b"7")
+    c.app.stop()
+    c2, _ = bench()   # a restart reads it back from the log
+    assert [(x["kind"], x["label"], x["out"]) for x in _state(c2)["results"]] == [("keep", "tight gap", str(kept))]
+
+
+def test_keeping_the_same_run_twice_keeps_one(bench):
+    c, folder = bench()
+    _fake_bench_run(folder, 7)
+    run = _ran(c, folder)["run"]
+    assert _keep(c, run)[1]["ok"]
+    s, again = _keep(c, run, "another name")
+    assert s == 200 and again["ok"] and again["already"], again
+    assert len(_state(c)["results"]) == 1
+    assert len(list((folder / "pinch_car-kept").iterdir())) == 1
+
+
+def test_only_the_finished_run_that_was_shown_is_kept(bench):
+    c, folder = bench()
+    s, body = _keep(c, 0)
+    assert s == 200 and not body["ok"], body          # never run
+    _fake_bench_run(folder, 7)
+    old = _ran(c, folder)["run"]
+    _fake_bench_run(folder, 9)                               # the agent ran it again since
+    _ran(c, folder)
+    s, body = _keep(c, old)
+    assert s == 200 and not body["ok"] and "again" in body["errors"][0]["message"], body
+    _fake_bench_run(folder, 11, ok=False)                    # a failed run: the folder holds an older run's files
+    lt = _ran(c, folder)
+    assert lt["ok"] is False and not lt["keepable"]
+    s, body = _keep(c, lt["run"])
+    assert s == 200 and not body["ok"], body
+    assert _keep(c, lt["run"], file="nope.toml")[0] == 404
+    assert not (folder / "pinch_car-kept").exists()
+
+
+def test_a_run_is_not_kept_while_a_bench_is_writing(bench):
+    c, folder = bench()
+    _fake_bench_run(folder, 7)
+    run = _ran(c, folder)["run"]
+    with session.run_lock(folder, {"source": "agent", "file": "pinch_car.toml"}):
+        s, body = _keep(c, run)
+        assert s == 409, (s, body)
+    assert not (folder / "pinch_car-kept").exists()
+    assert _keep(c, run)[1]["ok"]
+
+
+def test_kept_runs_have_no_limit_and_remove_deletes_one(bench):
+    from scrimmage.assembler.bench_session import KEEP_RESULTS
+    c, folder = bench()
+    for n in range(KEEP_RESULTS + 2):
+        _fake_bench_run(folder, n + 20)
+        assert _keep(c, _ran(c, folder)["run"])[1]["ok"]
+    st = _state(c)
+    assert len(st["results"]) == KEEP_RESULTS + 2
+    assert len(list((folder / "pinch_car-kept").iterdir())) == KEEP_RESULTS + 2
+    gone = st["results"][-1]
+    s, body = c.call("POST", "/api/bench/remove_result", {"id": gone["id"]})
+    assert s == 200 and body == {"ok": True, "deleted": True}, body
+    assert not Path(gone["out"]).exists()
+    st = _wait_for(c, lambda st: len(st["results"]) == KEEP_RESULTS + 1)
+    assert st["result"] is None
+
+
+def test_removing_the_newest_sweep_never_makes_a_kept_run_the_result(bench):
+    c, folder = bench()
+    _fake_bench_run(folder, 7)
+    assert _keep(c, _ran(c, folder)["run"])[1]["ok"]
+    _fake_sweep(folder / "a-sweep", 7.5)
+    session.log_event(folder, "sweep", [folder / "pinch_car.toml"], folder / "a-sweep", "cli", True)
+    st = _wait_for(c, lambda st: st["result"] is not None)
+    assert c.call("POST", "/api/bench/remove_result", {"id": st["result"]["id"]})[0] == 200
+    st = _wait_for(c, lambda st: len(st["results"]) == 1)
+    assert st["result"] is None and st["results"][0]["kind"] == "keep"

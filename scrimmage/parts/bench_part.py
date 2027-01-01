@@ -1,4 +1,4 @@
-"""A Bench idea as a robot part (`[[part]] bench = "<idea>.toml"`, docs/parts.md "Bench ideas").
+"""A Bench idea as a robot part (`[[part]] bench = "<idea>.toml"`, docs/reference/parts.md "Bench ideas").
 
 The idea's shapes, shafts and springy bars are built by the Bench's own builder (bench/build.py add_idea) under the
 part's `frame` body when parts/assemble.py fills the part's spec; this module makes the small Part that carries

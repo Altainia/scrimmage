@@ -91,6 +91,7 @@ class Intake:
     size: tuple[float, float, float]    # full depth, width, height (m)
     rate: float                         # balls per second at most
     min_surface_speed: float            # m/s inward before it collects
+    mount_pos: tuple[float, float, float] = (0.0, 0.0, 0.0)   # its mount's origin in that body's frame (pos is from it)
 
 
 @dataclass(frozen=True)
@@ -101,10 +102,16 @@ class BeamBreak:
     lane: int | None                    # one lane (an index into lanes), or None for any
     dio: int
     active_low: bool
+    index: int | None = dataclasses.field(default=None, compare=False)   # its place in [[shooter.beam_break]]
 
     @property
     def device_key(self) -> tuple[str, str]:
         return ("DIO", str(self.dio))
+
+    @property
+    def tab_fields(self) -> tuple:
+        """The Robot tab's field of its DIO (World's duplicate check names it there)."""
+        return () if self.index is None else ((SECTION_FIELD, f"beam_break.{self.index}.dio"),)
 
     @property
     def label(self) -> str:
@@ -131,8 +138,17 @@ class ShooterConfig:
     air: Air | None = None              # the air ball flight reads, with launcher_part (else the setup's)
 
 
-def _err(msg: str) -> ValueError:
-    return ValueError(f"[shooter] {msg}")
+# The Robot tab's Shooter section shows each [shooter] mistake beside what it is about: its field id (the error's
+# `fields`, as config.ConfigError carries them) is "[shooter]/<where>", <where> the key's path as written ("part",
+# "hopper.capacity", "stage.0.path_length", "intake.pos", "beam_break.1.dio"; list indices from 0), or "section" for
+# a mistake about the section as a whole.
+SECTION_FIELD = "[shooter]"
+
+
+def _err(msg: str, where: str = "section") -> ValueError:
+    e = ValueError(f"[shooter] {msg}")
+    e.fields = ((SECTION_FIELD, where),)
+    return e
 
 
 def _same(a, b) -> bool:
@@ -262,11 +278,12 @@ def parse_shooter(cfg: dict, built, cfg_dir: Path | None) -> ShooterConfig:
 
     name = sec.get("part")
     if not isinstance(name, str) or name not in by_name:
-        raise _err(i18n.t("part {name}: no such part; parts: {parts}", name=repr(name), parts=', '.join(by_name)))
+        raise _err(i18n.t("part {name}: no such part; parts: {parts}", name=repr(name), parts=', '.join(by_name)),
+                   "part")
     inst = by_name[name]
     if inst.source != "stock launcher":
         raise _err(i18n.t("part {name} is a {source} part; the shooter runs in a stock launcher part",
-                          name=repr(name), source=inst.source))
+                          name=repr(name), source=inst.source), "part")
     p = inst.stock_params
     art = p["hood"] == "articulated"
     entry = p["hood_entry_deg"]
@@ -426,14 +443,15 @@ def _capacity(sec: dict, default: int) -> int:
     """[shooter.hopper] capacity: the pieces the whole robot holds, `default` when it is left out."""
     hopper = sec.get("hopper", {})
     if not isinstance(hopper, dict):
-        raise _err(i18n.t("hopper must be a table, not {hopper}", hopper=repr(hopper)))
+        raise _err(i18n.t("hopper must be a table, not {hopper}", hopper=repr(hopper)), "hopper.capacity")
     for k in hopper:
         if k not in HOPPER_KEYS:
             raise _err(i18n.t("hopper: unknown key {key}; allowed: {keys}",
-                              key=repr(k), keys=', '.join(HOPPER_KEYS)))
+                              key=repr(k), keys=', '.join(HOPPER_KEYS)), "hopper.capacity")
     capacity = hopper.get("capacity", default)
     if isinstance(capacity, bool) or not isinstance(capacity, int) or capacity < 0:
-        raise _err(i18n.t("hopper capacity must be a whole number of balls, not {capacity}", capacity=repr(capacity)))
+        raise _err(i18n.t("hopper capacity must be a whole number of balls, not {capacity}", capacity=repr(capacity)),
+                   "hopper.capacity")
     return capacity
 
 
@@ -441,25 +459,25 @@ def _number(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
-def _keys(table, allowed: tuple, where: str) -> None:
+def _keys(table, allowed: tuple, where: str, field: str = "section") -> None:
     if not isinstance(table, dict):
-        raise _err(i18n.t("{where} must be a table, not {table}", where=where, table=repr(table)))
+        raise _err(i18n.t("{where} must be a table, not {table}", where=where, table=repr(table)), field)
     for k in table:
         if k not in allowed:
             raise _err(i18n.t("{where}: unknown key {key}; allowed: {allowed}",
-                              where=where, key=repr(k), allowed=', '.join(allowed)))
+                              where=where, key=repr(k), allowed=', '.join(allowed)), field)
 
 
-def _spinner(part, by_name: dict, where: str, sources: tuple, launcher: str):
+def _spinner(part, by_name: dict, where: str, sources: tuple, launcher: str, field: str = "section"):
     """The stock roller (or flywheel) instance named `part`."""
     if not isinstance(part, str) or part not in by_name:
         raise _err(i18n.t("{where}: part {part}: no such part; parts: {parts}",
-                          where=where, part=repr(part), parts=', '.join(by_name)))
+                          where=where, part=repr(part), parts=', '.join(by_name)), field)
     inst = by_name[part]
     if inst.source not in sources or part == launcher:
         kinds = " or ".join(x.removeprefix("stock ") for x in sources)
         raise _err(i18n.t("{where}: part {part} is a {source} part; it must be a stock {kinds}",
-                          where=where, part=repr(part), source=inst.source, kinds=kinds))
+                          where=where, part=repr(part), source=inst.source, kinds=kinds), field)
     return inst
 
 
@@ -467,22 +485,24 @@ def _stages(table, by_name: dict, launcher: str) -> tuple[Stage, ...]:
     """[[shooter.stage]]: at least one, in order from the hopper's side."""
     if not isinstance(table, list) or not table:
         raise _err(i18n.t("stage: at least one {shooter_stage_table} is needed (name, part, path_length): the stages "
-                          "carry the balls from the hopper to the launcher", shooter_stage_table="[[shooter.stage]]"))
+                          "carry the balls from the hopper to the launcher", shooter_stage_table="[[shooter.stage]]"),
+                   "stage")
     stages: list[Stage] = []
     for k, st in enumerate(table, 1):
-        _keys(st, STAGE_KEYS, f"stage #{k}")
+        at = f"stage.{k - 1}"
+        _keys(st, STAGE_KEYS, f"stage #{k}", at)
         name = st.get("name")
         if not isinstance(name, str) or not name or name in ("hopper", "launcher"):
             raise _err(i18n.t("stage #{key}: name must be a name other than hopper or launcher, not {name}",
-                              key=k, name=repr(name)))
+                              key=k, name=repr(name)), f"{at}.name")
         if any(x.name == name for x in stages):
-            raise _err(i18n.t("two stages named {name}: give each its own name", name=repr(name)))
+            raise _err(i18n.t("two stages named {name}: give each its own name", name=repr(name)), f"{at}.name")
         where = f"stage {name!r}"
-        inst = _spinner(st.get("part"), by_name, where, STAGE_SOURCES, launcher)
+        inst = _spinner(st.get("part"), by_name, where, STAGE_SOURCES, launcher, f"{at}.part")
         length = st.get("path_length")
         if not _number(length) or length <= 0.0:
             raise _err(i18n.t("{where}: path_length must be a length (m) above 0, not {length}",
-                              where=where, length=repr(length)))
+                              where=where, length=repr(length)), f"{at}.path_length")
         stages.append(Stage(name=name, part=inst.name, path_length=float(length),
                             diameter=float(inst.stock_params["diameter"])))
     return tuple(stages)
@@ -503,82 +523,86 @@ def _mount_frame(at, by_name: dict, where: str) -> tuple[str, np.ndarray, np.nda
             return f"{tname}.{local}", np.zeros(3), np.eye(3)
     mounts = [f"{i.name}.{m.name}" for i in by_name.values() for m in i.part.mounts]
     raise _err(i18n.t("{where}: at {at} is not a robot mount; mounts: {mounts}",
-                      where=where, at=repr(at), mounts=', '.join(mounts)))
+                      where=where, at=repr(at), mounts=', '.join(mounts)), f"{where}.at")
 
 
 def _intake(table, by_name: dict) -> Intake | None:
     """[shooter.intake], or None without one (a robot that only shoots its preloads)."""
     if table is None:
         return None
-    _keys(table, INTAKE_KEYS, "intake")
-    inst = _spinner(table.get("part"), by_name, "intake", ("stock roller",), "")
+    _keys(table, INTAKE_KEYS, "intake", "intake")
+    inst = _spinner(table.get("part"), by_name, "intake", ("stock roller",), "", "intake.part")
     if inst.stock_params.get("collide"):
         # its roller would push the floor balls the zone collects; the launcher and the stages may collide (the
         # balls they hold are parked and touch nothing, and a launched ball clears the robot)
-        raise ValueError(i18n.t("{name} has {collide_setting} but is the {shooter_table}'s intake; the ball path "
-                                "moves those balls, so leave collide off", name=inst.name,
-                                collide_setting="collide = true", shooter_table="[shooter]"))
+        e = ValueError(i18n.t("{name} has {collide_setting} but is the {shooter_table}'s intake; the ball path "
+                              "moves those balls, so leave collide off", name=inst.name,
+                              collide_setting="collide = true", shooter_table="[shooter]"))
+        e.fields = ((SECTION_FIELD, "intake.part"),)
+        raise e
     body, mpos, mrot = _mount_frame(table.get("at"), by_name, "intake")
     pos, size = table.get("pos"), table.get("size")
     if not (isinstance(pos, list) and len(pos) == 3 and all(_number(v) for v in pos)):
         raise _err(i18n.t("intake: pos must be [x, y, z] (m, the zone's center in the mount's frame), not {pos}",
-                          pos=repr(pos)))
+                          pos=repr(pos)), "intake.pos")
     if not (isinstance(size, list) and len(size) == 3 and all(_number(v) and v > 0.0 for v in size)):
         raise _err(i18n.t("intake: size must be [depth, width, height] (m, each above 0), not {size}",
-                          size=repr(size)))
+                          size=repr(size)), "intake.size")
     rate = table.get("rate")
     if not _number(rate) or rate <= 0.0:
-        raise _err(i18n.t("intake: rate must be balls per second above 0, not {rate}", rate=repr(rate)))
+        raise _err(i18n.t("intake: rate must be balls per second above 0, not {rate}", rate=repr(rate)), "intake.rate")
     speed = table.get("min_surface_speed", DEFAULT_MIN_SURFACE_SPEED)
     if not _number(speed) or speed < 0.0:
         raise _err(i18n.t("intake: min_surface_speed must be a speed (m/s) of 0 or more, not {speed}",
-                          speed=repr(speed)))
+                          speed=repr(speed)), "intake.min_surface_speed")
     center = mpos + mrot @ np.asarray(pos, float)
     return Intake(part=inst.name, diameter=float(inst.stock_params["diameter"]), body=body,
                   center=tuple(float(v) for v in center), axes=tuple(tuple(float(v) for v in row) for row in mrot),
-                  size=tuple(float(v) for v in size), rate=float(rate), min_surface_speed=float(speed))
+                  size=tuple(float(v) for v in size), rate=float(rate), min_surface_speed=float(speed),
+                  mount_pos=tuple(float(v) for v in mpos))
 
 
 def _beam_breaks(table, stages: tuple[Stage, ...], n_lanes: int, launcher_idea: str | None = None) -> tuple[BeamBreak, ...]:
     """[[shooter.beam_break]] (two on one DIO, or one on a [[digital]]'s channel, World rejects)."""
     if not isinstance(table, list):
         raise _err(i18n.t("beam_break must be a list of {shooter_beam_break_table} tables, not {table}",
-                          table=repr(table), shooter_beam_break_table="[[shooter.beam_break]]"))
+                          table=repr(table), shooter_beam_break_table="[[shooter.beam_break]]"), "beam_break")
     names = [st.name for st in stages]
     out = []
     for k, bb in enumerate(table, 1):
-        where = f"beam_break #{k}"
-        _keys(bb, BEAM_KEYS, where)
+        where, f = f"beam_break #{k}", f"beam_break.{k - 1}"
+        _keys(bb, BEAM_KEYS, where, f)
         at = bb.get("at")
         stage = at.removeprefix("stage:") if isinstance(at, str) and at.startswith("stage:") else None
         if at == "launcher" and launcher_idea is not None:
             raise _err(i18n.t("{where}: at {at} is the launcher model's; the idea {name} is the launcher, so put "
                               "a beam {sensor_table} on its bodies", where=where, at=repr(at),
-                              name=repr(launcher_idea), sensor_table="[[sensor]]"))
+                              name=repr(launcher_idea), sensor_table="[[sensor]]"), f"{f}.at")
         if not (at in ("hopper", "launcher") or stage in names):
             raise _err(i18n.t("{where}: at {at} must be \"{hopper}\", \"{launcher}\" or \"{stage_name}\" of a stage; "
                               "stages: {names}", where=where, at=repr(at), names=', '.join(names), hopper="hopper",
-                              launcher="launcher", stage_name="stage:<name>"))
+                              launcher="launcher", stage_name="stage:<name>"), f"{f}.at")
         fraction = bb.get("fraction")
         if stage is None and fraction is not None:
             raise _err(i18n.t("{where}: fraction is only for a beam break on a stage (where along it), not at {at}",
-                              where=where, at=repr(at)))
+                              where=where, at=repr(at)), f"{f}.fraction")
         if stage is not None and not (_number(fraction) and 0.0 <= fraction <= 1.0):
             raise _err(i18n.t("{where}: at {at} needs fraction, where along the stage (0 to 1), not {fraction}",
-                              where=where, at=repr(at), fraction=repr(fraction)))
+                              where=where, at=repr(at), fraction=repr(fraction)), f"{f}.fraction")
         lane = bb.get("lane")
         if lane is not None and (isinstance(lane, bool) or not isinstance(lane, int) or not 0 <= lane < n_lanes):
             raise _err(i18n.t("{where}: lane {lane} must be an index into lanes (0 to {last}), or left out for any "
-                              "lane", where=where, lane=repr(lane), last=n_lanes - 1))
+                              "lane", where=where, lane=repr(lane), last=n_lanes - 1), f"{f}.lane")
         dio = bb.get("dio")
         if isinstance(dio, bool) or not isinstance(dio, int) or dio < 0:
             raise _err(i18n.t("{where}: dio must be a DIO channel (0 or more), not {dio}", where=where,
-                              dio=repr(dio)))
+                              dio=repr(dio)), f"{f}.dio")
         low = bb.get("active_low", True)
         if not isinstance(low, bool):
-            raise _err(i18n.t("{where}: active_low must be true or false, not {low}", where=where, low=repr(low)))
+            raise _err(i18n.t("{where}: active_low must be true or false, not {low}", where=where, low=repr(low)),
+                       f"{f}.active_low")
         out.append(BeamBreak(at=at, fraction=None if fraction is None else float(fraction), lane=lane, dio=dio,
-                             active_low=low))
+                             active_low=low, index=k - 1))
     return tuple(out)
 
 

@@ -356,7 +356,7 @@ class PartSession(_Session):
         self._file_problem: str | None = None
         self._src_problem: str | None = None
         # functions wording each again when the Language setting changes (_reword), or None for one only a new read
-        # of the CAD file or a build can word again (docs/settings.md, known gaps)
+        # of the CAD file or a build can word again (docs/guide/settings.md, known gaps)
         self._file_words = self._src_words = None
         self._words_lang = i18n.current_language()
         self._sig = None

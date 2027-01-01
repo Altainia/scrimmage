@@ -578,6 +578,40 @@ def test_battery_fields_write_and_keep_typing(code_page, tmp_path):
     assert _raw(cfg)["battery"]["resistance"] == 0.02
 
 
+def test_match_fields_write_the_configs_defaults(code_page, tmp_path):
+    cfg = _robot(tmp_path)
+    page = code_page(cfg)
+    page.click("#code-more summary")
+    assert page.input_value("#code-match-station") == ""
+    assert "blue1" in page.text_content("#code-match-station option[value='']")    # the default, when left empty
+    assert page.input_value("#code-match-auto_seconds") == ""
+    assert "20" in page.get_attribute("#code-match-auto_seconds", "placeholder")
+    assert "140" in page.get_attribute("#code-match-teleop_seconds", "placeholder")
+    assert page.get_attribute("#code-match-auto_seconds", "min") == "0.1"         # the Scenario tab's limit
+    page.fill("#code-match-auto_seconds", "15")
+    page.keyboard.press("Enter")
+    page.wait_for_function("window.__scrimmage && __scrimmage.code.state.match.auto_seconds === 15")
+    page.fill("#code-match-teleop_seconds", "90")
+    page.keyboard.press("Tab")
+    page.wait_for_function("window.__scrimmage && __scrimmage.code.state.match.teleop_seconds === 90")
+    page.select_option("#code-match-station", "red2")
+    page.wait_for_function("window.__scrimmage && __scrimmage.code.state.match.station === 'red2'")
+    page.select_option("#code-match-timer", "true")
+    page.wait_for_function("window.__scrimmage && __scrimmage.code.state.match.timer === true")
+    assert _raw(cfg)["match"] == {"station": "red2", "timer": True, "auto_seconds": 15, "teleop_seconds": 90}
+    # a bad value is shown beside the field, nothing written
+    page.fill("#code-match-auto_seconds", "-1")
+    page.keyboard.press("Enter")
+    page.wait_for_selector("#code-more .error")
+    assert "Auto length" in page.text_content("#code-more .error") or "auto_seconds" in page.text_content("#code-more .error")
+    assert _raw(cfg)["match"]["auto_seconds"] == 15
+    # an emptied box goes back to the default
+    page.fill("#code-match-auto_seconds", "")
+    page.keyboard.press("Enter")
+    page.wait_for_function("window.__scrimmage && __scrimmage.code.state.match.auto_seconds === null")
+    assert "auto_seconds" not in _raw(cfg)["match"]
+
+
 def test_undo_with_an_old_version_is_refused(code_page, tmp_path):
     cfg = _robot(tmp_path)
     page = code_page(cfg)

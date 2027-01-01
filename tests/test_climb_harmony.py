@@ -237,10 +237,10 @@ def test_the_match_scores_onstage_and_harmony(harmony):
 
 
 def test_the_docs_climb_example_parses():
-    """docs/climbing.md's ONSTAGE and HARMONY [climb] example is a real [climb] table."""
+    """docs/guide/climbing.md's ONSTAGE and HARMONY [climb] example is a real [climb] table."""
     import tomllib
     from scrimmage.testrange.elements import parse_climb
-    text = (Path(__file__).resolve().parent.parent / "docs" / "climbing.md").read_text(encoding="utf-8")
+    text = (Path(__file__).resolve().parent.parent / "docs" / "guide" / "climbing.md").read_text(encoding="utf-8")
     (block,) = [b for b in re.findall(r"```toml\n(.*?)```", text, re.S) if 'rule = "off-carpet"' in b]
     rule, _ = parse_climb(Path("r.toml"), tomllib.loads(block)["climb"], ())
     assert (rule.rule, rule.levels, rule.harmony) == ("off-carpet", {"ONSTAGE": 3.0}, 2.0)

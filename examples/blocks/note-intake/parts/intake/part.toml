@@ -6,7 +6,7 @@
 # Coordinates: x forward, y left, z up, m; the origin is on the carpet at the front bumper's face.
 # Every `color` below is a drawing choice (rgba), not physics.
 #
-# Design rules this intake follows (the example's README.md says why; docs/test-range.md, "The soft NOTE"):
+# Design rules this intake follows (the example's README.md says why; docs/guide/test-range.md, "The soft NOTE"):
 # - every surface the NOTE can be pushed into is thick (5 cm, or the 5 cm floor slab). The soft NOTE's squash
 #   stiffens sharply past about 60 %, so it no longer goes through a 1/8 in plate even on an 8 m/s hit, and a part
 #   with `priority` still meets its squash. Thick parts are still good practice: they leave room to spare;
@@ -30,7 +30,7 @@ geom = [{ box = [0.05, 0.05, 0.05], pos = [0.1, 0.0, 0.3], collide = false }]
 # the floor's top level with the bottom roller's top less 2 mm (2.04 in), the lid 2.1 in over it (the 2 in NOTE with
 # 0.1 in to spare), the floor ending 3 mm behind the bottom roller.
 # estimate: friction 0.4, polycarbonate on the NOTE's foam. priority = 1: this geom's friction wins against the
-# NOTE's; a soft NOTE keeps its own squash (docs/parts.md).
+# NOTE's; a soft NOTE keeps its own squash (docs/reference/parts.md).
 [[body]]
 name = "hopper"
 parent = "frame"
@@ -69,7 +69,7 @@ mass = 0.1                    # choice: a pair of light side plates
 # choice: the spring pulls toward -5 degrees, so it presses the arm on its stop with about 15 N at the roller:
 # 14 N*m/rad x 5 degrees (0.087 rad) over the 0.084 m arm is 14.6 N.
 # source: that is the force of the nominal nip's squeeze, so the nip still grips: a NOTE pushes back with its
-# stiffness x the squash / 2 (docs/test-range.md, the soft NOTE), and the 1.4 in nip squashes the 2024 preset
+# stiffness x the squash / 2 (docs/guide/test-range.md, the soft NOTE), and the 1.4 in nip squashes the 2024 preset
 # (2000 N/m) 0.6 in, 30 %: 2000 x 0.01524 / 2 = 15.2 N. The intake's grids pass the same from 7 to 28 N*m/rad.
 joint = { name = "arm", hinge = [0, -1, 0], range = [0, 25], spring = { stiffness = 14.0, rest = -5 } }
 # choice: a drawn-only bar from the hinge to the roller (0.084 m long, as wide as the roller)

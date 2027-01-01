@@ -117,7 +117,7 @@ def test_the_docs_hal_examples_use_2027_keys():
     import re
     from pathlib import Path
     root = Path(__file__).resolve().parent.parent
-    text = "\n".join(p.read_text(encoding="utf-8") for p in [root / "README.md", *sorted((root / "docs").glob("*.md"))])
+    text = "\n".join(p.read_text(encoding="utf-8") for p in [root / "README.md", *sorted((root / "docs").rglob("*.md"))])
     examples = re.findall(r"`hal:([A-Za-z]+)/([^/`]+)/([<>][^`]+)`", text)
     assert examples
     for typ, dev, key in examples:

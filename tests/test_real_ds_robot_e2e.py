@@ -160,7 +160,7 @@ def test_after_the_ds_stops_the_state_follows_the_latest_report(run):
     # yet), while driver_station stays exactly "connected" (agents compare it)
     assert run["just_stopped"]["match"]["silent"] is False and after["match"]["silent"] is True
     assert run["just_stopped"]["driver_station"] == after["driver_station"] == "connected"
-    # The behavior seen, pinned: if these fail, the extension changed, and docs/driver-station.md (what scrimmage
+    # The behavior seen, pinned: if these fail, the extension changed, and docs/guide/driver-station.md (what scrimmage
     # shows when the DS stops) must change with it.
     assert hal.get(">ds") is True, hal
     assert after["mode"] == "disabled", (after, hal)   # the extension's 100 ms auto-disable

@@ -31,7 +31,7 @@ BENCH_KEYS = ("name", "bench", "attach", "pos", "rot", "ids", "mass", "preload")
 ROBOT_BITS = {"contype": 2, "conaffinity": 1}
 NO_BITS = {"contype": 0, "conaffinity": 0}
 BUMPER_FRICTION = 0.3      # a bumper geom's friction unless it gives its own: the stock chassis's bumpers' (fabric over
-#                            pool noodles slides along walls and robots; docs/terrain.md, Friction)
+#                            pool noodles slides along walls and robots; docs/guide/terrain.md, Friction)
 GEOM_TYPES = {"box": mujoco.mjtGeom.mjGEOM_BOX, "cylinder": mujoco.mjtGeom.mjGEOM_CYLINDER,
               "sphere": mujoco.mjtGeom.mjGEOM_SPHERE, "mesh": mujoco.mjtGeom.mjGEOM_MESH,
               "capsule": mujoco.mjtGeom.mjGEOM_CAPSULE}
@@ -452,6 +452,12 @@ def _set_treads(built: Built, timestep: float) -> None:
         _tread_contacts(built, built.partner.parts, timestep)
 
 
+def _tread_names(insts: list[Instance]) -> list[str]:
+    """Every tread geom of `insts`, by its full name."""
+    return [f"{inst.name}.{tread_name(b.name, i)}" for inst in insts for b in inst.part.bodies
+            for i, g in enumerate(b.geoms) if g.tread]
+
+
 def _tread_contacts(built: Built, insts: list[Instance], timestep: float) -> list[str]:
     """Set each tread geom's contact (see _set_treads) of `insts`; their full names."""
     m = built.model
@@ -693,6 +699,10 @@ def assemble(cfg: dict, cfg_dir: Path) -> Built:
         from ..testrange.soft import pair_rings, priority_bodies
         roots = [spec.body(f"{root.name}.{root.part.bodies[0].name}")] + ([spec.body(partner.body)] if partner else [])
         pair_rings(spec, layout.soft, priority_bodies(roots))
+    tread_pairs = []
+    if layout is not None:     # a tread on a field element takes the element's friction
+        from ..testrange.build_elements import pair_treads
+        tread_pairs = pair_treads(spec, _tread_names(insts + (partner.parts if partner is not None else [])))
     try:
         model = spec.compile()
     except ValueError as e:
@@ -711,6 +721,9 @@ def assemble(cfg: dict, cfg_dir: Path) -> Built:
                                tuple(_qmul(rq, quat_from_rpy(rb.rot)))),
                   range=None if section is None else section.range, layout=layout, partner=partner)
     _set_treads(built, timestep if timestep is not None else spec.option.timestep)
+    if tread_pairs:
+        from ..testrange.build_elements import mix_tread_pairs
+        mix_tread_pairs(spec, model, tread_pairs)
     built.bumper_geoms.extend(f"{inst.name}.{geom_name(b.name, i, g)}" for inst in insts for b in inst.part.bodies
                               for i, g in enumerate(b.geoms) if g.bumper)
     built.frame_geoms.extend(f"{inst.name}.{geom_name(b.name, i, g)}" for inst in insts for b in inst.part.bodies

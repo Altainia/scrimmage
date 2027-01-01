@@ -139,10 +139,10 @@ def test_instructions_give_the_bench_docs_full_path():
     # an agent started outside the scrimmage folder can still find the bench format
     from pathlib import Path
     from scrimmage import mcp_server
-    docs = Path(mcp_server.__file__).resolve().parent.parent / "docs" / "bench.md"
+    docs = Path(mcp_server.__file__).resolve().parent.parent / "docs" / "reference" / "bench.md"
     assert docs.is_file()
     assert str(docs) in mcp_server.INSTRUCTIONS
-    assert str(docs.parent.parent / "examples" / "bench") in mcp_server.INSTRUCTIONS
+    assert str(docs.parents[2] / "examples" / "bench") in mcp_server.INSTRUCTIONS
 
 
 def test_bench_fit_writes_the_table_and_says_how_to_use_it(tmp_path):

@@ -1,5 +1,5 @@
 """examples/measure: each measurement file loads, summarizes and fits as its README says, the launcher setups that
-use them say so in their reports, and docs/measuring.md's quoted output is what `scrimmage measure` prints."""
+use them say so in their reports, and docs/guide/measuring.md's quoted output is what `scrimmage measure` prints."""
 import re
 from pathlib import Path
 
@@ -14,7 +14,7 @@ from scrimmage.measure.tests_direct import values
 
 ROOT = Path(__file__).resolve().parent.parent
 HERE = ROOT / "examples" / "measure"
-DOC = ROOT / "docs" / "measuring.md"
+DOC = ROOT / "docs" / "guide" / "measuring.md"
 FILES = sorted(HERE.glob("*.measure.toml"))
 
 
@@ -109,7 +109,7 @@ def test_the_measured_setup_differs_from_hooded_only_in_its_ball():
     assert body(HERE / "hooded-measured.toml") == body(ROOT / "examples" / "launcher" / "hooded.toml")
 
 
-# --------------------------------------------------------------------------------------- docs/measuring.md
+# --------------------------------------------------------------------------------------- docs/guide/measuring.md
 
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 FENCE = re.compile(r"```([a-z]*)\n(.*?)\n```", re.S)
@@ -128,6 +128,8 @@ def _anchors(md: Path) -> set[str]:
 @pytest.mark.parametrize("md", [DOC, HERE / "README.md"], ids=lambda p: p.name)
 def test_links_and_pictures_resolve(md):
     for target in LINK.findall(md.read_text(encoding="utf-8")):
+        if target.startswith(("http://", "https://")):     # issue links: the page's own files and anchors only
+            continue
         path, _, anchor = target.partition("#")
         dest = (md.parent / path).resolve() if path else md
         assert dest.exists(), f"{md.name}: {target} doesn't exist"
@@ -140,7 +142,7 @@ def test_every_test_has_its_section_picture_and_form():
     for test in forms.TESTS:
         title = forms.TEST[test].title
         assert f"## {title}\n" in text, title
-        assert f"](img/measure/{test}.svg)" in text, test
+        assert f"](../img/measure/{test}.svg)" in text, test
         assert f"scrimmage measure form {test} -o {test}-form.html" in text, test
 
 

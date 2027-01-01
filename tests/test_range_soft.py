@@ -43,7 +43,7 @@ P = Path("range.toml")
 RING = {"shape": "ring", "diameter_in": 14.0, "inner_diameter_in": 10.0, "length_in": 2.0, "mass": 0.235,
         "friction": 0.6, "soft": True, "restitution": 0.3}
 
-# the spike's fitted ring's own results (docs/superpowers/specs/2026-11-11-soft-note-spike.md, params.json): the
+# the spike's fitted ring's own results (d63ee2d:docs/superpowers/specs/2026-11-11-soft-note-spike.md, params.json): the
 # squeeze each fit was fitted to, and the drop's restitution it gave
 FITTED = {2000.0: (12.70, 0.295), 6000.0: (38.10, 0.306)}
 
@@ -987,7 +987,7 @@ duration = 0.3
 def test_what_a_soft_note_costs(tmp_path):
     """Review finding 3: wall seconds per simulated second on the wing world with two NOTEs, idle and pushed at 2 V,
     with 0, 1 and 2 soft (the least of 3 runs of 1 s), then what K6-R2's pairs cost (_what_pairs_cost). Printed, not
-    a gate (F13): the numbers in spec D8's cost and docs/test-range.md (rerun for K6 on 2026-11-13: 0.36, 0.77 and
+    a gate (F13): the numbers in spec D8's cost and docs/guide/test-range.md (rerun for K6 on 2026-11-13: 0.36, 0.77 and
     1.13 s per simulated second pushed with 0, 1 and 2 soft, the same within 2 % as the K5 code on the same computer
     that day; the pairs 0.006 ms a step). Opt-in, as test_bench_reference.py's test_turnaround is (final review
     Minor 7): run it with SCRIMMAGE_TIMING=1 and -s to record the numbers."""

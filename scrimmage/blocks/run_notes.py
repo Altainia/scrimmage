@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 GRIP_CONDITIONS = ("held", "rests_on", "seated")     # a test of these rests on the grip's friction
 DEFAULT_GRIP_NOTE = i18n.N_("grip: the pads have MuJoCo's default friction 1.0 — about grip tape's; the larger of "
                             "pad and piece applies — an UNCALIBRATED estimate; pick a grip material for them in the "
-                            "Part tab, or measure yours with a sled pull (docs/test-tab.md)")
+                            "Part tab, or measure yours with a sled pull (docs/guide/test-tab.md)")
 
 
 def default_grip_note(world) -> str:
@@ -34,12 +34,12 @@ def default_grip_note(world) -> str:
     if len(mus) == 1:
         return i18n.t("grip: the pads have friction {friction}, which part.toml gives them; the larger of pad and "
                       "piece applies — an UNCALIBRATED estimate; pick a grip material for them in the Part tab, or "
-                      "measure yours with a sled pull (docs/test-tab.md)", friction=f"{mus.pop():g}")
+                      "measure yours with a sled pull (docs/guide/test-tab.md)", friction=f"{mus.pop():g}")
     each = ", ".join(i18n.t("{body} {friction}", body=b, friction=f"{mu:g}") if mu is not None
                      else i18n.t("{body} MuJoCo's default 1.0", body=b) for b, mu in pads.items())
     return i18n.t("grip: the pads have the friction part.toml gives them ({pads}); the larger of pad and piece "
                   "applies — an UNCALIBRATED estimate; pick a grip material for them in the Part tab, or measure "
-                  "yours with a sled pull (docs/test-tab.md)", pads=each)
+                  "yours with a sled pull (docs/guide/test-tab.md)", pads=each)
 
 
 PNEUMATIC_ESTIMATES = i18n.N_("pneumatic numbers are estimates")      # after measure/labels.py's mark
@@ -51,7 +51,7 @@ def pneumatic_note(cylinders) -> str:
     from ..measure.labels import line
     keys = tuple(f"{c.name} valve conductance" for c in cylinders)
     inputs = {k: c.provenance for k, c in zip(keys, cylinders)}
-    return i18n.t("{line}; see docs/pneumatics.md.", line=line(inputs, keys, estimates=PNEUMATIC_ESTIMATES))
+    return i18n.t("{line}; see docs/guide/pneumatics.md.", line=line(inputs, keys, estimates=PNEUMATIC_ESTIMATES))
 
 
 def piece_notes(world) -> list[str]:
@@ -103,7 +103,7 @@ def points_lines(result: RunResult) -> list[str]:
     """A match's points as lines (none for a run that isn't a match): "12 points: 7 in auto, 5 in teleop, 0 in
     endgame", then one line per item ("3 scored in hub_blue in auto: 15 points", "left the starting zone: 2 points",
     "climbed to ONSTAGE: 3 points", "HARMONY with 1 other robot: 2 points", a pause piece "1 scored in hub_blue in
-    the pause: 0 points")."""
+    the pause: 0 points", one in a goal that was off "1 scored in hub_red while it was inactive: 0 points")."""
     pts = result.points
     if not pts:
         return []
@@ -129,6 +129,10 @@ def points_lines(result: RunResult) -> list[str]:
         elif item["phase"] == "pause":
             lines.append(i18n.tn("{count} scored in {source} in the pause: {points} point",
                                  "{count} scored in {source} in the pause: {points} points", item["points"], **p))
+        elif item["phase"] == "inactive":
+            lines.append(i18n.tn("{count} scored in {source} while it was inactive: {points} point",
+                                 "{count} scored in {source} while it was inactive: {points} points", item["points"],
+                                 **p))
         elif item["phase"] == "teleop":
             lines.append(i18n.tn("{count} scored in {source} in teleop: {points} point",
                                  "{count} scored in {source} in teleop: {points} points", item["points"], **p))

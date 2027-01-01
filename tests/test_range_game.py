@@ -123,7 +123,7 @@ def test_check_summary_names_the_game(tmp_path):
 
 # ---------------------------------------------------------------------------------------------- the points
 
-from scrimmage.testrange.game import Game, GoalPoints, Leave, Phases, score  # noqa: E402
+from scrimmage.testrange.game import Game, GoalPoints, Leave, Phases, Window, score  # noqa: E402
 
 GAME24 = Game("2024", 15.0, 3.0, 135.0,
               points={"speaker_blue": GoalPoints(5, 2), "amp_blue": GoalPoints(2, 1)},
@@ -234,3 +234,136 @@ def test_points_lines_say_harmony():
     two = score(replace(GAME24, harmony=1.0), [], PH, False, None, harmony=2.0)
     assert points_lines(SimpleNamespace(points=two.to_dict(), match={"level": None}))[-1] == (
         "HARMONY with 2 other robots: 2 points")
+
+
+# ---------------------------------------------------------------------------------------------- windows (#273)
+
+SHIFTS = '''
+[[goal]]
+name = "hub_blue"
+pos = [4.6, 4.0]
+rim_height = 1.8
+opening = { diameter = 1.0 }
+alliance = "blue"
+[[goal]]
+name = "hub_red"
+pos = [11.9, 4.0]
+rim_height = 1.8
+opening = { diameter = 1.0 }
+alliance = "red"
+[game]
+auto_seconds = 20
+pause_seconds = 3
+teleop_seconds = 140
+points = { hub_blue = 1, hub_red = 1 }
+first_alliance = { R = "red", B = "blue" }
+grace_seconds = 3
+[[game.window]]
+name = "SHIFT 1"
+left_seconds = [130, 105]
+off = "first"
+[[game.window]]
+name = "SHIFT 2"
+left_seconds = [105, 80]
+off = "second"
+'''
+
+
+def test_windows_parse_with_the_goals_alliances(tmp_path):
+    g = load(tmp_path, SHIFTS).game
+    assert g.first_alliance == {"R": "red", "B": "blue"} and g.grace_s == 3.0
+    assert [(w.name, w.start_left, w.end_left, w.off) for w in g.windows] == [
+        ("SHIFT 1", 130, 105, "first"), ("SHIFT 2", 105, 80, "second")]
+    assert g.alliances == {"hub_blue": "blue", "hub_red": "red"}
+    assert load(tmp_path).game.windows == () and load(tmp_path).game.first_alliance == {}
+
+
+@pytest.mark.parametrize("change, match", [
+    (('left_seconds = [130, 105]', 'left_seconds = [105, 130]'),
+     r"\[\[game\.window\]\] 'SHIFT 1' left_seconds must go"),
+    (('left_seconds = [130, 105]', 'left_seconds = [150, 105]'), r"inside teleop's 140 s"),
+    (('left_seconds = [105, 80]', 'left_seconds = [110, 80]'), r"'SHIFT 2' overlaps 'SHIFT 1' \(130 to 105 s left\)"),
+    (('off = "first"', 'off = "red"'), r"off must be 'first', 'second', 'both', not 'red'"),
+    (('first_alliance = { R = "red", B = "blue" }', ''), r"\[game\] has \[\[game\.window\]\] but no first_alliance"),
+    (('B = "blue"', 'B = "green"'), r"\[game\] first_alliance B must be 'red' or 'blue', not 'green'"),
+    (('B = "blue"', 'BL = "blue"'), r"'BL' must be one letter"),
+    (('grace_seconds = 3', 'grace_seconds = -1'), r"grace_seconds can't be negative"),
+    (('alliance = "red"', 'alliance = "purple"'), r"\[\[goal\]\] 'hub_red' alliance must be 'red' or 'blue'"),
+])
+def test_bad_windows_are_refused(tmp_path, change, match):
+    with pytest.raises(RangeError, match=match):
+        load(tmp_path, SHIFTS.replace(*change))
+
+
+GAME26 = Game("2026", 20.0, 3.0, 140.0, points={"hub_blue": GoalPoints(1, 1), "hub_red": GoalPoints(1, 1)},
+              goals=("hub_blue", "hub_red"), first_alliance={"R": "red", "B": "blue"}, grace_s=3.0,
+              alliances={"hub_blue": "blue", "hub_red": "red"},
+              windows=(Window("SHIFT 1", 130, 105, "first"), Window("SHIFT 2", 105, 80, "second")))
+
+
+def left(s):
+    """The run time with `s` seconds of teleop left, on GAME26's phases from 0 (teleop [23, 163])."""
+    return 163.0 - s
+
+
+def items(p):
+    return [(i.source, i.phase, i.count, i.points) for i in p.items]
+
+
+def test_a_shot_into_the_first_alliances_hub_in_shift_1_counts_inactive_for_no_points():
+    p = score(GAME26, rows(("hub_red", left(120.0))), GAME26.phases(0.0, "R"), None, None)
+    assert items(p) == [("hub_red", "inactive", 1, 0)] and p.total == 0 and p.teleop == 0
+
+
+def test_the_same_shot_in_shift_2_scores_and_the_other_hub_is_off_then():
+    ph = GAME26.phases(0.0, "R")
+    p = score(GAME26, rows(("hub_red", left(100.0)), ("hub_blue", left(100.0)), ("hub_blue", left(120.0))), ph,
+              None, None)
+    assert items(p) == [("hub_blue", "teleop", 1, 1), ("hub_blue", "inactive", 1, 0), ("hub_red", "teleop", 1, 1)]
+    assert p.total == 2
+
+
+def test_no_game_data_or_an_unknown_letter_keeps_every_hub_on():
+    for data in ("", "X"):
+        p = score(GAME26, rows(("hub_red", left(120.0))), GAME26.phases(0.0, data), None, None)
+        assert items(p) == [("hub_red", "teleop", 1, 1)]
+    # only the first letter counts, as robot code reads it
+    assert items(score(GAME26, rows(("hub_red", left(120.0))), GAME26.phases(0.0, "Rx"), None, None))[0][1] == (
+        "inactive")
+
+
+def test_the_grace_after_a_hub_turns_off_and_the_window_edges():
+    ph = GAME26.phases(0.0, "B")
+    log = rows(("hub_blue", left(130.0)), ("hub_blue", left(127.5)), ("hub_blue", left(126.9)),
+               ("hub_blue", left(105.0)), ("hub_blue", left(140.0)), ("hub_blue", 10.0))
+    p = score(GAME26, log, ph, None, None)
+    # 130 and 127.5 s left: within the 3 s grace; 126.9: off; 105: SHIFT 2 has begun (blue on); auto always on
+    assert items(p) == [("hub_blue", "auto", 1, 1), ("hub_blue", "teleop", 4, 4), ("hub_blue", "inactive", 1, 0)]
+
+
+def test_a_both_window_turns_off_a_goal_with_no_alliance_too():
+    from dataclasses import replace
+    game = replace(GAME26, windows=(Window("", 60, 50, "both"),), alliances={"hub_blue": "blue"})
+    p = score(game, rows(("hub_red", left(55.0)), ("hub_blue", left(55.0))), game.phases(0.0, "B"), None, None)
+    assert [i.phase for i in p.items] == ["inactive", "inactive"]
+
+
+def test_points_lines_say_inactive():
+    from types import SimpleNamespace
+    from scrimmage.blocks.run_notes import points_lines
+    p = score(GAME26, rows(("hub_red", left(120.0)), ("hub_red", left(120.0))), GAME26.phases(0.0, "R"), None, None)
+    assert points_lines(SimpleNamespace(points=p.to_dict(), match={"level": None}))[-1] == (
+        "2 scored in hub_red while it was inactive: 0 points")
+
+
+def test_check_summary_names_the_windows(tmp_path):
+    line = check.summary("r.toml", load(tmp_path, SHIFTS))[0]
+    assert "2 windows turn goals off in teleop" in line
+
+
+def test_the_grace_after_auto_and_after_the_match_counts_a_piece_as_scored_before():
+    ph = GAME26.phases(0.0)         # auto [0, 20), pause [20, 23), teleop [23, 163]
+    log = rows(("hub_blue", 22.9), ("hub_blue", 165.9), ("hub_blue", 166.1))
+    assert items(score(GAME26, log, ph, None, None)) == [("hub_blue", "auto", 1, 1), ("hub_blue", "teleop", 1, 1)]
+    from dataclasses import replace
+    assert items(score(replace(GAME26, grace_s=0.0), log, ph, None, None)) == [("hub_blue", "pause", 1, 0)]

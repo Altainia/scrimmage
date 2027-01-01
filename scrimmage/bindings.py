@@ -89,6 +89,19 @@ def binds_rev(raw) -> bool:
     return isinstance(raw, str) and _REV_SHORT.match(raw) is not None
 
 
+_CTRE_SHORT = re.compile(r"\s*(TalonFX|CANcoder|Pigeon2)\s*:")
+
+
+def binds_ctre(raw) -> bool:
+    """Does a raw config bind any Phoenix 6 device (a `ctre` key, or a TalonFX/CANcoder/Pigeon2 short form in part
+    ids)?"""
+    if isinstance(raw, dict):
+        return "ctre" in raw or any(binds_ctre(v) for v in raw.values())
+    if isinstance(raw, list):
+        return any(binds_ctre(v) for v in raw)
+    return isinstance(raw, str) and _CTRE_SHORT.match(raw) is not None
+
+
 def binds_rev_bus(raw) -> bool:
     """Does a raw config name a REV SPARK's CAN bus (`rev = "SparkMax:3@CAN_S1"`, or a short form with `@` in part
     ids)? A `rev` value is read as _rev_device reads it (str(), then split_spec)."""

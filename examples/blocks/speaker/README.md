@@ -3,7 +3,7 @@
 The mechanism: a stand-in robot with a NOTE shooter, a stock `pinch_shooter`. A top and a bottom wheel squeeze the
 NOTE's two faces and drive it out along a channel that tilts from 30° to 70° on a motor. A loader roller behind it
 pushes the NOTE in. The field is the built-in `2024` range, the FRC 2024 CRESCENDO field
-([docs/test-range.md](../../../docs/test-range.md#the-2024-field)).
+([docs/guide/test-range.md](../../../docs/guide/test-range.md#the-2024-field)).
 
 The question the test answers: from against the blue SUBWOOFER, at what tilt and wheel speed does the NOTE go into
 the blue SPEAKER? The SPEAKER's opening is entered going up, under its hood, and it is only 4.7 in longer than the
@@ -46,7 +46,7 @@ distance  wheel_rps  hood_deg  flight_s  apex  status
 the SUBWOOFER it is 1.17 m. It takes about a minute (21 tilts). The numbers are UNCALIBRATED: the NOTE's stiffness,
 the tread's friction and the NOTE's drag coefficient are estimates, lift isn't modeled, and the pinch model's exit
 speed isn't yet checked against the bench
-([docs/launcher.md](../../../docs/launcher.md#a-face-pinch-shooter-for-a-flat-piece)).
+([docs/command-line/launcher.md](../../../docs/command-line/launcher.md#a-face-pinch-shooter-for-a-flat-piece)).
 
 Every row peaks at least 0.10 m above the opening's center (2.05 m up), so the NOTE is still rising as it goes
 through. Each row was flown again in the world, with the robot at its distance and the wheels held at the row's speed
@@ -120,7 +120,7 @@ the NOTE has only 0.13 m to spare each side.
 ## What isn't modeled
 
 - The NOTE stays rigid here: one in the robot, or just shot, never turns soft
-  ([The soft NOTE](../../../docs/test-range.md#the-soft-note)). A real one is foam and squashes in the pinch and
+  ([The soft NOTE](../../../docs/guide/test-range.md#the-soft-note)). A real one is foam and squashes in the pinch and
   against the rim.
 - The NOTE has drag in the air but no lift.
 - The pinch model's exit speed isn't validated against the bench yet.

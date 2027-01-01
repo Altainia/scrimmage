@@ -250,7 +250,7 @@ function gripRows(c, b) {
   });
   if (building) sel.disabled = true;
   const rows = [field(t("Grip"), sel, "grip", building ? t("Wait for the parts to update, then pick it.")
-    : t("What its pads are made of, for gripping a game piece. Friction values are estimates (UNCALIBRATED); docs/test-tab.md says how to measure yours."))];
+    : t("What its pads are made of, for gripping a game piece. Friction values are estimates (UNCALIBRATED); docs/guide/test-tab.md says how to measure yours."))];
   if (own) {
     const v = box({ id: "part-grip-own", type: "text", inputmode: "decimal", placeholder: "0.9",
       value: typeof b.grip === "number" ? String(b.grip) : "" }, async (text) => {

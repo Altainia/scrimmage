@@ -128,7 +128,7 @@ def test_the_bench_line_names_its_piece_stiffness_and_friction():
     rigid = type("B", (), {"piece": type("P", (), {"kind": "rigid"})()})()
     assert bench_uncalibrated(squishy) == (
         "UNCALIBRATED: estimates from preset numbers, not measurements (ball stiffness, tread friction); measure the "
-        "ball's stiffness (a squeeze test) and its bounce (a drop test) first; see docs/launcher.md, \"Measure these "
+        "ball's stiffness (a squeeze test) and its bounce (a drop test) first; see docs/command-line/launcher.md, \"Measure these "
         "first\".")
     assert bench_uncalibrated(rigid).startswith(
         "UNCALIBRATED: estimates from preset numbers, not measurements (piece stiffness, tread friction); measure the "
@@ -159,11 +159,11 @@ def test_the_pneumatic_note_without_and_with_a_measurement():
     from scrimmage.blocks.run import pneumatic_note
     assert pneumatic_note([_cylinder("lift"), _cylinder("grab")]) == (
         "UNCALIBRATED: pneumatic numbers are estimates (lift valve conductance, grab valve conductance); see "
-        "docs/pneumatics.md.")
+        "docs/guide/pneumatics.md.")
     lift = dataclasses.replace(FUEL, file=Path("lift.measure.toml"))
     assert pneumatic_note([_cylinder("lift", lift), _cylinder("grab")]) == (
         "UNCALIBRATED: still estimates: grab valve conductance. Measured: lift valve conductance (lift.measure.toml, "
-        "J. Smith, 2026-11-10, 5 trials); see docs/pneumatics.md.")
+        "J. Smith, 2026-11-10, 5 trials); see docs/guide/pneumatics.md.")
     assert pneumatic_note([_cylinder("lift", lift)]).startswith("Calibrated from measurements: lift valve conductance")
 
 
@@ -174,7 +174,7 @@ def test_run_notes_take_the_cylinders_from_the_world():
     program = type("P", (), {"blocks": [], "chart": [], "path": "t.test.toml"})()
     notes = run_notes(world, program)
     assert notes == ["Calibrated from measurements: lift valve conductance (lift.measure.toml, J. Smith, 2026-11-10, "
-                     "5 trials); see docs/pneumatics.md."]
+                     "5 trials); see docs/guide/pneumatics.md."]
 
 
 def test_run_notes_name_a_measured_piece_friction(tmp_path):
@@ -206,7 +206,7 @@ def test_the_grip_note_without_and_with_a_measurement(tmp_path):
 
     assert note(claw(tmp_path / "plain", '[body.pad]\ngrip = "nitrile"\n')) == (
         "claw.pad grip: nitrile, friction 0.8 (UNCALIBRATED estimate; measure yours with a sled pull, "
-        "docs/test-tab.md)")
+        "docs/guide/test-tab.md)")
     good = claw(tmp_path / "good", '[body.pad]\ngrip = "pad.measure.toml"\n')
     friction_file(good, name="pad.measure.toml")
     assert note(good) == "claw.pad grip: measured, friction 0.8 (pad.measure.toml, J. Smith, 2026-11-10, 3 trials)"
@@ -222,7 +222,7 @@ def test_the_air_budget_names_what_it_rests_on_and_never_reads_calibrated():
     from scrimmage.pneumatics.model import AirConfig
     plain = format_budget(budget(AirConfig(), [_cylinder("cyl")]))
     assert plain.splitlines()[-1] == ("UNCALIBRATED: estimates (compressor flow, pressure switch points, tank volume, "
-                                      "dead volume); see docs/pneumatics.md.")
+                                      "dead volume); see docs/guide/pneumatics.md.")
     assert format_budget(budget(AirConfig(), [_cylinder("cyl", TREAD)])) == plain
 
 

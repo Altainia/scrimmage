@@ -1,5 +1,5 @@
 """The Bench tab's page jobs (`BenchJobs`): the runs, sweeps, compares and galleries the page asks for, queued on one
-worker thread per App. Each job holds the App's SimLock and the session folder's run lock and is logged in the
+worker thread per App. Each job holds the App's SimLock (beside a drive session, a scenario run or a test run) and the session folder's run lock and is logged in the
 session log like a CLI or agent run, so the open idea session (bench_session.py) picks up its result. server.py
 imports BenchJobs from here.
 """
@@ -23,11 +23,13 @@ from ..bench import session
 from ..bench.build import empty_words
 from ..bench.fields import key_kind
 from ..bench.spec import BenchError, _check_path
+from .bench_results import RESULT_SUFFIXES
 from .bench_session import _DATED, KEEP_RESULTS, POLL_SECONDS, BenchSession, SessionError, _Idea, _refused
 from .simlock import SimBusy, SimLock
 
 
 KEEP_JOBS = 10
+LABEL_LENGTH = 80   # the longest name a kept run takes
 
 
 def _dated_key(name: str) -> tuple:
@@ -194,8 +196,50 @@ class BenchJobs:
                 self._thread.start()
         return 200, {"ok": True, "id": job["id"]}
 
+    def keep_run(self, s: BenchSession, body: dict) -> tuple[int, dict]:
+        """POST /api/bench/keep_run {file, run, name?}: copy the idea's latest run (`run`, the one the page shows) into
+        a new dated folder in `<idea>-kept/` and list it (a "keep" event in the session log). A run already kept is
+        left as it is ({already: true}). Refused when `run` is no longer the latest or didn't finish; 409 while anyone
+        holds the run lock (the results folder may be half written)."""
+        name = body.get("name") or ""
+        if not isinstance(name, str) or len(name.strip()) > LABEL_LENGTH:
+            return _refused("name", i18n.t("a name of at most {most} characters", most=LABEL_LENGTH))
+
+        def busy(_holder):
+            raise SessionError(409, i18n.t("a bench run is in progress; wait for it to finish"))
+        with s._lock:
+            s._need(body.get("file"))
+        try:
+            with session.run_lock(s.folder, {"source": "page", "file": body["file"]}, busy):
+                s.sync()
+                with s._lock:
+                    idea = s._need(body.get("file"))
+                    run = s._latest.get(idea.file)
+                    if run is None:
+                        return _refused("status", i18n.t("there is no finished run to keep"))
+                    if run.get("seq") != body.get("run"):
+                        return _refused("status", i18n.t("this idea ran again since: look at the new run, then keep it"))
+                    if s.kept_run(run) is not None:
+                        return 200, {"ok": True, "already": True}
+                    src = s.keepable(run)
+                    if src is None:
+                        return _refused("status", i18n.t("there is no finished run to keep"))
+                    path = idea.doc.path
+                    out = _dated_folder(s.folder / f"{path.stem}-kept")
+                    try:
+                        _copy_results(src, out)
+                        session.log_event(s.folder, "keep", [path], out, "page", True, extra={
+                            "label": name.strip(), "run": run["seq"], "ran": run.get("t"), "ran_by": run.get("source")})
+                    except OSError:
+                        shutil.rmtree(out, ignore_errors=True)
+                        raise
+        except OSError as e:
+            return _refused("status", i18n.t("can't keep the run: {why}", why=e))
+        s.sync()
+        return 200, {"ok": True, "already": False}
+
     def remove(self, s: BenchSession, body: dict) -> tuple[int, dict]:
-        """POST /api/bench/remove_result {id}: take a kept sweep or compare off the list (a "remove" event in the
+        """POST /api/bench/remove_result {id}: take a kept sweep, compare or run off the list (a "remove" event in the
         session log), deleting its folder when the page made it for it alone (own_folder). Only an id of a kept
         result is taken: 404 for anything else, nothing deleted; 409 while a job is queued or running."""
         with self._cond:
@@ -290,7 +334,7 @@ class BenchJobs:
     def _take_simlock(self) -> bool:
         try:
             self._simlock.acquire("bench")
-        except SimBusy:   # a drive session or a scenario run (not in bench mode, but never two at once)
+        except SimBusy:   # never: one bench job at a time, and a bench job runs beside anything
             return False
         return True
 
@@ -379,6 +423,13 @@ def _kept(job: Callable[[], None], out: Path) -> None:
         job()
     finally:
         _prune(out.parent)
+
+
+def _copy_results(src: Path, out: Path) -> None:
+    """A results folder's own files (not its subfolders or links) into `out`."""
+    for p in src.iterdir():
+        if p.suffix.lower() in (*RESULT_SUFFIXES, ".json") and p.is_file() and not p.is_symlink():
+            shutil.copy2(p, out / p.name)
 
 
 def _run_job(path: Path, out: Path) -> None:

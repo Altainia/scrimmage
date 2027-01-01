@@ -82,7 +82,7 @@ class InspectionSettings:
     present: bool                # the config has an [inspection] section (even an empty one)
 
 
-def _season_number(v) -> int:
+def season_number(v) -> int:
     if isinstance(v, bool) or not isinstance(v, int) or v not in SEASONS:
         raise ConfigError(t("[{section}] season must be one of {seasons}, not {value}",
                             section="inspection", seasons=", ".join(str(y) for y in sorted(SEASONS)), value=repr(v)))
@@ -114,7 +114,7 @@ def settings(raw: dict) -> InspectionSettings:
         if key not in ("season", "battery_mass", "bumper_mass"):
             raise ConfigError(t("[{section}] has no setting {key} (it has season, battery_mass and bumper_mass)",
                                 section="inspection", key=key))
-    season = _season_number(table["season"]) if "season" in table else None
+    season = season_number(table["season"]) if "season" in table else None
     return InspectionSettings(season, _mass(table, "battery_mass"), _mass(table, "bumper_mass"), present)
 
 
@@ -132,7 +132,7 @@ def choose_season(raw: dict, override: int | None = None) -> tuple[Season, str]:
     """The season to inspect against and why: --season, then [inspection] season, then the year a built-in range
     file's name starts with, else the newest season."""
     if override is not None:
-        return SEASONS[_season_number(override)], "--season"
+        return SEASONS[season_number(override)], "--season"
     chosen = settings(raw).season
     if chosen is not None:
         return SEASONS[chosen], "[inspection] season"

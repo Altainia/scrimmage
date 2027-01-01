@@ -136,7 +136,7 @@ def run_setup(setup: Setup, feed: list[FedBall] | None = None) -> RunResult:
             if due and (not wait or at_speed()) and not any(abs(b - fb.lane) < fb.ball.diameter / 2.0 for b in blocked):
                 # The ball's own shooter-speed offset is the target until the next ball enters. It takes effect at
                 # this ball's entry, so the wheel barely moves toward it during this pass: it mostly changes the
-                # speed the next ball meets (a modeling choice, documented under [spread] in docs/launcher.md).
+                # speed the next ball meets (a modeling choice, documented under [spread] in docs/command-line/launcher.md).
                 target = nominal * (1.0 + offsets[idx])
                 ctrl = VelocityController(dataclasses.replace(control, target_rps=target / (2.0 * math.pi)), setup.shaft)
                 done = launcher.insert(fb, t)

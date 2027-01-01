@@ -38,7 +38,7 @@ scrimmage test run examples/blocks/trench/clear.test.toml
 ```
 finished
   passed: the robot clears trench_arm by at least 0.5 in from 0.3 s on (block 1)
-  closest to trench_arm: 2.89 in at 2.5 s
+  closest to trench_arm: 2.89 in at 2.1 s
 ```
 
 The robot fits with 2.9 in to spare. The closest part is the top of the elevator, while it is under the trench's arm.
@@ -51,16 +51,16 @@ bounce a little as it drives and still pass. These numbers are estimates from th
 and the driver didn't stow the arm. Its tip is then about 0.64 m (25 in) up, higher than the opening.
 
 ```
-a check failed (block 2): expected the robot to clear trench_arm by at least 0.5 in, but it was 0.45 in at 1.7 s
-  failed (block 2): expected the robot to clear trench_arm by at least 0.5 in, but it was 0.45 in at 1.7 s
-  closest to trench_arm: 0.45 in at 1.7 s
+a check failed (block 2): expected the robot to clear trench_arm by at least 0.5 in, but it was 0.49 in at 2.1 s
+  failed (block 2): expected the robot to clear trench_arm by at least 0.5 in, but it was 0.49 in at 2.1 s
+  closest to trench_arm: 0.49 in at 2.1 s
 ```
 
-The arm's tip gets within 0.5 in of the front of the trench at 1.7 s, and the check stops the run right there. That
+The arm's tip gets within 0.5 in of the front of the trench's arm at 2.1 s, and the check stops the run right there. That
 is the check doing its job: it tells you the robot doesn't fit before anything breaks.
 
-Delete the expect block and run it again to see what would happen. The arm runs into the trench at 1.7 s and the
-robot stops against it: the drive times out, `didn't reach 4 m in 10 s (went 1.50 m)`. On a real field that is a
+Delete the expect block and run it again to see what would happen. The arm runs into the trench's arm at 2.1 s and the
+robot stops against it: the drive times out, `didn't reach 4 m in 10 s (went 2.02 m)`. On a real field that is a
 bent arm, or a robot stuck in front of the trench.
 
 What a student would change: put a "move `arm.pivot` to 0°" block before the drive, so the arm is down before the

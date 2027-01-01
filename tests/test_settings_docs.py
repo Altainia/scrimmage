@@ -1,6 +1,6 @@
-"""docs/settings.md: the Units setting as the code has it. The table is units.py's, the menu's name and choices are
+"""docs/guide/settings.md: the Units setting as the code has it. The table is units.py's, the menu's name and choices are
 the page's, the default, the file and its folder are settings.py's, `--units` is the CLI's, the typing examples
-parse and the refusal is units.js's, and the README, the assembler doc, the measure examples and the MCP
+parse and the refusal is units.js's, and the docs index, the agents page, the assembler doc, the measure examples and the MCP
 instructions point at it."""
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import pytest
 from scrimmage import mcp_server, settings, units
 
 ROOT = Path(__file__).resolve().parent.parent
-DOC = ROOT / "docs" / "settings.md"
+DOC = ROOT / "docs" / "guide" / "settings.md"
 STATIC = ROOT / "scrimmage" / "assembler" / "static"
 
 # the table's first column, by the kind each row is
@@ -128,7 +128,7 @@ def test_machine_output_is_what_the_code_keeps():
     from test_units_machine_text import MAIN
     doc = flat(text())
     assert MAIN["drive"]["outcome"].endswith("m in 0.5 s (went 0.43 m)")
-    assert "in inches and psi as they always were" in doc
+    assert "in inches and psi whatever the setting" in doc
     for case in ("drive", "move m", "partner overlap"):    # the three always in meters, quoted as main wrote them
         outcome = MAIN[case].get("outcome") or MAIN[case]["error"]
         assert re.search(r"\d m\b", outcome), case
@@ -147,16 +147,16 @@ def test_machine_output_is_what_the_code_keeps():
         assert now in doc, now
 
 
-@pytest.mark.parametrize("md", ["README.md", "docs/assembler.md", "examples/measure/README.md"])
+@pytest.mark.parametrize("md", ["docs/README.md", "docs/guide/assembler.md", "examples/measure/README.md",
+                                "docs/command-line/agents.md"])
 def test_the_other_docs_point_here(md):
     assert "settings.md" in (ROOT / md).read_text(encoding="utf-8")
 
 
-def test_the_readme_and_the_agents_are_told():
-    readme = flat((ROOT / "README.md").read_text(encoding="utf-8"))
-    assert "`scrimmage --units metric <command>`" in readme
-    assert "MCP results, `report.json` and JSON and CSV numbers keep fixed units whatever the setting" in readme
-    assert "Tool results are in fixed units whatever the web app's Units setting" in readme
+def test_the_agents_page_and_the_agents_are_told():
+    agents = flat((ROOT / "docs" / "command-line" / "agents.md").read_text(encoding="utf-8"))
+    assert "Tool results are in fixed units whatever the web app's Units setting" in agents
+    assert "`scrimmage --units metric <command>`" in flat((ROOT / "docs" / "guide" / "settings.md").read_text(encoding="utf-8"))
     assert "Results are in fixed units whatever the web app's Units setting" in mcp_server.INSTRUCTIONS
 
 
@@ -185,4 +185,4 @@ def test_the_quoted_pose_lines_are_what_the_check_prints():
     assert f"  FAIL [auto] {fail.shown()}\n" in doc
     far = words((6.27, 0.0, 180.0), {"x": -60.19, "y": 0.0, "heading": 180})
     assert far.message.startswith("pose: 66.46 m from target")
-    assert f"`{far.shown()}`" in flat((ROOT / "docs" / "scenario-editor.md").read_text(encoding="utf-8"))
+    assert f"`{far.shown()}`" in flat((ROOT / "docs" / "guide" / "scenario-editor.md").read_text(encoding="utf-8"))
