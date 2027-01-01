@@ -92,7 +92,7 @@ game_data = "R"                         # optional: the field's game data from t
 
 | Check | Meaning |
 |---|---|
-| `pose = {x, y, heading, tol_xy, tol_heading}` | Ground-truth pose at the end of the step (m, degrees). Leave out any of x/y/heading you don't care about. Tolerances default to 0.1 m and 5°. |
+| `pose = {x, y, heading, tol_xy, tol_heading, min_moved}` | Ground-truth pose at the end of the step (m, degrees). Leave out any of x/y/heading you don't care about. Tolerances default to 0.1 m and 5°. `min_moved` (m): the robot ends at least that far from where it was when the step began (straight-line distance; a turn in place doesn't count), alone or with a target. The failure says how far it moved and how far it needed to. A new scenario (`--new-scenario`, or **New scenario…** in the app) starts with `pose = { min_moved = 0.1 }` on its auto step. |
 | `odometry_error = {max, when = "end" or "always"}` | Distance between the robot's own pose estimate (the `[telemetry] odometry` topic) and ground truth. |
 | `at_end = {signal, min, max, equals, approx, tol}` | A signal's value at the end of the step. Use any of min, max, equals, or approx with tol. |
 | `always = {signal, min, max, equals}` | The signal holds on every tick of the step. The failure names the first time it broke. |

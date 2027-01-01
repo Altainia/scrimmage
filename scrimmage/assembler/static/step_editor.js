@@ -322,7 +322,7 @@ const CHECK_LABEL = () => ({
   sensor: t("Sensor"),
 });
 const CHECK_DOC = () => ({
-  pose: t("Where the robot is when the step ends (on the field, heading in degrees)."),
+  pose: t("Where the robot is when the step ends (on the field, heading in degrees), or how far it has moved in the step (min_moved)."),
   odometry_error: t("How far the robot's own odometry (on NetworkTables) is from where it really is."),
   at_end: t("A signal's value when the step ends."),
   always: t("A signal's value on every tick of the step."),
@@ -412,7 +412,9 @@ function checkCard(i, j, c) {
       numField(fid("y"), id("y"), id("y"), "y", tableSpec.y, (v) => setKey("y", v), { kind: "field" }),
       numField(fid("heading"), id("heading"), id("heading"), "heading", tableSpec.heading, (v) => setKey("heading", v), { unit: "°" }),
       numField(fid("tol_xy"), id("tol_xy"), id("tol_xy"), "tol_xy", tableSpec.tol_xy, (v) => setKey("tol_xy", v), { kind: "field", placeholder: units.shown(0.1, "field", 0) }),
-      numField(fid("tol_heading"), id("tol_heading"), id("tol_heading"), "tol_heading", tableSpec.tol_heading, (v) => setKey("tol_heading", v), { unit: "°", placeholder: "5", min: 0 }));
+      numField(fid("tol_heading"), id("tol_heading"), id("tol_heading"), "tol_heading", tableSpec.tol_heading, (v) => setKey("tol_heading", v), { unit: "°", placeholder: "5", min: 0 }),
+      numField(fid("min_moved"), id("min_moved"), id("min_moved"), "min_moved", tableSpec.min_moved, (v) => setKey("min_moved", v),
+        { kind: "field", min: 0, hint: t("at least this far from where it was when the step began") }));
     const extra = hooks.poseTools ? hooks.poseTools({ step: i, check: j, spec: tableSpec, setSpec }) : null;
     if (extra) body = h("div", {}, body, extra);
   } else if (kind === "odometry_error") {

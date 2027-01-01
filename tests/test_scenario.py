@@ -313,6 +313,51 @@ def test_pose_zero_tolerance_honored(world):
     assert not c.end(stub(world)).passed
 
 
+def test_pose_min_moved_is_measured_from_where_the_step_began(world, units):
+    s = stub(world)
+    c = build_check({"pose": {"min_moved": 0.1}}, world, "auto")
+    world.set_robot_pose(3.6, 4.035, 0.0)
+    c.begin(s)
+    world.set_robot_pose(3.65, 4.035, 0.0)       # 5 cm: not enough
+    units("metric")
+    r = c.end(s)
+    assert not r.passed
+    assert "moved 0.05 m from where the step began" in r.message and "needs at least 0.1 m" in r.message
+    assert r.measured["moved"] == pytest.approx(0.05) and r.expected == {"min_moved": 0.1}
+    assert "moved 0.05 m" in r.shown() and "needs at least 0.1 m" in r.shown()   # report.md's words
+    units("imperial")
+    assert "needs at least 0.328 ft" in c.end(s).shown()   # as a pose check's allowed tol_xy shows
+    world.set_robot_pose(3.6, 4.335, 1.0)       # 30 cm sideways, turned: it counts the distance only
+    r = c.end(s)
+    assert r.passed and "moved 0.30 m from where the step began" in r.message
+    # a new step starts measuring again
+    c.begin(s)
+    assert not c.end(s).passed and "moved 0.00 m" in c.end(s).message
+
+
+def test_pose_min_moved_with_a_target_needs_both(world):
+    s = stub(world)
+    c = build_check({"pose": {"x": 4.27, "y": 0.0, "tol_xy": 0.25, "min_moved": 0.1}}, world, "auto")
+    world.set_robot_pose(4.0, 4.035, 0.0)       # already on the target (field x = 4.27)
+    c.begin(s)
+    r = c.end(s)
+    assert not r.passed and "of target" in r.message and "needs at least 0.1 m" in r.message
+    world.set_robot_pose(8.27 - 4.67, 4.035, 0.0)
+    c.begin(s)
+    world.set_robot_pose(4.0, 4.035, 0.0)
+    r = c.end(s)
+    assert r.passed and "of target" in r.message and "moved 0.40 m" in r.message
+
+
+@pytest.mark.parametrize("spec, msg", [
+    ({"min_moved": -0.1}, "min_moved can't be negative"),
+    ({"tol_xy": 0.2}, "pose needs at least one of x, y, heading, min_moved"),
+])
+def test_pose_min_moved_refusals(world, spec, msg):
+    with pytest.raises(ScenarioError, match=msg):
+        build_check({"pose": spec}, world, "auto")
+
+
 def _run_always(world, readings):
     s = stub(world)
     c = build_check({"always": {"signal": "hal:PWM/0/<speed", "min": 0.0}}, world, "x")

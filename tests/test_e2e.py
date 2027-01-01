@@ -58,6 +58,21 @@ def test_kitbot_auto_scenario_passes(tmp_path):
         assert float(m.group(1)) >= (1.5 if sys.platform == "linux" else 1.2), r.stderr[-2000:]
 
 
+def test_a_new_scenario_passes_once_the_auto_drives(tmp_path):
+    """The starter scenario (New › Scenario) on the kitbot, whose auto drives 2 m: its moved-in-auto check passes
+    (#214; tests/test_scenario_server.py has it failing on a robot whose auto does nothing)."""
+    pytest.importorskip("scrimmage_lockstep")
+    from scrimmage.assembler.templates import new_scenario
+    scn = tmp_path / "new.toml"
+    scn.write_text(new_scenario((ROOT / "configs" / "kitbot.toml").as_posix()), encoding="utf-8")
+    out = tmp_path / "out"
+    r = cli("run", scn, "--out", out)
+    assert r.returncode == 0, r.stdout + r.stderr[-3000:]
+    [moved] = json.loads((out / "report.json").read_text(encoding="utf-8"))["steps"][1]["checks"]
+    assert moved["check"] == "pose" and moved["passed"] and moved["measured"]["moved"] > 1.0, moved
+    assert "from where the step began" in moved["message"]
+
+
 def test_wrong_target_fails_with_measured_values(tmp_path):
     pytest.importorskip("scrimmage_lockstep")
     out = tmp_path / "out"

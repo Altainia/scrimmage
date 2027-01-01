@@ -175,7 +175,12 @@ duration = 1.0
 name = "auto"
 mode = "auto"
 duration = 5.0
-  # A check: uncomment and change the text to a line your robot program prints.
+  # A check: the robot ends the auto at least 0.1 m from where it started it, so this fails until your auto
+  # drives. Change it to where your auto should end, e.g. pose = {{ x = 5.27, y = 0.0, heading = -90, tol_xy = 0.2 }}
+  # (meters and degrees, WPILib 2027 field coordinates), or raise min_moved to how far it should go.
+  [[step.check]]
+  pose = {{ min_moved = 0.1 }}
+  # Another check: uncomment and change the text to a line your robot program prints.
   # [[step.check]]
   # console = {{ contains = "Auto selected" }}
 """
@@ -183,5 +188,6 @@ duration = 5.0
 
 def new_scenario(config_rel_path: str) -> str:
     """A starter scenario for the robot config at `config_rel_path` (relative to the scenario's folder): a 1 s
-    disabled step, then a 5 s auto step with a placeholder console check commented out."""
+    disabled step, then a 5 s auto step whose one check is that the robot moved at least 0.1 m in it (so a first run
+    passes only once the auto drives), with a placeholder console check commented out beneath."""
     return _SCENARIO.format(config=json.dumps(str(config_rel_path)))

@@ -18,7 +18,8 @@ Start Scrimmage (on Windows, **Scrimmage** in the Start menu). Then:
 - **Open a scenario:** press **Open ▾**, then **Browse…**, and pick a scenario file (in `scenarios/`, for example
   `kitbot_auto.toml`).
 - **Make a new one:** press **Open ▾**, then **New scenario…**. Pick the robot in **Which robot?**, type a **File
-  name** and press **Create**. The new scenario has a 1 s disabled step and a 5 s auto step. It goes in the **Folder**
+  name** and press **Create**. The new scenario has a 1 s disabled step and a 5 s auto step whose one check is that
+  the robot moved at least 0.1 m in it, so it fails until your auto drives. It goes in the **Folder**
   shown, which **Change…** changes, and the name can start with folders, such as `scenarios/auto` (see [Where a new
   file goes](assembler.md#where-a-new-file-goes)).
 
@@ -60,7 +61,9 @@ keeps what you typed so you can correct it.
 
 - **Field picker (pose checks).** **Pick on field…** opens a top-down drawing of the robot's world with the robot
   at its start pose. Click to set x and y, drag to aim the heading, and set the tolerances (drawn as a circle and a
-  wedge). Other pose checks in the step show as ghosts. Leave heading empty to check position only.
+  wedge). Other pose checks in the step show as ghosts. Leave heading empty to check position only. The pose
+  check's **min_moved** box (beside the tolerances) checks instead, or as well, that the robot ended at least that
+  far from where it was when the step began: a new scenario's auto step starts with 0.1 m.
 - **Signal picker (signal at the end / throughout).** A list of the robot's real signals: `battery`, `speed`,
   `motor.<name>.current` and `.command`, `joint.<name>.position` and `.velocity`. For anything else choose
   `hal:...` or `nt:/...` and type the rest. Then set `min`, `max`, `equals` or `approx` with a tolerance.

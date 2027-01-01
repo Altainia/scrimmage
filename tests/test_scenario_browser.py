@@ -299,6 +299,32 @@ def test_a_pose_check_shows_and_takes_the_chosen_units(scenario_page):
     page.wait_for_function(f"document.querySelector('{x}').value === '12.5'")
 
 
+def test_a_pose_checks_min_moved_box_writes_meters_and_shows_refusals(scenario_page):
+    """min_moved (how far the robot moved in the step: the starter scenario's check, #214) is a field length like
+    tol_xy: typed in the Units setting, written in meters; a negative one is refused on its own box."""
+    page, scn = scenario_page("fake_pass.toml")
+    page.click("#step-row-1")
+    v = _version(page)
+    page.select_option("#ed-add-check", "pose")
+    _wait_edit(page, v)
+    j = page.evaluate("__scrimmage.scenario.state.steps[1].checks.length - 1")
+    box = f"#ck-1-{j}-min_moved"
+    page.wait_for_selector(box)
+    assert page.inner_text(f'[data-fields="step1/check{j}/pose.min_moved"] .unit') == "ft"
+    v = _version(page)
+    page.fill(box, "1")
+    page.keyboard.press("Enter")
+    _wait_edit(page, v)
+    assert page.evaluate(f"__scrimmage.scenario.state.steps[1].checks[{j}].spec.min_moved") == 0.3048
+    assert "min_moved = 0.3048" in scn.read_text()
+    saved = scn.read_text()
+    page.fill(box, "-1")
+    page.keyboard.press("Enter")
+    page.wait_for_selector(f'[data-fields="step1/check{j}/pose.min_moved"] .error')
+    assert "min_moved can't be negative" in page.inner_text(f'[data-fields="step1/check{j}/pose.min_moved"] .error')
+    assert scn.read_text() == saved
+
+
 def test_a_refused_trim_keeps_the_typed_boxes(scenario_page, tmp_path):
     """A11: a trim the server refuses (here it can't write the trimmed track) keeps what was typed in the Trim boxes,
     also when Trim is pressed after leaving them (from the keyboard: Tab, then Enter)."""

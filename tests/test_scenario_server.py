@@ -587,7 +587,27 @@ def test_new_scenario_template_validates(tmp_path, repo_copy):
     assert res.ok, res.errors
     raw = tomllib.loads(text)
     assert [(s["mode"], s["duration"]) for s in raw["step"]] == [("disabled", 1.0), ("auto", 5.0)]
-    assert "check" not in raw["step"][1] and "# console = " in text
+    # its one active check: the robot moved in auto, so a first run passes only once the auto drives (#214); the
+    # console check stays as a second example, commented out
+    assert raw["step"][1]["check"] == [{"pose": {"min_moved": 0.1}}]
+    assert "# console = " in text and "# [[step.check]]" in text
+
+
+def test_a_new_scenario_fails_while_the_auto_does_nothing(tmp_path):
+    """The starter scenario on tests/fake_robot.toml, whose program drives only on a joystick: in auto it stays put,
+    so the starter's check fails and says how far it moved and how far it must (#214)."""
+    import asyncio
+    from scrimmage.scenario import load_scenario
+    from scrimmage.scenario_runner import run_scenario
+    scn = tmp_path / "new.toml"
+    scn.write_text(templates.new_scenario((Path(__file__).parent / "fake_robot.toml").as_posix()), encoding="utf-8")
+    rep = asyncio.run(run_scenario(load_scenario(scn), tmp_path / "out"))
+    assert not rep.passed
+    auto = rep.steps[1]
+    [moved] = [c for c in auto.checks if c.check == "pose"]
+    assert not moved.passed and moved.measured["moved"] < 0.01, moved
+    assert "from where the step began" in moved.message and "needs at least 0.1 m" in moved.message
+    assert not any("no checks" in n for n in rep.notes)      # not the note a scenario with no checks gets
 
 
 def test_cli_new_scenario(tmp_path, repo_copy):

@@ -14,6 +14,12 @@ already shows your robot file's folder (`sim`). Type `scenarios/auto` as the **F
 page makes a `scenarios` folder beside the robot file and opens a starter scenario on the **Scenario** tab. Keeping
 scenarios in their own folder makes them easy to run all at once (step 5).
 
+The starter scenario holds the robot disabled for 1 s, then runs auto for 5 s with one check: **the robot ends the
+auto at least 0.1 m from where it started it** (`pose = { min_moved = 0.1 }`). It fails until your auto drives, so
+its first **Passed** means something; its report says how far the robot moved and how far it needed to. Change the
+check to where your auto should end (the example below), or raise `min_moved`. A console check sits beneath it,
+commented out, as a second example.
+
 (From a terminal, `scrimmage edit sim/scenarios/auto.toml --new-scenario --robot sim/robot.toml` writes the same file
 once the `sim/scenarios` folder exists.)
 
@@ -45,8 +51,8 @@ duration = 5.0
 
 Positions in the file are in meters in WPILib 2027's field coordinates: from the field's center, +x toward the blue
 alliance wall, headings counterclockwise from +x (the Scenario tab shows them in your Units setting). The robot starts where you picked in the Robot tab's **Robot code** panel
-(**Where it starts**; a new robot file has no start until you pick one, and the Scenario tab's **Run** asks first). A **starter scenario has no checks, so it always passes** (its report says so): add at least
-one.
+(**Where it starts**; a new robot file has no start until you pick one, and the Scenario tab's **Run** asks first). A
+scenario with no checks always passes (its report says so): keep at least one.
 
 ## 2. Run it
 
@@ -94,6 +100,7 @@ From a terminal, the exit code is 0 when everything passed, 1 when a check faile
 | Check | Use it for |
 |---|---|
 | `pose = { x, y, heading, tol_xy, tol_heading }` | The auto ends where it should. |
+| `pose = { min_moved = 0.1 }` | The robot moved at least that far (m) in the step: the starter scenario's check. |
 | `console = { contains = "auto: done" }` | Your code printed something (a line you add to your auto, say). |
 | `always = { signal = "battery", min = 7.0 }` | Nothing draws so much current that the robot would brown out. |
 | `never_touch = "obstacle"` | The robot never hit a named thing. |
