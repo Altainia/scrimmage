@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 import mujoco
 import numpy as np
 
+from ..checks import shown, worded
 from ..i18n import t
 from .field import add_field
 from .ids import slot_bindings
@@ -653,7 +654,8 @@ def assemble(cfg: dict, cfg_dir: Path) -> Built:
         from .bench_part import check_ball, check_piece
         if section is None:
             check_piece(inst.name, inst.part.idea.piece, inst.where)
-            idea_notes.append(t("{part}: this field has no balls, so the idea only adds its shapes", part=inst.name))
+            idea_notes.append(worded(lambda name=inst.name: t("{part}: this field has no balls, so the idea only adds "
+                                                              "its shapes", part=name)))
         else:
             check_ball(inst.name, inst.part.idea.piece, section.range.ball, section.range.ball_preset, inst.where)
     pose = _start(cfg, section)
@@ -744,7 +746,8 @@ def assemble(cfg: dict, cfg_dir: Path) -> Built:
             built.bindings[k].extend(v)
         built.warnings.extend(x for x in w if not any(f"{p}.{f.removeprefix('ids:')}" in left_out
                                                       for p, f in getattr(x, "fields", ())))
-        built.warnings.extend(f"{inst.name}: {n}" for n in inst.part.warnings)
+        # a part's own notes, after its name: worded when shown, as the notes are (a plain one stays as it was)
+        built.warnings.extend(worded(lambda name=inst.name, n=n: f"{name}: {shown(n)}") for n in inst.part.warnings)
     built.warnings.extend(idea_notes)
     built.warnings.extend(not_modeled_mistakes(cfg, insts, built.bindings))
     if section is not None:     # a goal behind the walls and the like (testrange/spec.py)
@@ -779,23 +782,26 @@ def not_modeled_mistakes(cfg: dict, insts, bindings: dict) -> list[str]:
             part, _, slot = entry.partition(".")
             inst = by_name.get(part)
             if inst is None:
-                out.append(Noted(t("{robot_program_table} not_modeled: {entry} names no part of the robot (its parts: {parts})",
-                                   robot_program_table=table, entry=repr(entry),
-                                   parts=", ".join(by_name) or t("none"))))
+                out.append(Noted(lambda entry=entry: t(
+                    "{robot_program_table} not_modeled: {entry} names no part of the robot (its parts: {parts})",
+                    robot_program_table=table, entry=repr(entry), parts=", ".join(by_name) or t("none"))))
                 continue
             p = inst.part
             names = [s.slot for s in (*p.motors, *p.encoders, *p.gyros)] + ([VALVE_SLOT] if p.cylinders else [])
             if slot not in names:
-                out.append(Noted(t("{robot_program_table} not_modeled: {entry}: {part} has no slot {slot} (its slots: {slots})",
-                                   robot_program_table=table, entry=repr(entry), part=part, slot=repr(slot),
-                                   slots=", ".join(names) or t("none")), ((part, "ids"),)))
+                out.append(Noted(lambda entry=entry, part=part, slot=slot, names=names: t(
+                    "{robot_program_table} not_modeled: {entry}: {part} has no slot {slot} (its slots: {slots})",
+                    robot_program_table=table, entry=repr(entry), part=part, slot=repr(slot),
+                    slots=", ".join(names) or t("none")), ((part, "ids"),)))
             elif inst.ids.get(slot) is not None:
-                out.append(Noted(t("{robot_program_table} not_modeled: {entry} has a device ID, so there is nothing to leave out",
-                                   robot_program_table=table, entry=repr(entry)), ((part, f"ids:{slot}"),)))
+                out.append(Noted(lambda entry=entry: t(
+                    "{robot_program_table} not_modeled: {entry} has a device ID, so there is nothing to leave out",
+                    robot_program_table=table, entry=repr(entry)), ((part, f"ids:{slot}"),)))
         elif any(d[:2] == b[:2] and (d[2] == b[2] or b[2] is None) for d in devices for b in bound if b):
             # the same device: an entry without a bus beside a binding with one still leaves out the other buses' ones
-            out.append(Noted(t("{robot_program_table} not_modeled: {entry} is bound in this config, so there is nothing to leave "
-                               "out", robot_program_table=table, entry=repr(entry))))
+            out.append(Noted(lambda entry=entry: t(
+                "{robot_program_table} not_modeled: {entry} is bound in this config, so there is nothing to leave out",
+                robot_program_table=table, entry=repr(entry))))
     return out
 
 

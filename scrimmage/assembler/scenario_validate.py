@@ -17,7 +17,7 @@ from dataclasses import dataclass
 import tomllib
 from pathlib import Path
 
-from ..checks import ScenarioError
+from ..checks import ScenarioError, shown
 from ..config import ConfigError, build_world, load_config
 from ..scenario import config_for, load_scenario_raw, load_scenario_text, validate
 from .. import i18n
@@ -162,7 +162,7 @@ def check(text: str, path) -> Result:
         errors = [FieldError("status", str(e))]
     except Exception as e:
         errors = [FieldError("status", f"{type(e).__name__}: {e}")]
-    return Result(not errors, errors, [FieldError("status", w) for w in world.warnings], world, scn, None)
+    return Result(not errors, errors, [FieldError("status", shown(w)) for w in world.warnings], world, scn, None)
 
 
 def _order(e: FieldError):

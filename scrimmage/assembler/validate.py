@@ -44,9 +44,10 @@ def _map_error(message: str, fields=()) -> list[FieldError]:
 
 
 def _map_warning(message: str) -> FieldError:
-    """A warning on its field (a parts.model.Noted names it), else on the status line."""
+    """A warning on its field (a parts.model.Noted names it), else on the status line, in the Language setting (a
+    checks.Said's words: the tab words them again when the setting changes, #388)."""
     placed = _placed(getattr(message, "fields", ()))
-    return FieldError(placed[0] if placed else "status", str(message))
+    return FieldError(placed[0] if placed else "status", str(shown(message)))
 
 
 def check(text: str, path) -> Result:

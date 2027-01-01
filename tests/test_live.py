@@ -843,6 +843,50 @@ def test_the_drive_tabs_warnings_follow_a_language_change(running, tmp_path, mon
         i18n.reload()
 
 
+def test_the_drive_tabs_assembly_warnings_follow_a_language_change(running, tmp_path, monkeypatch, language):
+    """#388: the warnings a [[part]] robot's assembly gave when it was built at Start (a slot with no device ID, a
+    part's own note) are worded again in the Language setting of each state message, as the session's others are."""
+    from range_fixtures import KITBOT
+    from scrimmage import i18n
+    from scrimmage.world import World
+    from test_bench_part_config import _idea
+    folder = tmp_path / "locales"
+    folder.mkdir()
+    (folder / "en-GB.json").write_text(json.dumps({
+        "_language": "English (UK)",
+        "{part}.{slot} has no device ID, so it won't report": "{part}.{slot} reports nothing (GB)",
+        "its weight isn't known, so the idea counts as {kg} kg; give the part {mass_setting}":
+            "its weight is a guess of {kg} kg (GB)"}), encoding="utf-8")
+    shipped = i18n.LOCALES
+    monkeypatch.setattr(i18n, "LOCALES", folder)
+    i18n.reload()
+    _idea(tmp_path)
+    built = World({"part": [*KITBOT, {"name": "shooter", "bench": "hooded_fuel.toml", "attach": "drive.top",
+                                      "pos": [0.0, 0.0, 0.6], "ids": {"shooter": "PWM:4"}}]}, tmp_path).warnings
+    us = ["drive.gyro has no device ID, so it won't report",
+          "shooter: its weight isn't known, so the idea counts as 1 kg; give the part mass = <kg>"]
+    assert [w for w in built if w in us] == us
+    mgr, pub, lock = running
+    world = mgr._session.world
+    before = list(world.warnings)
+    try:
+        world.warnings[:] = [w for w in built if w in us]
+        s = fresh_state(pub, mgr, lambda s: s["warnings"][:2] == us)
+        language("en-GB")
+        gb = ["drive.gyro reports nothing (GB)", "shooter: its weight is a guess of 1 kg (GB)"]
+        assert mgr.status()["warnings"][:2] == gb
+        s = fresh_state(pub, mgr, lambda s: s["warnings"][:2] == gb)
+        with i18n.machine():
+            assert [str(w) for w in mgr._session.status()["warnings"]][:2] == us
+        language("en-US")
+        s = fresh_state(pub, mgr, lambda s: s["warnings"][:2] == us)
+        assert s["warnings"][:2] == us
+    finally:
+        world.warnings[:] = before
+        monkeypatch.setattr(i18n, "LOCALES", shipped)
+        i18n.reload()
+
+
 @pytest.mark.usefixtures("ds_ports", "beside_the_shared_session")
 def test_status_warns_that_the_robot_is_not_listening_for_the_ds(tmp_path, monkeypatch):
     """A real-DS session whose program has no DS socket (the fake robot): once the start timeout passes, status()

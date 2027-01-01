@@ -159,8 +159,8 @@ report still reads as it was written until you run it again.
 What follows the Language:
 
 - every tab's words: buttons, labels, tooltips, the Test tab's blocks, the drawings, notices and errors;
-- the server's words on the page: problems in a file, run outcomes and check lines, Bench headlines and Measure
-  text;
+- the server's words on the page: problems in a file (the Robot tab's warnings, and the Drive tab's while the
+  robot runs), run outcomes and check lines, Bench headlines and Measure text;
 - the files written for people from the web app or by an agent's MCP call: `report.md`, a bench run's
   `summary.txt` and its chart labels.
 

@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .. import i18n
+from ..checks import worded
 from ..bench.fitfile import Fit, FitError, Shot, idea_sha256, load_fit
 from ..launcher.inputs import Setup
 from ..launcher.model import JAM_TIME, Energy, ExitedBall, FedBall
@@ -70,12 +71,13 @@ def idea_warnings(fit: Fit, name: str) -> list[str]:
     try:
         text = idea.read_text(encoding="utf-8")
     except OSError:
-        warnings.append(i18n.t("fit {name}'s idea {idea} isn't there: the fit still runs, but can't be made again "
-                               "from it", name=name, idea=fit.idea))
+        warnings.append(worded(lambda name=name, fit=fit: i18n.t(
+            "fit {name}'s idea {idea} isn't there: the fit still runs, but can't be made again from it", name=name,
+            idea=fit.idea)))
     else:
         if idea_sha256(text) != fit.idea_sha256:
-            warnings.append(i18n.t("the idea {idea} changed since it was fitted into {name}: fit it again",
-                                   idea=fit.idea, name=name))
+            warnings.append(worded(lambda name=name, fit=fit: i18n.t(
+                "the idea {idea} changed since it was fitted into {name}: fit it again", idea=fit.idea, name=name)))
     return warnings
 
 
@@ -101,8 +103,9 @@ def parse_fit(sec: dict, params: dict, ball, cfg_dir: Path | None) -> tuple[Fit,
     wheel = params["wheel_diameter"]
     warnings: list[str] = []
     if not math.isfinite(fit.wheel_diameter):      # make_fit's, for a lead shaft with no wheel
-        warnings.append(i18n.t("fit {name}'s lead shaft has no wheel, so the launcher part's wheel_diameter "
-                               "({wheel} m) can't be checked against the idea's", name=name, wheel=f"{wheel:g}"))
+        warnings.append(worded(lambda name=name, wheel=wheel: i18n.t(
+            "fit {name}'s lead shaft has no wheel, so the launcher part's wheel_diameter ({wheel} m) can't be checked "
+            "against the idea's", name=name, wheel=f"{wheel:g}")))
     elif _off(wheel, fit.wheel_diameter) > WHEEL_TOL:
         raise ValueError(i18n.t("fit {name} was made with a {fitted} m wheel, but the launcher part's wheel_diameter "
                                 "is {wheel} m: the table's speeds are that wheel's", name=name,
@@ -119,14 +122,16 @@ def parse_fit(sec: dict, params: dict, ball, cfg_dir: Path | None) -> tuple[Fit,
         lo, hi = params["hood_range"]
         a, b = fit.hood_range
         if lo < a - 1e-9 or hi > b + 1e-9:
-            warnings.append(i18n.t("fit {name} was made at hood angles {a}° to {b}°, but the part's hood_range is "
-                                   "{lo}° to {hi}°: beyond the fit, a shot uses the nearest angle's numbers",
-                                   name=name, a=f"{a:g}", b=f"{b:g}", lo=f"{lo:g}", hi=f"{hi:g}"))
+            warnings.append(worded(lambda name=name, a=a, b=b, lo=lo, hi=hi: i18n.t(
+                "fit {name} was made at hood angles {a}° to {b}°, but the part's hood_range is {lo}° to {hi}°: beyond "
+                "the fit, a shot uses the nearest angle's numbers", name=name, a=f"{a:g}", b=f"{b:g}", lo=f"{lo:g}",
+                hi=f"{hi:g}")))
     inertia = params["wheel_moi"] + params["added_moi"]
     if _off(inertia, fit.shaft_inertia) > INERTIA_TOL:
-        warnings.append(i18n.t("fit {name}'s shafts have {fitted} kg m² of inertia, the launcher part's {inertia} "
-                               "(wheel_moi + added_moi): the robot's wheel will dip by a different amount per shot",
-                               name=name, fitted=f"{fit.shaft_inertia:g}", inertia=f"{inertia:g}"))
+        warnings.append(worded(lambda name=name, inertia=inertia, fit=fit: i18n.t(
+            "fit {name}'s shafts have {fitted} kg m² of inertia, the launcher part's {inertia} (wheel_moi + "
+            "added_moi): the robot's wheel will dip by a different amount per shot", name=name,
+            fitted=f"{fit.shaft_inertia:g}", inertia=f"{inertia:g}")))
     warnings += idea_warnings(fit, name)
     return fit, tuple(warnings)
 

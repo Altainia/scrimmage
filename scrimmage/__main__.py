@@ -536,6 +536,7 @@ def _distances(text: str) -> list[float]:
 
 
 def _aim(args) -> None:
+    from .checks import shown
     from .testrange import aim
     try:
         if (args.java is None) != (args.java_class is None):
@@ -548,7 +549,7 @@ def _aim(args) -> None:
                               on_unreachable=lambda msg: print(f"scrimmage: warning: {msg}", file=sys.stderr),
                               model=model)
         for msg in model.warnings:
-            print(f"scrimmage: warning: {msg}", file=sys.stderr)
+            print(f"scrimmage: warning: {shown(msg)}", file=sys.stderr)
         label = aim.calibration(model)
         print(label)
         print(aim.to_csv(rows).replace(",", "  "), end="")
@@ -1263,8 +1264,9 @@ def _hand_over(args, parts_dir, inventor: bool) -> bool:
 
 
 def _log_warnings(world) -> None:
+    from .checks import shown
     for w in world.warnings:
-        logging.getLogger("scrimmage").warning(w)
+        logging.getLogger("scrimmage").warning("%s", shown(w))
 
 
 def _serve(args, ap) -> None:

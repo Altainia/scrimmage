@@ -33,6 +33,7 @@ import math
 from pathlib import Path
 
 from .. import i18n
+from ..checks import worded
 from .file import MeasureError, MeasureFile, Provenance, load, provenance
 from .tests_direct import values
 
@@ -237,9 +238,9 @@ def apply_cylinder(params: dict, path: str, where: str, *, base=".", key: str = 
         timed = cylinder_of(mf)
         for name, unit in CYLINDER_UNITS.items():
             if name in cylinder and not math.isclose(timed[name], cylinder[name], rel_tol=1e-6):
-                warnings.append(i18n.t("{key_setting}: the strokes were fit with {name} {timed} {unit}, but this "
-                                       "cylinder has {here} {unit}: the valve's fit may not fit it (give it the "
-                                       "strokes' {name}, or time this one)", name=name, timed=f"{timed[name]:.4g}",
-                                       unit=unit, here=f"{cylinder[name]:.4g}",
-                                       key_setting="{} = \"{}\"".format(key, path)))
+                was, now, setting = f"{timed[name]:.4g}", f"{cylinder[name]:.4g}", "{} = \"{}\"".format(key, path)
+                warnings.append(worded(lambda name=name, unit=unit, was=was, now=now, setting=setting: i18n.t(
+                    "{key_setting}: the strokes were fit with {name} {timed} {unit}, but this cylinder has {here} "
+                    "{unit}: the valve's fit may not fit it (give it the strokes' {name}, or time this one)", name=name,
+                    timed=was, unit=unit, here=now, key_setting=setting)))
     return {**params, "conductance": result.conductance}, _fit_provenance(mf, "stroke", result), warnings

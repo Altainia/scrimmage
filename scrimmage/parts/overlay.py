@@ -25,6 +25,7 @@ from pathlib import Path
 import numpy as np
 
 from .. import i18n
+from ..checks import worded
 from ..cad.fit import WHEEL_CONDIM, WHEEL_FRICTION, convex_split, fit_box, fit_wheel, rot_z_to
 from .model import Part, PartError, part_from_dict, part_to_dict, quat_from_rpy
 
@@ -124,13 +125,15 @@ def _marks(b: dict, orig, e: dict, root: str, base_dir, warn: list[str]) -> None
     if _wheel_cylinders(b):
         for key in ("bumper", "frame"):
             if key in e:
-                warn.append(i18n.t("{overlay}: body {name} is a wheel (it has a wheel cylinder), so {key} was "
-                                   "ignored: a wheel isn't a bumper or the frame", overlay=OVERLAY, name=name, key=key))
+                warn.append(worded(lambda name=name, key=key: i18n.t(
+                    "{overlay}: body {name} is a wheel (it has a wheel cylinder), so {key} was ignored: a wheel isn't "
+                    "a bumper or the frame", overlay=OVERLAY, name=name, key=key)))
         return
     if frame and orig.parent is not None:
-        warn.append(i18n.t("{overlay}: body {name} is marked as the frame, but it isn't the part's first body, {root}, "
-                           "and inspection measures the frame on the robot's own body only: take frame off it, or "
-                           "mark the frame on {root}", overlay=OVERLAY, name=name, root=root))
+        warn.append(worded(lambda name=name, root=root: i18n.t(
+            "{overlay}: body {name} is marked as the frame, but it isn't the part's first body, {root}, and "
+            "inspection measures the frame on the robot's own body only: take frame off it, or mark the frame on "
+            "{root}", overlay=OVERLAY, name=name, root=root)))
     if (bumper or frame) and not any(g.get("collide", True) for g in b["geom"]):
         _collision(b, orig, "simple", base_dir, warn)
     for key, on in (("bumper", bumper), ("frame", frame)):      # false first: what it clears can be marked below
@@ -155,13 +158,14 @@ def _collision(b: dict, orig, mode: str, base_dir, warn: list[str]) -> None:
     try:
         m = _mesh(orig, base_dir)
     except Exception as e:                      # BenchError: a missing or unreadable mesh
-        warn.append(i18n.t("{overlay}: body {name}: collision {mode} needs its mesh, which can't be read "
-                           "({error}); its collision was left as it was",
-                           overlay=OVERLAY, name=orig.name, mode=repr(mode), error=e))
+        warn.append(worded(lambda e=str(e), orig=orig, mode=mode: i18n.t(
+            "{overlay}: body {name}: collision {mode} needs its mesh, which can't be read ({error}); its collision "
+            "was left as it was", overlay=OVERLAY, name=orig.name, mode=repr(mode), error=e)))
         return
     if m is None:
-        warn.append(i18n.t("{overlay}: body {name} has no mesh to fit collision {mode} to; its collision was left "
-                           "as it was", overlay=OVERLAY, name=orig.name, mode=repr(mode)))
+        warn.append(worded(lambda orig=orig, mode=mode: i18n.t(
+            "{overlay}: body {name} has no mesh to fit collision {mode} to; its collision was left as it was",
+            overlay=OVERLAY, name=orig.name, mode=repr(mode))))
         return
     v, f = m
     geoms: list[dict] = []
@@ -183,9 +187,9 @@ def _collision(b: dict, orig, mode: str, base_dir, warn: list[str]) -> None:
                 g["rot"] = list(rot_z_to(axis))
             geoms = [g]
         else:
-            warn.append(i18n.t("{overlay}: body {name} is set to touch things as a wheel, but a wheel needs a "
-                               "hinge (it turns); it touches things as a simple box instead",
-                               overlay=OVERLAY, name=orig.name))
+            warn.append(worded(lambda orig=orig: i18n.t(
+                "{overlay}: body {name} is set to touch things as a wheel, but a wheel needs a hinge (it turns); it "
+                "touches things as a simple box instead", overlay=OVERLAY, name=orig.name)))
     elif mode == "shaped":
         geoms = _shaped(orig.name, v, f, base_dir, warn)
     if not geoms:
@@ -212,8 +216,9 @@ def _shaped(name: str, v: np.ndarray, f: np.ndarray, base_dir, warn: list[str]) 
     try:
         pieces = convex_split(v, f)
     except Exception as e:                      # BenchError: no coacd, an open mesh, no pieces
-        warn.append(i18n.t("{overlay}: body {name} can't touch things as shaped ({error}); it touches things as a "
-                           "simple box instead", overlay=OVERLAY, name=name, error=e))
+        warn.append(worded(lambda name=name, e=str(e): i18n.t(
+            "{overlay}: body {name} can't touch things as shaped ({error}); it touches things as a simple box instead",
+            overlay=OVERLAY, name=name, error=e)))
         return []
 
     def write(folder: Path) -> list[Path]:
@@ -231,8 +236,9 @@ def _shaped(name: str, v: np.ndarray, f: np.ndarray, base_dir, warn: list[str]) 
         return [{"mesh": (rel / f"{tag}_{i:03d}.obj").as_posix()} for i in range(len(pieces))]
     except OSError:
         from ..cad.fit import SHAPED_CACHE
-        warn.append(i18n.t("{overlay}: body {name}: the part folder can't be written, so its shaped collision "
-                           "pieces are kept in the temporary folder instead", overlay=OVERLAY, name=name))
+        warn.append(worded(lambda name=name: i18n.t(
+            "{overlay}: body {name}: the part folder can't be written, so its shaped collision pieces are kept in the "
+            "temporary folder instead", overlay=OVERLAY, name=name)))
         return [{"mesh": p.as_posix()} for p in write(SHAPED_CACHE / "overlay")]
 
 
@@ -250,8 +256,8 @@ def apply_overlay(part: Part, edits: dict, source: str) -> tuple[Part, list[str]
     for name, e in bodies.items():
         _check_keys(e, BODY_KEYS, f"[body.{name}]")
         if name not in by_name:
-            warns.append(i18n.t("{overlay}: body {name} is no longer in the part; its edits were dropped",
-                                overlay=OVERLAY, name=name))
+            warns.append(worded(lambda name=name: i18n.t(
+                "{overlay}: body {name} is no longer in the part; its edits were dropped", overlay=OVERLAY, name=name)))
             continue
         b = by_name[name]
         if "mass" in e:
@@ -269,8 +275,8 @@ def apply_overlay(part: Part, edits: dict, source: str) -> tuple[Part, list[str]
             je = e["joint"]
             _check_keys(je, JOINT_KEYS, f"[body.{name}.joint]")
             if "joint" not in b:
-                warns.append(i18n.t("{overlay}: body {name} has no joint; its joint edits were dropped",
-                                    overlay=OVERLAY, name=name))
+                warns.append(worded(lambda name=name: i18n.t(
+                    "{overlay}: body {name} has no joint; its joint edits were dropped", overlay=OVERLAY, name=name)))
             else:
                 b["joint"].update(je)
         _marks(b, orig[name], e, part.bodies[0].name, part.base_dir, warns)
@@ -280,8 +286,9 @@ def apply_overlay(part: Part, edits: dict, source: str) -> tuple[Part, list[str]
                                   body_name_table="[body.{}]".format(name), value=repr(e["tread"])))
             cyls = _wheel_cylinders(b)
             if not cyls:
-                warns.append(i18n.t("{overlay}: body {name} has no wheel cylinder (one that touches things), so tread "
-                                    "was ignored; set it to touch things as a wheel first", overlay=OVERLAY, name=name))
+                warns.append(worded(lambda name=name: i18n.t(
+                    "{overlay}: body {name} has no wheel cylinder (one that touches things), so tread was ignored; "
+                    "set it to touch things as a wheel first", overlay=OVERLAY, name=name)))
             for g in cyls:
                 _set_tread(g, e["tread"])
     if "total_mass" in edits:
@@ -290,7 +297,8 @@ def apply_overlay(part: Part, edits: dict, source: str) -> tuple[Part, list[str]
         left = total - sum(b["mass"] for b in d["body"] if b["name"] in fixed)
         old = sum(b["mass"] for b in free)
         if not free:
-            warns.append(i18n.t("{overlay}: total_mass was ignored: every body has its own mass", overlay=OVERLAY))
+            warns.append(worded(lambda: i18n.t(
+                "{overlay}: total_mass was ignored: every body has its own mass", overlay=OVERLAY)))
         elif old > 0:
             if left <= 0:
                 raise _err(i18n.t("total_mass {total} kg is no more than the masses set on the bodies; raise it",

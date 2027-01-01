@@ -230,6 +230,30 @@ def test_a_robot_toml_error_follows_a_language_change(start, tmp_path, language,
     assert after["read_only_reason"] == "XX " + before["read_only_reason"]
 
 
+def test_the_robot_tabs_assembly_warnings_follow_a_language_change(start, tmp_path, language, pseudo):
+    """#388: every warning the robot's assembly gives comes back in the new words, a range's too (a checks.Said,
+    which the tab showed as its machine text, in American English), each on the field it was on."""
+    p = tmp_path / "bot.toml"
+    text = (ROOT / "configs" / "range_practice.toml").read_text(encoding="utf-8")
+    assert 'ids = { spin = "PWM:3" }' in text
+    p.write_text(text.replace('ids = { spin = "PWM:3" }', "", 1)      # a part's slot with no device ID
+                 + '\n[[range.sink]]\nname = "k"\ncenter = [2.27, 2.535]\n', encoding="utf-8")   # over a source
+    c = start(p)
+    s, before = c.call("GET", "/api/robot/state")
+    us = {(w["field"], w["message"]) for w in before["warnings"]}
+    assert any(m.startswith("[[range.sink]] 'k' overlaps") for _, m in us), us
+    assert any(f.endswith("/ids:spin") and "has no device ID" in m for f, m in us), us
+    language("en-GB")
+    s, after = c.call("GET", "/api/robot/state")
+    assert after["version"] == before["version"]
+    gb = {(w["field"], w["message"]) for w in after["warnings"]}
+    assert all("XX " in m for _, m in gb), gb
+    assert {(f, m.replace("XX ", "")) for f, m in gb} == us
+    language("en-US")
+    s, again = c.call("GET", "/api/robot/state")
+    assert {(w["field"], w["message"]) for w in again["warnings"]} == us
+
+
 def test_refusals_the_page_acts_on_carry_codes(start, tmp_path, monkeypatch):
     """L3: the robot code panel told "already live" and "a scenario run" apart by their words; now by field."""
     from scrimmage.assembler import live as live_mod

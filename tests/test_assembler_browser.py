@@ -30,10 +30,12 @@ class Server:
     test that started it never got to its own stop()."""
     running: set = set()
 
-    def __init__(self, cfg: Path | None, *extra: str, cwd: Path | None = None, before: tuple = ()):
-        """`before`: options that go ahead of the command (--units, --language)."""
+    def __init__(self, cfg: Path | None, *extra: str, cwd: Path | None = None, before: tuple = (),
+                 launcher: tuple = ("-m", "scrimmage")):
+        """`before`: options that go ahead of the command (--units, --language). `launcher`: what runs scrimmage's
+        command line (a script of the test's own that sets something up first, with its arguments)."""
         self.proc = subprocess.Popen(
-            [sys.executable, "-m", "scrimmage", *before, "edit", *([str(cfg)] if cfg else []), "--no-browser", *extra],
+            [sys.executable, *launcher, *before, "edit", *([str(cfg)] if cfg else []), "--no-browser", *extra],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=cwd or cfg.parent)
         Server.running.add(self)
         lines: queue.Queue = queue.Queue()

@@ -213,7 +213,10 @@ When you write text a student will read:
   `test_run` are made inside `units.machine_text()`, which also keeps the units' old words. A run made there keeps
   its words in every language and unit system too (`units.each_setting`, blocks/run_words.py's `_w`), so the Test tab
   shows it in the viewer's: word such text with t() while the run's numbers are at hand. A warning made on the
-  simulation's thread is a `Said` (checks.py) whose words are made when it is shown, never on that thread. `i18n.fixed()` is the
+  simulation's thread is a `Said` (checks.py) whose words are made when it is shown, never on that thread. So is a
+  warning a robot's assembly gives (`World.warnings`: a part's, a Bench idea's, a fit's, a range's): make it with
+  `checks.worded(lambda: t(...))`, or `parts.model.Noted(lambda: t(...), fields)` for one shown beside a Robot tab
+  field, so the Robot and Drive tabs word it in the Language of the moment. `i18n.fixed()` is the
   CLI's guard: everything, files for people too, in American English.
 - **The page must not find server text by its words.** Send a code or a field, and branch on that.
 
