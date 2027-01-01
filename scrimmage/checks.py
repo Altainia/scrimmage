@@ -499,40 +499,78 @@ def _only(spec: dict, allowed: set[str], where: str) -> None:
 
 
 class PoseCheck(Check):
+    """Where the robot is at the end of the step: near a target (x, y, heading, within tol_xy and tol_heading), and/or
+    at least min_moved meters from where it was when the step began (a turn in place doesn't count)."""
+
     def __init__(self, spec: dict, where: str):
-        _only(spec, {"x", "y", "heading", "tol_xy", "tol_heading"}, where)
+        _only(spec, {"x", "y", "heading", "tol_xy", "tol_heading", "min_moved"}, where)
         self.x, self.y, self.h = _num(spec, "x", where), _num(spec, "y", where), _num(spec, "heading", where)
-        if self.x is None and self.y is None and self.h is None:
-            raise bad(where, t("pose needs at least one of x, y, heading"))
+        self.min_moved = _tol(spec, "min_moved", where)
+        if self.x is None and self.y is None and self.h is None and self.min_moved is None:
+            raise bad(where, t("pose needs at least one of x, y, heading, min_moved"))
         tol_xy, tol_h = _tol(spec, "tol_xy", where), _tol(spec, "tol_heading", where)
         self.tol_xy = 0.1 if tol_xy is None else tol_xy
         self.tol_h = 5.0 if tol_h is None else tol_h
+        self.targets = self.x is not None or self.y is not None or self.h is not None
+        self.start: tuple[float, float] | None = None
         self.label = "pose"
+
+    def begin(self, session) -> None:
+        x, y, _ = session.world.robot_pose()
+        self.start = (x, y)
 
     def end(self, session) -> CheckResult:
         from . import fieldframe     # the target and what's measured are in the WPILib 2027 field frame
-        x, y, yaw = session.world.robot_pose()
-        x, y, hdg = fieldframe.to_field(x, y, math.degrees(yaw), fieldframe.field_size(session.world))
+        wx, wy, yaw = session.world.robot_pose()
+        x, y, hdg = fieldframe.to_field(wx, wy, math.degrees(yaw), fieldframe.field_size(session.world))
         x, y = x + 0.0, y + 0.0
         dx = (x - self.x) if self.x is not None else 0.0
         dy = (y - self.y) if self.y is not None else 0.0
         dist = math.hypot(dx, dy)
         dh = abs((hdg - self.h + 180) % 360 - 180) if self.h is not None else 0.0
-        ok = dist <= self.tol_xy and dh <= self.tol_h
+        on_target = dist <= self.tol_xy and dh <= self.tol_h
         measured = {"x": round(x, 3) + 0.0, "y": round(y, 3) + 0.0, "heading": round(hdg, 1) + 0.0}
         expected = {k: v for k, v in (("x", self.x), ("y", self.y), ("heading", self.h)) if v is not None}
+        moved = far_enough = None
+        if self.min_moved is not None:
+            sx, sy = self.start if self.start is not None else (wx, wy)
+            moved = math.hypot(wx - sx, wy - sy)
+            far_enough = moved >= self.min_moved
+            measured["moved"] = round(moved, 3) + 0.0
+            expected["min_moved"] = self.min_moved
+        ok = (on_target or not self.targets) and (far_enough is not False)
         r = fieldframe.fixed
         where = f"(x={r(x, 2)}, y={r(y, 2)}, heading={r(hdg, 1)}°)"
-        msg = (f"pose within {dist:.2f} m and {dh:.1f}° of target {where}" if ok else
-               f"pose: {dist:.2f} m from target, heading off by {dh:.1f}° {where}; "
-               f"allowed {self.tol_xy:g} m, {self.tol_h:g}°")
+        if moved is None:   # a target alone: the message as it always was
+            msg = (f"pose within {dist:.2f} m and {dh:.1f}° of target {where}" if on_target else
+                   f"pose: {dist:.2f} m from target, heading off by {dh:.1f}° {where}; "
+                   f"allowed {self.tol_xy:g} m, {self.tol_h:g}°")
+        else:
+            went = (f"moved {moved:.2f} m from where the step began (at least {self.min_moved:g} m)" if far_enough
+                    else f"moved {moved:.2f} m from where the step began; needs at least {self.min_moved:g} m")
+            target = (f"pose within {dist:.2f} m and {dh:.1f}° of target" if on_target else
+                      f"pose: {dist:.2f} m from target, heading off by {dh:.1f}°; "
+                      f"allowed {self.tol_xy:g} m, {self.tol_h:g}°")
+            msg = f"{target}; {went} {where}" if self.targets else f"pose: {went} {where}"
 
         def words() -> str:
             at = {"x": _far(x), "y": _far(y), "heading": r(hdg, 1), "dist": _far(dist), "off": f"{dh:.1f}"}
-            if ok:
-                return t("pose within {dist} and {off}° of target (x={x}, y={y}, heading={heading}°)", **at)
-            return t("pose: {dist} from target, heading off by {off}° (x={x}, y={y}, heading={heading}°); "
-                     "allowed {tol_xy}, {tol_heading}°", tol_xy=_far(self.tol_xy), tol_heading=f"{self.tol_h:g}", **at)
+            if moved is None:
+                if on_target:
+                    return t("pose within {dist} and {off}° of target (x={x}, y={y}, heading={heading}°)", **at)
+                return t("pose: {dist} from target, heading off by {off}° (x={x}, y={y}, heading={heading}°); "
+                         "allowed {tol_xy}, {tol_heading}°", tol_xy=_far(self.tol_xy), tol_heading=f"{self.tol_h:g}",
+                         **at)
+            how = {"moved": _far(moved), "limit": _far(self.min_moved)}
+            went = (t("moved {moved} from where the step began (at least {limit})", **how) if far_enough else
+                    t("moved {moved} from where the step began; needs at least {limit}", **how))
+            place = t("(x={x}, y={y}, heading={heading}°)", **at)
+            if not self.targets:
+                return t("pose: {moved} {place}", moved=went, place=place)
+            target = (t("pose within {dist} and {off}° of target", **at) if on_target else
+                      t("pose: {dist} from target, heading off by {off}°; allowed {tol_xy}, {tol_heading}°",
+                        tol_xy=_far(self.tol_xy), tol_heading=f"{self.tol_h:g}", **at))
+            return t("{target}; {moved} {place}", target=target, moved=went, place=place)
         return said(self.label, ok, msg, words, measured, expected)
 
 
