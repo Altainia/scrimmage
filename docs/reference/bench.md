@@ -980,7 +980,10 @@ scrimmage bench gallery examples/bench/hood_shapes                # one HTML pag
   every file Maya's `[piece]` and `[[inlet]]` instead, for variants of one design that should get exactly the same
   feed; the Bench tab's **Compare** has no such choice ([#191](https://github.com/Altainia/scrimmage/issues/191)). It prints each idea's headlines and one table, and writes `compare.csv` and `compare.png` (the side
   pictures side by side, three to a row) to `<first file's folder>/compare-results/` or `--out`. Each picture keeps
-  its own scale bar.
+  its own scale bar. The Bench tab's **Compare** can also take [kept runs](../guide/bench-tab.md#keeping-a-run): their
+  stored numbers are rows after the ideas', nothing run for them, and `compare.json` beside `compare.csv` marks those
+  rows (a number a kept run doesn't store is an empty cell in `compare.csv`). The command line compares bench files
+  only.
 - **gallery** runs every `*.toml` in the folder once (not subfolders, nor a `.fit.toml`; `[sweep]` is ignored) and writes
   `<folder>/gallery.html` (or `--out`): each idea's author, idea line, picture and headlines, then a table of them
   all. The pictures are inside the file, so it opens with no server and can be emailed on its own. A file that

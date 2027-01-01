@@ -37,7 +37,7 @@ from ..bench.report import bench_uncalibrated
 from ..bench.spec import _LISTS, _SECTIONS, _SINGLES, BenchError, _read_toml, _resolve_includes
 from . import bench_edits
 # bench_results' names, used here and re-exported (the tests read _summary, _result_files and _energy_failed here)
-from .bench_results import (RESULT_SUFFIXES, _energy_failed, _numbers, _result_files, _sig, _summary,  # noqa: F401
+from .bench_results import (RESULT_SUFFIXES, _energy_failed, _marks, _numbers, _result_files, _sig, _summary,  # noqa: F401
                             _table)
 from .bench_view import bench_view
 from .doc import ConfigDoc, FileChanged
@@ -551,9 +551,14 @@ class BenchSession:
         first = self.ideas.get(files[0]) if files else None
         unc = bench_uncalibrated(first.bench) if first is not None and first.bench is not None \
             else picture_line()   # never a result without its UNCALIBRATED line
+        shown = _table(table)
+        kept: list[dict] = []
+        if kind == "compare" and shown is not None:   # a kept run's stored numbers, marked (#354)
+            shown["marks"] = _marks(out, shown)
+            kept = [m["kept"] for m in shown["marks"] if m]
         return {"kind": kind, "files": files, "ok": e.get("ok"), "error": e.get("error"), "t": e.get("t"),
                 "source": e.get("source"), "out": e.get("out"), "uncalibrated": unc, "pictures": pictures,
-                "table": _table(table), "id": e.get("seq"), "own": self.own_folder(e.get("out")),
+                "table": shown, "kept": kept, "id": e.get("seq"), "own": self.own_folder(e.get("out")),
                 "swept": self._swept(table) if kind == "sweep" else None,
                 "on_stage": e is self._result and self._result_on_stage}
 

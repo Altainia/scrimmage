@@ -978,6 +978,11 @@ body.on-start .tab-panel, body.on-start #undo, body.on-start #redo { display: no
 .bench-table th { font-size: 15px; color: var(--muted); font-weight: 700; }
 .bench-table th { white-space: normal; vertical-align: bottom; }   /* headers wrap: every column fits a projector */
 .bench-table th:first-child, .bench-table td:first-child { text-align: left; font-weight: 700; }
+/* a comparison's kept run (#354): stored numbers, not run again; an empty cell is a number it didn't store */
+.bench-table tr.bench-row-kept td { background: var(--subtle); font-style: italic; }
+.bench-table td.bench-cell-missing { cursor: help; }
+.bench-kept-mark { display: inline-block; font-size: 13px; font-style: normal; font-weight: 700; color: var(--accent-strong); background: var(--accent-soft); border-radius: var(--radius); padding: 0 6px; }
+.bench-table-note { margin: 6px 0 0; font-size: 15px; color: var(--muted); }
 .bench-card-result { border-style: dashed; }
 /* one line until opened (a click or Enter): it is on every result, and its whole text pushed the result off a laptop */
 .bench-uncalibrated { margin: 0; padding: 4px 12px; background: var(--warn-soft); color: var(--warn-text); border-left: 4px solid var(--warn-mark); border-radius: var(--radius); font-size: 15px; font-weight: 600; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1057,6 +1062,7 @@ body.on-start .tab-panel, body.on-start #undo, body.on-start #redo { display: no
 .bench-sweep-range input { width: 7em; }
 .bench-compare-list { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; }
 .bench-compare-item { display: flex !important; gap: 8px; align-items: center; font-weight: 400 !important; }
+.bench-compare-group { margin: 8px 0 0; font-size: 13px; font-weight: 700; color: var(--muted); }
 #bench-new-dialog input, #bench-new-dialog select, #bench-sweep-dialog select { width: 100%; }
 #bench-fit-dialog select { width: 100%; }
 .bench-fit-dialog { max-width: 600px; }

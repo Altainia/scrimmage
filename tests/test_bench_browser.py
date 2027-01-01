@@ -4238,3 +4238,49 @@ def test_keep_is_only_offered_for_a_finished_run_and_says_why_it_was_refused(mak
     assert "ran again" in page.text_content("#bench-keep-errors")
     page.click("#bench-keep-dialog [data-close]")
     assert not (folder / "bounce_bar-kept").exists()
+
+
+def test_a_kept_run_is_ticked_in_compare_and_its_stored_numbers_are_marked_kept(make_bench_page, tmp_path):
+    """#354: keep a run, tick it in Compare beside an idea: the idea runs, the kept run's stored numbers are a row
+    marked "kept <date>" (peak load, which it doesn't store, empty with the reason on hover), and comparing again
+    starts with it ticked."""
+    page = make_bench_page(_a_run)
+    _on_stage(page, "bounce bar")
+    page.wait_for_selector("#bench-keep:not([hidden]):not([disabled])")
+    page.click("#bench-keep")
+    page.wait_for_selector("#bench-keep-dialog[open]")
+    page.fill("#bench-keep-name", "tight gap")
+    page.press("#bench-keep-name", "Enter")
+    page.wait_for_function("document.querySelector('#bench-keep').textContent === 'Kept'")
+    page.click("#bench-compare")
+    page.wait_for_selector("#bench-compare-dialog[open]")
+    kept = "#bench-compare-list input[data-kept]"
+    assert page.eval_on_selector_all(kept, "xs => xs.map(x => x.checked)") == [False]
+    assert "bounce bar: tight gap" in page.text_content("#bench-compare-list")
+    page.uncheck("#bench-compare-list input[value='bounce_bar.toml']")
+    page.check("#bench-compare-list input[value='pinch_car.toml']")
+    page.check(kept)
+    day = page.evaluate("new Date(__scrimmageBench.state.results.find((r) => r.kind === 'keep').t * 1000)"
+                        ".toLocaleString('en-US', { month: 'short', day: 'numeric' })")
+    page.click("#bench-compare-go")
+    _on_stage(page, f"Comparing pinch car and bounce bar: tight gap (kept {day})", timeout=60000)
+    page.wait_for_function("document.querySelectorAll('#bench-table tbody tr').length === 2")
+    rows = page.eval_on_selector_all("#bench-table tbody tr", "xs => xs.map(x => x.className)")
+    assert rows == ["", "bench-row-kept"], rows
+    first = page.text_content("#bench-table tbody tr.bench-row-kept td:first-child")
+    assert first.startswith("bounce bar: tight gap") and page.text_content(
+        "#bench-table tr.bench-row-kept .bench-kept-mark").startswith("kept "), first
+    assert "not run again" in page.get_attribute("#bench-table tr.bench-row-kept", "title")
+    columns = page.eval_on_selector_all("#bench-table thead th", "xs => xs.map(x => x.textContent)")
+    cells = page.eval_on_selector_all("#bench-table tr.bench-row-kept td", "xs => xs.map(x => [x.textContent, x.title])")
+    by = dict(zip(columns, cells))
+    assert by["got out"][0] == "3" and by["jammed"][0] == "0", by
+    peak = next(v for k, v in by.items() if k.startswith("peak load"))
+    assert peak[0] == "" and "stored numbers" in peak[1], peak
+    assert page.is_visible("#bench-table-note") and "kept" in page.text_content("#bench-table-note")
+    # comparing again starts with the same ideas and kept run ticked
+    page.click("#bench-compare")
+    page.wait_for_selector("#bench-compare-dialog[open]")
+    assert page.eval_on_selector_all(kept, "xs => xs.map(x => x.checked)") == [True]
+    assert page.is_checked("#bench-compare-list input[value='pinch_car.toml']")
+    page.click("#bench-compare-dialog [data-close]")

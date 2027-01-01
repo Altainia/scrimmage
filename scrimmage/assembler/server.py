@@ -129,8 +129,10 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
         piece), pictures: [absolute paths: a compare's compare.png; a sweep's charts, the line-*.png in out no
         older than its results.csv; [] when it failed or wrote none], table: {columns: [the swept keys (a
         compare: idea), then out, jammed, exit_speed, elevation_deg, spin_rps, speed_drop_pct, peak_load_n as the
-        CSV has them], rows: [[text cells]] (the first 40)} from results.csv / compare.csv, null when it failed or
-        has none, id: the event's place in the log (its seq), own: true when its folder is a dated one the page made
+        CSV has them], rows: [[text cells]] (the first 40), a compare's marks: [per row, null for an idea that
+        ran, {kept: {id, file, name, label, ran}, missing: [columns its stored numbers don't have: empty cells]}
+        for a kept run's row, from compare.json]} from results.csv / compare.csv, null when it failed or
+        has none, kept: [a compare's kept runs, each marks' kept, in row order; [] otherwise], id: the event's place in the log (its seq), own: true when its folder is a dated one the page made
         for it alone (Remove deletes it), swept: a sweep of one number's {key (meters key), column (the CSV's),
         values: [every row's, as the file writes the key]} (what Redo fills the dialog with), else null, on_stage: true while nothing has moved the stage
         since it (an edit or a run of any idea, by anyone, turns it false; after a restart, true when no idea's
@@ -207,9 +209,11 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
         ball: why says so); the page writes the answers with /api/bench/edit's set {values}, then opens the robot
         (/api/app/open) with #robot&token=…&add_bench=<idea path>, which opens the Robot tab's Add for the idea
         (the page takes add_bench out of the hash at once). An idea's include files are never listed as robots.
-  POST /api/bench/compare          -> body {files: [two or more different ideas]}: as `bench compare` (the first
-        idea's piece, each idea's own feed); compare.csv and compare.png in a new dated folder in <folder>/compare-results/ (as a sweep's). {ok: true, id}; 200
-        {ok: false, errors} as for run.
+  POST /api/bench/compare          -> body {files: [different ideas], kept?: [kept runs' ids]}, two or more in all:
+        as `bench compare` (the first idea's piece, each idea's own feed); compare.csv and compare.png in a new dated
+        folder in <folder>/compare-results/ (as a sweep's). Each kept run is a row after the ideas' from its stored
+        numbers (summary.json's), nothing run for it, marked in compare.json; the picture is the ideas' (none with no
+        idea). {ok: true, id}; 200 {ok: false, errors} as for run (field kept: an id that isn't a kept run's).
   POST /api/bench/keep_run         -> body {file, run: the idea's latest.run, name?: at most 80 characters}: copies
         that run's results into a new dated folder, <folder>/<stem>-kept/<YYYYMMDD-HHMMSS>[-n]/, and lists it (a
         "keep" log event) among the state's `results` (kind "keep", with label, headlines, numbers, gif; never the

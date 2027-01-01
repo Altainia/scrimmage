@@ -1484,3 +1484,89 @@ def test_removing_the_newest_sweep_never_makes_a_kept_run_the_result(bench):
     assert c.call("POST", "/api/bench/remove_result", {"id": st["result"]["id"]})[0] == 200
     st = _wait_for(c, lambda st: len(st["results"]) == 1)
     assert st["result"] is None and st["results"][0]["kind"] == "keep"
+
+
+# ----------------------------------------------------------------------------------------------------- kept runs in Compare
+
+def _kept_id(c, folder, speed, name=None):
+    """Run (faked) and keep pinch car's run at `speed`: the kept run's id."""
+    _fake_bench_run(folder, speed)
+    assert _keep(c, _ran(c, folder)["run"], name)[1]["ok"]
+    return next(r["id"] for r in _state(c)["results"] if r["kind"] == "keep")   # the newest
+
+
+def test_a_kept_run_in_compare_shows_its_stored_numbers_beside_a_fresh_idea(bench):
+    """#354: a kept run is ticked in Compare; its stored numbers are a row, marked kept, nothing is run for it. A number
+    its stored results don't have is an empty cell named in `missing`; a stored null (nothing to measure) stays nan."""
+    c, folder = bench()
+    kid = _kept_id(c, folder, 7, "tight gap")
+    kept = next(r for r in _state(c)["results"] if r["id"] == kid)
+    data = json.loads((Path(kept["out"]) / "summary.json").read_text())
+    data["numbers"]["spin_rps"] = None   # nothing to measure when it ran
+    (Path(kept["out"]) / "summary.json").write_text(json.dumps(data))
+    s, cm = c.call("POST", "/api/bench/compare", {"files": ["bounce_bar.toml"], "kept": [kid]})
+    assert s == 200 and cm["ok"], cm
+    job = _wait_job(c, cm["id"])
+    assert job["state"] == "done", job
+    assert job["files"] == ["bounce_bar.toml"]            # the ideas that ran
+    out = Path(job["out"])
+    assert (out / "compare.png").is_file()                # the fresh ideas' pictures
+    when = time.strftime("%Y-%m-%d %H:%M", time.localtime(kept["t"]))
+    lines = (out / "compare.csv").read_text().splitlines()
+    assert len(lines) == 3 and lines[0].startswith("idea,out,")
+    header = lines[0].split(",")
+    row = dict(zip(header, lines[2].split(",")))
+    assert row["idea"] == f"pinch car: tight gap (kept {when})", row
+    assert row["out"] == "3" and float(row["exit_speed"]) == 7 and row["spin_rps"] == "nan"
+    assert row["peak_load_n"] == "" and row["jammed"] == "" and row["time_inside_s"] == ""
+    st = _state(c)
+    r = st["result"]
+    assert r["kind"] == "compare" and r["files"] == ["bounce_bar.toml"] and r["on_stage"]
+    assert r["kept"] == [{"id": kid, "file": "pinch_car.toml", "name": "pinch car", "label": "tight gap",
+                          "ran": kept["t"]}]
+    t = r["table"]
+    assert [x[0] for x in t["rows"]] == ["bounce bar", f"pinch car: tight gap (kept {when})"]
+    fresh, mark = t["marks"]
+    assert fresh is None
+    assert mark["kept"]["id"] == kid and mark["kept"]["ran"] == kept["t"]
+    shown = [col for col in t["columns"] if col != "idea"]
+    assert set(mark["missing"]) == {"jammed", "elevation_deg", "speed_drop_pct", "peak_load_n"} & set(shown)
+    assert "spin_rps" not in mark["missing"] and "exit_speed" not in mark["missing"]
+    # removing the kept run leaves the comparison's numbers as they were
+    assert c.call("POST", "/api/bench/remove_result", {"id": kid})[0] == 200
+    st = _wait_for(c, lambda st: not any(x["kind"] == "keep" for x in st["results"]))
+    assert st["results"][0]["table"]["rows"][1][0] == f"pinch car: tight gap (kept {when})"
+
+
+def test_kept_runs_alone_are_compared_without_running_anything(bench):
+    c, folder = bench()
+    a = _kept_id(c, folder, 7)
+    b = _kept_id(c, folder, 9, "loose")
+    s, cm = c.call("POST", "/api/bench/compare", {"files": [], "kept": [a, b]})
+    assert s == 200 and cm["ok"], cm
+    job = _wait_job(c, cm["id"])
+    assert job["state"] == "done" and job["files"] == [], job
+    out = Path(job["out"])
+    assert not (out / "compare.png").exists()             # no idea ran: no picture
+    assert [e["kind"] for e in session.read_events(folder)][-1] == "compare"
+    r = _state(c)["result"]
+    assert r["kind"] == "compare" and r["files"] == [] and r["pictures"] == []
+    assert [k["id"] for k in r["kept"]] == [a, b]
+    assert [row[0].split(" (kept ")[0] for row in r["table"]["rows"]] == ["pinch car", "pinch car: loose"]
+    assert all(m["kept"] for m in r["table"]["marks"])
+
+
+def test_compare_refuses_too_few_entries_and_a_kept_id_that_is_not_a_kept_run(bench):
+    c, folder = bench()
+    kid = _kept_id(c, folder, 7)
+    for body in ({"files": ["pinch_car.toml"]}, {"files": [], "kept": [kid]}, {"files": [], "kept": [kid, kid]},
+                 {"files": ["pinch_car.toml"], "kept": "x"}):
+        s, r = c.call("POST", "/api/bench/compare", body)
+        assert s == 200 and not r["ok"], (body, r)
+    _fake_sweep(folder / "a-sweep", 7.5)
+    session.log_event(folder, "sweep", [folder / "pinch_car.toml"], folder / "a-sweep", "cli", True)
+    sweep = _wait_for(c, lambda st: st["result"] is not None)["result"]["id"]
+    for bad in (sweep, 999, True, "1"):
+        s, r = c.call("POST", "/api/bench/compare", {"files": ["pinch_car.toml"], "kept": [bad]})
+        assert s == 200 and not r["ok"] and r["errors"][0]["field"] == "kept", (bad, r)
+    assert [e["kind"] for e in session.read_events(folder)].count("compare") == 0

@@ -9,6 +9,7 @@ import { color } from "./theme.js";
 import { bench, now, changes, shownIdea, parseKey, valueOf, failed, job, refresh, fitHooks, stageHooks, applyState, ideaName } from "./bench.js";
 import { siOf, fileOf, unitOf, entries, keysOf, dotted } from "./bench_fields.js";
 import { initPut } from "./bench_put.js";
+import { keptMark } from "./bench_stage.js";
 
 // -- session tools ----------------------------------------------------------------------------------------
 let redoOf = null;   // the kept sweep the Sweep dialog redoes (its new run takes that sweep's place), or null
@@ -223,23 +224,33 @@ export function initDialogs() {
   initPut();
   initKeep();
 
-  // Compare: tick ideas. It opens with the last comparison's ideas ticked, and the idea on stage, so comparing again
-  // after a tweak (or with a new idea) is one click.
+  // Compare: tick ideas and kept runs. It opens with the last comparison's ideas and kept runs ticked, and the idea on
+  // stage, so comparing again after a tweak (or with a new idea) is one click. A kept run's stored numbers go in the
+  // table as they are: nothing is run for it.
   $("#bench-compare").addEventListener("click", () => {
     const list = $("#bench-compare-list");
     const r = (bench.state.results || []).find((x) => x.kind === "compare");   // the newest kept comparison
     const last = new Set(r ? r.files : []);
+    const lastKept = new Set(r ? (r.kept || []).map((k) => k.id) : []);
+    const kept = (bench.state.results || []).filter((x) => x.kind === "keep");
+    const keptItem = (k) => h("label", { class: "bench-compare-item" },
+      h("input", { type: "checkbox", value: String(k.id), dataset: { kept: "1" }, checked: lastKept.has(k.id) }),
+      h("strong", { text: k.label ? t("{name}: {label}", { name: ideaName(k.files[0]), label: k.label }) : ideaName(k.files[0]) }),
+      h("span", { class: "bench-kept-mark", text: keptMark(k.t) }));
     list.replaceChildren(...bench.state.ideas.map((i) => h("label", { class: "bench-compare-item" },
       h("input", { type: "checkbox", value: i.file, checked: i.file === bench.shown || last.has(i.file) }),
-      h("strong", { text: i.name }), h("span", { class: "muted", text: ` ${i.author || ""} · ${i.file}` }))));
+      h("strong", { text: i.name }), h("span", { class: "muted", text: ` ${i.author || ""} · ${i.file}` }))),
+      ...(kept.length ? [h("p", { class: "bench-compare-group", text: t("Kept runs: their stored numbers, not run again") }), ...kept.map(keptItem)] : []));
     dialogErrors("#bench-compare-errors", []);
     $("#bench-compare-dialog").showModal();
   });
   $("#bench-compare-dialog form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const files = [...document.querySelectorAll("#bench-compare-list input:checked")].map((x) => x.value);
-    if (files.length < 2) { dialogErrors("#bench-compare-errors", [{ message: t("Tick two or more ideas.") }]); return; }
-    const r = await job("/api/bench/compare", { files }, { kind: "compare", files });
+    const ticked = [...document.querySelectorAll("#bench-compare-list input:checked")];
+    const files = ticked.filter((x) => !x.dataset.kept).map((x) => x.value);
+    const kept = ticked.filter((x) => x.dataset.kept).map((x) => Number(x.value));
+    if (files.length + kept.length < 2) { dialogErrors("#bench-compare-errors", [{ message: t("Tick two or more ideas or kept runs.") }]); return; }
+    const r = await job("/api/bench/compare", { files, kept }, { kind: "compare", files });
     if (r === true) $("#bench-compare-dialog").close();
     else dialogErrors("#bench-compare-errors", r);
   });

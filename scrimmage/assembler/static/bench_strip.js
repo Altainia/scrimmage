@@ -16,8 +16,8 @@
 
 import { $, h } from "./app.js";
 import { t, tn, i18n } from "./i18n.js";
-import { bench, ideaName, applyState } from "./bench.js";
-import { picture, cardResult, listOf, sweptKeys } from "./bench_stage.js";
+import { bench, applyState } from "./bench.js";
+import { picture, cardResult, listOf, sweptKeys, compareNames } from "./bench_stage.js";
 import { openSweep, askRemove } from "./bench_dialogs.js";
 
 const COMPARES = "compares";   // the Compares card's key (an idea card's is its file)
@@ -117,7 +117,7 @@ export function renderStrip() {
 // A list row's words for a sweep, comparison or kept run: what it is, its second line, and its buttons' words.
 function rowWords(r) {
   if (r.kind === "compare") {
-    return { what: listOf(r.files.map(ideaName)), line: when(r), thumb: t("comparison"),
+    return { what: listOf(compareNames(r)), line: when(r), thumb: t("comparison"),
       show: t("Show this comparison on the stage"), failed: t("the comparison failed"), remove: t("Remove this comparison") };
   }
   if (r.kind === "keep") {
