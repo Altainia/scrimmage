@@ -467,6 +467,48 @@ export async function showScenario() {
   setTab("scenario", { focus: true });
 }
 
+// Whether this page may leave the open scenario for another: a box being typed in is committed first (its blur
+// commits it) and queued edits finish; when a change the scenario refused is still in its box (it isn't in the
+// file), the page asks, and leaving drops it. Everything else is already in the file.
+export async function canLeave() {
+  const act = document.activeElement;
+  if (act && act !== document.body && $("#tab-scenario").contains(act)) act.blur();
+  await serial(async () => {});
+  if (!sc.lastErrors.length && !$("#tab-scenario [data-dirty]")) return true;
+  const d = $("#sc-leave-dialog");
+  return new Promise((resolve) => {
+    const done = (go) => {
+      d.removeEventListener("close", onClose);
+      $("#sc-leave-cancel").onclick = null;
+      resolve(go);
+    };
+    const onClose = () => done(d.returnValue === "go");
+    d.returnValue = "";
+    d.addEventListener("close", onClose);
+    $("#sc-leave-cancel").onclick = () => d.close("");
+    d.showModal();
+  });
+}
+
+// Open another scenario file in the Scenario tab as the page's other opens do (POST /api/scenario/open, then
+// showScenario), after canLeave(). True once it is open; false when the person stayed, or the server said why not
+// (a notice says it).
+export async function openScenario(path) {
+  if (sc.state && sc.state.path === path) return true;
+  if (!(await canLeave())) return false;
+  expectOpen();
+  const { status, data } = await api("POST", "/api/scenario/open", { path });
+  if (!(status === 200 && data.ok)) {
+    expectOpen(false);
+    const why = (data.errors && data.errors[0] && data.errors[0].message) || data.error || t("the server answered {status}", { status });
+    notice(t("Can't switch right now: {why}", { why }), "error");
+    return false;
+  }
+  sc.lastErrors = [];
+  await showScenario();
+  return true;
+}
+
 async function boot() {
   const { status, data } = await api("GET", "/api/scenario/state");
   if (status !== 200) { notice(t("Couldn't load the scenario: {why}", { why: data.errors[0].message }), "error"); return false; }
@@ -485,6 +527,7 @@ async function boot() {
     get signals() { return sc.signals; },
     get configs() { return sc.configs; },
     get runs() { return runs.list; },
+    get batch() { return runs.batch; },
     select: (i) => selectStep(i),
     edit: (op, fields) => scEdit(op, fields),
     store: sc,

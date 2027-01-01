@@ -64,37 +64,14 @@ class RunManager:
             raise
 
     def _start(self, scenario_path: Path, text: str, speed) -> str:
-        try:
-            doc = tomlkit.parse(text)
-            if not isinstance(doc.get("config"), str):
-                raise ScenarioError(i18n.t("{name}: {config_setting} is required", name=scenario_path.name,
-                                           config_setting="config = \"<robot config .toml>\""))
-            doc["config"] = str((scenario_path.parent / doc["config"]).resolve())
-            snapshot_text = tomlkit.dumps(doc)
-            scenario = load_scenario_text(snapshot_text, scenario_path)
-        except ScenarioError:
-            raise
-        except Exception as e:
-            raise ScenarioError(f"{scenario_path.name}: {e}") from None
+        snapshot_text, scenario = snapshot(scenario_path, text)
         with self._lock:
             self._seq += 1
             run_id = f"{scenario_path.stem}-{datetime.now():%Y%m%d-%H%M%S}"
             if run_id in self._dirs or (self._runs_dir / run_id).exists():
                 run_id = f"{run_id}-{self._seq}"
             out_dir = (self._runs_dir / run_id).resolve()
-            try:
-                runs_folder(self._runs_dir)
-                out_dir.mkdir(parents=True)
-            except OSError as e:
-                raise ScenarioError(i18n.t("can't make the run folder {folder}: {why}", folder=out_dir,
-                                           why=e.strerror or e)) from None
-            try:
-                snapshot = out_dir / "scenario.toml"
-                snapshot.write_text(snapshot_text, encoding="utf-8", newline="")   # its own line ends (CRLF stays CRLF)
-            except OSError as e:
-                shutil.rmtree(out_dir, ignore_errors=True)
-                raise ScenarioError(i18n.t("can't write the run folder {folder}: {why}", folder=out_dir,
-                                           why=e.strerror or e)) from None
+            make_run_folder(self._runs_dir, out_dir, snapshot_text)
             # `scenario` is the snapshot's text (config made absolute); its path stays the student's file, so the
             # report is titled with their scenario's name rather than "scenario.toml"
             self._dirs[run_id] = out_dir
@@ -202,21 +179,7 @@ class RunManager:
             error = str(e) or type(e).__name__
 
         def finish(r: dict) -> None:
-            try:
-                if report is not None:
-                    with i18n.for_people():
-                        r["report"] = report.to_dict(shown=True)   # the checks in the Units and Language settings
-                    if report.error is not None:
-                        # "stopped" only when the stop is why it ended; any other error shows as itself
-                        r["state"] = "stopped" if report.error == STOPPED else "error"
-                    else:
-                        r["state"] = "passed" if report.passed else "failed"
-                    return
-                r["console"].append(f"error: {error}")
-            except Exception as e:  # noqa: BLE001 - a run must never stay "running"
-                r["report"] = None
-                r["console"].append(f"error: couldn't read the report: {type(e).__name__}: {e}")
-            r["state"] = "error"
+            finish_status(r, report, error)
 
         with self._lock:
             for r in self._runs:
@@ -227,3 +190,58 @@ class RunManager:
             self._running = False
             self._bump()
         self._on_change()
+
+
+def snapshot(scenario_path: Path, text: str):
+    """(the run's snapshot text: `text` with its config made absolute, the Scenario loaded from it): ScenarioError
+    when it can't run. The Scenario's path stays the student's file, so the report is titled with their scenario's
+    name rather than "scenario.toml"."""
+    try:
+        doc = tomlkit.parse(text)
+        if not isinstance(doc.get("config"), str):
+            raise ScenarioError(i18n.t("{name}: {config_setting} is required", name=scenario_path.name,
+                                       config_setting="config = \"<robot config .toml>\""))
+        doc["config"] = str((scenario_path.parent / doc["config"]).resolve())
+        snapshot_text = tomlkit.dumps(doc)
+        return snapshot_text, load_scenario_text(snapshot_text, scenario_path)
+    except ScenarioError:
+        raise
+    except Exception as e:
+        raise ScenarioError(f"{scenario_path.name}: {e}") from None
+
+
+def make_run_folder(runs_dir: Path, out_dir: Path, snapshot_text: str) -> None:
+    """A new run folder `out_dir` in `runs_dir` (made with its .gitignore when missing), holding the snapshot as
+    scenario.toml; ScenarioError (and nothing left behind) when it can't be made."""
+    try:
+        runs_folder(runs_dir)
+        out_dir.mkdir(parents=True)
+    except OSError as e:
+        raise ScenarioError(i18n.t("can't make the run folder {folder}: {why}", folder=out_dir,
+                                   why=e.strerror or e)) from None
+    try:
+        (out_dir / "scenario.toml").write_text(snapshot_text, encoding="utf-8", newline="")  # CRLF stays CRLF
+    except OSError as e:
+        shutil.rmtree(out_dir, ignore_errors=True)
+        raise ScenarioError(i18n.t("can't write the run folder {folder}: {why}", folder=out_dir,
+                                   why=e.strerror or e)) from None
+
+
+def finish_status(r: dict, report, error: str | None) -> None:
+    """Settle run status `r` from its Report (None when the run raised `error`): its state and the report in the Units
+    and Language settings (to_dict(shown=True)). Call inside i18n.machine(), as the run itself."""
+    try:
+        if report is not None:
+            with i18n.for_people():
+                r["report"] = report.to_dict(shown=True)   # the checks in the Units and Language settings
+            if report.error is not None:
+                # "stopped" only when the stop is why it ended; any other error shows as itself
+                r["state"] = "stopped" if report.error == STOPPED else "error"
+            else:
+                r["state"] = "passed" if report.passed else "failed"
+            return
+        r["console"].append(f"error: {error}")
+    except Exception as e:  # noqa: BLE001 - a run must never stay "running"
+        r["report"] = None
+        r["console"].append(f"error: couldn't read the report: {type(e).__name__}: {e}")
+    r["state"] = "error"

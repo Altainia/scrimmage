@@ -243,6 +243,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return app.scenario_history(path.rsplit("/", 1)[1], body)
             if path == "/api/scenario/run":
                 return app.run(body)
+            if path == "/api/scenario/run_all":
+                return app.run_all(body)
             if path == "/api/scenario/stop":
                 return 200, app.stop_run()
             if path == "/api/scenario/open":

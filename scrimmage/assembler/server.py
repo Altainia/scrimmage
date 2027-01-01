@@ -583,12 +583,20 @@ Scenario (`/api/scenario/*`; 404 while no scenario is open, except /api/scenario
         code isn't built (checked first), or with field "start/unpicked" as /api/live/start's while the robot
         has no start and the scenario's [range] gives none; 409 when a run is already in progress (or a stale
         version).
+  POST /api/scenario/run_all       -> Run all in this folder (batch_runs.py): every scenario file (classify) directly
+        in the open scenario's folder, as saved, several at once as `scrimmage run <folder>/*.toml` runs them.
+        {ok: true, files: N}; 200 {ok: false, errors} when the folder has none or can't be read; 409 while a run or
+        another Run all is in progress.
   POST /api/scenario/stop          -> {ok: true}; asks the current run (if any) to stop, also while its robot
-        program is starting (the robot program is killed). Closing the editor stops a run the same way.
+        program is starting (the robot program is killed), and stops Run all (the waiting files don't start).
+        Closing the editor stops a run and Run all the same way.
   GET  /api/scenario/runs[?since=N] -> {version, runs: [{id, state: running|passed|failed|error|stopped, step,
-        step_name, t, total_t, console, report, out_dir}]} newest first (this session's last 10). Long-polls like
-        the state routes.
-  GET  /api/scenario/run/<id>/<file> -> a file from that run's folder (report.md, report.json, screenshots, ...);
+        step_name, t, total_t, console, report, out_dir}], batch} newest first (this session's last 10). batch:
+        null before any Run all, else the latest: {id, folder, display_folder, running, stopped, jobs, passed,
+        items: [{path, name, state: waiting|running|passed|failed|error|stopped, why: the reason it couldn't run
+        or null, run: a run as in runs (null when none started)}]} in name order. Long-polls like the state routes.
+  GET  /api/scenario/run/<id>/<file> -> a file from that run's folder (a single Run's or Run all's: report.md,
+        report.json, screenshots, ...);
         404 for anything outside it or an unknown run. Like every /api/* route it needs the X-Scrimmage-Token header
         (never a query parameter), so the page fetches images into blob: URLs and shows text files as text.
 
@@ -793,6 +801,7 @@ from .bench_session import BenchSession, SessionError
 from .doc import ConfigDoc
 from .http_handler import _Handler, _Server
 from .live import LiveManager
+from .batch_runs import BatchRuns
 from .runs import RunManager
 from .server_common import FRAME_PERIOD, STATE_PERIOD, ApiError, classify, fit_idea
 # re-exported: __main__ imports remember_opened from here, examples/blocks/ladder_climber _chassis_root_body
@@ -864,8 +873,11 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
         self._watch_frame = self._watch_state = -math.inf
         self._watch_seq = 0
         # runs go where `scrimmage run` puts them: runs/ in the working directory
-        self.runs = RunManager(self._runs_changed, runs_dir=Path(runs_dir) if runs_dir else self.cwd / "runs",
+        runs_dir = Path(runs_dir) if runs_dir else self.cwd / "runs"
+        self.runs = RunManager(self._runs_changed, runs_dir=runs_dir,
                                simlock=self.simlock, watch=self._watch_run)
+        # Run all in this folder: the open scenario's folder, several at once, reports beside the single Run's
+        self.batch = BatchRuns(self._runs_changed, runs_dir, self.simlock)
         # the Bench tab's runs, sweeps, compares and galleries: one worker thread, jobs in order
         self.bench_jobs = BenchJobs(self.simlock, lambda: self.bench)
         # the robot code panel's fixes (a Gradle build, ...): one at a time on one worker thread, never under _lock
@@ -1100,6 +1112,7 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
         if self.test is not None:
             self.test.close()
         self.runs.stop()
+        self.batch.stop()
         self.live.shutdown()
         if self._httpd is not None:
             self._httpd.shutdown()
@@ -1113,6 +1126,9 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
         if not self.runs.join(30):
             self.runs.kill_robots()
             self.runs.join(5)
+        if not self.batch.join(35):     # each run process has 30 s to end its run, then it is killed
+            self.batch.kill()
+            self.batch.join(5)
         if not self.live.join(30):
             self.live.kill_robots()
             self.live.join(5)

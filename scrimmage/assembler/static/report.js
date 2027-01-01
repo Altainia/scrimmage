@@ -4,6 +4,11 @@
 // click-to-enlarge and contact sheets; the report folder), and this session's recent runs. It also sets the
 // timeline's last-run dots (sc.stepStatus) from the newest finished run.
 //
+// Run all in this folder (POST /api/scenario/run_all): every scenario file in the open scenario's folder, several at
+// once as `scrimmage run <folder>/*.toml` runs them; the list (the runs poll's `batch`) fills in one line per file as
+// each finishes, and a finished line opens that scenario's report (another scenario opens in the tab first, through
+// scenario.js openScenario and its unsaved-change guard). Stop stops it too.
+//
 // Watch (while a run is going): the live 3D view (live3d.js, model from /api/scenario/view) moved by the run's frames
 // (source 1) from the page's one stream (livestream.js sharedStream); it goes away when the run ends.
 //
@@ -12,21 +17,25 @@
 
 import { h, $, api, apiFile, notice, serial } from "./app.js";
 import { units } from "./units.js";
-import { sc, selectStep, rerenderTimeline } from "./scenario.js";
+import { sc, selectStep, rerenderTimeline, openScenario } from "./scenario.js";
 import { sharedStream } from "./livestream.js";
 import { t, tn, live, liveAttr, onChange, i18n } from "./i18n.js";
 
 export const runs = {
   version: null,   // /api/scenario/runs version
   list: null,      // newest first
-  viewId: null,    // the run shown (null: the newest)
+  viewId: null,    // the run shown (null: the newest); a Run all run's id shows that one
   errors: [],      // why the last Run was refused
+  batch: null,     // Run all in this folder: the runs poll's batch (null before the first)
 };
 
 const IMAGE = /\.(png|jpe?g)$/i;
 const TEXT = /\.(md|txt|log|json)$/i;
 // a run's state (a key) in words
 const STATE_LABEL = () => ({ running: t("Running"), passed: t("Passed"), failed: t("Failed"), error: t("Error"), stopped: t("Stopped") });
+// a Run all line's state in words
+const BATCH_LABEL = () => ({ waiting: t("Waiting"), running: t("Running"), passed: t("Passed"), failed: t("Failed"), error: t("Couldn't run"),
+  stopped: t("Stopped") });
 const SPEEDS = [["", () => t("the scenario's")], ["1", () => t("1× (real time)")], ["0.5", () => "0.5×"], ["0.25", () => "0.25×"],
   ["2", () => "2×"], ["max", () => "max"]];
 
@@ -41,6 +50,8 @@ function build() {
   // built once: its fixed words write themselves again on a language change (live)
   el.run = h("button", { type: "button", id: "run-btn", class: "btn btn-primary run-btn", onclick: startRun }, live(() => t("▶ Run")));
   el.stop = h("button", { type: "button", id: "run-stop", class: "btn btn-danger", disabled: true, onclick: stopRun }, live(() => t("■ Stop")));
+  el.runAll = liveAttr(h("button", { type: "button", id: "run-all-btn", class: "btn run-all-btn", onclick: startRunAll },
+    live(() => t("Run all in this folder"))), "title", () => t("Run every scenario file in this scenario's folder, as saved"));
   el.speed = liveAttr(h("select", { id: "run-speed" }, ...SPEEDS.map(([v, label]) => h("option", { value: v }, v ? live(label) : label()))),
     "aria-label", () => t("Speed for this run"));
   el.why = h("p", { id: "run-why", class: "hint" });
@@ -51,6 +62,10 @@ function build() {
   el.progress = h("section", { id: "run-progress", class: "run-sec", hidden: true });
   el.report = h("section", { id: "run-report", class: "run-sec", hidden: true });
   el.list = h("ol", { id: "run-list", class: "run-list" });
+  el.allHead = h("h3", { class: "run-h", id: "run-all-title" });
+  el.allSummary = h("p", { id: "run-all-summary", class: "run-all-summary", role: "status" });
+  el.allList = h("ol", { id: "run-all-list", class: "run-list", "aria-labelledby": "run-all-title" });
+  el.all = h("section", { id: "run-all", class: "run-sec", hidden: true }, el.allHead, el.allSummary, el.allList);
   el.recent = h("section", { id: "run-recent", class: "run-sec", hidden: true },
     h("h3", { class: "run-h" }, live(() => t("Recent runs"))), el.list);
   el.empty = h("p", { class: "empty empty-run" }, live(() => t("Run the scenario to see each check pass or fail, with screenshots.")));
@@ -58,9 +73,10 @@ function build() {
     h("h2", { class: "col-title" }, live(() => t("Run", { context: "noun" }))),
     h("div", { class: "run-controls" },
       h("div", { class: "row run-buttons" }, el.run, el.stop, el.watch),
+      el.runAll,
       h("label", { class: "run-speed", for: "run-speed" }, h("span", { class: "muted" }, live(() => t("Speed"))), el.speed),
       el.why, el.errors),
-    h("div", { id: "run-body", class: "scroll" }, el.watchView, el.empty, el.progress, el.report, el.recent));
+    h("div", { id: "run-body", class: "scroll" }, el.watchView, el.empty, el.all, el.progress, el.report, el.recent));
   root.hidden = false;
 }
 
@@ -94,6 +110,31 @@ async function startRun() {
   if (await pickStart()) await startRun();
 }
 
+// Run all in this folder: the files as saved (every accepted edit already is); refused while a run goes
+async function startRunAll() {
+  runs.errors = [];
+  el.runAll.disabled = true;
+  await serial(async () => {   // after any queued edits, so the open scenario's file has them
+    const { status, data } = await api("POST", "/api/scenario/run_all", {});
+    if (status === 200 && data.ok) { await loadRuns(); return; }
+    const errors = data.errors && data.errors.length ? data.errors : [{ field: "status", message: data.error || t("the server answered {status}", { status }) }];
+    if (status === 409) notice(errors.map((e) => e.message).join("; "), "warn");
+    else runs.errors = errors;
+  });
+  renderControls();
+}
+
+// A Run all line: the report of its run (its scenario opened in the tab first when another is open); a file that
+// couldn't run has none, so its scenario opens to be fixed.
+async function openBatchLine(item) {
+  if (!(await openScenario(item.path))) return;
+  if (item.run) {
+    runs.viewId = item.run.id;
+    render();
+    el.report.scrollIntoView({ block: "nearest" });
+  }
+}
+
 async function stopRun() {
   el.stop.disabled = true;
   let why = null;
@@ -105,7 +146,7 @@ async function stopRun() {
   }
   if (why !== null) {
     notice(t("Couldn't stop the run: {why}", { why }), "error");
-    el.stop.disabled = !running();
+    el.stop.disabled = !running() && !batchRunning();
   }
 }
 
@@ -182,13 +223,17 @@ function apply(data) {
   if (runs.list && data.version === runs.version) return;
   runs.version = data.version;
   runs.list = data.runs || [];
-  if (runs.viewId && !runs.list.some((r) => r.id === runs.viewId)) runs.viewId = null;
+  runs.batch = data.batch || null;
+  if (runs.viewId && !runs.list.some((r) => r.id === runs.viewId) && !batchRuns().some((r) => r.id === runs.viewId)) runs.viewId = null;
   render();
   updateStepStatus();
 }
 
 const running = () => !!(runs.list && runs.list.some((r) => r.state === "running"));
-const shown = () => (runs.list || []).find((r) => r.id === runs.viewId) || (runs.list || [])[0] || null;
+const batchRunning = () => !!(runs.batch && runs.batch.running);
+const batchRuns = () => (runs.batch ? runs.batch.items.map((i) => i.run).filter(Boolean) : []);
+const shown = () => (runs.list || []).find((r) => r.id === runs.viewId) || batchRuns().find((r) => r.id === runs.viewId)
+  || (runs.list || [])[0] || null;
 
 // A dot for step i only when the newest finished run reported a step i of the same name (after a reorder, an
 // insert or a rename the run's results no longer line up with the steps); none for a step cut short by Stop.
@@ -214,6 +259,7 @@ export function render() {
   el.empty.hidden = !!r;
   renderProgress(r);
   renderReport(r);
+  renderBatch();
   renderList();
   dropBlobs();
 }
@@ -221,15 +267,18 @@ export function render() {
 function renderControls() {
   if (!el.run) return;
   const s = sc.state;
-  const busy = running();
+  const busy = running(), all = batchRunning();
   const nerr = s ? s.errors.length : 0;
   let why = "";
   if (!s) why = t("Loading…");
   else if (s.read_only) why = t("Read-only: {why}", { why: s.read_only_reason });
   else if (nerr) why = tn("Fix the error in the scenario before running it.", "Fix the {count} errors in the scenario before running it.", nerr);
   else if (busy) why = t("A run is in progress.");
-  el.run.disabled = busy || !s || !!s.read_only || nerr > 0;
-  el.stop.disabled = !busy;
+  else if (all) why = t("Run all is running this folder's scenarios.");
+  el.run.disabled = busy || all || !s || !!s.read_only || nerr > 0;
+  // Run all runs the files as saved, whatever the open one's errors (a file that can't run says why in the list)
+  el.runAll.disabled = busy || all || !s;
+  el.stop.disabled = !busy && !all;
   renderWatch();
   el.why.textContent = why;
   el.why.hidden = !why;
@@ -445,6 +494,33 @@ function filesBlock(r) {
     files.length ? h("div", { class: "rp-file-list" }, ...files.map((name) => TEXT.test(name)
       ? h("button", { type: "button", class: "btn btn-small", onclick: () => showText(r, name) }, name)
       : h("span", { class: "rp-file muted", text: name }))) : null);
+}
+
+// The Run all list: one line per file, its state (and why it couldn't run), filling in as each finishes.
+function renderBatch() {
+  const b = runs.batch;
+  el.all.hidden = !b;
+  if (!b) return;
+  el.allHead.textContent = t("All in {folder}", { folder: b.display_folder });
+  const done = b.items.filter((i) => !["waiting", "running"].includes(i.state)).length;
+  el.allSummary.textContent = b.running
+    ? t("{done} of {count} finished…", { done, count: b.items.length })
+    : b.stopped ? tn("Stopped: {passed} of {count} scenario passed", "Stopped: {passed} of {count} scenarios passed", b.items.length, { passed: b.passed })
+      : tn("{passed} of {count} scenario passed", "{passed} of {count} scenarios passed", b.items.length, { passed: b.passed });
+  const cur = shown();
+  el.allList.replaceChildren(...b.items.map((item) => {
+    const finished = !["waiting", "running"].includes(item.state);
+    const here = !!(cur && item.run && cur.id === item.run.id);
+    return h("li", { dataset: { name: item.name, state: item.state } },
+      h("button", { type: "button", class: `run-item run-all-item${here ? " current" : ""}`, "aria-current": here ? "true" : null,
+        disabled: !finished || (!item.run && item.state !== "error") ? true : null,
+        title: item.run ? t("Show this scenario's report") : item.state === "error" ? t("Open this scenario") : null,
+        onclick: () => openBatchLine(item) },
+        h("span", { class: `run-chip run-chip-${item.state}`, text: BATCH_LABEL()[item.state] || item.state }),
+        h("span", { class: "run-item-id", text: item.name, title: item.path }),
+        h("span", { class: "muted run-item-t", text: item.run && finished ? `${t2(item.run.total_t)} s` : "" }),
+        item.why ? h("span", { class: "run-all-why", text: item.why }) : null));
+  }));
 }
 
 function renderList() {

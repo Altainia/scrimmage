@@ -19,7 +19,7 @@ from ..scenario_runner import UNSET
 from .live import FRAME_HEAD, AlreadyLive, LiveError, RecordingTaken, UnsavedRecording
 from .recorder import RecordingError, RecordingExists
 from .runs import RunBusy
-from .server_common import POLL_SECONDS, FRAME_PERIOD, STATE_PERIOD, ApiError, _no_program, _unpicked
+from .server_common import POLL_SECONDS, FRAME_PERIOD, STATE_PERIOD, ApiError, _no_program, _unpicked, classify
 from .simlock import SimBusy
 
 
@@ -67,10 +67,35 @@ class LiveMixin:
             return 200, {"ok": False, "errors": [{"field": "status", "message": str(e)}]}
         return 200, {"ok": True, "id": run_id}
 
+    def run_all(self, body: dict) -> tuple[int, dict]:
+        """Run all in this folder: every scenario file in the open scenario's folder, as saved (issue 185)."""
+        with self._lock:
+            sc = self._need_scenario()
+            folder = sc.path.parent.resolve()
+        if self.runs.running:
+            raise ApiError(409, i18n.t("a scenario run is in progress; stop it first"))
+        try:
+            files = sorted((p for p in folder.glob("*.toml") if p.is_file() and classify(p) == "scenario"),
+                           key=lambda p: (p.name.casefold(), p.name))
+        except OSError as e:
+            return 200, {"ok": False, "errors": [{"field": "status", "message": i18n.t(
+                "can't read {path}: {why}", path=self._display(folder), why=e.strerror or e)}]}
+        if not files:   # the open scenario was deleted or renamed since, and it was the only one
+            return 200, {"ok": False, "errors": [{"field": "status", "message": i18n.t(
+                "There is no scenario file in {folder}.", folder=self._display(folder))}]}
+        shown = self._display(folder)
+        try:
+            self.batch.start(folder, files, folder.name if shown == "." else shown)
+        except RunBusy as e:
+            raise ApiError(409, str(e)) from None
+        return 200, {"ok": True, "files": len(files)}
+
     def stop_run(self) -> dict:
+        """Stop: the single Run going, and Run all's runs."""
         with self._lock:
             self._need_scenario()
         self.runs.stop()
+        self.batch.stop()
         return {"ok": True}
 
     def wait_runs(self, since: int | None) -> dict:
@@ -80,6 +105,9 @@ class LiveMixin:
         with self._runs_cond:
             while True:
                 r = self.runs.runs()
+                # one version for both: each only grows, so their sum changes whenever either does
+                r["version"] += self.batch.version
+                r["batch"] = self.batch.state()
                 if since is None or r["version"] != since or time.monotonic() >= end:
                     return r
                 self._runs_cond.wait(1.0)
@@ -88,7 +116,7 @@ class LiveMixin:
         with self._lock:
             self._need_scenario()
         run_id, _, name = rest.partition("/")
-        p = self.runs.file(run_id, name) if run_id and name else None
+        p = (self.runs.file(run_id, name) or self.batch.file(run_id, name)) if run_id and name else None
         if p is None:
             raise ApiError(404, i18n.t("no such run file"))
         return p

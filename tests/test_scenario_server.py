@@ -515,7 +515,7 @@ def _wait_run(c, rid, timeout=60):
 def test_run_stop_runs_and_run_files(served, tmp_path):
     path = fake_scenario(tmp_path)
     c = served(path)
-    assert c.get("/api/scenario/runs")[1] == {"version": 0, "runs": []}
+    assert c.get("/api/scenario/runs")[1] == {"version": 0, "runs": [], "batch": None}
     st, r = c.post("/api/scenario/run", {"speed": "max"})
     assert st == 200 and r["ok"] is True
     rid = r["id"]

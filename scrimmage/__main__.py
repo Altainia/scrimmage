@@ -26,6 +26,7 @@ from .i18n import languages
 from .lockstep import DEFAULT_STEP, parse_speed
 from .robot_process import RobotProcess
 from .scenario import ScenarioError, load_scenario, runs_folder, validate
+from .scenario_batch import CantRun as _CantRun, default_jobs, runs_alone as _runs_alone
 from .scenario_runner import REAL_DS_REFUSED, UNSET, run_scenario
 from .settings import SYSTEMS, set_language_override, set_override
 from . import tomltext
@@ -38,11 +39,6 @@ REAL_DS_HAND_START = ("the FRC Driver Station drives this robot: start the robot
                       "  RobotPy: add --ds-socket after sim (python -m robotpy sim --ds-socket --ws-client)\n"
                       "  Java: add wpi.sim.addDriverstation() to build.gradle (under scrimmage's init script, set "
                       "SCRIMMAGE_DS_SOCKET=1 instead)")
-
-
-def default_jobs() -> int:
-    """How many scenarios `scrimmage run` runs at once by default: half this computer's cores, at least 1."""
-    return max(1, (os.cpu_count() or 2) // 2)
 
 
 def _jobs(text: str) -> int:
@@ -1404,10 +1400,8 @@ def _run(args, ap) -> int:
         except _CantRun as e:   # --one-of-several: worded as among several (_run_parallel starts it so)
             print(i18n.t("scrimmage: {path}: {problem}", path=args.scenario[0], problem=e), file=sys.stderr)
             return 2
-    jobs = args.jobs if args.jobs is not None else default_jobs()
-    from . import simslots
-    if jobs > 1 and simslots.one_address():
-        jobs = 1     # macOS: robot programs have one NetworkTables address, so one simulation at a time
+    from .scenario_batch import jobs as _jobs_at_once
+    jobs = _jobs_at_once(args.jobs)   # 1 on macOS: robot programs have one NetworkTables address there
     if jobs > 1:
         codes = _run_parallel(args, jobs)
     else:
@@ -1438,10 +1432,6 @@ def _run(args, ap) -> int:
     return max(codes)
 
 
-class _CantRun(Exception):
-    """A scenario among several that can't be loaded: reported, and the others still run."""
-
-
 def _report_dirs(args) -> list[Path]:
     """Each scenario's report folder: <out>/<stem> with --out, else runs/<stem>-<timestamp>; a stem met again gets
     -2, -3, ... (they start at once, so the same second)."""
@@ -1455,29 +1445,6 @@ def _report_dirs(args) -> list[Path]:
         stems.add(stem)
         dirs.append(args.out / stem if args.out is not None else runs_folder(Path("runs")) / f"{stem}-{when}")
     return dirs
-
-
-def _runs_alone(path: Path, sim_mode: str | None) -> bool:
-    """Should this scenario run by itself, with no other at once? Its robot must run alone (simslots: Phoenix 6
-    devices, a robot program serving NetworkTables on every address), or runs in real time, which other simulations
-    would slow. _CantRun when the file doesn't load."""
-    from .scenario_runner import config_for
-    from .session import alone_reason, lockstep_platform
-    try:
-        scenario = load_scenario(path)
-        config = config_for(scenario, load_config(scenario.config_path))
-        set_sim_mode(config, sim_mode)
-    except (ScenarioError, ConfigError, ValueError) as e:
-        raise _CantRun(str(e)) from None
-    if alone_reason(config, real_ds=False) is not None:
-        return True
-    rp = config.robot_program
-    language = robot_language(rp.command)
-    lockstep = lockstep_platform() is not None and (
-        (language == "python" and "--scrimmage-lockstep" in rp.command)
-        or (language == "java" and any("scrimmage.init.gradle" in c for c in rp.command))
-        or (language is None and "--lockstep" in rp.command))    # the test suite's fake robot
-    return not lockstep
 
 
 def _child_command(args, path: Path, out: Path) -> list[str]:
