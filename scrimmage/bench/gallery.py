@@ -19,13 +19,13 @@ from datetime import date
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from .. import i18n, units
 from ..i18n import t
 from ..measure.labels import marked
 from .compare import idea_labels, metrics
-from .pictures import PICTURE_TRACE_HZ, path_picture
+from .pictures import INK, PICTURE_TRACE_HZ, _font, path_picture
 from .report import headlines, uncalibrated
 from .run import BenchResult, BenchRunError, run_bench
 from .spec import BenchError, load_bench
@@ -36,20 +36,64 @@ GUTTER = 12                  # px between pictures
 GALLERY_SIZE = (1280, 720)   # each idea's picture in the gallery
 
 
+KEPT_INK = (120, 60, 150)    # a kept run's panel: its frame and "kept <date>" badge
+
+
+@dataclass
+class KeptPicture:
+    """A kept run in compare_picture: drawn from the side path picture it stored, not run again (#390)."""
+    name: str                 # its idea's name
+    label: str                # the name it was kept under, may be ""
+    when: str                 # when it ran, as compare.csv writes it
+    path: Path                # its stored path_side.png
+
+
+def _kept_panel(k: KeptPicture, width: int, height: int) -> Image.Image:
+    """A kept run's stored side path picture fitted to the panel (the pictures are 16:9, as the panel), framed and
+    badged "<label>: kept <date>" (the name it was kept under and when it ran, as its compare table row); a panel
+    saying so when it stored no readable picture (a run without GL)."""
+    u = height / 720.0
+    try:
+        with Image.open(k.path) as im:
+            panel = im.convert("RGB").resize((width, height), Image.Resampling.LANCZOS)
+    except (OSError, ValueError, Image.DecompressionBombError):
+        panel = Image.new("RGB", (width, height), (240, 242, 246))
+        draw = ImageDraw.Draw(panel)
+        name = t("{name}: {label}", name=k.name, label=k.label) if k.label else k.name
+        draw.text((width / 2, height / 2 - 30 * u), name, font=_font(int(38 * u)), fill=INK, anchor="mm")
+        draw.text((width / 2, height / 2 + 30 * u), t("No picture was kept with this run."), font=_font(int(28 * u)),
+                  fill=(70, 70, 85), anchor="mm")
+    draw = ImageDraw.Draw(panel)
+    line = max(3, int(8 * u))
+    draw.rectangle([0, 0, width - 1, height - 1], outline=KEPT_INK, width=line)
+    badge = t("{label}: kept {date}", label=k.label, date=k.when) if k.label else t("kept {date}", date=k.when)
+    font = _font(int(28 * u))
+    x, y = width - line - 12 * u, line + 10 * u
+    box = draw.textbbox((x, y), badge, font=font, anchor="rt")
+    draw.rectangle([box[0] - 10 * u, box[1] - 6 * u, box[2] + 10 * u, box[3] + 6 * u], fill=KEPT_INK)
+    draw.text((x, y), badge, font=font, fill=(255, 255, 255), anchor="rt")
+    return panel
+
+
 @i18n.for_people()
 def compare_picture(results: list[BenchResult], width: int = COMPARE_SIZE[0],
-                    height: int = COMPARE_SIZE[1]) -> np.ndarray:
-    """The side path pictures in a grid, side by side, up to COMPARE_COLUMNS to a row (RGB, uint8). Each keeps its own
-    scale bar: the pictures are framed one by one, so equal sizes on screen are not equal sizes in meters."""
-    if not results:
+                    height: int = COMPARE_SIZE[1], kept: list[KeptPicture] | None = None) -> np.ndarray:
+    """The side path pictures in a grid, side by side, up to COMPARE_COLUMNS to a row (RGB, uint8): each result's,
+    then each kept run's stored one (_kept_panel), the compare table's row order. Each keeps its
+    own scale bar: the pictures are framed one by one, so equal sizes on screen are not equal sizes in meters."""
+    kept = kept or []
+    count = len(results) + len(kept)
+    if not count:
         raise ValueError("compare_picture needs at least one result")
-    cols = min(len(results), COMPARE_COLUMNS)
-    nrows = math.ceil(len(results) / cols)
+    cols = min(count, COMPARE_COLUMNS)
+    nrows = math.ceil(count / cols)
     sheet = Image.new("RGB", (cols * width + (cols - 1) * GUTTER, nrows * height + (nrows - 1) * GUTTER),
                       (200, 204, 212))
-    for i, r in enumerate(results):
+    panels = [lambda r=r: Image.fromarray(path_picture(r, "side", width, height)) for r in results] \
+        + [lambda k=k: _kept_panel(k, width, height) for k in kept]
+    for i, panel in enumerate(panels):
         x, y = (i % cols) * (width + GUTTER), (i // cols) * (height + GUTTER)
-        sheet.paste(Image.fromarray(path_picture(r, "side", width, height)), (x, y))
+        sheet.paste(panel(), (x, y))
     return np.asarray(sheet)
 
 

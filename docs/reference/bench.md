@@ -982,8 +982,9 @@ scrimmage bench gallery examples/bench/hood_shapes                # one HTML pag
   pictures side by side, three to a row) to `<first file's folder>/compare-results/` or `--out`. Each picture keeps
   its own scale bar. The Bench tab's **Compare** can also take [kept runs](../guide/bench-tab.md#keeping-a-run): their
   stored numbers are rows after the ideas', nothing run for them, and `compare.json` beside `compare.csv` marks those
-  rows (a number a kept run doesn't store is an empty cell in `compare.csv`). The command line compares bench files
-  only.
+  rows (a number a kept run doesn't store is an empty cell in `compare.csv`). In `compare.png` each kept run is the
+  `path_side.png` it kept, after the ideas' pictures in the table's order, framed and marked "kept <date and time it
+  ran>" (the name it was kept under first, when it has one). The command line compares bench files only.
 - **gallery** runs every `*.toml` in the folder once (not subfolders, nor a `.fit.toml`; `[sweep]` is ignored) and writes
   `<folder>/gallery.html` (or `--out`): each idea's author, idea line, picture and headlines, then a table of them
   all. The pictures are inside the file, so it opens with no server and can be emailed on its own. A file that

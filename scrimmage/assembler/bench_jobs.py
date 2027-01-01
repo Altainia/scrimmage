@@ -592,8 +592,8 @@ def fit_robots(s: BenchSession, file) -> dict:
 def _compare_job(files: list[Path], out: Path, kept: list[dict] | None = None) -> None:
     """`bench compare`: compare.csv and compare.png, the first idea's piece, each idea's own feed. Each of `kept`
     (BenchJobs._kept_entry) is a row after the ideas' from its stored numbers, nothing run for it (an empty cell for
-    a number it doesn't store); compare.json marks those rows (COMPARE_MARKS). The picture is the ideas' alone, none
-    when only kept runs are compared."""
+    a number it doesn't store); compare.json marks those rows (COMPARE_MARKS). The picture draws every row, in the
+    table's order: a kept run's from the side path picture it stored (#390)."""
     from PIL import Image
 
     from ..bench import compare, gallery
@@ -605,17 +605,18 @@ def _compare_job(files: list[Path], out: Path, kept: list[dict] | None = None) -
         if files else []
     rows = compare.rows([({"idea": n}, r) for n, r in zip(compare.idea_labels(results), results)])
     marks: list[dict | None] = [None] * len(rows)
+    pictures: list[gallery.KeptPicture] = []
     for k in kept:
         row, missing = compare.stored_metrics(_numbers(Path(k["out"]))[0])
         when = time.strftime("%Y-%m-%d %H:%M", time.localtime(k["ran"])) if _number(k["ran"]) else "?"
         name = i18n.t("{name}: {label}", name=k["name"], label=k["label"]) if k["label"] else k["name"]
         rows.append(({"idea": i18n.t("{name} (kept {when})", name=name, when=when)}, compare.Row(row)))
+        pictures.append(gallery.KeptPicture(k["name"], k["label"], when, Path(k["out"]) / "path_side.png"))
         marks.append({"kept": {x: k[x] for x in ("id", "file", "name", "label", "ran")}, "missing": missing})
     out.mkdir(parents=True, exist_ok=True)
     report.write_csv(rows, out / "compare.csv", compare.BENCH_METRICS)
     (out / COMPARE_MARKS).write_text(json.dumps({"rows": marks}, indent=1) + "\n", encoding="utf-8")
-    if results:
-        Image.fromarray(gallery.compare_picture(results)).save(out / "compare.png")
+    Image.fromarray(gallery.compare_picture(results, kept=pictures)).save(out / "compare.png")
 
 
 def _gallery_job(folder: Path, out: Path) -> None:

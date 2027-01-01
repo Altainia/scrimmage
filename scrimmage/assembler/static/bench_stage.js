@@ -107,8 +107,8 @@ function renderTable(result) {
   const note = $("#bench-table-note");
   note.hidden = !anyKept;
   note.textContent = !anyKept ? ""
-    : marks.some((m) => !m) ? t("The rows marked kept are stored numbers from when they ran, not run again; the others ran for this comparison, and the picture is theirs.")
-      : t("Every row is a kept run's stored numbers from when it ran: nothing was run again.");
+    : marks.some((m) => !m) ? t("The rows marked kept are stored numbers from when they ran, not run again; the others ran for this comparison. In the picture, a kept run is the picture it kept, marked kept.")
+      : t("Every row is a kept run's stored numbers and picture from when it ran: nothing was run again.");
 }
 
 // What changed since the idea's last run, from summary.json's numbers (SI; the server never sends words for them):
