@@ -1444,28 +1444,31 @@ You can check the answer with a tag or a part you know. Blue tags 15 and 16 are 
 wall, at x = 4.64, and their mounts (`GE-24220_GE-24220 Tag15`) are at x = 3.62 in the file: 8.27 - 3.62 = 4.65.
 
 **4. Write the element.** The STAGE's frame (`GE-24210`) holds 282 pieces. Most of them are washers, bolts, nuts and
-rivets, and they make up 113 000 of its 176 600 triangles. A `select` is a list of globs and has no way to leave a
-piece out ([#264](https://github.com/Altainia/scrimmage/issues/264)), so you pick the pieces you want by name instead. In `--json` or `cad list --match "*GE-24210*"`, the structure is the
-tubes and plates `FE-01003-01`, `FE-01002-01`, `FE-01012-01`, the `FE-01020` brackets and the `GE-24211` pieces:
+rivets, and they make up 113 000 of its 176 600 triangles. `cad list --match "*GE-24200_Blue/GE-24210/*"` shows them:
+the structure is the tubes and plates `FE-01003-01`, `FE-01002-01`, `FE-01012-01`, the `FE-01020` brackets and the
+`GE-24211` pieces (30 in all). The rest is hardware (`washer_flat_.625_washer_flat_.625`, the
+`hex_.625_11_2.00_92620A802` bolts, `hexnut_.625_11_hexnut_.625_11`, `nut_chassis_.625_11`, `rivet_.1875_.126-.25`),
+24 `Connection Plate _ TS Standard` pieces and the small `Hook_4_16` and `Hook_4_24` pieces. So `select` takes the whole frame and `exclude` leaves out everything that isn't structure:
 
 ```toml
 [[element]]
 name = "stage_blue_frame"
 kind = "mesh"
 file = "cad/FE-2024.STEP"                    # relative to the range file
-select = [                                   # the frame's structure, no bolts, washers, nuts or rivets (30 pieces)
-  "*GE-24200_Blue/GE-24210/FE-01003*/FE-01003-01*",
-  "*GE-24200_Blue/GE-24210/FE-01002*/FE-01002-01*",
-  "*GE-24200_Blue/GE-24210/FE-01012*/FE-01012-01*",
-  "*GE-24200_Blue/GE-24210/FE-01021*/FE-01020/FE-01020-0*",
-  "*GE-24200_Blue/GE-24210/GE-24211/*",
+select = ["*GE-24200_Blue/GE-24210/*"]       # the blue STAGE's frame (282 pieces)
+exclude = [                                  # leave out its bolts, washers, nuts, rivets, plates and hooks (30 left)
+  "washer*", "hex*", "*nut*", "rivet*", "Connection Plate*", "Hook*",
 ]
 rpy_deg = [90, 0, 180]                       # Y-up file, and its +x is toward the blue wall
 pos = [8.2705, 4.1055, 0]                    # the file's origin is the field's middle
 ```
 
-Use the full key, with the assembly's name before the piece, so a glob on a name like `FE-01003-01` can't also take
-the red STAGE's piece of the same name. (`cad list` says `×N` when pieces share a name.) The 30 pieces are 63 000
+A piece is taken when it fits a `select` glob and no `exclude` glob. `exclude` globs work as `select`'s do: on a
+piece's name or its full key, case-sensitive. An `exclude` that leaves nothing is an error, and an `exclude` glob that
+fits none of the selected pieces is a warning (check its spelling).
+
+Use the full key, with the assembly's name before the piece, so the `select` can't also take the red STAGE's pieces
+of the same names. (`cad list` says `×N` when pieces share a name.) The 30 pieces are 63 000
 triangles. The whole STAGE is more than the limit of 200 000 triangles, so it needs to be split into several elements anyway.
 The CHAINS are optional. The range's own `chain_*` chains and its `[climb]` are what a robot climbs on, so a CHAIN from
 the CAD is only a rigid look-alike that overlaps them. If you want one anyway, give each its own element

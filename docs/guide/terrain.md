@@ -52,7 +52,7 @@ drive wheel on an element's ground surface (a bump, a ramp, a platform, a ground
 | `hinged` | a panel (a box, or a disc) on a hinge along one of its edges or through its center, with stops, a spring, damping and a breakaway: a door, a flap, a drawbridge, a spinning wheel | see [Moving elements](#moving-elements-hinged-and-sliding) |
 | `sliding` | a box on a straight slide, with stops, a spring, damping and a breakaway: a portcullis, a touchpad, a spring peg | see [Moving elements](#moving-elements-hinged-and-sliding) |
 | `chain` | a chain hung between two fixed ends, sagging to a low point (2024's STAGE CHAINS): a hold to climb, as a bar is, that sags and swings under a robot | `center` (its low point), `yaw_deg` (along the chain), `span` (end to end), `top` (the ends' height), `low` (the low point's height, unloaded), `diameter` (across the links), `level` (a `[climb]` level). All but `level` are required. No `friction`: see [Chains](#chains) |
-| `mesh` | a static shape from a CAD file: a wall, the STAGE's frame, a SUBWOOFER, a bump as it really is | `file`, `select`, `units`, `scale`, `pos`, `rpy_deg`, `ground`, `friction`. No `center` or `yaw_deg`: `pos` and `rpy_deg` place it. See [Mesh elements](#mesh-elements-from-cad) |
+| `mesh` | a static shape from a CAD file: a wall, the STAGE's frame, a SUBWOOFER, a bump as it really is | `file`, `select`, `exclude`, `units`, `scale`, `pos`, `rpy_deg`, `ground`, `friction`. No `center` or `yaw_deg`: `pos` and `rpy_deg` place it. See [Mesh elements](#mesh-elements-from-cad) |
 
 A rod's round free end is rounded and reaches exactly to `tip`. Bars, chains, rods, switches and boxes that aren't ground are structure, not floor: they are drawn and collide, but the terrain
 signals don't count them as the ground (geom group 1, not the ground's 2), so a robot parked under a bar reads the
@@ -152,12 +152,9 @@ about 230 ms, still several times faster than real time. A `bar` stays the cheap
 name = "stage_blue_frame"
 kind = "mesh"
 file = "cad/FE-2024.STEP"          # a .step, .stl or .obj file, or a folder of .stl/.obj files; relative to the range file
-select = [                         # piece names or keys (globs); all pieces when left out
-  "*GE-24200_Blue/GE-24210/FE-01003*/FE-01003-01*",
-  "*GE-24200_Blue/GE-24210/FE-01002*/FE-01002-01*",
-  "*GE-24200_Blue/GE-24210/FE-01012*/FE-01012-01*",
-  "*GE-24200_Blue/GE-24210/FE-01021*/FE-01020/FE-01020-0*",
-  "*GE-24200_Blue/GE-24210/GE-24211/*",
+select = ["*GE-24200_Blue/GE-24210/*"]   # piece names or keys (globs); all pieces when left out
+exclude = [                        # pieces to leave out of those (globs); none when left out
+  "washer*", "hex*", "*nut*", "rivet*", "Connection Plate*", "Hook*",
 ]
 rpy_deg = [90, 0, 180]             # this file is drawn Y-up, and its +x points toward the blue wall
 pos = [8.2705, 4.1055, 0]          # its origin is the field's middle
@@ -170,7 +167,10 @@ work out `rpy_deg` and `pos` for your own file.
 `scrimmage cad list <file>` shows the pieces' names, keys and sizes. The app can't open or check a range file yet
 ([#172](https://github.com/Altainia/scrimmage/issues/172)): `scrimmage cad list` and `scrimmage range check` are command-line only. `select` takes globs (`*?[]`, case-sensitive) on a
 piece's name or its full key, and a glob on an assembly's key takes every piece inside it. A glob that matches nothing
-is an error that names the closest piece names. `units` is only for a file that can't say (an STL or OBJ); a STEP
+is an error that names the closest piece names. `exclude` takes globs by the same rules and leaves out every
+selected piece one of them fits: a piece is used when it fits `select` and no `exclude` glob. An `exclude` that leaves
+no piece is an error that names both lists, and an `exclude` glob that fits none of the selected pieces is a warning.
+`units` is only for a file that can't say (an STL or OBJ); a STEP
 carries its own. `scale` multiplies the file's numbers. `ground = true` makes the shape floor for the
 [terrain signals](#the-terrain-signals), as a box's does; without it the shape is structure. `friction` is the
 surface's, as for the other kinds.
@@ -190,7 +190,7 @@ under it clear). Or build the legs from obstacles and use the CAD for the raised
 
 **The shape.** Each selected piece is split into convex parts by itself (coacd, the same split a `cad` piece uses), and
 the parts are one welded body, `element.<name>`, with a geom `element.<name>.<k>` each. The read of the CAD file and the
-split are cached under the temporary folder (keyed by the file's bytes, `select`, `units` and `scale`), so only the first
+split are cached under the temporary folder (keyed by the file's bytes, `select`, `exclude`, `units` and `scale`), so only the first
 build pays for them (an 88 MB STEP takes about 20 s to read), and moving the element (`pos`, `rpy_deg`) reads nothing.
 Splitting rounds concave detail, which is coacd's known limit: check the shape in the viewer. A piece that can't be made into a solid (not closed, or flat: a sheet body) is left out, with one warning that counts and names them.
 

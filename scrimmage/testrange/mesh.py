@@ -1,16 +1,17 @@
 """A `kind = "mesh"` field element: a static shape from a CAD file (K4 D3).
 
 `file` is a STEP, an STL or OBJ file (or a folder of them), relative to the range file. `select` lists the pieces to
-use, as globs on a piece's name or its key (`scrimmage cad list` shows both); left out, every piece is used. `units`
-(only when the file can't say: an STL or OBJ) and `scale` read the file's numbers as the `cad` piece kind's do. `pos`
-puts the file's origin on the field, after the file is turned by `rpy_deg` (roll x, pitch y, yaw z, fixed axes, as a
-plate's); a file drawn Y-up needs `rpy_deg = [90, 0, 0]`. `ground = true` makes the shape floor for the terrain
-signals, as a box's does.
+use, as globs on a piece's name or its key (`scrimmage cad list` shows both); left out, every piece is used. `exclude`
+lists globs, by the same rules, of pieces to leave out: a piece is used when it fits `select` and no `exclude` glob.
+`units` (only when the file can't say: an STL or OBJ) and `scale` read the file's numbers as the `cad` piece kind's
+do. `pos` puts the file's origin on the field, after the file is turned by `rpy_deg` (roll x, pitch y, yaw z, fixed
+axes, as a plate's); a file drawn Y-up needs `rpy_deg = [90, 0, 0]`. `ground = true` makes the shape floor for the
+terrain signals, as a box's does.
 
-The selected pieces are read once and cached (`MESH_CACHE`, keyed by the file's bytes, `select`, `units` and `scale`),
-then each piece is split into convex parts on its own (`convex_split`), in the file's axes, so moving the element
-(`pos`, `rpy_deg`) re-reads nothing. A piece that isn't a closed solid (a sheet body, a flat piece) can't be split:
-it is left out, and one warning counts and names them. This module imports no CAD reader until a range has a
+The selected pieces are read once and cached (`MESH_CACHE`, keyed by the file's bytes, `select`, `exclude`, `units`
+and `scale`), then each piece is split into convex parts on its own (`convex_split`), in the file's axes, so moving
+the element (`pos`, `rpy_deg`) re-reads nothing. A piece that isn't a closed solid (a sheet body, a flat piece) can't
+be split: it is left out, and one warning counts and names them. This module imports no CAD reader until a range has a
 mesh element.
 """
 
@@ -37,7 +38,8 @@ FIELD_MARGIN = 1.0      # choice: m a selection may be larger than the field bef
 OUTSIDE_WARN = 0.5      # choice: m an element may reach outside the field before range check warns (a wrong pos or
                         # rpy_deg puts a STAGE through the guardrail)
 MESH_CACHE = SHAPED_CACHE / "mesh-elements"
-CACHE_VERSION = 2       # in the cache key: raise it when what is stored changes (2: notes by kind)
+CACHE_VERSION = 3       # in the cache key: raise it when what is stored changes (2: notes by kind; 3: unmatched
+                        # exclude globs)
 
 
 @dataclass(frozen=True, eq=False)
@@ -48,6 +50,7 @@ class Mesh:
     name: str
     file: Path
     select: tuple[str, ...]
+    exclude: tuple[str, ...]
     units: str | None
     scale: float
     pos: tuple[float, float, float]
@@ -127,16 +130,18 @@ def _cap(items, r: _Reader) -> int:
     return triangles
 
 
-def _load(path: Path, select: tuple[str, ...], units: str | None, scale: float, r: _Reader):
-    """(the selection as (key, v, f) in m, the file's axes; the kinds of cad_factor's notes, which cad_note words),
-    and the cache key."""
+def _load(path: Path, select: tuple[str, ...], exclude: tuple[str, ...], units: str | None, scale: float,
+          r: _Reader):
+    """(the selection as (key, v, f) in m, the file's axes; the kinds of cad_factor's notes, which cad_note words; the
+    `exclude` globs that fit none of the selected pieces), and the cache key."""
     if not path.exists():
         raise r.err(i18n.t("file {file} not found; give a path relative to the range file", file=str(path)))
-    digest = _digest(path, json.dumps([list(select), units, scale, CACHE_VERSION]))
+    digest = _digest(path, json.dumps([list(select), list(exclude), units, scale, CACHE_VERSION]))
     cached = _read(MESH_CACHE / f"{digest}.npz", "keys")
     if cached is not None:
         meta, arrays = cached
-        return [(k, arrays[f"v{i}"], arrays[f"f{i}"]) for i, k in enumerate(meta["keys"])], meta["notes"], digest
+        return ([(k, arrays[f"v{i}"], arrays[f"f{i}"]) for i, k in enumerate(meta["keys"])], meta["notes"],
+                meta["unmatched"], digest)
     from ..cad import CadError
     from ..cad.listing import close_names, matches, rows
     from ..cad.source import load_source
@@ -157,20 +162,30 @@ def _load(path: Path, select: tuple[str, ...], units: str | None, scale: float, 
                                    "them all)", glob=repr(glob), file=path.name, command="scrimmage cad list",
                                    names=", ".join(close) if close else i18n.t("none")))
             chosen += [p for p in found if not any(p is c for c in chosen)]
+    unmatched = [glob for glob in exclude if not any(matches(p, glob) for p in chosen)]
+    if exclude:
+        kept = [p for p in chosen if not any(matches(p, glob) for glob in exclude)]
+        if not kept:
+            raise r.err(i18n.t("exclude {exclude} leaves none of the pieces select {select} takes; narrow exclude "
+                               "({command} shows the pieces)", exclude=repr(list(exclude)),
+                               select=repr(list(select)) if select else i18n.t("(every piece)"),
+                               command="scrimmage cad list"))
+        chosen = kept
     items = [(p.key, np.ascontiguousarray(p.v * factor), np.asarray(p.f, dtype=np.int32)) for p in chosen]
     _cap(items, r)              # before the write: an over-cap selection isn't cached
     arrays = {}
     for i, (_, v, f) in enumerate(items):
         arrays[f"v{i}"], arrays[f"f{i}"] = v, f
-    _write(MESH_CACHE / f"{digest}.npz", {"keys": [k for k, _, _ in items], "notes": notes}, arrays)
-    return items, notes, digest
+    _write(MESH_CACHE / f"{digest}.npz", {"keys": [k for k, _, _ in items], "notes": notes, "unmatched": unmatched},
+           arrays)
+    return items, notes, unmatched, digest
 
 
 def selection(path: Path, select: tuple[str, ...], units: str | None, scale: float,
-              r: _Reader) -> list[tuple[str, np.ndarray, np.ndarray]]:
+              r: _Reader, exclude: tuple[str, ...] = ()) -> list[tuple[str, np.ndarray, np.ndarray]]:
     """The selected pieces as (key, vertices, faces) in m, in the file's axes: read from the cache when this file and
     these settings were read before (then no CAD reader is imported)."""
-    return _load(Path(path), tuple(select), units, scale, r)[0]
+    return _load(Path(path), tuple(select), tuple(exclude), units, scale, r)[0]
 
 
 def _split(items, digest: str, r: _Reader):
@@ -217,13 +232,14 @@ def parse_mesh(r: _Reader, name: str, base_dir: Path, size: tuple[float, float])
     file = Path(r.text("file"))
     path = file if file.is_absolute() else Path(base_dir) / file
     select = _text_list(r, "select")
+    exclude = _text_list(r, "exclude")
     units = r.text("units") if r.has("units") else None
     scale = r.num("scale", 1.0, positive=True)
     pos = r.nums("pos", 3, (0.0, 0.0, 0.0))
     rpy_deg = r.nums("rpy_deg", 3, (0.0, 0.0, 0.0))
     friction = r.num("friction", DEFAULT_FRICTION, positive=True)
     ground = _bool(r, "ground", False)
-    items, notes, digest = _load(path, select, units, scale, r)
+    items, notes, unmatched, digest = _load(path, select, exclude, units, scale, r)
     triangles = _cap(items, r)
     every = np.concatenate([placed(v, pos, rpy_deg) for _, v, _ in items])
     low, high = every.min(axis=0), every.max(axis=0)
@@ -237,6 +253,11 @@ def parse_mesh(r: _Reader, name: str, base_dir: Path, size: tuple[float, float])
         raise r.err(i18n.t("has no closed solid among its {count} selected pieces; export closed solids, not "
                            "surfaces", count=len(items)))
     warnings = [cad_note(kind, r, path) for kind in notes]      # worded again in each Language
+    for glob in unmatched:
+        warnings.append(worded(lambda glob=glob: i18n.t(
+            "{path}: {where}: exclude {glob} matches none of the selected pieces, so it leaves nothing out; check "
+            "its spelling ({command} shows the pieces)", path=r.path, where=r.where, glob=repr(glob),
+            command="scrimmage cad list")))
     reach = max(-low[0], -low[1], high[0] - size[0], high[1] - size[1])
     if reach > OUTSIDE_WARN:
         warnings.append(worded(lambda: i18n.t(
@@ -255,7 +276,8 @@ def parse_mesh(r: _Reader, name: str, base_dir: Path, size: tuple[float, float])
     placed_parts = [placed(v, pos, rpy_deg) for v, _ in parts]
     lo = np.min([p.min(axis=0) for p in placed_parts], axis=0)
     hi = np.max([p.max(axis=0) for p in placed_parts], axis=0)
-    return Mesh(name=name, file=path, select=select, units=units, scale=scale, pos=pos, rpy_deg=rpy_deg,
-                friction=friction, ground=ground, parts=tuple((np.asarray(v), np.asarray(f)) for v, f in parts),
+    return Mesh(name=name, file=path, select=select, exclude=exclude, units=units, scale=scale, pos=pos,
+                rpy_deg=rpy_deg, friction=friction, ground=ground,
+                parts=tuple((np.asarray(v), np.asarray(f)) for v, f in parts),
                 lo=lo, hi=hi, center=(float((lo[0] + hi[0]) / 2.0), float((lo[1] + hi[1]) / 2.0)),
                 triangles=triangles, pieces=tuple(k for k, _, _ in items), warnings=tuple(warnings))
