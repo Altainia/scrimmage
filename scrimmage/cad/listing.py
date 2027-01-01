@@ -1,16 +1,25 @@
 """`scrimmage cad list`: the pieces of a CAD file as rows (name, bounding-box center and size, triangles), grouped by
 name, filtered by a name glob or a distance from a point, and as a table or JSON. Positions are in the file's own
-axes, in meters; `load_source` is the only reader. Task 3's mesh element uses `matches` for its `select`."""
+axes, in meters; `load_source` is the only reader. Task 3's mesh element uses `matches` for its `select`.
+
+`read` keeps what it read (the rows, the source's kind and the file's unit) in the mesh element's cache (testrange/
+mesh.py's MESH_CACHE, keyed by the file's bytes and CACHE_VERSION), so a later listing of the same file, with any
+`--match` or `--near`, filters the kept rows and reads nothing. Hashing the 88 MB 2024 field takes about 0.07 s against
+about 20 s to read it, so every run hashes the file: a changed file never lists a stale read. An Inventor export folder
+isn't kept (its inventor.json isn't in the key)."""
 
 import difflib
 import fnmatch
+import json
 import math
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 
 from .. import i18n
-from .source import STEP_UNITS, UNITS, Source, step_length_unit
+from .inventor_export import is_export
+from .source import STEP_UNITS, UNITS, Source, load_source, step_length_unit
 
 Vec = tuple[float, float, float]
 
@@ -43,6 +52,67 @@ def rows(src: Source) -> list[Row]:
         lo, hi = p.v.min(axis=0), p.v.max(axis=0)
         out.append(Row(p.key, p.name, 1, tuple(float(x) for x in (lo + hi) / 2),
                        tuple(float(x) for x in hi - lo), int(len(p.f))))
+    return out
+
+
+@dataclass(frozen=True)
+class Listing:
+    """What `read` gives: the rows in file order, the source's kind ("step", "mesh", "inventor"), the file's unit
+    (file_units), and whether it came from the cache."""
+    rows: list[Row]
+    kind: str
+    units: str
+    cached: bool = False
+
+
+def _entry(path: Path) -> Path | None:
+    """The cache file for this file's listing, or None when it isn't kept (missing, unreadable, an Inventor export)."""
+    from ..testrange import mesh
+    if not path.exists() or (path.is_dir() and is_export(path)):
+        return None
+    try:
+        return mesh.MESH_CACHE / f"{mesh._digest(path, json.dumps(['cad list', mesh.CACHE_VERSION]))}.list.npz"
+    except OSError:
+        return None
+
+
+def _cached(entry: Path) -> Listing | None:
+    from ..testrange import mesh
+    hit = mesh._read(entry, None)
+    if hit is None:
+        return None
+    meta, arrays = hit
+    try:
+        keys, names, kind, units = meta["keys"], meta["names"], meta["kind"], meta["units"]
+        centers, sizes, triangles = arrays["centers"], arrays["sizes"], arrays["triangles"]
+        if not (len(keys) == len(names) == len(centers) == len(sizes) == len(triangles)) or units not in STEP_UNITS:
+            return None
+        found = [Row(str(k), str(n), 1, tuple(float(x) for x in c), tuple(float(x) for x in s), int(t))
+                 for k, n, c, s, t in zip(keys, names, centers, sizes, triangles)]
+    except (KeyError, TypeError, ValueError):
+        return None
+    return Listing(found, str(kind), units, True)
+
+
+def read(path: Path, cache: bool = True) -> Listing:
+    """The file's rows, from the cache when this file (these bytes) was listed before. `cache=False` reads the file
+    and replaces the kept read. Raises CadError as load_source does."""
+    from ..testrange import mesh
+    path = Path(path)
+    entry = _entry(path)
+    if cache and entry is not None:
+        hit = _cached(entry)
+        if hit is not None:
+            return hit
+    src = load_source(path)
+    out = Listing(rows(src), src.kind, file_units(src))
+    if entry is not None:
+        n = len(out.rows)
+        mesh._write(entry, {"keys": [r.key for r in out.rows], "names": [r.name for r in out.rows],
+                            "kind": out.kind, "units": out.units},
+                    {"centers": np.array([r.center_m for r in out.rows], dtype=float).reshape(n, 3),
+                     "sizes": np.array([r.size_m for r in out.rows], dtype=float).reshape(n, 3),
+                     "triangles": np.array([r.triangles for r in out.rows], dtype=np.int64)})
     return out
 
 
