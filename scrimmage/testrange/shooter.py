@@ -146,9 +146,21 @@ SECTION_FIELD = "[shooter]"
 
 
 def _err(msg: str, where: str = "section") -> ValueError:
-    e = ValueError(f"[shooter] {msg}")
+    return _at(f"[shooter] {msg}", where)
+
+
+def _at(msg: str, where: str) -> ValueError:
+    """A ValueError of `msg` (already naming [shooter] or its sub-table) on the Robot tab's field `where`."""
+    e = ValueError(msg)
     e.fields = ((SECTION_FIELD, where),)
     return e
+
+
+def _model_field(e: Exception, sections: tuple) -> str:
+    """The field of a launcher model's refusal (LauncherConfigError.key) when it is one of `sections`' keys, the
+    ones [shooter] can set; else the section as a whole."""
+    key = getattr(e, "key", None)
+    return key if isinstance(key, str) and key.split(".", 1)[0] in sections else "section"
 
 
 def _same(a, b) -> bool:
@@ -168,9 +180,9 @@ def _setup_file(path: Path) -> dict:
     try:
         raw = tomltext.loads(path.read_text(encoding="utf-8"))
     except OSError as e:
-        raise _err(i18n.t("setup: can't read {path}: {error}", path=path, error=e.strerror)) from None
+        raise _err(i18n.t("setup: can't read {path}: {error}", path=path, error=e.strerror), "setup") from None
     except tomllib.TOMLDecodeError as e:
-        raise _err(f"setup {path}: {e}") from None
+        raise _err(f"setup {path}: {e}", "setup") from None
     return {k: v for k, v in raw.items() if k not in IGNORED_SECTIONS}
 
 
@@ -183,12 +195,12 @@ def _check_file(raw: dict, path: Path, name: str, given: dict, rng, art: bool, p
         try:
             ball = _build_section("ball", raw["ball"])
         except LauncherConfigError as e:
-            raise _err(f"{where}: {e}") from None
+            raise _err(f"{where}: {e}", "setup") from None
         if ball != rng.ball:
             raise _err(i18n.t("{where}: its {ball_table} ({ball}) is not the range's ball {ball_preset}: the shooter "
                               "shoots the range's balls; remove {ball_table} from the setup file or make it the "
                               "range's", where=where, ball=raw['ball'], ball_preset=repr(rng.ball_preset),
-                              ball_table="[ball]"))
+                              ball_table="[ball]"), "setup")
     for (section, key), value in given.items():
         table = raw.get(section)
         if not isinstance(table, dict) or key not in table:
@@ -203,13 +215,14 @@ def _check_file(raw: dict, path: Path, name: str, given: dict, rng, art: bool, p
                                   "{name}'s {hood_range_setting} (its hood joint sets the exit angle)", where=where,
                                   name=repr(name), hood_table="[hood]",
                                   exit_angle_deg_setting="exit_angle_deg = {}".format(mine),
-                                  hood_range_setting="hood_range = {}".format(list(p['hood_range']))))
+                                  hood_range_setting="hood_range = {}".format(list(p['hood_range']))), "setup")
             continue
         if not _same(mine, value):
             theirs = {("hood", "exit_angle_deg"): "hood_angle"}.get((section, key), PART_KEYS.get((section, key)))
             raise _err(i18n.t("{where}: [{section}] {key} = {mine} but the launcher part {name} has {theirs} = "
                               "{value}; make them agree or leave the key out of the setup file", where=where,
-                              section=section, key=key, mine=mine, name=repr(name), theirs=theirs, value=value))
+                              section=section, key=key, mine=mine, name=repr(name), theirs=theirs, value=value),
+                       "setup")
 
 
 def parse_shooter(cfg: dict, built, cfg_dir: Path | None) -> ShooterConfig:
@@ -230,7 +243,7 @@ def parse_shooter(cfg: dict, built, cfg_dir: Path | None) -> ShooterConfig:
                           ball="ball", disc="disc", piece="piece"))
     if "fit" in sec and kind != "ball":
         raise _err(i18n.t("fit (a Bench fit) is for a ball shooter, the default kind; leave it out with "
-                          "{kind_setting}", kind_setting="kind = {}".format(repr(kind).replace("'", '"'))))
+                          "{kind_setting}", kind_setting="kind = {}".format(repr(kind).replace("'", '"'))), "fit")
     if kind == "piece":
         from .shooter_piece import _parse_piece
         return _parse_piece(sec, built)
@@ -302,7 +315,7 @@ def parse_shooter(cfg: dict, built, cfg_dir: Path | None) -> ShooterConfig:
         try:
             fit, warnings = parse_fit(sec, p, rng.ball, cfg_dir)
         except ValueError as e:
-            raise _err(str(e)) from None
+            raise _err(str(e), "fit") from None
 
     given = {(s, k): p[param] for (s, k), param in PART_KEYS.items()}
     given[("hood", "exit_angle_deg")] = p["hood_range"][0] if art else p["hood_angle"]
@@ -311,23 +324,27 @@ def parse_shooter(cfg: dict, built, cfg_dir: Path | None) -> ShooterConfig:
     for section in INLINE_SECTIONS:
         table = sec.get(section, {})
         if not isinstance(table, dict):
-            raise _err(i18n.t("{section} must be a table, not {table}", section=section, table=repr(table)))
+            raise _err(i18n.t("{section} must be a table, not {table}", section=section, table=repr(table)),
+                       section)
         for k in table:
             if (section, k) == ("hood", "exit_angle_deg"):
                 if art:
-                    raise ValueError(i18n.t("{shooter_hood_table} exit_angle_deg comes from the launcher part "
+                    raise _at(i18n.t("{shooter_hood_table} exit_angle_deg comes from the launcher part "
                                             "{name}'s hood joint ({hood_range_setting}); leave it out",
                                             name=repr(name), shooter_hood_table="[shooter.hood]",
-                                            hood_range_setting="hood_range = {}".format(list(p["hood_range"]))))
-                raise ValueError(i18n.t("{shooter_hood_table} exit_angle_deg comes from the launcher part {name} "
+                                            hood_range_setting="hood_range = {}".format(list(p["hood_range"]))),
+                              "hood.exit_angle_deg")
+                raise _at(i18n.t("{shooter_hood_table} exit_angle_deg comes from the launcher part {name} "
                                         "({hood_angle_setting}); leave it out", name=repr(name),
                                         shooter_hood_table="[shooter.hood]",
-                                        hood_angle_setting="hood_angle = {}".format(p["hood_angle"])))
+                                        hood_angle_setting="hood_angle = {}".format(p["hood_angle"])),
+                          "hood.exit_angle_deg")
             if (section, k) in PART_KEYS:
-                raise ValueError(i18n.t("{shooter_section_table} {key} comes from the launcher part {name} ({param} "
+                raise _at(i18n.t("{shooter_section_table} {key} comes from the launcher part {name} ({param} "
                                         "= {value}); leave it out", key=k, name=repr(name),
                                         param=PART_KEYS[(section, k)], value=p[PART_KEYS[(section, k)]],
-                                        shooter_section_table="[shooter.{}]".format(section)))
+                                        shooter_section_table="[shooter.{}]".format(section)),
+                          f"{section}.{k}")
 
     raw: dict = {}
     path = None
@@ -335,13 +352,13 @@ def parse_shooter(cfg: dict, built, cfg_dir: Path | None) -> ShooterConfig:
     if "setup" in sec:
         ref = sec["setup"]
         if not isinstance(ref, str):
-            raise _err(i18n.t("setup must be a path to a launcher setup file, not {ref}", ref=repr(ref)))
+            raise _err(i18n.t("setup must be a path to a launcher setup file, not {ref}", ref=repr(ref)), "setup")
         path = Path(cfg_dir if cfg_dir is not None else ".") / ref
         raw = _setup_file(path)
         try:  # its [ball] and [wheels] measured files, found from it, read together (a launcher file may be both's)
             raw, measured = apply_measured(raw, path)
         except LauncherConfigError as e:
-            raise _err(str(e)) from None
+            raise _err(str(e), "setup") from None
         _check_file(raw, path, name, given, rng, art, p)
     for section in INLINE_SECTIONS:
         if section in sec:
@@ -379,7 +396,8 @@ def parse_shooter(cfg: dict, built, cfg_dir: Path | None) -> ShooterConfig:
     try:
         setup = parse_setup(raw, path)
     except LauncherConfigError as e:
-        raise _err(i18n.t("(the launcher model's inputs): {error}", error=e)) from None
+        raise _err(i18n.t("(the launcher model's inputs): {error}", error=e),
+                   _model_field(e, INLINE_SECTIONS)) from None
     ball_kind = next(k for k in rng.kinds.values() if k.form == "ball")
     ball = {f"ball.{k}": v for k, v in ball_kind.provenance.items()}  # the range's ball: the shooter shoots it
     wheels = {k: v for k, v in measured.items() if not k.startswith("ball.")}
@@ -396,20 +414,22 @@ def _lanes(sec: dict, ball_diameter: float, width: float | None) -> tuple[float,
     lanes = sec.get("lanes", [0.0])
     if not (isinstance(lanes, list) and lanes
             and all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in lanes)):
-        raise _err(i18n.t("lanes must be a list of positions across the wheels (m), not {lanes}", lanes=repr(lanes)))
+        raise _err(i18n.t("lanes must be a list of positions across the wheels (m), not {lanes}", lanes=repr(lanes)),
+                   "lanes")
     lanes = tuple(float(x) for x in lanes)
     if width is not None:
-        for lane in lanes:
+        for i, lane in enumerate(lanes):
             try:
                 check_lane(lane, ball_diameter, width, "[shooter] lanes: lane")
             except LauncherConfigError as e:
-                raise ValueError(str(e)) from None
-    by_pos = sorted(lanes)
-    for a, b in zip(by_pos, by_pos[1:]):
+                raise _at(str(e), f"lanes.{i}") from None
+    order = sorted(range(len(lanes)), key=lambda i: lanes[i])
+    for i, j in zip(order, order[1:]):      # the later of two too close (in the file's order) is refused
+        a, b = lanes[i], lanes[j]
         if b - a < ball_diameter - 1e-12:
             raise _err(i18n.t("lanes {a} and {b} are {gap} m apart, closer than the ball's diameter {diameter}: "
                               "balls side by side would overlap",
-                              a=f"{a:g}", b=f"{b:g}", gap=f"{b - a:.4g}", diameter=ball_diameter))
+                              a=f"{a:g}", b=f"{b:g}", gap=f"{b - a:.4g}", diameter=ball_diameter), f"lanes.{max(i, j)}")
     return lanes
 
 
@@ -425,11 +445,11 @@ def _parse_launcher_part(sec: dict, by_name: dict, rng, intake_port: OutletPort 
     ports = inlet_ports(sec, by_name, len(lanes))
     air_sec = sec.get("air", {"preset": "default"})
     if not isinstance(air_sec, dict):
-        raise _err(i18n.t("air must be a table, not {table}", table=repr(air_sec)))
+        raise _err(i18n.t("air must be a table, not {table}", table=repr(air_sec)), "air")
     try:
         air = _build_section("air", air_sec)
     except LauncherConfigError as e:
-        raise _err(i18n.t("air: {error}", error=e)) from None
+        raise _err(i18n.t("air: {error}", error=e), _model_field(e, ("air",))) from None
     capacity = _capacity(sec, 0)
     stages = _stages(sec.get("stage"), by_name, "")
     intake = None if intake_port is not None else _intake(sec.get("intake"), by_name)

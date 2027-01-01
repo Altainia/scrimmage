@@ -45,6 +45,21 @@ CASES = [
     ({"beam_break": _beam(dio=-1)}, "beam_break.1.dio"),
     ({"beam_break": _beam(active_low="yes")}, "beam_break.1.active_low"),
     ({"feed": 1}, "section"),
+    # the launcher's settings (#365)
+    ({"lanes": [0.0, 0.01]}, "lanes.1"),
+    ({"lanes": [-0.08, 0.3]}, "lanes.1"),
+    ({"lanes": "both"}, "lanes"),
+    ({"wheels": {**SHOOTER["wheels"], "durometer": 120.0}}, "wheels.durometer"),
+    ({"wheels": {**SHOOTER["wheels"], "friction": "grippy"}}, "wheels.friction"),
+    ({"wheels": {"preset": "99A", "width": 0.05}}, "wheels.preset"),
+    ({"wheels": {**SHOOTER["wheels"], "diameter": 0.1}}, "wheels.diameter"),
+    ({"wheels": 3}, "wheels"),
+    ({"hood": {"friction": 0.3, "flare_deg": 95.0}}, "hood.flare_deg"),
+    ({"hood": {"friction": 0.3, "exit_angle_deg": 40.0}}, "hood.exit_angle_deg"),
+    ({"air": {"preset": "default", "lift_max": -1.0}}, "air.lift_max"),
+    ({"setup": "nowhere.toml"}, "setup"),
+    ({"setup": 3}, "setup"),
+    ({"fit": "nowhere.fit.toml", "wheels": None, "hood": None}, "fit"),
 ]
 
 

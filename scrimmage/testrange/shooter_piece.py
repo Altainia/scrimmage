@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from .. import i18n, units
 from ..launcher.inputs import LauncherConfigError, Shaft, _build_section
 from ..launcher.pinch import PinchConfigError, PinchLauncher, PinchSetup, channel_turn, check_setup, piece_of
-from .shooter import BeamBreak, Intake, Stage, _beam_breaks, _capacity, _err, _intake, _number, _stages
+from .shooter import BeamBreak, Intake, Stage, _beam_breaks, _capacity, _err, _intake, _model_field, _number, _stages
 from .shooter_disc import DISC_LANE, DiscShooter
 
 
@@ -74,32 +74,34 @@ def _pinch_wheels(sec: dict, name: str) -> tuple[float, float]:
     from ..launcher.inputs import PRESETS as LAUNCHER_PRESETS
     table = sec.get("wheels", {})
     if not isinstance(table, dict):
-        raise _err(i18n.t("wheels must be a table, not {table}", table=repr(table)))
+        raise _err(i18n.t("wheels must be a table, not {table}", table=repr(table)), "wheels")
     for k in table:
         if k in ("diameter", "width", "positions", "roller"):
             raise _err(i18n.t("{shooter_wheels_table} {key} comes from the pinch_shooter part {name} (its "
                               "bottom_diameter, top_diameter and wheel_width); leave it out", key=k, name=repr(name),
-                              shooter_wheels_table="[shooter.wheels]"))
+                              shooter_wheels_table="[shooter.wheels]"), f"wheels.{k}")
         if k not in PIECE_WHEEL_KEYS:
             raise _err(i18n.t("wheels: unknown key {key}; allowed: {keys}", key=repr(k),
-                              keys=', '.join(PIECE_WHEEL_KEYS)))
+                              keys=', '.join(PIECE_WHEEL_KEYS)), f"wheels.{k}")
     values: dict = {}
     if "preset" in table:
         known = LAUNCHER_PRESETS.get("wheels", {})
         if table["preset"] not in known:
             raise _err(i18n.t("wheels: unknown preset {preset}; known wheels presets: {known}",
-                              preset=repr(table["preset"]), known=', '.join(known)))
+                              preset=repr(table["preset"]), known=', '.join(known)), "wheels.preset")
         values.update(known[table["preset"]])
     values.update({k: v for k, v in table.items() if k != "preset"})
     missing = [k for k in ("durometer", "friction") if k not in values]
     if missing:
         raise _err(i18n.t("{shooter_wheels_table} needs the tread: a preset (such as {preset_setting}) or durometer "
-                          "and friction", shooter_wheels_table="[shooter.wheels]", preset_setting="preset = \"60A\""))
+                          "and friction", shooter_wheels_table="[shooter.wheels]", preset_setting="preset = \"60A\""),
+                   "wheels")
     durometer, friction = values["durometer"], values["friction"]
     if not (_number(durometer) and 0.0 < durometer < 100.0):
-        raise _err(i18n.t("wheels: durometer must be above 0 and below 100, not {durometer}", durometer=durometer))
+        raise _err(i18n.t("wheels: durometer must be above 0 and below 100, not {durometer}", durometer=durometer),
+                   "wheels.durometer")
     if not (_number(friction) and friction > 0.0):
-        raise _err(i18n.t("wheels: friction must be positive, not {friction}", friction=friction))
+        raise _err(i18n.t("wheels: friction must be positive, not {friction}", friction=friction), "wheels.friction")
     return float(durometer), float(friction)
 
 
@@ -109,10 +111,12 @@ def _parse_piece(sec: dict, built) -> PieceShooterConfig:
     rng = built.range
     for k in sec:
         if k == "lanes":
-            raise _err(i18n.t("lanes: a pinch shooter feeds one piece at a time between its wheels; leave lanes out"))
+            raise _err(i18n.t("lanes: a pinch shooter feeds one piece at a time between its wheels; leave lanes out"),
+                       "lanes")
         if k == "setup":
             raise _err(i18n.t("setup: a pinch shooter takes no setup file; the part, the range's piece and "
-                              "{shooter_wheels_table} give its numbers", shooter_wheels_table="[shooter.wheels]"))
+                              "{shooter_wheels_table} give its numbers", shooter_wheels_table="[shooter.wheels]"),
+                       "setup")
         if k not in PIECE_SHOOTER_KEYS:
             raise _err(i18n.t("unknown key {key} for a piece shooter; allowed: {keys}",
                               key=repr(k), keys=', '.join(PIECE_SHOOTER_KEYS)))
@@ -139,7 +143,7 @@ def _parse_piece(sec: dict, built) -> PieceShooterConfig:
     try:
         air = _build_section("air", sec.get("air", {}))
     except LauncherConfigError as e:
-        raise _err(str(e)) from None
+        raise _err(str(e), _model_field(e, ("air",))) from None
     shaft = Shaft(wheel_inertia=p["wheel_moi"], added_inertia=p["added_moi"], motor=p["motor"],
                   motor_count=p["count"], gearing=p["gearing"])
     setup = PinchSetup(piece=piece, bottom_diameter=p["bottom_diameter"], top_diameter=p["top_diameter"],

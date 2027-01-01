@@ -35,8 +35,12 @@ class InletPorts:
     directions: tuple[tuple[float, float, float], ...]   # each inlet's unit velocity, or zeros
 
 
-def _err(msg: str) -> ValueError:
-    return ValueError(f"[shooter] {msg}")
+def _err(msg: str, where: str | None = None) -> ValueError:
+    """A [shooter] refusal; `where` the Robot tab's field it is about ("lanes"), else none (the status line)."""
+    e = ValueError(f"[shooter] {msg}")
+    if where is not None:
+        e.fields = (("[shooter]", where),)
+    return e
 
 
 def _idea(key: str, name, by_name: dict):
@@ -80,7 +84,8 @@ def inlet_ports(sec: dict, by_name: dict, n_lanes: int) -> InletPorts | None:
     inlets = inst.part.idea.inlets
     if len(inlets) != n_lanes:
         raise _err(i18n.t("lanes: lane count {lanes} isn't the idea {name}'s inlet count {inlets}; give lanes one "
-                          "position for each inlet", lanes=n_lanes, name=repr(inst.name), inlets=len(inlets)))
+                          "position for each inlet", lanes=n_lanes, name=repr(inst.name), inlets=len(inlets)),
+                   "lanes")
     centers, directions = [], []
     for inlet in inlets:
         centers.append(tuple(float(x) for x in inlet.center))

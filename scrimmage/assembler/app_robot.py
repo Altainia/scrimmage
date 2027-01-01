@@ -86,6 +86,29 @@ def _intake_zone(w) -> dict | None:
             "axes": [[float(v) for v in row] for row in axes]}
 
 
+def _launcher_marks(w) -> dict | None:
+    """A ball shooter's lanes and wheels on its stock launcher part at the start pose, for the Robot tab's 3D view to
+    draw while the Shooter section is open: {origin (the shaft's center), axis (along the shaft, unit), up (the
+    part's up, unit), lanes (m along the shaft), wheels (the wheels' centers; None for a roller or a Bench fit, whose
+    tread is the idea's), roller, width (the wheels' or the roller's, m), ball_diameter, wheel_diameter}, in the
+    world; None without one (a launcher idea, a disc or piece shooter: their wheels are the part's own)."""
+    cfg = getattr(getattr(w, "test_range", None), "shooter_config", None)
+    if cfg is None or getattr(cfg, "kind", "ball") != "ball" or cfg.part is None or cfg.setup is None:
+        return None
+    m = w.model
+    d = mujoco.MjData(m)
+    mujoco.mj_kinematics(m, d)
+    b = m.body(f"{cfg.part}.wheel").id
+    R = d.xmat[b].reshape(3, 3)
+    wheels = cfg.setup.wheels
+    fitted = cfg.fit is not None
+    return {"origin": [float(v) for v in d.xpos[b]], "axis": [float(v) for v in R[:, 1]],
+            "up": [float(v) for v in R[:, 2]], "lanes": [float(x) for x in cfg.lanes],
+            "wheels": None if fitted or wheels.roller else [float(x) for x in wheels.positions],
+            "roller": bool(wheels.roller) and not fitted, "width": float(wheels.width),
+            "ball_diameter": float(cfg.setup.ball.diameter), "wheel_diameter": float(wheels.diameter)}
+
+
 class RobotMixin:
     """The Robot tab: the robot document's state, view, library, edits and history."""
 
@@ -160,7 +183,8 @@ class RobotMixin:
                                             else [])
         out["inspection"] = _inspection(w)
         out["inspection_settings"] = _inspection_settings(d)
-        out["shooter_settings"] = shooter_edits.settings(d.doc, w) if d is not None and d.doc is not None else None
+        out["shooter_settings"] = (shooter_edits.settings(d.doc, w, d.path.parent)
+                                   if d is not None and d.doc is not None else None)
         if d is not None and d.doc is not None and any("bench" in p for p in edits.parts(d.doc)):
             out["shooter"] = self._shooter_ends(d.doc)    # only with an idea: a robot without one keeps its keys
         return out
@@ -384,6 +408,9 @@ class RobotMixin:
                 zone = _intake_zone(w)
                 if zone is not None:      # only a robot with one: a robot without keeps its view JSON as it was
                     self._view["intake_zone"] = zone
+                marks = _launcher_marks(w)
+                if marks is not None:
+                    self._view["launcher_marks"] = marks
             return self._view
 
     def _base_dir(self) -> Path:
@@ -473,7 +500,9 @@ class RobotMixin:
             rng = world.parts.range if world is not None and world.parts is not None else None
             piece = getattr(getattr(rng, "range", None), "piece_kind", None)
             dios = dio_channels(world) if world is not None else set()
-            return lambda doc: shooter_edits.apply(doc, b, mounts=mounts, taken_dios=dios, piece=piece)
+            cfg_dir = self.robot.path.parent
+            return lambda doc: shooter_edits.apply(doc, b, mounts=mounts, taken_dios=dios, piece=piece,
+                                                   cfg_dir=cfg_dir)
         if op == "match":    # the config's [match], as the scenario's row edits its own
             return lambda doc: scenario_edits.set_match(doc, b.get("key"), b.get("value"), where="match")
         if op == "match_devices":
