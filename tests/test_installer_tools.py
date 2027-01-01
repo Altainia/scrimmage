@@ -1106,7 +1106,7 @@ def test_claude_code_files_merge_keeps_the_mentors(tmp_path, postinstall):
     mcp, settings = _claude_files(documents)
     settings.parent.mkdir(parents=True)
     mcp.write_text(json.dumps({"mcpServers": {"other": {"command": "other.exe"},
-                                              "scrimmage": {"command": "D:\old\python\python.exe"}},
+                                              "scrimmage": {"command": r"D:\old\python\python.exe"}},
                                "note": 1}), encoding="utf-8")
     settings.write_text(json.dumps({"enabledMcpjsonServers": ["mine"], "model": "x",
                                     "permissions": {"allow": ["Bash(ls)"], "deny": ["Edit(/secret/**)"]}}),
@@ -1152,7 +1152,7 @@ def test_remove_claude_code_server(tmp_path, postinstall):
     mcp.write_text(json.dumps(data), encoding="utf-8")
     postinstall.remove_claude_code_server(root, documents, log)
     assert json.loads(mcp.read_text(encoding="utf-8")) == {"mcpServers": {"other": {"command": "other.exe"}}}
-    elsewhere = {"mcpServers": {"scrimmage": {"command": "D:\other\python\python.exe"}}}
+    elsewhere = {"mcpServers": {"scrimmage": {"command": r"D:\other\python\python.exe"}}}
     mcp.write_text(json.dumps(elsewhere), encoding="utf-8")
     postinstall.remove_claude_code_server(root, documents, log)     # another Scrimmage's entry: left
     assert json.loads(mcp.read_text(encoding="utf-8")) == elsewhere
@@ -1171,3 +1171,31 @@ def test_install_modify_and_uninstall_keep_the_claude_code_files(tmp_path, posti
     assert postinstall.main(["uninstall", "--root", str(root), "--plugins-to", str(plugins), "--freecad-to",
                              str(_freecad_dir(root)), "--documents", str(documents)]) == 0
     assert not mcp.exists() and settings.is_file()
+
+
+@pytest.mark.parametrize("path", [INSTALLER / "postinstall.py", Path(__file__)])
+def test_compiles_without_warnings(path):
+    """The installed Python runs postinstall.py from source each time: a warning (an invalid escape) would land on
+    stderr, which the installer shows as the failure's message."""
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        compile(path.read_text(encoding="utf-8"), str(path), "exec")
+
+
+def test_claude_code_files_merge_a_file_saved_with_a_bom(tmp_path, postinstall):
+    """PowerShell 5's Set-Content -Encoding utf8 (and older Notepad) starts the file with a BOM: still merged, and
+    written back without one."""
+    root, documents, log = tmp_path / "Scrimmage", tmp_path / "Documents", tmp_path / "install.log"
+    mcp, settings = _claude_files(documents)
+    settings.parent.mkdir(parents=True)
+    mcp.write_bytes(b"\xef\xbb\xbf" + json.dumps({"mcpServers": {"other": {"command": "other.exe"}}}).encode())
+    settings.write_bytes(b"\xef\xbb\xbf" + json.dumps({"model": "x"}).encode())
+    postinstall.claude_code_files(root, documents, log)
+    assert json.loads(mcp.read_text(encoding="utf-8"))["mcpServers"] == {"other": {"command": "other.exe"},
+                                                                          "scrimmage": _ours_server(root)}
+    assert json.loads(settings.read_text(encoding="utf-8"))["model"] == "x"
+    assert not mcp.read_bytes().startswith(b"\xef\xbb\xbf") and not settings.read_bytes().startswith(b"\xef\xbb\xbf")
+    mcp.write_bytes(b"\xef\xbb\xbf" + mcp.read_bytes())
+    postinstall.remove_claude_code_server(root, documents, log)
+    assert json.loads(mcp.read_text(encoding="utf-8")) == {"mcpServers": {"other": {"command": "other.exe"}}}

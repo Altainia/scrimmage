@@ -79,7 +79,11 @@ You need Claude Code installed and signed in first, which needs a paid Claude ac
 The installer writes two files in `Documents\Scrimmage` for this. `.mcp.json` says where Scrimmage's MCP server is.
 `.claude\settings.json` lets the agent use Scrimmage's bench tools and edit files in this folder without asking
 each time, so the questions don't interrupt the room. Every install and update keeps them up to date and keeps what
-you added to them. Uninstalling Scrimmage takes its server out of `.mcp.json`.
+you added to them. It also adds Scrimmage's rules back if you deleted them: to turn one off for good, put it in the
+file's `deny` list instead (for example `"deny": ["Edit(/**)"]` under `permissions`, so Claude Code asks before each
+edit). Uninstalling Scrimmage takes its server out of `.mcp.json` but keeps `.claude\settings.json`, whose
+`Edit(/**)` rule still lets Claude Code edit files in this folder without asking: delete the file if you don't want
+that.
 
 ### Updating
 

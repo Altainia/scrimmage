@@ -393,7 +393,7 @@ def _merge_json(path: Path, change, log: Path) -> None:
     A file that isn't a JSON object, or whose parts change() needs have another shape (ValueError), is left as it is
     and said in the log: it is the mentor's. change() returning False deletes the file."""
     try:
-        text = path.read_text(encoding="utf-8") if path.exists() else "{}"
+        text = path.read_text(encoding="utf-8-sig") if path.exists() else "{}"   # -sig: PowerShell 5 writes a BOM
         data = json.loads(text)
         if not isinstance(data, dict):
             raise ValueError("not a JSON object")
@@ -445,7 +445,8 @@ def claude_code_files(root: Path, documents: Path, log: Path) -> None:
 
 def remove_claude_code_server(root: Path, documents: Path, log: Path) -> None:
     """Take this Scrimmage's `scrimmage` server out of Documents\\Scrimmage\\.mcp.json (another Scrimmage's is left);
-    the file goes when nothing else is in it. .claude\\settings.json stays: its rules do nothing without the server."""
+    the file goes when nothing else is in it. .claude\\settings.json stays (the design's choice): its bench rule does
+    nothing without the server, but its Edit(/**) rule still allows edits in Documents\\Scrimmage (install.md says so)."""
     path = documents / "Scrimmage" / ".mcp.json"
     if not path.exists():
         return
@@ -744,7 +745,7 @@ def main(argv: list[str] | None = None) -> int:
     u.add_argument("--plugins-to")
     u.add_argument("--freecad-to")
     u.add_argument("--key", default=DEFAULT_KEY)
-    u.add_argument("--documents", help="the Documents folder (Claude Code's server entry leaves <it>\Scrimmage)")
+    u.add_argument("--documents", help="the Documents folder (Claude Code's server entry leaves <it>\\Scrimmage)")
     t = sub.add_parser("status")
     t.add_argument("--root", required=True)
     t.add_argument("--plugins-to")
@@ -753,7 +754,7 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--root", required=True)
     m.add_argument("--add", default="", help="comma list of robot, inventor, freecad (may be empty)")
     m.add_argument("--remove", default="", help="comma list of robot, inventor, freecad (may be empty)")
-    m.add_argument("--documents", help="the Documents folder (Claude Code's files go to <it>\Scrimmage)")
+    m.add_argument("--documents", help="the Documents folder (Claude Code's files go to <it>\\Scrimmage)")
     m.add_argument("--plugins-to")
     m.add_argument("--freecad-to")
     m.add_argument("--key", default=DEFAULT_KEY)

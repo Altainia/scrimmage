@@ -63,3 +63,13 @@ def test_commands_exist(md, capsys):
 def test_example_files_exist(md):
     for rel in EXAMPLE.findall(md.read_text(encoding="utf-8")):
         assert (ROOT / rel).exists(), f"{md.name}: {rel} doesn't exist"
+
+
+def test_connecting_claude_code_says_what_stays_and_how_to_turn_a_rule_off():
+    """The installer's Claude Code settings (#303): the edit rule outlives an uninstall, and an update adds a deleted
+    rule back, so the guide says both and that a deny entry turns one off for good."""
+    text = (ROOT / "docs" / "getting-started" / "install.md").read_text(encoding="utf-8")
+    section = text[text.index("### Connecting Claude Code"):text.index("### Updating")]
+    assert "settings.json" in section and "deny" in section and "`Edit(/**)`" in section
+    said = " ".join(section.split())
+    assert r"Uninstalling Scrimmage takes its server out of `.mcp.json` but keeps `.claude\settings.json`" in said
