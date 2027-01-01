@@ -126,7 +126,7 @@ def main(argv: list[str] | None = None) -> None:
     written to that file when it stops with an error, so that program can show why. The variable is taken out of the
     environment first: what scrimmage starts never writes it."""
     failure = os.environ.pop(FAILURE_FILE_ENV, None)
-    if not failure:
+    if not failure or sys.stderr is None:      # None: pythonw, nothing to keep
         return _main(argv)
     tail = sys.stderr = _StderrTail(sys.stderr)
     failed = True

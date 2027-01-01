@@ -88,7 +88,8 @@ public static class ScrimmageStart
             if (code == 0 || Stopped.Contains(code))
                 return null;
             string said = Said(failureFile);
-            var text = new StringBuilder($"Scrimmage stopped as it started (exit code {code}).");
+            string shown = code < 0 ? $"0x{code:X8}" : code.ToString();   // a Windows status code, as it is looked up
+            var text = new StringBuilder($"Scrimmage stopped as it started (exit code {shown}).");
             text.Append(said.Length > 0
                 ? $" It said:\n\n{said}\n\n"
                 : " It didn't say why before its window closed.\n\n");

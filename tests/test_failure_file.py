@@ -76,3 +76,18 @@ def test_text_it_cant_encode_doesnt_change_the_exit(tmp_path, monkeypatch):
         cli.main([])
     assert e.value.code == 2                                         # not the file write's UnicodeEncodeError
     assert "a lone surrogate" in failure.read_text(encoding="utf-8")
+
+
+def test_no_stderr_at_all_is_left_alone(tmp_path, monkeypatch):
+    """Under pythonw there is no stderr (None): printing to it must still do nothing, not raise."""
+    failure = tmp_path / "failure.txt"
+    monkeypatch.setenv(cli.FAILURE_FILE_ENV, str(failure))
+    monkeypatch.setattr(sys, "stderr", None)
+
+    def quiet(argv):
+        print("nobody sees this", file=sys.stderr)
+        sys.exit(2)
+    monkeypatch.setattr(cli, "_main", quiet)
+    with pytest.raises(SystemExit) as e:
+        cli.main([])
+    assert e.value.code == 2

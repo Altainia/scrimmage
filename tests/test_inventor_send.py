@@ -47,6 +47,12 @@ def test_the_command_that_shows_it_again_survives_powershell(tmp_path):
 
 
 @windows_only
+def test_a_windows_status_code_is_shown_in_hex_too(tmp_path):
+    message = check(tmp_path, 60, sys.executable, "-c", "import os; os._exit(-1073741819)")["message"]
+    assert message.startswith("Scrimmage stopped as it started (exit code 0xC0000005).")
+
+
+@windows_only
 def test_a_program_that_said_nothing_is_said_too(tmp_path):
     message = check(tmp_path, 60, sys.executable, "-c", "import os; os._exit(3)")["message"]
     assert message.startswith("Scrimmage stopped as it started (exit code 3). It didn't say why")
