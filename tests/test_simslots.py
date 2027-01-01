@@ -6,6 +6,7 @@ import socket
 import subprocess
 import sys
 import textwrap
+import time
 from pathlib import Path
 
 import pytest
@@ -105,6 +106,20 @@ HOLD = textwrap.dedent("""
 """)
 
 
+def _claim_once_it_lets_go(alone: str | None) -> simslots.Slot:
+    """claim, tried again for up to 2 s: Windows unlocks a killed process's file locks a moment after it has ended
+    ("the time it takes ... depends upon available system resources", LockFileEx), so a claim just after wait() can
+    still find the lock held."""
+    end = time.monotonic() + 2
+    while True:
+        try:
+            return simslots.claim(alone)
+        except simslots.SlotBusy:
+            if time.monotonic() > end:
+                raise
+            time.sleep(0.01)
+
+
 def _hold(alone: str = "") -> tuple[subprocess.Popen, str]:
     import os
     p = subprocess.Popen([sys.executable, "-c", HOLD, str(ROOT), alone], stdout=subprocess.PIPE, text=True,
@@ -126,7 +141,7 @@ def test_slots_hold_across_processes_and_a_process_that_dies_lets_go():
     finally:
         other.kill()
         other.wait(10)
-    simslots.claim("the FRC Driver Station app drives it").release()   # the dead process let go
+    _claim_once_it_lets_go("the FRC Driver Station app drives it").release()   # the dead process let go
 
 
 def test_a_process_running_alone_holds_off_the_others():
@@ -137,7 +152,7 @@ def test_a_process_running_alone_holds_off_the_others():
     finally:
         other.kill()
         other.wait(10)
-    simslots.claim(None).release()
+    _claim_once_it_lets_go(None).release()
 
 
 def test_a_group_of_its_own_has_a_gate_of_its_own(monkeypatch):
