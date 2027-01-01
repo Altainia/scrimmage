@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import json
 import logging
 import math
 import os
@@ -160,10 +161,20 @@ class BenchJobs:
                 files, out = [path], default_out(path)
                 work = lambda: _fit_job(path, out, **args)   # noqa: E731
             elif kind == "compare":
-                names = body.get("files")
-                if not isinstance(names, list) or not all(isinstance(n, str) for n in names) \
-                        or len(set(names)) < 2:
+                names, ids = body.get("files"), body.get("kept", [])
+                if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
                     return _refused("files", i18n.t("compare needs two or more different ideas"))
+                if not isinstance(ids, list) or not all(_whole(x) for x in ids):
+                    return _refused("kept", i18n.t("kept must be a list of kept runs' ids"))
+                ids = list(dict.fromkeys(ids))
+                if len(set(names)) + len(ids) < 2:
+                    return _refused("files", i18n.t("compare needs two or more different ideas"))
+                kept = []
+                for rid in ids:   # a kept run's stored numbers, beside the ideas that run: nothing is run for it
+                    e = s.kept_result(rid)
+                    if e is None or e.get("kind") != "keep":
+                        return _refused("kept", i18n.t("that kept run is no longer kept"))
+                    kept.append(self._kept_entry(s, e))
                 errs, files = [], []
                 for name in dict.fromkeys(names):
                     idea, bad = self._runnable(s, name)
@@ -172,7 +183,7 @@ class BenchJobs:
                 if errs:
                     return 200, {"ok": False, "errors": errs}
                 out = _dated_folder(folder / "compare-results")
-                work = lambda: _kept(lambda: _compare_job(files, out), out)   # noqa: E731
+                work = lambda: _kept(lambda: _compare_job(files, out, kept), out)   # noqa: E731
             elif kind == "gallery":
                 files, out = [folder], folder / "gallery.html"
                 work = lambda: _gallery_job(folder, out)   # noqa: E731
@@ -195,6 +206,17 @@ class BenchJobs:
                 self._thread = threading.Thread(target=self._work, daemon=True, name="bench-jobs")
                 self._thread.start()
         return 200, {"ok": True, "id": job["id"]}
+
+    @staticmethod
+    def _kept_entry(s: BenchSession, e: dict) -> dict:
+        """A kept run as a compare takes it (s._lock held): its id, idea file and name (the idea's name now, else the
+        file's stem), the name it was kept under, when it ran, and its folder."""
+        path = Path(e["files"][0]) if e.get("files") else Path(e["out"]).parent
+        file = path.name
+        idea = s.ideas.get(file) if path.parent == s.folder else None
+        name = (idea.raw.get("bench", {}).get("name") if idea is not None else None) or path.stem.removesuffix("-kept")
+        return {"id": e["seq"], "file": file, "name": str(name), "label": e.get("label") or "", "ran": e.get("ran"),
+                "out": e["out"]}
 
     def keep_run(self, s: BenchSession, body: dict) -> tuple[int, dict]:
         """POST /api/bench/keep_run {file, run, name?}: copy the idea's latest run (`run`, the one the page shows) into
@@ -460,6 +482,10 @@ def _sweep_job(path: Path, sweep: dict, out: Path) -> None:
                         compare.CHART_KINDS, footer=bench_estimates(bench), shown=compare.SHOWN, swept=key_kind)
 
 
+def _whole(x) -> bool:
+    return isinstance(x, int) and not isinstance(x, bool)
+
+
 def _number(x) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
@@ -544,18 +570,33 @@ def fit_view(s: BenchSession, file) -> dict:
                            "the path from the robot config to {file}.", file=rel, shooter_table="[shooter]")}
 
 
-def _compare_job(files: list[Path], out: Path) -> None:
-    """`bench compare`: compare.csv and compare.png, the first idea's piece, each idea's own feed."""
+def _compare_job(files: list[Path], out: Path, kept: list[dict] | None = None) -> None:
+    """`bench compare`: compare.csv and compare.png, the first idea's piece, each idea's own feed. Each of `kept`
+    (BenchJobs._kept_entry) is a row after the ideas' from its stored numbers, nothing run for it (an empty cell for
+    a number it doesn't store); compare.json marks those rows (COMPARE_MARKS). The picture is the ideas' alone, none
+    when only kept runs are compared."""
     from PIL import Image
 
     from ..bench import compare, gallery
     from ..bench.pictures import PICTURE_TRACE_HZ
     from ..launcher import report
-    results = compare.compare_benches(files, trace_hz=PICTURE_TRACE_HZ)
+    from .bench_results import COMPARE_MARKS, _numbers
+    kept = kept or []
+    results = [bench_run.run_bench(b, trace_hz=PICTURE_TRACE_HZ) for b in compare.compare_set(files, least=1)] \
+        if files else []
     rows = compare.rows([({"idea": n}, r) for n, r in zip(compare.idea_labels(results), results)])
+    marks: list[dict | None] = [None] * len(rows)
+    for k in kept:
+        row, missing = compare.stored_metrics(_numbers(Path(k["out"]))[0])
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(k["ran"])) if _number(k["ran"]) else "?"
+        name = i18n.t("{name}: {label}", name=k["name"], label=k["label"]) if k["label"] else k["name"]
+        rows.append(({"idea": i18n.t("{name} (kept {when})", name=name, when=when)}, compare.Row(row)))
+        marks.append({"kept": {x: k[x] for x in ("id", "file", "name", "label", "ran")}, "missing": missing})
     out.mkdir(parents=True, exist_ok=True)
     report.write_csv(rows, out / "compare.csv", compare.BENCH_METRICS)
-    Image.fromarray(gallery.compare_picture(results)).save(out / "compare.png")
+    (out / COMPARE_MARKS).write_text(json.dumps({"rows": marks}, indent=1) + "\n", encoding="utf-8")
+    if results:
+        Image.fromarray(gallery.compare_picture(results)).save(out / "compare.png")
 
 
 def _gallery_job(folder: Path, out: Path) -> None:

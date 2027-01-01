@@ -17,6 +17,7 @@ from ..bench.report import SUMMARY_DATA
 RESULT_SUFFIXES = (".txt", ".csv", ".png", ".gif")   # what a bench writes in its results folder
 TABLE_METRICS = ("out", "jammed", "exit_speed", "elevation_deg", "spin_rps", "speed_drop_pct", "peak_load_n")
 TABLE_ROWS = 40   # a sweep's table on the stage shows its first rows; results.csv has them all
+COMPARE_MARKS = "compare.json"   # beside a page compare's compare.csv: which rows are kept runs' stored numbers
 
 
 def _sig(p: Path):
@@ -103,6 +104,28 @@ def _table(path: Path | None) -> dict | None:
     keep = [i for i, c in enumerate(lines[0]) if c not in BENCH_METRICS or c in TABLE_METRICS]
     pick = lambda row: [row[i] if i < len(row) else "" for i in keep]   # noqa: E731
     return {"columns": pick(lines[0]), "rows": [pick(r) for r in lines[1:TABLE_ROWS + 1]]}
+
+
+def _marks(out: Path | None, table: dict | None) -> list[dict | None]:
+    """A compare's table rows marked from its compare.json (written by bench_jobs._compare_job): None for an idea that
+    ran, {kept: {id, file, name, label, ran}, missing: [the table's columns its stored numbers don't have]} for a
+    kept run's row. Every row None without a readable one (a CLI or agent compare, or one from before it)."""
+    n = len(table["rows"]) if table else 0
+    try:
+        data = json.loads((out / COMPARE_MARKS).read_text(encoding="utf-8")) if out is not None else {}
+    except (OSError, UnicodeDecodeError, ValueError):
+        data = {}
+    marks = data.get("rows") if isinstance(data, dict) else None
+    if not isinstance(marks, list):
+        return [None] * n
+    columns = set(table["columns"]) if table else set()
+
+    def mark(m):
+        if not isinstance(m, dict) or not isinstance(m.get("kept"), dict):
+            return None
+        missing = [c for c in m.get("missing") or [] if c in columns]
+        return {"kept": m["kept"], "missing": missing}
+    return [mark(m) for m in marks[:n]] + [None] * (n - len(marks[:n]))
 
 
 def _numbers(out: Path | None) -> tuple[dict | None, dict | None]:

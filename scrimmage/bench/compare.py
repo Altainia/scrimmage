@@ -126,12 +126,13 @@ def sweep_bench(path: Path, trace_hz: float = 60.0) -> list[tuple[dict, BenchRes
     return [(combo, run_bench(b, trace_hz=trace_hz)) for combo, b in benches]
 
 
-def compare_set(paths: list[Path], feed_from: Path | None = None) -> list[Bench]:
+def compare_set(paths: list[Path], feed_from: Path | None = None, least: int = 2) -> list[Bench]:
     """Each file's bench with the first file's `[piece]` and its own `[[inlet]]`; with `feed_from`, `[piece]` and
     `[[inlet]]` both from that file. All checked before anything runs; one that can't take the piece (or the feed)
-    raises BenchError naming both files by name."""
+    raises BenchError naming both files by name. `least`: the fewest files (the Bench tab compares one idea with
+    kept runs)."""
     paths = [Path(p) for p in paths]
-    if len(paths) < 2:
+    if len(paths) < least:
         raise BenchError(i18n.t("compare needs at least two bench files, got {n}", n=len(paths)))
     source_path = Path(feed_from) if feed_from is not None else paths[0]
     source = load_bench(source_path)
@@ -200,6 +201,24 @@ def metrics(result: BenchResult) -> dict[str, float]:
         "time_inside_s": float(np.median(inside)) if inside else nan,
     }
     return _quiet(row)
+
+
+def stored_metrics(numbers: dict | None) -> tuple[dict, list[str]]:
+    """A kept run's row of BENCH_METRICS from its summary.json numbers (report.SUMMARY_NUMBERS, null for NaN), nothing
+    worked out again: a stored number as it is, a stored null as NaN (nothing to measure), "" (an empty cell) for one
+    it doesn't store; and the metrics it doesn't store."""
+    numbers = numbers if isinstance(numbers, dict) else {}
+    row, missing = {}, []
+    for k in BENCH_METRICS:
+        v = numbers.get(k, "")
+        if v is None:
+            v = float("nan")
+        elif isinstance(v, bool) or not isinstance(v, (int, float)):
+            v = ""
+        if v == "":
+            missing.append(k)
+        row[k] = v
+    return row, missing
 
 
 def _quiet(row: dict[str, float]) -> dict[str, float]:

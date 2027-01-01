@@ -3,7 +3,7 @@
 
 import { $, h, apiFile } from "./app.js";
 import { units } from "./units.js";
-import { t } from "./i18n.js";
+import { t, i18n } from "./i18n.js";
 import { renderStrip } from "./bench_strip.js";
 import { bench, stageHooks, who, DID, JOB, changes, jobFailures, ideaOf, shownIdea, base, ideaName, ago, parseKey,
   applyState, emptyNote, missingNote, cantRun } from "./bench.js";
@@ -60,10 +60,23 @@ function sweptColumn(c) {
   return kind && (!inches || (def && def.length)) ? { kind, inches, key } : null;
 }
 
+// A kept run in a comparison (#354): "kept Jan 1", from when it ran, in the page's language; its name, with the name
+// it was kept under; and the words on hover.
+const dateOf = (ts, opts) => (typeof ts === "number" ? new Date(ts * 1000).toLocaleString(i18n.lang, opts) : "");
+export const keptMark = (ts) => (typeof ts === "number" ? t("kept {date}", { date: dateOf(ts, { month: "short", day: "numeric" }) }) : t("kept"));
+export const keptName = (k) => (k.label ? t("{name}: {label}", { name: k.name, label: k.label }) : k.name);
+const keptWhy = (k) => (typeof k.ran === "number"
+  ? t("Stored numbers from when it ran ({when}), with its own game piece and feed: not run again for this comparison.",
+    { when: dateOf(k.ran, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) })
+  : t("Stored numbers from when it ran, with its own game piece and feed: not run again for this comparison."));
+// what a comparison compared: the ideas that ran, then its kept runs
+export const compareNames = (r) => [...r.files.map(ideaName), ...(r.kept || []).map((k) => t("{name} ({kept})", { name: keptName(k), kept: keptMark(k.ran) }))];
+
 function renderTable(result) {
   const wrap = $("#bench-table-wrap");
   const vt = result && result.table;
   wrap.hidden = !vt || !vt.rows.length;
+  $("#bench-table-note").hidden = true;
   if (wrap.hidden) { $("#bench-table").replaceChildren(); return; }
   const swept = vt.columns.map(sweptColumn);
   const cell = (x, c) => {
@@ -75,9 +88,27 @@ function renderTable(result) {
     return kind ? String(+units.toDisplay(v, kind).toPrecision(4)) : x;
   };
   const head = (c, k) => columnName(c) || (swept[k] ? t("{key} ({unit})", { key: swept[k].key, unit: units.name(swept[k].kind) }) : c);
+  // a comparison's kept run (marks[row].kept): its name and a "kept <date>" mark in place of the CSV's idea cell, a
+  // number its stored results don't have left empty with the reason on hover; the rows that ran now are plain
+  const marks = vt.marks || [];
+  const row = (r, k) => {
+    const m = marks[k];
+    if (!m || !m.kept) return h("tr", {}, ...r.map((x, c) => h("td", { text: cell(x, c) })));
+    const missing = new Set(m.missing || []);
+    return h("tr", { class: "bench-row-kept", title: keptWhy(m.kept) }, ...r.map((x, c) => (c === 0
+      ? h("td", {}, h("span", { text: keptName(m.kept) }), " ", h("span", { class: "bench-kept-mark", text: keptMark(m.kept.ran) }))
+      : missing.has(vt.columns[c]) ? h("td", { class: "bench-cell-missing", title: t("Not in this kept run's stored numbers: a kept run keeps only its headline numbers.") })
+        : h("td", { text: cell(x, c) }))));
+  };
   $("#bench-table").replaceChildren(
     h("thead", {}, h("tr", {}, ...vt.columns.map((c, k) => h("th", { scope: "col", class: COLUMN[c] ? "" : "mono", text: head(c, k) })))),
-    h("tbody", {}, ...vt.rows.map((r) => h("tr", {}, ...r.map((x, c) => h("td", { text: cell(x, c) }))))));
+    h("tbody", {}, ...vt.rows.map(row)));
+  const anyKept = marks.some((m) => m && m.kept);
+  const note = $("#bench-table-note");
+  note.hidden = !anyKept;
+  note.textContent = !anyKept ? ""
+    : marks.some((m) => !m) ? t("The rows marked kept are stored numbers from when they ran, not run again; the others ran for this comparison, and the picture is theirs.")
+      : t("Every row is a kept run's stored numbers from when it ran: nothing was run again.");
 }
 
 // What changed since the idea's last run, from summary.json's numbers (SI; the server never sends words for them):
@@ -116,7 +147,7 @@ export const listOf = (xs) => (xs.length < 2 ? xs.join("") : t("{list} and {last
 // The stage's words for the result on it (a sweep, a comparison or a kept run): {name, author, idea, changed, failed}.
 export function resultWords(r) {
   const names = r.files.map(ideaName);
-  const authors = [...new Set(r.files.map((f) => (ideaOf(f) || {}).author).filter(Boolean))];
+  const authors = [...new Set([...r.files, ...(r.kept || []).map((k) => k.file)].map((f) => (ideaOf(f) || {}).author).filter(Boolean))];
   const by = who(r.source);
   const keys = r.table ? r.table.columns.filter((c) => !COLUMN[c]) : [];
   if (r.kind === "keep") {
@@ -126,8 +157,11 @@ export function resultWords(r) {
       changed: r.t ? DID.run({ who: by, ago: ago(r.t) }) : "", failed: (why) => t("The run failed: {why}", { why }) };
   }
   if (r.kind === "compare") {
-    return { name: names.length ? t("Comparing {names}", { names: listOf(names) }) : t("Comparing ideas"), author: listOf(authors) || t("someone"),
-      idea: names.length ? t("Each idea with {name}'s game piece, fed its own way.", { name: names[0] }) : t("Each idea with the same game piece, fed its own way."),
+    const all = compareNames(r), kept = (r.kept || []).length;
+    const fed = names.length ? t("Each idea with {name}'s game piece, fed its own way.", { name: names[0] }) : t("Each idea with the same game piece, fed its own way.");
+    return { name: all.length ? t("Comparing {names}", { names: listOf(all) }) : t("Comparing ideas"), author: listOf(authors) || t("someone"),
+      idea: !kept ? fed : !names.length ? t("Kept runs side by side: their stored numbers, nothing run again.")
+        : t("{fed} Kept runs show their stored numbers, not run again.", { fed }),
       changed: r.t ? t("{who} compared these {ago}", { who: by, ago: ago(r.t) }) : "", failed: (why) => t("The comparison failed: {why}", { why }) };
   }
   return { name: names[0] ? t("{name}, swept", { name: names[0] }) : t("An idea, swept"), author: listOf(authors) || t("someone"),
