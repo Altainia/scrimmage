@@ -60,12 +60,8 @@ def test_settings_as_written(robot):
     assert have["launchers"] == [{"name": "launcher", "kind": "ball"}]
     assert have["spinners"] == ["hopper_floor", "feeder", "intake"] and have["rollers"] == have["spinners"]
     assert "drive.center" in have["mounts"]
-    # the keys the section shows but doesn't edit, as the file writes them
-    ro = {x["key"]: x["text"] for x in have["read_only"]}
-    assert list(ro) == ["lanes", "wheels", "hood", "air"]
-    assert ro["lanes"] == "lanes = [-0.08, 0.08]"
-    assert ro["wheels"].splitlines() == ["[shooter.wheels]", 'preset = "35A"', "positions = [-0.08, 0.08]",
-                                         "width = 0.12"]
+    # the launcher's keys are edited too (#365, tests/test_shooter_launcher_edits.py): nothing is left shown only
+    assert have["read_only"] == []
     assert have["intake_part"] is None and have["launcher_part"] is None
 
 
@@ -225,7 +221,8 @@ def test_beam_breaks(robot):
 def test_unknown_actions_and_keys(robot):
     c, cfg, edit = robot()
     _refused(edit(action="fly"), "[shooter]/section")
-    _refused(edit(action="set", key="wheels.preset", value="35A"), "[shooter]/wheels.preset")
+    _refused(edit(action="set", key="wheels.color", value="red"), "[shooter]/wheels")
+    _refused(edit(action="set", key="shaft.gearing", value=2.0), "[shooter]/shaft.gearing")
     _refused(edit(action="set", key="stage.0.color", value=1), "[shooter]/stage.0")
 
 

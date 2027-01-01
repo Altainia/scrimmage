@@ -1,13 +1,18 @@
-"""Browser tests of the Robot tab's Shooter section (#338, headless Chromium): adding and removing [shooter], the
+"""Browser tests of the Robot tab's Shooter section (#338, #365, headless Chromium): adding and removing [shooter], the
 hopper's capacity, the stages, the intake zone (its boxes in the Units setting, and its box in the 3D view with the
-bench editor's handles), the beam breaks, refusals beside their fields, and the keys shown as set in the file.
+bench editor's handles), the beam breaks, refusals beside their fields; and the launcher's part (#365): where its
+settings come from, the lanes and wheels, the setup file's values and Override, a launcher idea's lanes, and the
+lanes' ghost balls in the 3D view.
 
 The fixtures (Chromium lookup, the Server helper) live in tests/test_assembler_browser.py.
 """
+import copy
+import dataclasses
 import tomllib
 from pathlib import Path
 
 import pytest
+import tomlkit
 
 from test_assembler_browser import Server, browser  # noqa: F401  (fixtures)
 from browser_harness import close_context
@@ -92,8 +97,9 @@ def test_add_a_shooter_then_remove_it(open_robot):
     sh = _raw(cfg)["shooter"]
     assert sh["part"] == "launcher" and sh["stage"] == [{"name": "feeder", "part": "hopper_floor", "path_length": 0.3}]
     page.wait_for_selector("#shooter-remove")
-    # what it doesn't edit is shown as the file writes it
-    assert page.text_content('.shooter-ro-text[data-key="wheels"]') == '[shooter.wheels]\npreset = "35A"\nwidth = 0.05'
+    # the launcher's starters, in its part
+    _open_launcher(page)
+    assert page.input_value("#shooter-wheels-preset") == "35A" and page.input_value("#shooter-hood-friction") == "0.3"
     v = _version(page)
     page.click("#shooter-remove")
     _saved(page, v)
@@ -254,10 +260,9 @@ def test_beam_breaks(open_robot):
 
 def test_read_only_keys_and_theme(open_robot):
     page, cfg = open_robot()
-    keys = page.eval_on_selector_all(".shooter-ro-text", "els => els.map((e) => e.dataset.key)")
-    assert keys == ["lanes", "wheels", "hood", "air"]
-    assert page.text_content('.shooter-ro-text[data-key="lanes"]') == "lanes = [-0.08, 0.08]"
-    assert "Set in the file" in page.text_content("#shooter")
+    # every key of this [shooter] is edited in the section (#365): nothing is left "set in the file"
+    assert page.eval_on_selector_all(".shooter-ro-text", "els => els.length") == 0
+    assert "Set in the file" not in page.text_content("#shooter")
     page.wait_for_function("__scrimmage.scene && __scrimmage.scene.zone")
     light = page.evaluate("__scrimmage.scene.zone.color")
     page.click("#settings-btn")
@@ -266,3 +271,200 @@ def test_read_only_keys_and_theme(open_robot):
     page.wait_for_function("(c) => __scrimmage.scene.zone.color !== c", arg=light)
     assert page.evaluate("__scrimmage.scene.zone.color") == "#f0883e"
     assert light == "#d4660a"
+
+
+# -- the launcher (#365) ------------------------------------------------------------------------------------------
+def _open_launcher(page):
+    if not page.evaluate("document.querySelector('#shooter-launcher').open"):
+        page.click("#shooter-launcher > summary")
+    page.wait_for_function("__scrimmage.state && document.querySelector('#shooter-launcher').open")
+
+
+def _fixed_fit(path: Path) -> None:
+    from scrimmage.bench.fitfile import load_fit, write_fit
+    fit = load_fit(ROOT / "examples" / "bench" / "hooded_fuel.fit.toml")
+    pts = tuple(dataclasses.replace(p, hood_deg=None) for p in fit.points if p.hood_deg == fit.points[0].hood_deg)
+    write_fit(dataclasses.replace(fit, hood="fixed", hood_curve=None, points=pts), path)
+
+
+def test_lanes_typed_in_inches_round_trip(open_robot):
+    page, cfg = open_robot()
+    _units(page, "imperial")
+    _open_launcher(page)
+    page.wait_for_function("document.querySelector('#shooter-lane-1').value === '3.15'")
+    assert page.is_checked("#shooter-wheels-follow")
+    _saved(page, _type(page, "#shooter-lane-1", "3.25"))
+    sh = _raw(cfg)["shooter"]
+    assert abs(sh["lanes"][1] - 3.25 * IN) < 1e-6 and sh["wheels"]["positions"] == sh["lanes"]
+    page.reload()
+    page.wait_for_selector("#shooter-title")
+    _open_launcher(page)      # kept open across the reload
+    assert page.input_value("#shooter-lane-1") == "3.25"
+    _saved(page, _type(page, "#shooter-lane-1", "3.15"))
+    assert abs(_raw(cfg)["shooter"]["lanes"][1] - 0.08001) < 1e-6
+    page.reload()
+    page.wait_for_selector("#shooter-title")
+    _open_launcher(page)
+    assert page.input_value("#shooter-lane-1") == "3.15"
+
+
+def test_wheel_under_each_lane_follows_lanes(open_robot):
+    page, cfg = open_robot()
+    _units(page, "metric")
+    _open_launcher(page)
+    page.wait_for_function("document.querySelector('#shooter-lane-0').value === '-80'")
+    assert page.is_hidden("#shooter-wheel-0")      # the wheels follow the lanes: no list of their own
+    _saved(page, _type(page, "#shooter-lane-0", "-90"))
+    sh = _raw(cfg)["shooter"]
+    assert sh["lanes"] == [-0.09, 0.08] and sh["wheels"]["positions"] == [-0.09, 0.08]
+    page.click("#undo")
+    page.wait_for_function("__scrimmage.state.can_redo")
+    sh = _raw(cfg)["shooter"]
+    assert sh["lanes"] == [-0.08, 0.08] and sh["wheels"]["positions"] == [-0.08, 0.08]
+    # unticked: the wheels' own list, the lanes alone
+    page.wait_for_selector("#shooter-wheels-follow")
+    page.uncheck("#shooter-wheels-follow")
+    page.wait_for_selector("#shooter-wheel-1")
+    _saved(page, _type(page, "#shooter-lane-0", "-100"))
+    sh = _raw(cfg)["shooter"]
+    assert sh["lanes"] == [-0.1, 0.08] and sh["wheels"]["positions"] == [-0.08, 0.08]
+    _saved(page, _type(page, "#shooter-wheel-1", "60"))
+    assert _raw(cfg)["shooter"]["wheels"]["positions"] == [-0.08, 0.06]
+    # a lane removed and added again, a ball's diameter past the last
+    v = _version(page)
+    page.click("#shooter-lane-1-remove")
+    _saved(page, v)
+    assert _raw(cfg)["shooter"]["lanes"] == [-0.1]
+    v = _version(page)
+    page.click("#shooter-lane-add")
+    _saved(page, v)
+    assert _raw(cfg)["shooter"]["lanes"] == [-0.1, 0.0501]
+    # the tread: Custom starts from the preset's numbers
+    v = _version(page)
+    page.select_option("#shooter-wheels-preset", "custom")
+    _saved(page, v)
+    page.wait_for_selector("#shooter-wheels-durometer")
+    assert page.input_value("#shooter-wheels-durometer") == "35" and page.input_value("#shooter-wheels-friction") == "0.95"
+    w = _raw(cfg)["shooter"]["wheels"]
+    assert "preset" not in w and w["durometer"] == 35.0
+
+
+def test_refusal_beside_lanes(open_robot):
+    page, cfg = open_robot()
+    _units(page, "metric")
+    _open_launcher(page)
+    page.wait_for_function("document.querySelector('#shooter-lane-0').value === '-80'")
+    _type(page, "#shooter-lane-1", "-70")
+    msg = _error(page, "lanes.1", "closer than the ball")
+    assert "apart" in msg
+    assert page.input_value("#shooter-lane-1") == "-70"      # the refused text stays to fix
+    assert _raw(cfg)["shooter"]["lanes"] == [-0.08, 0.08]
+
+
+def test_source_fit_hides_wheels_and_hood_and_undo(open_robot, tmp_path):
+    _fixed_fit(tmp_path / "shooter.fit.toml")
+    page, cfg = open_robot()
+    _open_launcher(page)
+    start = cfg.read_text(encoding="utf-8")
+    # picking a file: Cancel keeps where the settings come from
+    page.check("#shooter-source-setup")
+    page.wait_for_selector("#shooter-pick-dialog[open] #shooter-pick-list .start-item")
+    page.click("#shooter-pick-cancel")
+    page.wait_for_function("document.querySelector('#shooter-source-inline').checked")
+    assert cfg.read_text(encoding="utf-8") == start
+    page.check("#shooter-source-fit")
+    page.wait_for_selector('#shooter-pick-dialog[open] [data-entry="shooter.fit.toml"]')
+    v = _version(page)
+    page.click('#shooter-pick-dialog [data-entry="shooter.fit.toml"]')
+    _saved(page, v)
+    sh = _raw(cfg)["shooter"]
+    assert sh["fit"] == "shooter.fit.toml" and "wheels" not in sh and "hood" not in sh
+    page.wait_for_selector("#shooter-fit-sets")
+    assert page.is_hidden("#shooter-wheels-preset") and page.is_visible("#shooter-air-preset")
+    assert page.text_content("#shooter-fit-path") == "shooter.fit.toml"
+    page.keyboard.press("Control+z")
+    page.wait_for_function("__scrimmage.state.can_redo")
+    assert cfg.read_text(encoding="utf-8") == start
+    page.wait_for_selector("#shooter-wheels-preset")
+    assert page.is_checked("#shooter-source-inline")
+
+
+def test_setup_override_and_back(open_robot, tmp_path):
+    (tmp_path / "launcher.toml").write_text('[hood]\nfriction = 0.4\nflare_deg = 25.0\n[goal]\ndistance = 3.0\n'
+                                            'height = 2.0\ndiameter = 1.0\n', encoding="utf-8")
+    text = PRACTICE.replace('part = "launcher"\nlanes', 'part = "launcher"\nsetup = "launcher.toml"\nlanes', 1)
+    page, cfg = open_robot(text.replace('[shooter.hood]\nfriction = 0.3\n', ""))
+    _open_launcher(page)
+    assert page.is_checked("#shooter-source-setup")
+    assert page.text_content("#shooter-setup-path") == "launcher.toml"
+    assert page.text_content("#shooter-hood-friction-file") == "0.4 (from launcher.toml)"
+    v = _version(page)
+    page.click("#shooter-override-hood-friction")
+    _saved(page, v)
+    assert _raw(cfg)["shooter"]["hood"] == {"friction": 0.4}
+    page.wait_for_selector("#shooter-hood-friction")
+    _saved(page, _type(page, "#shooter-hood-friction", "0.5"))
+    assert _raw(cfg)["shooter"]["hood"] == {"friction": 0.5}
+    v = _version(page)
+    page.click("#shooter-unset-hood-friction")
+    _saved(page, v)
+    assert "hood" not in _raw(cfg)["shooter"]
+    page.wait_for_selector("#shooter-override-hood-friction")
+    # In this file: the file's values written here
+    v = _version(page)
+    page.check("#shooter-source-inline")
+    _saved(page, v)
+    sh = _raw(cfg)["shooter"]
+    assert "setup" not in sh and sh["hood"] == {"friction": 0.4, "flare_deg": 25.0}
+
+
+def test_launcher_part_shows_one_per_inlet(open_robot, tmp_path):
+    from handoff_fixtures import LAUNCH, handoff_cfg
+    idea = tmp_path / "idea"
+    idea.mkdir()
+    text = tomlkit.dumps(copy.deepcopy(handoff_cfg(idea, launcher=LAUNCH)))
+    (tmp_path / "shooter.toml").write_text(LAUNCH, encoding="utf-8")
+    page, cfg = open_robot(text)
+    _open_launcher(page)
+    assert "one per inlet (1)" in page.text_content('#shooter [data-field="[shooter]/lanes"]')
+    assert page.is_hidden("#shooter-lane-add") and page.is_hidden("#shooter-source-inline")
+    assert page.is_hidden("#shooter-wheels-preset") and page.is_visible("#shooter-air-preset")
+    page.click('#shooter .shooter-handoff[data-part="shooter"]')
+    page.wait_for_function("__scrimmage.selected === 'shooter'")
+    page.wait_for_selector("#insp-handoff")
+
+
+def test_lane_ghosts_drawn_while_section_open(open_robot):
+    page, cfg = open_robot()
+    page.wait_for_function("__scrimmage.scene && __scrimmage.scene.launcherMarks")
+    marks = page.evaluate("__scrimmage.scene.launcherMarks")
+    assert len(marks["lanes"]) == 2 and len(marks["wheels"]) == 2
+    assert not any(x["visible"] for x in marks["lanes"] + marks["wheels"])
+    _open_launcher(page)
+    page.wait_for_function("__scrimmage.scene.launcherMarks.lanes.every((x) => x.visible)")
+    m = page.evaluate("__scrimmage.view.launcher_marks")
+    lift = (m["wheel_diameter"] + m["ball_diameter"]) / 2
+    for lane, ghost in zip(m["lanes"], page.evaluate("__scrimmage.scene.launcherMarks.lanes")):
+        want = [o + a * lane + u * lift for o, a, u in zip(m["origin"], m["axis"], m["up"])]
+        assert all(abs(x - y) < 1e-6 for x, y in zip(ghost["pos"], want)), (ghost, want)
+    page.click("#shooter-launcher > summary")
+    page.wait_for_function("__scrimmage.scene.launcherMarks.lanes.every((x) => !x.visible)")
+
+
+def test_hover_lane_box_highlights_ghost(open_robot):
+    page, cfg = open_robot()
+    _open_launcher(page)
+    page.wait_for_function("__scrimmage.scene && __scrimmage.scene.launcherMarks && "
+                           "__scrimmage.scene.launcherMarks.lanes.every((x) => x.visible)")
+    page.hover("#shooter-lane-1")
+    page.wait_for_function("__scrimmage.scene.launcherMarks.lanes[1].highlighted")
+    assert not page.evaluate("__scrimmage.scene.launcherMarks.lanes[0].highlighted")
+    light = page.evaluate("__scrimmage.scene.launcherMarks.lanes[1].color")
+    page.hover("#shooter-title")
+    page.wait_for_function("!__scrimmage.scene.launcherMarks.lanes[1].highlighted")
+    # the theme's color
+    page.click("#settings-btn")
+    page.click("[data-setting='theme'][data-value='dark']")
+    page.click("#settings-btn")
+    page.wait_for_function("(c) => __scrimmage.scene.launcherMarks.lanes[0].color !== c", arg=light)
+    assert page.evaluate("__scrimmage.scene.launcherMarks.lanes[0].color") == "#ff7eb6"

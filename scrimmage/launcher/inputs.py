@@ -31,7 +31,13 @@ FEED_RULES = ("schedule", "wait_for_speed")
 
 
 class LauncherConfigError(ValueError):
-    """A launcher setup problem; the message names the bad key and lists the valid ones."""
+    """A launcher setup problem; the message names the bad key and lists the valid ones. `key` is that key's
+    dotted path ("wheels.durometer", or "wheels" for the section as a whole) when the problem is one key's, else
+    None: the Robot tab's Shooter section shows the refusal beside that key's box."""
+
+    def __init__(self, message: str, key: str | None = None):
+        super().__init__(message)
+        self.key = key
 
 
 _frozen = dict(frozen=True, kw_only=True)  # kw_only so required fields may follow defaulted ones
@@ -222,7 +228,8 @@ def _check_ranges(setup: Setup) -> None:
         value = getattr(getattr(setup, section), key)
         if value is not None and not ok(value):
             raise LauncherConfigError(i18n.t("[{section}] {key} must be {what}, not {value}",
-                                             section=section, key=key, what=i18n.translated(what), value=value))
+                                             section=section, key=key, what=i18n.translated(what), value=value),
+                                      f"{section}.{key}")
     shaft = setup.shaft
     if shaft.wheel_inertia + shaft.added_inertia <= 0.0:
         raise LauncherConfigError(
@@ -253,7 +260,7 @@ def _unknown_section(name: str) -> LauncherConfigError:
 def _unknown_key(section: str, key: str) -> LauncherConfigError:
     return LauncherConfigError(
         i18n.t("unknown key '{key}' in [{section}]; valid keys: {keys}",
-               key=key, section=section, keys=', '.join(_valid_keys(section)))
+               key=key, section=section, keys=', '.join(_valid_keys(section))), f"{section}.{key}"
     )
 
 
@@ -263,23 +270,26 @@ def _is_number(v) -> bool:
 
 def _coerce(value, tp, section: str, key: str):
     where = f"[{section}] {key}"
+    dotted = f"{section}.{key}"
     if tp is float:
         if not _is_number(value):
-            raise LauncherConfigError(i18n.t("{where} must be a number, not {value}", where=where, value=repr(value)))
+            raise LauncherConfigError(i18n.t("{where} must be a number, not {value}", where=where, value=repr(value)),
+                                      dotted)
         return float(value)
     if tp is int:
         if isinstance(value, bool) or not isinstance(value, int):
             raise LauncherConfigError(i18n.t("{where} must be a whole number, not {value}",
-                                             where=where, value=repr(value)))
+                                             where=where, value=repr(value)), dotted)
         return value
     if tp is str:
         if not isinstance(value, str):
-            raise LauncherConfigError(i18n.t("{where} must be text, not {value}", where=where, value=repr(value)))
+            raise LauncherConfigError(i18n.t("{where} must be text, not {value}", where=where, value=repr(value)),
+                                      dotted)
         return value
     if tp is bool:
         if not isinstance(value, bool):
             raise LauncherConfigError(i18n.t("{where} must be true or false, not {value}",
-                                             where=where, value=repr(value)))
+                                             where=where, value=repr(value)), dotted)
         return value
     origin = typing.get_origin(tp)
     args = typing.get_args(tp)
@@ -289,12 +299,12 @@ def _coerce(value, tp, section: str, key: str):
     if origin is tuple:
         if not isinstance(value, (list, tuple)):
             raise LauncherConfigError(i18n.t("{where} must be a list of numbers, not {value}",
-                                             where=where, value=repr(value)))
+                                             where=where, value=repr(value)), dotted)
         if len(args) == 2 and args[1] is not Ellipsis and len(value) != len(args):
             raise LauncherConfigError(i18n.t("{where} must have {count} numbers, not {value}",
-                                             where=where, count=len(args), value=repr(value)))
+                                             where=where, count=len(args), value=repr(value)), dotted)
         if not value:
-            raise LauncherConfigError(i18n.t("{where} must not be empty", where=where))
+            raise LauncherConfigError(i18n.t("{where} must not be empty", where=where), dotted)
         return tuple(_coerce(v, float, section, key) for v in value)
     raise AssertionError(f"unhandled type {tp!r}")  # pragma: no cover
 
@@ -303,7 +313,7 @@ def _build_section(section: str, table):
     cls = SECTIONS[section]
     if not isinstance(table, dict):
         raise LauncherConfigError(i18n.t("[{section}] must be a table, not {table}",
-                                         section=section, table=repr(table)))
+                                         section=section, table=repr(table)), section)
     table = dict(table)
     if "measured" in table and section in MEASURED_SECTIONS:
         raise LauncherConfigError(i18n.t("[{section}] measured: a measurement file is read in a launcher setup "
@@ -320,7 +330,7 @@ def _build_section(section: str, table):
         if not isinstance(name, str) or name not in known:
             raise LauncherConfigError(
                 i18n.t("[{section}] unknown preset {name}; known {section} presets: {known}",
-                       section=section, name=repr(name), known=', '.join(known))
+                       section=section, name=repr(name), known=', '.join(known)), f"{section}.preset"
             )
         values.update(known[name])
     values.update(table)
@@ -332,7 +342,7 @@ def _build_section(section: str, table):
     if missing:
         raise LauncherConfigError(
             i18n.t("[{section}] missing required key(s): {missing}; valid keys: {keys}",
-                   section=section, missing=', '.join(missing), keys=', '.join(_valid_keys(section)))
+                   section=section, missing=', '.join(missing), keys=', '.join(_valid_keys(section))), section
         )
     return cls(**{k: _coerce(v, hints[k], section, k) for k, v in values.items()})
 
@@ -441,11 +451,11 @@ def parse_setup(raw: dict, path: Path | None = None) -> Setup:
     flare = setup.hood.flare_deg
     if not 0.0 < flare < 90.0:
         raise LauncherConfigError(i18n.t("{hood_table} flare_deg must be above 0 and below 90, not {flare}",
-                                         flare=flare, hood_table="[hood]"))
+                                         flare=flare, hood_table="[hood]"), "hood.flare_deg")
     exit_flare = setup.hood.exit_flare_deg
     if exit_flare is not None and not 0.0 < exit_flare < 90.0:
         raise LauncherConfigError(i18n.t("{hood_table} exit_flare_deg must be above 0 and below 90, not {exit_flare}",
-                                         exit_flare=exit_flare, hood_table="[hood]"))
+                                         exit_flare=exit_flare, hood_table="[hood]"), "hood.exit_flare_deg")
     return setup
 
 

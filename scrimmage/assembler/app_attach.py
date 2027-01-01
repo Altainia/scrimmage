@@ -17,6 +17,10 @@ from . import scenario_validate, validate
 from .doc import ConfigDoc, FileChanged
 from .server_common import POLL_SECONDS, ApiError, _plain, _fe, unset_folder, _hand_written, words_key
 
+# A robot whose only errors are these stays editable: the file its [shooter] setup or fit names is gone or broken,
+# and the Robot tab's Shooter section can pick another or write the settings in the robot file (#365).
+SHOOTER_FILE_FIELDS = ("[shooter]/setup", "[shooter]/fit")
+
 
 class AttachMixin:
     """The robot and scenario documents: attaching, validating, syncing with the files, and waiting for a change."""
@@ -141,6 +145,8 @@ class AttachMixin:
                 unset = unset_folder(self.robot.doc.unwrap()) if self.robot.doc is not None else None
                 if not self.result.ok and unset is not None:
                     self.robot.read_only_reason = unset[1]
+                elif not self.result.ok and all(e.field in SHOOTER_FILE_FIELDS for e in self.result.errors):
+                    pass    # only the launcher's setup or fit file is missing or broken: the Shooter section repoints it
                 elif not self.result.ok:
                     errors = "; ".join(e.message for e in self.result.errors)
                     d = self.robot.doc

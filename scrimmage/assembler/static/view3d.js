@@ -13,9 +13,13 @@
 // (shown with a zone) puts the bench editor's move arrows and face squares on it (zone_handles.js), and a drag writes
 // its pos and size.
 //
+// While the Shooter section's launcher part is open (store.launcherMarks, shooter.js), the view's launcher_marks (#365)
+// are drawn on the launcher: a see-through ghost ball on each lane (--lane-ghost), resting on the wheels, and a thin
+// disc at each wheel (or one roller) along the shaft (--wheel-mark); the one whose box the pointer is on is lit.
 // For tests: window.__scrimmage.scene is {instances, meshes, mounts, cg (the CG marker is shown), background, ideaBoxes
 // (the idea boxes drawn), ideaBoxColors ([{instance, kind, name, color: "#rrggbb", visible}]), zone (the intake zone drawn:
-// {color, visible, pos, size}, or null)}; window.__scrimmage.zoneHandles is the zone's handles (handles_core.js: shown,
+// {color, visible, pos, size}, or null), launcherMarks ({lanes: [{pos, visible, highlighted}], wheels: [...], colors:
+// {lane, wheel}}, or null)}; window.__scrimmage.zoneHandles is the zone's handles (handles_core.js: shown,
 // list, handleTo, label, dragging, settling); window.__scrimmage.screenPos(name) gives the
 // client {x, y} of a mount ("<instance>.<mount>") or of an instance's center, or null when off screen;
 // window.__scrimmage.gpuMemory() is three's count of live GPU geometries and textures; window.__scrimmage.viewBase is
@@ -40,7 +44,7 @@ const PICK = new THREE.Color(0xe8590c);       // pickable mount markers
 const CG = new THREE.Color(0xff8c1a);         // the center of gravity marker
 
 let view, renderer, scene, camera, controls, robot, floor, tip;   // view: view_base.js's; the rest are its parts
-let built = { geoms: [], mounts: [], instances: [], triad: 0.1, cg: null, boxes: [], zone: null };   // what the current view drew
+let built = { geoms: [], mounts: [], instances: [], triad: 0.1, cg: null, boxes: [], zone: null, marks: null };   // what the current view drew
 let disposables = [];                                    // geometries/materials of the current view
 let hovered = null;            // {kind: "instance"|"mount", name}
 let picking = false;
@@ -56,7 +60,7 @@ export function initView() {
     label: () => t("3D view of the robot. Drag to turn, right-drag to pan, scroll to zoom, about the point under the pointer; click a part to select it."),
     noWebGL: t("The 3D view needs WebGL, which this browser didn't provide. Everything else still works."),
     position: [3.5, 2.5, 2],
-    onTheme: () => updateBoxColors(),
+    onTheme: () => { updateBoxColors(); updateMarks(); },
     afterRender: () => { if (handles) handles.render(); },
   });
   if (!view) return false;
@@ -106,6 +110,7 @@ export function initView() {
   window.addEventListener("scrimmage:state", () => { updateEmpty(); updateMountVisibility(); });
   i18n.onChange(() => updateEmpty());
   window.addEventListener("scrimmage:selected", () => updateHighlight());
+  window.addEventListener("scrimmage:launcher-marks", () => updateMarks());
   window.addEventListener("scrimmage:hover", (e) => {
     if (e.detail && e.detail.source !== "view") setHover(e.detail.name ? { kind: "instance", name: e.detail.name } : null, false);
   });
@@ -123,7 +128,11 @@ export function initView() {
       ideaBoxes: built.boxes.length,
       ideaBoxColors: built.boxes.map((b) => ({ ...b.userData.box, color: `#${b.material.color.getHexString()}`, visible: b.visible })),
       zone: built.zone ? { color: `#${built.zone.material.color.getHexString()}`, visible: built.zone.visible,
-        pos: built.zone.position.toArray(), size: built.zone.userData.size } : null }),
+        pos: built.zone.position.toArray(), size: built.zone.userData.size } : null,
+      launcherMarks: built.marks ? {
+        ...Object.fromEntries(["lanes", "wheels"].map((k) => [k, built.marks[k].map((x) => ({ pos: x.position.toArray(), visible: x.visible,
+          highlighted: !!x.userData.highlighted, color: `#${x.material.color.getHexString()}` }))])),
+      } : null }),
   });
   window.__scrimmage.screenPos = screenPos;
   window.__scrimmage.pivot = () => { const p = orbit.pivot(); return p ? p.toArray() : null; };
@@ -143,7 +152,7 @@ function clear() {
   disposables = [];
   robot.clear();
   if (floor) { scene.remove(floor); floor = null; }
-  built = { geoms: [], mounts: [], instances: [], triad: 0.1, cg: null, boxes: [], zone: null };
+  built = { geoms: [], mounts: [], instances: [], triad: 0.1, cg: null, boxes: [], zone: null, marks: null };
 }
 
 function build(view) {
@@ -213,7 +222,9 @@ function build(view) {
     for (const bd of idea.boxes) built.boxes.push(ideaBox(idea.instance, bd));
   }
   if (view.intake_zone) built.zone = zoneBox(view.intake_zone);
+  if (view.launcher_marks) built.marks = launcherMarks(view.launcher_marks);
   updateBoxColors();
+  updateMarks();
 
   hovered = keep && (keep.kind === "instance" ? names.has(keep.name) : built.mounts.some((m) => m.userData.mount === keep.name)) ? keep : null;
   updateMountVisibility();
@@ -238,6 +249,65 @@ function zoneBox(z) {
   box.userData.size = [...z.size];
   robot.add(box);
   return box;
+}
+
+// The launcher's lanes (ghost balls) and wheels (discs), hidden until the Shooter section's launcher is open.
+function launcherMarks(m) {
+  const axis = new THREE.Vector3(...m.axis), up = new THREE.Vector3(...m.up), origin = new THREE.Vector3(...m.origin);
+  const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.clone().normalize());
+  const lift = (m.wheel_diameter + m.ball_diameter) / 2;
+  const ballGeo = new THREE.SphereGeometry(m.ball_diameter / 2, 24, 16);
+  disposables.push(ballGeo);
+  const out = { lanes: [], wheels: [] };
+  const mesh = (geo, pos, kind) => {
+    const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.3, depthWrite: false });
+    disposables.push(mat);
+    const x = new THREE.Mesh(geo, mat);
+    x.position.copy(pos);
+    x.renderOrder = 1;
+    x.visible = false;
+    x.userData.kind = kind;
+    robot.add(x);
+    return x;
+  };
+  m.lanes.forEach((lane) => out.lanes.push(mesh(ballGeo, origin.clone().addScaledVector(axis, lane).addScaledVector(up, lift), "lane")));
+  const discs = m.roller ? [0] : m.wheels || [];
+  if (discs.length) {
+    const wheelGeo = new THREE.CylinderGeometry(m.wheel_diameter / 2 * 1.02, m.wheel_diameter / 2 * 1.02, m.roller ? m.width : Math.max(m.width, 0.004), 32, 1, true);
+    disposables.push(wheelGeo);
+    const rimGeo = new THREE.EdgesGeometry(wheelGeo, 30);    // the discs' two rims, drawn over the part's own wheel
+    disposables.push(rimGeo);
+    for (const at of discs) {
+      const w = mesh(wheelGeo, origin.clone().addScaledVector(axis, at), "wheel");
+      w.quaternion.copy(turn);
+      w.material.side = THREE.DoubleSide;
+      const rimMat = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.95, depthTest: false });
+      disposables.push(rimMat);
+      const rim = new THREE.LineSegments(rimGeo, rimMat);
+      rim.renderOrder = 2;
+      w.add(rim);
+      out.wheels.push(w);
+    }
+  }
+  return out;
+}
+
+// Show or hide the launcher's marks and light the one whose box has the pointer or the focus (store.launcherMarks).
+function updateMarks() {
+  if (!built.marks) return;
+  const st = store.launcherMarks || { open: false, lit: null };
+  const col = { lane: theme.color("--lane-ghost"), wheel: theme.color("--wheel-mark") };
+  for (const kind of ["lane", "wheel"]) {
+    built.marks[`${kind}s`].forEach((x, i) => {
+      x.visible = !!st.open;
+      const on = !!(st.lit && st.lit.kind === kind && st.lit.index === i);
+      x.userData.highlighted = on;
+      x.material.color.set(col[kind]);
+      x.material.opacity = on ? 0.75 : 0.3;
+      for (const c of x.children) c.material.color.set(col[kind]);
+    });
+  }
+  requestRender();
 }
 
 function setZoneHandles(on) {
