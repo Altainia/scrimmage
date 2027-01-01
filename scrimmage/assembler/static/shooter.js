@@ -314,11 +314,11 @@ const CUSTOM_KEYS = { wheels: ["durometer", "friction"], air: ["density", "drag_
 const KEY_LABEL = {
   "wheels.durometer": () => t("Durometer (Shore A)"), "wheels.friction": () => t("Friction"), "wheels.width": () => t("Width"),
   "hood.friction": () => t("Friction"), "hood.flare_deg": () => t("Entry flare (degrees)"), "hood.exit_flare_deg": () => t("Exit flare (degrees)"),
-  "air.density": () => t("Density (kg/m³)"), "air.drag_coefficient": () => t("Drag coefficient"), "air.lift_slope": () => t("Lift slope"),
+  "air.density": () => t("Density"), "air.drag_coefficient": () => t("Drag coefficient"), "air.lift_slope": () => t("Lift slope"),
   "air.lift_max": () => t("Largest lift coefficient"), "layout.fence_friction": () => t("Fence friction"),
-  "layout.rail_friction": () => t("Rail friction"), "layout.wheel_stiffness": () => t("Tread stiffness (N/m)"),
+  "layout.rail_friction": () => t("Rail friction"), "layout.wheel_stiffness": () => t("Tread stiffness"),
 };
-const LENGTH_KEYS = ["wheels.width"];
+const KEY_KIND = { "wheels.width": "length", "air.density": "density", "layout.wheel_stiffness": "spring" };   // units.js kinds
 const same2 = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, k) => Math.abs(x - b[k]) < 1e-9);
 const fileName = (p) => String(p || "").split(/[\\/]/).pop();
 
@@ -450,7 +450,7 @@ function keyRow(la, section, key, control) {
   const e = effective(la, section, key);
   const label = (KEY_LABEL[where] || (() => key))();
   if (la.source === "setup" && e.from === "file") {
-    const shown = LENGTH_KEYS.includes(where) ? units.fmt(e.value, "length") : Array.isArray(e.value) ? e.value.join(", ") : String(e.value);
+    const shown = KEY_KIND[where] ? units.fmt(e.value, KEY_KIND[where]) : where === "wheels.positions" ? e.value.map((x) => units.fmt(x, "length")).join(", ") : String(e.value);
     return h("div", { class: "field shooter-from-file", dataset: { field: F(where) } },
       h("span", { class: "field-label", text: label }),
       h("span", { class: "shooter-file-value", id: `shooter-${section}-${key}-file`, text: t("{value} (from {file})", { value: shown, file: fileName(la.setup) }) }),
@@ -480,7 +480,7 @@ function fallback(la, section, key) {
 
 function numberKey(la, section, key, opts = {}) {
   const where = `${section}.${key}`;
-  const kind = LENGTH_KEYS.includes(where) ? "length" : null;
+  const kind = KEY_KIND[where] || null;
   const d = fallback(la, section, key);
   const placeholder = d === undefined ? null : t("{value} (default)", { value: kind ? units.fmt(d, kind) : fmt(d) });
   return keyRow(la, section, key, (label, value) =>
