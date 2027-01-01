@@ -51,6 +51,9 @@ Studica's NavX3 (RobotPy) work on their 2027 betas. These don't work:
 - **The NavX3 in a Java robot** waits for Studica's 2027 Java library
   ([#293](https://github.com/Altainia/scrimmage/issues/293)).
 
+A NavX3's getters can return None for a loop when a session runs ahead of real time, so robot code should handle None
+from them ([NavX3](../reference/parts.md#navx3), [#396](https://github.com/Altainia/scrimmage/issues/396)).
+
 ## Driving
 
 - **The FRC Driver Station app's link hasn't been checked by hand on Windows**

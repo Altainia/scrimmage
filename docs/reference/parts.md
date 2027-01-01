@@ -619,6 +619,14 @@ out) are Scrimmage's choice, not checked on a real NavX3: StudicaLib's simulatio
 have no NavX3 to compare with ([#215](https://github.com/Altainia/scrimmage/issues/215)). Yaw, Angle and the units are StudicaLib's own (measured in its
 simulation).
 
+A NavX3's getters (seen with `getYaw()`, `getAngle()`, `getRotation2d()` and `getAngularVelocity()`) can return None
+for a loop when the session runs ahead of real time; `isConnected()` stays true. StudicaLib's simulation seems to judge
+a reading's freshness by wall-clock time: stepping WPILib's clock with no wall-clock time between reads, an unwritten
+NavX3's `getYaw()` read None 994 times in 1000; with 2 ms of wall-clock time per 20 ms step it read None 0 times in
+200, and in real time 0 in 300 ([#396](https://github.com/Altainia/scrimmage/issues/396), asked upstream in
+[Studica-Robotics/NavX#24](https://github.com/Studica-Robotics/NavX/issues/24)). Robot code should handle None from
+them, as it should on a real NavX3 when no data has arrived, for example by keeping the last heading it got.
+
 A NavX3 the robot code opens after it connects (in `teleop_start`, say) gets all its values as soon as StudicaLib makes
 its SimDevice. A NavX3 the config doesn't bind goes in `[robot_program] not_modeled` as its ID: `"NavX3:7@CAN_S1"`,
 `"NavX3:USB1"`, `"NavX3:/dev/ttyACM0"`.
