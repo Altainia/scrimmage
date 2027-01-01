@@ -244,6 +244,16 @@ field it is about (for example "unknown device type" under a bad ID). Problems t
 all warnings, are listed above the status bar, with the part's name as a link. The status
 bar counts them. A part with problems has a dot in the tree.
 
+**A robot file with errors still opens for editing** (say you typed a negative mass in a text editor), with each
+error next to the field it is about, and it follows the Scenario tab's rule: **an invalid file still accepts edits
+that don't add errors**. While the file is valid, an edit is written only if the result is valid. While it has
+errors, an edit is written when every error it leaves is one the file has now, so you can change other things
+meanwhile. Scrimmage reads a robot file up to its first error, so fixing one error may reveal the next: an edit on
+the part (or section, such as the Shooter's) that an error is about is written when that error goes away, whatever
+shows next. An edit elsewhere that brings a new error of its own is refused, even when that error would then be the
+only one shown. **Undo** and **Redo** follow the same rule. The 3D view and the robot's mass stay empty until the
+file loads again.
+
 A Bench idea whose shapes sit inside another part at the start pose (the chassis, a stock part, or another idea) warns
 on the idea's row: "tray's floor is inside drive's chassis: a ball can be caught there". Up to 2 mm in is a mounting
 face and doesn't warn. Each pair of parts warns once, naming the first pair of pieces found; of two ideas, the one
@@ -254,15 +264,20 @@ first in the file has the warning. Robots without a Bench idea are not checked.
 **Undo** and **Redo** (top right) step through this session's edits; the file is rewritten each time. The server
 keeps the history in memory, so it survives reloading the page; it starts again when the file is changed by
 something else or when you restart Scrimmage. An undo that would restore text that no longer validates
-is refused.
+is refused (while the file has errors: text with an error the file doesn't have now).
 
 ## Read-only cases
 
 The page then shows a banner, disables editing and keeps showing the file. It happens when:
 
-- the file is not valid TOML, or the config has errors the assembler can't edit around (fix them in a text editor:
-  [#183](https://github.com/Altainia/scrimmage/issues/183));
-- the robot is hand-written MJCF (`[model] mjcf = ...`): the assembler edits `[[part]]` robots only.
+- the file is not valid TOML (fix it in a text editor);
+- the robot is hand-written MJCF (`[model] mjcf = ...`), or the file has no `[[part]]` yet: the assembler edits
+  `[[part]]` robots only;
+- a Bench idea the robot carries has errors of its own: the banner gives the command that opens the idea on the
+  Bench tab, where they are fixed;
+- the file names a team folder (`{cad}`, `{code}`) that isn't set on this computer.
+
+A robot file with other errors is not read-only: see [Errors and warnings](#errors-and-warnings).
 
 If you edit the file in a text editor while the page is open, the page reloads it within a moment (and starts the
 undo history again). If you save a fix, editing comes back by itself.

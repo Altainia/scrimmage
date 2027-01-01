@@ -12,14 +12,32 @@ from pathlib import Path
 
 import mujoco
 
-from .. import i18n, teamfolders
+from .. import i18n, teamfolders, tomltext
 from . import scenario_validate, validate
 from .doc import ConfigDoc, FileChanged
 from .server_common import POLL_SECONDS, ApiError, _plain, _fe, unset_folder, _hand_written, words_key
 
-# A robot whose only errors are these stays editable: the file its [shooter] setup or fit names is gone or broken,
-# and the Robot tab's Shooter section can pick another or write the settings in the robot file (#365).
-SHOOTER_FILE_FIELDS = ("[shooter]/setup", "[shooter]/fit")
+
+def _touched(before: str, after: str) -> set[str]:
+    """What an edit from robot text `before` to `after` changed, as the first part of the Robot tab's field ids:
+    each [[part]] whose entry changed (by its name; a rename changes both names) and each other top-level table
+    whose value changed ("[shooter]")."""
+    try:
+        a, b = tomltext.loads(before), tomltext.loads(after)
+    except ValueError:        # TOMLDecodeError: not reached (the candidate validated, the document parses)
+        return set()
+
+    def by_name(raw) -> dict:
+        out: dict = {}
+        for entry in raw.get("part", []) if isinstance(raw.get("part"), list) else []:
+            name = entry.get("name") if isinstance(entry, dict) else None
+            out.setdefault(name if isinstance(name, str) else None, []).append(entry)
+        return out
+
+    pa, pb = by_name(a), by_name(b)
+    touched = {n for n in pa.keys() | pb.keys() if n is not None and pa.get(n) != pb.get(n)}
+    touched |= {f"[{k}]" for k in (a.keys() | b.keys()) - {"part"} if a.get(k) != b.get(k)}
+    return touched
 
 
 class AttachMixin:
@@ -142,33 +160,54 @@ class AttachMixin:
         else:
             self.result = validate.check(self.robot.text, self.robot.path)
             if self.robot.read_only_reason is None:
-                unset = unset_folder(self.robot.doc.unwrap()) if self.robot.doc is not None else None
-                if not self.result.ok and unset is not None:
-                    self.robot.read_only_reason = unset[1]
-                elif not self.result.ok and all(e.field in SHOOTER_FILE_FIELDS for e in self.result.errors):
-                    pass    # only the launcher's setup or fit file is missing or broken: the Shooter section repoints it
-                elif not self.result.ok:
-                    errors = "; ".join(e.message for e in self.result.errors)
-                    d = self.robot.doc
-                    idea = self._failing_idea(d)
-                    if idea is not None:
-                        from ..robotcode import _typed   # quoted to paste: cmd.exe on Windows, else a POSIX shell
-                        self.robot.read_only_reason = i18n.t(
-                            "this config's Bench idea has errors; fix them on the Bench tab ({command}): {errors}",
-                            command=_typed(["scrimmage", "edit", self._display(idea.parent)]), errors=errors)
-                    elif self.scenario is None and d is not None and "part" not in d and "model" not in d:
-                        self.robot.read_only_reason = i18n.t(
-                            "this config has errors; fix them in a text editor: {errors}; to start a new one, use "
-                            "scrimmage edit FILE --new swerve|swerve-rev|differential or --new-scenario --robot CONFIG",
-                            errors=errors)
-                    else:
-                        self.robot.read_only_reason = i18n.t("this config has errors; fix them in a text editor: {errors}",
-                                                             errors=errors)
-                elif self.result.world.parts is None:
-                    self.robot.read_only_reason = _hand_written()
+                self.robot.read_only_reason = self._read_only_for(self.result)
         if self.test is not None:
             self.test.refresh(self._robot_world(), self._robot_problem())
         self._changed.notify_all()
+
+    def _read_only_for(self, result: validate.Result) -> str | None:
+        """Why the robot document, parsed and validated as `result`, can't be edited here, or None. A [[part]] robot
+        with errors stays editable (#183: edits that add no error, _robot_refusal); the errors show on their fields."""
+        d = self.robot.doc
+        unset = unset_folder(d.unwrap()) if d is not None else None
+        if not result.ok and unset is not None:
+            return unset[1]
+        if result.ok:
+            return _hand_written() if result.world.parts is None else None
+        errors = "; ".join(e.message for e in result.errors)
+        idea = self._failing_idea(d)
+        if idea is not None:     # the idea file's own errors: they are fixed on the Bench tab, not in this file
+            from ..robotcode import _typed   # quoted to paste: cmd.exe on Windows, else a POSIX shell
+            return i18n.t("this config's Bench idea has errors; fix them on the Bench tab ({command}): {errors}",
+                          command=_typed(["scrimmage", "edit", self._display(idea.parent)]), errors=errors)
+        if d is not None and "part" in d:
+            return None
+        if self.scenario is None and d is not None and "model" not in d:
+            return i18n.t("this config has errors; fix them in a text editor: {errors}; to start a new one, use "
+                          "scrimmage edit FILE --new swerve|swerve-rev|differential or --new-scenario --robot CONFIG",
+                          errors=errors)
+        return i18n.t("this config has errors; fix them in a text editor: {errors}", errors=errors)
+
+    def _robot_refusal(self, candidate: str, res: validate.Result) -> list[dict] | None:
+        """Why a candidate robot text can't be written, or None: the Scenario tab's rule (_refusal) with the robot
+        loader's one error at a time. A valid file only takes a valid candidate; an invalid one takes a candidate
+        whose errors are all errors it has now, or one that fixes an error on the part or table the error is about
+        (the loader then shows the next error, if any). An error on the status line names no field: fixing it is
+        enough. So an edit elsewhere that puts its own error before the file's is refused."""
+        cur = self.result
+        if res.ok:
+            return None
+        if cur is None or cur.ok:
+            return _fe(res.errors)
+        now = {(e.field, e.message) for e in cur.errors}
+        after = {(e.field, e.message) for e in res.errors}
+        if after <= now:
+            return None
+        touched = _touched(self.robot.text, candidate)
+        for field, _ in now - after:
+            if "/" not in field or field.split("/", 1)[0] in touched:
+                return None
+        return _fe(res.errors)
 
     def _failing_idea(self, d) -> Path | None:
         """The Bench idea file the robot document fails on, when every error is on a Bench idea part's `bench` field
