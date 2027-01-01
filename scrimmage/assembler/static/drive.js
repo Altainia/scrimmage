@@ -876,6 +876,7 @@ async function saveRecording(overwrite = false) {
 // Opens the saved scenario in the Scenario tab (registering the tab when the page was opened on a robot config).
 async function openSaved(path) {
   const sc = await import("./scenario.js");
+  if (!(await sc.canLeave())) return;   // the recording stays saved; the open scenario keeps its refused change
   sc.expectOpen();
   const { status, data } = await api("POST", "/api/scenario/open", { path });
   if (!(status === 200 && data.ok)) {

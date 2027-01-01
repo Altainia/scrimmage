@@ -569,6 +569,7 @@ def scenario_page(browser, tmp_path):
         page.wait_for_function("__scrimmage.scenario && __scrimmage.scenario.signals && __scrimmage.scenario.runs")
         return page, scn
 
+    make.logs = logs   # a test that makes the page log an error on purpose takes it out
     yield make
     for c in contexts:
         close_context(c)

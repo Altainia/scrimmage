@@ -2,7 +2,7 @@
 // Part on a test of the team's robot, ...) opens this dialog instead of a panel. It lists the group's files
 // (/api/app/files: recent ones first, then the working folder's) and opens the one picked on the tab that was
 // pressed; New… draws that group's "Make something new" form (start.js newForms) in the dialog.
-import { api, h, notice, sessionToken } from "./app.js";
+import { api, h, notice, sessionToken, mayLeave } from "./app.js";
 import { t, live as L } from "./i18n.js";
 import { newForms, kindText, browseList, teamFolders } from "./start.js";
 
@@ -49,6 +49,7 @@ function frame(title) {
 // Open `path` here and reload on `tab` (the tab pressed: Drive opens a robot on its Drive tab), or on the file's own
 // first tab without one.
 async function openOn(path, tab = null) {
+  if (!(await mayLeave())) return;
   const { status, data } = await api("POST", "/api/app/open", { path });
   if (status === 200 && data.ok) {
     location.hash = `${tab ? `${tab}&` : ""}token=${encodeURIComponent(sessionToken())}`;

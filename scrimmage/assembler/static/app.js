@@ -48,6 +48,14 @@ if (useFit) {
 }
 export const sessionToken = () => token;
 
+// Whether this page may leave its file for another (Open ▾, a chooser, a New form, a way back): the Scenario tab
+// asks first when a change it refused is still in its box (scenario.js canLeave, the guard its own opens use).
+export async function mayLeave() {
+  let sc;
+  try { sc = await import("./scenario.js"); } catch { return true; }   // it failed to load: it holds nothing
+  return sc.canLeave();
+}
+
 export const store = {
   state: null,      // /api/robot/state
   library: null,    // /api/robot/library
@@ -713,6 +721,7 @@ function recentMenu(openPath) {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { show(false); btn.focus(); } });
   async function go(path) {
     show(false);
+    if (!(await mayLeave())) return;
     const { status, data } = await api("POST", "/api/app/open", { path });
     if (status === 200 && data.ok) {
       location.hash = `token=${encodeURIComponent(token)}`;
@@ -944,6 +953,7 @@ function backButton(back) {
 // Open another file in this page (the server swaps what it holds) and reload on it, on its own first tab; a notice
 // says why not when it can't.
 async function openOther(path) {
+  if (!(await mayLeave())) return;
   const { status, data } = await api("POST", "/api/app/open", { path });
   if (status === 200 && data.ok) {
     location.hash = `token=${encodeURIComponent(token)}`;

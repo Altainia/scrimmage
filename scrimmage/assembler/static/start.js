@@ -5,7 +5,7 @@
 // folders…). After an open or new the server has already swapped what it holds, so the page reloads itself (see
 // /api/app/* in scrimmage/assembler/server.py).
 // Its words are written in place on a language change (live()), so a form being filled in keeps what is typed.
-import { api, h, notice, sessionToken } from "./app.js";
+import { api, h, notice, sessionToken, mayLeave } from "./app.js";
 import { baseName, dirName } from "./paths.js";
 import { t, tn, live as L } from "./i18n.js";
 
@@ -68,6 +68,7 @@ function sayMade(made) {
 }
 
 async function post(path, body) {
+  if (!(await mayLeave())) return false;   // before anything is made or opened
   const { status, data } = await api("POST", path, body);
   if (status === 200 && data.ok) { sayMade(data.made); reload(); return true; }
   const why = (data.errors && data.errors[0] && data.errors[0].message) || data.error || t("the server answered {status}", { status });
@@ -265,6 +266,7 @@ export function newForms(newBox, app, { onCancel, robot: openRobot = null } = {}
       const files = [...(fileList || [])];
       const problem = cadFilesProblem(files);
       if (problem) { notice(problem, "error", "start"); return; }
+      if (!(await mayLeave())) return;
       drop.classList.add("busy");
       drop.querySelector("p").textContent = t("Reading {files}…", { files: filesName(files) });
       const { status, data } = await uploadCad(files);
