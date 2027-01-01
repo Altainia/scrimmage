@@ -123,10 +123,8 @@ Select a part and use **Placement** in the inspector: **Attach to** moves it to 
 **Offset** (in the Units setting) and **Rotation** (roll, pitch, yaw in degrees) place it relative to that mount, with
 +/- buttons that step 1/4 in (10 mm in Metric) and 5 degrees. A part made from a CAD file starts where the CAD has
 it, and **Reset to CAD** puts it back (see [part-tab.md](part-tab.md#using-the-parts-in-a-robot)). A number box with text that isn't a number shows "Enter a number." and nothing is
-sent. An attach the config can't build (an unknown mount, a loop) is rejected with an error and the file is left as it was. Parts attached to a part move with it. Renaming a part also rewrites every `attach` that points at it,
-but not scenario files that use its names (such as `joint.<part>.<joint>`); update those yourself
-([#219](https://github.com/Altainia/scrimmage/issues/219)). **Delete part** is
-refused while other parts are attached to it.
+sent. An attach the config can't build (an unknown mount, a loop) is rejected with an error and the file is left as it was. Parts attached to a part move with it. Renaming a part also rewrites every `attach` that points at it.
+**Delete part** is refused while other parts are attached to it.
 
 A Bench idea part's inlet and outlet boxes are drawn in the 3D view as see-through boxes: inlets green, outlets
 blue. They can't be clicked, and the **Mounts** button shows and hides them with the mount triads. Its
@@ -136,6 +134,26 @@ start pose: its outlet goes on an inlet, its inlet on an outlet or on the intake
 box of that kind, a second list picks which. Only `pos` changes (its **Attach to** and **Rotation** stay), and it is
 one undo step. A box on the idea itself, or on a part that hangs on it (it would move with it), isn't offered. Snap to
 the intake zone before choosing **Feeds the shooter's path** under Hand-off: that choice removes the zone.
+
+## Renaming a part that scenarios use
+
+Scenario files name a part's things by the part's name: `joint.<part>.<joint>` and `motor.<part>.<motor>` in a
+check's signal, `climb.hook.<part>.<hook>.load`, a `must_touch` or `never_touch` geom or body, and a screenshot's
+`camera:<part>.<camera>` view. After a rename, a notice lists the scenario files that use this robot and still name
+the old part, with the names each one uses, and an **Update them** button. The rename itself doesn't touch them.
+
+- **Update them** rewrites those names in all the listed files at once, then the notice lists what changed in each
+  file (`joint.arm.pivot.position → joint.wrist.pivot.position`). Only names that are the part's change: a
+  description, a console check's text or an `nt:` topic that happens to hold the old name stays as it was, and so
+  does the rest of each file, comments and layout included.
+- A file that changed on disk after the notice listed it is refused and left as it is; the notice says so in red.
+  Update that file yourself.
+- **Undo** takes back only the robot's rename, not the scenario files, and the notice says so. If the scenario
+  that's open in the Scenario tab was updated, its own **Undo** takes that back (once the robot has the old name
+  again).
+- The scenarios are looked for much as the Scenario tab looks for robots: next to the robot config, in the folder
+  `scrimmage edit` started in, its `configs/` and `scenarios/` folders, and the open scenario's folder. A scenario
+  elsewhere, and a block test (`.test.toml`), keeps the old names: update those yourself.
 
 ## Parameters and device IDs
 
@@ -257,7 +275,8 @@ after `attach` (or after `stock`/`path` on the root part). Deleting a part also 
 above its `[[part]]` (a comment separated from it by a blank line, such as a section heading, stays), and the
 comments above the next part stay with that part. Writes are atomic (a temporary file, then a rename), and the assembler refuses to write over a file that
 changed since it last read it. It never reads or writes anything outside the config and the part folders in the
-library.
+library, except the scenario files a rename's **Update them** rewrites (see
+[Renaming a part that scenarios use](#renaming-a-part-that-scenarios-use)).
 
 ## Units
 
