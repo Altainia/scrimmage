@@ -107,8 +107,9 @@ afterwards. If the run ended for another reason at the same moment (the robot pr
 The Scenario tab is read-only (a banner says why, and you can still look around) when:
 
 - **The robot has a problem.** The scenario's robot config is missing, has errors or doesn't load. The banner reads
-  "fix the robot first" with the problem, and **Open in Robot tab** takes you there; fix it and the scenario becomes
-  editable by itself. The same happens if the config is deleted while the page is open.
+  "fix the robot first" with the problem, and **Open in Robot tab** takes you there, where a robot file with errors
+  can be edited to fix them (see [Errors and warnings](assembler.md#errors-and-warnings)); fix it and the scenario
+  becomes editable by itself. The same happens if the config is deleted while the page is open.
 - **The scenario isn't valid TOML.** Fix the file in a text editor.
 
 A scenario that is valid TOML but has errors (a bad mode, an unknown signal, a missing config) is not read-only,

@@ -190,20 +190,33 @@ def pseudo(monkeypatch):
 
 
 def test_the_robot_state_follows_a_language_change(start, tmp_path, language, pseudo):
-    """The Robot tab asks for its state again on a language change: the errors and read-only reason come back in the
-    new words, though the file is the same (and the version too)."""
+    """The Robot tab asks for its state again on a language change: the errors come back in the new words, though
+    the file is the same (and the version too). A [[part]] robot with errors stays editable (#183)."""
     p = tmp_path / "bot.toml"
     p.write_text(templates.new_config("swerve").replace("[robot]\n", "[robot]\nstart_pose = [1.0, 2.0]\n"))
     c = start(p)
     s, before = c.call("GET", "/api/robot/state")
     assert before["errors"][0]["message"].startswith("[robot] start_pose must be")
-    assert before["read_only_reason"].startswith("this config has errors; fix them in a text editor: [robot]")
+    assert before["read_only_reason"] is None
     language("en-GB")
     s, after = c.call("GET", "/api/robot/state")
     assert after["version"] == before["version"]
     assert after["errors"][0]["message"] == "XX " + before["errors"][0]["message"]
-    assert after["read_only_reason"] == ("XX this config has errors; fix them in a text editor: XX "
-                                         + before["errors"][0]["message"])
+    assert after["read_only_reason"] is None
+
+
+def test_the_read_only_reason_of_an_invalid_model_robot_follows_a_language_change(start, tmp_path, language, pseudo):
+    """A hand-written model robot with errors stays read-only; its reason comes back in the new words."""
+    p = tmp_path / "hand.toml"
+    p.write_text('[model]\nmjcf = "missing.xml"\n')
+    c = start(p)
+    s, before = c.call("GET", "/api/robot/state")
+    assert before["read_only_reason"] == "this config has errors; fix them in a text editor: " + \
+        before["errors"][0]["message"]
+    language("en-GB")
+    s, after = c.call("GET", "/api/robot/state")
+    assert after["read_only_reason"] == "XX this config has errors; fix them in a text editor: " + \
+        after["errors"][0]["message"]
 
 
 def test_a_robot_toml_error_follows_a_language_change(start, tmp_path, language, pseudo):

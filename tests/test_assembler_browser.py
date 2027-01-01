@@ -450,6 +450,29 @@ def test_pick_mode_cancels_when_config_goes_read_only(make_page):
     assert not page.evaluate("document.body.classList.contains('picking')")
 
 
+def test_an_invalid_robot_is_fixed_on_the_field_its_error_is_about(make_page):
+    """A robot file with an error isn't read-only (#183): the error shows beside its box in the inspector, and
+    fixing it there writes the file."""
+    page, cfg = make_page("kitbot.toml")
+    page_units(page, "metric")
+    good = cfg.read_text()
+    cfg.write_text(good.replace("mass = 47.0 ", "mass = -47.0 "))    # behind the page's back: it reloads
+    page.wait_for_function("__scrimmage.state.errors.length > 0", timeout=30000)
+    assert not page.evaluate("__scrimmage.state.read_only")
+    assert page.locator("#readonly-banner").is_hidden()
+    page.evaluate("__scrimmage.select('drive')")
+    err = page.locator('[data-field="drive/param:mass"] > .field-msgs .error')
+    err.wait_for()
+    assert "greater than 0" in err.inner_text()
+    assert "Read-only" not in page.inner_text("#saved")
+    page.fill("#insp-p-mass", "47")
+    page.keyboard.press("Enter")
+    page.wait_for_function("__scrimmage.state.errors.length === 0")
+    assert err.count() == 0
+    assert "mass = 47" in cfg.read_text() and "-47" not in cfg.read_text()
+    page.wait_for_function("__scrimmage.scene.meshes > 0")
+
+
 def test_context_loss_message(make_page):
     page, _ = make_page("kitbot.toml")
     page.evaluate("document.querySelector('#view canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()")

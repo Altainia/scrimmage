@@ -316,13 +316,64 @@ def test_mjcf_config_is_read_only(served):
     assert cfg.read_bytes() == before
 
 
-def test_invalid_config_is_read_only_with_errors(served):
+def test_invalid_config_is_editable_with_its_errors_on_their_fields(served):
+    """A parts robot with errors opens editable (#183); the errors are on the fields they are about."""
     c, _ = served(text='[[part]]\nname = "drive"\nstock = "chassis"\nids = { gyro = "Pigeon2:1", extra = "TalonFX:1" }\n')
     s = c.get("/api/robot/state")[1]
-    assert s["read_only"] and s["errors"] and "extra" in s["read_only_reason"]
+    assert not s["read_only"] and s["read_only_reason"] is None
+    assert s["errors"] and "extra" in s["errors"][0]["message"]
     assert s["part_bodies"] is None and s["com"] is None
     assert c.get("/api/robot/view")[1] == {}
     assert [p["name"] for p in s["parts"]] == ["drive"]
+
+
+KITBOT = (ROOT / "configs" / "kitbot.toml").read_text()
+BAD_MASS = KITBOT.replace("mass = 47.0 ", "mass = -47.0 ")
+BAD_ATTACH = 'attach = "drive.nowhere"'
+
+
+def test_an_invalid_robot_takes_an_edit_that_adds_no_error(served):
+    """The Scenario tab's rule on the Robot tab (#183): an edit elsewhere that leaves the errors as they are is
+    written; one that adds an error is refused and nothing is written, also when the loader would then show only the
+    new one (it stops at a robot's first error, and the new one comes before the file's own)."""
+    c, cfg = served(text=KITBOT.replace('attach = "drive.center"', BAD_ATTACH))
+    s = c.get("/api/robot/state")[1]
+    assert [e["field"] for e in s["errors"]] == ["dt/attach"] and not s["read_only"]
+    r = c.post("/api/robot/edit", {"op": "battery", "nominal_voltage": 12.5})[1]
+    assert r["ok"], r
+    assert "nominal_voltage = 12.5" in cfg.read_text()
+    s = c.get("/api/robot/state")[1]
+    assert [e["field"] for e in s["errors"]] == ["dt/attach"] and not s["read_only"]
+    before = cfg.read_bytes()
+    r = c.post("/api/robot/edit", {"op": "params", "name": "drive", "params": {"mass": -1.0}})[1]
+    assert not r["ok"] and [e["field"] for e in r["errors"]] == ["drive/param:mass"], r
+    assert cfg.read_bytes() == before
+
+
+def test_fixing_an_error_on_its_field_may_reveal_the_next(served):
+    """The loader stops at a robot's first error: fixing it on its own field is written though the next one shows,
+    and that one is fixed the same way."""
+    c, cfg = served(text=BAD_MASS.replace('attach = "drive.center"', BAD_ATTACH))
+    assert [e["field"] for e in c.get("/api/robot/state")[1]["errors"]] == ["drive/param:mass"]
+    r = c.post("/api/robot/edit", {"op": "params", "name": "drive", "params": {"mass": 47.0}})[1]
+    assert r["ok"], r
+    s = c.get("/api/robot/state")[1]
+    assert [e["field"] for e in s["errors"]] == ["dt/attach"] and not s["read_only"]
+    r = c.post("/api/robot/edit", {"op": "attach", "name": "dt", "attach": "drive.center"})[1]
+    assert r["ok"], r
+    s = c.get("/api/robot/state")[1]
+    assert s["errors"] == [] and not s["read_only"] and s["com"] is not None
+    assert cfg.read_text() == KITBOT
+
+
+def test_undo_on_an_invalid_robot_follows_the_same_rule(served):
+    c, cfg = served(text=BAD_MASS)
+    assert c.post("/api/robot/edit", {"op": "battery", "nominal_voltage": 12.5})[1]["ok"]
+    r = c.post("/api/robot/undo")[1]
+    assert r["ok"], r
+    assert cfg.read_text() == BAD_MASS
+    assert c.post("/api/robot/redo")[1]["ok"]
+    assert "nominal_voltage = 12.5" in cfg.read_text()
 
 
 def test_folder_endpoint(served, tmp_path):
@@ -354,10 +405,10 @@ def test_unparsable_toml_is_read_only(served):
     assert c.post("/api/robot/edit", {"op": "remove", "name": "x"})[0] == 409
 
 
-def test_invalid_config_becomes_editable_after_fix_on_disk(served):
+def test_invalid_config_is_clean_after_a_fix_on_disk(served):
     bad = '[[part]]\nname = "drive"\nstock = "chassis"\nids = { gyro = "Pigeon2:1", extra = "TalonFX:1" }\n'
     c, cfg = served(text=bad)
-    assert c.get("/api/robot/state")[1]["read_only"]
+    assert c.get("/api/robot/state")[1]["errors"]
     cfg.write_text(bad.replace(', extra = "TalonFX:1"', ""))
     s = c.get("/api/robot/state?since=0")[1]
     assert not s["read_only"] and s["errors"] == [] and s["version"] == 1
@@ -711,7 +762,7 @@ def test_state_of_a_bench_part_whose_file_is_missing(served, tmp_path):
     p = next(x for x in s["parts"] if x["name"] == "tray")
     assert p["idea"]["error"] and "tray.toml" in p["idea"]["error"], p["idea"]
     assert p["idea"]["mass"] == 2.0 and p["idea"]["slots"] == {} and p["idea"]["inlets"] == []
-    assert s["shooter"] is None and s["read_only"]
+    assert s["shooter"] is None and not s["read_only"] and s["errors"]   # the robot file's bench = names it (#183)
 
 
 def test_state_without_an_idea_has_no_new_keys(served):
@@ -973,8 +1024,8 @@ def test_snap_of_an_idea_with_no_rot_writes_none(served, tmp_path):
 
 def test_a_robot_failing_on_its_ideas_errors_points_to_the_bench_tab(served, tmp_path):
     """A robot that fails because a Bench idea it carries has errors says to fix them on the Bench tab (with the
-    command that opens the idea's folder there), not in a text editor; another config error keeps the text-editor
-    words."""
+    command that opens the idea's folder there), not in a text editor; an error in the robot file itself is edited
+    on the Robot tab (#183)."""
     cfg = write_idea_robot(tmp_path / "r")
     tray = tmp_path / "r" / "ideas" / "tray.toml"
     tray.write_text(tray.read_text() + "\n[[plate]]\nname = 3\n")
@@ -984,8 +1035,8 @@ def test_a_robot_failing_on_its_ideas_errors_points_to_the_bench_tab(served, tmp
     assert s["read_only"] and why.startswith("this config's Bench idea has errors; fix them on the Bench tab "), why
     assert "scrimmage edit " in why and "ideas" in why and "text editor" not in why, why
     c2, _ = served(text=_with_tray(cfg).replace("mass = 2.0", "mass = -2.0"), name="r/other.toml")
-    s2 = c2.get("/api/robot/state")[1]
-    assert s2["read_only"] and s2["read_only_reason"].startswith("this config has errors; fix them in a text editor: "), s2
+    s2 = c2.get("/api/robot/state")[1]     # the robot file's own error: editable, on its field (#183)
+    assert not s2["read_only"] and [e["field"] for e in s2["errors"]] == ["tray/mass"], s2
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell quoting")

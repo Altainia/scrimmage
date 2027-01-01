@@ -684,8 +684,9 @@ class RobotMixin:
         return True, None
 
     def _commit(self, fn) -> tuple[int, dict]:
-        """Apply the edit `fn` to the robot document and write it when the result validates (one undo step).
-        Called with self._lock held, the document writable."""
+        """Apply the edit `fn` to the robot document and write it when the result validates, or, while the file has
+        errors, when it adds none (_robot_refusal; one undo step). Called with self._lock held, the document
+        writable."""
         try:
             candidate = self.robot.apply(fn)
         except EditError as e:
@@ -693,9 +694,10 @@ class RobotMixin:
         except (TypeError, ValueError, AttributeError) as e:   # malformed JSON values from a client
             return 200, {"ok": False, "errors": [{"field": "status", "message": f"bad edit: {e}"}]}
         res = validate.check(candidate, self.robot.path)
-        if not res.ok:
-            return 200, {"ok": False, "errors": _fe(res.errors)}
-        if res.world.parts is None:
+        refused = self._robot_refusal(candidate, res)
+        if refused is not None:
+            return 200, {"ok": False, "errors": refused}
+        if res.ok and res.world.parts is None:
             return 200, {"ok": False, "errors": [{"field": "status", "message": _hand_written()}]}
         try:
             self.robot.commit(candidate)
@@ -709,6 +711,7 @@ class RobotMixin:
                                                                                        why=e)}]}
         self._view = self._scenario_view = self._signals = None
         self.result = res
+        self.robot.read_only_reason = self._read_only_for(res)   # None, unless the edit removed the last part
         self._robot_lang = words_key()
         self._parts_seen = self._parts_look()
         if self.test is not None:      # its palette and problems: an edit can change the field or the parts
@@ -725,8 +728,10 @@ class RobotMixin:
             if target is None:
                 return 200, {"ok": False, "errors": [{"field": "status", "message": _nothing_to(which)}]}
             res = validate.check(target, self.robot.path)   # the world may have changed (a deleted part folder)
-            if not res.ok or res.world.parts is None:
-                errs = _fe(res.errors) if not res.ok else [{"field": "status", "message": _hand_written()}]
+            errs = self._robot_refusal(target, res)        # the edits' rule: no error added
+            if errs is None and res.ok and res.world.parts is None:
+                errs = [{"field": "status", "message": _hand_written()}]
+            if errs is not None:
                 return 200, {"ok": False, "errors": [{"field": e["field"], "message": _cant(which, e["message"])}
                                                       for e in errs]}
             try:

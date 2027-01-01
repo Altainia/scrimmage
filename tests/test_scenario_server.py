@@ -448,7 +448,8 @@ def test_robot_breaking_makes_the_scenario_read_only(served, repo_copy):
     st, r = c.post("/api/scenario/run", {})
     assert st == 200 and r["ok"] is False and "fix the robot first" in r["errors"][0]["message"]
     assert c.get("/api/scenario/signals")[1] == {} and c.get("/api/scenario/view")[1] == {}
-    assert c.get("/api/robot/state")[1]["read_only"]
+    r = c.get("/api/robot/state")[1]      # the robot itself is fixed on its field in the Robot tab (#183)
+    assert not r["read_only"] and [e["field"] for e in r["errors"]] == ["drive/part"], r["errors"]
     assert path.read_bytes() == before
     robot.write_text(good)
     s = c.get("/api/scenario/state?since=1")[1]
