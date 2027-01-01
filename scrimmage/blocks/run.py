@@ -409,7 +409,8 @@ class TestRun(_FailureWords):
         t = float(d.time)
         if self.program.match:             # the match starts with the first block, on the run's clock
             rng = w.parts.range
-            self.match = watch.match = MatchState(rng.game, rng.zones, watch._levels, t)
+            self.match = watch.match = MatchState(rng.game, rng.zones, watch._levels, t,
+                                                  self.program.setup.get("game_data", ""))
             self._see_match(t)
             if rng.game.rules is not None:
                 self.rule_watch = RuleWatch(w, watch, rng.game.rules)

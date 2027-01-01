@@ -166,7 +166,7 @@ def _reaches() -> set[str]:
 
 def test_app_files_cover_checkout_reaches(build):
     reaches = _reaches()
-    assert {"lockstep", "inventor/dist", "examples/bench", "docs/bench.md", "freecad"} <= reaches, reaches
+    assert {"lockstep", "inventor/dist", "examples/bench", "docs/reference/bench.md", "freecad"} <= reaches, reaches
     for reach in reaches:
         assert any(reach == entry or reach.startswith(entry + "/") for entry in build.APP_FILES), \
             f"scrimmage reaches {reach}, which build.APP_FILES doesn't copy"

@@ -8,7 +8,7 @@ ball is in the bin, and not before.
 The question the test answers: drive at a ball with the roller on, and stop everything as soon as the beam breaks.
 Does the beam break when the ball is in, and is the ball still in the bin once the robot has stopped?
 
-It's the worked example for [sensors](../../../docs/sensors.md). The intake itself, and why its numbers are what they
+It's the worked example for [sensors](../../../docs/guide/sensors.md). The intake itself, and why its numbers are what they
 are, is in `../intake/README.md`.
 
 ## The files
@@ -82,7 +82,7 @@ beam is drawn as a line across the bin, lit from 2.0 s.
 
 The robot code for the stopping half (blocks 4 and 5 for the roller; the drive is left to you), with the beam break
 on DIO 4 and the roller on PWM 2 (as `beam-standin.toml` binds them). The beam break reads `false` while the beam is
-broken, as an IR beam-break receiver does ([sensors.md](../../../docs/sensors.md#robot-code) has more):
+broken, as an IR beam-break receiver does ([sensors.md](../../../docs/guide/sensors.md#robot-code) has more):
 
 ```python
 import wpilib
@@ -143,5 +143,5 @@ from pulling in a second ball on top of the first.
 The intake's sizes are our choice, from `../intake`. The beam is where we put it: across the middle of the bin, low
 enough that a ball resting on the floor crosses it. The beam break is ideal: it reads broken whenever a ball touches
 the line between its two ends (1 ms behind the physics, the length of one step), with no noise, and it sees only game
-pieces, never the robot's own parts. See [sensors.md](../../../docs/sensors.md#what-the-readings-are) for how every
+pieces, never the robot's own parts. See [sensors.md](../../../docs/guide/sensors.md#what-the-readings-are) for how every
 sensor is read.

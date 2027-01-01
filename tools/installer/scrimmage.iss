@@ -1,4 +1,6 @@
-; The Scrimmage installer for Windows (docs/superpowers/specs/2026-12-04-windows-installer-design.md).
+; The Scrimmage installer for Windows (d63ee2d:docs/superpowers/specs/2026-12-04-windows-installer-design.md).
+; The maintenance page: 9f56790:docs/superpowers/specs/2026-12-30-installer-maintenance-design.md.
+; The FreeCAD add-on part: 8b7913e:docs/superpowers/specs/2026-12-30-installer-freecad-addon-design.md.
 ;
 ; Packs what tools/installer/build.py stages (python\, wheels\, app\, postinstall.py), installs it per-user into
 ; %LOCALAPPDATA%\Programs\Scrimmage (no admin), and runs postinstall.py with the private Python: pip, offline, from
@@ -82,7 +84,7 @@ InventorWarning=Scrimmage is installed, but its Inventor add-in isn't:
 InventorRemoveWarning=Scrimmage is installed, but its Inventor add-in couldn't be removed:
 FinishedDocuments=The examples, scenarios and configs are in Documents\Scrimmage (%1), where Scrimmage starts.
 FinishedInventor=To see Send to Scrimmage in Inventor, restart Inventor.
-FinishedInventorLater=The Inventor add-in isn't installed. To add it later: close Inventor, open Scrimmage terminal from the Start menu, and run: scrimmage inventor install
+FinishedInventorLater=The Inventor add-in isn't installed. To add it later: close Inventor and run the Scrimmage installer again with Inventor add-in ticked.
 FinishedInventorStill=The Inventor add-in is still there. To remove it: close Inventor and run the Scrimmage installer again, or open Scrimmage terminal from the Start menu and run: scrimmage inventor uninstall
 ; Inventor open while the add-in is added, updated (a full install keeps it) or removed: the Ready page's first
 ; line, and the finish page's restart line

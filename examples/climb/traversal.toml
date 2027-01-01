@@ -1,5 +1,5 @@
 # A stretch climb to the 2022 TRAVERSAL rung: high.toml's climb to HIGH, then a hand-over to TRAVERSAL
-# (docs/climbing.md, "Scripts"). Not gated by a test: see "The examples" in docs/climbing.md for how it ends.
+# (docs/command-line/climb.md, "Scripts"). Not gated by a test: see "The examples" in docs/command-line/climb.md for how it ends.
 #   scrimmage climb run configs/climber_robot.toml --script examples/climb/traversal.toml
 #
 # From HIGH (hanging from the high climber): the high arm's pivot tips the robot nose down until the mid climber

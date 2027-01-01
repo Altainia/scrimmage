@@ -1,5 +1,6 @@
 """`scrimmage bench fit`: a Bench shooter idea run at a set of wheel speeds (and hood exit angles), reduced to the
-table the robot's fitted shooter reads (bench/fitfile.py; spec docs/superpowers/specs/2026-12-21-bench-fit-design.md).
+table the robot's fitted shooter reads (bench/fitfile.py; spec
+d63ee2d:docs/superpowers/specs/2026-12-21-bench-fit-design.md).
 
 Each point is one ordinary Bench run of the idea with the lead shaft's target set to the point's speed; the idea's
 other speed-controlled shafts keep their ratio to it, and an articulated fit sets the hood curve's end to the exit

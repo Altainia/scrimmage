@@ -12,7 +12,7 @@ RPM_6000 = 100.0  # wheel rotations per second
 # A 2013 blue-roller shooter: 60A 4 in urethane rollers on a CIM geared up 4:3 (wheel free speed 7080 rpm), 1/4 in
 # compression, a rubber-taped fence. Arc: one roller inside a curved fence (973's semicircle style). A group's shaft
 # carries all its wheels, so `make` gives it ROLLER_INERTIA per wheel.
-ROLLER_INERTIA = 2e-4  # estimate: docs/disc.md, Sources, one 4 in roller
+ROLLER_INERTIA = 2e-4  # estimate: docs/command-line/disc.md, Sources, one 4 in roller
 ROLLER_SHAFT = {"wheel_inertia": ROLLER_INERTIA, "motor": "CIM", "gearing": 0.75}
 PNEUMATIC_SHAFT = {"wheel_inertia": 0.00265, "motor": "CIM", "gearing": 0.75}  # source: CD-PHYS, AndyMark 8 in
 
@@ -152,7 +152,7 @@ def test_setup_errors_name_the_problem(tmp_path):
 # --- the shot ------------------------------------------------------------------------------------------------------
 
 
-# The 2013 range (docs/disc.md, Sources): exit speed 0.35-0.48 of the wheels' no-load surface speed for single-side
+# The 2013 range (docs/command-line/disc.md, Sources): exit speed 0.35-0.48 of the wheels' no-load surface speed for single-side
 # wheel, belt and arc shooters. With the presets' estimates a single 60A roller at 1/4 in compression falls short
 # (0.266, arc of 180 deg): its grip, mu k_series c, is about 24 N, and the arc's centripetal load takes the squeeze
 # off the wheel as the disc speeds up. The rim stiffness (k_rim 5000 N/m, an estimate) and the compression set it:

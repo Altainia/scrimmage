@@ -266,7 +266,7 @@ def test_measure_is_listed_in_the_help(capsys):
         main(["--help"])
     out = " ".join(capsys.readouterr().out.split())
     assert ("measure measurements: read a <name>.measure.toml file (its averages and fit), print a blank form, or "
-            "start a file (docs/measuring.md)") in out
+            "start a file (docs/guide/measuring.md)") in out
 
 
 def test_measure_help_lists_its_commands(capsys):

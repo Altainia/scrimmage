@@ -24,7 +24,8 @@ from typing import Callable
 import mujoco
 
 from . import fieldframe
-from .bindings import binds_ph, binds_rev, binds_rev_bus
+from . import simslots
+from .bindings import binds_ctre, binds_ph, binds_rev, binds_rev_bus
 from .bridge import Bridge, robot_language
 from .config import Config, ConfigError, RobotProgram, build_world, load_config, set_sim_mode, sim_mode_unused
 from .devicecheck import check_devices, device_notes
@@ -36,6 +37,7 @@ from .nt_reader import nt_host
 from .render import Renderer, check_sheet_size, check_size, RenderUnavailable, contact_sheet, to_png
 from .robot_process import RobotProcess
 from .robotcode import with_ds_socket
+from .robotpy_nt import wrappable
 from .world import World, idle_sleep
 
 log = logging.getLogger("scrimmage")
@@ -61,6 +63,8 @@ NOT_LISTENING = N_("the robot program isn't listening for the Driver Station (UD
 # (0.4.0's seed library pinned std::random_device for REVLib 2026's sensor noise; REVLib 2027 seeds its own, so
 # scrimmage no longer preloads it, and the extension no longer builds it.)
 LOCKSTEP_VERSION = (0, 9, 0)
+# 0.12.0: the extension starts the robot's NetworkTables server on $SCRIMMAGE_NT_HOST (serve_networktables)
+NT_HOST_LOCKSTEP_VERSION = (0, 12, 0)
 # 0.10.0: the REV helper for REVLib 2027 (robotpy-rev 2027.0.0b1), which a RobotPy robot binding REV SPARKs needs
 REV_HELPER_VERSION = (0, 10, 0)
 # 0.11.0: the REV helper names each SPARK's CAN bus ("SparkMax[1,3]") and follows a leader on the follower's own bus,
@@ -283,6 +287,45 @@ def ds_socket_problem() -> str | None:
     return translated(NOT_LISTENING) if _port_free(socket.SOCK_DGRAM, DS_UDP_PORT) else None
 
 
+def nt_movable(command: list[str]) -> bool:
+    """Can scrimmage move this robot program's NetworkTables server to its simulation's own address? A `<python> -m
+    robotpy` command runs through scrimmage's helper (scrimmage.robotpy_nt), another RobotPy command moves with the
+    lockstep extension (0.12.0 and later), a Java one through the Gradle init script with the agent."""
+    language = robot_language(command)
+    if language == "java":
+        return any("scrimmage.init.gradle" in c for c in command)
+    if language != "python":
+        return False
+    if wrappable(command):
+        return True
+    if "--scrimmage-lockstep" not in command:
+        return False
+    from importlib import metadata
+    try:
+        return _version_tuple(metadata.version("scrimmage-lockstep")) >= NT_HOST_LOCKSTEP_VERSION
+    except metadata.PackageNotFoundError:
+        return False
+
+
+def alone_reason(config: Config, *, attach: bool = False, real_ds: bool | None = None) -> str | None:
+    """Why a simulation of `config` must run with no other robot simulation on this computer (simslots), in words
+    that follow "runs alone (...)"; None when it can run beside others. The FRC Driver Station app's ports are fixed
+    and it looks for the robot at 127.0.0.1; Phoenix 6 devices run in real time; a robot program scrimmage doesn't
+    launch, or a RobotPy or Gradle one it can't move off every address, takes port 5810 on all of them. Another
+    command (neither RobotPy nor Gradle) is told its address ($SCRIMMAGE_NT_HOST) and runs beside others: most serve
+    no NetworkTables (the test suite's stand-in robot)."""
+    rp = config.robot_program
+    if config.real_ds if real_ds is None else real_ds:
+        return t("the FRC Driver Station app drives it")
+    if attach or rp is None:
+        return t("you start its robot program yourself, so it serves NetworkTables on every address")
+    if rp.sim_mode != "fast" and binds_ctre(config.raw):
+        return t("it has Phoenix 6 devices, which run in real time")
+    if config.nt and robot_language(rp.command) is not None and not nt_movable(rp.command):
+        return t("its robot program serves NetworkTables on every address")
+    return None
+
+
 def connect_timeout_hint(command: list[str], cwd) -> str:
     """What to add to "the robot program didn't connect" when the command is Gradle's wrapper."""
     if Path(command[0]).name not in ("gradlew", "gradlew.bat"):
@@ -302,11 +345,12 @@ class Session:
     def __init__(self, config: Config | str | Path, *, attach: bool = False, viewer: bool = False,
                  speed: float | None = None, nt: bool = True, port: int | None = None,
                  log_path: Path | None = None, robot_log: Path | None = None, picture_sizes=(),
-                 sim_mode: str | None = None, real_ds: bool | None = None):
+                 sim_mode: str | None = None, real_ds: bool | None = None, who: str | None = None):
         """`picture_sizes`: (width, height) pairs pictures will be taken at; their renderers are built during start(),
         before the robot program runs (building one holds Python's GIL, which would stall a held robot's keep-alives
         for seconds with slow software GL). `real_ds`: the FRC Driver Station app drives the robot instead of
-        scrimmage (None: the config's [driver_station] real)."""
+        scrimmage (None: the config's [driver_station] real). `who`: what this session is, in words, for another
+        simulation that has to wait for it ("the drive session"; simslots)."""
         self.config = config if isinstance(config, Config) else load_config(config)
         if sim_mode is not None and self.config is config and config.robot_program is not None:
             # the caller's Config stays as it was: set_sim_mode changes the robot program's mode and environment
@@ -352,6 +396,9 @@ class Session:
         self._render_pool: ThreadPoolExecutor | None = None  # one thread owns the GL context and does every draw
         self._movers: list[Mover] | None = None
         self._lock = asyncio.Lock()  # one caller drives the simulation at a time
+        self.who = who
+        self._slot: simslots.Slot | None = None   # this simulation's place on the computer, while started
+        self.nt_address: str | None = None        # where the robot program serves NetworkTables, once started
 
     # ------------------------------------------------------------------ properties
     @property
@@ -373,23 +420,34 @@ class Session:
             raise SessionError(problem)
         if self.real_ds and not self.attach and (problem := ds_ports_problem()):
             raise SessionError(problem)
-        if not self.attach and self.nt and _listening(nt_host("127.0.0.1"), cfg.nt_port):
-            # The robot program we launch would serve NT there too, and each would read the other's values.
-            raise SessionError(t("NetworkTables port {port} is already in use (another robot program running?); stop "
-                                 "it, or set {telemetry_table} nt_port", port=cfg.nt_port,
-                                 telemetry_table="[telemetry]"))
         try:
-            self.world = build_world(cfg)
-        except ConfigError as e:
+            self._slot = simslots.claim(alone_reason(cfg, attach=self.attach, real_ds=self.real_ds), self.who,
+                                        port=cfg.nt_port)
+        except simslots.SlotBusy as e:
             raise SessionError(str(e)) from None
+        # an attached robot program serves on every address, where it always has: "localhost" reaches it
+        self.nt_address = nt_host() if self.attach else self._slot.host
         try:
-            self.bridge = Bridge(self.world, self.host, self.port, held=True, viewer=self.viewer, nt=self.nt,
-                                 log_path=self.log_path, step=cfg.step, speed=None,
-                                 odometry_topic=cfg.odometry_topic, nt_port=cfg.nt_port,
-                                 sim_mode=cfg.robot_program.sim_mode if cfg.robot_program is not None else None,
-                                 real_ds=self.real_ds)
-        except ValueError as e:
-            raise SessionError(f"{cfg.path}: {e}") from None
+            if not self.attach and self.nt and _listening(self.nt_address, cfg.nt_port):
+                # The robot program we launch would serve NT there too, and each would read the other's values.
+                raise SessionError(t("NetworkTables port {port} is already in use (another robot program running?); "
+                                     "stop it, or set {telemetry_table} nt_port", port=cfg.nt_port,
+                                     telemetry_table="[telemetry]"))
+            try:
+                self.world = build_world(cfg)
+            except ConfigError as e:
+                raise SessionError(str(e)) from None
+            try:
+                self.bridge = Bridge(self.world, self.host, self.port, held=True, viewer=self.viewer, nt=self.nt,
+                                     log_path=self.log_path, step=cfg.step, speed=None,
+                                     odometry_topic=cfg.odometry_topic, nt_port=cfg.nt_port,
+                                     sim_mode=cfg.robot_program.sim_mode if cfg.robot_program is not None else None,
+                                     real_ds=self.real_ds, nt_host=self.nt_address)
+            except ValueError as e:
+                raise SessionError(f"{cfg.path}: {e}") from None
+        except BaseException:
+            self._release_slot()
+            raise
         self.bridge.ds.active = not self.real_ds   # the real DS's own packets reach the robot program
         self.bridge.ds.match = match if match is not None else cfg.match
         if game_data:
@@ -433,7 +491,8 @@ class Session:
     async def _launch(self) -> None:
         rp = self.config.robot_program
         if self.robot is None:
-            self.robot = RobotProcess(rp.command, rp.cwd, rp.env, clock=lambda: self.t, log_path=self.robot_log)
+            self.robot = RobotProcess(rp.command, rp.cwd, rp.env, clock=lambda: self.t, log_path=self.robot_log,
+                                      nt_host=self.nt_address, nt_port=self.config.nt_port)
         try:
             await self.robot.start(self.bridge.bound_port)
         except RuntimeError as e:
@@ -531,6 +590,12 @@ class Session:
             if renderer is not None:
                 await asyncio.get_running_loop().run_in_executor(pool, renderer.close)
             pool.shutdown(wait=False)
+        self._release_slot()
+
+    def _release_slot(self) -> None:
+        if self._slot is not None:
+            slot, self._slot = self._slot, None
+            slot.release()
 
     async def restart_robot(self, env: dict | None = None) -> dict:
         """Restart the robot program; `env` (NAME -> text) is added to the config's environment for this launch
@@ -884,7 +949,7 @@ class Session:
             robot = {"running": self.robot.running, "returncode": self.robot.returncode,
                      "command": self.robot.command}
         return {"t": round(self.t, 4), "lockstep": self.lockstep, "lockstep_released_at": self._released_at(),
-                "real_ds": self.real_ds,
+                "real_ds": self.real_ds, "nt_address": self.nt_address,
                 "connected": b is not None and b.ws is not None,
                 "port": b.bound_port if b is not None else None, "robot": robot,
                 "devices": sorted(f"{t}/{b.hal.shown(d, t)}" for t, d in b.hal.devices) if b is not None else [],
@@ -914,6 +979,13 @@ class Session:
         if b is not None and (msg := b.fast_phoenix_message) is not None:
             out.append(msg)
         return out
+
+    def drive_warnings(self) -> list[str]:
+        """The warnings for the web app's Drive tab, oldest source first and without repeats: status()'s "warnings"
+        but for the can't-be-paused message, which the tab says beside the speed."""
+        unpausable = [self._unpausable_message()] if self._unpausable() else []
+        return list(dict.fromkeys(w for w in (*self.world.warnings, *self.phoenix_warnings(), *self._ds_notes)
+                                  if w not in unpausable))
 
     def agent_summary(self) -> str | None:
         """The last summary of the robot-side sim writes the Java agent or RobotPy REV helper ignored, from the

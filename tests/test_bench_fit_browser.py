@@ -1,4 +1,4 @@
-"""Browser tests of the Bench tab's "Fit for a robot…" (docs/superpowers/specs/2026-12-21-bench-fit-design.md,
+"""Browser tests of the Bench tab's "Fit for a robot…" (d63ee2d:docs/superpowers/specs/2026-12-21-bench-fit-design.md,
 section 2): the dialog runs `bench fit` as a page job, then shows the table's chart and the line for a robot config."""
 import os
 import shutil

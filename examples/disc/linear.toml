@@ -3,8 +3,8 @@
 #
 #   scrimmage disc run examples/disc/linear.toml
 #
-# SI units (meters, kilograms, seconds); angles end in _deg. See docs/disc.md. Everything marked ESTIMATE below is a
-# guess from published ranges, not a measurement of your disc or wheels: measure them (docs/disc.md, "Measure these
+# SI units (meters, kilograms, seconds); angles end in _deg. See docs/command-line/disc.md. Everything marked ESTIMATE below is a
+# guess from published ranges, not a measurement of your disc or wheels: measure them (docs/command-line/disc.md, "Measure these
 # first") before trusting absolute numbers.
 
 [disc]

@@ -3,7 +3,7 @@
 //
 //   makeTriad(renderer) -> {render(camera), dispose(), drawn, labels}
 //       Red x, green y, blue z, drawn after the main view in its own scissored corner viewport (SIZE px) by a small
-//       orthographic camera that copies the main camera's rotation. Its labels ("x", "y", "z"; docs/bench-tab.md
+//       orthographic camera that copies the main camera's rotation. Its labels ("x", "y", "z"; docs/guide/bench-tab.md
 //       says which way each points) are page text over the canvas, so they stay legible and translated.
 //       Not pickable: it isn't in the view's scene.
 //   showMarker(scene, {instance, kind, axis, frame, measures, own}) -> the marker's direction ([x, y, z]: an arrow's

@@ -183,6 +183,18 @@ class Plate:
 
 
 @dataclass(frozen=True)
+class Exit:
+    """Where a piece a goal scored comes back out into play (testrange/exits.py): its center's release point, in the
+    goal's frame (as a plate's pos: from the opening's center at the rim, +x along heading_deg, z up), its heading
+    in the goal's frame, how far below horizontal it leaves, its speed, and how long after it scored."""
+    pos: tuple[float, float, float]
+    heading_deg: float = 0.0
+    pitch_deg: float = 0.0
+    speed: float = 0.0
+    delay: float = 0.0
+
+
+@dataclass(frozen=True)
 class Surface:
     center: np.ndarray  # (3,) world
     normal: np.ndarray  # (3,) unit, pointing to the side a scoring ball comes from
@@ -230,6 +242,8 @@ class Goal:
     slot: Slot | None = None        # a rect goal's frame and box (None: a rim of bars)
     # the kind it counts (None: the field's first ball or disc kind, else its first kind)
     kind: str | None = None
+    alliance: str | None = None     # "red" or "blue": whose goal it is, for [game] windows (None: no alliance's)
+    exits: tuple[Exit, ...] = ()    # where its scored pieces come back out (none: they leave play)
 
     def rotation(self) -> np.ndarray:
         """Goal frame to world: heading about z, after the tilt (about y, entry normal +z toward -x)."""
@@ -396,7 +410,7 @@ _TOP = ("range", "goal", "floor_balls", "start", "carpet", "obstacle", "element"
 _RANGE = ("name", "ball", "disc", "aero", "piece", "color", "field", "apriltags", "apriltag_size_in")
 _FIELD = ("length", "width")
 _GOAL = ("name", "pos", "heading_deg", "rim_height", "tilt_deg", "opening", "funnel", "body", "plate", "slot",
-         "kind")
+         "kind", "alliance", "exit")
 _OPENING = ("kind", "sides", "across_flats", "rotation_deg", "diameter", "width", "height")
 _RECT = ("kind", "width", "height")
 _SLOT = ("depth", "frame")
@@ -404,6 +418,7 @@ _OBSTACLE = ("name", "pos", "size", "rpy_deg", "from", "to", "width")
 _FUNNEL = ("depth", "slope_deg", "throat")
 _BODY = ("size", "height")
 _PLATE = ("name", "pos", "size", "rpy_deg")
+_EXIT = ("pos", "heading_deg", "pitch_deg", "speed", "delay")
 _FLOOR = ("grid", "at", "kind", "tip_deg", "rotation_deg", "height")
 MAX_STAGED = 10.0  # m: a floor piece's `height` at most
 _GRID = ("corner", "step", "count")
@@ -521,6 +536,21 @@ def _goal(path: Path, table, i: int, kinds: dict[str, PieceKind], warnings: list
         p = _Reader(path, f"[[goal]] '{name}' [[goal.plate]] #{j + 1}", pt, _PLATE)
         plates.append(Plate(name=p.text("name"), pos=p.nums("pos", 3), size=p.nums("size", 2, positive=True),
                             rpy_deg=p.nums("rpy_deg", 3, (0.0, 0.0, 0.0))))
+    exits = []
+    raw_exits = r.t.get("exit", [])
+    if not isinstance(raw_exits, list):
+        raise r.err(i18n.t("exit must be an array of tables ({goal_exit_table})", goal_exit_table="[[goal.exit]]"))
+    for j, et in enumerate(raw_exits):
+        e = _Reader(path, f"[[goal]] '{name}' [[goal.exit]] #{j + 1}", et, _EXIT)
+        pitch = e.num("pitch_deg", 0.0, finite=True)
+        if not -90.0 <= pitch <= 90.0:
+            raise e.err(i18n.t("pitch_deg must be from -90 to 90, not {value}", value=pitch))
+        exits.append(Exit(pos=e.nums("pos", 3, finite=True), heading_deg=e.num("heading_deg", 0.0, finite=True),
+                          pitch_deg=pitch, speed=e.num("speed", 0.0, nonnegative=True),
+                          delay=e.num("delay", 0.0, nonnegative=True)))
+    alliance = r.text("alliance") if r.has("alliance") else None
+    if alliance is not None and alliance not in ("red", "blue"):
+        raise r.err(i18n.t("alliance must be 'red' or 'blue', not {value}", value=repr(alliance)))
     tilt = r.num("tilt_deg", 0.0)
     if not 0.0 <= tilt <= 180.0:       # also refuses nan and inf
         raise r.err(i18n.t("tilt_deg must be from 0 to 180, not {tilt}: 0 scores a piece going down, 90 going "
@@ -528,7 +558,7 @@ def _goal(path: Path, table, i: int, kinds: dict[str, PieceKind], warnings: list
                            tilt=tilt))
     g = Goal(name=name, pos=r.nums("pos", 2), heading_deg=r.num("heading_deg", 0.0),
              rim_height=r.num("rim_height", positive=True), tilt_deg=tilt, opening=opening, funnel=funnel,
-             body=body, plates=tuple(plates), slot=slot, kind=kind_name)
+             body=body, plates=tuple(plates), slot=slot, kind=kind_name, alliance=alliance, exits=tuple(exits))
     throat = g.throat_across_flats()
     width = passing_width(counted)
     if throat is not None and throat <= width:

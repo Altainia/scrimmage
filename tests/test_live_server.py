@@ -265,14 +265,16 @@ def fake_scenario(work):
     return p
 
 
-def test_a_run_blocks_live_and_streams_run_frames(served, work):
+def test_a_run_and_a_drive_session_run_at_once_each_streaming_its_own_frames(served, work):
+    """Issue 204: Start while a scenario runs starts a drive session beside it; the stream carries both, each marked
+    with its source (0 live, 1 run)."""
     c = served(fake_scenario(work))
     ws = ws_open(c)
     time.sleep(0.2)   # authed before the run starts
     code, r = c.post("/api/scenario/run", {"speed": 1})   # real time: frames are throttled by wall time
     assert code == 200 and r["ok"], r
     code, r = c.call("POST", "/api/live/start", {})
-    assert code == 409 and r["error"] == "a scenario run is in progress"
+    assert code == 200 and r["ok"], r
     code, info = c.get("/api/live/info")
     assert info["run_active"] is True
     code, r = c.call("POST", "/api/scenario/open", {"path": "fake_pass.toml"})
@@ -280,18 +282,24 @@ def test_a_run_blocks_live_and_streams_run_frames(served, work):
     _, view = c.get("/api/live/view")
     frames, states = [], []
     end = time.monotonic() + 30
-    while (len(frames) < 5 or not any(s.get("step_name") == "auto" for s in states)) and time.monotonic() < end:
+
+    def seen(source):
+        return [f for f in map(decode, frames) if f[1] == source]
+    while (len(seen(1)) < 5 or not seen(0) or not any(s.get("step_name") == "auto" for s in states)) \
+            and time.monotonic() < end:
         m = ws.recv(timeout=10)
         (frames if isinstance(m, bytes) else states).append(m if isinstance(m, bytes) else json.loads(m))
-    fs = [decode(f) for f in frames]
-    assert len(fs) >= 5 and all(f[1] == 1 and f[3].shape == (len(view["movers"]), 7) for f in fs)
+    fs = seen(1)
+    assert len(fs) >= 5 and all(f[3].shape == (len(view["movers"]), 7) for f in fs)
+    assert seen(0), "no frames from the drive session"
     ts = [f[2] for f in fs]
     assert ts == sorted(ts)
-    s = [s for s in states if s["type"] == "state"][-1]
-    assert s["source"] == "run" and s["step_name"] == "auto" and s["mode"] == "auto" and s["t"] > 0
+    s = [s for s in states if s["type"] == "state" and s.get("source") == "run"][-1]
+    assert s["step_name"] == "auto" and s["mode"] == "auto" and s["t"] > 0
     ws.close()
     c.post("/api/scenario/stop", {})
-    assert c.app.runs.join(30)
+    c.post("/api/live/stop", {})
+    assert c.app.runs.join(30) and c.app.live.join(30)
 
 
 def test_save_recording_and_open_it(served, robot, work):

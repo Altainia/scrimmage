@@ -12,7 +12,7 @@ the match time and its own alliance to know whether its hub is active right now.
 The question the scenario answers: as red1, with the field's letter `R`, does the robot say its hub is inactive in
 Shifts 1 and 3, and active everywhere else?
 
-It's the worked example for [match data](../../docs/match.md).
+It's the worked example for [match data](../../docs/guide/match.md).
 
 ## The files
 
@@ -36,6 +36,10 @@ in the transition at the start of Teleop and in the End Game. By match time left
 | Shift 3 | 80 to 55 s | inactive |
 | Shift 4 | 55 to 30 s | active |
 | End Game | 30 to 0 s | active |
+
+The 2026 range scores by the same table: a robot that shoots a FUEL into its hub while the hub is inactive sees it
+counted for 0 points in its scenario's report ([The 2026 hubs](../../docs/guide/test-range.md#the-2026-hubs-shifts-and-exits)).
+This robot doesn't shoot, so its report has no points to show.
 
 Like WPILib's example, `is_hub_active()` says active in Teleop before any game data arrives (it is likely early in
 Teleop, when both hubs are active), and inactive while the robot is disabled.

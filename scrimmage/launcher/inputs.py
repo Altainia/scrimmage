@@ -137,7 +137,7 @@ class Feed:
 @dataclass(**_frozen)
 class Spread:
     """Random variation. Fractions are standard deviations relative to nominal; the others are in their units.
-    The defaults are estimates (see docs/launcher.md)."""
+    The defaults are estimates (see docs/command-line/launcher.md)."""
 
     seed: int = 1
     diameter: float = 0.01

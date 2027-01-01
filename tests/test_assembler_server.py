@@ -72,7 +72,7 @@ def served(tmp_path):
         if text is None:
             shutil.copy(ROOT / src, cfg)
         else:
-            cfg.write_text(text)
+            cfg.write_text(text, encoding="utf-8")
         app = App(cfg, open_browser=False)
         started.append(app)
         return Client(app, app.start()), cfg

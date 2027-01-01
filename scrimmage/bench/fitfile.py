@@ -164,7 +164,7 @@ def _str(s: str) -> str:
 def write_fit(fit: Fit, path: Path) -> None:
     """Write the fit as TOML a person can read: [fit], then one [[point]] per point."""
     lines = ["# A Bench fit: what the idea does at each wheel speed (scrimmage bench fit). The robot's",
-             "# [shooter] fit = \"...\" shoots from it; see docs/test-range.md.", "", "[fit]"]
+             "# [shooter] fit = \"...\" shoots from it; see docs/guide/test-range.md.", "", "[fit]"]
     head = {"idea": fit.idea, "idea_sha256": fit.idea_sha256, "made": fit.made, "scrimmage": fit.scrimmage,
             "lead_shaft": fit.lead_shaft, "wheel_diameter": float(fit.wheel_diameter),
             "shaft_inertia": float(fit.shaft_inertia), "hood": fit.hood}

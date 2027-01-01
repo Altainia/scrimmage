@@ -283,6 +283,8 @@ def _ball_result(b: dict) -> str:
     parts = []
     if out == "scored":
         parts.append(t("{goal} at t={t}", goal=b["goal"], t=_f(b["scored_t"])))
+    elif out == "stuck" and b["launcher_status"] == "launched":
+        parts.append(t("launched, but never got out of the robot"))
     elif out == "stuck":
         parts.append(t("launcher: {status}", status=b["launcher_status"]))
     elif pos is not None:
@@ -479,7 +481,8 @@ async def _run_scenario(scenario: Scenario, out_dir: Path, speed, session: Sessi
                 report.notes.append(_said(CONFIG_REAL_DS_NOTE, **CONFIG_REAL_DS_KEYS))
             session = Session(config, speed=scenario.speed if speed is UNSET else speed,
                               log_path=out_dir / "run.csv", robot_log=out_dir / "robot.log",
-                              picture_sizes=picture_sizes(scenario), sim_mode=sim_mode, real_ds=False)
+                              picture_sizes=picture_sizes(scenario), sim_mode=sim_mode, real_ds=False,
+                              who=t("a scenario run"))
             validate(scenario, build_world(config))
             await hooks.until_cancelled(session.start())
         else:
@@ -752,8 +755,9 @@ async def _run_steps(session: Session, scenario: Scenario, report: Report, out_d
     for i, step in enumerate(scenario.steps, 1):
         rep = StepReport(step.name, step.mode, round(session.t, 4))
         report.steps.append(rep)
-        if match is not None:
-            match.begin(step.mode, session.t, step.duration)
+        if match is not None:       # the game data the step will have: its own, or what the steps before left
+            match.begin(step.mode, session.t, step.duration,
+                        step.game_data if step.game_data is not None else session.bridge.ds.game_data)
         try:
             hooks.check()
             hooks.emit({"type": "step_start", "index": i - 1, "name": step.name, "mode": step.mode,

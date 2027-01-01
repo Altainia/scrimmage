@@ -59,9 +59,17 @@ function reload() {
   location.reload();
 }
 
+// The notice about folders a New form made, kept over the reload that opens the new file (app.js boot says it).
+const MADE_NOTICE = "scrimmage-new-notice";
+function sayMade(made) {
+  if (!made || !made.length) return;
+  const text = tn("Made the folder {folders}.", "Made the folders {folders}.", made.length, { folders: made.join(", ") });
+  try { sessionStorage.setItem(MADE_NOTICE, text); } catch { /* the notice is lost, nothing else */ }
+}
+
 async function post(path, body) {
   const { status, data } = await api("POST", path, body);
-  if (status === 200 && data.ok) { reload(); return true; }
+  if (status === 200 && data.ok) { sayMade(data.made); reload(); return true; }
   const why = (data.errors && data.errors[0] && data.errors[0].message) || data.error || t("the server answered {status}", { status });
   notice(status === 409 ? t("Can't switch right now: {why}", { why }) : why, "error", "start");
   return false;
@@ -78,6 +86,7 @@ const open = (path) => post("/api/app/open", { path });
 // a part folder (a part.toml in it, or an Inventor export) has an Open part button instead when `onFile` is given
 // and `kinds` takes parts ("import"), calling it with the folder as a part (data-open-part). `footer(data)`: drawn
 // under every listing (say, "Use the folder shown"); `onShown(data)` is called once a listing is drawn. A folder that can't be listed leaves the last one as it was.
+// New folder (beside the path box) makes one in the folder shown and goes into it.
 // Resolves to the listing ({dir, ...}) or null.
 const PLACE = {
   here: () => t("Where Scrimmage started"), home: () => t("Home"), desktop: () => t("Desktop"), documents: () => t("Documents"),
@@ -107,6 +116,7 @@ export async function browseList(box, dir, opts = {}) {
     "aria-label": t("Go to a folder or file: type or paste its path") });
   const goForm = h("form", { class: "browse-go", onsubmit: (e) => { e.preventDefault(); if (path.value.trim()) go(path.value.trim()); } },
     path, h("button", { type: "submit", class: "btn btn-small" }, L(() => t("Go"))));
+  const newFolder = newFolderRow(data.dir, go);
   const list = h("ul", { class: "start-list browse-list" });
   if (data.parent) {
     list.append(h("li", {}, h("button", { type: "button", class: "start-item", dataset: { entry: ".." }, onclick: () => go(data.parent) }, L(() => t("↑ Up one folder")))));
@@ -137,10 +147,53 @@ export async function browseList(box, dir, opts = {}) {
       ? t("No folders or CAD files here.") : t("No folders or .toml files here.")))));
   }
   const foot = footer ? footer(data) : null;
-  box.replaceChildren(h("div", { class: "browse" }, places, h("div", { class: "browse-main" }, crumbs, goForm, list, foot)));
+  box.replaceChildren(h("div", { class: "browse" }, places, h("div", { class: "browse-main" }, crumbs, goForm, newFolder, list, foot)));
   if (onShown) onShown(data);
   if (picked) picked.focus();
   return data;
+}
+
+// The explorer's New folder: a button that shows a name box; Make (or Enter) makes the folder in `dir` and `go`es into
+// it, Cancel (or Escape, which then stays off the dialog) puts the box away. A refusal is said under it. (No <form>:
+// the explorer can sit inside one.)
+function newFolderRow(dir, go) {
+  const name = h("input", { type: "text", class: "browse-new-name", autocomplete: "off", spellcheck: "false" });
+  const why = h("p", { class: "error browse-new-why", role: "alert", hidden: true });
+  const close = () => { row.hidden = true; why.hidden = true; open.hidden = false; open.focus(); };
+  const make = async () => {
+    if (!name.value.trim()) { name.focus(); return; }
+    const { status, data } = await api("POST", "/api/app/mkdir", { dir, name: name.value });
+    if (status === 200 && data.ok) { go(data.path); return; }
+    why.textContent = (data.errors && data.errors[0] && data.errors[0].message) || data.error || t("the server answered {status}", { status });
+    why.hidden = false;
+    name.focus();
+  };
+  name.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); make(); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+  });
+  const row = h("div", { class: "browse-new-row", hidden: true },
+    h("label", { class: "browse-new-label" }, L(() => t("Folder name")), name),
+    h("button", { type: "button", class: "btn btn-small browse-new-make", onclick: make }, L(() => t("Make"))),
+    h("button", { type: "button", class: "btn btn-small btn-ghost", onclick: close }, L(() => t("Cancel"))));
+  const open = h("button", { type: "button", class: "btn btn-small browse-new",
+    onclick: () => { open.hidden = true; row.hidden = false; name.value = ""; name.focus(); } }, L(() => t("New folder")));
+  return h("div", { class: "browse-newfolder" }, open, row, why);
+}
+
+// A New form's "Folder: <path> [Change…]" row: where the new file goes, `start` until Change… picks another in the
+// explorer. value() is the folder; follow(dir) moves it (to a robot's folder, say) unless one was picked.
+function folderRow(start) {
+  let folder = start, picked = false;
+  const shown = h("span", { class: "mono", id: "start-folder", text: folder });
+  const box = h("div", { class: "start-folder-browse", id: "start-folder-pick" });
+  const away = () => { box.replaceChildren(); change.focus(); };
+  const use = (path) => { folder = path; picked = true; shown.textContent = path; away(); };
+  const change = h("button", { type: "button", class: "btn btn-small", id: "start-folder-change",
+    onclick: () => (box.firstChild ? away() : folderBrowser(box, folder, t("Use this folder"), "pick", use, away)) },
+  L(() => t("Change…")));
+  const el = h("div", {}, h("div", { class: "start-folder-line" }, h("strong", {}, L(() => t("Folder:"))), shown, change), box);
+  return { el, value: () => folder, follow: (dir) => { if (!picked) { folder = dir; shown.textContent = dir; } } };
 }
 
 // cadFor: a robot config's path (the Robot tab's "Import CAD…"): "New part from CAD" opens at once, and the part goes in
@@ -186,6 +239,15 @@ export async function showStart(root) {
 // The "Make something new" forms, drawn into `newBox`: the start page's, and the tab bar's choosers' New… (chooser.js).
 // `onCancel`: what their Cancel does. `robot`: a robot file to offer first for a test or a scenario (the open one).
 export function newForms(newBox, app, { onCancel, robot: openRobot = null } = {}) {
+  // the open file's folder, else where Scrimmage started
+  const startFolder = () => folderRow(app.folder || app.here);
+  // for a file that goes with a robot: with nothing open, beside the robot picked
+  function besideRobot(folder, select) {
+    if (app.folder || !select) return;
+    const follow = () => { if (select.value) folder.follow(dirOf(select.value)); };
+    select.addEventListener("change", follow);
+    follow();
+  }
   async function robotChoices() {
     const out = new Map();
     if (openRobot) out.set(openRobot, base(openRobot));
@@ -239,13 +301,16 @@ export function newForms(newBox, app, { onCancel, robot: openRobot = null } = {}
   async function testForm() {
     const choices = await robotChoices();
     const robot = h("select", { id: "start-test-robot" }, ...[...choices].map(([p, n]) => h("option", { value: p }, n)));
+    const folder = startFolder();
+    if (choices.size) besideRobot(folder, robot);
     newBox.replaceChildren(h("form", { class: "start-form", novalidate: true, onsubmit: (e) => e.preventDefault() },
       h("p", { class: "start-hint" }, L(() => t("Try a mechanism with blocks: spin its motors, wait, check what happened, and watch the replay. Start from your CAD, or from a robot file you already have."))),
       h("div", { class: "start-buttons" },
         h("button", { type: "button", class: "btn btn-primary", id: "start-test-cad", onclick: () => cadForm(null, true) }, L(() => t("From a CAD file…")))),
       choices.size ? h("div", {}, h("label", { for: "start-test-robot" }, L(() => t("Or test a robot file"))),
         h("div", { class: "row" }, robot,
-          h("button", { type: "button", class: "btn", id: "start-test-go", onclick: () => post("/api/test/new", { robot: robot.value }) }, L(() => t("Make the test")))))
+          h("button", { type: "button", class: "btn", id: "start-test-go", onclick: () => post("/api/test/new", { robot: robot.value, folder: folder.value() }) }, L(() => t("Make the test")))),
+        folder.el)
         : h("p", { class: "start-hint" }, L(() => t("There is no robot file here yet: start from a CAD file."))),
       h("div", { class: "dialog-actions" },
         h("button", { type: "button", class: "btn", onclick: onCancel }, L(() => t("Cancel"))))));
@@ -258,17 +323,19 @@ export function newForms(newBox, app, { onCancel, robot: openRobot = null } = {}
     const what = h("select", { id: "start-measure-kind" }, ...(app.measure_kinds || []).map((x) =>
       h("option", { value: x.kind }, L(() => t("A {kind} file: {tests}", { kind: x.kind, tests: x.tests.join(", ") })))));
     const name = h("input", { id: "start-measure-name", type: "text", autocomplete: "off" });
+    const folder = startFolder();
     const create = () => {
       const n = name.value.trim();
       if (!n) { notice(t("Type a name first."), "warn", "start"); name.focus(); return; }
-      post("/api/app/new", { kind: "measure", path: n, measure: what.value });
+      post("/api/app/new", { kind: "measure", path: n, folder: folder.value(), measure: what.value });
     };
     name.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); create(); } });
     newBox.replaceChildren(h("form", { class: "start-form", novalidate: true, onsubmit: (e) => e.preventDefault() },
       h("p", { class: "start-hint" }, L(() => t("Measure a real number so your results stop saying UNCALIBRATED: each test shows a picture, the steps and a form to print, then you type your trials in and see the average."))),
       h("div", {}, h("label", { for: "start-measure-kind" }, L(() => t("What are you measuring?"))), what),
+      folder.el,
       h("div", {}, h("label", { for: "start-measure-name" }, L(() => t("File name"))), name,
-        h("p", { class: "start-hint" }, L(() => t("A name such as fuel (.measure.toml is added). It is made in {folder}.", { folder: app.here })))),
+        h("p", { class: "start-hint" }, L(() => t("A name such as fuel (.measure.toml is added). It can start with folders, such as numbers/fuel; folders that aren't there are made.")))),
       h("div", { class: "dialog-actions" },
         h("button", { type: "button", class: "btn", onclick: onCancel }, L(() => t("Cancel"))),
         h("button", { type: "button", class: "btn btn-primary", id: "start-measure-create", onclick: create }, L(() => t("Create"))))));
@@ -279,26 +346,29 @@ export function newForms(newBox, app, { onCancel, robot: openRobot = null } = {}
     const name = h("input", { id: "start-name", type: "text", autocomplete: "off" });
     const rows = [];
     let template = null, robot = null, help = null;
+    const folder = kind === "session" ? folderRow(app.session_folder || app.here) : startFolder();
     if (kind === "robot") {
       template = h("select", { id: "start-template" },
         h("option", { value: "swerve" }, L(() => t("Swerve drive (four modules)"))),
         h("option", { value: "swerve-rev" }, L(() => t("Swerve drive with REV motors"))),
         h("option", { value: "differential" }, L(() => t("Tank drive (two sides)"))));
       rows.push(h("div", {}, h("label", { for: "start-template" }, L(() => t("Start from"))), template));
-      help = () => t("A file name such as mybot (.toml is added). It is made in {folder}.", { folder: app.here });
+      help = () => t("A file name such as mybot (.toml is added). It can start with folders, such as sim/mybot; folders that aren't there are made.");
     } else if (kind === "scenario") {
       const choices = await robotChoices();
       robot = h("select", { id: "start-robot" }, ...[...choices].map(([p, n]) => h("option", { value: p }, n)));
       if (!choices.size) rows.push(h("p", { class: "start-hint" }, L(() => t("There is no robot file here yet. Make a new robot first, or open one."))));
       else rows.push(h("div", {}, h("label", { for: "start-robot" }, L(() => t("Which robot?"))), robot));
-      help = () => t("A file name such as practice (.toml is added). It is made in {folder}.", { folder: app.here });
-    } else help = () => t("A folder name such as kickoff. It is made in {folder} and holds your ideas.", { folder: app.here });
+      help = () => t("A file name such as practice (.toml is added). It can start with folders, such as scenarios/practice; folders that aren't there are made.");
+      if (choices.size) besideRobot(folder, robot);
+    } else help = () => t("A folder name such as kickoff, for a new folder that holds your ideas. It can start with folders, such as ideas/kickoff.");
+    rows.push(folder.el);
     rows.push(h("div", {}, h("label", { for: "start-name" }, L(() => (kind === "session" ? t("Folder name") : t("File name")))), name,
       h("p", { class: "start-hint" }, L(help))));
     const create = () => {
       const n = name.value.trim();
       if (!n) { notice(t("Type a name first."), "warn", "start"); name.focus(); return; }
-      const body = { kind, path: n };
+      const body = { kind, path: n, folder: folder.value() };
       if (template) body.template = template.value;
       if (kind === "scenario") {
         if (!robot.value) { notice(t("Pick a robot first."), "warn", "start"); return; }
@@ -340,9 +410,10 @@ async function setFolder(name, path) {
 }
 
 // A folder browser in `box` whose folders each have a `label` button; also one for the folder shown.
-async function folderBrowser(box, dir, label, key, pick) {
+async function folderBrowser(box, dir, label, key, pick, close = null) {
   await browseList(box, dir, { folderButton: { key, label, title: t("Use this folder"), onclick: (e) => pick(e.path) },
-    footer: (data) => h("div", { class: "start-buttons" }, h("button", { type: "button", class: "btn btn-small", dataset: { [`${key}Here`]: "1" }, onclick: () => pick(data.dir) }, L(() => t("Use the folder shown")))) });
+    footer: (data) => h("div", { class: "start-buttons" }, h("button", { type: "button", class: "btn btn-small", dataset: { [`${key}Here`]: "1" }, onclick: () => pick(data.dir) }, L(() => t("Use the folder shown"))),
+      close ? h("button", { type: "button", class: "btn btn-small btn-ghost", onclick: close }, L(() => t("Close"))) : null) });
 }
 
 export async function teamFolders(app, { canGoBack, onBack, again }) {

@@ -22,7 +22,8 @@ center that far ahead of the robot's start along the robot's heading, turned hea
 chain, `{ hang = "chain_blue_center", along_in = 35 }`; or false for none, even when the robot config has a [partner]),
 and start (where the robot starts: `{ hook = "climber.hook_A", bar = "rung1" }` slides it straight ahead from the
 field's start until that hook touches that bar, then forward_in, left_in and turn_deg move it from there, or from the
-field's start without a hook and bar: placement.py).
+field's start without a hook and bar: placement.py), and game_data (the field's game data for a match, such as 2026's
+`"R"`: which alliance's goals turn off first in the range's [game] windows; none: every goal stays on).
 
 A `repeat` block holds its blocks as `[[block.body]]` tables (`[[block.body.body]]` one level in). Anything else at
 the top of the file is refused, naming it: a `[range]` (the field is the robot config's) says to put it in the robot
@@ -79,7 +80,7 @@ ZONE_IS = ("in", "out")
 DRIVE_DIRECTIONS = ("forward", "back", "left", "right")
 _OPPOSITE = {"back": "forward", "left": "right", "right": "left"}     # where a minus distance goes instead
 SPREAD_AXES = ("offset_in", "distance_in", "angle_deg", "rotation_deg", "tip_deg")
-SETUP_KEYS = ("ball", "piece", "seed", "station", "floor_spread", "partner", "start")
+SETUP_KEYS = ("ball", "piece", "seed", "station", "floor_spread", "partner", "start", "game_data")
 START_SETUP_KEYS = ("hook", "bar", "forward_in", "left_in", "turn_deg")
 PARTNER_SETUP_KEYS = ("ahead_in", "heading_deg", "brake", "hang", "along_in", "across_in")
 _STATION_LISTS = ("spread_position", "spread_rotation_deg")
@@ -497,7 +498,8 @@ def _strings(v, where: str, what: str) -> list:
 
 
 def _setup(raw: dict) -> dict:
-    """The `[setup]` table, checked: ball or piece, seed, station settings and the floor spread. What the field has
+    """The `[setup]` table, checked: ball or piece, seed, station settings, the floor spread, the partner, the start
+    and the game data. What the field has
     (which stations, whether it has a range at all) is checked when the world is built."""
     where = "[setup]"
     extra = [k for k in raw if k not in SETUP_KEYS]
@@ -546,6 +548,12 @@ def _setup(raw: dict) -> dict:
         out["partner"] = _partner_setup(raw["partner"])
     if "start" in raw:
         out["start"] = _start_setup(raw["start"])
+    if "game_data" in raw:
+        from ..driverstation import SettingError, check_game_data
+        try:
+            out["game_data"] = check_game_data(raw["game_data"], where)
+        except SettingError as e:
+            raise _fail(where, e.detail) from None
     return out
 
 
@@ -749,10 +757,12 @@ def block_json(b: Block) -> dict:
 def block_defaults() -> dict:
     """The run's defaults for the keys a block has no box for, as the Test tab's Block settings… shows them (one source,
     so the page's placeholders can't drift from what a run does): each timeout by block, a drive's and turn's volts
-    and their limit, a repeat until's max and its limit."""
+    and their limit, a repeat until's max and its limit; and Setup's time limit box: the test's default time_limit and
+    the settle a time_limit must be longer than."""
     return {"timeout": {"move": MOVE_TIMEOUT, "wait_until": WAIT_TIMEOUT, "feed_one": WAIT_TIMEOUT,
                         "drive": DRIVE_TIMEOUT, "turn": DRIVE_TIMEOUT},
-            "volts": DRIVE_VOLTS, "max_volts": MAX_VOLTS, "repeat_max": REPEAT_MAX, "max_times": MAX_TIMES}
+            "volts": DRIVE_VOLTS, "max_volts": MAX_VOLTS, "repeat_max": REPEAT_MAX, "max_times": MAX_TIMES,
+            "time_limit": TIME_LIMIT, "settle": SETTLE_S}
 
 
 def to_json(p: Program) -> dict:

@@ -284,6 +284,10 @@ def palette(world, hooks: list[str], setup: dict | None = None) -> dict:
         "goals": sorted(g.name for g in rng.goals) if rng is not None else [],
         "zones": [z.name for z in rng.zones] if rng is not None else [],     # [[zone]]s, for in_zone
         "game": rng is not None and rng.game is not None,     # the range has a [game]: a test can be a match
+        # the game data letters its [game] windows read ([letter, alliance] each), for Setup's Game data choice: none
+        # without windows
+        "game_letters": ([[k, v] for k, v in rng.game.first_alliance.items()]
+                         if rng is not None and rng.game is not None and rng.game.windows else []),
         "turrets": turrets(world),          # stock turrets' instances: each turns `<inst>.turn`
         "cylinders": cyls,                  # pneumatic cylinders: {name, double}
         "sensors": sens,                    # the robot's [[sensor]]s: {name, kind}
@@ -679,10 +683,14 @@ def problems(program, world) -> list[dict]:
 def hints(program, world, pal: dict | None = None) -> list[dict]:
     """[{"place": [], "message": str}]: what the test can run with but should know (it never stops a run): a clearance
     it measures on a robot with stock parts whose collide is off, which leaves them out (clearance.uncounted_note),
-    and each name in the test's chart its runs have no signal for (the chart leaves it out). Empty otherwise. `pal`:
+    a `[setup] game_data` in a test that isn't a match (only a match scores by it), and each name in the test's chart
+    its runs have no signal for (the chart leaves it out). Empty otherwise. `pal`:
     the world's palette for the test, when the caller has it."""
     note = uncounted_note(world, program)
     out = [] if note is None else [{"place": [], "message": note}]
+    if program.setup.get("game_data") and not program.match:
+        out.append({"place": [], "message": i18n.t("the game data only changes a match's points: tick This test is "
+                                                   "a match in Setup, or it does nothing")})
     if program.chart:
         from .run import _aims       # run imports this module
         if pal is None:

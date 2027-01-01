@@ -188,7 +188,7 @@ def gallery_html(folder: Path, entries: list[Entry]) -> str:
     warn = (uncalibrated(ran[0]) if ran else marked(t("estimates from preset numbers, not measurements.")))
     kinds = {r.bench.piece.kind for r in ran}
     if len(kinds) > 1:
-        warn = marked(t("estimates from preset numbers, not measurements; see docs/bench.md."))
+        warn = marked(t("estimates from preset numbers, not measurements; see docs/reference/bench.md."))
     body = [f"<h1>{html.escape(title)}</h1>",
             '<p class="sub">' + html.escape(t(
                 "{count} ideas, made {date} with scrimmage bench gallery. Paths: green left through an outlet, red "

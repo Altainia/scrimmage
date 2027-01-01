@@ -158,7 +158,7 @@ LAYOUT_KINDS = ("linear", "arc", "pinch")
 SIDES = ("left", "right")
 
 # Guide-rail friction (the plates above and below the disc) when [layout] rail_friction is not given.
-# estimate: middle of 0.2-0.3 for polyethylene sliding on aluminum or polycarbonate rails (docs/disc.md, Sources).
+# estimate: middle of 0.2-0.3 for polyethylene sliding on aluminum or polycarbonate rails (docs/command-line/disc.md, Sources).
 DEFAULT_RAIL_FRICTION = 0.25
 
 # The arc's wrap when [layout] arc_deg is not given. estimate: a quarter turn, between themccannman's 60 degree arc

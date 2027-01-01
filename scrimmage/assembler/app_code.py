@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 from .. import i18n, robotcode, teamfolders
+from ..driverstation import MATCH_KEYS, STATIONS, MatchSettings
 from ..testrange.spec import BUILTIN_RANGES, RangeError, load_range
 from . import edits
 from .server_common import POLL_SECONDS, ApiError, _sentence, _is_num, _unpicked, _not_built, start_sentence, _info_json
@@ -116,6 +117,13 @@ class CodeMixin:
         return {"nominal_voltage": b.get("nominal_voltage"), "resistance": b.get("resistance"),
                 "defaults": dict(BATTERY_DEFAULTS)}
 
+    def _match(self) -> dict:
+        """The config's [match] as written (None for a key it leaves out), for the panel's More settings."""
+        raw = self.robot.doc.unwrap() if self.robot is not None and self.robot.doc is not None else {}
+        m = raw.get("match") if isinstance(raw.get("match"), dict) else {}
+        return {**{k: m.get(k) for k in MATCH_KEYS}, "defaults": dataclasses.asdict(MatchSettings()),
+                "stations": list(STATIONS)}
+
     def _start_problem(self, for_run: bool = False) -> str | None:
         """_unpicked() while the robot document (a [[part]] robot) has neither [robot] start_pose nor [range] start
         (for a run, nor does the scenario's [range] give a start), else None. A hand-written model starts where its
@@ -138,7 +146,8 @@ class CodeMixin:
             out = {"folder": str(folder) if folder is not None else None,
                    "display_folder": self._display(folder) if folder is not None else None,
                    "cwd": cwd, "problem": problem, "problem_text": self._program_folder(sentence=True)[2], "info": None,
-                   "checks": [], "start": self._start(), "battery": self._battery(), "build_failed": False}
+                   "checks": [], "start": self._start(), "battery": self._battery(), "match": self._match(),
+                   "build_failed": False}
         if folder is not None and problem is None:   # outside the lock: the checks run programs
             info = robotcode.detect(folder)
             if info.kind is None:

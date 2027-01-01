@@ -8,7 +8,7 @@
 # (the robot starts 2.5 m away); Auto shoots the preload from where the robot stands. The overlay over the view counts the balls the source has made and
 # the sink has taken ("made 6 · sunk 0").
 #
-# A field source keeps FUEL coming, so a driver can practice without the balls running out (docs/test-range.md,
+# A field source keeps FUEL coming, so a driver can practice without the balls running out (docs/guide/test-range.md,
 # "Endless balls: sources and sinks"). Paths are relative to this file.
 
 [model]

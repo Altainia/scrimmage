@@ -392,8 +392,12 @@ class _Lines:
 class RobotProcess:
     def __init__(self, command: list[str], cwd: str | Path, env: dict[str, str] | None = None, *,
                  clock: Callable[[], float] = lambda: 0.0, log_path: Path | None = None,
-                 echo: bool = False, keep: int = 5000):
+                 echo: bool = False, keep: int = 5000, nt_host: str | None = None, nt_port: int = 5810):
+        """`nt_host`: the loopback address its NetworkTables server goes on ($SCRIMMAGE_NT_HOST; a `<python> -m
+        robotpy` command is launched through scrimmage.robotpy_nt's helper, which moves it there), or None;
+        `nt_port`: the port it serves on ([telemetry] nt_port: the helper's $SCRIMMAGE_NT_PORT when not 5810)."""
         self.command = list(command)
+        self.nt_host, self.nt_port = nt_host, nt_port
         self.cwd = Path(cwd)
         self.env = dict(env or {})
         self.clock = clock
@@ -450,7 +454,15 @@ class RobotProcess:
                 raise RuntimeError(i18n.t("can't write the robot log {path}: {error}", path=self.log_path,
                                           error=e.strerror)) from None
         self._write_log(f"--- robot program started: {' '.join(self.command)} ---")
-        command = windows_command(self.command, self.cwd) if sys.platform == "win32" else self.command
+        command = self.command
+        if self.nt_host is not None:
+            from . import robotpy_nt
+            from .nt_reader import NT_HOST_ENV
+            env[NT_HOST_ENV] = self.nt_host
+            if self.nt_port != robotpy_nt.NT_PORT:
+                env[robotpy_nt.NT_PORT_ENV] = str(self.nt_port)
+            command = robotpy_nt.wrap(command)
+        command = windows_command(command, self.cwd) if sys.platform == "win32" else command
         try:
             self.proc = await asyncio.create_subprocess_exec(
                 *command, cwd=self.cwd, env=env, stdin=asyncio.subprocess.DEVNULL,

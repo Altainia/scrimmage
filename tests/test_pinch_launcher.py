@@ -247,7 +247,7 @@ def test_the_benchs_squeeze_is_the_models(tmp_path):
         assert sum(forces) == pytest.approx(model_n, rel=0.02)
 
 
-@pytest.mark.xfail(strict=True, reason="a rigid NOTE on the bench is a rigid-piece limit (docs/bench.md, Known "
+@pytest.mark.xfail(strict=True, reason="a rigid NOTE on the bench is a rigid-piece limit (docs/reference/bench.md, Known "
                    "limits): it leaves at 7.1 m/s, the model's at 9.6 m/s. Held still they squeeze alike "
                    "(test_the_benchs_squeeze_is_the_models: the bench spreads `stiffness` over its 8 contact points "
                    "per wheel), but the rigid ring's flat-sided slices strike the wheels going in (several hundred N "

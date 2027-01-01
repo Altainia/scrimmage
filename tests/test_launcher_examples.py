@@ -49,7 +49,7 @@ def test_hooded_sanity_range():
     gripping wheel would launch near half that, about 10 m/s. 8 to 20 m/s is a wide range around that. (2020 teams'
     long Power Cell shots likely needed similar speeds, but we have no measured figure to cite.) The model is
     uncalibrated, so this only catches a result that is wildly off. It fails today with the estimated 60 N ball
-    (docs/launcher.md, "A known shortfall"): either that estimate is low or the model under-predicts grip, and
+    (docs/command-line/launcher.md, "A known shortfall"): either that estimate is low or the model under-predicts grip, and
     measuring stiffness_n decides which."""
     r = run_setup(hooded(**{"control.target_rps": 66.7, "feed.count": 2}))
     assert r.metrics["launched"] == 2

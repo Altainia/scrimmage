@@ -1635,7 +1635,7 @@ def test_setup_grip_writes_the_parts_overlay_and_offers_try_values(test_page, tm
     assert page.query_selector("#test-setup [data-grip='grabber.jaw_right']")
     assert page.inner_text("#test-setup .test-setup-grip legend") == "Grip"
     assert page.inner_text("#test-setup .test-setup-grip > .hint") == (
-        "What the pads are made of. Friction values are estimates (UNCALIBRATED); docs/test-tab.md says how to "
+        "What the pads are made of. Friction values are estimates (UNCALIBRATED); docs/guide/test-tab.md says how to "
         "measure yours.")
     texts = [t for _, t in _options(page, left)]
     assert "Rubber — 0.8, estimate" in texts and "Nitrile — 0.8, estimate" in texts       # ruling P27: they read the same
@@ -2691,6 +2691,50 @@ def test_block_settings_set_a_moves_timeout_on_the_block(test_page):
     assert _file_blocks(path)[1] == {"do": "move", "joint": "arm.pivot", "to": 40.0, "unit": "deg"}
 
 
+def test_undo_takes_a_blocks_settings_back_and_redo_puts_them_in_again(test_page):
+    """A change made in Block settings… is one undo step like any other change to the blocks: Undo (the button and
+    Ctrl+Z) puts the block's old setting back and Redo the new one, saved to the file each way; a key that was left
+    out is left out again; OK with nothing changed adds no step."""
+    page, path = test_page(SETTLED)
+    move = "__scrimmageTest.workspace.getTopBlocks(true)[0].getDescendants(true)[1]"
+
+    def settings(text):
+        page.evaluate(f"__scrimmageTest.openSettings({move}.id)")
+        page.wait_for_selector("#test-settings-dialog[open]")
+        page.fill("#test-settings-0", text)
+        page.click("#test-settings-go")
+        page.wait_for_function("!document.querySelector('#test-settings-dialog').open")
+
+    def timeout_is(value):
+        _wait_file(lambda: _file_blocks(path)[1].get("timeout") == value, path)
+
+    assert page.is_disabled("#undo")
+    settings("3")                                     # as it was: nothing to take back
+    page.evaluate("__scrimmageTest.saved")
+    assert page.is_disabled("#undo")
+    settings("2.5")
+    timeout_is(2.5)
+    page.wait_for_function("!document.querySelector('#undo').disabled")
+    page.click("#undo")
+    timeout_is(3.0)
+    page.wait_for_function("!document.querySelector('#redo').disabled")
+    assert page.is_disabled("#undo")                  # one step, and taking it back recorded no other
+    page.click("#redo")
+    timeout_is(2.5)
+    settings("")                                      # the default: the key left out
+    timeout_is(None)
+    page.wait_for_function("!document.querySelector('#undo').disabled")
+    page.keyboard.press("Control+z")
+    timeout_is(2.5)
+    page.keyboard.press("Control+Shift+z")
+    timeout_is(None)
+    page.click("#undo")
+    page.click("#undo")
+    timeout_is(3.0)
+    page.evaluate(f"__scrimmageTest.openSettings({move}.id)")
+    assert page.input_value("#test-settings-0") == "3"
+
+
 def test_block_settings_offer_each_blocks_own_keys(test_page):
     """A drive has its volts and (for a distance) its timeout; for seconds, the volts only. A repeat until has its
     max, a whole number of rounds."""
@@ -2797,6 +2841,88 @@ def test_the_match_checkbox_writes_match_and_drops_the_time_limit(test_page, tmp
     assert "time_limit" not in path.read_text(encoding="utf-8")
     box.uncheck()
     _wait_file(lambda: "match" not in path.read_text(encoding="utf-8"), path)
+
+
+def test_the_game_data_choice_writes_setup_game_data_and_is_off_outside_a_match(test_page, tmp_path):
+    from test_blocks_match import make
+    windows = 'first_alliance = { R = "red", B = "blue" }\n[[game.window]]\nleft_seconds = [4, 2]\noff = "first"\n'
+    make(tmp_path, SPIN, "", extra=windows)
+    path = tmp_path / "m.test.toml"
+    path.write_text('[test]\nrobot = "shooter.toml"\n' + SPIN, encoding="utf-8")
+    page, _ = test_page(path=path)
+    _open_setup(page)
+    choice = page.locator("#test-game-data")
+    expect(choice).to_be_disabled()
+    expect(choice).to_have_value("")
+    assert page.locator("#test-game-data option").all_inner_texts() == [
+        "None: every goal stays on", "R: red's goals turn off first", "B: blue's goals turn off first"]
+    page.locator("#test-match").check()
+    expect(choice).to_be_enabled()
+    choice.select_option("B")
+    _wait_file(lambda: 'game_data = "B"' in path.read_text(encoding="utf-8"), path)
+    choice.select_option("")
+    _wait_file(lambda: "game_data" not in path.read_text(encoding="utf-8"), path)
+
+
+def test_a_field_whose_game_has_no_windows_has_no_game_data_choice(test_page, tmp_path):
+    page, _ = test_page(path=_match_test(tmp_path, SPIN))
+    _open_setup(page)
+    expect(page.locator("#test-match")).to_be_visible()
+    expect(page.locator("#test-game-data")).to_have_count(0)
+
+
+def test_the_time_limit_box_writes_the_time_limit_and_empty_is_the_default(test_page, tmp_path):
+    page, path = test_page()
+    _open_setup(page)
+    box = page.locator("#test-time-limit")
+    expect(box).to_be_enabled()
+    expect(box).to_have_value("")
+    expect(box).to_have_attribute("placeholder", "60")
+    box.fill("150")
+    box.press("Enter")
+    _wait_file(lambda: "time_limit = 150.0" in path.read_text(encoding="utf-8"), path)
+    expect(box).to_have_value("150")
+    box.fill("")
+    box.press("Enter")
+    _wait_file(lambda: "time_limit" not in path.read_text(encoding="utf-8"), path)
+    expect(box).to_have_value("")
+
+
+def test_the_time_limit_box_refuses_what_the_test_file_would(test_page, tmp_path):
+    page, path = test_page()
+    _open_setup(page)
+    box = page.locator("#test-time-limit")
+    box.fill("90")
+    box.press("Enter")
+    _wait_file(lambda: "time_limit = 90.0" in path.read_text(encoding="utf-8"), path)
+    error = page.locator("#test-setup-error")
+    for text, why in (("0.3", "longer than 0.3 s"), ("-5", "longer than 0.3 s"), ("soon", "type a number")):
+        box.fill(text)
+        box.press("Enter")
+        expect(error).to_contain_text(f"Time limit (s): {'must be ' if why.startswith('longer') else ''}{why}")
+        expect(box).to_have_value("90")
+    assert "time_limit = 90.0" in path.read_text(encoding="utf-8")
+    box.fill("100")
+    box.press("Enter")
+    _wait_file(lambda: "time_limit = 100.0" in path.read_text(encoding="utf-8"), path)
+    expect(error).to_be_hidden()
+
+
+def test_the_time_limit_box_is_off_for_a_match_and_says_why(test_page, tmp_path):
+    path = _match_test(tmp_path, SPIN, head="time_limit = 30.0\n")
+    page, _ = test_page(path=path)
+    _open_setup(page)
+    box = page.locator("#test-time-limit")
+    reason = page.locator("#test-time-limit-why")
+    expect(box).to_have_value("30")
+    expect(reason).to_be_hidden()
+    page.locator("#test-match").check()
+    expect(box).to_be_disabled()
+    expect(box).to_have_value("")
+    expect(reason).to_contain_text("match")
+    page.locator("#test-match").uncheck()
+    expect(box).to_be_enabled()
+    expect(box).to_have_value("")
 
 
 def test_a_match_run_shows_its_points_lines_and_phase_marks(test_page, tmp_path):

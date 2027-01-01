@@ -2,8 +2,10 @@
 
 A scenario has no match clock. Its phases come from its steps: a piece scored during a step in mode `auto` is an auto
 piece, in `teleop` a teleop one, and in a `disabled` step the pause (it scores nothing). A step in any other mode (test)
-is neither. LEAVE is judged from the robot's center at the scenario's start and at the end of the last auto step; the
-endgame is the climb level held when the scenario ends, and the HARMONY points with it. Scoring is testrange/game.py's
+is neither. A goal's windows ([game] window: 2026's hub shifts) count teleop from the first teleop step's start, by
+the game data each step had (a step's own, or the one before it kept). LEAVE is judged from the robot's center at the
+scenario's start and at the end of the last auto step; the endgame is the climb level held when the scenario ends,
+and the HARMONY points with it. Scoring is testrange/game.py's
 `score`, reading the ball log.
 
 The runner makes one ScenarioMatch per run on a range with a `[game]`, and calls `begin` and `finish` around each step
@@ -26,16 +28,23 @@ class StepPhases:
     infinity while none is over or planned), teleop[1] when the scenario ends."""
 
     def __init__(self) -> None:
-        self.steps: list[list] = []     # [mode, start, end]
+        self.steps: list[list] = []     # [mode, start, end, game data]
         self.closed = False
         self.last_step = False          # the running step is the scenario's last: its planned end ends the match
 
     def of(self, t: float) -> str | None:
-        for i, (mode, a, b) in enumerate(self.steps):
+        for i, (mode, a, b, _) in enumerate(self.steps):
             last = i == len(self.steps) - 1
             if a <= t < b or (last and t == b):
                 return _PHASE.get(mode)
         return None
+
+    def game_data_at(self, t: float) -> str:
+        """The game data the step running at `t` had ("" outside every step)."""
+        for i, (_, a, b, data) in enumerate(self.steps):
+            if a <= t < b or (i == len(self.steps) - 1 and t == b):
+                return data
+        return ""
 
     def _modes(self, mode: str) -> list[list]:
         return [s for s in self.steps if s[0] == mode]
@@ -73,12 +82,13 @@ class ScenarioMatch:
         x, y = self.world.robot_pose()[:2]
         return bool(self._zone.contains(x, y))
 
-    def begin(self, mode: str, start: float, duration: float) -> None:
+    def begin(self, mode: str, start: float, duration: float, game_data: str = "") -> None:
+        """A step starts: its mode, run time, planned length and the game data the robot has in it."""
         if self._inside0 is None:
             self._inside0 = self._inside()
         if mode == "auto":
             self._inside_auto = None
-        self.phases.steps.append([mode, start, start + duration])
+        self.phases.steps.append([mode, start, start + duration, game_data])
         self.phases.last_step = len(self.phases.steps) == self.n_steps
 
     def finish(self, t: float) -> None:

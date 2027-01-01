@@ -48,7 +48,7 @@ def run_and_write(path: Path, out: Path, sweep: bool) -> list[Path] | None:
     print(f"wrote {out / 'results.csv'}")
     (out / "summary.md").write_text(
         f"# Disc launcher: {Path(path).name}\n\n{disc_uncalibrated()}\n\n```\n{table.split(chr(10), 1)[1]}\n```\n\n"
-        "Columns are explained in docs/disc.md, \"Reading results.csv\".\n", encoding="utf-8")
+        "Columns are explained in docs/command-line/disc.md, \"Reading results.csv\".\n", encoding="utf-8")
     print(f"wrote {out / 'summary.md'}")
     return report.write_charts(rows, charts or [c for c in report.default_charts(keys) if c["kind"] in CHART_KINDS], out, None, METRIC_KEYS, CHART_KINDS, footer=disc_uncalibrated(),
                                shown=SHOWN, swept=key_kind)

@@ -265,6 +265,8 @@ class _Handler(BaseHTTPRequestHandler):
             return 200, app.open_path(self._body().get("path"))
         if method == "POST" and path == "/api/app/new":
             return 200, app.new(self._body())
+        if method == "POST" and path == "/api/app/mkdir":
+            return 200, app.make_folder(self._body())
         if method == "POST" and path == "/api/app/handover":
             return 200, app.handover(self._body())
         if method == "GET" and path == "/api/app/folders":
@@ -303,6 +305,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return bench.history(path.rsplit("/", 1)[1], body)
             if path == "/api/bench/new_idea":
                 return bench.new_idea(body)
+            if path == "/api/bench/keep_run":
+                return self.app.bench_jobs.keep_run(bench, body)
             if path == "/api/bench/remove_result":
                 return self.app.bench_jobs.remove(bench, body)
             if path in ("/api/bench/run", "/api/bench/sweep", "/api/bench/fit", "/api/bench/compare",

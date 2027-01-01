@@ -5,7 +5,7 @@ bumper. The intake is a part written by hand, `parts/intake/part.toml`.
 
 The field: the built-in `2024` field. The robot starts 1.3 m behind the AMP-side blue WING NOTE, facing it, clear of
 the STAGE. Near a robot the NOTE is a soft ring that bends and squashes
-([The soft NOTE](../../../docs/test-range.md#the-soft-note)).
+([The soft NOTE](../../../docs/guide/test-range.md#the-soft-note)).
 
 The question the test answers: does this intake pick the NOTE up off the carpet and carry it into its bin, and does it
 still do that when the build, the driver and the NOTE's position are a little off?
@@ -55,7 +55,7 @@ It passes at 3.3 s:
 ```
 1 of 1 made it in (100%)
   passed: a note reaches intake.hopper at 3.3 s (block 6)
-  note: soft NOTE: its stiffness (2000 N/m) and restitution (0.3) are UNCALIBRATED estimates; measure them (docs/measuring.md)
+  note: soft NOTE: its stiffness (2000 N/m) and restitution (0.3) are UNCALIBRATED estimates; measure them (docs/guide/measuring.md)
   pieces:
     #  kind  from   fired s  exit m/s  outcome  where
     2  note  floor  -        -         in       in intake.hopper
@@ -113,7 +113,7 @@ These rules made the difference between an intake that passes once and one that 
   between the rollers.
 - **Thick parts where the NOTE is pushed.** Every surface the NOTE is pushed into is 5 cm thick: the walls, the back
   stop, the lid and the floor slab. The soft NOTE no longer goes through thin plates, since its squash stiffens
-  sharply past about 60 % (docs/test-range.md, The soft NOTE). Thick parts are still good practice: they leave room to
+  sharply past about 60 % (docs/guide/test-range.md, The soft NOTE). Thick parts are still good practice: they leave room to
   spare.
 - **An over-under nip.** The front roller grabs the NOTE's top while the bottom roller lifts its edge. A single roller
   over a lip passed or failed with 1 cm of lip position.
@@ -121,20 +121,19 @@ These rules made the difference between an intake that passes once and one that 
   holds it down on a stop with about 15 N at the roller, about what the NOTE pushes back with in the 1.4 in nip. A NOTE
   pushed into a tighter nip lifts the roller (up to 25 degrees) instead of jamming on it.
 
-  Why the arm ships: before the soft NOTE's contact fixes were finished (measured while they were being built; the
-  plan's "Task 1's record" in docs/superpowers/plans/2026-11-12-soft-note-robustness.md), the same intake with a
-  fixed front roller passed only 13 of the 16 corners. Every miss was a
-  tight nip: moving the lip forward 1 in and the rollers down 0.5 in turns the 1.4 in nip into 0.3 in, an 85 %
-  squeeze, and the NOTE stops on the front roller. Raising the fixed front roller 0.4 in made 14 of 16, right on the
-  target, where one small change can flip a corner. With the arm, all 16 passed then, and still did with the spring at
-  half or twice its stiffness (7 or 28 N·m/rad). On the finished NOTE, the arm passes all 16 (the table above); the
-  fixed and raised front roller weren't rerun.
+  Why the arm ships: before the soft NOTE's contact fixes were finished (measured while they were being built), the
+  same intake with a fixed front roller passed only 13 of the 16 corners. Every miss was a tight nip: moving the lip
+  forward 1 in and the rollers down 0.5 in turns the 1.4 in nip into 0.3 in, an 85 % squeeze, and the NOTE stops on
+  the front roller. Raising the fixed front roller 0.4 in made 14 of 16, right on the target, where one small change
+  can flip a corner. With the arm, all 16 passed then, and still did with the spring at half or twice its stiffness (7
+  or 28 N·m/rad). On the finished NOTE, the arm passes all 16 (the table above); the fixed and raised front roller
+  weren't rerun.
 
 ## The numbers
 
 The intake's sizes, the arm and its spring are our choices. They are the design an intake study found and the arm it
 needed. The foam's stiffness (2000 N/m) and bounce (0.3) are estimates until someone measures a real NOTE
-([docs/measuring.md](../../../docs/measuring.md#note-squeeze)), and so are the rollers' and the polycarbonate's
+([docs/guide/measuring.md](../../../docs/guide/measuring.md#note-squeeze)), and so are the rollers' and the polycarbonate's
 friction. The run's notes say the foam numbers are UNCALIBRATED. The tight-nip corners pass or fail on how hard the
 foam is at a deep squeeze, which is an estimate too.
 

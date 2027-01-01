@@ -8,7 +8,7 @@ length is the span over the width at unit length. Every sag-to-span ratio betwee
 a catenary; outside them (MIN_SAG_RATIO, MAX_SAG_RATIO) there is none. The chain is built in that shape, so it starts
 at rest.
 
-**The model** (the chain spike, docs/superpowers/specs/2026-11-11-chain-spike.md):
+**The model** (the chain spike, d63ee2d:docs/superpowers/specs/2026-11-11-chain-spike.md):
 - each interior vertex is a body `element.<name>.v<i>` on three slides (`_x`, `_y`, `_z`), a point mass of one link's
   weight (CHAIN_MASS_PER_M);
 - the flex `element.<name>` (dim 1, its edges capsules of the chain's radius, its two end vertices on the world body)

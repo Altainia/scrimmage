@@ -602,7 +602,7 @@ class SoftPool:
         for name in self._swapped_kinds:
             kind = self.kinds[name]
             out.append(i18n.t("soft NOTE: its stiffness ({stiffness} N/m) and restitution ({restitution}) are "
-                              "UNCALIBRATED estimates; measure them (docs/measuring.md)", lang=lang,
+                              "UNCALIBRATED estimates; measure them (docs/guide/measuring.md)", lang=lang,
                               stiffness=f"{kind.stiffness:g}", restitution=f"{kind.restitution:g}"))
         first: dict[str, tuple[float, float | None]] = {}
         times: dict[str, int] = {}

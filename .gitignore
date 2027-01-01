@@ -22,6 +22,7 @@ examples/climb/*-climb/
 examples/bench/**/*-results/
 examples/measure/*-results/
 examples/bench/**/compare-results/
+examples/bench/**/*-kept/
 examples/bench/**/gallery.html
 *.convex/
 .scrimmage-bench/

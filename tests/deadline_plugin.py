@@ -13,7 +13,9 @@ with no time limit, for the browser process's "close" event, which needs the pro
 closed. The stack can't tell a hung taskkill from a child process still holding a pipe; the process list can. In
 job 161961065002 it showed Chromium's main process gone and one renderer still running, an orphan no tree kill
 reaches: the fixture now closes through browser_harness.close_browser, which ends such leftovers itself.
-$SCRIMMAGE_BROWSER_DEADLINE (seconds) overrides the default. conftest.py loads this plugin.
+The run ends with os._exit, so no fixture teardown and no atexit runs: what a test started and would have stopped
+there, such as an edit server, is stopped by the function it gave at_deadline (it outlived the run otherwise, serving a
+deleted temp folder). $SCRIMMAGE_BROWSER_DEADLINE (seconds) overrides the default. conftest.py loads this plugin.
 """
 from __future__ import annotations
 
@@ -31,6 +33,12 @@ import pytest
 DEADLINE_S = 300.0
 KINDS = ("browser",)
 _DONE = pytest.StashKey[threading.Event]()
+_AT_DEADLINE: list = []
+
+
+def at_deadline(fn) -> None:
+    """Have `fn()` run when a browser test's deadline ends the run, just before it ends."""
+    _AT_DEADLINE.append(fn)
 
 
 def deadline() -> float:
@@ -56,6 +64,12 @@ def _watch(item, done: threading.Event, limit: float) -> None:
     _dump_greenlets(err)
     err.flush()
     _dump_processes(err)
+    err.flush()
+    for fn in _AT_DEADLINE:
+        try:
+            fn()
+        except Exception as e:  # noqa: BLE001 - the run ends anyway
+            err.write(f"\n(at the deadline, {fn!r} failed: {e})\n")
     err.flush()
     os._exit(1)
 
