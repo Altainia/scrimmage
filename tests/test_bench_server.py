@@ -160,13 +160,20 @@ def test_a_blank_idea_goes_everywhere_without_crashing(bench):
 
 
 def test_a_new_idea_can_start_as_a_copy_of_one_in_the_session(bench):
-    """A variant of an idea, its tweaks and comments kept: the student's own idea is the usual place to start."""
+    """A variant of an idea, its tweaks and comments kept: the student's own idea is the usual place to start. The
+    tweak saved just before is picked up before the new idea goes on stage: the poll's next look doesn't put the
+    original back on stage (a Windows flake, when that look came between New idea and the state)."""
     c, folder = bench()
+    sess = c.app.bench
+    sess._stop.set()               # no poll: the test looks at the folder where the poll would, after New idea
+    sess._thread.join(10)
     src = folder / "bounce_bar.toml"
     src.write_text(src.read_text().replace("spring = 3000.0", "spring = 4500.0"))
-    s, body = c.call("POST", "/api/bench/new_idea", {"name": "Bounce bar, stiffer", "author": "Sam",
-                                                       "idea": "the same with a wider nip", "copy_of": "bounce_bar.toml"})
-    assert s == 200 and body["ok"], body
+    status, body = c.call("POST", "/api/bench/new_idea", {"name": "Bounce bar, stiffer", "author": "Sam",
+                                                            "idea": "the same with a wider nip",
+                                                            "copy_of": "bounce_bar.toml"})
+    assert status == 200 and body["ok"], body
+    sess.sync()                    # the poll's next look
     text = (folder / body["file"]).read_text()
     assert "spring = 4500.0" in text and "# N/m, up and down" in text           # the tweak and the comments kept
     assert 'name = "Bounce bar, stiffer"' in text and 'author = "Sam"' in text and "wider nip" in text

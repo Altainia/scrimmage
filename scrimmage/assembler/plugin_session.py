@@ -32,6 +32,7 @@ import numpy as np
 import tomlkit
 
 from .. import i18n
+from ..checks import shown
 from ..cad.edits import EditError
 from ..cad.settings import replace_file
 from ..parts.grip import grip_friction
@@ -349,7 +350,7 @@ class PluginSession(_Session):
                     **self._mark_fields(b, be)})
             out["parts"] = [{"name": p.name, "folder": str(self.path), "total_mass": self.edits.get("total_mass"),
                              "mass": total, "com": _floats(moment / total) if total > 0 else None}]
-            out["checklist"] = [{"level": "check", "text": w, "target": {"kind": "frame", "keys": []}}
+            out["checklist"] = [{"level": "check", "text": shown(w), "target": {"kind": "frame", "keys": []}}
                                 for w in p.warnings]
             return out
 

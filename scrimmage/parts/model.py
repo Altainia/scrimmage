@@ -10,8 +10,10 @@ import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Callable
 
 from .. import i18n
+from ..checks import Said
 from ..motors import MOTORS
 from ..pneumatics.model import CylinderSpec
 from .toml_writer import dumps
@@ -53,12 +55,15 @@ class PartError(ValueError):
         self.fields = tuple(fields) or fields_at(where, field)
 
 
-class Noted(str):
-    """A warning (text) that knows the Robot tab's fields it is about, as PartError.fields."""
+class Noted(Said):
+    """A warning that knows the Robot tab's fields it is about, as PartError.fields. A checks.Said, as checks.worded
+    makes one: the machine text is words() in the source's English, and shown() words it in the Language setting when
+    it is shown (the Robot and Drive tabs follow a change of the setting, #388)."""
     fields: tuple
 
-    def __new__(cls, text: str, fields=()):
-        s = super().__new__(cls, text)
+    def __new__(cls, words: Callable[[], str], fields=()):
+        with i18n.fixed():
+            s = super().__new__(cls, words(), words)
         s.fields = tuple(fields)
         return s
 

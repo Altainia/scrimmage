@@ -7,6 +7,7 @@ the settings answer (catalog()), so they can check words en-GB spells the same. 
 tests/test_assembler_browser.py and tests/test_part_browser.py.
 """
 import json
+from pathlib import Path
 
 import pytest
 
@@ -15,6 +16,7 @@ from test_part_browser import _open
 from browser_harness import close_context
 
 pytestmark = pytest.mark.browser
+REPO = Path(__file__).resolve().parent.parent
 
 
 def catalog(page, entries):
@@ -63,6 +65,63 @@ def test_the_robot_tab_in_en_gb(make_page, language, units):
     assert page.get_attribute("#insp-pos-0", "aria-label") == "Offset x (millimetres)"
     # a stock part's parameter docs are the server's (parts/stock, N_()), in the same language
     assert "distance from each frame edge to a corner mount (module centre)" in page.text_content("#inspector")
+
+
+OVERLAP = ("{sink_table} '{sink}' overlaps {source_table} '{source}': the balls the source makes there are taken at "
+           "once")
+NO_ID = "{part}.{slot} has no device ID, so it won't move"
+LAUNCHER = """import sys
+from pathlib import Path
+
+from scrimmage import i18n
+
+i18n.LOCALES = Path(sys.argv.pop(1))    # the test's own catalogs
+from scrimmage.__main__ import main     # noqa: E402
+
+main()
+"""
+
+
+def test_the_robot_tabs_assembly_warnings_follow_a_language_change(browser, tmp_path):  # noqa: F811
+    """#388: the assembly's warnings are worded again by the server in the new language, a range's (a checks.Said,
+    once shown in American English whatever the setting) and a part's alike. The server reads a catalog of the
+    test's own, so the words really change (the shipped en-GB spells these the same)."""
+    locales = tmp_path / "locales"
+    locales.mkdir()
+    (locales / "en-GB.json").write_text(json.dumps({
+        "_language": "English (UK)", OVERLAP: "the sink {sink} swallows the balls of {source} (GB)",
+        NO_ID: "{part}.{slot} is not plugged in (GB)"}), encoding="utf-8")
+    (tmp_path / "with_locales.py").write_text(LAUNCHER, encoding="utf-8")
+    cfg = tmp_path / "bot.toml"
+    text = (REPO / "configs" / "range_practice.toml").read_text(encoding="utf-8")
+    assert 'ids = { spin = "PWM:3" }' in text
+    cfg.write_text(text.replace('ids = { spin = "PWM:3" }', "", 1)      # a part's slot with no device ID
+                   + '\n[[range.sink]]\nname = "k"\ncenter = [2.27, 2.535]\n', encoding="utf-8")   # over a source
+    srv = Server(cfg, cwd=tmp_path, launcher=(str(tmp_path / "with_locales.py"), str(locales)))
+    ctx = browser.new_context(viewport={"width": 1400, "height": 900})
+    errors = []
+    try:
+        page = ctx.new_page()
+        page.set_default_timeout(30000)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(srv.url)
+        page.wait_for_function("window.__scrimmage && __scrimmage.state && __scrimmage.scene")
+        us_range = "[[range.sink]] 'k' overlaps [[range.source]] 'intake_practice'"
+        warned = "(() => { const s = __scrimmage.state; return s && s.warnings.map((w) => w.message).join('\\n'); })()"
+        page.wait_for_function(f"document.querySelector('#messages').textContent.includes({json.dumps(us_range)})")
+        assert "hopper_floor.spin has no device ID, so it won't move" in page.evaluate(warned)
+        switch(page, "en-GB")
+        page.wait_for_function("document.querySelector('#messages').textContent.includes("
+                               "'the sink k swallows the balls of intake_practice (GB)')")
+        assert us_range not in page.text_content("#messages")
+        assert "hopper_floor.spin is not plugged in (GB)" in page.evaluate(warned)
+        switch(page, "en-US")
+        page.wait_for_function(f"document.querySelector('#messages').textContent.includes({json.dumps(us_range)})")
+        assert "(GB)" not in page.evaluate(warned)
+    finally:
+        close_context(ctx)
+        srv.stop()
+    assert not errors, errors
 
 
 def test_a_half_typed_inspector_box_survives_a_language_switch(make_page, units):

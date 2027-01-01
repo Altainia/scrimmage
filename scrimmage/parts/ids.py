@@ -203,13 +203,15 @@ def slot_bindings(inst) -> tuple[dict[str, list[dict]], list[str]]:
     out: dict[str, list[dict]] = {"motor": [], "encoder": [], "gyro": [], "valve": []}
     warnings: list[str] = []
 
-    def missing(slot: str, said: str) -> None:
-        warnings.append(Noted(said, ((n, f"ids:{slot}"),)))
+    def missing(slot: str, words) -> None:
+        """A warning on the slot's ID field, worded in the Language setting when it is shown (words())."""
+        warnings.append(Noted(words, ((n, f"ids:{slot}"),)))
 
     for s in part.motors:
         value = inst.ids.get(s.slot)
         if value is None:
-            missing(s.slot, t("{part}.{slot} has no device ID, so it won't move", part=n, slot=s.slot))
+            missing(s.slot, lambda slot=s.slot: t("{part}.{slot} has no device ID, so it won't move", part=n,
+                                                   slot=slot))
             continue
         values = value if isinstance(value, list) else [value]
         if isinstance(value, list) and len(value) != s.count:
@@ -225,7 +227,8 @@ def slot_bindings(inst) -> tuple[dict[str, list[dict]], list[str]]:
     for s in part.encoders:
         value = inst.ids.get(s.slot)
         if value is None:
-            missing(s.slot, t("{part}.{slot} has no device ID, so it won't report", part=n, slot=s.slot))
+            missing(s.slot, lambda slot=s.slot: t("{part}.{slot} has no device ID, so it won't report", part=n,
+                                                   slot=slot))
             continue
         cfg = _device("encoder", s.slot, value, where)
         cfg.update(name=f"{n}.{s.slot}", joint=f"{n}.{s.joint}", ratio=s.ratio,
@@ -234,7 +237,8 @@ def slot_bindings(inst) -> tuple[dict[str, list[dict]], list[str]]:
     for s in part.gyros:
         value = inst.ids.get(s.slot)
         if value is None:
-            missing(s.slot, t("{part}.{slot} has no device ID, so it won't report", part=n, slot=s.slot))
+            missing(s.slot, lambda slot=s.slot: t("{part}.{slot} has no device ID, so it won't report", part=n,
+                                                   slot=slot))
             continue
         cfg = _device("gyro", s.slot, value, where)
         cfg.update(name=f"{n}.{s.slot}", body=f"{n}.{s.body}")
@@ -242,8 +246,8 @@ def slot_bindings(inst) -> tuple[dict[str, list[dict]], list[str]]:
     if part.cylinders:
         value = inst.ids.get(VALVE_SLOT)
         if value is None:
-            missing(VALVE_SLOT, t("{part}.{slot} has no device ID, so robot code can't move it (the Test tab's "
-                                  "blocks still can)", part=n, slot=VALVE_SLOT))
+            missing(VALVE_SLOT, lambda: t("{part}.{slot} has no device ID, so robot code can't move it (the Test "
+                                          "tab's blocks still can)", part=n, slot=VALVE_SLOT))
         else:
             out["valve"].append({"name": f"{n}.{VALVE_SLOT}", "cylinder": n,
                                  **_device("valve", VALVE_SLOT, value, where)})

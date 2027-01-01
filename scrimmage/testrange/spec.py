@@ -570,10 +570,15 @@ def _goal(path: Path, table, i: int, kinds: dict[str, PieceKind], warnings: list
                    goal_table="[[goal]]"))
     sides = piece_sides(counted)
     if throat is not None and warnings is not None and len(sides) > 1 and throat <= sides[1]:
-        warnings.append(
-            i18n.t("{path}: {goal_table} '{name}' funnel: the throat is {throat} across the flats, narrower than "
-                   "the piece's middle side ({side}); it may pass only on edge", path=path, name=name,
-                   throat=units.fmt(throat, "length"), side=units.fmt(sides[1], "length"), goal_table="[[goal]]"))
+        from ..checks import Said
+
+        def words(side=sides[1]):       # in the Units and Language settings when it is shown (#388)
+            return i18n.t("{path}: {goal_table} '{name}' funnel: the throat is {throat} across the flats, narrower "
+                          "than the piece's middle side ({side}); it may pass only on edge", path=path, name=name,
+                          throat=units.fmt(throat, "length"), side=units.fmt(side, "length"), goal_table="[[goal]]")
+        with units.fixed("metric"):     # the machine text: SI, American English
+            machine = words()
+        warnings.append(Said(machine, words))
     return g
 
 

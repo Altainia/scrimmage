@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 
+from ..checks import worded
 from ..i18n import t
 from .model import Body, Coupling, MotorSlot, Part, PartError
 
@@ -21,22 +22,24 @@ def part_from_bench(bench, name: str, mass: float | None) -> Part:
     """The Part for idea `bench` (a parsed bench/spec.py Bench) named `name`; `mass` is the part's `mass` key."""
     warnings: list[str] = []
     if mass is None:
-        warnings.append(t("its weight isn't known, so the idea counts as {kg} kg; give the part {mass_setting}",
-                          kg=f"{DEFAULT_MASS:g}", mass_setting="mass = <kg>"))
+        warnings.append(worded(lambda: t(
+            "its weight isn't known, so the idea counts as {kg} kg; give the part {mass_setting}",
+            kg=f"{DEFAULT_MASS:g}", mass_setting="mass = <kg>")))
     motors, couplings = [], []
     for sname, sh in bench.shafts.items():
         if sh.motor is not None:
             motors.append(MotorSlot(slot=sname, joint=sname, motor=sh.motor, count=sh.count, gearing=sh.gearing))
         for key in DROPPED:
             if getattr(sh, key) not in (None, 0, 0.0):
-                warnings.append(t("the Bench's {key} for {shaft} is left out; the robot code drives it", key=key,
-                                  shaft=sname))
+                warnings.append(worded(lambda key=key, sname=sname: t(
+                    "the Bench's {key} for {shaft} is left out; the robot code drives it", key=key, shaft=sname)))
         if sh.coupled_to is not None:   # this shaft turns at ratio x its partner's: b = ratio * a
             couplings.append(Coupling(joints=(sh.coupled_to, sname), ratio=sh.ratio))
     for p in bench.plates:
         if p.role == "part" and p.surface_speed:
-            warnings.append(t("plate {plate}'s surface_speed is left out: on a robot a plate moves only with the "
-                              "robot (make it a belt, or the floor, in the Bench tab)", plate=p.name))
+            warnings.append(worded(lambda p=p: t(
+                "plate {plate}'s surface_speed is left out: on a robot a plate moves only with the robot (make it a "
+                "belt, or the floor, in the Bench tab)", plate=p.name)))
     frame = Body("frame", None, DEFAULT_MASS if mass is None else float(mass), [], com=(0.0, 0.0, 0.0))
     part = Part(name=name, bodies=[frame], couplings=couplings, motors=motors, warnings=warnings)
     part.idea = bench
