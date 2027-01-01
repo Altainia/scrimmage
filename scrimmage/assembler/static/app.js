@@ -274,6 +274,12 @@ async function refreshState(force = false) {
   const { status, data } = await api("GET", "/api/robot/state");
   if (status === 200) applyState(data, force);
 }
+// Another view's answer is about robot `version` (GET /api/robot/code): when the long poll hasn't brought that
+// version yet (another tab's edit, a moment ago), take the state now, so the next edit goes with the version the page
+// shows and isn't refused as a conflict.
+export async function catchUp(version) {
+  if (store.state && Number.isInteger(version) && version > store.state.version) await refreshState();
+}
 
 async function loadLibrary() {
   const { status, data } = await api("GET", "/api/robot/library");
