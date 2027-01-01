@@ -556,54 +556,66 @@ class RobotMixin:
             if body.get("op") == "handoff" and out.get("ok"):
                 out["removed"] = list(fn.removed)
             if body.get("op") == "rename" and out.get("ok") and body.get("new_name") != body.get("name"):
-                out["scenarios"] = self._naming_scenarios(body.get("name"), body.get("new_name"))
+                out["scenarios"], out["tests"] = self._naming_files(body.get("name"), body.get("new_name"))
             if body.get("op") == "match_devices" and out.get("ok"):
                 out["restarting"], problem = self._restart_live()
                 if problem is not None:
                     out["restart_problem"] = problem
             return status, out
 
-    # -- a rename followed into the scenario files (issue #219) -----------------------------------------------------
+    # -- a rename followed into the scenario files (issue #219) and the block tests (#389) --------------------------
     def _rename_folders(self) -> list[Path]:
-        """Where the scenarios that use the robot are looked for, as the Scenario tab's config list looks for a
-        scenario's robots the other way round: the robot's folder, the working folder, its configs/ and scenarios/,
-        and the open scenario's folder."""
+        """Where the scenarios and block tests that use the robot are looked for, as the Scenario tab's config list
+        looks for a scenario's robots the other way round: the robot's folder, the working folder, its configs/ and
+        scenarios/, and the open scenario's and the open test's folders."""
         out = [self.robot.path.parent, self.cwd, self.cwd / "configs", self.cwd / "scenarios"]
         if self.scenario is not None:
             out.append(self.scenario.path.parent)
+        if self.test is not None:
+            out.append(self.test.path.parent)
         return out
 
-    def _scenario_renames(self, old: str, new: str) -> list[tuple[Path, bytes, str, list[dict]]]:
-        """(file, its bytes, the text renamed, the changes) of each scenario that uses the robot and names part `old`,
-        the robot now having `new` instead. Called with self._lock held."""
+    def _file_renames(self, old: str, new: str) -> list[tuple[str, Path, bytes, str, list[dict]]]:
+        """(kind: "scenario" or "test", file, its bytes, the text renamed, the changes) of each scenario, then each
+        block test, that uses the robot and names part `old`, the robot now having `new` instead. Called with
+        self._lock held."""
         w = self._robot_world()
         if w is None:
             return []
-        names = scenario_rename.names_of(w)
+        folders = self._rename_folders()
         out = []
-        for f in scenario_rename.scenarios_of(self.robot.path, self._rename_folders()):
-            try:
-                raw = f.read_bytes()
-                text = raw.decode("utf-8")
-            except (OSError, UnicodeDecodeError):
-                continue
-            renamed, changes = scenario_rename.rewrite(text, old, new, names)
-            if changes:
-                out.append((f, raw, renamed, changes))
+        for kind, files, rewrite, names_of in (
+                ("scenario", scenario_rename.scenarios_of(self.robot.path, folders), scenario_rename.rewrite,
+                 scenario_rename.names_of),
+                ("test", scenario_rename.tests_of(self.robot.path, folders), scenario_rename.rewrite_test,
+                 scenario_rename.test_names_of)):
+            names = names_of(w) if files else None      # the robot's names only when a file may need them
+            for f in files:
+                try:
+                    raw = f.read_bytes()
+                    text = raw.decode("utf-8")
+                except (OSError, UnicodeDecodeError):
+                    continue
+                renamed, changes = rewrite(text, old, new, names)
+                if changes:
+                    out.append((kind, f, raw, renamed, changes))
         return out
 
-    def _naming_scenarios(self, old: str, new: str) -> list[dict]:
-        """The rename's answer: [{path (shown, "/"-separated), file (absolute), stamp (the bytes' sha256, for the update to check
-        the file is as listed), changes}] of the scenarios that still name part `old`."""
-        return [{"path": Path(self._display(f)).as_posix(), "file": str(f), "stamp": hashlib.sha256(raw).hexdigest(),
-                 "changes": ch}
-                for f, raw, _, ch in self._scenario_renames(old, new)]
+    def _naming_files(self, old: str, new: str) -> tuple[list[dict], list[dict]]:
+        """The rename's answer: (scenarios, tests), each [{path (shown, "/"-separated), file (absolute), stamp (the
+        bytes' sha256, for the update to check the file is as listed), changes}]: the scenarios and the block tests
+        that still name part `old`."""
+        out: dict[str, list[dict]] = {"scenario": [], "test": []}
+        for kind, f, raw, _, ch in self._file_renames(old, new):
+            out[kind].append({"path": Path(self._display(f)).as_posix(), "file": str(f),
+                              "stamp": hashlib.sha256(raw).hexdigest(), "changes": ch})
+        return out["scenario"], out["test"]
 
     def rename_in_scenarios(self, body: dict) -> tuple[int, dict]:
-        """POST /api/robot/scenarios/rename: rewrite part `old`'s names to `new` in the listed scenario files (the
-        rename's answer's file and stamp each). A file that isn't one of the robot's scenarios naming the part, or
-        that changed since it was listed, is refused and left as it is. The open scenario's update is its own edit
-        (the Scenario tab's Undo takes it back); none of it is on the robot's undo stack."""
+        """POST /api/robot/scenarios/rename: rewrite part `old`'s names to `new` in the listed scenario and block test
+        files (the rename's answer's file and stamp each). A file that isn't one of the robot's scenarios or tests
+        naming the part, or that changed since it was listed, is refused and left as it is. The open scenario's update
+        is its own edit (the Scenario tab's Undo takes it back); none of it is on the robot's undo stack."""
         old, new, files = body.get("old"), body.get("new"), body.get("files")
         if not (isinstance(old, str) and isinstance(new, str) and isinstance(files, list)
                 and all(isinstance(x, dict) and isinstance(x.get("file"), str) and isinstance(x.get("stamp"), str)
@@ -615,16 +627,16 @@ class RobotMixin:
             have = {_plain(p.get("name")) for p in edits.parts(self.robot.doc)}
             if new not in have or old in have:
                 return 200, {"ok": False, "errors": [{"field": "status", "message": i18n.t(
-                    "the robot has no part {new} in place of {old} now (was the rename undone?); no scenario was "
+                    "the robot has no part {new} in place of {old} now (was the rename undone?); no file was "
                     "changed", new=new, old=old)}]}
-            found = {f: (raw, text, ch) for f, raw, text, ch in self._scenario_renames(old, new)}
+            found = {f: (raw, text, ch) for _, f, raw, text, ch in self._file_renames(old, new)}
             done, refused = [], []
             for x in files:
                 f = Path(x["file"]).resolve()
                 shown = Path(self._display(f)).as_posix()
                 if f not in found:
                     refused.append({"path": shown, "file": str(f), "message": i18n.t(
-                        "not a scenario of this robot that names {old}; left as it is", old=old)})
+                        "not a scenario or test file of this robot that names {old}; left as it is", old=old)})
                     continue
                 raw, text, changes = found[f]
                 if hashlib.sha256(raw).hexdigest() != x["stamp"]:
@@ -645,13 +657,20 @@ class RobotMixin:
             return 200, {"ok": True, "files": done, "refused": refused}
 
     def _write_scenario(self, f: Path, raw: bytes, text: str) -> None:
-        """Write `text` over the scenario file `f`, still `raw` on disk: the open scenario through its document (its
-        own undo step), another file atomically. Called with self._lock held."""
+        """Write `text` over the scenario or test file `f`, still `raw` on disk: the open scenario through its
+        document (its own undo step), another file atomically (the open test then reads it at once). Called with
+        self._lock held."""
         sc = self.scenario
         if sc is not None and sc.path == f:
             sc.commit(text)          # FileChanged when the file changed meanwhile
             self._scenario_changed(scenario_validate.check(sc.text, sc.path))
             return
+        self._replace_listed(f, raw, text)
+        if self.test is not None and self.test.path == f:
+            self.test.reload_if_changed()
+
+    def _replace_listed(self, f: Path, raw: bytes, text: str) -> None:
+        """Write `text` over `f` atomically, refused (FileChanged) when `f` is no longer `raw`."""
         fd = tempfile.NamedTemporaryFile(dir=f.parent, delete=False, prefix=f.name + ".", suffix=".tmp")
         try:
             with fd:

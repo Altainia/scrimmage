@@ -141,8 +141,11 @@ the intake zone before choosing **Feeds the shooter's path** under Hand-off: tha
 
 Scenario files name a part's things by the part's name: `joint.<part>.<joint>` and `motor.<part>.<motor>` in a
 check's signal, `climb.hook.<part>.<hook>.load`, a `must_touch` or `never_touch` geom or body, and a screenshot's
-`camera:<part>.<camera>` view. After a rename, a notice lists the scenario files that use this robot and still name
-the old part, with the names each one uses, and an **Update them** button. The rename itself doesn't touch them.
+`camera:<part>.<camera>` view. Block tests (`.test.toml`, the Test tab's) do too: their hooks, the bodies that hold a
+piece, the chart's signals, Setup's start hook, and the motors, joints, bodies, turrets and cylinders their blocks
+name (a touch or held by can also name the part itself). After a rename, a notice lists the scenario files and the
+test files that use this robot and still name the old part, with the names each one uses, and an **Update them**
+button. The rename itself doesn't touch them.
 
 - **Update them** rewrites those names in all the listed files at once, then the notice lists what changed in each
   file (`joint.arm.pivot.position → joint.wrist.pivot.position`). Only names that are the part's change: a
@@ -150,12 +153,12 @@ the old part, with the names each one uses, and an **Update them** button. The r
   does the rest of each file, comments and layout included.
 - A file that changed on disk after the notice listed it is refused and left as it is; the notice says so in red.
   Update that file yourself.
-- **Undo** takes back only the robot's rename, not the scenario files, and the notice says so. If the scenario
-  that's open in the Scenario tab was updated, its own **Undo** takes that back (once the robot has the old name
-  again).
-- The scenarios are looked for much as the Scenario tab looks for robots: next to the robot config, in the folder
-  `scrimmage edit` started in, its `configs/` and `scenarios/` folders, and the open scenario's folder. A scenario
-  elsewhere, and a block test (`.test.toml`), keeps the old names: update those yourself.
+- **Undo** takes back only the robot's rename, not the scenario and test files, and the notice says so. If the
+  scenario that's open in the Scenario tab was updated, its own **Undo** takes that back (once the robot has the old
+  name again). A test that's open in the Test tab shows the new names at once.
+- The files are looked for much as the Scenario tab looks for robots: next to the robot config, in the folder
+  `scrimmage edit` started in, its `configs/` and `scenarios/` folders, and the open scenario's and the open test's
+  folders. A scenario or test elsewhere keeps the old names: update it yourself.
 
 ## Parameters and device IDs
 
@@ -292,7 +295,7 @@ after `attach` (or after `stock`/`path` on the root part). Deleting a part also 
 above its `[[part]]` (a comment separated from it by a blank line, such as a section heading, stays), and the
 comments above the next part stay with that part. Writes are atomic (a temporary file, then a rename), and the assembler refuses to write over a file that
 changed since it last read it. It never reads or writes anything outside the config and the part folders in the
-library, except the scenario files a rename's **Update them** rewrites (see
+library, except the scenario and test files a rename's **Update them** rewrites (see
 [Renaming a part that scenarios use](#renaming-a-part-that-scenarios-use)).
 
 ## Units
