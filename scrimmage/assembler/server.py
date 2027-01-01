@@ -199,6 +199,13 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
         rps_range, hood_range, path, file (relative to the folder), line (the `fit = "..."` for a robot config's
         [shooter]), note}; 404 when it has none. Each idea in the state has fit: {ok, why, shafts: [{name,
         target_rps}], curves: [{name, exit_deg}]}, what the dialog offers.
+  GET  /api/bench/fit_robots?file=F -> Use on a robot…'s choices for the idea's fit (#188): {fit: the fit file's
+        absolute path, robots: [{path (absolute), display_path, ok, why}]} (the robots /api/bench/robots lists; ok
+        when the Robot tab's shooter op source {to: "fit"} takes this fit and the loader then adds no error: a ball
+        [shooter]; why, the plain sentence, when not: no [shooter] yet, a disc or piece shooter, a Bench idea as the
+        launcher, the other kind of hood, ...). Nothing is written; 404 while the idea has no fit. The page opens the
+        robot (/api/app/open) with #robot&token=…&use_fit=<fit path>: the Robot tab sends that source edit (one Undo)
+        and takes use_fit out of the hash at once.
   GET  /api/bench/robots?file=F    -> Put on a robot…'s choices for the idea: {idea: its file's absolute path,
         robots: [{path (absolute), display_path}] (the robot configs in the session folder and its parent, in name
         order, known by their content: [[part]] entries or [model] mjcf, whatever the file's name), plates: [{name, why: "moving" | "under_inlet", surface_speed (a

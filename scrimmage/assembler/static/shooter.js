@@ -693,6 +693,15 @@ function render() {
   announce();
 }
 
+// Open the Launcher part and bring it into view (the Fit dialog's Use on a robot… set where its settings come from).
+export function showLauncher() {
+  launcherOpen = true;
+  try { sessionStorage.setItem(OPEN_KEY, "1"); } catch { /* kept for this page only */ }
+  render();
+  const el = document.getElementById("shooter-launcher");
+  if (el) el.scrollIntoView({ block: "nearest" });
+}
+
 export function initShooter() {
   window.addEventListener("scrimmage:state", render);
   window.addEventListener("scrimmage:errors", placeMessages);

@@ -272,10 +272,17 @@ The buttons above the strip:
   robot's shooter motor drives (asked only when several have a speed), from, to and how many speeds, and how many
   balls at each (empty: the idea's own). Tick **The hood moves on the robot** to pick the hood's curve and a range of
   exit angles too. **Run the fit** queues it; when it is done the dialog shows exit speed against wheel speed (one
-  line per hood angle, hollow circles where few balls got out), the file (`<idea>.fit.toml` in the folder) and the
-  line for the robot config's `[shooter]`, with **Copy**. Paste it into the robot config in a text editor, and
-  change its path, which is from the session folder, to the path from your robot config ([#188](https://github.com/Altainia/scrimmage/issues/188)). The button is off, saying why, for an idea that doesn't shoot a ball out of an
-  outlet.
+  line per hood angle, hollow circles where few balls got out) and the file (`<idea>.fit.toml` in the folder).
+  **Use on a robot…** then puts the fit on a robot: pick the robot config (the ones in the session folder and the
+  folder above it are listed, as for **Put on a robot…**; with none, **Open or make a robot…** opens the Robot tab's
+  chooser). Only a robot whose `[shooter]` is a ball shooter that can shoot from the fit can be picked: a disc or
+  piece shooter, a robot with no `[shooter]` yet (add one in its Robot tab first: a launcher part, then the Shooter
+  section's Add) or one the fit doesn't suit (the other kind of hood, another ball) is listed grayed out with the
+  reason under it. **Open in the Robot tab** opens the robot with its Shooter section's Launcher set to **Bench fit**
+  on this fit, the path written from the robot config's folder; **Undo** there takes it back. The dialog also shows
+  the line for a robot config's `[shooter]`, with **Copy**, for writing it by hand (its path is from the session
+  folder: change it to the path from the robot config). The button is off, saying why, for an idea that doesn't
+  shoot a ball out of an outlet.
 - **Put on a robot…**: put the idea on a robot. Pick the robot config (the ones in the session folder and the
   folder above it are listed; with none, **Open or make a robot…** opens the Robot tab's chooser). Then say what the plates the robot
   can't guess are on the robot: the one the balls drop onto, and one whose surface moves. **The floor** (left off:

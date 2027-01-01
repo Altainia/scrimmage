@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from .. import i18n, settings
 from ..measure import forms
 from . import part_session
-from .bench_jobs import fit_view
+from .bench_jobs import fit_robots, fit_view
 from .bench_session import BenchSession, SessionError
 from .server_common import ApiError
 
@@ -297,6 +297,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return 200, self.app.bench_jobs.wait_jobs(self._since(url))
             if path == "/api/bench/fit":
                 return 200, fit_view(bench, q.get("file", [None])[0])
+            if path == "/api/bench/fit_robots":
+                return 200, fit_robots(bench, q.get("file", [None])[0])
             if path == "/api/bench/robots":
                 return 200, bench.put_options(q.get("file", [None])[0])
         elif method == "POST":

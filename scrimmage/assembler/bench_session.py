@@ -623,6 +623,24 @@ class BenchSession:
             return {"ok": False, "why": str(e)}
         return {"ok": True, "why": None}
 
+    def robot_files(self) -> list[dict]:
+        """The robot configs Put on a robot… and Use on a robot… offer: [{path (absolute), display_path}], those in the
+        session folder and its parent, in name order, known by their content (_is_robot); the ideas' include files
+        (robot configs by their content, no [bench] table) left out."""
+        with self._lock:
+            included = {f.resolve() for i in self.ideas.values() if i.doc.doc is not None
+                        for f in self._sources(i.doc.doc.unwrap(), self.folder, (i.doc.path,)).values()}
+        robots = []
+        for folder in dict.fromkeys((self.folder, self.folder.parent)):
+            try:
+                files = sorted((f for f in folder.glob("*.toml") if f.is_file()), key=lambda f: f.name)
+            except OSError:
+                continue
+            for f in files:
+                if f.resolve() not in included and _is_robot(f):
+                    robots.append({"path": str(f.resolve()), "display_path": self._display(f.resolve())})
+        return robots
+
     def put_options(self, file) -> dict:
         """Put on a robot…'s choices for the idea: {idea: its file's absolute path, robots: [{path, display_path}] (the
         robot configs in the session folder and its parent, in name order, known by their content:
@@ -635,18 +653,7 @@ class BenchSession:
             own = idea.doc.doc.unwrap() if idea.doc.doc is not None else {}
             merged = self._merged(idea, own)
             path = idea.doc.path.resolve()
-            # the ideas' include files: they classify as robot configs (no [bench] table), but aren't
-            included = {f.resolve() for i in self.ideas.values() if i.doc.doc is not None
-                        for f in self._sources(i.doc.doc.unwrap(), self.folder, (i.doc.path,)).values()}
-        robots = []
-        for folder in dict.fromkeys((self.folder, self.folder.parent)):
-            try:
-                files = sorted((f for f in folder.glob("*.toml") if f.is_file()), key=lambda f: f.name)
-            except OSError:
-                continue
-            for f in files:
-                if f.resolve() not in included and _is_robot(f):
-                    robots.append({"path": str(f.resolve()), "display_path": self._display(f.resolve())})
+        robots = self.robot_files()
         plates, shafts = [], []
         if bench is not None:
             raw = {e.get("name"): e for e in merged.get("plate", []) if isinstance(e, dict)}

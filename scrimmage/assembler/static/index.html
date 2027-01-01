@@ -234,6 +234,7 @@
     <section id="bench-fit-result" class="bench-fit-result" hidden>
       <p id="bench-fit-stale" class="warning" role="status" hidden></p>
       <canvas id="bench-fit-chart" class="bench-fit-chart" width="520" height="240" role="img"></canvas>
+      <div class="bench-fit-userow"><button type="button" id="bench-fit-use" class="btn" data-i18n="Use on a robot…">Use on a robot…</button> <span class="hint" data-i18n="Sets a robot's shooter to shoot from this table.">Sets a robot's shooter to shoot from this table.</span></div>
       <p id="bench-fit-file" class="hint"></p>
       <div class="bench-fit-copyrow"><code id="bench-fit-line"></code> <button type="button" id="bench-fit-copy" class="btn" data-i18n="Copy">Copy</button></div>
       <p id="bench-fit-note" class="hint"></p>
@@ -241,6 +242,26 @@
     <div class="dialog-actions">
       <button type="button" class="btn" data-close data-i18n="Close">Close</button>
       <button type="submit" id="bench-fit-go" class="btn btn-primary" data-i18n="Run the fit">Run the fit</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="bench-fit-use-dialog" class="bench-put-dialog" aria-labelledby="bench-fit-use-title">
+  <form method="dialog" novalidate>
+    <h2 id="bench-fit-use-title" data-i18n="Use the fit on a robot">Use the fit on a robot</h2>
+    <p class="hint" data-i18n="Pick the robot: the Robot tab opens on it, with its shooter shooting from this fit's table. Undo on the Robot tab takes it back.">Pick the robot: the Robot tab opens on it, with its shooter shooting from this fit's table. Undo on the Robot tab takes it back.</p>
+    <fieldset id="bench-fit-use-robots-field" class="bench-put-q">
+      <legend data-i18n="Which robot?">Which robot?</legend>
+      <div id="bench-fit-use-robots"></div>
+    </fieldset>
+    <div id="bench-fit-use-none" class="hint" hidden>
+      <p data-i18n="No robot config here: none in this folder or the one above it. The Robot tab's chooser opens one elsewhere or makes a new one.">No robot config here: none in this folder or the one above it. The Robot tab's chooser opens one elsewhere or makes a new one.</p>
+      <button type="button" id="bench-fit-use-start" class="btn" data-i18n="Open or make a robot…">Open or make a robot…</button>
+    </div>
+    <ul id="bench-fit-use-errors" class="error-list" role="alert" hidden></ul>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close data-i18n="Cancel">Cancel</button>
+      <button type="submit" id="bench-fit-use-go" class="btn btn-primary" data-i18n="Open in the Robot tab">Open in the Robot tab</button>
     </div>
   </form>
 </dialog>
