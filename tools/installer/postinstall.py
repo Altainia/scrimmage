@@ -388,12 +388,17 @@ def _note(log: Path, line: str) -> None:
         pass
 
 
-def _merge_json(path: Path, change, log: Path) -> None:
-    """Read path's JSON object (none yet: {}), let change() edit it, and write it back in one step when it changed.
-    A file that isn't a JSON object, or whose parts change() needs have another shape (ValueError), is left as it is
-    and said in the log: it is the mentor's. change() returning False deletes the file."""
+def _merge_json(path: Path, change, log: Path, create: bool = True) -> None:
+    """Read path's JSON object (none yet: {}, or with create False nothing to do), let change() edit it, and write it
+    back in one step when it changed. A file that isn't a JSON object, or whose parts change() needs have another
+    shape (ValueError), is left as it is and said in the log: it is the mentor's; so is one that can't be read or
+    saved (OSError: no temporary file is left beside it). change() returning False deletes the file."""
+    tmp = None
     try:
-        text = path.read_text(encoding="utf-8-sig") if path.exists() else "{}"   # -sig: PowerShell 5 writes a BOM
+        exists = path.exists()
+        if not exists and not create:
+            return
+        text = path.read_text(encoding="utf-8-sig") if exists else "{}"   # -sig: PowerShell 5 writes a BOM
         data = json.loads(text)
         if not isinstance(data, dict):
             raise ValueError("not a JSON object")
@@ -401,13 +406,18 @@ def _merge_json(path: Path, change, log: Path) -> None:
         keep = change(data)
         if keep is False:
             path.unlink(missing_ok=True)
-        elif json.dumps(data, sort_keys=True) != before or not path.exists():
+        elif json.dumps(data, sort_keys=True) != before or not exists:
             path.parent.mkdir(parents=True, exist_ok=True)
             tmp = path.with_name(path.name + ".new")
             tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             os.replace(tmp, path)
     except (OSError, ValueError) as e:
-        _note(log, f"Left {path} as it is ({e}): Claude Code's Scrimmage settings weren't written there.")
+        if tmp is not None:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+        _note(log, f"Left {path} as it is ({e}): Claude Code's Scrimmage settings there weren't changed.")
 
 
 def _object(data: dict, key: str) -> dict:
@@ -448,20 +458,19 @@ def remove_claude_code_server(root: Path, documents: Path, log: Path) -> None:
     the file goes when nothing else is in it. .claude\\settings.json stays (the design's choice): its bench rule does
     nothing without the server, but its Edit(/**) rule still allows edits in Documents\\Scrimmage (install.md says so)."""
     path = documents / "Scrimmage" / ".mcp.json"
-    if not path.exists():
-        return
 
     def change(data: dict):
-        servers = _object(data, "mcpServers")
-        entry = servers.get(MCP_SERVER)
+        servers = data.get("mcpServers")
+        entry = servers.get(MCP_SERVER) if isinstance(servers, dict) else None
         command = entry.get("command") if isinstance(entry, dict) else None
-        if isinstance(command, str) and command and _same_file(command, _python(root)):
-            del servers[MCP_SERVER]
+        if not (isinstance(command, str) and command and _same_file(command, _python(root))):
+            return None                              # not this Scrimmage's: the file stays exactly as it is
+        del servers[MCP_SERVER]
         if not servers:
             del data["mcpServers"]
         return bool(data)
 
-    _merge_json(path, change, log)
+    _merge_json(path, change, log, create=False)
 
 
 def robot_install_args(root: Path, robot: bool = True) -> list[str]:

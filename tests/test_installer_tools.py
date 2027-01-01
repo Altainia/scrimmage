@@ -1199,3 +1199,44 @@ def test_claude_code_files_merge_a_file_saved_with_a_bom(tmp_path, postinstall):
     mcp.write_bytes(b"\xef\xbb\xbf" + mcp.read_bytes())
     postinstall.remove_claude_code_server(root, documents, log)
     assert json.loads(mcp.read_text(encoding="utf-8")) == {"mcpServers": {"other": {"command": "other.exe"}}}
+
+
+def test_a_failed_save_leaves_no_new_file(tmp_path, postinstall, monkeypatch):
+    """A .mcp.json held or read-only: the save is refused, the file stays as it was, and no .new is left beside it."""
+    root, documents, log = tmp_path / "Scrimmage", tmp_path / "Documents", tmp_path / "install.log"
+    mcp, settings = _claude_files(documents)
+    mcp.parent.mkdir(parents=True)
+    mcp.write_text('{"mcpServers": {}}', encoding="utf-8")
+
+    def refuse(src, dst):
+        raise PermissionError(13, "Access is denied", str(dst))
+    monkeypatch.setattr(postinstall.os, "replace", refuse)
+    postinstall.claude_code_files(root, documents, log)
+    assert mcp.read_text(encoding="utf-8") == '{"mcpServers": {}}'
+    assert sorted(p.name for p in mcp.parent.rglob("*.new")) == []
+    assert str(mcp) in log.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("text", ["{}", '{"mcpServers": {}}'])
+def test_uninstall_leaves_a_mentors_file_without_our_server(tmp_path, postinstall, text):
+    root, documents, log = tmp_path / "Scrimmage", tmp_path / "Documents", tmp_path / "install.log"
+    mcp, _ = _claude_files(documents)
+    mcp.parent.mkdir(parents=True)
+    mcp.write_text(text, encoding="utf-8")
+    postinstall.remove_claude_code_server(root, documents, log)
+    assert mcp.read_text(encoding="utf-8") == text
+
+
+def test_uninstall_survives_a_folder_it_cant_look_in(tmp_path, postinstall, monkeypatch):
+    """Documents\\Scrimmage that can't even be checked (PermissionError): a line in the log, no traceback."""
+    root, documents, log = tmp_path / "Scrimmage", tmp_path / "Documents", tmp_path / "install.log"
+    mcp, _ = _claude_files(documents)
+    real = Path.exists
+
+    def exists(self, *a, **k):
+        if self == mcp:
+            raise PermissionError(13, "Access is denied", str(self))
+        return real(self, *a, **k)
+    monkeypatch.setattr(Path, "exists", exists)
+    postinstall.remove_claude_code_server(root, documents, log)
+    assert str(mcp) in log.read_text(encoding="utf-8")
