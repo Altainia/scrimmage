@@ -94,7 +94,67 @@ def _leading(argv: list[str]) -> tuple[dict[str, str], list[str]]:
     return found, argv
 
 
+FAILURE_FILE_ENV = "SCRIMMAGE_FAILURE_FILE"
+FAILURE_LINES = 40
+
+
+class _StderrTail:
+    """sys.stderr, also keeping its last FAILURE_LINES lines (for $SCRIMMAGE_FAILURE_FILE)."""
+
+    def __init__(self, stream):
+        self._stream, self._lines, self._part = stream, [], ""
+
+    def write(self, text: str) -> int:
+        self.keep(text)
+        return self._stream.write(text)
+
+    def keep(self, text: str) -> None:
+        *done, self._part = (self._part + text).split("\n")
+        self._lines = (self._lines + done)[-FAILURE_LINES:]
+
+    def text(self) -> str:
+        lines = self._lines + ([self._part] if self._part else [])
+        return "\n".join(lines[-FAILURE_LINES:]) + "\n"
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
 def main(argv: list[str] | None = None) -> None:
+    """The command line. With $SCRIMMAGE_FAILURE_FILE set (by a program that starts scrimmage in a console window that
+    closes when it ends: the Inventor add-in's Send to Scrimmage, #300), the end of what it printed on stderr is also
+    written to that file when it stops with an error, so that program can show why. The variable is taken out of the
+    environment first: what scrimmage starts never writes it."""
+    failure = os.environ.pop(FAILURE_FILE_ENV, None)
+    if not failure:
+        return _main(argv)
+    tail = sys.stderr = _StderrTail(sys.stderr)
+    failed = True
+    try:
+        _main(argv)
+        failed = False
+    except SystemExit as e:
+        failed = e.code not in (0, None)
+        if isinstance(e.code, str):
+            tail.keep(e.code + "\n")            # Python prints it after this, past the tail
+        raise
+    except KeyboardInterrupt:                   # stopped, not failed
+        failed = False
+        raise
+    except BaseException:
+        import traceback
+        tail.keep(traceback.format_exc())       # Python prints it after this, past the tail
+        raise
+    finally:
+        sys.stderr = tail._stream
+        if failed:
+            try:
+                Path(failure).write_text(tail.text(), encoding="utf-8")
+            except OSError:
+                pass
+
+
+def _main(argv: list[str] | None = None) -> None:
     for stream in (sys.stdout, sys.stderr):  # Windows pipes use the code page: print what it can't show as "?"
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
