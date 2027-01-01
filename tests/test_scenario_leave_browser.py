@@ -49,10 +49,17 @@ def _asks_then_drop(page, go):
     page.click("#sc-leave-go")
 
 
+def _wait_reloaded(page, condition):
+    """Wait for the reloaded page to meet `condition`. The old page goes on running until the reload replaces it (its
+    poll can even show the other scenario first), so the condition counts only once _refuse's mark is gone; a test
+    that ended while the reload was still under way could leave its context's close hanging."""
+    page.wait_for_function(f"window.__stayed === undefined && window.__scrimmage && {condition}")
+
+
 def _forget_closed_scenario(logs):
-    """Opening another kind of file closes the scenario: the old page's pending long poll of its state may be
-    answered 404 (no scenario is open) before the page reloads, which the browser logs."""
-    logs[:] = [m for m in logs if not ("status of 404" in m and "/api/scenario/state" in m)]
+    """Opening another kind of file closes the scenario and its robot: the old page's requests still going (its long
+    polls, the robot's signals and view) may be answered 404 before the page reloads, which the browser logs."""
+    logs[:] = [m for m in logs if not ("status of 404" in m and ("/api/scenario/" in m or "/api/robot/" in m))]
 
 
 def test_open_menu_recent_asks(scenario_page, tmp_path):
@@ -63,11 +70,11 @@ def test_open_menu_recent_asks(scenario_page, tmp_path):
 
     def go():
         page.click("#recent-btn")
-        page.click(f"#recent-menu [data-recent='{other}']")
+        page.click("#recent-menu [data-recent$='other.toml']")   # a Windows path's \\ would be CSS escapes
     _asks_then_cancel(page, go)
     _asks_then_drop(page, go)
-    page.wait_for_function("window.__scrimmage && __scrimmage.scenario && __scrimmage.scenario.state "
-                           "&& __scrimmage.scenario.state.path.endsWith('other.toml')")
+    _wait_reloaded(page, "__scrimmage.scenario && __scrimmage.scenario.state "
+                         "&& __scrimmage.scenario.state.path.endsWith('other.toml')")
     assert "-1" not in scn.read_text()
 
 
@@ -85,8 +92,8 @@ def test_open_menu_browse_asks(scenario_page, tmp_path):
     page.keyboard.press("Escape")
     page.wait_for_selector("#chooser-dialog", state="hidden")
     _asks_then_drop(page, go)
-    page.wait_for_function("window.__scrimmage && __scrimmage.scenario && __scrimmage.scenario.state "
-                           "&& __scrimmage.scenario.state.path.endsWith('other.toml')")
+    _wait_reloaded(page, "__scrimmage.scenario && __scrimmage.scenario.state "
+                         "&& __scrimmage.scenario.state.path.endsWith('other.toml')")
 
 
 def test_a_chooser_tab_asks(scenario_page, tmp_path):
@@ -103,7 +110,7 @@ def test_a_chooser_tab_asks(scenario_page, tmp_path):
     page.keyboard.press("Escape")
     page.wait_for_selector("#chooser-dialog", state="hidden")
     _asks_then_drop(page, go)
-    page.wait_for_function("window.__scrimmage && __scrimmage.mode === 'bench'")
+    _wait_reloaded(page, "__scrimmage.mode === 'bench'")
     _forget_closed_scenario(scenario_page.logs)
 
 
@@ -122,7 +129,7 @@ def test_open_menu_new_asks_before_making_the_file(scenario_page, tmp_path):
     page.keyboard.press("Escape")
     page.wait_for_selector("#chooser-dialog", state="hidden")
     _asks_then_drop(page, go)
-    page.wait_for_function("window.__scrimmage && __scrimmage.mode === 'bench'")
+    _wait_reloaded(page, "__scrimmage.mode === 'bench'")
     _forget_closed_scenario(scenario_page.logs)
     assert (tmp_path / "kickoff").is_dir()
 
