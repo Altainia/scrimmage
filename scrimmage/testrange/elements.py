@@ -37,8 +37,8 @@ N/m, breakaway N, damping N s/m (the same default). Each takes `mass`, all of it
 on a hinge, N on a slide; or `preload_in_lb`, `preload_lb`) winds the spring up against the stop the rest is on (the
 rest at one end of the range, and a stiffness), so it takes that much push to start the element moving.
 
-A mesh element (testrange/mesh.py) is a static shape from a CAD file (K4): `file`, `select`, `units`, `scale`, `pos`,
-`rpy_deg` and `ground`. It has no `center` or `yaw_deg`; its footprint is its bounding box in the field.
+A mesh element (testrange/mesh.py) is a static shape from a CAD file (K4): `file`, `select`, `exclude`, `units`,
+`scale`, `pos`, `rpy_deg` and `ground`. It has no `center` or `yaw_deg`; its footprint is its bounding box in the field.
 
 A chain (testrange/chain.py) hangs from two ends `top` above the carpet, `span` apart along the element's local x,
 to its low point `low` at `center`: a 1D flex of 40 links in the catenary those three give (no friction key: a hook's
@@ -385,7 +385,7 @@ _OTHER = {
                "breakaway", "preload", "preload_in_lb", "mass", "ground"),
     "sliding": ("size", "size_in", "axis", "range", "range_in", "stiffness", "damping", "breakaway", "preload",
                 "preload_lb", "mass", "ground"),
-    "mesh": ("file", "select", "units", "scale", "pos", "rpy_deg", "ground"),
+    "mesh": ("file", "select", "exclude", "units", "scale", "pos", "rpy_deg", "ground"),
     "chain": ("level",),
 }
 _CLASSES = {"bump": Bump, "ramp": Ramp, "platform": Platform, "bar": Bar, "box": Box, "switch": Switch, "rod": Rod,

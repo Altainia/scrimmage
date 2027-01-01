@@ -263,6 +263,7 @@ def test_the_field_stage_is_a_mesh_element(tmp_path):
     (tmp_path / "r.toml").write_text(HEAD + 'field = { length = 16.541, width = 8.211 }\n\n' + body)
     rng = load_range("r.toml", tmp_path)
     e = rng.elements[0]
+    assert len(e.pieces) == 30 and e.triangles == 63156        # its exclude leaves the structure
     assert all(2.0 <= x <= 6.0 for x in (e.hi - e.lo)[:2]), e.hi - e.lo
     assert np.hypot(e.center[0] - 4.549, e.center[1] - 4.106) <= 0.15, e.center    # the blue STAGE, not mirrored
     assert not [w for w in rng.warnings if "outside" in w]
@@ -394,3 +395,52 @@ def test_an_element_far_outside_the_field_is_warned_about(tmp_path):
     warned = [shown(w) for w in far.warnings if "outside" in w]
     assert len(warned) == 1 and "element 'm'" in warned[0] and "reaches 1.5 m outside" in warned[0]
     assert "check pos and rpy_deg" in warned[0]
+
+
+def test_exclude_leaves_pieces_out(tmp_path):
+    """#264: a piece is taken when it fits `select` and no `exclude` glob, by the same name-or-key glob rules."""
+    no_bolts = mesh_of(tmp_path, CLIMBER + 'exclude = ["bolt"]\n')
+    assert no_bolts.pieces == ("Climber/base_plate", "Climber/arm_A", "Climber/arm_B", "Climber/hook_assy/hook",
+                               "Climber/hook_assy#2/hook")
+    assert no_bolts.exclude == ("bolt",) and no_bolts.warnings == ()
+    arm_a = mesh_of(tmp_path, CLIMBER + 'select = ["Climber/arm_*"]\nexclude = ["*_B"]\n')
+    assert arm_a.pieces == ("Climber/arm_A",)
+    by_key = mesh_of(tmp_path, CLIMBER + 'select = ["Climber/*"]\nexclude = ["Climber/hook_assy*", "bolt"]\n')
+    assert by_key.pieces == ("Climber/base_plate", "Climber/arm_A", "Climber/arm_B")
+    case = mesh_of(tmp_path, CLIMBER + 'exclude = ["BOLT"]\n')       # case-sensitive, as `select` is
+    assert len(case.pieces) == 11
+
+
+def test_an_exclude_that_leaves_nothing_names_both_lists(tmp_path):
+    with pytest.raises(RangeError, match=r"element 'm'.*exclude \['arm_\*'\] leaves none of the pieces select "
+                                         r"\['Climber/arm_\*'\] takes"):
+        load(tmp_path, CLIMBER + 'select = ["Climber/arm_*"]\nexclude = ["arm_*"]\n')
+    with pytest.raises(RangeError, match=r"exclude \['\*'\] leaves none of the pieces select \(every piece\) takes"):
+        load(tmp_path, CLIMBER + 'exclude = ["*"]\n')
+    assert not list((tmp_path / "mesh-cache").glob("*"))
+
+
+def test_an_exclude_that_matches_nothing_is_a_warning(tmp_path):
+    body = CLIMBER + 'select = ["Climber/arm_*"]\nexclude = ["bolt", "*_B"]\n'
+    for _ in range(2):          # the read, then the cache
+        rng = load(tmp_path, body)
+        assert rng.elements[0].pieces == ("Climber/arm_A",)
+        ours = [w for w in rng.warnings if "exclude" in w]
+        assert len(ours) == 1 and "'bolt' matches none of the selected pieces" in ours[0] and "*_B" not in ours[0]
+
+
+def test_a_changed_exclude_misses_the_cache(tmp_path, monkeypatch):
+    mesh_of(tmp_path, CLIMBER + 'exclude = ["bolt"]\n')
+    import scrimmage.cad.source as source
+    reads = []
+    real = source.load_source
+    monkeypatch.setattr(source, "load_source", lambda *a, **k: (reads.append(1), real(*a, **k))[1])
+    again = mesh_of(tmp_path, CLIMBER + 'exclude = ["bolt", "hook"]\n')
+    assert reads and again.pieces == ("Climber/base_plate", "Climber/arm_A", "Climber/arm_B")
+    reads.clear()
+    assert len(mesh_of(tmp_path, CLIMBER).pieces) == 11 and reads
+
+
+def test_exclude_must_be_a_list_of_text(tmp_path):
+    with pytest.raises(RangeError, match="exclude must be a list of text"):
+        load(tmp_path, CLIMBER + 'exclude = "bolt"\n')
