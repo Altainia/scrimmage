@@ -27,6 +27,7 @@ from . import fieldframe
 from . import simslots
 from .bindings import binds_ctre, binds_ph, binds_rev, binds_rev_bus
 from .bridge import Bridge, robot_language
+from .checks import Said, shown, worded
 from .config import Config, ConfigError, RobotProgram, build_world, load_config, set_sim_mode, sim_mode_unused
 from .devicecheck import check_devices, device_notes
 from .driverstation import REAL_DS_WAITING, ROBOT_MODES, MatchSettings, check_game_data, real_ds_report
@@ -281,10 +282,11 @@ def real_ds_program(rp: RobotProgram) -> RobotProgram:
     return dataclasses.replace(rp, command=with_ds_socket(rp.command), env={**rp.env, DS_SOCKET_ENV: "1"})
 
 
-def ds_socket_problem() -> str | None:
+def ds_socket_problem() -> Said | None:
     """NOT_LISTENING if nothing listens for the Driver Station on UDP 1110. Check it once the robot program has
-    started: binding the port while it starts could take it from the robot."""
-    return translated(NOT_LISTENING) if _port_free(socket.SOCK_DGRAM, DS_UDP_PORT) else None
+    started: binding the port while it starts could take it from the robot. A Said: the machine text for agents, worded
+    in the Language setting when it is shown (the terminal, the Drive tab)."""
+    return worded(lambda: translated(NOT_LISTENING)) if _port_free(socket.SOCK_DGRAM, DS_UDP_PORT) else None
 
 
 def nt_movable(command: list[str]) -> bool:
@@ -370,7 +372,7 @@ class Session:
         if self.real_ds and rp is not None and not attach:
             rp = real_ds_program(rp)
             self.config = dataclasses.replace(self.config, robot_program=rp)
-        self._ds_notes: list[str] = []          # the real-DS listening check's note
+        self._ds_notes: list[Said] = []          # the real-DS listening check's note
         self._ds_watch: asyncio.Task | None = None
         if rp is not None and not attach:
             from . import java_tools
@@ -512,7 +514,7 @@ class Session:
         async def watch():
             await asyncio.sleep(timeout)
             if (note := ds_socket_problem()) is not None:
-                log.warning("%s", note)
+                log.warning("%s", shown(note))
                 self._ds_notes.append(note)
         self._ds_watch = asyncio.create_task(watch())
 
@@ -982,7 +984,8 @@ class Session:
 
     def drive_warnings(self) -> list[str]:
         """The warnings for the web app's Drive tab, oldest source first and without repeats: status()'s "warnings"
-        but for the can't-be-paused message, which the tab says beside the speed."""
+        but for the can't-be-paused message, which the tab says beside the speed. A Said among them is worded when it
+        is shown (shown()), so the tab follows a change of the Language setting mid-session."""
         unpausable = [self._unpausable_message()] if self._unpausable() else []
         return list(dict.fromkeys(w for w in (*self.world.warnings, *self.phoenix_warnings(), *self._ds_notes)
                                   if w not in unpausable))

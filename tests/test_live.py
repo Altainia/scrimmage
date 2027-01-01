@@ -798,6 +798,51 @@ def test_status_lists_the_sessions_world_warnings_once_each(running):
         world.warnings[:] = before
 
 
+def test_the_drive_tabs_warnings_follow_a_language_change(running, tmp_path, monkeypatch, language):
+    """The Drive tab's warnings are worded as each state message is made, in the Language setting then (#353): the
+    Driver Station note and a world warning worded for people (a Said) change with the setting mid-session, while
+    status()'s machine text (session_status's) stays the source's English."""
+    from scrimmage import i18n
+    from scrimmage.checks import worded
+    folder = tmp_path / "locales"
+    folder.mkdir()
+    (folder / "en-GB.json").write_text(json.dumps({
+        "_language": "English (UK)",
+        session_mod.NOT_LISTENING: "the robot programme isn't listening for the Driver Station",
+        "a sensor sees colour": "a sensor sees colour (GB)"}), encoding="utf-8")
+    shipped = i18n.LOCALES
+    monkeypatch.setattr(i18n, "LOCALES", folder)
+    i18n.reload()
+    mgr, pub, lock = running
+    session = mgr._session
+    world = session.world
+    before = list(world.warnings)
+    monkeypatch.setattr(session_mod, "_port_free", lambda *_: True)   # nothing listens on UDP 1110
+    try:
+        note = session_mod.ds_socket_problem()   # made in American English, as the session makes it
+        session._ds_notes.append(note)
+        world.warnings.append(worded(lambda: i18n.t("a sensor sees colour")))
+        us = [session_mod.NOT_LISTENING, "a sensor sees colour"]
+        s = fresh_state(pub, mgr, lambda s: session_mod.NOT_LISTENING in s["warnings"])
+        assert s["warnings"][-2:] == ["a sensor sees colour", session_mod.NOT_LISTENING]
+        language("en-GB")
+        gb = ["a sensor sees colour (GB)", "the robot programme isn't listening for the Driver Station"]
+        assert mgr.status()["warnings"][-2:] == gb   # worded when asked (as after Stop), not only on the loop
+        s = fresh_state(pub, mgr, lambda s: "a sensor sees colour (GB)" in s["warnings"])
+        assert s["warnings"][-2:] == gb, s["warnings"]
+        assert mgr.status()["warnings"] == s["warnings"]
+        with i18n.machine():
+            assert [str(w) for w in session.status()["warnings"]][-2:] == us[::-1]
+        language("en-US")
+        s = fresh_state(pub, mgr, lambda s: session_mod.NOT_LISTENING in s["warnings"])
+        assert s["warnings"][-2:] == ["a sensor sees colour", session_mod.NOT_LISTENING]
+    finally:
+        world.warnings[:] = before
+        session._ds_notes.clear()
+        monkeypatch.setattr(i18n, "LOCALES", shipped)
+        i18n.reload()
+
+
 @pytest.mark.usefixtures("ds_ports", "beside_the_shared_session")
 def test_status_warns_that_the_robot_is_not_listening_for_the_ds(tmp_path, monkeypatch):
     """A real-DS session whose program has no DS socket (the fake robot): once the start timeout passes, status()

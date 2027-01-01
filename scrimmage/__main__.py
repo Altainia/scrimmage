@@ -1373,6 +1373,7 @@ async def _follow_real_ds(bridge: Bridge, timeout: float, launched: bool) -> Non
     seconds have passed since the launch (or since the robot program connected, when serve didn't launch it), say so
     if the robot program isn't listening for the DS. It looks every 0.1 s, so a state the DS holds for less than that
     (a mode switched there and back) may not be logged; a failure here is logged by _follow_ended."""
+    from .checks import shown
     from .session import ds_socket_problem
     log = logging.getLogger("scrimmage")
     check_at = time.monotonic() + timeout if launched else None
@@ -1383,7 +1384,7 @@ async def _follow_real_ds(bridge: Bridge, timeout: float, launched: bool) -> Non
         if check_at is not None and time.monotonic() >= check_at:
             check_at = math.inf
             if (note := ds_socket_problem()) is not None:
-                log.warning("%s", note)
+                log.warning("%s", shown(note))
         if (line := real_ds_line(real_ds_report(bridge.hal, bridge.ds_quiet()))) != last:
             last = line
             log.info("%s", line)
