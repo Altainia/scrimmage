@@ -128,8 +128,9 @@ def mod_dirs(base: Path | None = None) -> list[Path]:
 
 def _default_mod_dir(base: Path | None = None) -> Path:
     dirs = mod_dirs(base)
-    if sys.platform == "win32":
-        # the newest version's folder (FreeCAD makes it on first start, without a Mod inside), else the unversioned one
+    if base is not None or sys.platform == "win32":
+        # the newest version's folder (FreeCAD makes it on first start, without a Mod inside), else the unversioned one;
+        # a base is a FreeCAD user folder laid out the Windows way (mod_dirs), wherever this runs
         return dirs[0]
     return next((d for d in dirs if d.exists()), dirs[-1])
 

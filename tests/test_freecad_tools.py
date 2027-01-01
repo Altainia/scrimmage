@@ -418,6 +418,9 @@ def test_mod_dirs_with_a_base_uses_the_windows_rule_anywhere(monkeypatch, tmp_pa
     monkeypatch.setattr(freecad_tools, "installed_version", lambda: None)
     (tmp_path / "v1-1").mkdir()
     assert freecad_tools.mod_dirs(tmp_path) == [tmp_path / "v1-1" / "Mod", tmp_path / "Mod"]
+    (tmp_path / "v1-1" / "Mod").mkdir()
+    (tmp_path / "v1-2").mkdir()                   # started once, no Mod yet: still the newest version's folder
+    assert freecad_tools._default_mod_dir(tmp_path) == tmp_path / "v1-2" / "Mod"
 
 
 def _owned_copy(mod, owner):
