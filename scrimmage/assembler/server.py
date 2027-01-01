@@ -359,7 +359,8 @@ Robot (`/api/robot/*`):
         immediate subfolders (ideas/), and in any added folders, once each: {name ([bench] name, else the file's
         stem), path (as a [[part]] bench names it), file (absolute), slots ({motorized shaft: "motor"}), inlets,
         outlets (names), error (why it doesn't load, else null), why_not (why it can't go on a robot, such as a
-        piece that isn't a ball, else null)}; [] when there are none.
+        piece that isn't a ball, else null)}; [] when there are none. Read from disk on every request (no folder
+        is watched): the page asks again when it gets focus back.
   POST /api/robot/edit             -> body {version, op, ...}; ops and their fields:
         add     {name, stock | path | bench, attach?, pos?, rot?, params?, ids?}   (exactly one source: field error
                 <name>/part) bench: a Bench idea's file; without pos, a part folder from a CAD

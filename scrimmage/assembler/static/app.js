@@ -281,12 +281,46 @@ export async function catchUp(version) {
   if (store.state && Number.isInteger(version) && version > store.state.version) await refreshState();
 }
 
+// The library is asked for again whenever it may have changed on disk: the server doesn't watch part folders (#218).
+// An answer the same as the one shown changes nothing (store.library stays the same object, so renderLibrary draws
+// nothing); an answer overtaken by a newer request is dropped.
+let librarySeq = 0, libraryText = null;
 async function loadLibrary() {
+  const seq = ++librarySeq;
   const { status, data } = await api("GET", "/api/robot/library");
-  if (status === 200) { store.library = data; renderAll(); }
-  else notice(t("Couldn't load the parts library: {why}", { why: data.errors[0].message }), "error");
+  if (seq !== librarySeq) return;
+  if (status === 200) {
+    const text = JSON.stringify(data);
+    if (text === libraryText) return;
+    libraryText = text;
+    store.library = data;
+    renderAll();
+  } else notice(t("Couldn't load the parts library: {why}", { why: data.errors[0].message }), "error", "library-load");
 }
 export { loadLibrary };
+
+// A part folder added, fixed or exported again (the FreeCAD exporter, the Part tab or the Bench tab in another
+// window) shows when the student comes back to this page: the window gets focus back, or the browser tab shows
+// again. A burst of them (focus and visibilitychange come together; a window manager may send several) is one
+// request, made once they stop for LIBRARY_SETTLE_MS; one that comes while a request is out asks once more after it.
+const LIBRARY_SETTLE_MS = 250;
+let libraryTimer = null, libraryLoading = null, libraryAgain = false;
+function reloadLibrarySoon() {
+  clearTimeout(libraryTimer);
+  libraryTimer = setTimeout(async () => {
+    libraryTimer = null;
+    if (libraryLoading) { libraryAgain = true; return; }
+    do {
+      libraryAgain = false;
+      libraryLoading = loadLibrary();
+      try { await libraryLoading; } finally { libraryLoading = null; }
+    } while (libraryAgain);
+  }, LIBRARY_SETTLE_MS);
+}
+function watchLibrary() {
+  window.addEventListener("focus", reloadLibrarySoon);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) reloadLibrarySoon(); });
+}
 
 let viewSeq = 0;
 async function loadView() {
@@ -811,6 +845,7 @@ function bootRobot() {
     $("#view").replaceChildren(h("p", { class: "view-placeholder" }, t("The 3D view failed to load: {why}", { why: e.message || e })));
   });
   const library = loadLibrary();
+  watchLibrary();
   if (addBench) library.then(() => addBenchIdea(addBench));
   pollLoop();
   // the inspector keeps what is half typed (renderInspector); the warnings and the inspection are the server's words,

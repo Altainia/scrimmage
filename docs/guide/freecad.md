@@ -142,7 +142,8 @@ changed outside the panel"); re-open it to see the restored settings ([#228](htt
 The exported folder is an ordinary [part folder](../reference/parts.md). To put it on a robot:
 
 1. Open the robot in the **Robot** tab. Export into a `parts/` folder next to the robot file and the parts library
-   lists it under **Part folders**; a folder elsewhere, add with the form at the bottom of the library.
+   lists it under **Part folders** (when you come back to the Robot tab's window; an export again shows the same
+   way); a folder elsewhere, add with the form at the bottom of the library.
 2. **Details** on its library entry shows its slots and mounts. Press **Add**, name it and pick what it attaches to.
 3. In the inspector, type each slot's device ID under **Device IDs**.
 

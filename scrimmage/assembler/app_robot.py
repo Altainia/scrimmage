@@ -421,16 +421,19 @@ class RobotMixin:
         return (self.robot or self.scenario or self.test).path.parent
 
     def library(self) -> dict:
+        """Read from disk on every call (the page asks again whenever it gets focus back, #218), outside the lock: a
+        big team folder takes a while (60 part folders and 20 ideas: about 90 ms), and edits needn't wait for it."""
         with self._lock:
             base = self._base_dir()
-            dirs = [base, base / "parts", *self.extra_folders]   # parts/ is where the FreeCAD exporter puts them
-            # Bench ideas: in the config's folder, each of its immediate subfolders (ideas/) and the added folders
-            try:
-                subs = sorted(p for p in base.iterdir() if p.is_dir() and not p.name.startswith("."))
-            except OSError:
-                subs = []
-            return {"stock": library.stock(), "folders": library.folders(dirs, base),
-                    "ideas": library.ideas([base, *subs, *self.extra_folders], base)}
+            extra = list(self.extra_folders)
+        dirs = [base, base / "parts", *extra]   # parts/ is where the FreeCAD exporter puts them
+        # Bench ideas: in the config's folder, each of its immediate subfolders (ideas/) and the added folders
+        try:
+            subs = sorted(p for p in base.iterdir() if p.is_dir() and not p.name.startswith("."))
+        except OSError:
+            subs = []
+        return {"stock": library.stock(), "folders": library.folders(dirs, base),
+                "ideas": library.ideas([base, *subs, *extra], base)}
 
     def add_folder(self, path) -> dict:
         if not isinstance(path, str) or not path.strip():
