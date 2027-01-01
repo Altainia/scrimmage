@@ -899,6 +899,9 @@ class BenchSession:
             return _refused("copy_of" if copy_of else "example", i18n.t("can't read the example: {why}", why=e) if example
                             else i18n.t("can't read {name}: {why}", name=copy_of, why=e))
         stem = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "idea"
+        # an outside save made before New idea (the idea it copies, tweaked in an editor) is the older change: picked
+        # up now, the poll's next look can't put that idea back on stage in place of the new one
+        self.sync()
         with self._lock:   # the poll doesn't see the file before it is an idea of ours
             self._check_open()
             n = 1
