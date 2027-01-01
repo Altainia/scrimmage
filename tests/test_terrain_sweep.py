@@ -6,7 +6,7 @@ module_inset 0.096 m): an approach angle of atan(0.02 / 0.176) = 6.5 deg. At 1 m
 The sweeps here raise the bumpers to CLEARANCE, 0.06 m: atan(0.06 / 0.176) = 18.8 deg, which clears the 15 deg ramp
 outright. test_default_bumpers_stop_against_the_bump pins the stock chassis's limit. The angle only says when the
 bumper touches the ramp: measured (docs/guide/terrain.md), bumpers from about 0.022 m up ride up it, but at 1 m/s the
-HDPE's grip can't drag a robot with less than about 0.056 m of clearance over the crest
+HDPE's grip can't drag a robot with less than about 0.046 m of clearance over the crest
 (test_low_bumpers_ride_up_the_ramp_and_hang_on_the_crest pins 0.03 m).
 """
 
@@ -92,9 +92,12 @@ def test_sweep_rows_and_limit_on_the_2026_bump(tmp_path):
     assert [r.speed for r in rows] == [1.0, 2.0, 3.0, 4.0]
     assert all(r.crossed for r in rows)
     # faster leaves the ground higher, up to landing on the balls past the bump: from there the bounce off the
-    # balls sets the peak, and it differs between machines (3 m/s: 0.12 m here, 0.17 m on CI's runners)
-    gaps = [r.peak_gap for r in rows if not r.landed_on_balls]
-    assert len(gaps) >= 2 and gaps == sorted(gaps), gaps
+    # balls sets the peak, and it differs between machines (3 m/s: 0.12 m here, 0.17 m on CI's runners). At 1 and
+    # 2 m/s the robot only hops off the toe's lip and its side bumpers brush the crest: both gaps are about 0.012 m,
+    # and which is larger differs between machines (0.0120 and 0.0124 here, 0.0140 and 0.0121 on Windows CI).
+    slow, fast = rows[:2], [r for r in rows[2:] if not r.landed_on_balls]
+    assert all(r.peak_gap < 0.02 for r in slow) and not any(r.landed_on_balls for r in slow), rows
+    assert fast and all(r.peak_gap > max(x.peak_gap for x in slow) + 0.02 for r in fast), rows
     assert rows[-1].peak_gap > rows[0].peak_gap
     assert not any(r.tipped or r.stranded for r in rows[:2])
     assert not rows[-1].passes(Limits())                  # 4 m/s lands on the balls past the bump and tips
@@ -158,6 +161,14 @@ def test_low_bumpers_ride_up_the_ramp_and_hang_on_the_crest(tmp_path):
     slow, faster = sweep(bump_config(tmp_path, clearance=0.03), "bump", [1.0, 1.5], {}, Limits()).rows
     assert not slow.crossed and slow.peak_pitch < -13.0           # nose up: the whole front climbed the ramp
     assert faster.crossed
+
+
+def test_bumpers_slide_over_the_crest_with_their_own_friction(tmp_path):
+    """Bumpers 0.05 m up, under the breakover clearance, brush the crest: they slide across it with their own 0.3, not
+    the HDPE's 0.6, so at 1 m/s the wheels drag the robot over (it hung there while the bumpers had 0.6). Measured,
+    the robot hangs up to about 0.045 m (docs/guide/terrain.md)."""
+    row, = sweep(bump_config(tmp_path, clearance=0.05), "bump", [1.0], {}, Limits()).rows
+    assert row.crossed and not row.stranded
 
 
 def test_cli_writes_csv_and_md(tmp_path, capsys):

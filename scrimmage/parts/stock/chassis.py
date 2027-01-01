@@ -130,6 +130,7 @@ def bumper_geoms(p: dict) -> list[dict]:
             else:
                 y = (W / 2 + b / 2) * (1 if side == "left" else -1)
                 box, pos = [n, b, bh], [mid, y, z]
+            # friction: estimate, parts/assemble.py BUMPER_FRICTION's (fabric, on walls, robots and the HDPE alike)
             out.append({"box": box, "pos": pos, "color": BLUE, "friction": 0.3, "bumper": True})
     return out
 

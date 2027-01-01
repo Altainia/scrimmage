@@ -30,8 +30,9 @@ PLACEMENT_KEYS = ("name", "stock", "path", "bench", "attach", "pos", "rot", "ids
 BENCH_KEYS = ("name", "bench", "attach", "pos", "rot", "ids", "mass", "preload")   # a Bench idea's part
 ROBOT_BITS = {"contype": 2, "conaffinity": 1}
 NO_BITS = {"contype": 0, "conaffinity": 0}
-BUMPER_FRICTION = 0.3      # a bumper geom's friction unless it gives its own: the stock chassis's bumpers' (fabric over
-#                            pool noodles slides along walls and robots; docs/guide/terrain.md, Friction)
+BUMPER_FRICTION = 0.3      # estimate: a bumper geom's friction unless it gives its own, the stock chassis's bumpers'
+#                            (fabric over pool noodles slides along walls and robots, and on a field element's HDPE,
+#                            where an explicit pair keeps it from the HDPE's 0.6; docs/guide/terrain.md, Estimates)
 GEOM_TYPES = {"box": mujoco.mjtGeom.mjGEOM_BOX, "cylinder": mujoco.mjtGeom.mjGEOM_CYLINDER,
               "sphere": mujoco.mjtGeom.mjGEOM_SPHERE, "mesh": mujoco.mjtGeom.mjGEOM_MESH,
               "capsule": mujoco.mjtGeom.mjGEOM_CAPSULE}
@@ -458,6 +459,12 @@ def _tread_names(insts: list[Instance]) -> list[str]:
             for i, g in enumerate(b.geoms) if g.tread]
 
 
+def _bumper_names(insts: list[Instance]) -> list[str]:
+    """Every bumper geom of `insts`, by its full name."""
+    return [f"{inst.name}.{geom_name(b.name, i, g)}" for inst in insts for b in inst.part.bodies
+            for i, g in enumerate(b.geoms) if g.bumper]
+
+
 def _tread_contacts(built: Built, insts: list[Instance], timestep: float) -> list[str]:
     """Set each tread geom's contact (see _set_treads) of `insts`; their full names."""
     m = built.model
@@ -700,9 +707,10 @@ def assemble(cfg: dict, cfg_dir: Path) -> Built:
         roots = [spec.body(f"{root.name}.{root.part.bodies[0].name}")] + ([spec.body(partner.body)] if partner else [])
         pair_rings(spec, layout.soft, priority_bodies(roots))
     tread_pairs = []
-    if layout is not None:     # a tread on a field element takes the element's friction
+    if layout is not None:     # on a field element, a tread takes the element's friction and a bumper its own
         from ..testrange.build_elements import pair_treads
-        tread_pairs = pair_treads(spec, _tread_names(insts + (partner.parts if partner is not None else [])))
+        everyone = insts + (partner.parts if partner is not None else [])
+        tread_pairs = pair_treads(spec, _tread_names(everyone), _bumper_names(everyone))
     try:
         model = spec.compile()
     except ValueError as e:
@@ -724,8 +732,7 @@ def assemble(cfg: dict, cfg_dir: Path) -> Built:
     if tread_pairs:
         from ..testrange.build_elements import mix_tread_pairs
         mix_tread_pairs(spec, model, tread_pairs)
-    built.bumper_geoms.extend(f"{inst.name}.{geom_name(b.name, i, g)}" for inst in insts for b in inst.part.bodies
-                              for i, g in enumerate(b.geoms) if g.bumper)
+    built.bumper_geoms.extend(_bumper_names(insts))
     built.frame_geoms.extend(f"{inst.name}.{geom_name(b.name, i, g)}" for inst in insts for b in inst.part.bodies
                              for i, g in enumerate(b.geoms) if g.frame)
     _resolve_cylinders(built, cylinders)
