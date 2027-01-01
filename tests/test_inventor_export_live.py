@@ -4,7 +4,7 @@ import pytest
 
 from inventor_helpers import (export, fixture_exports, inventor_app, make_assembly, make_two_cubes,  # noqa: F401
                               open_documents, run_exporter)
-from inventor_helpers import _c, _cast, make_fixtures_module, make_part
+from inventor_helpers import _c, _cast, _plane_face, make_fixtures_module, make_part
 from scrimmage.cad.inventor_export import GROUND, load_export, read_mesh
 
 
@@ -332,3 +332,26 @@ def test_export_flexible_subassembly_geometry(tmp_path, inventor_app):
     assert c.name == "Chain:1/Insert:2" and c.b == "Chain:1/Arm:1"
     assert c.geom_a["point"] == pytest.approx(at) and c.geom_b["point"] == pytest.approx(at)
     assert exp.problems == []
+
+
+@pytest.mark.inventor
+def test_a_sick_constraint_is_marked(tmp_path, inventor_app):
+    """#299: a flush whose offset fights the mate, which Inventor marks inconsistent."""
+    iam = make_two_cubes(inventor_app, tmp_path)
+    asm = _cast(inventor_app.Documents.Open(str(iam), False), "AssemblyDocument")
+    quiet = inventor_app.SilentOperation
+    inventor_app.SilentOperation = True           # no dialog about the conflict
+    try:
+        cd = asm.ComponentDefinition
+        block, small = cd.Occurrences.Item(1), cd.Occurrences.Item(2)
+        flush = cd.Constraints.AddFlushConstraint(_plane_face(block, (-1.0, 0.0, 0.0), (0, 0, 0)),
+                                                  _plane_face(small, (-1.0, 0.0, 0.0), (10, 0, 0)), -10)
+        _cast(flush, "FlushConstraint").Offset.Value = -5.0
+        asm.Update()
+        asm.Save()
+    finally:
+        inventor_app.SilentOperation = quiet
+        asm.Close(True)
+    exp = load_export(run_exporter(iam, tmp_path / "out"))
+    sick = {c.name: c.sick for c in exp.constraints}
+    assert sick == {"Mate:1": None, "Flush:1": "inconsistent"}

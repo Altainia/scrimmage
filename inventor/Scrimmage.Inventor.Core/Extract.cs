@@ -357,7 +357,7 @@ public static class Extract
     {
         var c = new ExportConstraint
         {
-            Name = name, Suppressed = con.Suppressed,
+            Name = name, Suppressed = con.Suppressed, Sick = Sick(() => con.HealthStatus),
             Type = ConstraintTypes.TryGetValue(con.Type, out string? t) ? t : "other",
         };
         switch (c.Type)
@@ -531,6 +531,7 @@ public static class Extract
                     Limits = Limits(d, type),
                     Position = Position(d, type),
                     Locked = Flag(() => joint.Locked),
+                    Sick = Sick(() => joint.HealthStatus),
                 });
             }
             catch (Exception e) when (e is COMException or InvalidCastException)
@@ -538,6 +539,26 @@ public static class Extract
                 model.Problems.Add($"Joint {name} could not be read ({e.Message.Trim()}), so it is not in the export");
             }
         }
+    }
+
+    /// <summary>What is wrong with a constraint or joint Inventor marks sick, or null: up to date, suppressed, only
+    /// waiting for an update, or its health unreadable.</summary>
+    public static string? Sick(Func<HealthStatusEnum> health)
+    {
+        HealthStatusEnum h;
+        try { h = health(); }
+        catch (COMException) { return null; }
+        return h switch
+        {
+            HealthStatusEnum.kDriverLostHealth => "lost",
+            HealthStatusEnum.kInErrorHealth => "error",
+            HealthStatusEnum.kInconsistentHealth => "inconsistent",
+            HealthStatusEnum.kCannotComputeHealth => "cannot compute",
+            HealthStatusEnum.kRedundantHealth => "redundant",
+            HealthStatusEnum.kInvalidLimitsHealth => "invalid limits",
+            HealthStatusEnum.kDeletedHealth => "deleted",
+            _ => null,
+        };
     }
 
     /// <summary>Set to 1, the rigid body analysis is skipped (tests use it to check the fallback).</summary>

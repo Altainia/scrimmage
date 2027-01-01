@@ -91,6 +91,8 @@ public sealed class ExportConstraint
     [JsonPropertyName("distance")] public double? Distance { get; set; }
     /// <summary>rotate_rotate / rotate_translate: Inventor's Reverse solution (ForwardDirection false).</summary>
     [JsonPropertyName("reverse")] public bool Reverse { get; set; }
+    /// <summary>What is wrong when Inventor marks it sick (<see cref="Extract.Sick"/>), else null (#299).</summary>
+    [JsonPropertyName("sick")] public string? Sick { get; set; }
 }
 
 /// <summary>An Inventor (assembly) Joint at any level; origin in m, axis a unit vector, top-assembly space.</summary>
@@ -113,6 +115,8 @@ public sealed class ExportJoint
     [JsonPropertyName("suppressed")] public bool Suppressed { get; set; }
     /// <summary>Locked in Inventor (the joint's Lock command): held still for now.</summary>
     [JsonPropertyName("locked")] public bool Locked { get; set; }
+    /// <summary>As <see cref="ExportConstraint.Sick"/>.</summary>
+    [JsonPropertyName("sick")] public string? Sick { get; set; }
 }
 
 /// <summary>Inventor's own count of an occurrence's remaining freedoms (unit vectors, top-assembly space).</summary>
