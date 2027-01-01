@@ -238,7 +238,7 @@ function headSection(part) {
     store.pendingSelect = v;
     clean(name);
     const r = await edit("rename", { name: n, new_name: v });
-    if (r.ok) renameNotice(n, v, r.data.scenarios);   // the scenario files that still name the old name
+    if (r.ok) renameNotice(n, v, r.data.scenarios, r.data.tests);   // the files that still name the old name
   });
   const del = h("button", {
     type: "button", class: "btn btn-danger", onclick: async () => {

@@ -140,6 +140,152 @@ def test_scenarios_of_finds_the_files_that_use_the_robot(tmp_path):
     assert found == [(tmp_path / "a.toml").resolve(), (tmp_path / "scenarios" / "b.toml").resolve()]
 
 
+# -- block tests (.test.toml) that name the part (issue #389) -------------------------------------------------------
+
+# every kind of name a block test gives a part's things, and near misses that aren't the part's
+TEST = """\
+# Lift the arm: arm.pivot is charted
+[test]
+robot = "robot.toml"
+hooks = ["arm.arm"]                  # the arm's tip grabs
+hopper = ['arm.base', "drive.chassis"]
+chart = ["tilt", "arm.pivot",   # the arm's angle
+         "arm.pivot.current", "elevator.stage1", "arm2.pivot"]
+
+[setup]
+start = { hook = "arm.arm", bar = "rung1", forward_in = 2 }
+
+[[block]]
+do = "move"
+joint = "arm.pivot"   # up
+to = 45
+unit = "deg"
+
+[[block]]
+do = "repeat"
+times = 2
+  [[block.body]]
+  do = "spin"
+  motor = 'arm.pivot'
+  volts = 3.0
+  [[block.body]]
+  do = "wait_until"
+  until = { touch = { robot = "arm", field = "any bar" } }
+  [[block.body]]
+  do = "stop"
+  motor = "all"
+
+[[block]]
+do = "expect"
+that = { held = { by = "arm.arm", piece = "any" } }
+
+[[block]]
+do = "expect"
+[block.that.joint]
+name = "arm.pivot"
+above = 30
+unit = "deg"
+
+[[block]]
+do = "expect"
+that = { joint = { name = "elevator.stage1", above = 1, unit = "in" } }
+
+[[block]]
+do = "wait_until"
+until = { piece_in = { body = "arm.base" } }
+"""
+
+
+def test_a_block_tests_names_of_the_part_change_and_the_rest_stays_byte_identical(tmp_path):
+    cfg = _robot(tmp_path)
+    names = scenario_rename.test_names_of(_renamed_world(cfg, "arm", "wrist"))
+    out, changes = scenario_rename.rewrite_test(TEST, "arm", "wrist", names)
+    expected = (TEST
+                .replace('hooks = ["arm.arm"]', 'hooks = ["wrist.arm"]')
+                .replace("['arm.base',", "['wrist.base',")
+                .replace('"arm.pivot",   #', '"wrist.pivot",   #')
+                .replace('"arm.pivot.current"', '"wrist.pivot.current"')
+                .replace('hook = "arm.arm"', 'hook = "wrist.arm"')
+                .replace('joint = "arm.pivot"', 'joint = "wrist.pivot"')
+                .replace("motor = 'arm.pivot'", "motor = 'wrist.pivot'")
+                .replace('robot = "arm"', 'robot = "wrist"')
+                .replace('by = "arm.arm"', 'by = "wrist.arm"')
+                .replace('name = "arm.pivot"', 'name = "wrist.pivot"')
+                .replace('body = "arm.base"', 'body = "wrist.base"'))
+    assert out == expected
+    assert changes == [
+        {"block": None, "old": "arm.arm", "new": "wrist.arm"},
+        {"block": None, "old": "arm.base", "new": "wrist.base"},
+        {"block": None, "old": "arm.pivot", "new": "wrist.pivot"},
+        {"block": None, "old": "arm.pivot.current", "new": "wrist.pivot.current"},
+        {"block": None, "old": "arm.arm", "new": "wrist.arm"},
+        {"block": [1], "old": "arm.pivot", "new": "wrist.pivot"},
+        {"block": [2, 1], "old": "arm.pivot", "new": "wrist.pivot"},
+        {"block": [2, 2], "old": "arm", "new": "wrist"},
+        {"block": [3], "old": "arm.arm", "new": "wrist.arm"},
+        {"block": [4], "old": "arm.pivot", "new": "wrist.pivot"},
+        {"block": [6], "old": "arm.base", "new": "wrist.base"},
+    ]
+    # the rewritten test reads as a test of the renamed robot
+    from scrimmage.blocks.program import load
+    (tmp_path / "t.test.toml").write_text(out, encoding="utf-8")
+    assert load(tmp_path / "t.test.toml").blocks[1].body[1].args["until"].args["robot"] == "wrist"
+
+
+def test_turrets_and_cylinders_follow_by_the_robots_names():
+    """A turret is named by its part's own name (aim, aimed), a cylinder by the robot's cylinder name."""
+    names = {k: set() for k in scenario_rename.TEST_KINDS}
+    names.update(turret={"spin"}, cylinder={"spin.cyl"}, robot={"spin"})
+    text = """\
+[test]
+robot = "robot.toml"
+
+[[block]]
+do = "aim"
+turret = "turret"
+at = "hub"
+
+[[block]]
+do = "set_cylinder"
+cylinder = "turret.cyl"
+to = "extend"
+
+[[block]]
+do = "wait_until"
+until = { aimed = { turret = "turret", at = "hub" } }
+
+[[block]]
+do = "expect"
+that = { cylinder = { cylinder = "turret.cyl", is = "extended" } }
+"""
+    out, changes = scenario_rename.rewrite_test(text, "turret", "spin", names)
+    assert out == text.replace('"turret"', '"spin"').replace('"turret.cyl"', '"spin.cyl"')
+    assert [c["block"] for c in changes] == [[1], [2], [3], [4]]
+
+
+@pytest.mark.parametrize("text", ["not = [valid", "[test]\nrobot = 3\nblock = 4\n", "", 'config = "robot.toml"\n'])
+def test_a_file_it_cant_read_as_a_test_changes_nothing(text):
+    names = {k: {"b.x", "b"} for k in scenario_rename.TEST_KINDS}
+    assert scenario_rename.rewrite_test(text, "a", "b", names) == (text, [])
+
+
+def test_tests_of_finds_the_test_files_that_use_the_robot(tmp_path):
+    """The block tests in the given folders whose [test] robot is this robot (relative to the test file); other
+    robots' tests, scenarios and files in subfolders are not."""
+    cfg = _robot(tmp_path)
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "other").mkdir()
+    shutil.copy(cfg, tmp_path / "other" / "robot.toml")
+    (tmp_path / "a.test.toml").write_text('[test]\nrobot = "robot.toml"\n')
+    (tmp_path / "tests" / "b.test.toml").write_text('[test]\nrobot = "../robot.toml"\n')
+    (tmp_path / "tests" / "c.test.toml").write_text('[test]\nrobot = "../other/robot.toml"\n')
+    (tmp_path / "tests" / "deep").mkdir()
+    (tmp_path / "tests" / "deep" / "d.test.toml").write_text('[test]\nrobot = "../../robot.toml"\n')
+    (tmp_path / "s.toml").write_text('config = "robot.toml"\n[[step]]\nmode = "auto"\nduration = 1\n')
+    found = scenario_rename.tests_of(cfg, [tmp_path, tmp_path / "tests", tmp_path, tmp_path / "missing"])
+    assert found == [(tmp_path / "a.test.toml").resolve(), (tmp_path / "tests" / "b.test.toml").resolve()]
+
+
 # -- the server: the rename's answer lists the scenarios, POST /api/robot/scenarios/rename updates them ------------
 
 SCN_A = """\
@@ -293,3 +439,78 @@ def test_the_open_scenario_is_updated_as_its_own_edit(folder, tmp_path):
     assert c.get("/api/scenario/state")[1]["errors"]            # wrist is gone again
     assert c.post("/api/scenario/undo")[1]["ok"]
     assert (tmp_path / "a.toml").read_text() == SCN_A
+
+
+# -- the server: block tests (.test.toml) listed and updated beside the scenarios (issue #389) ----------------------
+
+TEST_T = """\
+# next to the robot
+[test]
+robot = "robot.toml"
+chart = ["arm.pivot"]   # the arm's angle
+
+[[block]]
+do = "move"
+joint = "arm.pivot"
+to = 45
+unit = "deg"
+"""
+TEST_U = """\
+[test]
+robot = "../robot.toml"
+
+[[block]]
+do = "spin"
+motor = "arm.pivot"
+volts = 2.0
+"""
+
+
+def test_a_rename_lists_the_block_tests_too_and_update_them_rewrites_them(folder, tmp_path):
+    (tmp_path / "t.test.toml").write_text(TEST_T, encoding="utf-8")
+    (tmp_path / "scenarios" / "other.test.toml").write_text(TEST_U.replace("../robot.toml", "../nope.toml"),
+                                                            encoding="utf-8")
+    (tmp_path / "scenarios" / "quiet.test.toml").write_text(TEST_U.replace("arm.pivot", "elevator.stage1"),
+                                                            encoding="utf-8")
+    c = folder()
+    r = _rename(c)
+    assert [s["path"] for s in r["scenarios"]] == ["a.toml", "scenarios/b.toml"]
+    assert [s["path"] for s in r["tests"]] == ["t.test.toml"]
+    assert r["tests"][0]["file"] == str((tmp_path / "t.test.toml").resolve())
+    assert r["tests"][0]["changes"] == [{"block": None, "old": "arm.pivot", "new": "wrist.pivot"},
+                                        {"block": [1], "old": "arm.pivot", "new": "wrist.pivot"}]
+    assert (tmp_path / "t.test.toml").read_text() == TEST_T       # nothing written by the rename
+    v = c.app.robot_version
+    st, u = _update(c, r["scenarios"] + r["tests"])
+    assert st == 200 and u["ok"] and u["refused"] == []
+    assert [f["path"] for f in u["files"]] == ["a.toml", "scenarios/b.toml", "t.test.toml"]
+    assert (tmp_path / "t.test.toml").read_text() == TEST_T.replace('"arm.pivot"', '"wrist.pivot"')
+    assert c.app.robot_version == v
+    # the robot's Undo takes back only the rename
+    assert c.post("/api/robot/undo")[1]["ok"]
+    assert "wrist.pivot" in (tmp_path / "t.test.toml").read_text()
+
+
+def test_a_block_test_changed_since_it_was_listed_is_refused(folder, tmp_path):
+    (tmp_path / "t.test.toml").write_text(TEST_T, encoding="utf-8")
+    c = folder()
+    listed = _rename(c)["tests"]
+    changed = TEST_T.replace("to = 45", "to = 50")
+    (tmp_path / "t.test.toml").write_text(changed, encoding="utf-8")
+    st, r = _update(c, listed)
+    assert r["ok"] and r["files"] == [] and [x["path"] for x in r["refused"]] == ["t.test.toml"]
+    assert (tmp_path / "t.test.toml").read_text() == changed
+
+
+def test_the_open_block_test_is_found_in_its_folder_and_shows_the_update_at_once(folder, tmp_path):
+    """A test open in the Test tab is looked for in its own folder too, and once updated its state has the new
+    names (no wait for the next look at the file)."""
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "u.test.toml").write_text(TEST_U, encoding="utf-8")
+    c = folder("tests/u.test.toml")
+    listed = _rename(c)["tests"]
+    assert [s["path"] for s in listed] == ["tests/u.test.toml"]
+    st, r = _update(c, listed)
+    assert r["ok"] and [f["path"] for f in r["files"]] == ["tests/u.test.toml"]
+    assert c.app.test.program.blocks[0].args["motor"] == "wrist.pivot"
+    assert (tmp_path / "tests" / "u.test.toml").read_text() == TEST_U.replace("arm.pivot", "wrist.pivot")
