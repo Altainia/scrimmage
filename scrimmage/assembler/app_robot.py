@@ -584,11 +584,12 @@ class RobotMixin:
             return []
         folders = self._rename_folders()
         out = []
-        for kind, files, rewrite, names in (
+        for kind, files, rewrite, names_of in (
                 ("scenario", scenario_rename.scenarios_of(self.robot.path, folders), scenario_rename.rewrite,
-                 scenario_rename.names_of(w)),
+                 scenario_rename.names_of),
                 ("test", scenario_rename.tests_of(self.robot.path, folders), scenario_rename.rewrite_test,
-                 scenario_rename.test_names_of(w))):
+                 scenario_rename.test_names_of)):
+            names = names_of(w) if files else None      # the robot's names only when a file may need them
             for f in files:
                 try:
                     raw = f.read_bytes()
