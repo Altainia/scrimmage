@@ -48,6 +48,8 @@ internal static class Launch
                                                              exportFolder);
                     if (failure != null)
                         stopped(failure);
+                    else
+                        ScrimmageStart.Forget(p, failureFile);   // still running: delete its file when it ends
                 }
             }
             catch (Exception)   // nothing may escape into Inventor

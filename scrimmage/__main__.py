@@ -149,8 +149,8 @@ def main(argv: list[str] | None = None) -> None:
         sys.stderr = tail._stream
         if failed:
             try:
-                Path(failure).write_text(tail.text(), encoding="utf-8")
-            except OSError:
+                Path(failure).write_text(tail.text(), encoding="utf-8", errors="replace")
+            except Exception:                   # noqa: BLE001  (never in place of the real exit)
                 pass
 
 

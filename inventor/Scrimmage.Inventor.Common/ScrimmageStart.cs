@@ -23,9 +23,41 @@ public static class ScrimmageStart
     /// (STATUS_CONTROL_C_EXIT) and Ctrl+C.</summary>
     private static readonly HashSet<int> Stopped = new() { unchecked((int)0xC000013A), 130 };
 
-    /// <summary>A new file name in the temp folder for one start's failure text (not created).</summary>
-    public static string NewFailureFile() =>
-        Path.Combine(Path.GetTempPath(), $"scrimmage-send-{Guid.NewGuid():N}.txt");
+    /// <summary>A new file name in the temp folder for one start's failure text (not created). Files a day old are
+    /// deleted first: left when Inventor closed while Scrimmage was still running.</summary>
+    public static string NewFailureFile()
+    {
+        string temp = Path.GetTempPath();
+        try
+        {
+            foreach (string old in Directory.EnumerateFiles(temp, "scrimmage-send-*.txt"))
+                if (File.GetLastWriteTimeUtc(old) < DateTime.UtcNow - TimeSpan.FromDays(1))
+                    Delete(old);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+        return Path.Combine(temp, $"scrimmage-send-{Guid.NewGuid():N}.txt");
+    }
+
+    /// <summary>After <see cref="Failure"/>: waits for <paramref name="p"/> to end, however long, then deletes the
+    /// failure file (Scrimmage may write it after the watch).</summary>
+    public static void Forget(Process p, string failureFile)
+    {
+        p.WaitForExit();
+        Delete(failureFile);
+    }
+
+    private static void Delete(string file)
+    {
+        try
+        {
+            File.Delete(file);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
 
     /// <summary>Starts <paramref name="exe"/> with <paramref name="args"/> in its own console window, telling it to
     /// write its failure to <paramref name="failureFile"/>. Throws as Process.Start does.</summary>
@@ -44,7 +76,8 @@ public static class ScrimmageStart
 
     /// <summary>Waits up to <paramref name="watch"/> for <paramref name="p"/> to end. The message to show when it
     /// ended with an error in that time, else null (still running, it succeeded, or someone stopped it). The failure
-    /// file is deleted either way. <paramref name="rerun"/> is the command that shows the message again.</summary>
+    /// file is deleted when it ended; else call <see cref="Forget"/>. <paramref name="rerun"/> is the command that
+    /// shows the message again.</summary>
     public static string? Failure(Process p, string failureFile, TimeSpan watch, string rerun, string exportFolder)
     {
         try
@@ -59,19 +92,14 @@ public static class ScrimmageStart
             text.Append(said.Length > 0
                 ? $" It said:\n\n{said}\n\n"
                 : " It didn't say why before its window closed.\n\n");
-            text.Append($"The export is in\n{exportFolder}\n\nTo see Scrimmage's message again, run this in a " +
-                        $"terminal:\n{rerun}");
+            text.Append($"The export is in\n{exportFolder}\n\nTo see Scrimmage's message again, run this in " +
+                        $"PowerShell:\n{rerun}");
             return text.ToString();
         }
         finally
         {
-            try
-            {
-                File.Delete(failureFile);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-            }
+            if (p.HasExited)
+                Delete(failureFile);
         }
     }
 
@@ -91,8 +119,8 @@ public static class ScrimmageStart
         }
     }
 
-    /// <summary>A command line for a terminal: each part quoted when it needs it.</summary>
+    /// <summary>A PowerShell command line (the Scrimmage terminal is PowerShell): every part in single quotes, where
+    /// nothing but a doubled quote is special.</summary>
     public static string CommandLine(string exe, IEnumerable<string> args) =>
-        string.Join(" ", new[] { exe }.Concat(args).Select(a => a.Length == 0 || a.Any(char.IsWhiteSpace) ||
-                                                                 a.Contains('&') ? $"\"{a}\"" : a));
+        "& " + string.Join(" ", new[] { exe }.Concat(args).Select(a => "'" + a.Replace("'", "''") + "'"));
 }

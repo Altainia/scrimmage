@@ -232,7 +232,8 @@ export. `scrimmage edit` on the folder opens the Part tab as the button does.
   beside the assembly instead?". **Scrimmage settings** shows where the open assembly's export will go.
 - **"Scrimmage stopped as it started".** Scrimmage's console window closed within a minute of opening, and the
   message shows the end of what Scrimmage said before it closed. Fix what it says, then send again. To see the whole
-  message, run the command at the end of the message in a terminal (see [Command line](#command-line)).
+  message, run the command at the end of the message in PowerShell, such as the **Scrimmage terminal** in the Start
+  menu (see [Command line](#command-line)).
 - **Some parts are missing.** The checklist lists the parts Inventor couldn't read (a missing part file, a part with
   no solid). Fix them in Inventor and send again.
 - **A part's weight is wrong.** Check its material in Inventor (or pick one in the Part tab), or type its real weight

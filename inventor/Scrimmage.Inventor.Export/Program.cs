@@ -118,8 +118,7 @@ internal static class Subcommands
         using var p = ScrimmageStart.Start(args[2], rest, null, failureFile);
         string? message = ScrimmageStart.Failure(p, failureFile, TimeSpan.FromSeconds(seconds),
                                                  ScrimmageStart.CommandLine(args[2], rest), "(the export folder)");
-        if (!p.HasExited)
-            p.Kill(entireProcessTree: true);
+        ScrimmageStart.Forget(p, failureFile);
         Console.WriteLine(JsonSerializer.Serialize(new Dictionary<string, object?> { ["message"] = message }));
         return 0;
     }

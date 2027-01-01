@@ -32,8 +32,18 @@ def test_a_failed_start_is_said_with_scrimmages_own_message(tmp_path):
     message = check(tmp_path, 60, str(SCRIMMAGE), "edit", str(missing))["message"]
     assert message.startswith("Scrimmage stopped as it started (exit code 2). It said:")
     assert "arm.scrimmage-inventor not found" in message
-    assert f"{SCRIMMAGE} edit {missing}" in message                      # the command that shows it again
+    assert message.endswith(f"run this in PowerShell:\n& '{SCRIMMAGE}' 'edit' '{missing}'")   # shows it again
     assert not list(tmp_path.glob("scrimmage-send-*.txt"))               # the failure file is deleted
+
+
+@windows_only
+def test_the_command_that_shows_it_again_survives_powershell(tmp_path):
+    missing = tmp_path / "Jo's arm; v2 $team" / "arm.scrimmage-inventor"
+    message = check(tmp_path, 60, str(SCRIMMAGE), "edit", str(missing))["message"]
+    rerun = message.rsplit("\n", 1)[1]
+    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", rerun + "; exit $LASTEXITCODE"], capture_output=True,
+                       encoding="utf-8", errors="replace", timeout=120)
+    assert r.returncode == 2 and "arm.scrimmage-inventor not found" in r.stderr, r.stderr
 
 
 @windows_only
@@ -50,7 +60,26 @@ def test_a_success_or_a_closed_window_says_nothing(tmp_path, code):
 
 @windows_only
 def test_still_running_at_the_end_of_the_watch_says_nothing(tmp_path):
-    assert check(tmp_path, 2, sys.executable, "-c", "import time; time.sleep(30)")["message"] is None
+    assert check(tmp_path, 2, sys.executable, "-c", "import time; time.sleep(5)")["message"] is None
+    assert not list(tmp_path.glob("scrimmage-send-*.txt"))
+
+
+@windows_only
+def test_a_failure_after_the_watch_leaves_no_file(tmp_path):
+    late = ("import os, sys, time; time.sleep(4); "
+            "open(os.environ['SCRIMMAGE_FAILURE_FILE'], 'w').write('late'); sys.exit(2)")
+    assert check(tmp_path, 1, sys.executable, "-c", late)["message"] is None
+    assert not list(tmp_path.glob("scrimmage-send-*.txt"))
+
+
+@windows_only
+def test_old_failure_files_are_cleared(tmp_path):
+    old, new = tmp_path / "scrimmage-send-old.txt", tmp_path / "scrimmage-send-new.txt"
+    for f in (old, new):
+        f.write_text("left by an Inventor that closed", encoding="utf-8")
+    os.utime(old, (0, 0))
+    check(tmp_path, 60, sys.executable, "-c", "pass")
+    assert not old.exists() and new.exists()                             # a new one may be another Send's
 
 
 def test_the_inventor_guide_names_the_message():

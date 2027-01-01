@@ -62,3 +62,17 @@ def test_only_the_last_lines_are_kept(tmp_path, monkeypatch):
         cli.main([])
     lines = failure.read_text(encoding="utf-8").splitlines()
     assert lines[-1] == "line 499" and len(lines) == cli.FAILURE_LINES
+
+
+def test_text_it_cant_encode_doesnt_change_the_exit(tmp_path, monkeypatch):
+    failure = tmp_path / "failure.txt"
+    monkeypatch.setenv(cli.FAILURE_FILE_ENV, str(failure))
+
+    def odd(argv):
+        sys.stderr.keep("a lone surrogate \udc80 in a path\n")
+        sys.exit(2)
+    monkeypatch.setattr(cli, "_main", odd)
+    with pytest.raises(SystemExit) as e:
+        cli.main([])
+    assert e.value.code == 2                                         # not the file write's UnicodeEncodeError
+    assert "a lone surrogate" in failure.read_text(encoding="utf-8")
