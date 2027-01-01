@@ -17,7 +17,7 @@
 // meters), labels: [the field's boxes labeled in it]} while a start is shown}; window.__scrimmage.startPicker = {toScreen(x, y) -> page pixels, value} while the
 // picker is open.
 
-import { $, h, api, post, notice, setTab, store, fmt } from "./app.js";
+import { $, h, api, post, notice, setTab, store, fmt, catchUp } from "./app.js";
 import { units } from "./units.js";
 import { theme } from "./theme.js";
 import { i18n, t } from "./i18n.js";
@@ -57,6 +57,8 @@ export async function loadState() {
   const seq = ++code.seq;
   const { status, data } = await api("GET", "/api/robot/code");
   if (seq !== code.seq || status !== 200) return code.state;
+  await catchUp(data.version);    // a newer robot than the page's (the long poll still on its way)
+  if (seq !== code.seq) return code.state;
   code.state = data;
   for (const c of data.checks) if (c.ok === true) delete code.results[c.id];   // it has been fixed since (by hand, say)
   window.dispatchEvent(new CustomEvent("scrimmage:code", { detail: { state: data } }));

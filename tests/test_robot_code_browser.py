@@ -578,6 +578,33 @@ def test_battery_fields_write_and_keep_typing(code_page, tmp_path):
     assert _raw(cfg)["battery"]["resistance"] == 0.02
 
 
+def test_the_panel_never_shows_a_robot_newer_than_the_page_knows(code_page, tmp_path):
+    # A full local run under load: the panel reloaded (its timer after the last edit) in the moment after another
+    # tab's edit, before the long poll had brought that edit to the page, so it showed the new robot while the page
+    # kept the old version; the next edit went with that version and was refused as a conflict, with no message beside
+    # the field. The long poll's answers are held back here so that order happens each run.
+    cfg = _robot(tmp_path)
+    page = code_page(cfg)
+    page.click("#code-more summary")
+    page.evaluate("""() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o);
+      if (String(u).includes('/api/robot/state?since=')) await new Promise(z => setTimeout(z, 5000));
+      return r; }; }""")
+    page.fill("#code-battery-voltage", "12.8")        # the long poll asked after this goes through the hold
+    page.keyboard.press("Enter")
+    page.wait_for_function("window.__scrimmage && __scrimmage.code.state.battery.nominal_voltage === 12.8")
+    r = page.evaluate(OTHER_CLIENT_EDIT, {"op": "battery", "nominal_voltage": 12.6})
+    assert r["ok"] is True, r
+    page.evaluate("__scrimmage.code.show()")            # the panel loads again while the long poll's answer is held
+    page.wait_for_function("__scrimmage.code.state.battery.nominal_voltage === 12.6")
+    assert page.evaluate("__scrimmage.state.version") == r["version"]
+    assert page.input_value("#code-battery-voltage") == "12.6"
+    page.fill("#code-battery-resistance", "-1")
+    page.keyboard.press("Enter")
+    page.wait_for_selector("#code-more .error")
+    assert "the file changed" not in page.text_content("#notices")
+    assert _raw(cfg)["battery"]["resistance"] == 0.02
+
+
 def test_match_fields_write_the_configs_defaults(code_page, tmp_path):
     cfg = _robot(tmp_path)
     page = code_page(cfg)

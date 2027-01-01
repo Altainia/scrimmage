@@ -98,8 +98,10 @@ def test_code_detect_writes_program_undoable(tmp_path, start):
     c = start(cfg)
     s, b = c.get("/api/robot/code")
     assert s == 200 and b["folder"] is None and b["info"] is None and b["checks"] == []
+    assert b["version"] == c.get("/api/robot/state")[1]["version"]   # the robot version it shows (the page catches up)
     s, b = c.call("POST", "/api/robot/code", {"folder": str(proj)})
     assert s == 200 and b["ok"] is True, b
+    assert c.get("/api/robot/code")[1]["version"] == b["version"]
     assert b["info"]["kind"] == "java" and b["info"]["summary"] == "Java (GradleRIO) · Phoenix 6"
     rp = _raw(cfg)["robot_program"]
     assert rp == {"command": robotcode.JAVA_COMMAND, "cwd": "{code}/5098-2026"}

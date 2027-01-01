@@ -143,7 +143,8 @@ class CodeMixin:
         with self._lock:
             self._sync()
             cwd, folder, problem = self._program_folder()
-            out = {"folder": str(folder) if folder is not None else None,
+            out = {"version": self.robot_version,    # the robot it shows: the page catches up to it first
+                   "folder": str(folder) if folder is not None else None,
                    "display_folder": self._display(folder) if folder is not None else None,
                    "cwd": cwd, "problem": problem, "problem_text": self._program_folder(sentence=True)[2], "info": None,
                    "checks": [], "start": self._start(), "battery": self._battery(), "match": self._match(),
