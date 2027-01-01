@@ -302,7 +302,7 @@ def test_postinstall_copies_scenarios_and_configs_beside_examples(tmp_path, post
     assert (scrimmage / "scenarios" / "kitbot_auto.toml").read_text(encoding="utf-8") == "scenarios original\n"
     assert (scrimmage / "configs" / "kitbot.toml").read_text(encoding="utf-8") == "configs original\n"
     assert sorted(p.name for p in (scrimmage / "examples").iterdir()) == ["mine.toml"]    # left alone
-    assert not any(p.name.startswith(".") for p in scrimmage.iterdir())
+    assert {p.name for p in scrimmage.iterdir() if p.name.startswith(".")} == {".mcp.json", ".claude"}   # no .new
     changed = scrimmage / "configs" / "kitbot.toml"
     changed.write_text("tuned by a student\n", encoding="utf-8")
     _wheels(root)
@@ -1071,3 +1071,98 @@ def test_robot_walk_subcommand_prints_json(tmp_path, postinstall, monkeypatch, c
                                                                    {"scrimmage": ["nt"]}))
     assert postinstall.main(["robot-walk", "--root", str(root)]) == 0
     assert json.loads(capsys.readouterr().out) == ["x"]
+
+
+# Claude Code with the installed copy (#303): Documents\Scrimmage\.mcp.json and .claude\settings.json
+
+def _claude_files(documents: Path) -> tuple[Path, Path]:
+    folder = documents / "Scrimmage"
+    return folder / ".mcp.json", folder / ".claude" / "settings.json"
+
+
+def _ours_server(root: Path) -> dict:
+    return {"command": str(root / "python" / "python.exe"), "args": ["-s", "-P", "-m", "scrimmage.mcp_server"]}
+
+
+def test_claude_code_files_written_fresh(tmp_path, postinstall):
+    root, documents, log = tmp_path / "Scrimmage", tmp_path / "José Ortiz" / "Documents", tmp_path / "install.log"
+    postinstall.claude_code_files(root, documents, log)
+    mcp, settings = _claude_files(documents)
+    assert json.loads(mcp.read_text(encoding="utf-8")) == {"mcpServers": {"scrimmage": _ours_server(root)}}
+    assert json.loads(settings.read_text(encoding="utf-8")) == {
+        "enabledMcpjsonServers": ["scrimmage"], "permissions": {"allow": ["mcp__scrimmage__bench_*", "Edit(/**)"]}}
+    for f in (mcp, settings):
+        raw = f.read_bytes()
+        assert not raw.startswith(b"\xef\xbb\xbf") and raw.endswith(b"\n")
+
+
+def test_claude_code_files_merge_keeps_the_mentors(tmp_path, postinstall):
+    root, documents, log = tmp_path / "Scrimmage", tmp_path / "Documents", tmp_path / "install.log"
+    mcp, settings = _claude_files(documents)
+    settings.parent.mkdir(parents=True)
+    mcp.write_text(json.dumps({"mcpServers": {"other": {"command": "other.exe"},
+                                              "scrimmage": {"command": "D:\old\python\python.exe"}},
+                               "note": 1}), encoding="utf-8")
+    settings.write_text(json.dumps({"enabledMcpjsonServers": ["mine"], "model": "x",
+                                    "permissions": {"allow": ["Bash(ls)"], "deny": ["Edit(/secret/**)"]}}),
+                        encoding="utf-8")
+    postinstall.claude_code_files(root, documents, log)
+    postinstall.claude_code_files(root, documents, log)        # a second install adds nothing twice
+    assert json.loads(mcp.read_text(encoding="utf-8")) == {
+        "mcpServers": {"other": {"command": "other.exe"}, "scrimmage": _ours_server(root)}, "note": 1}
+    assert json.loads(settings.read_text(encoding="utf-8")) == {
+        "enabledMcpjsonServers": ["mine", "scrimmage"], "model": "x",
+        "permissions": {"allow": ["Bash(ls)", "mcp__scrimmage__bench_*", "Edit(/**)"], "deny": ["Edit(/secret/**)"]}}
+
+
+@pytest.mark.parametrize("mcp_text, settings_text", [
+    ("{not json", "{not json"), ("[1, 2]", "[1, 2]"),
+    ('{"mcpServers": [1]}', '{"permissions": {"allow": "x"}}'),
+    ('{"mcpServers": {}}', '{"enabledMcpjsonServers": "scrimmage"}')])
+def test_claude_code_files_leave_a_file_they_cant_merge(tmp_path, postinstall, mcp_text, settings_text):
+    root, documents, log = tmp_path / "Scrimmage", tmp_path / "Documents", tmp_path / "install.log"
+    mcp, settings = _claude_files(documents)
+    settings.parent.mkdir(parents=True)
+    mcp.write_text(mcp_text, encoding="utf-8")
+    settings.write_text(settings_text, encoding="utf-8")
+    postinstall.claude_code_files(root, documents, log)          # raises nothing
+    assert settings.read_text(encoding="utf-8") == settings_text
+    assert str(settings) in log.read_text(encoding="utf-8")
+    if mcp_text == '{"mcpServers": {}}':                           # a good .mcp.json is still written
+        assert json.loads(mcp.read_text(encoding="utf-8"))["mcpServers"] == {"scrimmage": _ours_server(root)}
+    else:
+        assert mcp.read_text(encoding="utf-8") == mcp_text and str(mcp) in log.read_text(encoding="utf-8")
+
+
+def test_remove_claude_code_server(tmp_path, postinstall):
+    root, documents, log = tmp_path / "Scrimmage", tmp_path / "Documents", tmp_path / "install.log"
+    mcp, settings = _claude_files(documents)
+    postinstall.remove_claude_code_server(root, documents, log)     # nothing there: nothing to do
+    postinstall.claude_code_files(root, documents, log)
+    postinstall.remove_claude_code_server(root, documents, log)
+    assert not mcp.exists() and settings.is_file()                  # nothing else in it: the file goes
+    postinstall.claude_code_files(root, documents, log)
+    data = json.loads(mcp.read_text(encoding="utf-8"))
+    data["mcpServers"]["other"] = {"command": "other.exe"}
+    mcp.write_text(json.dumps(data), encoding="utf-8")
+    postinstall.remove_claude_code_server(root, documents, log)
+    assert json.loads(mcp.read_text(encoding="utf-8")) == {"mcpServers": {"other": {"command": "other.exe"}}}
+    elsewhere = {"mcpServers": {"scrimmage": {"command": "D:\other\python\python.exe"}}}
+    mcp.write_text(json.dumps(elsewhere), encoding="utf-8")
+    postinstall.remove_claude_code_server(root, documents, log)     # another Scrimmage's entry: left
+    assert json.loads(mcp.read_text(encoding="utf-8")) == elsewhere
+
+
+def test_install_modify_and_uninstall_keep_the_claude_code_files(tmp_path, postinstall, pip_calls):
+    root, plugins = _installed_root(tmp_path), tmp_path / "plugins"
+    documents = root.parent / "Docs"                                  # where _modify says Documents is
+    mcp, settings = _claude_files(documents)
+    assert postinstall.main(["install", "--root", str(root), "--components", "scrimmage", "--documents",
+                             str(documents), "--plugins-to", str(plugins)]) == 0
+    assert json.loads(mcp.read_text(encoding="utf-8"))["mcpServers"]["scrimmage"] == _ours_server(root)
+    mcp.unlink()
+    assert postinstall.main(_modify(root, plugins, "", "")) == 0
+    assert mcp.is_file() and settings.is_file()
+    assert postinstall.main(["uninstall", "--root", str(root), "--plugins-to", str(plugins), "--freecad-to",
+                             str(_freecad_dir(root)), "--documents", str(documents)]) == 0
+    assert not mcp.exists() and settings.is_file()
