@@ -128,8 +128,17 @@ def _plain(exp: InventorExport, src: Source) -> Suggestion:
 
 def _problem_notes(exp: InventorExport) -> list[Note]:
     keys = [p.key for p in exp.pieces]
-    return [Note(i18n.t("From the Inventor export: {problem}", problem=p), [k for k in keys if k in p])
-            for p in exp.problems]
+    out = [Note(i18n.t("From the Inventor export: {problem}", problem=p), [k for k in keys if k in p])
+           for p in exp.problems]
+    sick = [c for c in [*exp.constraints, *exp.joints] if c.sick and not c.suppressed]
+    if sick:
+        ends = list(dict.fromkeys(k for c in sick for k in (c.a, c.b) if k != GROUND))
+        out.append(Note(i18n.tn("Inventor marks {names} as sick (a lost reference or an error), but Scrimmage used it "
+                                "as it is: fix it in Inventor and send again.",
+                                "Inventor marks {names} as sick (lost references or errors), but Scrimmage used "
+                                "them as they are: fix them in Inventor and send again.", len(sick),
+                                names=", ".join(c.name for c in sick)), ends))
+    return out
 
 
 def suggest(exp: InventorExport, src: Source) -> Suggestion:

@@ -144,3 +144,18 @@ def test_valid_joint_loads(tmp_path):
                                         "b": "Arm Assy:1/Arm:1", "origin": [0, 0, 0], "axis": [0, 0, 1],
                                         "limits": [-1, 1]}]))
     assert load_export(d).joints[0].limits == (-1.0, 1.0)
+
+
+def test_sick_is_read_and_defaults_to_healthy(tmp_path):
+    """#299: Inventor's health of a constraint or joint that isn't up to date ("lost", "error", ...); none is
+    healthy, as in exports from before it was written."""
+    d = copy_tiny(tmp_path)
+    assert load_export(d).constraints[0].sick is None
+
+    def fn(j):
+        j["constraints"][0]["sick"] = "lost"
+        j["joints"] = [{"name": "J", "type": "rotational", "a": "Base:1", "b": "Arm Assy:1/Arm:1",
+                        "origin": [0, 0, 0], "axis": [0, 0, 1], "sick": "error"}]
+    edit(d, fn)
+    exp = load_export(d)
+    assert exp.constraints[0].sick == "lost" and exp.joints[0].sick == "error"
