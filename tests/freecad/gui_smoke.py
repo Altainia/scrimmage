@@ -64,7 +64,8 @@ def run():
 
     if "ScrimmageWorkbench" not in Gui.listWorkbenches():      # not installed in the Mod folder: register it here
         init = os.path.join(ADDON, "InitGui.py")
-        exec(compile(open(init, encoding="utf-8").read(), init, "exec"), {"__name__": "InitGui"})
+        # as FreeCAD runs it: exec() in a function, so top-level names land in a locals dict the classes can't see
+        exec(compile(open(init, encoding="utf-8").read(), init, "exec"), {"__name__": "InitGui"}, {})
     Gui.activateWorkbench("ScrimmageWorkbench")
     pump()
     Gui.runCommand("Scrimmage_Part")

@@ -402,9 +402,12 @@ function renderErrors() {
       inst ? h("button", { type: "button", class: "linklike", onclick: () => select(inst), text: inst }) : null,
       h("span", { text: inst ? String(e.message).replace(/^parts\[\d+\] '[^']*': /, "") : e.message })));
   };
-  for (const e of leftover.errors) add(e, "error");
+  // a [shooter] mistake is shown in the Shooter section (shooter.js), beside its field, while the section shows
+  const inShooter = (e) => String(e.field || "").startsWith("[shooter]/") && $("#shooter") && !$("#shooter").hidden;
+  for (const e of leftover.errors) if (!inShooter(e)) add(e, "error");
   for (const w of leftover.warnings) add(w, "warning");
   box.hidden = !box.children.length;
+  window.dispatchEvent(new CustomEvent("scrimmage:errors"));
 }
 
 function renderSaved() {
@@ -798,7 +801,9 @@ function bootRobot() {
   const library = loadLibrary();
   if (addBench) library.then(() => addBenchIdea(addBench));
   pollLoop();
-  units.onChange(() => renderAll());   // the inspector keeps what is half typed (renderInspector)
+  // the inspector keeps what is half typed (renderInspector); the warnings and the inspection are the server's words,
+  // in the Units setting, so they are asked for again
+  units.onChange(() => { renderAll(); refreshState(true); });
   // likewise; the library's part docs and the state's errors and read-only reason are the server's words, so they
   // are asked for again in the new language
   i18n.onChange(() => { renderAll(); loadLibrary(); refreshState(true); });
@@ -811,6 +816,16 @@ function bootRobot() {
   import("./code.js").then((m) => m.initCode()).catch((e) => {
     console.error(e);
     notice(t("The robot code panel failed to load: {why}", { why: e.message || e }), "error");
+  });
+  // the Shooter section, under the inspector, likewise
+  import("./shooter.js").then((m) => m.initShooter()).catch((e) => {
+    console.error(e);
+    notice(t("The Shooter section failed to load: {why}", { why: e.message || e }), "error");
+  });
+  // the Inspection section, under the inspector, likewise
+  import("./inspection.js").then((m) => m.initInspection()).catch((e) => {
+    console.error(e);
+    notice(t("The Inspection section failed to load: {why}", { why: e.message || e }), "error");
   });
   // the Drive tab, likewise
   import("./drive.js").then((m) => m.initDrive()).catch((e) => {
@@ -911,6 +926,9 @@ async function boot() {
   units.watch();
   if (units.warning) notice(units.warning, "warn", "settings-warning");
   units.onWarning((text) => notice(text, "warn", "settings-warning"));
+  let made = null;      // the folders a New form made before the page reloaded here (start.js MADE_NOTICE)
+  try { made = sessionStorage.getItem("scrimmage-new-notice"); sessionStorage.removeItem("scrimmage-new-notice"); } catch { made = null; }
+  if (made) notice(made, "info");
   const mode = status === 200 ? data.mode : "robot";   // without an answer, behave as before (it reports its own errors)
   window.__scrimmage.mode = mode;
   store.appPath = data.display_path || data.path || "";

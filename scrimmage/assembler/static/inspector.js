@@ -203,7 +203,7 @@ export function renderInspector(st) {
   if (part.bench && s.shooter) fs.append(handoffSection(part, s.shooter));
   rerendering = true;
   try { root.replaceChildren(fs); } finally { rerendering = false; }
-  if (switched) root.scrollTop = 0;
+  if (switched) root.parentElement.scrollTop = 0;   // the Inspection section scrolls with it
   restoreRefusedText(root, st);
 
   if (keep) {

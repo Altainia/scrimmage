@@ -91,33 +91,33 @@ flat_plate_cd = 0.0         # source: a test set, zero by definition
 # friction (tread against the disc's polyethylene rim).
 #   CD-BLUE  Chief Delphi, "1114 and 2056's shooter wheels" (2013), quoting McMaster-Carr 2477K36.
 #   CD-PHYS  Chief Delphi, "Shooting Physics" (2013), Sparks333 with Ether's correction.
-# Friction of these treads on polyethylene is not published; the planning ranges are in docs/disc.md, Sources.
+# Friction of these treads on polyethylene is not published; the planning ranges are in docs/command-line/disc.md, Sources.
 
 [wheels.urethane-60a-4in]
 # The 2013 "blue roller": McMaster 2477K36 large-bore urethane drive roller, used by 254, 973, 1114, 2056 and others.
 diameter = 0.1016           # source: CD-BLUE, McMaster 2477K36 "4" Diameter"
 width = 0.0234              # source: CD-BLUE, McMaster 2477K36 "0.92" W"
 durometer = 60.0            # source: CD-BLUE, McMaster 2477K36 "60A Durometer"
-friction = 0.8              # estimate: middle of 0.6-1.0, soft urethane on polyethylene (docs/disc.md, Sources). Not measured.
+friction = 0.8              # estimate: middle of 0.6-1.0, soft urethane on polyethylene (docs/command-line/disc.md, Sources). Not measured.
 
 [wheels.pneumatic-8in]
 # AndyMark 8 in pneumatic wheel (am-0970 class), used on 2013 shooters (Chief Delphi "Disc Lauching Velocity", CD-VEL).
 diameter = 0.2032           # source: CD-PHYS, "8" AndyMark pneumatic" (r = 0.1016 m)
 width = 0.044               # estimate: about 1.75 in tread width for an 8 in AndyMark pneumatic; not checked against a drawing
-durometer = 60.0            # estimate: a rubber tire tread. A tire's stiffness is set by its pressure (10-40 kN/m, docs/disc.md, Sources), not its tread: set [layout] wheel_stiffness for a measured tire.
-friction = 0.75             # estimate: middle of 0.6-0.9, pneumatic rubber tread on polyethylene (docs/disc.md, Sources). Not measured.
+durometer = 60.0            # estimate: a rubber tire tread. A tire's stiffness is set by its pressure (10-40 kN/m, docs/command-line/disc.md, Sources), not its tread: set [layout] wheel_stiffness for a measured tire.
+friction = 0.75             # estimate: middle of 0.6-0.9, pneumatic rubber tread on polyethylene (docs/command-line/disc.md, Sources). Not measured.
 
 # Fence (backing) surfaces ([layout] fence = "<name>"): friction against the disc's rim. Not published for
-# polyethylene; the planning ranges are in docs/disc.md, Sources, taken from Chief Delphi reports of what teams used.
+# polyethylene; the planning ranges are in docs/command-line/disc.md, Sources, taken from Chief Delphi reports of what teams used.
 
 [fence.wedgetop]
-friction = 1.0              # estimate: middle of 0.8-1.2, wedgetop or rough-top tread on polyethylene (docs/disc.md, Sources)
+friction = 1.0              # estimate: middle of 0.8-1.2, wedgetop or rough-top tread on polyethylene (docs/command-line/disc.md, Sources)
 
 [fence.rubber-tape]
-friction = 0.8              # estimate: middle of 0.6-1.0, soft rubber (self-fusing tape, "squishy tape") on polyethylene (docs/disc.md, Sources)
+friction = 0.8              # estimate: middle of 0.6-1.0, soft rubber (self-fusing tape, "squishy tape") on polyethylene (docs/command-line/disc.md, Sources)
 
 [fence.polycarbonate]
-friction = 0.28             # estimate: middle of 0.2-0.35, bare polycarbonate or aluminum on polyethylene (docs/disc.md, Sources)
+friction = 0.28             # estimate: middle of 0.2-0.35, bare polycarbonate or aluminum on polyethylene (docs/command-line/disc.md, Sources)
 
 [fence.ptfe]
-friction = 0.15             # estimate: middle of 0.1-0.2, Delrin or PTFE tape on polyethylene (docs/disc.md, Sources)
+friction = 0.15             # estimate: middle of 0.1-0.2, Delrin or PTFE tape on polyethylene (docs/command-line/disc.md, Sources)

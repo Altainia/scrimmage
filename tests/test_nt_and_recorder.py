@@ -150,7 +150,7 @@ def test_nt_publishes_ball_poses(tmp_path):
 
 
 def test_ground_truth_pose_topic_is_a_pose2d_struct(tmp_path):
-    """Spec D7: robot code (PhotonLib's VisionSystemSim, docs/sensors.md's "Vision in robot code") reads the true pose
+    """Spec D7: robot code (PhotonLib's VisionSystemSim, docs/guide/sensors.md's "Vision in robot code") reads the true pose
     from /MuJoCo/GroundTruthPose as a Pose2d struct."""
     geometry = pytest.importorskip("wpimath")
     srv = ntcore.NetworkTableInstance.create()

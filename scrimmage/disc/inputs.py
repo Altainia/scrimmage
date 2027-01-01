@@ -158,7 +158,7 @@ LAYOUT_KINDS = ("linear", "arc", "pinch")
 SIDES = ("left", "right")
 
 # Guide-rail friction (the plates above and below the disc) when [layout] rail_friction is not given.
-# estimate: middle of 0.2-0.3 for polyethylene sliding on aluminum or polycarbonate rails (docs/disc.md, Sources).
+# estimate: middle of 0.2-0.3 for polyethylene sliding on aluminum or polycarbonate rails (docs/command-line/disc.md, Sources).
 DEFAULT_RAIL_FRICTION = 0.25
 
 # The arc's wrap when [layout] arc_deg is not given. estimate: a quarter turn, between themccannman's 60 degree arc
@@ -274,14 +274,16 @@ def _preset_table(section: str, cls, table: dict, default: str | None) -> object
     for key in table:
         if key not in valid and key != "preset":
             raise DiscConfigError(i18n.t("unknown key '{key}' in [{section}]; valid keys: {keys}",
-                                         key=key, section=section, keys=', '.join(valid + ['preset'])))
+                                         key=key, section=section, keys=', '.join(valid + ['preset'])),
+                                  f"{section}.{key}")
     name = table.pop("preset", default)
     values: dict = {}
     if name is not None:
         known = PRESETS.get(section, {})
         if not isinstance(name, str) or name not in known:
             raise DiscConfigError(i18n.t("[{section}] unknown preset {name}; known {section} presets: {known}",
-                                         section=section, name=repr(name), known=', '.join(known)))
+                                         section=section, name=repr(name), known=', '.join(known)),
+                                  f"{section}.preset")
         values.update(known[name])
     values.update(table)
     missing = [f.name for f in fields(cls) if f.name not in values and f.default is dataclasses.MISSING]
@@ -292,7 +294,7 @@ def _preset_table(section: str, cls, table: dict, default: str | None) -> object
     try:
         return cls(**{k: _coerce(v, hints[k], section, k) for k, v in values.items()})
     except LauncherConfigError as e:
-        raise DiscConfigError(str(e)) from None
+        raise DiscConfigError(str(e), e.key) from None
 
 
 def _number(table: dict, key: str, default=dataclasses.MISSING) -> float | None:
@@ -304,7 +306,7 @@ def _number(table: dict, key: str, default=dataclasses.MISSING) -> float | None:
     try:
         return _coerce(table[key], float, "layout", key)
     except LauncherConfigError as e:
-        raise DiscConfigError(str(e)) from None
+        raise DiscConfigError(str(e), e.key) from None
 
 
 def _spots(value) -> tuple[WheelSpot, ...]:
@@ -367,13 +369,13 @@ def _layout(table: dict, disc: Disc, wheels: Wheels) -> Layout:
                                          layout_table="[layout]", kind_setting="kind = \"pinch\""))
         if "fence" in table and "fence_friction" in table:
             raise DiscConfigError(i18n.t("{layout_table} give fence (a preset) or fence_friction, not both",
-                                         layout_table="[layout]"))
+                                         layout_table="[layout]"), "layout.fence")
         if "fence" in table:
             known = PRESETS.get("fence", {})
             if table["fence"] not in known:
                 raise DiscConfigError(i18n.t("{layout_table} unknown fence preset {fence}; known fence presets: "
                                              "{known}", fence=repr(table['fence']), known=', '.join(known),
-                                             layout_table="[layout]"))
+                                             layout_table="[layout]"), "layout.fence")
             fence = float(known[table["fence"]]["friction"])
         else:
             fence = _number(table, "fence_friction")
@@ -427,13 +429,14 @@ def _check_layout(layout: Layout, disc: Disc, wheels: Wheels) -> None:
     for key in ("fence_friction", "rail_friction"):
         if getattr(layout, key) < 0.0:
             raise DiscConfigError(i18n.t("{layout_table} {key} must be zero or more, not {value}", key=key,
-                                         value=getattr(layout, key), layout_table="[layout]"))
+                                         value=getattr(layout, key), layout_table="[layout]"), f"layout.{key}")
     if layout.channel_length <= 0.0:
         raise DiscConfigError(i18n.t("{layout_table} channel_length must be positive, not {channel_length}",
                                      channel_length=layout.channel_length, layout_table="[layout]"))
     if layout.wheel_stiffness is not None and layout.wheel_stiffness <= 0.0:
         raise DiscConfigError(i18n.t("{layout_table} wheel_stiffness must be positive, not {wheel_stiffness}",
-                                     wheel_stiffness=layout.wheel_stiffness, layout_table="[layout]"))
+                                     wheel_stiffness=layout.wheel_stiffness, layout_table="[layout]"),
+                              "layout.wheel_stiffness")
     if not layout.compression < disc.diameter / 2.0:
         raise DiscConfigError(i18n.t("{layout_table} compression {compression} must be below the disc's radius "
                                      "{radius}", compression=layout.compression, radius=disc.radius,
@@ -474,7 +477,7 @@ def _per_group(raw: dict, section: str, groups: int) -> tuple:
     try:
         return tuple(_build_section(section, _table(section, t)) for t in tables)
     except LauncherConfigError as e:
-        raise DiscConfigError(str(e)) from None
+        raise DiscConfigError(str(e), e.key) from None
 
 
 def parse_setup(raw: dict) -> DiscSetup:
@@ -499,10 +502,10 @@ def parse_setup(raw: dict) -> DiscSetup:
                                          value=getattr(wheels, key), wheels_table="[wheels]"))
     if not 0.0 < wheels.durometer < 100.0:
         raise DiscConfigError(i18n.t("{wheels_table} durometer must be above 0 and below 100, not {durometer}",
-                                     durometer=wheels.durometer, wheels_table="[wheels]"))
+                                     durometer=wheels.durometer, wheels_table="[wheels]"), "wheels.durometer")
     if wheels.friction < 0.0:
         raise DiscConfigError(i18n.t("{wheels_table} friction must be zero or more, not {friction}",
-                                     friction=wheels.friction, wheels_table="[wheels]"))
+                                     friction=wheels.friction, wheels_table="[wheels]"), "wheels.friction")
     if "layout" not in raw:
         raise DiscConfigError(i18n.t("missing {layout_table}: give kind, wheels, compression, channel_length and the "
                                      "fence", layout_table="[layout]"))
@@ -527,7 +530,7 @@ def parse_setup(raw: dict) -> DiscSetup:
         rest = {name: _build_section(name, _table(name, raw.get(name, {})))
                 for name in ("battery", "robot", "feed", "results")}
     except LauncherConfigError as e:
-        raise DiscConfigError(str(e)) from None
+        raise DiscConfigError(str(e), e.key) from None
     feed_keys = ("count", "rate", "rule", "tolerance", "entry_speed", "timeout")
     for key in _table("feed", raw.get("feed", {})):
         if key not in feed_keys:
@@ -558,7 +561,7 @@ def parse_setup(raw: dict) -> DiscSetup:
                 continue
             if isinstance(v, float) and not v > 0.0:
                 raise DiscConfigError(i18n.t("[{section}] {name} must be positive, not {value}",
-                                             section=section, name=f.name, value=v))
+                                             section=section, name=f.name, value=v), f"{section}.{f.name}")
     if not -90.0 < mount.tilt_deg < 90.0:
         raise DiscConfigError(i18n.t("{launcher_table} tilt_deg must be between -90 and 90, not {tilt_deg}",
                                      tilt_deg=mount.tilt_deg, launcher_table="[launcher]"))

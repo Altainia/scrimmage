@@ -111,7 +111,7 @@ public final class ScrimmageConstants {
   // ---- Driving over the 2026 BUMP (scrimmage's 2026-bump range). The speeds are the limits that
   // `scrimmage terrain sweep configs/fastmode_bump.toml --element bump` gives this robot (on 8 cm
   // bumpers): the fastest it takes the bump with no more than 5 cm of air and 30 degrees of tilt,
-  // never tipped or stranded. See docs/terrain.md.
+  // never tipped or stranded. See docs/guide/terrain.md.
   /**
    * The bump autos drive this far straight ahead (m): from 1.5 m before the bump to 1.7 m past it.
    */

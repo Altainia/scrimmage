@@ -123,7 +123,7 @@ def _parse_piece_shape(raw, base_dir: Path, warned: list[str]) -> Piece:
             missing = [k for k in ("stiffness_n", "restitution") if k not in t.t]
             if missing:
                 warned.append(i18n.t("{piece_table} {keys} not given; using the nearest ball preset's ({near}). "
-                                     "Measure your own ball (docs/launcher.md)", keys=" and ".join(missing),
+                                     "Measure your own ball (docs/command-line/launcher.md)", keys=" and ".join(missing),
                                      near=near, piece_table="[piece]"))
                 nums = dict(PRESETS["ball"][near])
         for k in _BALL_KEYS:

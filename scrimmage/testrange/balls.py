@@ -60,7 +60,7 @@ from ..disc.inputs import DEFAULT_AERO, Disc, aero_set
 from ..flexcontact import contact_ids, id_name, n_ids
 from ..launcher import rigid_aero
 from ..launcher.inputs import Air, Ball
-from .build import BALL_BITS, PARK_Z, PARKED_BITS, RangeLayout, kind_piece, rest_pose
+from .build import BALL_BITS, LAUNCHED_BITS, PARK_Z, PARKED_BITS, RangeLayout, kind_piece, rest_pose
 from .pieces import PieceKind
 from .spec import Range
 from .spec import _one_round_kind as one_round_kind
@@ -81,7 +81,8 @@ class BallState(StrEnum):
     (str, Enum) is "BallState.FIELD", so `state == BallState.FIELD` would be wrong."""
     FIELD = "field"     # in play: on the floor or flying
     ROBOT = "robot"     # in the hopper, a stage or the launcher
-    STUCK = "stuck"     # the launcher returned no_contact, no_wheel or jammed (a fitted one: too_slow or none_out)
+    STUCK = "stuck"     # the launcher returned no_contact, no_wheel or jammed (a fitted one: too_slow or none_out),
+                        # or a launched ball never got out of its robot (place's stuck_after)
     SCORED = "scored"
     OUT = "out"         # left the field
     SPARE = "spare"     # an unused slot (or a floor ball with floor balls off)
@@ -96,7 +97,8 @@ OUTCOME = {BallState.FIELD: "on_field", BallState.ROBOT: "held", BallState.STUCK
 class BallLog:
     """What happened to one ball. Floats are NaN and the rest None until set (ball_log() gives None for both)."""
     id: int
-    origin: str                                     # "floor", "preload", "station" or "source" (a [[source]]'s)
+    origin: str                                     # "floor", "preload", "station", "source" (a [[source]]'s) or
+    #                                                 "exit" (out of a goal's exit, after it scored: exits.py)
     fired_t: float = NAN
     robot_pose: tuple[float, float, float] | None = None       # x, y, heading_deg at the exit
     robot_velocity: tuple[float, float, float] | None = None   # vx, vy, omega deg/s at the exit
@@ -200,7 +202,8 @@ class Balls:
         self.goal_counts: dict[str, int] = {}
         self.fired = 0                                  # balls the launcher has launched
         self._released = np.full(n, -np.inf)            # sim time of each ball's last place()
-        self._full_bits_at = np.full(n, np.inf)         # sim time a placed ball's bits become BALL_BITS
+        self._full_bits_at = np.full(n, np.inf)         # sim time a placed ball's bits become BALL_BITS, once clear
+        self._stuck_at = np.full(n, np.inf)             # sim time one still not clear then is taken out of play
         self._next_due = math.inf                       # at most the earliest of those
         self._flight = [0.5 * air.density * (math.pi * r * r) for r in self._r_list]     # each ball's 1/2 rho A
         self.clear()
@@ -307,6 +310,7 @@ class Balls:
         self.fired = 0
         self._released[:] = -np.inf
         self._full_bits_at[:] = np.inf
+        self._stuck_at[:] = np.inf
         self._next_due = math.inf
         for i in range(self.n):
             self.park(i)
@@ -373,11 +377,13 @@ class Balls:
         self.set_state(i, BallState.FIELD)
 
     def place(self, i: int, pos, vel, ang_vel, bits: dict, full_bits_after: float | None = None,
-              quat=None) -> None:
+              quat=None, stuck_after: float | None = None) -> None:
         """Release ball i at `pos` with velocity `vel` and angular velocity `ang_vel` (both in the world): it is in
         play (`field`), turned to `quat` (w, x, y, z; unturned when None, so its body frame is the world's), and its
         first hit and apex are tracked, read against the nearest goal's rim. With `full_bits_after` its `bits` give
-        way to BALL_BITS that many seconds on (a launched ball clearing its robot)."""
+        way to BALL_BITS that many seconds on, or as soon after that as it overlaps nothing BALL_BITS would add (a
+        launched ball clearing its robot); one still overlapping `stuck_after` seconds on is taken out of play,
+        `stuck` (never, when None)."""
         d = self.data
         if quat is None:
             d.qpos[self._q[i]] = [*pos, 1.0, 0.0, 0.0, 0.0]
@@ -390,12 +396,14 @@ class Balls:
             d.qvel[self._v[i]] = [*vel, *(rot.reshape(3, 3).T @ np.asarray(ang_vel, dtype=float))]   # body frame
         self._bits(i, bits)
         self._full_bits_at[i] = np.inf if full_bits_after is None else d.time + full_bits_after
+        self._stuck_at[i] = np.inf if stuck_after is None else d.time + stuck_after
         self._next_due = min(self._next_due, float(self._full_bits_at[i]))
         self.set_state(i, BallState.FIELD)
         self.mark_released(i)
 
     def restart_log(self, i: int, origin: str = "source") -> None:
-        """Ball i's log starts over (a ball a [[source]] makes again: testrange/recycle.py), from `origin`: nothing
+        """Ball i's log starts over (a ball a [[source]] makes again: testrange/recycle.py; one out of a goal's exit:
+        testrange/exits.py, origin "exit"), from `origin`: nothing
         fired, scored or tracked yet (its state, and so its outcome, is the caller's to set). The goal counts stay, and
         so does the log it replaces, in `retired` (unless nothing had happened to it yet), for the points and the
         report's ball table, and its row in `retired_rows` (nothing changes a retired log)."""
@@ -590,17 +598,13 @@ class Balls:
 
     def after_step(self, prev_pos: np.ndarray) -> list[tuple[int, str]]:
         """After mj_step (prev_pos: the (n, 3) centers before it): parked balls back in their places; released balls'
-        first hit and apex; scoring (the ball parked, `scored`); balls off the field (parked, `out`). The step's
-        (ball, "scored" | "out") events."""
+        first hit and apex; launched balls clearing their robot (one that never does is parked, `stuck`); scoring (the
+        ball parked, `scored`); balls off the field (parked, `out`). The step's (ball, "stuck" | "scored" | "out")
+        events."""
         d = self.data
+        events: list[tuple[int, str]] = []
         if self._next_due <= d.time + 1e-12:
-            due = np.flatnonzero(self._full_bits_at <= d.time + 1e-12)
-            if len(due):
-                self._full_bits_at[due] = np.inf
-                due = due[self.field[due]]
-                if len(due):
-                    self._bits(due, BALL_BITS)
-            self._next_due = float(self._full_bits_at.min())
+            events += self._clear_robot()
         # A parked ball touches nothing, so it falls; put back each one that's awake. One asleep (MuJoCo's sleeping)
         # was put back at rest the step it fell asleep and hasn't moved since: writing it again changes nothing.
         parked = np.flatnonzero(~self.field & (d.tree_asleep[self._trees] < 0))
@@ -610,10 +614,9 @@ class Balls:
             self._bits(parked, PARKED_BITS)
         f = self._in_play()
         if not len(f):
-            return []
+            return events
         now = self._qpos[f, :3]
         self._track(f, now)
-        events: list[tuple[int, str]] = []
         # Only the awake balls can score or leave: a sleeping one hasn't moved since it was last checked. They are few
         # (balls in flight, and those the robot disturbs), so they are worked out one by one in Python floats.
         awake = d.tree_asleep[self._trees[f]] < 0
@@ -652,6 +655,43 @@ class Balls:
                 self.park(i)
                 events.append((i, "out"))
         return events
+
+    def _clear_robot(self) -> list[tuple[int, str]]:
+        """The launched balls whose LAUNCHED_BITS are due: each that overlaps nothing BALL_BITS would add gets them,
+        so it never starts a contact deep inside a geom (the solver would throw it out); the others wait, checked
+        again every step, until their `_stuck_at`, when they are parked, `stuck`. The (ball, "stuck") events."""
+        d, m = self.data, self.model
+        due = np.flatnonzero(self._full_bits_at <= d.time + 1e-12)
+        self._full_bits_at[due[~self.field[due]]] = np.inf
+        due = due[self.field[due]]
+        events = []
+        if len(due):
+            def hits(bits):
+                return ((m.geom_contype & bits["conaffinity"]) | (m.geom_conaffinity & bits["contype"])) != 0
+            ignored = np.flatnonzero(hits(BALL_BITS) & ~hits(LAUNCHED_BITS))     # the robot's
+            for i in due.tolist():
+                if not self._overlaps(i, ignored):
+                    self._full_bits_at[i] = np.inf
+                    self._bits(i, BALL_BITS)
+                elif d.time >= self._stuck_at[i] - 1e-12:
+                    self.log[i].last_pos = tuple(self._qpos[i, :3].tolist())
+                    self.set_state(i, BallState.STUCK)
+                    self.park(i)
+                    events.append((i, "stuck"))
+        self._next_due = float(self._full_bits_at.min())
+        return events
+
+    def _overlaps(self, i: int, geoms: np.ndarray) -> bool:
+        """Whether piece i is inside one of `geoms`, by their poses as MuJoCo last placed them (its own geoms' too,
+        from the same step's start)."""
+        d, m = self.data, self.model
+        for g in self._slot_geoms[i].tolist():
+            apart = d.geom_xpos[geoms] - d.geom_xpos[g]
+            near = geoms[np.einsum("ij,ij->i", apart, apart) <= (m.geom_rbound[geoms] + m.geom_rbound[g]) ** 2]
+            # a negative distance is a penetration; past distmax (1 mm) it answers distmax
+            if any(mujoco.mj_geomDistance(m, d, g, other, 0.001, None) < 0.0 for other in near.tolist()):
+                return True
+        return False
 
     def _track(self, f: np.ndarray, now: np.ndarray) -> None:
         """First hit and apex of the in-play balls `f` (centers `now`) released in the last TRACK_S."""

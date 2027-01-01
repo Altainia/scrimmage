@@ -1,6 +1,6 @@
 # The launcher model's hooded example (examples/launcher/hooded.toml), rebuilt on the bench from plain shapes: a
 # 4 in. wheel on a Kraken at 4000 rpm, a polycarbonate hood squeezing a 2020 Power Cell 0.21 of its diameter.
-# It is the bench's reference check against the launcher model (docs/bench.md).
+# It is the bench's reference check against the launcher model (docs/reference/bench.md).
 #
 #   scrimmage bench run examples/bench/hooded.toml
 #

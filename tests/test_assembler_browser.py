@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from browser_harness import GL_ARGS, _unavailable, browser, close_context, page_units  # noqa: F401  (the fixture; see there)
+from deadline_plugin import at_deadline
 
 pytestmark = pytest.mark.browser
 
@@ -59,7 +60,15 @@ class Server:
             self.proc.kill()
 
 
+    @classmethod
+    def kill_all(cls):
+        """Kill every one still running at once (a browser test's deadline: the run ends right after)."""
+        for s in list(cls.running):
+            s.proc.kill()
+
+
 atexit.register(lambda: [s.stop() for s in list(Server.running)])
+at_deadline(Server.kill_all)   # the deadline's os._exit skips atexit
 
 
 @pytest.fixture
@@ -1502,11 +1511,17 @@ def test_the_inspector_of_a_bench_idea(make_page, tmp_path):
     assert page.locator("#inspector .slot").count() == 1
     assert page.inner_text("#inspector .slot .field-label").startswith("roller")
     assert page.is_checked("#insp-handoff-none")
+    # CI (a slow runner): the long poll brought the hand-off's new state before the edit's answer, and the notice
+    # that follows the answer wasn't there yet. The hand-off's answer is held back here so that order happens each run
+    page.evaluate("""() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o);
+      if (String(u).includes('/api/robot/edit') && String(o && o.body).includes('"handoff"'))
+        await new Promise(z => setTimeout(z, 800));
+      return r; }; }""")
     v = page.evaluate("__scrimmage.state.version")
     page.check("#insp-handoff-feeds")
     page.wait_for_function(f"__scrimmage.state.version > {v}")
     page.wait_for_function("__scrimmage.state.shooter && __scrimmage.state.shooter.intake_part === 'tray'")
-    assert "[shooter.intake]" in page.inner_text("#notices")
+    page.wait_for_function("document.querySelector('#notices').textContent.includes('[shooter.intake]')")
     assert page.is_checked("#insp-handoff-feeds")
     # the weight: a new value is written, an empty box removes the key
     v = page.evaluate("__scrimmage.state.version")

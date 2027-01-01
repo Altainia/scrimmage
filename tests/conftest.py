@@ -12,6 +12,14 @@ pytest_plugins = ["shard_plugin", "deadline_plugin"]
 
 
 def pytest_configure(config):
+    # every child Python the tests start (`python -m scrimmage edit` and the like, in a temp folder) imports this
+    # checkout's scrimmage: without this a pytest started with no PYTHONPATH gave them the venv's editable install,
+    # which may be another checkout's (a worktree sharing a venv), so a browser test drove another version's page
+    from pathlib import Path
+    root = str(Path(__file__).resolve().parent.parent)
+    path = os.environ.get("PYTHONPATH", "")
+    if root not in path.split(os.pathsep):
+        os.environ["PYTHONPATH"] = os.pathsep.join(p for p in (root, path) if p)
     # every editor the tests start (in this process or as `scrimmage edit` subprocesses) keeps its recent list in a
     # scratch file, never the user's own start page
     if "SCRIMMAGE_RECENT" not in os.environ:
@@ -31,13 +39,13 @@ def pytest_configure(config):
     os.environ["SCRIMMAGE_FIRST_RUN"] = "0"
     config.addinivalue_line("markers", "java: needs the WPILib 2027 JDK (25) and Gradle (skipped when SCRIMMAGE_SKIP_JAVA=1)")
     config.addinivalue_line("markers", "vendor(name): needs a vendor library that has no WPILib 2027 release yet (skipped)")
-    config.addinivalue_line("markers", "real_ds: talks to the FRC Driver Station socket (skipped: checked by hand with the FRC Driver Station 2027, docs/driver-station.md)")
+    config.addinivalue_line("markers", "real_ds: talks to the FRC Driver Station socket (skipped: to be checked by hand with the FRC Driver Station 2027, issue #301)")
     config.addinivalue_line("markers", "network: downloads from the internet (skips itself if the download fails)")
     config.addinivalue_line("markers", "freecad: needs headless FreeCAD (skipped when SCRIMMAGE_SKIP_FREECAD=1 or none is found)")
     config.addinivalue_line("markers", "browser: drives the assembler in headless Chromium via Playwright (skipped when SCRIMMAGE_SKIP_BROWSER=1, or without playwright / a Chromium)")
     config.addinivalue_line("markers", "inventor: drives the running Autodesk Inventor (skipped when SCRIMMAGE_SKIP_INVENTOR=1, no Inventor 2025+ is installed, or none is running)")
     config.addinivalue_line("markers", "realtime: the robot runs at wall-clock speed (Phoenix 6, fast mode) or the test asserts wall-clock pacing; rerun twice on CI (SCRIMMAGE_RERUN_FLAKY=1)")
-    config.addinivalue_line("markers", "nt_any_address: its robot program serves NetworkTables on every address, not on $SCRIMMAGE_NT_HOST (no lockstep extension, no Java agent): on a shared network tools/test_local.py runs it alone, at the end")
+    config.addinivalue_line("markers", "nt_any_address: its robot program serves NetworkTables on every address, not on $SCRIMMAGE_NT_HOST (the Java probe without the agent; scrimmage moves every RobotPy program): on a shared network tools/test_local.py runs it alone, at the end")
     config.addinivalue_line("markers", "freecad_gui: opens the FreeCAD GUI on this desktop (skipped unless SCRIMMAGE_FREECAD_GUI=1)")
 
 

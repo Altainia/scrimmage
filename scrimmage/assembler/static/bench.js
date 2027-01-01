@@ -47,7 +47,7 @@ export const bench = {
   examples: [],      // /api/app/state examples (stems)
   pick: null,        // a file clicked in the strip (local only), or null to follow the server's stage
   pickResult: null,  // the id of a result card (state.results) clicked in the strip (local only), or null
-  result: null,      // the sweep or compare the stage shows in place of an idea's run (one of state.results), or null
+  result: null,      // the sweep, compare or kept run the stage shows in place of an idea's run (one of state.results), or null
   resultShown: false,  // !!result
   shown: null,       // the file on stage
   idea: null,        // /api/bench/idea for `shown` ({file, own, included, merged})

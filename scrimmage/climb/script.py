@@ -1,4 +1,4 @@
-"""A climb script: the steps `climb run` plays (docs/climbing.md, "Scripts").
+"""A climb script: the steps `climb run` plays (docs/guide/climbing.md, "Scripts").
 
 A script is TOML: an optional `goal` (a level of the range's `[climb] levels`), optional `[limits]` and a list of
 `[[step]]`s. Each step, in order:

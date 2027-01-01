@@ -29,7 +29,9 @@ App (`/api/app/*`; in every mode):
   GET  /api/app/state              -> {mode: start|robot|bench|part|measure, path, display_path, test, recent: [{path,
         kind: robot|scenario|test|measure|session|import, t}] (newest first, see recent.py), examples: [stems of examples/bench/*.toml],
         needs_folder: "cad"|"code"|null, back: {path, display_path}|null, measure_kinds: [{kind, tests: [title]}]
-        (what "Measure something" offers: file.KIND_TESTS, each test by its form's title)}. back: in part mode, the robot config (or
+        (what "Measure something" offers: file.KIND_TESTS, each test by its form's title), folder, session_folder}.
+        folder: where the New forms start (the open file's folder; an open session folder itself), session_folder:
+        where a new idea session does (beside an open session, else as folder); null with nothing open. back: in part mode, the robot config (or
         scenario) that was open when an import made for it was opened (its import file in that robot's parts/, as the
         library's Import CAD... makes it): "Back to the robot" opens it again; null otherwise. path is the opened
         file (the scenario in scenario mode, the test with a test open), session folder,
@@ -60,6 +62,8 @@ App (`/api/app/*`; in every mode):
         progress, or this editor's bench job (below) is queued or running (never because another process, the
         agent or the CLI, holds the session's run lock). Every version keeps counting up across the switch, so
         open long polls return; the page reloads itself after it. Opening remembers the path in the recent list (a bench file as its folder).
+  POST /api/app/mkdir              -> body {dir, name}: Browse's New folder; makes the one folder `name` (no / or \\)
+        in `dir`; {ok, path}. 400 when it exists or `dir` isn't a folder.
   POST /api/app/handover           -> body {path, open_browser, inventor}: another `scrimmage edit` on the part open
         here (`path`, its import file or plugin part folder, as running.py's registry has it). The source is read
         again first (import mode, as /api/part/reimport). Read: {ok: true}; then the part state's `sent` {count,
@@ -67,15 +71,16 @@ App (`/api/app/*`; in every mode):
         and open_browser, the browser opens on this server (at most once per OPEN_AGAIN s). Not read: 200 {ok:
         false, error} (the reason; the part's state shows its error, `sent` stays). 409 when that part isn't open
         here.
-  POST /api/app/new                -> body {kind: robot|scenario|session|measure|import, path, template?, robot?,
-        measure?}: writes a robot config from a template (template: swerve|swerve-rev|differential), a scenario for
+  POST /api/app/new                -> body {kind: robot|scenario|session|measure|import, path, folder?, template?,
+        robot?, measure?}: `path` is relative to `folder` (default: the working directory) and may start with folders;
+        missing ones are made. writes a robot config from a template (template: swerve|swerve-rev|differential), a scenario for
         the robot config `robot` (its `config` relative to the scenario's folder), a measurement file (kind measure:
         `measure` is ball|friction|launcher|cylinder, the file the starter for its first test, forms.starter_toml;
         .measure.toml is added to a name without it) or makes the session folder, then opens it as /open does. kind import ("New part from CAD"): path is the Browse-picked source (a CAD file, or a folder of STL/OBJ
         files), referenced in place; its import file goes in parts/ next to it, or in the parts/ folder next to the
         robot config `robot` when given (an existing one naming that source is opened); 400 when path isn't a CAD
         file or such a folder.
-        A robot or scenario path without .toml gets it. {ok: true}; 400 for an existing path, a bad kind or
+        A robot or scenario path without .toml gets it. {ok: true, made: [folders made]}; 400 for an existing path, a bad kind or
         template, or a `robot` that isn't a robot config; 409 as for open. The templates write no start_pose
         (the robot code panel asks where the robot starts). A scenario's `config` is written as `{cad}/...` (or
         `{code}/...`) when a team folder holds the robot config but not the scenario.
@@ -162,7 +167,7 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
   POST /api/bench/undo, /api/bench/redo -> body {file, version}; as edit (nothing to undo: 200 {ok: false}).
   GET  /api/bench/other_ideas      -> {ideas: [{path, name, session}]}: the ideas of the recent idea sessions but
         this one (at most 6 sessions), for New idea's "a copy of".
-  POST /api/bench/new_idea         -> body {name, author?, idea?, example? (a stem from /api/app/state's examples)
+  POST /api/bench/new_idea         -> body {name, author?, idea?, example? (one of /api/app/state's examples)
         or copy_of? (an idea's file in this session, or the path of one other_ideas lists)}: a new bench file named from `name` (lower case, made unique),
         from the blank bench, the example or a copy of the idea, with [bench] name, author and idea set; it goes on
         stage. {ok: true, file}; 200 {ok: false, errors} for no name, an unknown example or idea, or both given.
@@ -205,14 +210,20 @@ Bench (`/api/bench/*`; 404 unless an idea session is open). `file` is an idea's 
   POST /api/bench/compare          -> body {files: [two or more different ideas]}: as `bench compare` (the first
         idea's piece, each idea's own feed); compare.csv and compare.png in a new dated folder in <folder>/compare-results/ (as a sweep's). {ok: true, id}; 200
         {ok: false, errors} as for run.
-  POST /api/bench/remove_result    -> body {id: a kept result's id}: takes that sweep or compare off the list (a
+  POST /api/bench/keep_run         -> body {file, run: the idea's latest.run, name?: at most 80 characters}: copies
+        that run's results into a new dated folder, <folder>/<stem>-kept/<YYYYMMDD-HHMMSS>[-n]/, and lists it (a
+        "keep" log event) among the state's `results` (kind "keep", with label, headlines, numbers, gif; never the
+        `result`). No limit on how many. {ok: true, already} (already: that run was kept before, nothing copied);
+        200 {ok: false, errors} when the run isn't the latest any more, or didn't finish; 409 while anyone holds the
+        run lock. Each latest has run, keepable and kept.
+  POST /api/bench/remove_result    -> body {id: a kept result's id}: takes that sweep, compare or kept run off the list (a
         "remove" event in the session log, so it no longer counts toward the 10) and deletes its folder when it is
         its own (a dated folder the page made); a terminal's or the agent's folder is left. {ok: true, deleted};
         404 for an id that isn't a kept result (only kept results' folders can be deleted); 409 while a job runs.
   POST /api/bench/gallery          -> body {}: as `bench gallery` on the folder; writes <folder>/gallery.html.
         {ok: true, id}.
-        Jobs run one at a time, in order, on one worker thread of this editor, each holding the editor's
-        simulation lock and the session folder's run lock (shared with the agent and the CLI): while another
+        Jobs run one at a time, in order, on one worker thread of this editor (beside a drive session, a
+        scenario run or a test run), each holding the session folder's run lock (shared with the agent and the CLI): while another
         process holds the run lock the job stays queued (the state's lock says who). A finished job is in the
         session log (source "page"), so it reaches the ideas' latest (a run) or the session's result (a sweep
         or compare) the same way an agent's does, before the job shows as done.
@@ -316,10 +327,30 @@ Robot (`/api/robot/*`):
         read-only with the reason. The version keeps counting up when the robot document is replaced.
         scenario_open: true when the opened file is a scenario (the page then shows the Scenario tab). range: the
         config's [range] file as written (null: the plain field).
+        inspection: null without an [inspection] section (or while the robot doesn't load), else {season, reason,
+        lines: [{key, rule, measured, limit, over, estimate, text}] (SI; text in the Units and Language settings),
+        over: [the warnings for what is over], report: [the lines `scrimmage inspect` prints]}.
+        inspection_settings: [inspection] as written, {present, season, battery_mass, bumper_mass (kg; null when left
+        out), seasons (newest first), field_season (the season with none set), defaults: {battery_mass, bumper_mass}
+        (the estimates)}; null while the file doesn't parse.
+        shooter_settings: the Shooter section's [shooter] (shooter_edits.settings): {present, editable, launchers
+        [{name, kind}], spinners, rollers, mounts, intake_default_speed, ball_diameter, and with a [shooter]: kind,
+        part, hopper {capacity, default}, stages [{name, part, path_length}], intake ({part, at, pos, size, rate,
+        min_surface_speed} or null), beam_breaks [{at, fraction, lane, dio, active_low}], lanes (a count), read_only
+        [{key, text}], intake_part, launcher_part, launcher (the launcher's settings: source inline|setup|fit,
+        sources, setup, fit, file_values, file_error, inline, sections, keys, wheel_keys, lane_positions,
+        lanes_editable, inlets, presets, preset_values, defaults, key_defaults; see shooter_edits.settings)} (null
+        for a key left out); null while the file doesn't parse. A robot whose only errors are on [shooter]/setup or
+        [shooter]/fit (that file gone or broken) isn't read-only: the Shooter section repoints it.
   GET  /api/robot/view             -> model_view of the current world (com: the robot's CG in the world, for the 3D
         view's CG marker), or {} when read-only/invalid. A robot with a Bench idea part also has ideas: [{instance,
         boxes: [{kind: "inlet"|"outlet", name, size (half sizes, m), pos, quat (world, start pose), mover, lpos,
         lquat (in the mover's frame, as a geom's)}]}], inlets first; a robot without one has no ideas key.
+        A robot with a [shooter.intake] also has intake_zone: {pos, quat, size (full, m), origin, axes (its mount's
+        frame)} in the world at the start pose (app_robot._intake_zone); one without has no intake_zone key.
+        A ball shooter on a stock launcher part also has launcher_marks: {origin, axis, up, lanes, wheels (null for a
+        roller or a Bench fit), roller, width, ball_diameter, wheel_diameter} in the world at the start pose
+        (app_robot._launcher_marks); one without has no launcher_marks key.
   GET  /api/robot/library          -> {stock, folders, ideas}; folders lists each part folder (a folder holding part.toml)
         in the config's directory, in its parts/ subfolder, and in any added folders, once each: {name, path,
         slots, mounts, error, cad} (cad: {import_id, part, attach} from its import-origin.toml when it was built
@@ -358,6 +389,22 @@ Robot (`/api/robot/*`):
                 names stay. Field error practice (another mode, or a robot not on the 2026 field)
         battery {nominal_voltage?, resistance?}   [battery] (V, ohm); null removes the key (the default);
                 field errors battery/nominal_voltage (a number above 0), battery/resistance (0 or more)
+        inspection {on} or {key, value}   [inspection]: on adds the (empty) section or removes it with what it holds;
+                key season / battery_mass / bumper_mass (kg), null removes it and keeps the section. Field errors
+                inspection/on, inspection/<key>
+        shooter {action, ...}   [shooter] (shooter_edits.apply): add {part}, remove, set {key, value} or {values:
+                {key: value}} (hopper.capacity, stage.<i>.<name|part|path_length>, intake.<key>,
+                beam_break.<i>.<key>, lanes, setup, fit (a path, written relative to the robot file), wheels.<key>,
+                hood.<key>, air.<key>, layout.<key>, <section>.custom = true (a preset's values written, the preset
+                removed); null removes the key), source {to: inline|setup|fit, path} (where the launcher's settings
+                come from: fit removes setup, [shooter.wheels] and [shooter.hood]; setup keeps what is written as
+                overrides; inline writes a setup file's values under what is written, a fit's Add a shooter
+                starters), add_stage, remove_stage {index}, move_stage {index, to}, add_intake, remove_intake,
+                add_beam, remove_beam {index}. Field errors [shooter]/<key path> (the loader's too; lanes.<i>),
+                [shooter]/section
+        match {key, value}   a [match] key of the robot config (station / fms / timer / auto_seconds /
+                teleop_seconds), the robot code panel's Match settings; null removes it, and the table with its last
+                key. Field errors match and match.<key>; a value the loader refuses is its error, nothing written
         match_devices {matches: {slot: device}}   points each slot's ID (in its part's `ids`) at a device the robot code
                 made: slot as the device check names it ("fl.drive", "fl.drive[1]" for one motor of a list), device as
                 its rows' suggest_ids give it ("TalonFX:3", "TalonFX:3@CAN_S2" when the robot code uses several CAN
@@ -398,7 +445,7 @@ Robot (`/api/robot/*`):
         against the config's directory (~ is expanded); it must be an existing directory (else 400).
         Returns {ok: true}.
   GET  /api/robot/code             -> {folder, display_folder, cwd, problem, problem_text, info, checks, start,
-        battery, build_failed}: the
+        battery, match, build_failed}: the
         robot code panel. cwd is [robot_program] cwd as written (null without a [robot_program]); folder the
         absolute folder it names (display_folder relative to the working directory when under it), null when
         there is no program or a team folder isn't set. problem says why the code can't be used (an unset team
@@ -418,6 +465,8 @@ Robot (`/api/robot/*`):
         wall": the half of the field x is in, the wall within 45 deg of the heading, else "a side wall"; "Not
         picked yet")}. picked: the file has [robot] start_pose or [range] start. battery: {nominal_voltage,
         resistance (as written, null when left out), defaults: {nominal_voltage: 12.0, resistance: 0.02}}.
+        match: {station, fms, timer, auto_seconds, teleop_seconds (as written, null when left out), defaults (the same
+        keys, driverstation.MatchSettings's), stations}.
   POST /api/robot/code             -> body {folder, version?}: detects the robot project there (relative to the
         working directory, ~ expanded) and writes [robot_program] command and cwd (robotcode.program_table; its
         other keys stay; cwd as `{code}/...` when a team folder holds it but not the robot file, else relative) as
@@ -572,8 +621,9 @@ Test (`/api/test/*`; 404 "no test is open" unless a test is open, except /api/te
   GET  /api/test/run/<id>          -> (<id>: "004", "sweep-002/003", "spread-001/002") result.json's fields plus id,
         signals and lines (the goal and air sentences `scrimmage test` prints); /view -> view.json; /motion -> motion.bin (application/octet-stream); 404 for a run that isn't
         kept.
-  POST /api/test/new               -> body {robot?, from_part?} (default: the open robot): writes <robot
-        stem>.test.toml next to it (<stem>-2.test.toml ... when taken) and opens it as /api/app/open does. Its
+  POST /api/test/new               -> body {robot?, folder?, from_part?} (default: the open robot): writes <robot
+        stem>.test.toml in `folder` (default: next to the robot; made when missing) (<stem>-2.test.toml ... when
+        taken) and opens it as /api/app/open does, answering {ok, made: [folders made]}. Its
         blocks are the starter blocks
         (test_session.starter_blocks: with a grabber on a field with rods, close its jaws at 4 V, lift with its arm,
         wait up to 10 s for a held piece and expect it held through 2 s; on a field with a station, its station_starter; else drive 0.3 m when the robot
@@ -613,11 +663,14 @@ docstring gives the file's JSON (`file`):
   GET  /forms/<test>.html          -> the test's printable blank form (forms.form_html); like the static files it
         needs no token, so a plain link opens it. 404 for a test that isn't one.
 
-Live (`/api/live/*`; one simulation at a time: a drive session, a scenario run, a bench job or a test run):
+Live (`/api/live/*`; a drive session, a scenario run, a bench job and a test run may run at once, each one at a time;
+a simulation that runs alone (the FRC Driver Station app, Phoenix 6 devices) waits for no other and none starts
+beside it: scrimmage.simslots):
   GET  /api/live/info              -> {port, status, run_active, can_start, start_problem, start_picked,
         real_ds_default, station_default}: port is the stream's
         WebSocket port; status is the session's {state: idle|starting|running|paused|stopped|error, error, config,
-        t, mode, chosen_mode, enabled, paused, speed, speed_locked, recording, pokes, can_save, match, stations} (mode
+        t, mode, chosen_mode, enabled, paused, speed, speed_locked, recording, pokes, can_save, match, stations,
+        nt_address} (nt_address: where the robot program serves NetworkTables while live, else null; mode
         is the effective mode, "disabled" while not enabled; chosen_mode is the one Enable runs; match is the
         session's {station, fms, timer, auto_seconds, teleop_seconds, game_data} with game_data the Drive tab's box,
         null before the session runs; stations lists the six); run_active is true while a
@@ -649,8 +702,8 @@ Live (`/api/live/*`; one simulation at a time: a drive session, a scenario run, 
         errors: [{field: "live/unsaved", message}]} when the last session left a recording that was never saved
         (the page asks, then starts again with discard_recording: true, which drops it); a recording counts as
         saved after a successful save_recording, until the next record_start. 400 when discard_recording isn't
-        true or false; 409 while a scenario run is in progress ("a scenario run is in progress") or a session is
-        already live. Starting a run while live is 409 too.
+        true or false; 409 while a session is already live. A session that can't start beside another
+        simulation on this computer (one of them runs alone) ends in state error, whose error says why.
   POST /api/live/stop              -> {ok: true}; ends the session (also during the robot program's start-up).
         Closing the editor ends it the same way.
   POST /api/live/save_recording    -> body {path, overwrite?}: writes the recording as a scenario (NAME.toml and
@@ -783,7 +836,7 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
         self._runs_cond = threading.Condition()
         self._httpd: _Server | None = None
         self._thread: threading.Thread | None = None
-        # one simulation at a time: a drive session or a scenario run; both stream to the page through the hub
+        # a drive session and a scenario run may run at once; both stream to the page through the hub
         self.simlock = SimLock()
         self.hub = StreamHub(self.token, lambda: self.port, self._live_message, self._live_client_gone)
         self.live = LiveManager(self.simlock, self.hub.publish, frame_period=FRAME_PERIOD, state_period=STATE_PERIOD)

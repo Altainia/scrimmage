@@ -4,7 +4,7 @@
 #
 # Copy this file to .github/workflows/scrimmage.yml in your robot repository. It expects the layout the guides make:
 # sim/robot.toml and sim/scenarios/*.toml. Delete the two steps marked "Java robots only" for a RobotPy robot.
-# CTRE robots run in real time unless their robot file is a fast-mode one (docs/fast-mode.md): fast mode is quicker
+# CTRE robots run in real time unless their robot file is a fast-mode one (docs/command-line/fast-mode.md): fast mode is quicker
 # and repeats exactly, which suits CI.
 name: Scrimmage
 

@@ -47,7 +47,9 @@ const MAX_AXES = 12, MAX_BUTTONS = 32, MAX_POVS = 12;   // what the server takes
 const MODES = ["teleop", "auto", "utility"];
 const RTF_WINDOW = 1000;          // ms of wall time the real-time factor is measured over
 const MODE_SETTLE = 1000;         // ms a mode sent from this page outranks an older chosen_mode from the server
-const MATCH_CONTROLS = { station: "#drive-station", fms: "#drive-fms", timer: "#drive-timer", game_data: "#drive-game-data" };
+const MATCH_CONTROLS = { station: "#drive-station", fms: "#drive-fms", timer: "#drive-timer", game_data: "#drive-game-data",
+                         auto_seconds: "#drive-auto_seconds", teleop_seconds: "#drive-teleop_seconds" };
+const LENGTHS = { auto_seconds: () => t("Auto length"), teleop_seconds: () => t("Teleop length") };
 // What is off while the FRC Driver Station app drives, and why (the tooltips); the server refuses these commands too.
 const realDsWhy = () => t("The FRC Driver Station app is driving: use it instead");
 const realDsNoPause = () => t("The FRC Driver Station runs the robot in real time, so it can't be paused");
@@ -421,6 +423,18 @@ function sendMatch(key, value) {
   if (cmd("match", { [key]: value })) drive.matchSent[key] = { value, at: performance.now() };
 }
 
+// A length box: a positive number of seconds goes to the session (it counts from the next time the phase starts);
+// an empty box, or anything else, gets the session's length back and nothing is sent.
+function sendLength(key, el) {
+  const v = Number(el.value), label = LENGTHS[key]();
+  if (!el.validity.badInput && el.value.trim() !== "" && v > 0) { sendMatch(key, v); return; }
+  if (el.validity.badInput) notice(t("{label} must be a number", { label }), "warn");
+  else if (el.value.trim() !== "") notice(t("{key} must be a positive number of seconds, not {value}", { key: label, value: el.value }), "warn");
+  const m = isLive(drive.state) && drive.state.match;
+  const sent = drive.matchSent[key];
+  el.value = sent ? sent.value : m ? m[key] : "";
+}
+
 // The station the next Start begins at: the one picked, else the config's.
 const chosenStation = () => drive.stationChoice || drive.stationDefault;
 
@@ -456,6 +470,7 @@ function renderMatch(s) {
     if (drive.view) drive.view.setStation(viewStation(s));
     $("#drive-fms").checked = !!m.fms;
     $("#drive-game-data").value = shown ? m.game_data : "";
+    for (const key of Object.keys(LENGTHS)) $(MATCH_CONTROLS[key]).value = "";   // the app times its own match
     return;
   }
   $("#drive-timer").indeterminate = false;
@@ -548,6 +563,7 @@ function render() {
   $("#drive-stop").disabled = !active;
   guarded(renderStatus, s);
   guarded(renderBanner);
+  guarded(renderWarnings, s);
   guarded(renderPractice);
   guarded(renderSource, s);
   guarded(renderControls, s, live, active);
@@ -626,6 +642,8 @@ function renderHud(s) {
   const match = live && s.readouts && s.readouts.match;
   if (match && (match.timer || s.real_ds) && match.match_time >= 0) items.splice(3, 0, h("span", { class: "hud-item", text: t("match {time} s", { time: match.match_time.toFixed(1) }) }));
   if (drive.started && !drive.connected) items.push(h("span", { class: "hud-item hud-bad", text: t("reconnecting…") }));
+  // where the robot program serves NetworkTables: each simulation on this computer has an address of its own
+  if (live && s.nt_address) items.push(h("span", { class: "hud-item hud-nt", title: t("Point a dashboard here: each simulation running on this computer has its own NetworkTables address (port 5810)"), text: t("NetworkTables {address}", { address: s.nt_address }) }));
   $("#drive-hud").replaceChildren(...items);
 }
 
@@ -656,6 +674,27 @@ function renderDeviceLine(d) {
   if (!bad) { el.replaceChildren(); return; }
   el.replaceChildren(h("strong", { text: tn("{count} device doesn't match the model", "{count} devices don't match the model", bad) }), ": ",
     h("button", { type: "button", class: "linklike", onclick: async () => (await import("./code.js")).showDevices() }, t("see Robot code")));
+}
+
+// The session's warnings (the robot not listening for the Driver Station, Phoenix 6 devices in fast mode, the
+// world's own), in the server's words and order: the newest ones, with the earlier ones folded above them. Redrawn
+// only when they change, so what is folded out stays out.
+const WARNINGS_SHOWN = 3;
+let warningsDrawn = "";
+function renderWarnings(s) {
+  const list = s.warnings || [];
+  const earlier = list.slice(0, -WARNINGS_SHOWN);
+  const title = t("Warnings");
+  const more = earlier.length ? tn("{count} earlier warning", "{count} earlier warnings", earlier.length) : "";
+  const key = JSON.stringify([title, more, list]);
+  if (key === warningsDrawn) return;
+  warningsDrawn = key;
+  const el = $("#drive-warnings");
+  el.hidden = !list.length;
+  const items = (texts) => h("ul", {}, texts.map((text) => h("li", { text })));
+  el.replaceChildren(...(list.length ? [h("strong", { text: title }),
+    ...(earlier.length ? [h("details", {}, h("summary", { text: more }), items(earlier))] : []),
+    items(list.slice(-WARNINGS_SHOWN))] : []));
 }
 
 function renderBanner() {
@@ -993,6 +1032,7 @@ export function initDrive() {
   });
   for (const key of ["fms", "timer"]) $(MATCH_CONTROLS[key]).addEventListener("change", (e) => sendMatch(key, e.target.checked));
   $("#drive-game-data").addEventListener("change", (e) => sendMatch("game_data", e.target.value));
+  for (const key of Object.keys(LENGTHS)) $(MATCH_CONTROLS[key]).addEventListener("change", (e) => sendLength(key, e.target));
   $("#drive-enable").addEventListener("click", () => cmd("enable"));
   $("#drive-disable").addEventListener("click", () => cmd("disable"));
   $("#drive-pause").addEventListener("click", () => cmd(drive.state && drive.state.paused ? "resume" : "pause"));

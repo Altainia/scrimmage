@@ -80,11 +80,11 @@ def test_runs_are_repeatable(tmp_path):
 
 
 @pytest.mark.realtime         # it asserts the robot keeps up with the wall clock
-@pytest.mark.nt_any_address   # no lockstep extension: the robot serves NetworkTables on every address
 def test_realtime_scenario_without_extension(tmp_path):
     """Without the lockstep extension the robot runs in real time. The onboard IMU is fed only through the extension
     (WPILib 2027's WebSocket protocol has no IMU), so this drives straight in teleop rather than running the auto,
-    which steers by heading."""
+    which steers by heading. Scrimmage's RobotPy helper still moves its NetworkTables server to the session's own
+    address (issue 204; before, such a robot served on every address, issue 161)."""
     cfg = variant(tmp_path, ROOT / "configs" / "kitbot.toml", (', "--scrimmage-lockstep"]', "]"))
     sc = tmp_path / "rt.toml"
     # no screenshots: drawing one stalls a real-time run (seconds per frame with CI's software GL), and this test is
@@ -111,10 +111,11 @@ axes = {{ 0 = [0.0, -0.6] }}
     assert "behind real time" not in r.stderr
     rows = list(csv.DictReader(open(tmp_path / "out" / "run.csv")))
     assert float(rows[0]["x"]) - float(rows[-1]["x"]) > 1.0, (rows[0], rows[-1])   # toward red: -x
+    console = (tmp_path / "out" / "robot.log").read_text(encoding="utf-8", errors="replace")
+    assert re.search(r"scrimmage: NetworkTables serves on 127\.0\.0\.\d+", console), console[-3000:]
 
 
 @pytest.mark.realtime         # speed 1 without the lockstep extension: the robot runs at wall-clock speed
-@pytest.mark.nt_any_address   # tests/can_robot.toml has no lockstep flag: NetworkTables on every address
 def test_can_shim_round_trip_via_session():
     async def main():
         s = Session(ROOT / "tests" / "can_robot.toml", speed=1.0, nt=False)

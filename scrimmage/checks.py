@@ -97,7 +97,7 @@ def _range_signal(name: str, world) -> Signal:
     rng = getattr(world, "test_range", None)
     if rng is None:
         raise ScenarioError(t("{signal} needs a robot on a test range: add {range_table} to the config (see "
-                              "docs/test-range.md)", signal=name, range_table="[range]"))
+                              "docs/guide/test-range.md)", signal=name, range_table="[range]"))
     if name.startswith("score."):
         goal = name[len("score."):]
         goals = [g.name for g in rng.range.goals]
@@ -120,14 +120,14 @@ def _points_signal(name: str, world) -> Signal:
     rng = getattr(world, "test_range", None)
     if rng is None:
         raise ScenarioError(t("{signal} needs a robot on a test range: add {range_table} to the config (see "
-                              "docs/test-range.md)", signal=name, range_table="[range]"))
+                              "docs/guide/test-range.md)", signal=name, range_table="[range]"))
     field = name[len("points"):].lstrip(".") if name == "points" or name.startswith("points.") else None
     if field not in ("", *POINTS_FIELDS):
         raise ScenarioError(t("unknown signal {signal}: the points signals are {signals}", signal=repr(name),
                               signals=", ".join(("points", *("points." + f for f in POINTS_FIELDS)))))
     if rng.range.game is None:
         raise ScenarioError(t("{signal} needs a {game_table} table in the range file: it says what the pieces are "
-                              "worth (see docs/test-range.md)", signal=name, game_table="[game]"))
+                              "worth (see docs/guide/test-range.md)", signal=name, game_table="[game]"))
     which = field or "total"
 
     def read(s) -> float:
@@ -197,7 +197,7 @@ def _partner_signal(name: str, world) -> Signal:
         raise ScenarioError(t("unknown signal {signal}: the partner signals are {signals}", signal=repr(name),
                               signals=", ".join(SIGNALS)))
     if getattr(world, "partner", None) is None:
-        raise ScenarioError(t("{signal} needs a partner robot: add {partner_table} to the config (see README.md)",
+        raise ScenarioError(t("{signal} needs a partner robot: add {partner_table} to the config (see docs/reference/partner.md)",
                               signal=name, partner_table="[partner]"))
     return Signal(name, lambda s: s.world.partner.read(name))
 
@@ -259,7 +259,7 @@ def _sensor_signal(name: str, world) -> Signal:
     from .sensors.colors import NAMED_COLORS
     runtime = getattr(world, "sensors", None)
     if runtime is None:
-        raise ScenarioError(t("{signal} needs a sensor: add a {sensor_table} to the config (see docs/sensors.md)",
+        raise ScenarioError(t("{signal} needs a sensor: add a {sensor_table} to the config (see docs/guide/sensors.md)",
                               signal=name, sensor_table="[[sensor]]"))
     kinds = {sp.name: sp.kind for sp in runtime.specs}
     sensor, _, field = name[len("sensor."):].partition(".")     # a sensor's name has no dot (sensors/spec.py)

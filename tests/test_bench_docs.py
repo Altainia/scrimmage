@@ -1,4 +1,4 @@
-"""Every bench file in docs/bench.md marked `<!-- bench -->` passes `bench check`, so the docs never teach a file
+"""Every bench file in docs/reference/bench.md marked `<!-- bench -->` passes `bench check`, so the docs never teach a file
 that doesn't load."""
 
 import re
@@ -15,7 +15,7 @@ BLOCK = re.compile(r"<!-- bench -->\s*\n```toml\n(.*?)\n```", re.S)
 
 
 def _blocks() -> list[str]:
-    return BLOCK.findall((DOCS / "bench.md").read_text(encoding="utf-8"))
+    return BLOCK.findall((DOCS / "reference" / "bench.md").read_text(encoding="utf-8"))
 
 
 def test_docs_have_bench_blocks():

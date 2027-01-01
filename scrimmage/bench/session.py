@@ -90,15 +90,18 @@ def _log_lines(folder: Path) -> list[dict]:
     return events
 
 
-def log_event(folder: Path, kind: Literal["run", "sweep", "compare", "gallery", "fit", "remove"], files: list[Path], out: Path,
-              source: Literal["cli", "agent", "page"], ok: bool, error: str | None = None) -> None:
+def log_event(folder: Path, kind: Literal["run", "sweep", "compare", "gallery", "fit", "keep", "remove"],
+              files: list[Path], out: Path, source: Literal["cli", "agent", "page"], ok: bool, error: str | None = None,
+              extra: dict | None = None) -> None:
     """Append one event to the run log. Call it after the results folder is complete. A "remove" event takes the
-    sweep or compare that wrote `out` off the Bench tab's list (its Remove, or a redo that replaced it)."""
+    sweep or compare that wrote `out`, or the kept run in it, off the Bench tab's list (its Remove, or a redo that
+    replaced it). A "keep" event is a run copied into `out` (the Bench tab's Keep this run); `extra` adds its own
+    fields."""
     with _short_lock(folder, "log.lock"):
         events = _log_lines(folder)
         seq = events[-1]["seq"] + 1 if events else 0
         event = {"seq": seq, "t": time.time(), "kind": kind, "files": [str(Path(f).resolve()) for f in files],
-                 "out": str(Path(out).resolve()), "source": source, "ok": ok, "error": error}
+                 "out": str(Path(out).resolve()), "source": source, "ok": ok, "error": error, **(extra or {})}
         p = state_dir(folder) / "log.jsonl"
         text = p.read_text(encoding="utf-8", errors="replace") if p.exists() else ""
         prefix = "\n" if text and not text.endswith("\n") else ""  # a torn last line must not swallow this one

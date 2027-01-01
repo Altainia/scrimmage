@@ -87,7 +87,7 @@ def test_set_cylinder_extends(tmp_path):
     lines = air_lines(result)
     assert len(lines) == 1
     assert lines[0].startswith("air: 120 psi at the start, ")
-    assert ("UNCALIBRATED: pneumatic numbers are estimates (cyl valve conductance); see docs/pneumatics.md."
+    assert ("UNCALIBRATED: pneumatic numbers are estimates (cyl valve conductance); see docs/guide/pneumatics.md."
             in result.notes)
 
 

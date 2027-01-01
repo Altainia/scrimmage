@@ -22,13 +22,14 @@ from ..disc.launcher import DiscLauncher, ExitedDisc
 from ..launcher.inputs import LauncherConfigError
 from ..motors import get_motor
 from ..parts.stock.mechanisms import disc_wheel_spots
-from .shooter import (BeamBreak, CONTROL_PLACEHOLDER, Intake, Stage, _beam_breaks, _capacity, _err, _intake,
-                      _mean_voltage, _mount_height, _same, _share_currents, _stages, _supply_and_slope)
+from .shooter import (BeamBreak, CONTROL_PLACEHOLDER, Intake, Stage, _at, _beam_breaks, _capacity, _err, _intake,
+                      _mean_voltage, _model_field, _mount_height, _same, _share_currents, _stages, _supply_and_slope)
 from .. import tomltext
 
 
 DISC_SHOOTER_KEYS = ("kind", "part", "setup", "wheels", "layout", "air", "hopper", "stage", "intake", "beam_break")
 DISC_INLINE_SECTIONS = ("wheels", "layout", "air")
+DISC_WHEEL_KEYS = ("preset", "durometer", "friction")   # what [shooter.wheels] sets on a disc shooter: the tread
 DISC_IGNORED_SECTIONS = ("control", "feed", "launcher", "goal", "robot", "battery", "results", "sweep", "chart")
 DISC_FILE_SECTIONS = ("disc", "wheels", "layout", "shaft", "air", "dt")
 # The disc setup's keys the disc_shooter part gives, and its parameters for each.
@@ -119,12 +120,30 @@ def _check_disc_file(raw: dict, where: str, name: str, given: dict, shafts: list
                                       shaft_table="[shaft]"))
 
 
+def disc_setup_file(path: Path) -> dict:
+    """A disc setup file (`scrimmage disc run`'s) as [shooter] setup reads it, every section; a ValueError on
+    [shooter]/setup when it can't be read or has a section a disc setup doesn't."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as e:
+        raise _err(i18n.t("setup: can't read {path}: {error}", path=path, error=e.strerror), "setup") from None
+    try:
+        whole = tomltext.loads(text)
+    except tomllib.TOMLDecodeError as e:
+        raise _err(f"setup {path}: {e}", "setup") from None
+    unknown = sorted(set(whole) - set(DISC_FILE_SECTIONS) - set(DISC_IGNORED_SECTIONS))
+    if unknown:
+        raise _err(i18n.t("setup {path}: unknown section(s) {unknown}", path=path, unknown=unknown), "setup")
+    return whole
+
+
 def _parse_disc(sec: dict, built, cfg_dir: Path | None) -> DiscShooterConfig:
     """[shooter] kind = "disc" (see the notes above), checked against the robot's parts and the range."""
     rng = built.range
     for k in sec:
         if k == "lanes":
-            raise _err(i18n.t("lanes: a disc shooter feeds one disc at a time down one channel; leave lanes out"))
+            raise _err(i18n.t("lanes: a disc shooter feeds one disc at a time down one channel; leave lanes out"),
+                       "lanes")
         if k == "disc":
             raise _err(i18n.t("disc comes from the range ({disc_preset}); leave it out",
                               disc_preset=repr(rng.disc_preset)))
@@ -137,11 +156,13 @@ def _parse_disc(sec: dict, built, cfg_dir: Path | None) -> DiscShooterConfig:
     name = sec.get("part")
     by_name = {i.name: i for i in built.instances}
     if not isinstance(name, str) or name not in by_name:
-        raise _err(i18n.t("part {name}: no such part; parts: {parts}", name=repr(name), parts=', '.join(by_name)))
+        raise _err(i18n.t("part {name}: no such part; parts: {parts}", name=repr(name), parts=', '.join(by_name)),
+                   "part")
     inst = by_name[name]
     if inst.source != "stock disc_shooter":
         raise _err(i18n.t("part {name} is a {source} part; a disc shooter ({kind_setting}) runs in a stock "
-                          "disc_shooter part", name=repr(name), source=inst.source, kind_setting="kind = \"disc\""))
+                          "disc_shooter part", name=repr(name), source=inst.source, kind_setting="kind = \"disc\""),
+                   "part")
     p = inst.stock_params
     if not math.isclose(p["channel_width"], rng.disc.diameter, abs_tol=1e-9):
         raise _err(i18n.t("part {name}: channel_width {channel_width} isn't the diameter of the range's disc "
@@ -163,37 +184,32 @@ def _parse_disc(sec: dict, built, cfg_dir: Path | None) -> DiscShooterConfig:
     for section in DISC_INLINE_SECTIONS:
         table = sec.get(section, {})
         if not isinstance(table, dict):
-            raise _err(i18n.t("{section} must be a table, not {table}", section=section, table=repr(table)))
+            raise _err(i18n.t("{section} must be a table, not {table}", section=section, table=repr(table)),
+                       section)
         for k in table:
             if (section, k) in DISC_PART_KEYS:
                 param = DISC_PART_KEYS[(section, k)]
-                raise ValueError(i18n.t("{shooter_section_table} {key} comes from the disc_shooter part {name} "
+                raise _at(i18n.t("{shooter_section_table} {key} comes from the disc_shooter part {name} "
                                         "({param}); leave it out", key=k, name=repr(name), param=param,
-                                        shooter_section_table="[shooter.{}]".format(section)))
+                                        shooter_section_table="[shooter.{}]".format(section)),
+                          f"{section}.{k}")
             if (section, k) == ("air", "aero"):
-                raise ValueError(i18n.t("{shooter_air_table} aero comes from the range ({name}: {aero_setting}); "
+                raise _at(i18n.t("{shooter_air_table} aero comes from the range ({name}: {aero_setting}); "
                                         "leave it out", name=repr(rng.name), shooter_air_table="[shooter.air]",
-                                        aero_setting="aero = {}".format(repr(rng.aero.name))))
+                                        aero_setting="aero = {}".format(repr(rng.aero.name))), "air.aero")
 
     raw: dict = {}
     if "setup" in sec:
         ref = sec["setup"]
         if not isinstance(ref, str):
-            raise _err(i18n.t("setup must be a path to a disc setup file, not {ref}", ref=repr(ref)))
+            raise _err(i18n.t("setup must be a path to a disc setup file, not {ref}", ref=repr(ref)), "setup")
         path = Path(cfg_dir if cfg_dir is not None else ".") / ref
+        whole = disc_setup_file(path)
         try:
-            text = path.read_text(encoding="utf-8")
-        except OSError as e:
-            raise _err(i18n.t("setup: can't read {path}: {error}", path=path, error=e.strerror)) from None
-        try:
-            whole = tomltext.loads(text)
-        except tomllib.TOMLDecodeError as e:
-            raise _err(f"setup {path}: {e}") from None
-        _check_disc_file(whole, f"setup {path}", name, given, shafts, rng)
+            _check_disc_file(whole, f"setup {path}", name, given, shafts, rng)
+        except ValueError as e:          # the file disagrees with the part or the range: it is the file's
+            raise _at(str(e), "setup") from None
         raw = {k: v for k, v in whole.items() if k in DISC_FILE_SECTIONS and k not in ("disc", "shaft")}
-        unknown = sorted(set(whole) - set(DISC_FILE_SECTIONS) - set(DISC_IGNORED_SECTIONS))
-        if unknown:
-            raise _err(i18n.t("setup {path}: unknown section(s) {unknown}", path=path, unknown=unknown))
     for section in DISC_INLINE_SECTIONS:
         if section in sec:
             base = raw.get(section, {})
@@ -221,7 +237,8 @@ def _parse_disc(sec: dict, built, cfg_dir: Path | None) -> DiscShooterConfig:
     try:
         setup = disc_inputs.parse_setup(raw)
     except LauncherConfigError as e:
-        raise _err(i18n.t("(the disc launcher model's inputs): {error}", error=e)) from None
+        raise _err(i18n.t("(the disc launcher model's inputs): {error}", error=e),
+                   _model_field(e, DISC_INLINE_SECTIONS)) from None
     return DiscShooterConfig(part=name, setup=setup, tilt=p["tilt"], tilt_range=tuple(p["tilt_range"]),
                              tilt_angle=p["tilt_angle"], capacity=capacity, stages=stages, intake=intake,
                              beam_breaks=beams)

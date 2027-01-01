@@ -520,7 +520,8 @@ def _capacity(cfg: dict) -> int | None:
     cap = hopper.get("capacity", default) if isinstance(hopper, dict) else None
     if isinstance(cap, bool) or not isinstance(cap, int) or cap < 0:
         raise PartError(i18n.t("{shooter_table} hopper capacity must be a whole number of balls, not {cap}",
-                               cap=repr(cap), shooter_table="[shooter]"))
+                               cap=repr(cap), shooter_table="[shooter]"),
+                        fields=(("[shooter]", "hopper.capacity"),))
     return cap
 
 
@@ -624,5 +625,6 @@ def parse_range_section(cfg: dict, cfg_dir: Path | None) -> RangeSection | None:
         raise PartError(i18n.t("{range_table} {preload_setting} is more balls than the robot holds ({shooter_table} "
                                "hopper {capacity_setting})", range_table="[range]",
                                preload_setting="preload = {}".format(preload), shooter_table="[shooter]",
-                               capacity_setting="capacity = {}".format(capacity)))
+                               capacity_setting="capacity = {}".format(capacity)),
+                        fields=(("[shooter]", "hopper.capacity"),))
     return RangeSection(range=rng, start=start, preload=preload, floor_balls=floor, capacity=capacity, seed=seed)

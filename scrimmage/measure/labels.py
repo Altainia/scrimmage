@@ -31,7 +31,7 @@ def marked(text: str) -> str:
 
 # what matters for each result (spec goal 5); a grip's pads and a cylinder's valve are named by their callers
 LAUNCHER = ("ball.stiffness_n", "ball.restitution", "wheels.friction")
-DISC = ("disc.inertia", "disc.rim_stiffness", "tread.friction")      # docs/disc.md's "Measure these first"
+DISC = ("disc.inertia", "disc.rim_stiffness", "tread.friction")      # docs/command-line/disc.md's "Measure these first"
 SQUISHY_BENCH = ("ball.stiffness_n", "tread.friction")              # a bench: its piece's stiffness and friction
 RIGID_BENCH = ("piece.stiffness", "tread.friction")
 NAMES = {   # an input's key -> (what it belongs to, its words, its words after its owner's) (N_(): translated())

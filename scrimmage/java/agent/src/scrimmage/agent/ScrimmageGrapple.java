@@ -36,7 +36,7 @@ public final class ScrimmageGrapple {
 
   // The status values scrimmage writes: libgrapplefrc's LaserCanInterface.LASERCAN_STATUS_VALID_MEASUREMENT (0) and
   // LASERCAN_STATUS_WEAK_SIGNAL (2), the no-target status chosen in
-  // docs/superpowers/specs/2026-11-13-vendor-distance-sensors-checks.md (not seen on hardware). They mirror
+  // d63ee2d:docs/superpowers/specs/2026-11-13-vendor-distance-sensors-checks.md (not seen on hardware). They mirror
   // scrimmage/sensors/runtime.py's LASERCAN_STATUS_VALID and LASERCAN_STATUS_NO_TARGET (a test pins them equal).
   static final int STATUS_VALID = 0;
   static final int STATUS_NO_TARGET = 2;

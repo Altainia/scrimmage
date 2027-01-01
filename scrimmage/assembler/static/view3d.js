@@ -8,10 +8,19 @@
 // parts attach; in "pick in 3D" mode (the Add dialog's button) they become clickable targets. The "CG" button shows the
 // robot's center of gravity (the view's com) as an orange ball with a line down to the floor. A Bench idea's inlet and
 // outlet boxes (the view's `ideas`) are see-through boxes, inlets green (--idea-inlet) and outlets blue
-// (--idea-outlet); they can't be clicked, and the Mounts button shows and hides them with the triads.
+// (--idea-outlet); they can't be clicked, and the Mounts button shows and hides them with the triads. The
+// shooter's intake zone (the view's intake_zone, #338) is a see-through box (--intake-zone); the Zone handles button
+// (shown with a zone) puts the bench editor's move arrows and face squares on it (zone_handles.js), and a drag writes
+// its pos and size.
 //
+// While the Shooter section's launcher part is open (store.launcherMarks, shooter.js), the view's launcher_marks (#365)
+// are drawn on the launcher: a see-through ghost ball on each lane (--lane-ghost), resting on the wheels, and a thin
+// disc at each wheel (or one roller) along the shaft (--wheel-mark); the one whose box the pointer is on is lit.
 // For tests: window.__scrimmage.scene is {instances, meshes, mounts, cg (the CG marker is shown), background, ideaBoxes
-// (the idea boxes drawn), ideaBoxColors ([{instance, kind, name, color: "#rrggbb", visible}])}; window.__scrimmage.screenPos(name) gives the
+// (the idea boxes drawn), ideaBoxColors ([{instance, kind, name, color: "#rrggbb", visible}]), zone (the intake zone drawn:
+// {color, visible, pos, size}, or null), launcherMarks ({lanes: [{pos, visible, highlighted}], wheels: [...], colors:
+// {lane, wheel}}, or null)}; window.__scrimmage.zoneHandles is the zone's handles (handles_core.js: shown,
+// list, handleTo, label, dragging, settling); window.__scrimmage.screenPos(name) gives the
 // client {x, y} of a mount ("<instance>.<mount>") or of an instance's center, or null when off screen;
 // window.__scrimmage.gpuMemory() is three's count of live GPU geometries and textures; window.__scrimmage.viewBase is
 // the view's shared plumbing (view_base.js: its renderer, camera, controls).
@@ -26,6 +35,8 @@ import { $, h, store, select, attachGroups } from "./app.js";
 import { meshGeometry, primitive, setPose, geomMaterial, buildFloor } from "./scene3d.js";
 import { theme } from "./theme.js";
 import { i18n, t, live as L, liveAttr } from "./i18n.js";
+import { attachHandles } from "./handles_core.js";
+import { ZONE, zoneSource } from "./zone_handles.js";
 
 const HOVER = new THREE.Color(0x5b8fd6);     // emissive tints
 const SELECTED = new THREE.Color(0x1d6fd6);
@@ -33,13 +44,15 @@ const PICK = new THREE.Color(0xe8590c);       // pickable mount markers
 const CG = new THREE.Color(0xff8c1a);         // the center of gravity marker
 
 let view, renderer, scene, camera, controls, robot, floor, tip;   // view: view_base.js's; the rest are its parts
-let built = { geoms: [], mounts: [], instances: [], triad: 0.1, cg: null, boxes: [] };   // what the current view drew
+let built = { geoms: [], mounts: [], instances: [], triad: 0.1, cg: null, boxes: [], zone: null, marks: null };   // what the current view drew
 let disposables = [];                                    // geometries/materials of the current view
 let hovered = null;            // {kind: "instance"|"mount", name}
 let picking = false;
 let showMounts = true;
 let showCg = false;
 let framed = false;            // the camera has been fitted to a non-empty robot once
+let handles = null;            // the intake zone's (zone_handles.js)
+let zoneBtn = null;
 
 export function initView() {
   const host = $("#view");
@@ -47,7 +60,8 @@ export function initView() {
     label: () => t("3D view of the robot. Drag to turn, right-drag to pan, scroll to zoom, about the point under the pointer; click a part to select it."),
     noWebGL: t("The 3D view needs WebGL, which this browser didn't provide. Everything else still works."),
     position: [3.5, 2.5, 2],
-    onTheme: () => updateBoxColors(),
+    onTheme: () => { updateBoxColors(); updateMarks(); },
+    afterRender: () => { if (handles) handles.render(); },
   });
   if (!view) return false;
   ({ renderer, scene, camera, controls } = view);
@@ -66,12 +80,26 @@ export function initView() {
     type: "button", class: "btn btn-small", id: "view-cg", "aria-pressed": "false",
     onclick: () => { showCg = !showCg; cgBtn.setAttribute("aria-pressed", String(showCg)); updateCg(); },
   }, L(() => t("CG"))), "title", () => t("Show or hide the robot's center of gravity"));
+  zoneBtn = liveAttr(h("button", {
+    type: "button", class: "btn btn-small", id: "view-zone-handles", "aria-pressed": "false", hidden: true,
+    onclick: () => setZoneHandles(!handles.shown),
+  }, L(() => t("Zone handles"))), "title", () => t("Show or hide the intake zone's handles: drag them to move and size the zone"));
   const tools = h("div", { class: "view-tools" },
     liveAttr(h("button", { type: "button", class: "btn btn-small", id: "view-frame", onclick: () => frameRobot() }, L(() => t("Frame robot"))),
       "title", () => t("Fit the robot in the view")),
-    mountsBtn, cgBtn);
+    mountsBtn, cgBtn, zoneBtn);
   const empty = h("p", { class: "view-placeholder", id: "view-empty", hidden: true });
   view.mount(tools, tip, empty);
+
+  handles = attachHandles({
+    base: view,
+    meshesOf: (sel) => (sel === ZONE && built.zone && built.zone.visible ? [built.zone] : []),
+    tip: (text, e) => showTip(text, e),
+    onPreview: () => {},
+    requestRender,
+    source: zoneSource(() => built.zone),
+  });
+  window.__scrimmage.zoneHandles = handles;
 
   const cv = renderer.domElement;
   cv.addEventListener("pointermove", onMove);
@@ -82,6 +110,7 @@ export function initView() {
   window.addEventListener("scrimmage:state", () => { updateEmpty(); updateMountVisibility(); });
   i18n.onChange(() => updateEmpty());
   window.addEventListener("scrimmage:selected", () => updateHighlight());
+  window.addEventListener("scrimmage:launcher-marks", () => updateMarks());
   window.addEventListener("scrimmage:hover", (e) => {
     if (e.detail && e.detail.source !== "view") setHover(e.detail.name ? { kind: "instance", name: e.detail.name } : null, false);
   });
@@ -97,7 +126,13 @@ export function initView() {
     get: () => ({ instances: [...built.instances], meshes: built.geoms.length, mounts: built.mounts.length,
       cg: !!(built.cg && built.cg.visible), background: `#${scene.background.getHexString()}`,
       ideaBoxes: built.boxes.length,
-      ideaBoxColors: built.boxes.map((b) => ({ ...b.userData.box, color: `#${b.material.color.getHexString()}`, visible: b.visible })) }),
+      ideaBoxColors: built.boxes.map((b) => ({ ...b.userData.box, color: `#${b.material.color.getHexString()}`, visible: b.visible })),
+      zone: built.zone ? { color: `#${built.zone.material.color.getHexString()}`, visible: built.zone.visible,
+        pos: built.zone.position.toArray(), size: built.zone.userData.size } : null,
+      launcherMarks: built.marks ? {
+        ...Object.fromEntries(["lanes", "wheels"].map((k) => [k, built.marks[k].map((x) => ({ pos: x.position.toArray(), visible: x.visible,
+          highlighted: !!x.userData.highlighted, color: `#${x.material.color.getHexString()}` }))])),
+      } : null }),
   });
   window.__scrimmage.screenPos = screenPos;
   window.__scrimmage.pivot = () => { const p = orbit.pivot(); return p ? p.toArray() : null; };
@@ -117,7 +152,7 @@ function clear() {
   disposables = [];
   robot.clear();
   if (floor) { scene.remove(floor); floor = null; }
-  built = { geoms: [], mounts: [], instances: [], triad: 0.1, cg: null, boxes: [] };
+  built = { geoms: [], mounts: [], instances: [], triad: 0.1, cg: null, boxes: [], zone: null, marks: null };
 }
 
 function build(view) {
@@ -186,14 +221,106 @@ function build(view) {
   for (const idea of view.ideas || []) {
     for (const bd of idea.boxes) built.boxes.push(ideaBox(idea.instance, bd));
   }
+  if (view.intake_zone) built.zone = zoneBox(view.intake_zone);
+  if (view.launcher_marks) built.marks = launcherMarks(view.launcher_marks);
   updateBoxColors();
+  updateMarks();
 
   hovered = keep && (keep.kind === "instance" ? names.has(keep.name) : built.mounts.some((m) => m.userData.mount === keep.name)) ? keep : null;
   updateMountVisibility();
   updateHighlight();
   updateEmpty();
+  updateZoneHandles();
   if (!framed || !hadRobot) { if (built.geoms.length) { frameRobot(); framed = true; } }
   requestRender();
+}
+
+// The shooter's intake zone: see-through with its edges, like an idea's box, in its own color.
+function zoneBox(z) {
+  const geo = new THREE.BoxGeometry(z.size[0], z.size[1], z.size[2]);
+  const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, depthWrite: false });
+  const edgeGeo = new THREE.EdgesGeometry(geo);
+  const edgeMat = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.9 });
+  disposables.push(geo, mat, edgeGeo, edgeMat);
+  const box = new THREE.Mesh(geo, mat);
+  box.add(new THREE.LineSegments(edgeGeo, edgeMat));
+  setPose(box, z.pos, z.quat);
+  box.renderOrder = 1;
+  box.userData.size = [...z.size];
+  robot.add(box);
+  return box;
+}
+
+// The launcher's lanes (ghost balls) and wheels (discs), hidden until the Shooter section's launcher is open.
+function launcherMarks(m) {
+  const axis = new THREE.Vector3(...m.axis), up = new THREE.Vector3(...m.up), origin = new THREE.Vector3(...m.origin);
+  const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.clone().normalize());
+  const lift = (m.wheel_diameter + m.ball_diameter) / 2;
+  const ballGeo = new THREE.SphereGeometry(m.ball_diameter / 2, 24, 16);
+  disposables.push(ballGeo);
+  const out = { lanes: [], wheels: [] };
+  const mesh = (geo, pos, kind) => {
+    const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.3, depthWrite: false });
+    disposables.push(mat);
+    const x = new THREE.Mesh(geo, mat);
+    x.position.copy(pos);
+    x.renderOrder = 1;
+    x.visible = false;
+    x.userData.kind = kind;
+    robot.add(x);
+    return x;
+  };
+  m.lanes.forEach((lane) => out.lanes.push(mesh(ballGeo, origin.clone().addScaledVector(axis, lane).addScaledVector(up, lift), "lane")));
+  const discs = m.roller ? [0] : m.wheels || [];
+  if (discs.length) {
+    const wheelGeo = new THREE.CylinderGeometry(m.wheel_diameter / 2 * 1.02, m.wheel_diameter / 2 * 1.02, m.roller ? m.width : Math.max(m.width, 0.004), 32, 1, true);
+    disposables.push(wheelGeo);
+    const rimGeo = new THREE.EdgesGeometry(wheelGeo, 30);    // the discs' two rims, drawn over the part's own wheel
+    disposables.push(rimGeo);
+    for (const at of discs) {
+      const w = mesh(wheelGeo, origin.clone().addScaledVector(axis, at), "wheel");
+      w.quaternion.copy(turn);
+      w.material.side = THREE.DoubleSide;
+      const rimMat = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.95, depthTest: false });
+      disposables.push(rimMat);
+      const rim = new THREE.LineSegments(rimGeo, rimMat);
+      rim.renderOrder = 2;
+      w.add(rim);
+      out.wheels.push(w);
+    }
+  }
+  return out;
+}
+
+// Show or hide the launcher's marks and light the one whose box has the pointer or the focus (store.launcherMarks).
+function updateMarks() {
+  if (!built.marks) return;
+  const st = store.launcherMarks || { open: false, lit: null };
+  const col = { lane: theme.color("--lane-ghost"), wheel: theme.color("--wheel-mark") };
+  for (const kind of ["lane", "wheel"]) {
+    built.marks[`${kind}s`].forEach((x, i) => {
+      x.visible = !!st.open;
+      const on = !!(st.lit && st.lit.kind === kind && st.lit.index === i);
+      x.userData.highlighted = on;
+      x.material.color.set(col[kind]);
+      x.material.opacity = on ? 0.75 : 0.3;
+      for (const c of x.children) c.material.color.set(col[kind]);
+    });
+  }
+  requestRender();
+}
+
+function setZoneHandles(on) {
+  if (!handles) return;
+  handles.setShown(on);
+  zoneBtn.setAttribute("aria-pressed", String(handles.shown));
+  updateZoneHandles();
+}
+
+function updateZoneHandles() {
+  if (!handles) return;
+  if (zoneBtn) zoneBtn.hidden = !built.zone;
+  handles.update(built.zone && built.zone.visible ? ZONE : null);
 }
 
 // An orange ball at the CG and a line from it straight down to the floor (how high it is), drawn on top of the parts.
@@ -236,6 +363,11 @@ function updateBoxColors() {
     const col = c[b.userData.box.kind];
     b.material.color.set(col);
     b.children[0].material.color.set(col);
+  }
+  if (built.zone) {
+    const col = theme.color("--intake-zone");
+    built.zone.material.color.set(col);
+    built.zone.children[0].material.color.set(col);
   }
 }
 
@@ -291,6 +423,10 @@ function updateMountVisibility() {
     dot.scale.setScalar(built.triad * (hot ? 0.4 : 0.28));
   }
   for (const b of built.boxes) b.visible = showMounts && !picking;
+  if (built.zone && built.zone.visible === picking) {   // hidden while a mount is picked (it would be in the way)
+    built.zone.visible = !picking;
+    updateZoneHandles();
+  }
   requestRender();
 }
 
@@ -354,13 +490,16 @@ function onMove(e) {
   if (e.buttons) return;   // orbiting
   const target = hit(e);
   setHover(target);
-  if (target) {
-    const r = $("#view").getBoundingClientRect();
-    tip.textContent = target.kind === "mount" ? t("Attach to {mount}", { mount: target.name }) : target.name;
-    tip.style.left = `${e.clientX - r.left + 12}px`;
-    tip.style.top = `${e.clientY - r.top + 12}px`;
-    tip.hidden = false;
-  }
+  if (target) showTip(target.kind === "mount" ? t("Attach to {mount}", { mount: target.name }) : target.name, e);
+}
+
+function showTip(text, e) {
+  if (!text) { tip.hidden = true; return; }
+  const r = $("#view").getBoundingClientRect();
+  tip.textContent = text;
+  tip.style.left = `${e.clientX - r.left + 12}px`;
+  tip.style.top = `${e.clientY - r.top + 12}px`;
+  tip.hidden = false;
 }
 
 function onClick(e) {

@@ -95,6 +95,9 @@ def summary(ref: str, rng: Range) -> list[str]:
             "game {name} ({auto} s auto, {pause} s pause, {teleop} s teleop, {count} goals score points)",
             scoring, name=repr(g.name), auto=f"{g.auto_s:g}", pause=f"{g.pause_s:g}", teleop=f"{g.teleop_s:g}",
             count=scoring))
+        if g.windows:
+            parts.append(i18n.tn("{count} window turns goals off in teleop", "{count} windows turn goals off in teleop",
+                                 len(g.windows), count=len(g.windows)))
     if rng.apriltags is not None:
         n = len(rng.apriltags.tags)
         parts.append(i18n.tn("{count} AprilTag ({layout})", "{count} AprilTags ({layout})", n, count=n,

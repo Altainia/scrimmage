@@ -1,12 +1,12 @@
 // The Bench tab's session tools: the New idea, Sweep and Compare dialogs and the Gallery button (bench.js is the tab;
-// Put on a robot… is bench_put.js), and the strip's Redo… (the Sweep dialog filled from a kept sweep: openSweep) and
+// Put on a robot… is bench_put.js), Keep this run…, and the strip's Redo… (the Sweep dialog filled from a kept sweep: openSweep) and
 // Remove (askRemove, after asking).
 
 import { $, h, api, notice, fmt } from "./app.js";
 import { units } from "./units.js";
 import { t } from "./i18n.js";
 import { color } from "./theme.js";
-import { bench, now, changes, shownIdea, parseKey, valueOf, failed, job, refresh, fitHooks, stageHooks, applyState } from "./bench.js";
+import { bench, now, changes, shownIdea, parseKey, valueOf, failed, job, refresh, fitHooks, stageHooks, applyState, ideaName } from "./bench.js";
 import { siOf, fileOf, unitOf, entries, keysOf, dotted } from "./bench_fields.js";
 import { initPut } from "./bench_put.js";
 
@@ -19,12 +19,12 @@ export function openSweep(r = null) {
   sweepHooks.open(r);
 }
 
-// Remove a kept sweep or comparison after asking: its folder is deleted when the page made it (r.own), else it only
+// Remove a kept sweep, comparison or run after asking: its folder is deleted when the page made it (r.own), else it only
 // comes off the list. If it was on stage, the stage shows its idea.
 export function askRemove(r) {
   const d = $("#bench-remove-dialog");
-  const compare = r.kind === "compare";
-  $("#bench-remove-title").textContent = compare ? t("Remove this comparison?") : t("Remove this sweep?");
+  $("#bench-remove-title").textContent = r.kind === "compare" ? t("Remove this comparison?")
+    : r.kind === "keep" ? t("Remove this kept run?") : t("Remove this sweep?");
   $("#bench-remove-why").textContent = r.own ? t("Its results are deleted.")
     : t("It comes off the list; its results stay in {folder}.", { folder: r.out });
   dialogErrors("#bench-remove-errors", []);
@@ -32,7 +32,47 @@ export function askRemove(r) {
   d.showModal();
 }
 let removing = null;
+
+// Keep this run…: a name for it (not needed), then its results are copied. The run asked about is the one on stage
+// when the dialog opens: the server refuses if the idea has run again since.
+let keeping = null;
+function initKeep() {
+  $("#bench-keep").addEventListener("click", () => {
+    const i = shownIdea();
+    if (!i || !i.latest) return;
+    keeping = { file: i.file, run: i.latest.run };
+    $("#bench-keep-name").value = "";
+    dialogErrors("#bench-keep-errors", []);
+    $("#bench-keep-dialog").showModal();
+    $("#bench-keep-name").focus();
+  });
+  $("#bench-keep-dialog form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const { status, data } = await api("POST", "/api/bench/keep_run", { ...keeping, name: $("#bench-keep-name").value.trim() });
+    if (status === 200 && data.ok) {
+      $("#bench-keep-dialog").close();
+      await refresh();
+      notice(t("Kept. It is in the list on {name}'s card, under the stage.", { name: ideaName(keeping.file) }), "info");
+    } else dialogErrors("#bench-keep-errors", failed(data, status));
+  });
+}
 const sweepHooks = { open: () => {} };
+
+// Start from's group for the examples in each subfolder of examples/bench (one not named here: its folder's name)
+const exampleFolders = { hood_shapes: () => t("Hood shapes") };
+
+// Start from's example groups: the examples themselves, then one group for each subfolder's
+function exampleGroups(examples) {
+  const by = new Map([["", []]]);
+  for (const x of examples) {
+    const cut = x.lastIndexOf("/");
+    const folder = cut < 0 ? "" : x.slice(0, cut);
+    const name = x.slice(cut + 1).replace(/_/g, " ");
+    by.set(folder, [...(by.get(folder) || []), h("option", { value: `example:${x}` }, t("the {name} example", { name }))]);
+  }
+  const label = (f) => (f === "" ? t("Examples") : exampleFolders[f] ? exampleFolders[f]() : f.replace(/_/g, " "));
+  return [...by].map(([folder, options]) => h("optgroup", { label: label(folder) }, ...options));
+}
 
 function dialogErrors(sel, errors) {
   const ul = $(sel);
@@ -41,22 +81,20 @@ function dialogErrors(sel, errors) {
 }
 
 export function initDialogs() {
-  for (const d of document.querySelectorAll("#bench-new-dialog, #bench-sweep-dialog, #bench-fit-dialog, #bench-compare-dialog, #bench-remove-dialog")) {
+  for (const d of document.querySelectorAll("#bench-new-dialog, #bench-sweep-dialog, #bench-fit-dialog, #bench-compare-dialog, #bench-remove-dialog, #bench-keep-dialog")) {
     for (const b of d.querySelectorAll("[data-close]")) b.addEventListener("click", () => d.close());
   }
   // New idea
   $("#bench-new").addEventListener("click", () => {
     // a copy of one of the session's ideas (the one on stage first, and picked: a variant is the usual next idea),
-    // then the examples, then Blank
-    // then the ideas of the other recent sessions (one group each, when the server answers), the examples, Blank
+    // then the ideas of the other recent sessions (one group each, when the server answers), the examples (their
+    // subfolders' in groups of their own), Blank
     const sel = $("#bench-new-from");
     const ideas = [...bench.state.ideas].sort((a, b) => (b.file === bench.shown) - (a.file === bench.shown));
     const copy = (value, name) => h("option", { value: `copy:${value}` }, t("a copy of {name}", { name }));
-    const examples = h("optgroup", { label: t("Examples") },
-      ...bench.examples.map((x) => h("option", { value: `example:${x}` }, t("the {name} example", { name: x.replace(/_/g, " ") }))),
-      h("option", { value: "" }, t("Blank")));
+    const examples = [...exampleGroups(bench.examples), h("option", { value: "" }, t("Blank"))];
     const mine = ideas.length ? h("optgroup", { label: t("This session") }, ...ideas.map((i) => copy(i.file, i.name))) : null;
-    sel.replaceChildren(...[mine, examples].filter(Boolean));
+    sel.replaceChildren(...[mine, ...examples].filter(Boolean));
     sel.value = ideas.length ? `copy:${ideas[0].file}` : "";
     api("GET", "/api/bench/other_ideas").then(({ status, data }) => {
       if (status !== 200 || !data.ideas.length || !$("#bench-new-dialog").open) return;
@@ -64,7 +102,7 @@ export function initDialogs() {
       const by = new Map();
       for (const i of data.ideas) by.set(i.session, [...(by.get(i.session) || []), i]);
       const others = [...by].map(([session, list]) => h("optgroup", { label: session }, ...list.map((i) => copy(i.path, i.name))));
-      sel.replaceChildren(...[mine, ...others, examples].filter(Boolean));
+      sel.replaceChildren(...[mine, ...others, ...examples].filter(Boolean));
       sel.value = picked;   // what was picked (or the idea on stage) stays picked
     });
     for (const id of ["#bench-new-name", "#bench-new-author", "#bench-new-idea"]) $(id).value = "";
@@ -183,6 +221,7 @@ export function initDialogs() {
 
   initFit();
   initPut();
+  initKeep();
 
   // Compare: tick ideas. It opens with the last comparison's ideas ticked, and the idea on stage, so comparing again
   // after a tweak (or with a new idea) is one click.

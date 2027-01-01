@@ -1,5 +1,5 @@
 """`scrimmage launcher aim` with a fitted shooter ([shooter] fit): the table's shots come from the Bench fit, flown by
-the flight model. Spec: docs/superpowers/specs/2026-12-21-bench-fit-design.md, section 4."""
+the flight model. Spec: d63ee2d:docs/superpowers/specs/2026-12-21-bench-fit-design.md, section 4."""
 
 from __future__ import annotations
 

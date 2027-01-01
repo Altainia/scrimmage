@@ -25,7 +25,7 @@ ALLOWED = {
     ("scrimmage/assembler/static/start.js", '"in the code folder"'): LABEL + " (the folder picker's)",
     ("scrimmage/bench/gallery.py", '"Worst shaft drop"'): LABEL + " (the gallery table's column)",
     ("scrimmage/bench/gallery.py", '"hardest hit"'): LABEL + " (a headline's words)",
-    ("scrimmage/bench/report.py", '"Measure these first"'): "a heading of docs/launcher.md, translated with the docs",
+    ("scrimmage/bench/report.py", '"Measure these first"'): "a heading of docs/command-line/launcher.md, translated with the docs",
     ("scrimmage/assembler/static/app.js", "token=…"): "what the printed link carries (#token=…), shown, never typed",
     ("scrimmage/assembler/static/index.html", "direction = heading"): FORMULA,
     ("scrimmage/bench/spec_shapes.py", "name = shaft"): FORMULA + " (slot name = shaft name)",

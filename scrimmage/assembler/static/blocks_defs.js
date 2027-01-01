@@ -928,13 +928,30 @@ export function blockSettings(b, defaults) {
     value: typeof data[s.key] === "number" ? data[s.key] : null }));
 }
 
-// Writes `values` ({key: number, or null for the default}) into block b's data, keeping its other keys.
+// Writes `values` ({key: number, or null for the default}) into block b's data, keeping its other keys: one undo step.
 export function setBlockSettings(b, values) {
   const data = dataOf(b);
   for (const [k, v] of Object.entries(values)) {
     if (v === null || v === undefined) delete data[k]; else data[k] = v;
   }
-  b.data = Object.keys(data).length ? JSON.stringify(data) : null;
+  setData(b, Object.keys(data).length ? JSON.stringify(data) : null);
+}
+
+// Blockly has no event for a block's data, so this is one: a BLOCK_CHANGE (the listeners save it like any change)
+// that undo and redo know how to replay. Replaying fires it again, as a field's change does (not recorded then).
+let DataChange = null;
+function setData(b, value) {
+  const B = window.Blockly;
+  const old = b.data ?? null;
+  if (old === value) return;
+  DataChange ||= class extends B.Events.BlockChange {
+    run(forward) {
+      const block = B.Workspace.getById(this.workspaceId)?.getBlockById(this.blockId);
+      if (block) setData(block, forward ? this.newValue : this.oldValue);
+    }
+  };
+  b.data = value;
+  B.Events.fire(new DataChange(b, "data", null, old, value));
 }
 
 export const headOf = (ws) => header.get(ws) || {};

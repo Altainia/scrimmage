@@ -409,7 +409,7 @@ def range_file(ref: str) -> Path:
 
 def no_range_message(config_path: Path) -> str:
     return t("the scenario's {range_table} needs a robot on a test range, but {config} has no {range_table}: add "
-             "{range_table} to the config (see docs/test-range.md)", config=config_path, range_table="[range]")
+             "{range_table} to the config (see docs/guide/test-range.md)", config=config_path, range_table="[range]")
 
 
 def _check_range(config, raw: dict, where: str) -> None:

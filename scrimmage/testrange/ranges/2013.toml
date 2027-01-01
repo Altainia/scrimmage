@@ -155,7 +155,7 @@ pos = [12.2474, 4.035, 0.0048]      # estimate: under the pyramid's center (abov
 size = [2.3876, 2.3876, 0.0095]     # source: MAN-2 §2.2.5: 94 in square at the base, with a 1/4-3/8 in lip of floor protector and carpet around it (3/8 in used)
 
 # Starts in the blue AUTO ZONE: the area between the red ALLIANCE WALL and the blue AUTO LINE (MAN-6 AUTO ZONE; the
-# docs/disc.md, Sources), the auto lines 108 in either side of the center line (MAN-2 §2.2.2), so 324 - 108 = 216 in
+# docs/command-line/disc.md, Sources), the auto lines 108 in either side of the center line (MAN-2 §2.2.2), so 324 - 108 = 216 in
 # (5.4864 m) from the red wall: x = 11.0536. The pyramid's base fills the zone's middle from the auto line to 94 in
 # beyond it (y 2.8412 to 5.2288), so the two auto line starts stand beside it, and the center one behind it.
 [start.auto_line_left]

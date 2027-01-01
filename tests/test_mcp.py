@@ -144,19 +144,29 @@ def test_stdio_server_lists_tools():
     asyncio.run(main())
 
 
-def test_run_scenario_refuses_standalone_beside_an_open_session(tmp_path):
-    other = tmp_path / "other.toml"  # the same robot under another path: a different config
-    other.write_text(Path(FAKE).read_text().replace('"models/', f'"{(TESTS / "models").as_posix()}/')
-                     .replace('cwd = "."', f'cwd = "{TESTS.as_posix()}"'))
+def _fake_copy(path: Path) -> Path:
+    """The fake robot under another path (a different config), saying it serves no NetworkTables: scrimmage can't
+    move an unknown robot program's NetworkTables off every address, so with NT on it would run alone."""
+    path.write_text(Path(FAKE).read_text().replace('"models/', f'"{(TESTS / "models").as_posix()}/')
+                    .replace('cwd = "."', f'cwd = "{TESTS.as_posix()}"') + "\n[telemetry]\nnt = false\n")
+    return path
+
+
+def test_run_scenario_runs_standalone_beside_an_open_session_with_another_config(tmp_path):
+    mine, other = _fake_copy(tmp_path / "mine.toml"), _fake_copy(tmp_path / "other.toml")
     sc = tmp_path / "s.toml"
     sc.write_text(SCENARIO.replace(Path(FAKE).as_posix(), other.as_posix()))
 
     async def main():
         async with Client(mcp_server.server) as c:
             try:
-                assert not (await c.call_tool("start_session", {"config": FAKE})).is_error
+                assert not (await c.call_tool("start_session", {"config": str(mine)})).is_error
                 r = await c.call_tool("run_scenario", {"path": str(sc), "out_dir": str(tmp_path / "out")})
-                assert r.is_error and "stop_session" in r.content[0].text and str(other) in r.content[0].text
+                report = text(r)
+                assert not r.is_error and report["mode"] == "standalone" and report["passed"], report
+                assert str(mine) in report["note"] and "beside it" in report["note"], report
+                status = text(await c.call_tool("session_status", {}))
+                assert status["nt_address"].startswith("127.0.0."), status   # the open session carried on
             finally:
                 await c.call_tool("stop_session", {})
     asyncio.run(main())

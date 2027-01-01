@@ -2,7 +2,7 @@
 # elevator and arm, on 8 cm bumpers) in FAST MODE: its "Over the Bump" auto. From 1.5 m before the 2026 BUMP it drives
 # 4 m straight over it at BUMP_SPEED (ScrimmageConstants: 2 m/s, the speed limit `scrimmage terrain sweep` gives this
 # robot) and on past the row of FUEL. The scenario fails if the robot leaves the ground by more than 5 cm (it went
-# over too fast: it lands hard, or on the FUEL) or tips over. See docs/terrain.md.
+# over too fast: it lands hard, or on the FUEL) or tips over. See docs/guide/terrain.md.
 #   scrimmage run scenarios/fastmode_bump.toml
 # SCRIMMAGE_BUMP_SPEED (m/s) replaces BUMP_SPEED in simulation: set it in robot_env to try another speed.
 config = "../configs/fastmode_bump.toml"

@@ -160,7 +160,7 @@ def test_cli_install_says_restart(monkeypatch, tmp_path, capsys):
     main(["inventor", "install", "--to", str(tmp_path)])
     out = capsys.readouterr().out
     assert str(tmp_path / "Scrimmage.bundle") in out and "Restart Inventor" in out
-    assert "on the Assemble tab" in out              # Inventor's ribbon tab, as docs/inventor.md says
+    assert "on the Assemble tab" in out              # Inventor's ribbon tab, as docs/guide/inventor.md says
 
 
 def test_the_button_looks_for_scrimmage_exe_only_on_path():

@@ -386,3 +386,79 @@ def test_browse_lists_at_most_some_other_files_and_says_how_many_more(tmp_path, 
     c = start()
     b = c.get(f"/api/app/browse?dir={tmp_path}")[1]
     assert [e["name"] for e in b["entries"] if e["kind"] == "other"] == ["f0.txt", "f1.txt", "f2.txt"] and b["more"] == 2
+
+
+def test_a_new_file_goes_in_the_folder_asked_for_making_the_folders(tmp_path, start):
+    """#184: the forms name a folder (and the name may start with folders); missing ones are made and reported."""
+    project = tmp_path / "project"
+    project.mkdir()
+    c = start()
+    s, body = c.call("POST", "/api/app/new", {"kind": "robot", "path": "sim/mybot", "folder": str(project), "template": "swerve"})
+    assert s == 200 and body["ok"], body
+    assert (project / "sim" / "mybot.toml").is_file()
+    assert body["made"] == [str(Path("project") / "sim")]     # as the page shows paths: from where it started
+    s, body = c.call("POST", "/api/app/new", {"kind": "scenario", "path": "drive", "folder": str(project / "sim" / "scenarios"),
+                                              "robot": str(project / "sim" / "mybot.toml")})
+    assert s == 200 and body["ok"], body
+    assert body["made"] == [str(Path("project") / "sim" / "scenarios")]
+    assert c.get("/api/scenario/state")[1]["top"]["config"] == "../mybot.toml"
+    s, body = c.call("POST", "/api/app/new", {"kind": "measure", "path": "a/b/fuel", "measure": "ball"})
+    assert s == 200 and body["made"] == ["a", str(Path("a") / "b")], body
+    s, body = c.call("POST", "/api/app/new", {"kind": "session", "path": "kickoff", "folder": str(tmp_path / "ideas")})
+    assert s == 200 and (tmp_path / "ideas" / "kickoff").is_dir() and body["made"] == ["ideas"], body
+    s, body = c.call("POST", "/api/app/new", {"kind": "session", "path": "flat"})
+    assert s == 200 and body["made"] == [], body
+
+
+def test_a_new_file_name_that_is_only_a_folder_or_goes_through_a_file_is_refused(tmp_path, start):
+    (tmp_path / "notes.txt").write_text("x")
+    c = start()
+    for name in ("sim/", "..", ".", "sim/.."):
+        s, body = c.call("POST", "/api/app/new", {"kind": "robot", "path": name, "template": "swerve"})
+        assert s == 400 and "name" in body["error"], (name, body)
+    s, body = c.call("POST", "/api/app/new", {"kind": "robot", "path": "notes.txt/bot", "template": "swerve"})
+    assert s == 400 and "can't make the folder" in body["error"], body
+    s, body = c.call("POST", "/api/app/new", {"kind": "robot", "path": "sim/bot", "template": "hovercraft"})
+    assert s == 400 and not (tmp_path / "sim").exists()       # nothing made for a refused request
+    s, body = c.call("POST", "/api/app/new", {"kind": "robot", "path": "bot", "folder": 3, "template": "swerve"})
+    assert s == 400, body
+
+
+def test_new_folder_makes_one_folder_in_the_folder_shown(tmp_path, start):
+    c = start()
+    s, body = c.call("POST", "/api/app/mkdir", {"dir": str(tmp_path), "name": " sim "})
+    assert s == 200 and body == {"ok": True, "path": str(tmp_path / "sim")}, body
+    assert (tmp_path / "sim").is_dir()
+    s, body = c.call("POST", "/api/app/mkdir", {"dir": str(tmp_path), "name": "sim"})
+    assert s == 400 and "already exists" in body["error"]
+    for name in ("", "  ", "a/b", "a\\b", "..", ".", None, 3):
+        s, body = c.call("POST", "/api/app/mkdir", {"dir": str(tmp_path), "name": name})
+        assert s == 400, (name, body)
+    s, body = c.call("POST", "/api/app/mkdir", {"dir": str(tmp_path / "nope"), "name": "x"})
+    assert s == 400 and not (tmp_path / "nope").exists()
+
+
+def test_the_state_says_where_new_files_go(tmp_path, start):
+    """The open file's folder; a new idea session goes beside an open session, not in it; nothing open: none."""
+    c = start()
+    st = c.get("/api/app/state")[1]
+    assert st["folder"] is None and st["session_folder"] is None
+    sim = tmp_path / "project" / "sim"
+    sim.mkdir(parents=True)
+    shutil.copy(ROOT / "configs" / "kitbot.toml", sim / "kitbot.toml")
+    assert c.call("POST", "/api/app/open", {"path": str(sim / "kitbot.toml")})[0] == 200
+    st = c.get("/api/app/state")[1]
+    assert st["folder"] == str(sim) and st["session_folder"] == str(sim)
+    session = _session(tmp_path, "bounce_bar.toml")
+    assert c.call("POST", "/api/app/open", {"path": str(session)})[0] == 200
+    st = c.get("/api/app/state")[1]
+    assert st["folder"] == str(session) and st["session_folder"] == str(tmp_path)
+
+
+def test_a_new_test_can_go_in_another_folder(tmp_path, start):
+    shutil.copy(ROOT / "configs" / "kitbot.toml", tmp_path / "kitbot.toml")
+    c = start()
+    s, body = c.call("POST", "/api/test/new", {"robot": str(tmp_path / "kitbot.toml"), "folder": str(tmp_path / "tests")})
+    assert s == 200 and body["ok"] and body["made"] == ["tests"], body
+    assert (tmp_path / "tests" / "kitbot.test.toml").is_file()
+    assert c.get("/api/test/state")[0] == 200

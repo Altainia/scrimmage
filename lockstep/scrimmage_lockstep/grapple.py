@@ -2,8 +2,8 @@
 
 libgrapplefrc-py's own `LaserCAN(id)` can't be built in a desktop simulation: on Linux its wheel bundles a private
 copy of the WPILib HAL that nothing initializes, and the constructor crashes the interpreter (see
-docs/superpowers/specs/2026-11-13-vendor-distance-sensors-checks.md, section 4). So `install()` puts a stand-in class
-with the real one's methods (`get_measurement`, `set_range`, `set_roi`, `set_timing_budget`) in its place: as
+d63ee2d:docs/superpowers/specs/2026-11-13-vendor-distance-sensors-checks.md, section 4). So `install()` puts a
+stand-in class with the real one's methods (`get_measurement`, `set_range`, `set_roi`, `set_timing_budget`) in its place: as
 `libgrapplefrc.LaserCAN`, and in every module that already holds the real class under some name (`robotpy sim`
 imports robot.py, and with it a `from libgrapplefrc import LaserCAN`, before it loads the extension).
 
@@ -42,7 +42,7 @@ import threading
 HELPER_PREFIX = "scrimmage grapple helper: "
 # The status values scrimmage writes: libgrapplefrc's LASERCAN_STATUS_VALID_MEASUREMENT (0) and
 # LASERCAN_STATUS_WEAK_SIGNAL (2), the no-target status chosen in
-# docs/superpowers/specs/2026-11-13-vendor-distance-sensors-checks.md (not seen on hardware). They mirror
+# d63ee2d:docs/superpowers/specs/2026-11-13-vendor-distance-sensors-checks.md (not seen on hardware). They mirror
 # scrimmage/sensors/runtime.py's LASERCAN_STATUS_VALID and LASERCAN_STATUS_NO_TARGET (a test pins them equal).
 STATUS_VALID = 0
 STATUS_NO_TARGET = 2

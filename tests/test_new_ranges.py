@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import mujoco
 import pytest
@@ -53,14 +54,22 @@ def test_trench_clearance():
     (g,) = [g for g in range(m.ngeom) if m.geom_bodyid[g] == body]
     underside = d.geom_xpos[g][2] - m.geom_size[g][2]
     assert underside / IN == pytest.approx(22.25, abs=0.01)
-    # the approach start is 1.5 m before the opening, centered on it, facing through it (+x)
+    # the approach start is 1.5 m before the TRENCH's near face, centered on the opening, facing through it (+x)
     x, y, heading = rng.starts["approach"]
-    near = arm.center[0] - arm.size[0] / 2.0
-    assert heading == 0.0 and near - x == pytest.approx(1.5, abs=0.01) and y == pytest.approx(arm.center[1])
-    # the opening between the side structures is the manual's 50.34 in, the robot's 0.9 m outline fits through
-    sides = sorted((e for e in rng.elements if e.name.startswith("trench_side")), key=lambda e: e.center[1])
-    gap = (sides[1].center[1] - sides[1].size[1] / 2.0) - (sides[0].center[1] + sides[0].size[1] / 2.0)
-    assert gap / IN == pytest.approx(50.34, abs=0.01)
+    riser = next(e for e in rng.elements if e.name == "trench_riser")
+    near = riser.center[0] - riser.size[0] / 2.0
+    opening = riser.center[1] - riser.size[1] / 2.0          # from the guardrail (y = 0) to the riser
+    assert heading == 0.0 and near - x == pytest.approx(1.5, abs=0.01)
+    assert opening / IN == pytest.approx(50.34, abs=0.01) and y == pytest.approx(opening / 2.0, abs=1e-4)
+
+
+def test_trench_range_is_the_full_fields_trench():
+    """2026-trench's boxes are those of the 2026 field's TRENCH beside the blue HUB's BUMP against the y = 0
+    guardrail, the same size in the same place."""
+    alone = load_range("2026-trench", ".")
+    full = {e.name: e for e in load_range("2026", ".").elements}
+    assert {e.name: e for e in alone.elements} == \
+        {f"trench_{p}": replace(full[f"trench_blue_right_{p}"], name=f"trench_{p}") for p in ("riser", "arm", "tags")}
 
 
 DEFENSE_JOINTS = {"portcullis": "slide", "sally_port": "hinge", "drawbridge": "hinge", "cheval_1": "hinge",

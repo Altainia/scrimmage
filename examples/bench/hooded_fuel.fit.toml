@@ -1,5 +1,5 @@
 # A Bench fit: what the idea does at each wheel speed (scrimmage bench fit). The robot's
-# [shooter] fit = "..." shoots from it; see docs/test-range.md.
+# [shooter] fit = "..." shoots from it; see docs/guide/test-range.md.
 
 [fit]
 idea = "hooded_fuel.toml"

@@ -1,9 +1,9 @@
 # Two wheels facing each other, at different speeds: the faster wheel's side is pushed ahead of the slower one's, so
-# the disc leaves spinning. Equal speeds give a spinless disc (which flies badly; see docs/disc.md).
+# the disc leaves spinning. Equal speeds give a spinless disc (which flies badly; see docs/command-line/disc.md).
 #
 #   scrimmage disc run examples/disc/pinch.toml
 #
-# See docs/disc.md. Everything marked ESTIMATE is a guess from published ranges, not a measurement.
+# See docs/command-line/disc.md. Everything marked ESTIMATE is a guess from published ranges, not a measurement.
 
 [disc]
 preset = "2013-frisbee"          # inertia and rim stiffness are ESTIMATES

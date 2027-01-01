@@ -269,8 +269,8 @@ def test_the_tables_rows_score_in_the_world_with_the_wheels_2_percent_off(speake
 # ------------------------------------------------------------------------------------------------ the bench
 
 def test_the_bench_docs_note_lob_scores_in_the_builtin_range(tmp_path):
-    """docs/bench.md's `[flight] goal` example names the built-in range (`range = "2024"`), and its throw scores."""
-    blocks = re.findall(r"<!-- bench -->\s*\n```toml\n(.*?)\n```", (ROOT / "docs" / "bench.md").read_text("utf-8"),
+    """docs/reference/bench.md's `[flight] goal` example names the built-in range (`range = "2024"`), and its throw scores."""
+    blocks = re.findall(r"<!-- bench -->\s*\n```toml\n(.*?)\n```", (ROOT / "docs" / "reference" / "bench.md").read_text("utf-8"),
                         re.S)
     text = next(b for b in blocks if 'name = "note lob"' in b)
     assert 'goal = { range = "2024", name = "speaker_blue" }' in text

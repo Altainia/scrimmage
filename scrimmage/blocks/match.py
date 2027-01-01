@@ -12,10 +12,10 @@ from ..testrange.game import Game, Points, leave_zone, level_name, score
 
 
 class MatchState:
-    def __init__(self, game: Game, zones, levels: list[str], start: float):
+    def __init__(self, game: Game, zones, levels: list[str], start: float, game_data: str = ""):
         self.game = game
         self.start = start
-        self.phases = game.phases(start)
+        self.phases = game.phases(start, game_data)     # the test's game data: which goals its windows turn off
         self.end = self.phases.teleop[1]
         self._zone = leave_zone(game, zones)
         self._levels = levels

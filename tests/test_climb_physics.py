@@ -1,7 +1,7 @@
 """Hanging physics, the guard for sub-project 12: a 60 kg robot hung by the stock climber's contact hooks holds,
 swings with the compound pendulum's period, loses amplitude to hook friction at about the Coulomb rate, lets go by
 geometry (or by its latch's release motor) and re-hooks with plausible loads. The expectations are the research
-notes' 4.1 to 4.4 (docs/superpowers/specs/2026-10-29-climbing-design.md cites them).
+notes' 4.1 to 4.4 (d63ee2d:docs/superpowers/specs/2026-10-29-climbing-design.md cites them).
 
 The robot is a stock chassis topped up to 60 kg with one climber on its top mount, in a World, so its motors run
 through their real bindings (PWM, brake or coast at neutral). It hangs from the 2022 MID rung: the real HANGAR's for

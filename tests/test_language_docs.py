@@ -1,4 +1,4 @@
-"""docs/settings.md's Language and Theme sections and docs/translating.md, as the code has them: the menu's languages
+"""docs/guide/settings.md's Language and Theme sections and docs/maintainers/translating.md, as the code has them: the menu's languages
 are i18n.languages(), the themes settings.py's and the page's, the file's keys settings.py's, `--language` the
 CLI's, and the guide's commands, file format, contexts and gate tests the tool's and the tests' (like
 test_settings_docs.py for Units)."""
@@ -15,8 +15,8 @@ from pathlib import Path
 from scrimmage import i18n, i18n_tool, settings
 
 ROOT = Path(__file__).resolve().parent.parent
-SETTINGS = ROOT / "docs" / "settings.md"
-GUIDE = ROOT / "docs" / "translating.md"
+SETTINGS = ROOT / "docs" / "guide" / "settings.md"
+GUIDE = ROOT / "docs" / "maintainers" / "translating.md"
 STATIC = ROOT / "scrimmage" / "assembler" / "static"
 
 
@@ -39,7 +39,7 @@ def test_the_menus_languages_and_themes_are_the_codes():
     app = (STATIC / "app.js").read_text(encoding="utf-8")
     for word in ("System", "Light", "Dark"):
         assert f't("{word}", {{ context: "theme" }})' in app, word
-    assert "[translating.md](translating.md)" in doc and "`scrimmage/locales/`" in doc
+    assert "[translating.md](../maintainers/translating.md)" in doc and "`scrimmage/locales/`" in doc
 
 
 def test_the_settings_file_block_is_valid():
@@ -64,12 +64,12 @@ def test_language_on_the_command_line():
 
 def test_the_known_gaps_are_the_rulings():
     doc = flat(SETTINGS.read_text(encoding="utf-8"))
-    for gap in ("**A sweep or floor spread made by an older Scrimmage**", "**A sweep row that couldn't run**",
+    for gap in ("**A sweep or floor spread made by an older Scrimmage**", "or a sweep row failed as a whole",
                 "**The command line is American English throughout**",
-                "shows session and config errors", "**The Part tab's build and edit messages**",
-                "**A Test-tab sweep or floor spread that fails as a whole**",
+                "**Some web app messages are American English**", "the Part tab's build and edit messages",
+                "a Test-tab sweep or floor spread",
                 "**The robot code panel's Build now log**", "**A language added after a run was kept**",
-                "**A few warnings from a running simulation**", "**MCP results stay American English**",
+                "a running simulation's warnings in the terminal's log", "**MCP results stay American English**",
                 "**Older browsers** (before Chrome 123, Safari 17.5 or Firefox 120) show the light theme only"):
         assert gap in doc, gap
     css = (STATIC / "app.css").read_text(encoding="utf-8")
@@ -105,8 +105,8 @@ def test_the_guide_is_the_tools_and_the_files():
     assert "`--language fr`" in doc and "scrimmage --language fr edit" in doc
 
 
-def test_the_readme_points_at_both():
-    readme = flat((ROOT / "README.md").read_text(encoding="utf-8"))
-    assert "`scrimmage --language en-GB edit <file>`" in readme
-    assert "[docs/translating.md](docs/translating.md)" in readme and "docs/settings.md#language" in readme
-    assert "**Theme: System**" in readme
+def test_the_docs_index_points_at_both():
+    index = flat((ROOT / "docs" / "README.md").read_text(encoding="utf-8"))
+    assert "(maintainers/translating.md)" in index and "(guide/settings.md)" in index
+    running = flat((ROOT / "docs" / "command-line" / "running.md").read_text(encoding="utf-8"))
+    assert "`scrimmage --language en-GB edit`" in running and "(../guide/settings.md)" in running

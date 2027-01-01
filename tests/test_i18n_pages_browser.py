@@ -148,10 +148,13 @@ def test_the_start_page_follows_the_language_and_keeps_a_typed_name(browser, tmp
         page.click("#chooser-new")
         page.fill("#start-name", "mybot")
         catalog(page, {"Recent": "Lately", "Make something new": "Make a new thing", "Create": "Make it",
-                       "A file name such as mybot (.toml is added). It is made in {folder}.": "A name such as mybot (.toml goes on the end), made in {folder}."})
+                       "Folder:": "Directory:", "Change…": "Pick another…",
+                       "A file name such as mybot (.toml is added). It can start with folders, such as sim/mybot; folders that aren't there are made.": "A name such as mybot (.toml goes on the end)."})
         page.wait_for_function("[...document.querySelectorAll('#start-page h2')].some((e) => e.textContent === 'Lately')")
         assert page.text_content("#start-create") == "Make it"
-        assert "A name such as mybot (.toml goes on the end), made in " in page.text_content("#start-new")
+        assert "A name such as mybot (.toml goes on the end)." in page.text_content("#start-new")
+        assert "Directory:" in page.text_content("#start-new")
+        assert page.text_content("#start-folder-change") == "Pick another…"
         assert page.input_value("#start-name") == "mybot"           # the form wasn't rebuilt
     finally:
         close_context(ctx)

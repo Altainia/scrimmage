@@ -96,8 +96,8 @@ from .station import CHUTE_PLATE, CHUTE_WALL_BALLS, Station
 if TYPE_CHECKING:
     from .pieces import PieceKind
 
-__all__ = ["ELEMENT_GROUP", "NON_GROUND_GROUP", "add_chute", "add_element", "fill_layout", "moving_joint",
-           "panel_parts", "platform_joints", "platform_tilt", "switch_joint"]
+__all__ = ["ELEMENT_GROUP", "NON_GROUND_GROUP", "add_chute", "add_element", "fill_layout", "mix_tread_pairs",
+           "moving_joint", "pair_treads", "panel_parts", "platform_joints", "platform_tilt", "switch_joint"]
 
 # Structure the robot can touch but doesn't drive on: bars, switches and boxes that aren't ground. Not ELEMENT_GROUP
 # (the ground), and drawn by default (MuJoCo draws groups 0 to 2).
@@ -222,6 +222,43 @@ def add_chute(spec: mujoco.MjSpec, st: Station, kind: PieceKind) -> None:
         body.add_geom(name=f"element.{st.name}.chute.{part}", type=mujoco.mjtGeom.mjGEOM_BOX, pos=list(center),
                       quat=_quat(rot), size=list(half), rgba=list(FUNNEL_RGBA), friction=list(PLATE_FRICTION),
                       group=NON_GROUND_GROUP, **FIELD_BITS)
+
+
+def pair_treads(spec: mujoco.MjSpec, treads: list[str]) -> list[tuple[str, str, str]]:
+    """Make each tread geom in `treads` and each element ground surface an explicit contact pair, so their contact
+    takes the element's sliding friction (mix_tread_pairs, once the model is compiled): (pair, tread, surface) names.
+    A tread with a MuJoCo priority is left to it."""
+    surfaces = [g.name for g in spec.geoms if g.group == ELEMENT_GROUP and g.name.startswith("element.")]
+    pairs = []
+    for tread in treads:
+        if spec.geom(tread).priority:
+            continue
+        for surface in surfaces:
+            name = f"tread_pair.{len(pairs)}"
+            spec.add_pair(name=name, geomname1=tread, geomname2=surface)
+            pairs.append((name, tread, surface))
+    return pairs
+
+
+def mix_tread_pairs(spec: mujoco.MjSpec, model: mujoco.MjModel, pairs: list[tuple[str, str, str]]) -> None:
+    """Give each of pair_treads' pairs, in the compiled model and the spec, the contact MuJoCo would make of its two
+    geoms (the larger condim, torsional and rolling friction; solref and solimp weighted by solmix), except that its
+    sliding friction is the surface's own, not the larger of the two. Run it once the treads' contacts are set."""
+    for name, tread, surface in pairs:
+        a, b, k = model.geom(tread).id, model.geom(surface).id, model.pair(name).id
+        mix = float(model.geom_solmix[a] / (model.geom_solmix[a] + model.geom_solmix[b]))
+        friction = np.maximum(model.geom_friction[a], model.geom_friction[b])
+        slide = float(model.geom_friction[b][0])
+        values = {"condim": int(max(model.geom_condim[a], model.geom_condim[b])),
+                  "friction": [slide, slide, float(friction[1]), float(friction[2]), float(friction[2])],
+                  "solref": list(mix * model.geom_solref[a] + (1.0 - mix) * model.geom_solref[b]),
+                  "solimp": list(mix * model.geom_solimp[a] + (1.0 - mix) * model.geom_solimp[b])}
+        model.pair_dim[k] = values["condim"]
+        model.pair_friction[k], model.pair_solref[k] = values["friction"], values["solref"]
+        model.pair_solimp[k] = values["solimp"]
+        pair = spec.pair(name)
+        for key, value in values.items():
+            setattr(pair, key, value)
 
 
 def platform_parts(e: Platform) -> dict:

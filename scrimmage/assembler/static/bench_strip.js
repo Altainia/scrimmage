@@ -1,8 +1,8 @@
 // The Bench tab's strip under the stage (bench.js is the tab's store): one card per idea, newest first, and in front
 // of them one Compares card while any comparison is kept (a comparison spans several ideas). No card per sweep: ten
-// students with a handful of sweeps each would make one long row. An idea with kept sweeps says how many, and its
-// card opens a list just above it: the idea itself (its own last run), then its sweeps, newest first. The Compares
-// card opens the list of the kept comparisons. An idea with no sweeps goes on stage in one click.
+// students with a handful of sweeps each would make one long row. An idea with kept sweeps or runs says how many, and
+// its card opens a list just above it: the idea itself (its own last run), then its sweeps and kept runs, newest
+// first. The Compares card opens the list of the kept comparisons. An idea with neither goes on stage in one click.
 //
 // Whatever is on stage keeps its card marked (aria-current): the idea, the idea of the sweep on stage, or the
 // Compares card while a comparison is; in an open list, its row is. The strip scrolls sideways with its scrollbar
@@ -12,7 +12,7 @@
 // Arrow keys, Home and End move between its rows (Tab reaches each row's buttons too); focus goes back to the card
 // when it closes, except for a click elsewhere. It sits above its card, or below when there is more room there,
 // kept on screen and scrolling when taller than the room. A sweep's row has Redo… (the Sweep dialog filled with its
-// numbers; the new run takes its place) and an × (Remove, after asking); a comparison's row has the ×.
+// numbers; the new run takes its place) and an × (Remove, after asking); a comparison's or kept run's row has the ×.
 
 import { $, h } from "./app.js";
 import { t, tn, i18n } from "./i18n.js";
@@ -32,11 +32,12 @@ function when(r) {
 }
 
 const results = () => (bench.state && bench.state.results) || [];
-const sweepsOf = (file) => results().filter((r) => r.kind === "sweep" && r.files[0] === file);
+// an idea's sweeps and kept runs, newest first
+const listedOf = (file) => results().filter((r) => (r.kind === "sweep" || r.kind === "keep") && r.files[0] === file);
 const compares = () => results().filter((r) => r.kind === "compare");
 
-// The card that says where you are: the Compares card for a comparison on stage, the swept idea's for a sweep, else
-// the idea on stage.
+// The card that says where you are: the Compares card for a comparison on stage, its idea's for a sweep or a kept
+// run, else the idea on stage.
 function currentCard() {
   const r = bench.result;
   if (r) return r.kind === "compare" ? COMPARES : r.files[0] || null;
@@ -60,7 +61,9 @@ function thumb(path, stamp, empty) {
 function ideaCard(i, here) {
   const lt = i.latest;
   const line = lt && lt.ok !== false ? cardResult(lt.numbers) : "";
-  const n = sweepsOf(i.file).length;
+  const listed = listedOf(i.file);
+  const n = listed.length;
+  const sweeps = listed.filter((r) => r.kind === "sweep").length, kept = n - sweeps;
   return h("button", { type: "button", class: "bench-card", dataset: { file: i.file }, title: i.idea || i.name,
     "aria-current": here ? "true" : null, "aria-haspopup": n ? "true" : null,
     "aria-expanded": n ? String(open.key === i.file) : null,
@@ -69,7 +72,8 @@ function ideaCard(i, here) {
   h("strong", { class: "bench-card-name", text: i.name }),
   line ? h("span", { class: "bench-card-result-line", text: line }) : null,
   h("span", { class: "bench-card-author", text: i.author || "" }),
-  n ? h("span", { class: "bench-card-count", text: tn("{n} sweep", "{n} sweeps", n, { n }) }) : null,
+  sweeps ? h("span", { class: "bench-card-count", text: tn("{n} sweep", "{n} sweeps", sweeps, { n: sweeps }) }) : null,
+  kept ? h("span", { class: "bench-card-count", text: tn("{n} kept run", "{n} kept runs", kept, { n: kept }) }) : null,
   i.problems.some((p) => p.level === "error") ? h("span", { class: "dot dot-error", title: t("has problems") }) : null);
 }
 
@@ -110,25 +114,36 @@ export function renderStrip() {
 }
 
 // -- the list a card opens -------------------------------------------------------------------------------
+// A list row's words for a sweep, comparison or kept run: what it is, its second line, and its buttons' words.
+function rowWords(r) {
+  if (r.kind === "compare") {
+    return { what: listOf(r.files.map(ideaName)), line: when(r), thumb: t("comparison"),
+      show: t("Show this comparison on the stage"), failed: t("the comparison failed"), remove: t("Remove this comparison") };
+  }
+  if (r.kind === "keep") {
+    return { what: r.label || t("kept run"), line: [cardResult(r.numbers), when(r)].filter(Boolean).join(" · "), thumb: t("no picture"),
+      show: t("Show this kept run on the stage"), failed: "", remove: t("Remove this kept run") };
+  }
+  const keys = sweptKeys(r);
+  return { what: keys.length ? listOf(keys) : t("a sweep"), line: when(r), thumb: t("sweep"),
+    show: t("Show this sweep on the stage"), failed: t("the sweep failed"), remove: t("Remove this sweep") };
+}
+
 function resultRow(r) {
   const here = !!bench.result && bench.result.id === r.id;
-  const keys = sweptKeys(r);
-  const compare = r.kind === "compare";
-  const what = compare ? listOf(r.files.map(ideaName)) : keys.length ? listOf(keys) : t("a sweep");
+  const words = rowWords(r);
   return h("div", { class: "bench-list-item" },
     h("button", { type: "button", class: "bench-list-row", dataset: { id: `${r.id}` }, "aria-current": here ? "true" : null,
-      title: compare ? t("Show this comparison on the stage") : t("Show this sweep on the stage"),
-      onclick: () => choose(null, r.id) },
-    thumb((r.pictures || [])[0] || null, `${r.t}`, compare ? t("comparison") : t("sweep")),
+      title: words.show, onclick: () => choose(null, r.id) },
+    thumb((r.pictures || [])[0] || null, `${r.t}`, words.thumb),
     h("span", { class: "bench-list-text" },
-      h("strong", { text: what }),
-      h("span", { class: "bench-card-author", text: when(r) })),
-    r.ok === false ? h("span", { class: "dot dot-error", title: compare ? t("the comparison failed") : t("the sweep failed") }) : null),
-    !compare && r.swept ? h("button", { type: "button", class: "btn bench-list-redo", text: t("Redo…"),
+      h("strong", { text: words.what }),
+      h("span", { class: "bench-card-author", text: words.line })),
+    r.ok === false ? h("span", { class: "dot dot-error", title: words.failed }) : null),
+    r.kind === "sweep" && r.swept ? h("button", { type: "button", class: "btn bench-list-redo", text: t("Redo…"),
       title: t("Sweep this number again with new values, in this sweep's place"), onclick: () => redo(r) }) : null,
-    h("button", { type: "button", class: "btn bench-list-remove", text: "×",
-      "aria-label": compare ? t("Remove this comparison") : t("Remove this sweep"),
-      title: compare ? t("Remove this comparison") : t("Remove this sweep"), onclick: () => remove(r) }));
+    h("button", { type: "button", class: "btn bench-list-remove", text: "×", "aria-label": words.remove,
+      title: words.remove, onclick: () => remove(r) }));
 }
 
 function ideaRow(i) {
@@ -147,12 +162,12 @@ function ideaRow(i) {
 function renderList() {
   const s = bench.state;
   const idea = open.key === COMPARES ? null : s.ideas.find((i) => i.file === open.key);
-  const rows = open.key === COMPARES ? compares().map(resultRow) : idea ? [ideaRow(idea), ...sweepsOf(idea.file).map(resultRow)] : [];
-  // its idea or its results are gone (an idea's last sweep removed: the list has only the idea, so it closes too)
+  const rows = open.key === COMPARES ? compares().map(resultRow) : idea ? [ideaRow(idea), ...listedOf(idea.file).map(resultRow)] : [];
+  // its idea or its results are gone (an idea's last sweep or kept run removed: the list has only the idea, so it closes too)
   if (rows.length < (idea ? 2 : 1) || !cardEl(open.key)) { close(true); return; }
   const active = document.activeElement;
   const had = listEl.contains(active) ? [keyOf(active.closest(".bench-list-item").querySelector(".bench-list-row")), active.className] : null;
-  listEl.setAttribute("aria-label", idea ? t("{name}: its run and its sweeps", { name: idea.name }) : t("The kept comparisons"));
+  listEl.setAttribute("aria-label", idea ? t("{name}: its run, sweeps and kept runs", { name: idea.name }) : t("The kept comparisons"));
   listEl.replaceChildren(...rows);
   if (had) {
     const item = [...listEl.querySelectorAll(".bench-list-row")].find((r) => keyOf(r) === had[0])?.closest(".bench-list-item");

@@ -2,7 +2,7 @@
 
 The same intake and the same test as `../beam`, but the sensor in the bin is a distance sensor that robot code reads
 as a **CTRE CANrange** on CAN id 2, not as a beam break on a DIO. It's the worked example for
-[CAN distance sensors](../../../docs/sensors.md#can-distance-sensors).
+[CAN distance sensors](../../../docs/guide/sensors.md#can-distance-sensors).
 
 ## The files
 
@@ -31,7 +31,7 @@ It looks across the bin from one side wall to the other, 34 cm. A ball in the bi
 the sensor is on). An empty bin reads 40 cm (`max_range`: it sees no piece).
 
 `fov_deg = 10` narrows the cone: a CAN sensor's default is the vendors' 27 degrees
-([the cone](../../../docs/sensors.md#the-distance-sensors-cone)), which would see a ball still rolling in at the bin's
+([the cone](../../../docs/guide/sensors.md#the-distance-sensors-cone)), which would see a ball still rolling in at the bin's
 mouth and stop the intake too soon. On the real CANrange, set the same field of view in robot code
 (`cfg.FovParams.FOVRangeX` and `FOVRangeY`); scrimmage doesn't read it.
 

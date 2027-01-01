@@ -1,12 +1,12 @@
 # Presets for the launcher model. A setup section may say `preset = "<name>"`; the preset fills the section and
 # explicit keys override it. Sections: [ball.*], [wheels.*], [air.*], [surface.*], [piece.*]. SI units throughout.
-# The [surface.*] and [piece.*] tables are for the test range's rigid game pieces (docs/test-range.md); lengths are
+# The [surface.*] and [piece.*] tables are for the test range's rigid game pieces (docs/guide/test-range.md); lengths are
 # written in inches (`_in`) where the manual gives inches.
 #
 # Every value has a `# source:` comment, or a `# estimate:` comment saying how it was estimated, or a `# choice:`
 # comment for a behavior the preset turns on (not a measurement).
 # Estimates are NOT measurements. Ball stiffness and restitution and wheel friction can all be measured at home
-# (see docs/launcher.md); replace them with your numbers.
+# (see docs/command-line/launcher.md); replace them with your numbers.
 #
 # Ball fields: diameter (m), mass (kg), stiffness_n (N to compress the ball by 25% of its diameter between flat
 # plates), stiffness_exponent (force grows as compression^exponent; 1.5 is the Hertz contact law),
@@ -17,7 +17,7 @@
 # FRC 2020 Infinite Recharge "Power Cell": yellow medium-bounce dino-skin foam ball.
 diameter = 0.1778       # source: 7 in., FRC 2020 Game Overview (Team 245 summary of the 2020 manual) https://www.adambots.com/wp-content/uploads/2021/11/Infinite_Recharge_2020_Game_Overview_Team245.pdf
 mass = 0.1417           # source: about 5 oz, AndyMark replica listing https://www.andymark.com/products/infinite-recharge-power-cell (the replica is described as a close approximation; the manual's own figure was not found)
-stiffness_n = 60.0      # estimate: a soft hand-squeezable foam ball; about 60 N for a quarter-diameter squeeze judged by hand. No published force or compression figure was found for the Power Cell (searched 2026-10-28). For comparison with foam data: a Hertz sphere squeezed between plates, F = (4/3) E/(1 - nu^2) sqrt(D/2) (delta/2)^1.5, gives 60 N at delta = D/4 for E/(1 - nu^2) = 46 kPa. Not measured. THE most influential input (it sets the grip limit): measure it with a bathroom scale and two boards (docs/launcher.md).
+stiffness_n = 60.0      # estimate: a soft hand-squeezable foam ball; about 60 N for a quarter-diameter squeeze judged by hand. No published force or compression figure was found for the Power Cell (searched 2026-10-28). For comparison with foam data: a Hertz sphere squeezed between plates, F = (4/3) E/(1 - nu^2) sqrt(D/2) (delta/2)^1.5, gives 60 N at delta = D/4 for E/(1 - nu^2) = 46 kPa. Not measured. THE most influential input (it sets the grip limit): measure it with a bathroom scale and two boards (docs/command-line/launcher.md).
 restitution = 0.6       # estimate: "medium bounce" foam (the manual's wording); no published number. Measure with a drop test.
 inertia_factor = 0.4    # estimate: a uniform solid sphere, 2/5; a foam ball is near-uniform throughout.
 

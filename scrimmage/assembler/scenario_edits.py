@@ -71,13 +71,14 @@ def set_top(doc, key: str, value) -> None:
         set_value(doc, key, value, earlier)
 
 
-def set_match(doc, key: str, value) -> None:
+def set_match(doc, key: str, value, where: str = "scenario/match") -> None:
     """Set one key of the `[match]` table (made before the first step when there is none); `None` removes the
-    key, and the table with its last key. Values are only type-checked here: the loader judges a station."""
+    key, and the table with its last key. Values are only type-checked here: the loader judges a station.
+    The robot config's `[match]` is edited by this too (the Robot tab's, `where` "match": its field errors)."""
     if key not in MATCH_KEYS:
-        raise EditError("scenario/match", i18n.t("unknown {match_table} key {key}; use {keys}", key=repr(key),
+        raise EditError(where, i18n.t("unknown {match_table} key {key}; use {keys}", key=repr(key),
                                                  keys=", ".join(MATCH_KEYS), match_table="[match]"))
-    at = f"scenario/match.{key}"
+    at = f"{where}.{key}"
     if value is not None:
         if key == "station" and not isinstance(value, str):
             raise EditError(at, i18n.t("station must be text such as \"{example}\"", example="red1"))
@@ -87,7 +88,7 @@ def set_match(doc, key: str, value) -> None:
             raise EditError(at, i18n.t("{key} must be a number of seconds", key=key))
     cur = doc.get("match")
     if cur is not None and not isinstance(cur, (Table, InlineTable)):
-        raise EditError("scenario/match", i18n.t("match isn't written as a {match_table} table; edit the file by hand",
+        raise EditError(where, i18n.t("match isn't written as a {match_table} table; edit the file by hand",
                                                  match_table="[match]"))
     if value is None:
         if cur is not None:

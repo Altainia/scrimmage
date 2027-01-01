@@ -110,6 +110,9 @@ def test_drive_with_the_keyboard_pause_step_speed(drive_page):
     page.click("#drive-enable")
     page.wait_for_function("__scrimmage.live.state.enabled && __scrimmage.live.state.mode === 'teleop'")
     assert "Enabled" in page.text_content("#drive-hud")
+    # where a dashboard connects: this session's own NetworkTables address (scrimmage.simslots)
+    address = page.evaluate("__scrimmage.live.state.nt_address")
+    assert address.startswith("127.0.0.") and page.text_content("#drive-hud .hud-nt") == f"NetworkTables {address}"
 
     # typing in a text box doesn't drive the robot
     page.click("#drive-signal-0")
@@ -385,10 +388,39 @@ def test_the_match_controls_start_from_the_config_and_set_the_station(drive_page
     stop(page)
 
 
+def test_the_auto_and_teleop_lengths_are_set_in_the_match_section(drive_page, tmp_path):
+    cfg = config_copy(tmp_path)
+    cfg.write_text(cfg.read_text() + '\n[match]\ntimer = true\nauto_seconds = 15\n')
+    page = drive_page(cfg)
+    assert page.is_disabled("#drive-auto_seconds") and page.is_disabled("#drive-teleop_seconds")
+    start(page)
+    page.wait_for_function("document.querySelector('#drive-auto_seconds').value === '15'")
+    assert page.input_value("#drive-teleop_seconds") == "140"
+    page.fill("#drive-teleop_seconds", "90")
+    page.press("#drive-teleop_seconds", "Tab")
+    page.wait_for_function("__scrimmage.live.state.match.teleop_seconds === 90")
+    page.fill("#drive-auto_seconds", "25")
+    page.press("#drive-auto_seconds", "Tab")
+    page.wait_for_function("__scrimmage.live.state.match.auto_seconds === 25")
+    # an emptied box, or a length of 0, gets the session's length back and sends nothing
+    for bad in ("", "0"):
+        page.fill("#drive-auto_seconds", bad)
+        page.press("#drive-auto_seconds", "Tab")
+        page.wait_for_function("document.querySelector('#drive-auto_seconds').value === '25'")
+    assert page.evaluate("__scrimmage.live.state.match.auto_seconds") == 25
+    page.click("[data-key='mode-teleop']")
+    page.click("#drive-enable")
+    page.wait_for_function("(() => { const m = __scrimmage.live.state.readouts.match; "
+                           "return m.match_time > 80 && m.match_time <= 90; })()")
+    page.click("#drive-disable")
+    stop(page)
+
+
 # ---- the FRC Driver Station app drives (sub-project 28) -------------------------------------------------------
 
 REAL_DS_OFF = ["[data-key='mode-teleop']", "[data-key='mode-auto']", "[data-key='mode-utility']", "#drive-enable",
                "#drive-disable", "#drive-station", "#drive-fms", "#drive-timer", "#drive-game-data", "#drive-port-0",
+                "#drive-auto_seconds", "#drive-teleop_seconds",
                "#drive-pause", "#drive-step", "#drive-record", "#drive-ds-source"]
 
 
@@ -427,6 +459,42 @@ def test_the_frc_driver_station_choice_turns_the_page_controls_off(drive_page):
     stop(page)
     assert page.is_enabled("#drive-ds-source") and page.is_hidden("#drive-real-ds")
     assert page.input_value("#drive-ds-source") == "real"   # the student's pick stays for the next Start
+
+
+@pytest.mark.usefixtures("ds_ports")
+def test_the_tab_shows_that_the_robot_is_not_listening_for_the_ds(drive_page, tmp_path):
+    """The fake robot has no DS socket: once the start timeout passes, the tab says so, under "Warnings"."""
+    page = drive_page(config_copy(tmp_path, start_timeout=5))
+    assert page.is_hidden("#drive-warnings")
+    page.select_option("#drive-ds-source", "real")
+    start(page)
+    page.wait_for_selector("#drive-warnings", timeout=30000)
+    text = page.text_content("#drive-warnings")
+    assert "Warnings" in text and "isn't listening for the Driver Station (UDP 1110)" in text, text
+    stop(page)
+
+
+def test_many_warnings_show_the_newest_and_fold_the_earlier_ones(drive_page):
+    """The page shows the last three warnings; the earlier ones open from a line saying how many, which stays open
+    while state messages keep coming."""
+    # five warnings put into each state message as the page reads it
+    page = drive_page(init_script="""(() => { const parse = JSON.parse; JSON.parse = (...args) => {
+      const m = parse(...args);
+      if (m && m.type === 'state') m.warnings = [1, 2, 3, 4, 5].map((i) => `warning number ${i}`);
+      return m;
+    }; })();""")
+    start(page)
+    page.wait_for_selector("#drive-warnings")
+    shown = page.locator("#drive-warnings > ul > li")
+    assert shown.all_text_contents() == ["warning number 3", "warning number 4", "warning number 5"]
+    assert page.is_hidden("#drive-warnings details li >> nth=0")
+    assert page.text_content("#drive-warnings summary") == "2 earlier warnings"
+    page.click("#drive-warnings summary")
+    assert page.locator("#drive-warnings details li").all_text_contents() == ["warning number 1", "warning number 2"]
+    t = page.evaluate("__scrimmage.live.state.t")
+    page.wait_for_function(f"__scrimmage.live.state.t > {t} + 0.3")   # more state messages, the same warnings
+    assert page.is_visible("#drive-warnings details li >> nth=0")
+    stop(page)
 
 
 @pytest.mark.real_ds
