@@ -1,6 +1,9 @@
 // The Bench tab's Put on a robot…: pick a robot config (the session folder's or its parent's), answer what the idea's
 // plates are on a robot (decision 14: the one the balls drop onto, and a moving one), then the robot opens in the
 // Robot tab with Add filled in for the idea (app.js reads add_bench from the hash, decision 13).
+// And the Fit dialog's Use on a robot… (#188, openFitUse): pick a robot config the same way (those whose [shooter]
+// can't take the fit shown, not pickable, with why), then the robot opens in the Robot tab and its [shooter] is set
+// to shoot from the fit there (app.js reads use_fit from the hash: the Launcher's source Bench fit, one Undo).
 
 import { $, h, api, notice, sessionToken } from "./app.js";
 import { units } from "./units.js";
@@ -147,5 +150,63 @@ export function initPut() {
     go.disabled = false;
     const why = (data.errors && data.errors[0] && data.errors[0].message) || t("the server answered {status}", { status });
     showErrors([{ message: status === 409 ? t("Can't switch right now: {why}", { why }) : why }]);
+  });
+}
+
+// -- Use on a robot… (the Fit dialog) ------------------------------------------------------------------------------
+let use = null;   // {fit: the fit's absolute path}
+
+function useErrors(list) {
+  const ul = $("#bench-fit-use-errors");
+  ul.replaceChildren(...list.map((e) => h("li", { text: e.message })));
+  ul.hidden = !list.length;
+}
+
+// Open Use on a robot… for the idea `file`'s fit (the Fit dialog closes for it).
+export async function openFitUse(file) {
+  const { status, data } = await api("GET", `/api/bench/fit_robots?file=${encodeURIComponent(file)}`);
+  if (status !== 200) {
+    notice(t("Can't use the fit on a robot: {why}", { why: failed(data, status)[0].message }), "error");
+    return;
+  }
+  use = { fit: data.fit };
+  const first = data.robots.findIndex((r) => r.ok);
+  $("#bench-fit-use-robots").replaceChildren(...data.robots.map((r, k) => h("div", { class: "bench-fit-use-robot" },
+    h("label", { class: "bench-compare-item", title: r.path },
+      h("input", { type: "radio", name: "bench-fit-use-robot", value: r.path, checked: k === first, disabled: !r.ok }),
+      h("span", { text: r.display_path })),
+    r.ok ? null : h("p", { class: "hint bench-fit-use-why", text: r.why }))));
+  const none = !data.robots.length;
+  $("#bench-fit-use-robots-field").hidden = none;
+  $("#bench-fit-use-none").hidden = !none;
+  $("#bench-fit-use-go").hidden = none;
+  $("#bench-fit-use-go").disabled = first < 0;
+  useErrors(!none && first < 0 ? [{ message: t("None of these robots has a ball shooter that can shoot from this fit.") }] : []);
+  const fitDlg = $("#bench-fit-dialog");
+  if (fitDlg.open) fitDlg.close();
+  $("#bench-fit-use-dialog").showModal();
+}
+
+export function initFitUse() {
+  const dlg = $("#bench-fit-use-dialog");
+  for (const b of dlg.querySelectorAll("[data-close]")) b.addEventListener("click", () => dlg.close());
+  $("#bench-fit-use-start").addEventListener("click", () => { dlg.close(); import("./chooser.js").then((m) => m.openChooser("robot")); });
+  dlg.querySelector("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!use) return;
+    const robot = dlg.querySelector("#bench-fit-use-robots input:checked");
+    if (!robot) { useErrors([{ message: t("Pick a robot.") }]); return; }
+    const go = $("#bench-fit-use-go");
+    go.disabled = true;
+    const { status, data } = await api("POST", "/api/app/open", { path: robot.value });
+    if (status === 200 && data.ok) {
+      // as Put on a robot…: not location.hash (its hashchange would switch tabs before the reload)
+      history.replaceState(null, "", `#robot&token=${encodeURIComponent(sessionToken())}&use_fit=${encodeURIComponent(use.fit)}`);
+      location.reload();
+      return;
+    }
+    go.disabled = false;
+    const why = (data.errors && data.errors[0] && data.errors[0].message) || t("the server answered {status}", { status });
+    useErrors([{ message: status === 409 ? t("Can't switch right now: {why}", { why }) : why }]);
   });
 }

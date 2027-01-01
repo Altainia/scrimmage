@@ -14,6 +14,7 @@ from scrimmage.bench import session
 from scrimmage.bench.spec import load_bench
 from test_assembler_server import Client
 from fs_helpers import try_symlink
+from test_shooter_launcher_edits import _fixed_fit
 
 
 def _summary_data(out, heads, energy_failed=False):
@@ -975,6 +976,39 @@ def test_a_fit_with_too_many_speeds_or_hood_angles_is_refused(bench):
     assert s == 200 and body["ok"] is False and [e["field"] for e in body["errors"]] == ["speeds"]
     assert "12" in body["errors"][0]["message"]
 
+
+def test_use_on_a_robot_lists_the_robots_a_fit_can_go_on(bench):
+    """Use on a robot… (#188): GET /api/bench/fit_robots?file=F lists the robot configs Put on a robot… would, each
+    with whether the shooter op's source action takes the fit (a ball [shooter]) or the plain sentence why not; 404
+    while the idea has no fit."""
+    c, folder = bench()
+    root = folder.parent
+    shutil.copy(BENCH / "hooded_fuel.toml", folder / "hooded_fuel.toml")
+    _wait_for(c, lambda st: any(i["file"] == "hooded_fuel.toml" for i in st["ideas"]))
+    assert c.get("/api/bench/fit_robots?file=hooded_fuel.toml")[0] == 404        # no fit yet
+    shutil.copy(BENCH / "hooded_fuel.fit.toml", folder / "hooded_fuel.fit.toml")
+    practice = (ROOT / "configs" / "range_practice.toml").read_text(encoding="utf-8")
+    (root / "ball.toml").write_text(practice, encoding="utf-8")
+    (root / "disc.toml").write_text((ROOT / "configs" / "disc_robot.toml").read_text(encoding="utf-8"),
+                                    encoding="utf-8")
+    (root / "bare.toml").write_text(practice[:practice.index("# ---- The shooter")], encoding="utf-8")
+    before = {p.name: p.read_text(encoding="utf-8") for p in (root / "ball.toml", root / "disc.toml")}
+    s, got = c.get("/api/bench/fit_robots?file=hooded_fuel.toml")
+    assert s == 200, got
+    assert got["fit"] == str((folder / "hooded_fuel.fit.toml").resolve())
+    by = {Path(r["path"]).name: r for r in got["robots"]}
+    assert list(by) == ["ball.toml", "bare.toml", "disc.toml"]
+    # hooded_fuel's hood moves; the practice robot's is fixed: the loader's words, as its Robot tab would refuse it
+    assert by["ball.toml"]["ok"] is False and "hood" in by["ball.toml"]["why"], by["ball.toml"]
+    _fixed_fit(folder / "hooded_fuel.fit.toml")
+    by = {Path(r["path"]).name: r for r in c.get("/api/bench/fit_robots?file=hooded_fuel.toml")[1]["robots"]}
+    assert by["ball.toml"]["ok"] is True and by["ball.toml"]["why"] is None, by["ball.toml"]
+    assert by["ball.toml"]["display_path"] == "ball.toml"
+    assert by["disc.toml"]["ok"] is False and "ball" in by["disc.toml"]["why"], by["disc.toml"]
+    assert by["bare.toml"]["ok"] is False and "add one first" in by["bare.toml"]["why"], by["bare.toml"]
+    # only asked: no robot file is written
+    assert {n: (root / n).read_text(encoding="utf-8") for n in before} == before
+    assert c.get("/api/bench/fit_robots?file=nope.toml")[0] == 404
 
 # -- Put on a robot… ----------------------------------------------------------------------------------------
 BELT0 = """

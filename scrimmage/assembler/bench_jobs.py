@@ -570,6 +570,24 @@ def fit_view(s: BenchSession, file) -> dict:
                            "the path from the robot config to {file}.", file=rel, shooter_table="[shooter]")}
 
 
+def fit_robots(s: BenchSession, file) -> dict:
+    """GET /api/bench/fit_robots: Use on a robot…'s choices for the idea's fit (#188): {fit: the fit's absolute path,
+    robots: [{path, display_path, ok, why}]}, the robots Put on a robot… offers (BenchSession.robot_files), each with
+    whether the Robot tab's Launcher source Bench fit would take this fit (shooter_edits.fit_refusal: a ball [shooter]
+    the fit can shoot from; why, the plain sentence, when not). 404 when the idea has no fit. Nothing is written."""
+    from ..bench.fit import default_out
+    from .shooter_edits import fit_refusal
+    with s._lock:
+        path = default_out(s._need(file).doc.path).resolve()
+    if not path.is_file():
+        raise SessionError(404, i18n.t("{idea} has no fit yet", idea=file))
+    robots = []
+    for r in s.robot_files():
+        why = fit_refusal(Path(r["path"]), path)
+        robots.append({**r, "ok": why is None, "why": why})
+    return {"fit": str(path), "robots": robots}
+
+
 def _compare_job(files: list[Path], out: Path, kept: list[dict] | None = None) -> None:
     """`bench compare`: compare.csv and compare.png, the first idea's piece, each idea's own feed. Each of `kept`
     (BenchJobs._kept_entry) is a row after the ideas' from its stored numbers, nothing run for it (an empty cell for

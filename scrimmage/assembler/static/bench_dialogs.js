@@ -1,5 +1,5 @@
 // The Bench tab's session tools: the New idea, Sweep and Compare dialogs and the Gallery button (bench.js is the tab;
-// Put on a robot… is bench_put.js), Keep this run…, and the strip's Redo… (the Sweep dialog filled from a kept sweep: openSweep) and
+// Put on a robot… and the Fit dialog's Use on a robot… are bench_put.js), Keep this run…, and the strip's Redo… (the Sweep dialog filled from a kept sweep: openSweep) and
 // Remove (askRemove, after asking).
 
 import { $, h, api, notice, fmt } from "./app.js";
@@ -8,7 +8,7 @@ import { t } from "./i18n.js";
 import { color } from "./theme.js";
 import { bench, now, changes, shownIdea, parseKey, valueOf, failed, job, refresh, fitHooks, stageHooks, applyState, ideaName } from "./bench.js";
 import { siOf, fileOf, unitOf, entries, keysOf, dotted } from "./bench_fields.js";
-import { initPut } from "./bench_put.js";
+import { initPut, initFitUse, openFitUse } from "./bench_put.js";
 import { keptMark } from "./bench_stage.js";
 
 // -- session tools ----------------------------------------------------------------------------------------
@@ -222,6 +222,7 @@ export function initDialogs() {
 
   initFit();
   initPut();
+  initFitUse();
   initKeep();
 
   // Compare: tick ideas and kept runs. It opens with the last comparison's ideas and kept runs ticked, and the idea on
@@ -337,7 +338,7 @@ async function showFit(file) {
   $("#bench-fit-stale").hidden = !data.stale;
   $("#bench-fit-stale").textContent = data.stale || "";
   drawFit($("#bench-fit-chart"), data.points);
-  $("#bench-fit-file").textContent = t("The table is in {file}. In the robot config's {shooter_table}:", { file: data.path, shooter_table: "[shooter]" });
+  $("#bench-fit-file").textContent = t("The table is in {file}. By hand, in the robot config's {shooter_table}:", { file: data.path, shooter_table: "[shooter]" });
   $("#bench-fit-line").textContent = data.line;
   $("#bench-fit-note").textContent = data.note;
 }
@@ -385,6 +386,7 @@ function initFit() {
   $("#bench-fit-shaft").addEventListener("change", fillSpeeds);
   $("#bench-fit-curve").addEventListener("change", fillAngles);
   $("#bench-fit-hood").addEventListener("change", () => { $("#bench-fit-hood-field").hidden = !$("#bench-fit-hood").checked; });
+  $("#bench-fit-use").addEventListener("click", () => { if (fitFile) openFitUse(fitFile); });
   $("#bench-fit-copy").addEventListener("click", async () => {
     const text = $("#bench-fit-line").textContent;
     try {

@@ -39,6 +39,13 @@ if (addBench) {   // and taken out of the link at once, so a reload doesn't open
   rest.delete("add_bench");
   history.replaceState(null, "", `#${rest.toString().replace(/=(?=&|$)/g, "")}`);
 }
+// a Bench fit to shoot from (the Fit dialog's Use on a robot…, #188): likewise read once and taken out at once
+const useFit = hashParams().get("use_fit");
+if (useFit) {
+  const rest = hashParams();
+  rest.delete("use_fit");
+  history.replaceState(null, "", `#${rest.toString().replace(/=(?=&|$)/g, "")}`);
+}
 export const sessionToken = () => token;
 
 export const store = {
@@ -847,6 +854,7 @@ function bootRobot() {
   const library = loadLibrary();
   watchLibrary();
   if (addBench) library.then(() => addBenchIdea(addBench));
+  if (useFit) useBenchFit(useFit);
   pollLoop();
   // the inspector keeps what is half typed (renderInspector); the warnings and the inspection are the server's words,
   // in the Units setting, so they are asked for again
@@ -893,6 +901,20 @@ async function addBenchIdea(path) {
   else if (!entry) notice(t("Can't add the Bench idea {path}: the parts library doesn't list it.", { path }), "warn");
   else if (entry.error || entry.why_not) notice(t("Can't add the Bench idea: {why}", { why: entry.error || entry.why_not }), "warn");
   else openAddIdea(entry);
+}
+
+// The Fit dialog's Use on a robot… opened this robot for the Bench fit at `path` (absolute): once the robot's state is
+// here, its [shooter] shoots from the fit (the Launcher's source Bench fit, the path written from the robot's folder:
+// one edit, one Undo), and the Launcher part of the Shooter section opens on it. A refusal shows there and in a notice.
+async function useBenchFit(path) {
+  for (let k = 0; !store.state && k < 600; k++) await new Promise((r) => setTimeout(r, 50));
+  const s = store.state;
+  if (!s) return;
+  if (s.read_only) { notice(t("Can't use the Bench fit: {why}", { why: s.read_only_reason }), "warn"); return; }
+  const r = await edit("shooter", { action: "source", to: "fit", path });
+  import("./shooter.js").then((m) => m.showLauncher()).catch((e) => console.error(e));
+  if (r.ok) notice(t("The shooter now shoots from the Bench fit {path}. Undo takes it back.", { path: (store.state.shooter_settings?.launcher?.fit) || path }));
+  else if (!r.conflict) notice(t("Can't use the Bench fit: {why}", { why: (r.errors[0] && r.errors[0].message) || t("no reason given") }), "warn");
 }
 
 // The part was opened from a robot (the library's Import CAD…): "Back to the robot" opens that robot config again; one

@@ -229,6 +229,21 @@ def test_source_switch_undo_is_byte_identical(robot):
     assert cfg.read_text(encoding="utf-8") == start
 
 
+def test_source_fit_is_for_a_ball_shooter(robot):
+    """A Bench fit shoots balls (#188): the source action refuses it for a disc shooter in a plain sentence, the
+    file unchanged (SOURCES: a disc shooter's settings come from this file or a setup file)."""
+    c, cfg, edit = robot(DISC)
+    _fixed_fit(cfg.parent / "shooter.fit.toml")
+    start = cfg.read_text(encoding="utf-8")
+    r = edit(action="source", to="fit", path=str(cfg.parent / "shooter.fit.toml"))
+    _refused(r, "[shooter]/fit")
+    assert "ball" in r["errors"][0]["message"] and "disc" in r["errors"][0]["message"], r
+    assert cfg.read_text(encoding="utf-8") == start
+    # and asked without a robot open, the same words (Use on a robot…'s list)
+    why = shooter_edits.fit_refusal(cfg, cfg.parent / "shooter.fit.toml")
+    assert why == next(e["message"] for e in r["errors"] if e["field"] == "[shooter]/fit")
+    assert shooter_edits.fit_refusal(cfg.parent / "nope.toml", cfg.parent / "shooter.fit.toml")   # can't be read
+
 def test_missing_setup_file_reported(robot):
     text = PRACTICE.replace('part = "launcher"\nlanes', 'part = "launcher"\nsetup = "gone.toml"\nlanes', 1)
     c, cfg, edit = robot(text)

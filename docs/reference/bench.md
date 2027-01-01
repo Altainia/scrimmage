@@ -1003,8 +1003,13 @@ in `<idea>.fit.toml` beside the idea. A robot config's `[shooter] fit = "..."` t
 of the launcher model ([test-range.md](range-file.md#a-bench-fit-as-the-shooter)). A fit is the cheap way to shoot:
 it costs the robot nothing per ball. To put the idea itself on the robot, contacts and all, see the next section.
 
-The dialog shows the `[shooter]` line with **Copy**: paste it into the robot config yourself ([#188](https://github.com/Altainia/scrimmage/issues/188)). From a
-terminal, `scrimmage bench fit` does the same:
+Once the fit is done, the dialog's **Use on a robot…** sets a robot's `[shooter]` to shoot from it: pick the robot
+config (those in the session folder and the folder above it), and it opens in the Robot tab with `fit = "..."` written,
+its path from the robot config's folder (the Shooter section's Launcher source **Bench fit**: one edit, undone with
+**Undo**). Only a ball `[shooter]` takes a fit: a disc or piece shooter, a robot with no `[shooter]` yet, or one the
+loader refuses the fit for is listed but can't be picked, with the reason. The dialog also shows the `[shooter]` line
+with **Copy**, for writing it by hand (its path is from the session folder). From a terminal, `scrimmage bench fit`
+makes the fit the same way (then write `fit = "..."` yourself):
 
 ```bash
 scrimmage bench fit examples/bench/hooded_fuel.toml                             # 6 speeds, 40% to 120% of target_rps

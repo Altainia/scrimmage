@@ -500,6 +500,9 @@ def _source(sec, to, path, cfg_dir: Path | None) -> None:
         raise EditError(fid("section"), i18n.t("the Bench idea {name} is the launcher: its settings are the idea's",
                                                name=repr(sec["launcher_part"])))
     kind = _kind(sec)
+    if to == "fit" and "fit" not in SOURCES[kind]:
+        raise EditError(fid("fit"), i18n.t("a Bench fit is for a ball shooter: this robot's {shooter_table} has "
+                                           "{kind}", shooter_table="[shooter]", kind=f'kind = "{kind}"'))
     if to in ("fit", "setup"):
         if not isinstance(path, str) or not path.strip():
             raise EditError(fid(to), i18n.t("pick a file first"))
@@ -666,6 +669,29 @@ def apply(doc, body: dict, *, mounts: list[str], taken_dios: set[int], piece: st
     raise EditError(fid("section"), i18n.t("unknown shooter action {action} (add, remove, set, source, add_stage, "
                                            "remove_stage, move_stage, add_intake, remove_intake, add_beam, "
                                            "remove_beam)", action=repr(action)))
+
+
+def fit_refusal(robot: Path, fit: Path) -> str | None:
+    """Why the Bench fit `fit` can't go on the robot config `robot` (the Bench tab's Use on a robot..., #188), in
+    plain words, or None when it can: the source action above on a copy of the file (no [shooter] yet, a Bench idea
+    as the launcher, a disc or piece shooter), then the loader on the result (a fit for another ball, the other kind
+    of hood), an error the file doesn't have already being the reason. Nothing is written."""
+    from . import validate      # here: validate builds the world, which this module's callers don't need
+    try:
+        text = Path(robot).read_text(encoding="utf-8")
+        doc = tomlkit.parse(text)
+    except (OSError, UnicodeDecodeError, tomlkit.exceptions.TOMLKitError) as e:
+        return i18n.t("it can't be read: {why}", why=e)
+    try:
+        apply(doc, {"action": "source", "to": "fit", "path": str(fit)}, mounts=[], taken_dios=set(), piece=None,
+              cfg_dir=Path(robot).parent)
+    except EditError as e:
+        return e.message
+    after = validate.check(tomlkit.dumps(doc), Path(robot))
+    if after.ok:
+        return None
+    had = {(e.field, e.message) for e in validate.check(text, Path(robot)).errors}
+    return next((e.message for e in after.errors if (e.field, e.message) not in had), None)
 
 
 def follow_rename(doc, old: str, new: str) -> None:

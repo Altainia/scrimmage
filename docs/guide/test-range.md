@@ -82,7 +82,8 @@ error.
    [Bench idea part](../reference/range-file.md#bench-ideas-at-the-ends-of-the-path) can stand at either end: in its
    inspector, **Hand-off** › **Feeds the shooter's path** makes it the intake, and **Fed by the shooter's path** the
    launcher; the Shooter section's **Go to Hand-off** takes you there. The Bench tab's **Fit for a robot…** makes the
-   [Bench fit](../reference/range-file.md#a-bench-fit-as-the-shooter) a shooter can shoot from.
+   [Bench fit](../reference/range-file.md#a-bench-fit-as-the-shooter) a shooter can shoot from, and its **Use on a
+   robot…** sets the Launcher here to it.
 4. Set `[model] timestep = 0.001` or less in the robot file (see [the contact model](#the-contact-model)).
 5. Run it: drive it in the Drive tab (**Start**), or run a scenario in the Scenario tab (**Run**). On the 2026 field
    the Drive tab's **Practice** switch keeps balls on the floor for the intake, or hands them to the robot for
