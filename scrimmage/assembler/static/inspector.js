@@ -12,6 +12,7 @@
 import { $, h, edit, store, stockMeta, folderMeta, attachGroups, fillAttachSelect, fmt, UNIT, mountsOf, notice,
   showMeasure, readMeasure, measureError, lengthWords, typedText } from "./app.js";
 import { units } from "./units.js";
+import { renameNotice } from "./rename_notice.js";
 import { t, tn } from "./i18n.js";
 
 const NUDGE = { pos: { imperial: 0.00635, metric: 0.01 }, rot: 5 };   // 1/4 in or 10 mm; 5 degrees
@@ -236,7 +237,8 @@ function headSection(part) {
     if (!v) { name.value = n; clean(name); return; }
     store.pendingSelect = v;
     clean(name);
-    await edit("rename", { name: n, new_name: v });
+    const r = await edit("rename", { name: n, new_name: v });
+    if (r.ok) renameNotice(n, v, r.data.scenarios);   // the scenario files that still name the old name
   });
   const del = h("button", {
     type: "button", class: "btn btn-danger", onclick: async () => {
@@ -247,7 +249,7 @@ function headSection(part) {
     },
   }, t("Delete part"));
   return h("section", { class: "insp-section insp-head" },
-    field(`${n}/name`, "insp-name", t("Name"), name, { hint: t("Letters, digits and underscores. Renaming also updates parts attached to it.") }),
+    field(`${n}/name`, "insp-name", t("Name"), name, { hint: t("Letters, digits and underscores. Renaming also updates parts attached to it, and offers to update the scenario files that name it.") }),
     h("div", { class: "source-row" },
       h("span", { class: "muted" }, part.stock ? t("Stock part") : part.bench ? t("Bench idea") : t("Part folder")),
       h("code", { text: part.stock || part.bench || part.path })),

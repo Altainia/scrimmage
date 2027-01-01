@@ -367,7 +367,9 @@ Robot (`/api/robot/*`):
                 -origins[B] on body B of a part from the same import
         remove  {name}
         rename  {name, new_name}   also rewrites attach targets, [[sensor]] bodies and [shooter] intake_part /
-                launcher_part naming it
+                launcher_part naming it. Its answer adds scenarios: [{path (shown), file (absolute), stamp, changes:
+                [{step, step_name, old, new}]}], the scenario files that use this robot and still name the part
+                (scenario_rename.py; written by /api/robot/scenarios/rename, not by the rename)
         attach  {name, attach, pos, rot}
         params  {name, params}   (a null value resets that parameter to its default; a Bench idea part's are mass and
                 preload, a null removing the key)
@@ -441,6 +443,13 @@ Robot (`/api/robot/*`):
         config's folder but in a team folder is written as `{cad}/...` / `{code}/...`.
   POST /api/robot/undo, /api/robot/redo  -> body {version}; {ok: true, version}, or 200 {ok: false, errors} when
         there is nothing to undo/redo or the restored text would no longer validate (nothing is written).
+  POST /api/robot/scenarios/rename -> body {old, new, files: [{file, stamp}]} (from a rename's answer): rewrites part
+        old's names to new in those scenario files (tomlkit: the rest of each file as it was). {ok: true, files:
+        [{path, file, changes}], refused: [{path, file, message}]}: a file that isn't one of the robot's scenarios
+        naming the part, or that changed on disk since it was listed (its stamp, the bytes' sha256), is refused and
+        left as it is. The open scenario's update is its own edit (the Scenario tab's Undo); nothing goes on the
+        robot's undo stack. 200 {ok: false, errors} when the robot no longer has part new in place of old (the rename
+        was undone); 400 for a malformed body.
   POST /api/robot/folder           -> body {path}; adds a parts folder to the library. A relative path resolves
         against the config's directory (~ is expanded); it must be an existing directory (else 400).
         Returns {ok: true}.

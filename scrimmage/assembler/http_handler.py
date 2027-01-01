@@ -227,6 +227,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return app.edit(body)
             if path in ("/api/robot/undo", "/api/robot/redo"):
                 return app.history(path.rsplit("/", 1)[1], body)
+            if path == "/api/robot/scenarios/rename":
+                return app.rename_in_scenarios(body)
             if path == "/api/robot/folder":
                 return 200, app.add_folder(body.get("path"))
             if path == "/api/robot/code":

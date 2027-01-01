@@ -358,14 +358,20 @@ export function select(name, render = true) {
 
 // -- notices ------------------------------------------------------------------------------------
 export function notice(text, kind = "info", id = null) {
+  noticeBox(h("span", { text }), kind, id);
+}
+// A notice holding `body` (a node: a list, a button) in place of a line of text; returns it. `keep`: an info notice
+// that stays until dismissed (else it goes after 10 s, as notice()'s do).
+export function noticeBox(body, kind = "info", id = null, { keep = false } = {}) {
   const box = $("#notices");
   if (id) dismiss(id);
   const el = h("div", { class: `notice notice-${kind}`, role: kind === "error" ? "alert" : "status", dataset: id ? { id } : {} },
-    h("span", { text }),
+    body,
     h("button", { type: "button", class: "btn btn-small btn-ghost", "aria-label": t("Dismiss"), onclick: () => el.remove() }, "×"));
   box.append(el);
   while (box.children.length > 4) box.firstChild.remove();
-  if (kind === "info") setTimeout(() => el.remove(), 10000);
+  if (kind === "info" && !keep) setTimeout(() => el.remove(), 10000);
+  return el;
 }
 function dismiss(id) {
   for (const el of document.querySelectorAll(`#notices [data-id="${id}"]`)) el.remove();
