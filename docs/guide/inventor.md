@@ -287,8 +287,8 @@ joint (press **Looks right**).
 - Suggestions are worked out from the assembly as it stands when you send it. Inventor joint kinds Scrimmage has no
   joint for (planar, ball) are a checklist note, not a joint ([#226](https://github.com/Altainia/scrimmage/issues/226)). The checklist's notes are worked out again each time
   the Part tab opens the export; they aren't saved in the import file.
-- Scrimmage trusts every constraint, even one Inventor marks as sick (a lost reference): fix those in Inventor first
-  ([#299](https://github.com/Altainia/scrimmage/issues/299)).
+- Scrimmage still uses a constraint or joint that Inventor marks as sick (a lost reference, an error, or a conflict
+  with another constraint), as it is. The checklist names the sick ones: fix them in Inventor and send again.
 - A part is jointed to a part it is constrained to. A shaft held in place only through other shafts (a flush between
   two shaft ends) is "moves loosely", even when Inventor shows it turning: give it its own constraint to the frame or
   set its hinge by hand.

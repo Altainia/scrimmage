@@ -751,6 +751,7 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import secrets
 import threading
 import time
@@ -977,7 +978,12 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
     def _user_path(self, path, what: str) -> Path:
         if not isinstance(path, str) or not path.strip():
             raise ApiError(400, i18n.t("path must be {what}", what=what))
+        path = path.strip()
+        if len(path) >= 2 and path[0] == path[-1] == '"':   # Explorer's Copy as path quotes it
+            path = path[1:-1].strip()
         p = Path(path).expanduser()
+        if p.drive and not p.root and not str(p)[len(p.drive):]:
+            p = Path(p.drive + os.sep)   # a bare "C:" is the top of the drive, not its current folder
         return (p if p.is_absolute() else self.cwd / p).resolve()
 
     def _check_can_open(self) -> None:

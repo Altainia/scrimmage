@@ -65,6 +65,7 @@ class ExportConstraint:
     ratio: float | None
     distance: float | None
     reverse: bool
+    sick: str | None = None             # Inventor's health when not up to date (#299): "lost", "error", ...
 
 
 @dataclass
@@ -79,6 +80,7 @@ class ExportJoint:
     suppressed: bool
     position: float | None = None       # where the joint is now, from its zero: the CAD shows the parts there
     locked: bool = False                # held still by Inventor's Lock command
+    sick: str | None = None             # as ExportConstraint.sick
 
 
 @dataclass
@@ -167,6 +169,11 @@ def _piece(d: dict, where: str) -> ExportPiece:
         raise _bad(where, i18n.t("missing or malformed {field}", field=str(e))) from None
 
 
+def _sick(d: dict) -> str | None:
+    v = d.get("sick")
+    return None if v is None else str(v)
+
+
 def _constraint(d: dict, where: str, ends: set[str]) -> ExportConstraint:
     try:
         typ = str(d["type"])
@@ -176,7 +183,7 @@ def _constraint(d: dict, where: str, ends: set[str]) -> ExportConstraint:
             geom_b=dict(d.get("geom_b") or {}), offset=_opt(d, "offset", where), angle=_opt(d, "angle", where),
             solution=d.get("solution"), suppressed=bool(d.get("suppressed", False)),
             ratio=_opt(d, "ratio", where), distance=_opt(d, "distance", where),
-            reverse=bool(d.get("reverse", False)))
+            reverse=bool(d.get("reverse", False)), sick=_sick(d))
     except (KeyError, ValueError, TypeError) as e:
         raise _bad(where, i18n.t("missing or malformed {field}", field=str(e))) from None
     if typ not in CONSTRAINT_TYPES:
@@ -196,7 +203,7 @@ def _joint(d: dict, where: str, ends: set[str]) -> ExportJoint:
                         limits=None if lim is None else (float(lim[0]), float(lim[1])),
                         suppressed=bool(d.get("suppressed", False)),
                         position=None if d.get("position") is None else float(d["position"]),
-                        locked=bool(d.get("locked", False)))
+                        locked=bool(d.get("locked", False)), sick=_sick(d))
     except (KeyError, ValueError, TypeError, IndexError) as e:
         raise _bad(where, i18n.t("missing or malformed {field}", field=str(e))) from None
     if typ not in JOINT_TYPES:

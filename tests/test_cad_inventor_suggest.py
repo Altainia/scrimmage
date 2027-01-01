@@ -8,7 +8,7 @@ import pytest
 
 from inventor_helpers import RECORDED
 from scrimmage.cad.bodies import default_bodies
-from scrimmage.cad.inventor_export import EXPORT_SUFFIX, ExportJoint
+from scrimmage.cad.inventor_export import EXPORT_SUFFIX, GROUND, ExportJoint
 from scrimmage.cad.inventor_suggest import Suggestion, suggest
 from scrimmage.cad.source import load_source
 
@@ -400,3 +400,27 @@ def test_parent_prefers_the_body_it_hinges_on_to_one_it_slides_on():
                                 geom_b=circle)]
     s = run("flywheel", scene)
     assert (joint_of(s, "Wheel").parent, joint_of(s, "Wheel").kind) == ("Pulley", "hinge")
+
+
+def test_sick_constraints_are_named_in_a_note():
+    def sicken(exp):        # #299: Inventor marks them sick (a lost reference, an error); Scrimmage used them anyway
+        exp.constraints[0] = dataclasses.replace(exp.constraints[0], sick="lost")
+        exp.constraints.append(dataclasses.replace(exp.constraints[0], name="Old", suppressed=True, sick="error"))
+    first = source("arm").inventor.constraints[0]
+    s = run("arm", sicken)
+    sick = [n for n in s.notes if "sick" in n.text]
+    assert len(sick) == 1
+    assert first.name in sick[0].text and "Old" not in sick[0].text   # a suppressed one isn't used, so isn't named
+    assert set(sick[0].keys) == {first.a, first.b} - {GROUND}
+
+
+def test_sick_joints_are_named_too():
+    def sicken(exp):
+        exp.joints.append(ExportJoint(name="Hinge", type="rotational", a=exp.pieces[0].key, b=exp.pieces[1].key,
+                                      origin=(0, 0, 0), axis=(0, 0, 1), limits=None, suppressed=False, sick="error"))
+    s = run("arm", sicken)
+    assert any("sick" in n.text and "Hinge" in n.text for n in s.notes)
+
+
+def test_no_sick_note_when_all_are_healthy():
+    assert not [n for n in run("arm").notes if "sick" in n.text]
