@@ -25,7 +25,8 @@ winner's dimensions (gaps, wheel spacing, squeeze, hood shape, where a bar goes)
 ## The flow
 
 **In the room (year one).** Students don't need accounts. The mentor runs Claude Code on a laptop wired to the
-projector, with the Scrimmage MCP server added (see [the install, step 5](../getting-started/install.md#5-optional-connect-claude-code)),
+projector, with the Scrimmage MCP server added (see [Connecting Claude Code](../getting-started/install.md#connecting-claude-code)
+for the Windows installer, or [the install, step 5](../getting-started/install.md#5-optional-connect-claude-code)),
 and Scrimmage open on the session's folder beside it: the [Bench tab](../guide/bench-tab.md) shows each idea, its picture and headlines as the agent
 writes and runs it, and a student can change a number there and run it too. For each idea:
 

@@ -65,8 +65,21 @@ If you got this far, the install works. The page is explained in [Try a mechanis
 [the Bench tab guide](../guide/bench-tab.md). Next: pick the guide for what you want to do in
 [Getting started](README.md).
 
-Connecting Claude Code needs the [From the source code](#from-the-source-code) install, not this installer
-([#303](https://github.com/Altainia/scrimmage/issues/303)).
+### Connecting Claude Code
+
+If a mentor will drive Scrimmage through an AI agent (the kickoff brainstorm in
+[Try a mechanism idea](try-a-mechanism.md) works this way), the installer has already connected Claude Code to it.
+You need Claude Code installed and signed in first, which needs a paid Claude account: see
+[the Claude Code setup page](https://docs.claude.com/en/docs/claude-code/setup).
+
+1. Open **Scrimmage terminal** from the Start menu. It opens in `Documents\Scrimmage`.
+2. Type `claude`. The first time, Claude Code asks whether you trust this folder: say yes. Type `/mcp` in Claude Code
+   to see Scrimmage listed as connected.
+
+The installer writes two files in `Documents\Scrimmage` for this. `.mcp.json` says where Scrimmage's MCP server is.
+`.claude\settings.json` lets the agent use Scrimmage's bench tools and edit files in this folder without asking
+each time, so the questions don't interrupt the room. Every install and update keeps them up to date and keeps what
+you added to them. Uninstalling Scrimmage takes its server out of `.mcp.json`.
 
 ### Updating
 
@@ -193,8 +206,8 @@ If you got this far, the install works. The page is explained in [Try a mechanis
 
 ### 5. Optional: connect Claude Code
 
-This step needs the source-code install above: Claude Code doesn't work with the Windows installer's copy
-([#303](https://github.com/Altainia/scrimmage/issues/303)). Agents are set up from a terminal.
+This step is for the source-code install. With the Windows installer, see
+[Connecting Claude Code](#connecting-claude-code) instead. Agents are set up from a terminal.
 
 If a mentor will drive Scrimmage through an AI agent (the kickoff brainstorm in
 [Try a mechanism idea](try-a-mechanism.md) works this way), Claude Code connects to Scrimmage by itself. The agent then
@@ -221,9 +234,9 @@ claude mcp add --scope user scrimmage -- "$(pwd)/.venv/bin/scrimmage-mcp"
 
 On Windows, use the PowerShell line above with `--scope user`.
 
-The first time the agent writes a file or uses a Scrimmage tool, Claude Code asks your permission. Choose the option
-that doesn't ask again for this folder, so the questions don't interrupt the room later. The `scrimmage` folder
-doesn't come with these permissions already set ([#303](https://github.com/Altainia/scrimmage/issues/303)).
+The `scrimmage` folder's `.claude/settings.json` already lets the agent use Scrimmage's bench tools without asking.
+The first time the agent writes a file, or uses another Scrimmage tool, Claude Code asks your permission. Choose the
+option that doesn't ask again for this folder, so the questions don't interrupt the room later.
 
 ## Team folders (optional)
 

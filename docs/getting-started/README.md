@@ -19,9 +19,9 @@ want to do.
 **With an AI agent.** A mentor can connect Claude Code to Scrimmage and ask it in plain words: "make a bench file for
 Ava's idea and run it", "run our auto and show me the top view", "why does the elevator overshoot?". The kickoff
 brainstorm in [Try a mechanism idea](try-a-mechanism.md#in-the-room-at-kickoff-ideas-voiced-to-an-agent) works this
-way, with the Bench tab beside it so the room sees every run. Claude Code needs the source-code install
-([install step 5](install.md#5-optional-connect-claude-code)); it doesn't work with the Windows installer's copy
-([#303](https://github.com/Altainia/scrimmage/issues/303)).
+way, with the Bench tab beside it so the room sees every run. To set it up, see
+[Connecting Claude Code](install.md#connecting-claude-code) for the Windows installer, or
+[install step 5](install.md#5-optional-connect-claude-code) for the source-code install.
 
 ## Words you'll see
 
