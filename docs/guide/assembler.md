@@ -88,6 +88,8 @@ files. The file picked opens on the tab you pressed.
   holding a `part.toml` next to your config or in a `parts/` folder next to it (`parts/<name>/part.toml`, where the
   FreeCAD exporter puts them). Use the form at the bottom to add another folder (a path relative to the
   config, or absolute). A folder whose `part.toml` has an error is listed with the error and can't be added.
+  The library reads the folders again whenever you come back to the page (from the FreeCAD exporter, the Part tab
+  or the Bench tab in another window, say), so a part folder added, fixed or exported again shows without reloading.
 - **Middle: 3D view.** The robot as it will be assembled. Drag to turn, right-drag (or Shift-drag) to pan, scroll
   to zoom, all about the point under the pointer; **Frame
   robot** fits it in the view. Click a part to select it; hovering a part highlights its row in the tree and the
@@ -301,9 +303,10 @@ Inside a text box Ctrl+Z undoes your typing in that box, as usual.
 - **"Not connected".** Scrimmage stopped (its window was closed, say); start it again.
 - **The 3D view says WebGL isn't available, or that it lost its graphics context.** Everything else keeps working.
   Reload the page, or enable hardware acceleration in the browser.
-- **A part folder I added, changed or fixed on disk doesn't show up.** The library doesn't watch part folders
-  (it does watch the config file itself, and the parts the robot already uses). Reload the page to refresh the
-  library ([#218](https://github.com/Altainia/scrimmage/issues/218)).
+- **A part folder I added, changed or fixed on disk doesn't show up.** The library reads the part folders again
+  when the page gets focus back, not while you are on it: click in another window and back, or switch browser tabs
+  and back. (The config file itself, and the parts the robot already uses, are watched all the time.) A folder
+  outside the config's folder and its `parts/` folder shows only once you add it with **Add folder…**.
 - **"The robot changed outside this page".** The file was edited elsewhere (or in another tab), so it was
   reloaded; look at it and redo what you wanted.
 

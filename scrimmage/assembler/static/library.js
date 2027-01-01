@@ -14,6 +14,7 @@ const mountsLine = (mounts) => (mounts.length ? t("Mounts: {mounts}", { mounts: 
 const endsLine = (inlets, outlets) => t("Inlets: {inlets}; outlets: {outlets}",
   { inlets: inlets.length ? inlets.join(", ") : t("none"), outlets: outlets.length ? outlets.join(", ") : t("none") });
 let rendered = { library: null, readOnly: null, lang: null };
+let form = null;            // {key, node}: the Add folder… form, kept across redraws while read-only and language stay
 let adding = null;          // {source: {stock}, {path} or {bench}, title} while the dialog is open
 let picking = false;
 let dialogErrors = null;  // the lastErrors array the dialog is showing
@@ -25,6 +26,20 @@ export function renderLibrary(st) {
   rendered = { library: lib, readOnly: ro, lang: i18n.lang };
   const root = $("#library");
   if (!lib) { root.replaceChildren(h("p", { class: "empty" }, t("Loading parts…"))); return; }
+  // A redraw (the library read again when the page gets focus, #218) keeps what the student was doing: the scroll,
+  // the open Details, the focused button and the Add folder… form as it is (its half-typed path, its explorer).
+  const kept = { scroll: root.scrollTop, open: new Set([...root.querySelectorAll(".lib-item[data-key] > details[open]")]
+    .map((d) => d.parentElement.dataset.key)), focus: null };
+  const active = document.activeElement;
+  if (active && root.contains(active)) {
+    const item = active.closest(".lib-item[data-key]");
+    kept.focus = item && active.matches(".lib-item-head button") ? item.dataset.key : null;
+  }
+  const formKey = `${ro}|${i18n.lang}`;
+  if (!form || form.key !== formKey) form = { key: formKey, node: folderForm(ro) };
+  // the form leaves the page for a moment (it moves into the new section), which takes the focus from its box
+  const inForm = active && form.node.contains(active) ? active : null;
+  const caret = inForm && typeof inForm.selectionStart === "number" ? [inForm.selectionStart, inForm.selectionEnd, inForm.selectionDirection] : null;
 
   const groups = new Map(GROUP_ORDER.map((g) => [g, []]));
   for (const s of lib.stock) {
@@ -56,7 +71,7 @@ export function renderLibrary(st) {
       h("button", { type: "button", class: "btn btn-small", id: "lib-import-cad", disabled: ro || !(st.state && st.state.path),
         title: ro ? t("This config is read-only") : t("Make part folders from a CAD file"), onclick: () => importCad(st.state.path) }, t("Import CAD…")),
       h("p", { class: "hint" }, t("Make part folders from a STEP, STL or OBJ file. They go in the parts folder next to this config."))),
-    folderForm(ro)));
+    form.node));
   const ideas = lib.ideas || [];
   const shared = new Set(ideas.filter((i, n) => ideas.findIndex((j) => j.name === i.name) !== n).map((i) => i.name));
   if (ideas.length) {     // a robot with no Bench ideas near it shows the library as before
@@ -70,6 +85,16 @@ export function renderLibrary(st) {
       h("p", { class: "hint" }, t("Ideas from the Bench tab: files next to this config, in its folders and in added folders."))));
   }
   root.replaceChildren(...out);
+  for (const li of root.querySelectorAll(".lib-item[data-key]")) {
+    const d = li.querySelector(":scope > details");
+    if (d && kept.open.has(li.dataset.key)) d.open = true;
+    if (kept.focus === li.dataset.key) li.querySelector(".lib-item-head button").focus({ preventScroll: true });
+  }
+  if (inForm && inForm.isConnected) {
+    inForm.focus({ preventScroll: true });
+    if (caret) inForm.setSelectionRange(...caret);
+  }
+  root.scrollTop = kept.scroll;
 }
 
 // `file`: an idea's path, when another idea has its name (the button says which)
@@ -78,7 +103,7 @@ function libItem({ title, kind, doc, note, meta, error, source, cad = null, ro, 
     : kind === "idea" ? (file ? t("{name} (Bench idea {path})", { name: title, path: file }) : t("{name} (Bench idea)", { name: title }))
       : title;
   const why = kind === "idea" ? error : t("This folder's part.toml has an error");
-  return h("li", { class: "lib-item" },
+  return h("li", { class: "lib-item", dataset: { key: `${kind}:${source.stock || source.path || source.bench}` } },
     h("div", { class: "lib-item-head" },
       h("span", { class: "lib-name", text: title }),
       h("button", {
