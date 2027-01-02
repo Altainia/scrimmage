@@ -373,7 +373,9 @@ its line, or says it is an estimate or our choice).
 - **The AprilTags.** The range has WPILib's 2024 layout (`apriltags = "2024-crescendo"`): 16 tags, drawn on the
   walls and the STAGES with their real tag36h11 patterns, and seen by a [camera sensor](sensors.md#a-camera).
   `range check` lists them. They add no contacts and change no other number. The worked camera example is
-  [`examples/blocks/camera`](../../examples/blocks/camera/README.md).
+  [`examples/blocks/camera`](../../examples/blocks/camera/README.md). A range of your own can name a layout file in
+  WPILib 2026's form or WPILib 2027's (from the field's center); scrimmage tells them apart by their keys
+  ([AprilTags](../reference/range-file.md#apriltags)).
 - **The zones** `blue_start`, `blue_wing`, `red_start` and `red_wing` are drawn as tape.
 - **The starts.** `blue_subwoofer` (against the blue SUBWOOFER, facing the SPEAKER), `blue_amp` (1 m back from the
   blue AMP, facing it), `blue_amp_side`, `blue_source_side`, `blue_wing_note`, `at_blue_source` and

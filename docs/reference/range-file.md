@@ -826,7 +826,8 @@ its bumpers (2024's PARK) isn't modeled ([#270](https://github.com/Altainia/scri
 
 ### AprilTags
 
-A range can carry the field's AprilTags, in the file teams already have: WPILib's `AprilTagFieldLayout` JSON.
+A range can carry the field's AprilTags, in the file teams already have: WPILib 2026's `AprilTagFieldLayout` JSON or
+WPILib 2027's field JSON.
 
 ```toml
 [range]
@@ -836,17 +837,26 @@ apriltag_size_in = 6.5         # the tags' side in inches; default 6.5, the 2024
 
 - **Built-in layouts:** `2024-crescendo`, `2026-rebuilt-welded` and `2026-rebuilt-andymark`, copied from WPILib
   v2026.2.2 (the source, commit and license are in `scrimmage/testrange/apriltags/`). Any other value is a path to a
-  JSON file in WPILib's format.
-- **Frames:** the layout is used as it is, in the frame range files use: WPILib 2026's, the origin at the blue
-  alliance wall's right corner, x toward red, y toward the left guardrail, z up (what people and robot programs see is
-  WPILib 2027's field frame, converted at scrimmage's edges: see [field coordinates](robot-config.md#field-coordinates)). A WPILib 2027
-  layout file, with its origin at the field's center, isn't read ([#271](https://github.com/Altainia/scrimmage/issues/271)). A tag's pose puts its outward normal along the tag's
-  +x, so a tag on the blue wall facing the field has no rotation, and tag 7 of 2024 (the blue SPEAKER's) is at
-  y = 5.55 m, in line with the SPEAKER.
+  JSON file in either of WPILib's two forms.
+- **Frames:** the file's keys say which form, and so which frame, it is in; there is nothing to set.
+  - WPILib 2026's `AprilTagFieldLayout` (`field` and `tags`) is in WPILib 2026's frame: the origin at the blue
+    alliance wall's right corner, x toward red, y toward the left guardrail, z up. This is the frame the rest of a
+    range file uses, so the layout is used as it is. Tag 7 of 2024 (the blue SPEAKER's) is at y = 5.55 m, in line
+    with the SPEAKER.
+  - WPILib 2027's field JSON (`field-dimensions` and `field-tags`, the files of WPILib 2027's `fields` library) is in
+    WPILib 2027's frame: the origin at the field's center, x toward the blue alliance wall, z up. Scrimmage turns its
+    tags into the range's frame, half a field along and half a turn about z, so the same tags land in the same places
+    whichever file you name. Tag 7 of 2024 is at x = 8.31 m, y = -1.44 m in it.
+
+  A file with both sets of keys, or neither, is refused. What people and robot programs see is WPILib 2027's field
+  frame, converted at scrimmage's edges: see [field coordinates](robot-config.md#field-coordinates). A tag's pose puts
+  its outward normal along the tag's +x, so a tag on the blue wall facing the field has no rotation in a 2026 file,
+  and a half turn about z in a 2027 file.
 - **Checks:** `range check` stops with an error when the layout's field length and width differ from the range's by
   more than 5 cm (the message names both sizes), when two tags share an ID, when a tag's center is more than 0.3 m
-  outside the field (a wall-mounted tag may sit just outside), or when the file is missing, isn't JSON, or lacks a
-  `tags` list, a `field`, or a tag's `ID` or `pose`. It lists the tag count with the layout's name ("16 AprilTags
+  outside the field (a wall-mounted tag may sit just outside; the message gives the tag's position as the file does),
+  or when the file is missing, isn't JSON, or lacks a `tags` list and a `field` (in a 2027 file, `field-tags` and
+  `field-dimensions`), or a tag's `ID` or `pose`. It lists the tag count with the layout's name ("16 AprilTags
   (2024-crescendo)").
 - **Mounted tags:** a wall-mounted tag's center can lie a little inside the solid it hangs on: 2024's SPEAKER tags are
   3.8 cm inside the SPEAKER wall obstacle, and the STAGE tags about 7 cm inside the estimated stage cores. The tag is
@@ -880,6 +890,26 @@ the range's field size:
 
 Tag 1 is on the blue wall, facing +x (into the field). Tag 2 is on the red wall, turned half a turn about z so its
 normal points to -x.
+
+The same two tags in WPILib 2027's form, from the field's center with x toward the blue wall, land in the same
+places:
+
+```json
+{
+  "field-dimensions": { "length": 16.54, "width": 8.07 },
+  "field-tags": [
+    { "ID": 1,
+      "pose": { "translation": { "x": 8.27, "y": 0.035, "z": 1.2 },
+                "rotation": { "quaternion": { "W": 0.0, "X": 0.0, "Y": 0.0, "Z": 1.0 } } } },
+    { "ID": 2,
+      "pose": { "translation": { "x": -8.27, "y": 0.035, "z": 1.2 },
+                "rotation": { "quaternion": { "W": 1.0, "X": 0.0, "Y": 0.0, "Z": 0.0 } } } }
+  ]
+}
+```
+
+Here tag 1 on the blue wall faces -x, toward red, and tag 2 on the red wall faces +x. A WPILib 2027 file may carry
+`name`, `season`, `game`, `program` and `field-image` too; scrimmage doesn't need them.
 
 ### The game: points, the match and its rules
 

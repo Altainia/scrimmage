@@ -27,6 +27,8 @@ EDGES = [
     ("scrimmage.scenario_runner", "_capture_range"),             # report.json balls, out
     ("scrimmage.blocks.run_notes", "piece_log"),               # a block test's pieces, out
     ("scrimmage.blocks.run_words", "_FailureWords._failure"),            # a zone check's robot position, out
+    ("scrimmage.testrange.apriltags", "_read_tags"),            # a WPILib 2027 AprilTag layout file's tags, in
+    ("scrimmage.testrange.apriltags", "parse_apriltags"),       # its tag outside the field, out (as the file says it)
 ]
 
 # the MCP tools and live commands that take or give a field position: each is backed by an edge above
