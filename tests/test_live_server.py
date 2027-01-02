@@ -352,7 +352,7 @@ def test_save_recording_and_open_it(served, robot, work):
     assert c.call("POST", "/api/scenario/open", {"path": str(robot)})[0] == 400
     assert c.call("POST", "/api/scenario/open", {"path": "nope.toml"})[0] == 400
     code, r = c.call("POST", "/api/scenario/open", {"path": "drives/rec.toml"})
-    assert code == 200 and r == {"ok": True}
+    assert code == 200 and r == {"ok": True, "robot_version": c.app.robot_version}
     code, st = c.get("/api/scenario/state")
     assert code == 200 and st["display_path"] == str(Path("drives/rec.toml")) and st["errors"] == [], st
     assert st["steps"] and st["read_only"] is False
@@ -419,7 +419,7 @@ def test_opening_a_scenario_is_refused_while_a_drive_session_is_live(served, rob
     c.call("POST", "/api/live/stop", {})
     wait_for(lambda: status(c)["state"] == "stopped", 10, "the session to stop")
     code, r = c.call("POST", "/api/scenario/open", {"path": scen.name})
-    assert code == 200 and r == {"ok": True}, r
+    assert code == 200 and r == {"ok": True, "robot_version": c.app.robot_version}, r
 
 
 def test_opening_a_scenario_is_refused_while_a_drive_session_starts(served, work):
@@ -520,7 +520,7 @@ def test_a_recording_saved_while_live_opens_when_it_drives_the_same_robot(served
     code, r = c.call("POST", "/api/live/save_recording", {"path": "drives/rec.toml"})
     assert code == 200 and r["ok"], r
     code, r = c.call("POST", "/api/scenario/open", {"path": "drives/rec.toml"})   # the page's openSaved
-    assert code == 200 and r == {"ok": True}, r
+    assert code == 200 and r == {"ok": True, "robot_version": c.app.robot_version}, r
     code, rs = c.get("/api/robot/state")
     assert rs["scenario_open"] is True and rs["path"] == str(robot)
     assert status(c)["state"] in ("running", "paused")
@@ -530,14 +530,14 @@ def test_a_recording_saved_while_live_opens_when_it_drives_the_same_robot(served
     rec = work / "work" / "drives" / "rec.toml"
     if try_symlink(work / "work" / "link.toml", rec):
         code, r = c.call("POST", "/api/scenario/open", {"path": "link.toml"})
-        assert code == 200 and r == {"ok": True}, r
+        assert code == 200 and r == {"ok": True, "robot_version": c.app.robot_version}, r
         (work / "robot" / "alias.toml").symlink_to(robot)
         via = work / "work" / "via_alias.toml"
         via.write_text(f'config = {json.dumps(str(work / "robot" / "alias.toml"))}\n'
                        + rec.read_text().split("\n", 1)[1].replace("config =", "# config =", 1))
         assert classify_config(via) == str(work / "robot" / "alias.toml")
         code, r = c.call("POST", "/api/scenario/open", {"path": "via_alias.toml"})
-        assert code == 200 and r == {"ok": True}, r
+        assert code == 200 and r == {"ok": True, "robot_version": c.app.robot_version}, r
         assert c.get("/api/robot/state")[1]["path"] == str(robot)
 
     # a scenario whose robot can't be told while live: refused
