@@ -7,7 +7,12 @@ scrimmage.assembler.batch_runs <scenario> <run folder> <result file>`, main() be
 snapshotted into its run folder (runs/<scenario>-<timestamp>/ beside the single Run's), report.json in American
 English and report.md in the Language setting, and the page's words (to_dict(shown=True)) written to the result file
 for the list. The process stops its run when its stdin closes (Stop, closing the editor, or the editor dying): the
-report is then the partial one a stopped single Run keeps.
+report is then the partial one a stopped single Run keeps. A run that hasn't ended STOP_GRACE s after that is killed
+with everything it started (issue 393): on POSIX each run process leads a process group of its own, and the kill
+takes that group and the groups of the robot programs it started (each in a session of its own, listed in the run's
+robot_process.GROUPS_DIR_ENV folder), which on macOS nothing else would end; on Windows taskkill /T takes the tree.
+In its own group a run process doesn't get a terminal's Ctrl+C: the editor's own Ctrl+C stops the batch as closing
+it does (Stop, then the kill after the grace), and were the editor to die first, its runs' stdin closes with it.
 
 A batch holds the simulation lock's scenario-run place (simlock "run") from start to end: a single Run is refused
 while it goes, and it is refused while a single Run goes, each with the lock's plain sentence."""
@@ -16,7 +21,9 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -27,6 +34,7 @@ from pathlib import Path
 from typing import Callable
 
 from .. import i18n, scenario_batch, settings
+from ..robot_process import GROUPS_DIR_ENV
 from .runs import RunBusy
 from .simlock import SimBusy, SimLock
 
@@ -48,7 +56,7 @@ class BatchRuns:
         self._dirs: dict[str, Path] = {}     # every batch run of this session: id -> its folder
         self._thread: threading.Thread | None = None
         self._stopping = threading.Event()
-        self._procs: set[subprocess.Popen] = set()
+        self._procs: dict[subprocess.Popen, Path] = {}    # each run process going: its robot groups folder
 
     # -- public ---------------------------------------------------------------------------------------------
 
@@ -112,9 +120,9 @@ class BatchRuns:
     def kill(self) -> None:
         """Kill the run processes still going (after Stop didn't end them)."""
         with self._lock:
-            procs = list(self._procs)
-        for p in procs:
-            _kill(p)
+            procs = list(self._procs.items())
+        for p, groups in procs:
+            _kill(p, groups)
 
     def file(self, run_id: str, name: str) -> Path | None:
         with self._lock:
@@ -177,23 +185,27 @@ class BatchRuns:
                 out_dir = (self._runs_dir / run_id).resolve()
                 self._dirs[run_id] = out_dir
             result, log = tmp / f"{run_id}.json", tmp / f"{run_id}.log"
+            groups = tmp / f"{run_id}.groups"
             self._set(i, state="running")
             try:
+                groups.mkdir()
                 with open(log, "wb") as out:
                     p = subprocess.Popen(_command(path, out_dir, result, self._sim_mode), stdin=subprocess.PIPE,
-                                         stdout=out, stderr=subprocess.STDOUT)
+                                         stdout=out, stderr=subprocess.STDOUT,
+                                         env={**os.environ, GROUPS_DIR_ENV: str(groups)},
+                                         **({} if sys.platform == "win32" else {"process_group": 0}))
             except OSError as e:
                 self._set(i, state="error", why=str(e))
                 return
             with self._lock:
-                self._procs.add(p)
+                self._procs[p] = groups
             if stopping.is_set():      # Stop came while it started
                 _close_stdin(p)
             try:
-                _wait(p, stopping)
+                _wait(p, stopping, groups)
             finally:
                 with self._lock:
-                    self._procs.discard(p)
+                    self._procs.pop(p, None)
             self._settle(i, run_id, out_dir, result, log)
 
         with ThreadPoolExecutor(max_workers=min(scenario_batch.jobs(), max(1, len(together)))) as pool:
@@ -241,8 +253,9 @@ def _command(path: Path, out_dir: Path, result: Path, sim_mode: str | None) -> l
     return cmd
 
 
-def _wait(p: subprocess.Popen, stopping: threading.Event) -> None:
-    """Wait for the run process; once Stop is pressed it has STOP_GRACE s to end its run, then it is killed."""
+def _wait(p: subprocess.Popen, stopping: threading.Event, groups: Path) -> None:
+    """Wait for the run process; once Stop is pressed it has STOP_GRACE s to end its run, then it is killed with
+    what it started (_kill)."""
     while True:
         try:
             p.wait(timeout=0.2)
@@ -255,7 +268,7 @@ def _wait(p: subprocess.Popen, stopping: threading.Event) -> None:
                 p.wait(timeout=STOP_GRACE)
                 return
             except subprocess.TimeoutExpired:
-                _kill(p)
+                _kill(p, groups)
                 p.wait()
                 return
 
@@ -268,17 +281,28 @@ def _close_stdin(p: subprocess.Popen) -> None:
         pass
 
 
-def _kill(p: subprocess.Popen) -> None:
-    """Kill a run process. On Linux its robot program dies with it (robot_process: PR_SET_PDEATHSIG); on Windows
-    taskkill /T takes the tree."""
-    if p.poll() is not None:
-        return
+def _kill(p: subprocess.Popen, groups: Path) -> None:
+    """Kill a run process and what it started. Windows: taskkill /T takes the tree. POSIX: SIGKILL its process group
+    (it leads one: process_group=0), then the groups of the robot programs it listed in `groups` as still going
+    (robot_process.GROUPS_DIR_ENV: each robot program leads a session of its own, out of the run's group; on Linux it
+    would die with the run anyway, PR_SET_PDEATHSIG, but on macOS nothing else ends it)."""
     if sys.platform == "win32":
-        from ..robot_process import kill_tree
-        kill_tree(p.pid)
-    else:
+        if p.poll() is None:
+            from ..robot_process import kill_tree
+            kill_tree(p.pid)
+        return
+    if p.poll() is None:    # not yet reaped, so its pid, and so its group's number, is still its own
         try:
-            p.kill()
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            pass
+    try:
+        listed = [int(f.name) for f in groups.iterdir() if f.name.isdigit()]
+    except OSError:
+        listed = []
+    for pgid in listed:
+        try:
+            os.killpg(pgid, signal.SIGKILL)
         except OSError:
             pass
 
