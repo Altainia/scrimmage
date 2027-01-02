@@ -200,7 +200,9 @@ same names the scenario checks use.
    track files is refused whatever you answer: choose another name.
 
 Scrimmage writes `my_drive.toml` and a folder `my_drive/` beside it holding one input track per step
-(`step1.csv`, `step2.csv`, ...). The new scenario opens in the Scenario tab, where you can edit, trim and run it. Add
+(`step1.csv`, `step2.csv`, ...). The new scenario opens in the Scenario tab, where you can edit, trim and run it (if
+the scenario open there has a change it refused, the page asks first; see
+[Opening another file](scenario-editor.md#opening-another-file)). Add
 checks to turn a drive you liked into a regression test.
 
 A recording lasts until the next session starts. When you press **Start** (or **Restart**) and the last drive's

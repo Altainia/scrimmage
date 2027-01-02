@@ -116,14 +116,24 @@ afterwards. If the run ended for another reason at the same moment (the robot pr
 - **The list:** one line per file, in name order, filling in as each finishes: **Waiting**, **Running**,
   **Passed**, **Failed**, **Couldn't run** (with the reason) or **Stopped**, under a line such as `2 of 3 scenarios
   passed`. Click a finished line to read that scenario's report, the same report a single Run shows. A scenario
-  other than the open one opens in the tab first; if your last change to the open one was refused (its box still
-  shows it, but the file doesn't have it), the page asks before dropping it. A line that couldn't run opens its
+  other than the open one opens in the tab first (the page asks first if a refused change would be dropped, see
+  [Opening another file](#opening-another-file)). A line that couldn't run opens its
   scenario so you can fix it. The list stays until the next Run all.
 - **Stop** stops them all: the runs going end as a stopped Run does (the robot programs are shut down and each keeps
   its partial report), and the ones waiting don't start. Closing the editor stops them the same way.
 - **One at a time with Run:** while Run all goes, Run waits (the panel says so), and while a Run goes, Run all
   waits. You can keep driving in the Drive tab, and you can open the reports that are done while the others run.
 - **Reports** go where a single Run's go, `runs/<scenario>-<timestamp>/`.
+
+## Opening another file
+
+Every change the page accepts is already in the file, so opening another file loses nothing, with one exception: a
+change the scenario refused stays in its box (with the error that says why) but isn't in the file. While one is
+there, every way of opening another file asks first: **Open ▾** (a recent file, Browse…, a New… form), a tab that
+opens a chooser (Bench, Part, Test, Measure), Drive's **Save as scenario…** and a line of
+[Run all](#run-all-in-this-folder). **Cancel** keeps the change in its box so you can fix it; **Drop it and open**
+drops it and opens the other file. A New… form asks before it makes anything, and Save as scenario… saves the
+recording either way, so after Cancel it is there to open later.
 
 ## Read-only cases and invalid files
 
