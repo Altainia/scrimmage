@@ -20,14 +20,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DURATIONS = ROOT / "tests" / "durations.json"
 PYTHON = "3.13"
-SHARDS = {"linux": 4, "windows": 6}   # as .github/workflows/ci.yml runs them
+SHARDS = {"linux": 5, "windows": 5}   # as .github/workflows/ci.yml runs them
 
 
 def merge(reports: list[dict]) -> dict[str, dict[str, float]]:
-    """{platform: {file: seconds}} from the Python 3.13 shard reports, rounded to 0.1 s and never below 0.1."""
+    """{platform: {file: seconds}} from the Python 3.13 shard reports, rounded to 0.1 s and never below 0.1. A whole
+    job's report (no shard: the java jobs') is left out: the files it runs are skipped in the shards."""
     out: dict[str, dict[str, float]] = {}
     for report in reports:
-        if report.get("python") != PYTHON:
+        if report.get("python") != PYTHON or report.get("shard") is None:
             continue
         times = out.setdefault(report["platform"], {})
         for f, s in report.get("seconds", {}).items():

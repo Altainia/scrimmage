@@ -40,3 +40,13 @@ def test_the_committed_file_is_in_this_form():
     data = json.loads(path.read_text(encoding="utf-8"))
     assert set(data) == {"linux", "windows"}
     assert path.read_text(encoding="utf-8") == _tool().dump(data)
+
+
+def test_merge_ignores_whole_job_reports():
+    """The java and windows-java jobs run some files whole (no --shard); in the shards those files are skipped, so
+    their times there are the shards' own, whichever report comes first."""
+    shard = report("windows", "3.13", {"tests/test_java_kitbot_e2e.py": 0.0, "tests/a.py": 2.0})
+    whole = {**report("windows", "3.13", {"tests/test_java_kitbot_e2e.py": 39.4}), "shard": None}
+    want = {"windows": {"tests/a.py": 2.0, "tests/test_java_kitbot_e2e.py": 0.1}}
+    assert _tool().merge([shard, whole]) == want
+    assert _tool().merge([whole, shard]) == want
