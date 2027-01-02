@@ -48,12 +48,46 @@ if (useFit) {
 }
 export const sessionToken = () => token;
 
-// Whether this page may leave its file for another (Open ▾, a chooser, a New form, a way back): the Scenario tab
-// asks first when a change it refused is still in its box (scenario.js canLeave, the guard its own opens use).
+// Whether this page may leave its file for another (Open ▾, a chooser, a New form, a way back): one question when
+// the Robot tab (robotHoldsRefused) or the Scenario tab (scenario.js holdsRefused, the check its own opens use) still
+// shows a change it refused.
 export async function mayLeave() {
-  let sc;
-  try { sc = await import("./scenario.js"); } catch { return true; }   // it failed to load: it holds nothing
-  return sc.canLeave();
+  const robot = await robotHoldsRefused();
+  let scenario = false;
+  try { scenario = await (await import("./scenario.js")).holdsRefused(); } catch { /* it failed to load: it holds nothing */ }
+  return !(robot || scenario) || askLeave({ robot, scenario });
+}
+
+// Whether the Robot tab still shows a change it refused, which leaving would drop: the box being typed in commits
+// first (its blur) and queued edits finish; then the last edit, undo or redo was refused (store.lastErrors: the
+// server's answer, not in the file), or a box still holds text it refused before sending ("Enter a number.", a unit
+// of the other system: the box stays dirty). The file's own errors (store.state.errors: a robot file with errors is
+// editable, #183) are in the file, so they don't count.
+async function robotHoldsRefused() {
+  const act = document.activeElement;
+  if (act && act !== document.body && $("#tab-robot").contains(act)) act.blur();
+  await serial(async () => {});
+  return !!(store.lastErrors.length || $("#tab-robot [data-dirty]"));
+}
+
+// Asks whether to leave and drop the refused change of the tabs named ({robot, scenario}: true for each that holds
+// one): true for Drop it and open, false for Cancel (or Escape).
+export function askLeave({ robot = false, scenario = false }) {
+  const d = $("#leave-dialog");
+  const which = robot && scenario ? "both" : robot ? "robot" : "scenario";
+  for (const el of d.querySelectorAll("[data-leave]")) el.hidden = el.dataset.leave !== which;
+  return new Promise((resolve) => {
+    const done = (go) => {
+      d.removeEventListener("close", onClose);
+      $("#leave-cancel").onclick = null;
+      resolve(go);
+    };
+    const onClose = () => done(d.returnValue === "go");
+    d.returnValue = "";
+    d.addEventListener("close", onClose);
+    $("#leave-cancel").onclick = () => d.close("");
+    d.showModal();
+  });
 }
 
 export const store = {

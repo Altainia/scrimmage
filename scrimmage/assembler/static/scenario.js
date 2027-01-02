@@ -9,7 +9,7 @@
 //   scrimmage:scenario-robot     detail {}        the robot behind the scenario changed (signals reloaded); a robot
 //                                              edit can change signals or the view without a new scenario version
 
-import { $, h, api, notice, serial, registerTab, setTab, showPath, currentTab, store } from "./app.js";
+import { $, h, api, notice, serial, registerTab, setTab, showPath, currentTab, store, askLeave } from "./app.js";
 import { renderTimeline } from "./steps.js";
 import { renderStepEditor, field, onCommit, markDirty, clean, badNumber, localError, guard, currentCommit } from "./step_editor.js";
 import { poseTools } from "./fieldpick.js";
@@ -467,27 +467,19 @@ export async function showScenario() {
   setTab("scenario", { focus: true });
 }
 
-// Whether this page may leave the open scenario for another: a box being typed in is committed first (its blur
-// commits it) and queued edits finish; when a change the scenario refused is still in its box (it isn't in the
-// file), the page asks, and leaving drops it. Everything else is already in the file.
-export async function canLeave() {
+// Whether the Scenario tab still shows a change it refused: a box being typed in is committed first (its blur
+// commits it) and queued edits finish; then a refused change is still in its box (it isn't in the file), and leaving
+// would drop it. Everything else is already in the file. app.js mayLeave asks about it with the Robot tab's.
+export async function holdsRefused() {
   const act = document.activeElement;
   if (act && act !== document.body && $("#tab-scenario").contains(act)) act.blur();
   await serial(async () => {});
-  if (!sc.lastErrors.length && !$("#tab-scenario [data-dirty]")) return true;
-  const d = $("#sc-leave-dialog");
-  return new Promise((resolve) => {
-    const done = (go) => {
-      d.removeEventListener("close", onClose);
-      $("#sc-leave-cancel").onclick = null;
-      resolve(go);
-    };
-    const onClose = () => done(d.returnValue === "go");
-    d.returnValue = "";
-    d.addEventListener("close", onClose);
-    $("#sc-leave-cancel").onclick = () => d.close("");
-    d.showModal();
-  });
+  return !!(sc.lastErrors.length || $("#tab-scenario [data-dirty]"));
+}
+
+// Whether this tab may open another scenario: asks first (app.js askLeave) when holdsRefused().
+export async function canLeave() {
+  return !(await holdsRefused()) || askLeave({ scenario: true });
 }
 
 // Open another scenario file in the Scenario tab as the page's other opens do (POST /api/scenario/open, then
