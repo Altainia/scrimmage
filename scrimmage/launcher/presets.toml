@@ -231,3 +231,12 @@ material = "foam"       # source: same page, "coated foam"; its friction is the 
 stiffness = 2000.0      # estimate: the soft-note spike's "soft" foam: how hard it pushes back per meter of squeeze at 25 % of its 2 in thickness, 12.7 N a side between two 4 in rollers; UNCALIBRATED
 restitution = 0.3       # estimate: its bounce off the carpet from a 1 m drop, a dead foam thud (about 9 cm); UNCALIBRATED
 soft = true             # choice: spec D8: rigid at rest and in flight, soft near a robot
+
+[piece.2013-frisbee]
+# FRC 2013 ULTIMATE ASCENT disc (Wham-O 53214), taken as a flat solid disc: its domed top and hollow underside are left out. Rigid, and flies with drag only (no lift or pitching moment: the disc launcher model, `scrimmage disc`, has those). Its numbers are the disc model's [disc.2013-frisbee] (scrimmage/disc/presets.toml), which cites them; tests/test_bench_frisbee.py checks the two agree.
+shape = "cylinder"      # source: a disc; the game manual (MAN-2 in disc/presets.toml) gives only its diameter and height
+diameter = 0.2794       # source: 2013 game manual section 2.2.10, "nominal diameter of 11 in." (disc/presets.toml)
+length = 0.0356         # source: same section, "a nominal height of 1.4 in." (disc/presets.toml's height)
+mass = 0.180            # source: same section, "a weight of 180 ± 5 grams" (disc/presets.toml)
+inertia = [0.00135, 0.00135, 0.0026]  # estimate: disc/presets.toml's ixx, ixx, izz, an Ultra-Star's scaled by m d^2 (not measured); a rim-heavy disc, above a solid disc's
+material = "hdpe"       # estimate: a Frisbee is molded polyethylene (the disc model's "polyethylene rim"); hdpe is the nearest surface

@@ -822,7 +822,7 @@ file; Undo and Redo take back changes to the blocks only, so they are off in thi
 - **Grip.** For a grabber's pads, a picker of grip materials, and **Try materials…** beside a part's first pad. See
   [Grip material](#grip-material).
 - **Piece.** On the intake and station fields, the piece to use: the field's own, or any ball (a 2017 FUEL, a 2019
-  CARGO) or other piece (a 2025 coral, a 2023 cone, cube, a 2017 gear, a 2019 hatch panel, a 2015 tote, a 2024 note) from the
+  CARGO) or other piece (a 2025 coral, a 2023 cone, cube, a 2017 gear, a 2019 hatch panel, a 2015 tote, a 2024 note, a 2013 Frisbee) from the
   list. A piece that doesn't fit (too wide for the station's chute, or overlapping the field's floor pieces) gives a
   plain problem in Setup and **Run** stays off until you pick another. The test file keeps this as `piece` under
   `[setup]` (`ball` works too). A measured ball goes in the test file by hand ([#187](https://github.com/Altainia/scrimmage/issues/187)): `ball =

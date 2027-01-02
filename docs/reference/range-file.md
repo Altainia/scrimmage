@@ -627,6 +627,7 @@ The piece presets are in `scrimmage/launcher/presets.toml`, beside the ball pres
 | `2019-hatch-panel` | the 2019 HATCH PANEL, 19 in across with a 6 in hole, 3/16 in thick | ring |
 | `2015-tote` | the 2015 TOTE, 26.9 by 16.9 by 12.1 in, 3.54 kg, a solid box | box |
 | `2024-note` | the 2024 NOTE, a ring 14 in across with a 10 in hole, 2 in thick, 235 g. Rigid, and a soft ring near a robot ([The soft NOTE](../guide/test-range.md#the-soft-note)) | ring |
+| `2013-frisbee` | the 2013 disc, 11 in across, 1.4 in tall, 180 g: the disc model's numbers, flying with drag only. `disc = "2013-frisbee"` is the same disc with its lift and pitch (the disc model's aerodynamics) | cylinder |
 
 The coral's mass is the middle of the manual's 1.1 to 1.8 lb; the hatch panel's is from polycarbonate's density; the
 tote's inertia is a solid box's. The file says each one.
