@@ -917,6 +917,15 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
             return "measure"
         return "robot" if self.robot is not None or self.scenario is not None or self.test is not None else "start"
 
+    def _version_floor(self) -> int:
+        """A version past every document's the app holds: a document that takes another's place starts there, so an
+        open page's long poll returns and its newest-version-wins guards (app.js, scenario.js applyState) take it."""
+        return 1 + max(self.robot_version, self.scenario.version if self.scenario else 0,
+                       self.bench.version if self.bench else 0,
+                       self.part.version if self.part else 0,
+                       self.test.version if self.test else 0,
+                       self.measure.version if self.measure else 0)
+
     def _load(self, path: Path | None, initial: bool = False, kind: str | None = None,
               parts_dir: Path | None = None, source: Path | None = None) -> None:
         """Make `path` (a robot config, scenario, bench file, folder, import file, CAD file or part folder; None:
@@ -926,11 +935,7 @@ class App(FilesMixin, AttachMixin, RobotMixin, CodeMixin, ScenarioMixin, TestMea
         version keeps counting up, so open pages' long polls return. Called with self._lock held; OSError when the
         file can't be read, CadError when an import-made folder's import file is gone (nothing is replaced then)."""
         kind = kind or (classify(path) if path is not None else None)
-        floor = 0 if initial else 1 + max(self.robot_version, self.scenario.version if self.scenario else 0,
-                                          self.bench.version if self.bench else 0,
-                                          self.part.version if self.part else 0,
-                                          self.test.version if self.test else 0,
-                                          self.measure.version if self.measure else 0)
+        floor = 0 if initial else self._version_floor()
         doc = ConfigDoc(path) if kind in ("robot", "scenario") else None
         test = TestSession(path, self.simlock, floor) if kind == "test" else None   # TestFileError: nothing replaced
         measure = MeasureSession(path, floor) if kind == "measure" else None

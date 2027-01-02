@@ -105,6 +105,12 @@ const content = (s) => JSON.stringify([s.path, s.top, s.steps]);
 function apply(s, force = false) {
   const prev = sc.state;
   if (prev && s.version === prev.version && !force) return;
+  // an older state than the one shown: a refresh() answer (the Language changed, an edit's or a refusal's reread)
+  // overtaken by the long poll's newer one. Taking it would show the old scenario until the next change, with the
+  // poll already waiting past the newer version (#419, as app.js applyState #415). The server's scenario version only
+  // goes up (another scenario opened takes a higher one, server.py _version_floor), and the newer state, made after
+  // this one, is in the new words too.
+  if (prev && s.version < prev.version) return;
   // a new version we didn't make whose text changed: an outside edit (a robot edit can bump the version
   // without changing the scenario's text: only its errors or read-only state then change)
   const replaced = !!prev && (prev.path !== s.path || (sc.opening && content(s) !== content(prev)));
