@@ -412,6 +412,11 @@ async function loadView() {
 function applyState(s, force = false) {
   const prev = store.state;
   if (prev && s.version === prev.version && s.path === prev.path && !force) return;
+  // an older state than the one shown: a refreshState() answer (Units or Language changed) overtaken by the long
+  // poll's newer one. Taking it would show the old robot until the next change, with the poll already waiting past
+  // the newer version (#415). The server's robot version only goes up (another file opened here takes a higher one),
+  // and the newer state, made after this one, is in the new words too.
+  if (prev && s.version < prev.version) return;
   // busy: our own edit's state can arrive by the long poll before the edit's response does; a new version with the
   // same robot (a scenario opened from this page bumps it) isn't an outside edit; one that arrives during ownRobot()
   // waits for its answer

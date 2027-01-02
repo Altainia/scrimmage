@@ -475,6 +475,37 @@ def test_an_invalid_robot_is_fixed_on_the_field_its_error_is_about(make_page):
     page.wait_for_function("__scrimmage.scene.meshes > 0")
 
 
+def test_a_state_answer_overtaken_by_a_newer_one_is_not_shown(make_page):
+    """A Units change asks for the robot's state again; when the long poll brings a newer state (the file edited
+    outside) before that answer arrives, the late answer is older and is dropped, so the page doesn't show the old
+    robot until the next change (#415: the inspector lost the robot's error for the long poll's 25 s)."""
+    page, cfg = make_page("kitbot.toml")
+    # the state asked for without `since` (refreshState) comes back 3 s late
+    page.evaluate("""() => {
+      const real = window.fetch;
+      window.__late = { answered: 0, delivered: 0 };
+      window.fetch = async (path, opts) => {
+        const res = await real(path, opts);
+        if (String(path) === "/api/robot/state") {
+          window.__late.answered++;
+          await new Promise((r) => setTimeout(r, 3000));
+          window.__late.delivered++;
+        }
+        return res;
+      };
+    }""")
+    page_units(page, "metric")
+    page.wait_for_function("__late.answered > 0")     # the server answered with the robot as it was
+    cfg.write_text(cfg.read_text().replace("mass = 47.0 ", "mass = -47.0 "))
+    page.wait_for_function("__scrimmage.state.errors.length > 0", timeout=30000)
+    v = page.evaluate("__scrimmage.state.version")
+    page.wait_for_function("__late.delivered > 0", timeout=10000)
+    page.wait_for_timeout(500)                        # the late answer read and applied, if it were taken
+    assert page.evaluate("[__scrimmage.state.version, __scrimmage.state.errors.length > 0]") == [v, True]
+    page.evaluate("__scrimmage.select('drive')")
+    assert "greater than 0" in page.locator('[data-field="drive/param:mass"] > .field-msgs .error').inner_text()
+
+
 def test_context_loss_message(make_page):
     page, _ = make_page("kitbot.toml")
     page.evaluate("document.querySelector('#view canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()")
