@@ -690,8 +690,8 @@ def fit_refusal(robot: Path, fit: Path) -> str | None:
     after = validate.check(tomlkit.dumps(doc), Path(robot))
     if after.ok:
         return None
-    had = {(e.field, e.message) for e in validate.check(text, Path(robot)).errors}
-    return next((e.message for e in after.errors if (e.field, e.message) not in had), None)
+    had = {validate.identity(e) for e in validate.check(text, Path(robot)).errors}
+    return next((e.message for e in after.errors if validate.identity(e) not in had), None)
 
 
 def follow_rename(doc, old: str, new: str) -> None:

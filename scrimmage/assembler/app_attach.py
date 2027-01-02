@@ -190,8 +190,9 @@ class AttachMixin:
 
     def _robot_refusal(self, candidate: str, res: validate.Result) -> list[dict] | None:
         """Why a candidate robot text can't be written, or None: the Scenario tab's rule (_refusal) with the robot
-        checker's one error per part and one for the rest of the file (validate.check, #391), compared by (field,
-        message). A valid file only takes a valid candidate; an invalid one takes a candidate whose errors are all
+        checker's one error per part and one for the rest of the file (validate.check, #391), compared by identity
+        (validate.identity: field and message without the parts' places, so a part moving in the file keeps its
+        error, #405). A valid file only takes a valid candidate; an invalid one takes a candidate whose errors are all
         errors it has now, or one that fixes an error on the part or table the error is about (that part's or the
         rest's next error then shows, if any). An error on the status line names no field: fixing it is enough. So
         an edit that brings a new error on any part is refused, unless it fixes an error on a part it changed."""
@@ -200,8 +201,8 @@ class AttachMixin:
             return None
         if cur is None or cur.ok:
             return _fe(res.errors)
-        now = {(e.field, e.message) for e in cur.errors}
-        after = {(e.field, e.message) for e in res.errors}
+        now = {validate.identity(e) for e in cur.errors}
+        after = {validate.identity(e) for e in res.errors}
         if after <= now:
             return None
         touched = _touched(self.robot.text, candidate)

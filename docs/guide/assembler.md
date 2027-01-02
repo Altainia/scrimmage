@@ -261,9 +261,11 @@ error next to the field it is about, and it follows the Scenario tab's rule: **a
 that don't add errors**. While the file is valid, an edit is written only if the result is valid. While it has
 errors, an edit is written when every error it leaves is one the file has now, so you can change other things
 meanwhile. Each part is checked on its own, so every part that has an error shows it, and so does the rest of the
-file (one error for the sections that aren't parts). An edit that brings a new error on any part, or on the rest
-of the file, is refused. Each part, and the rest of the file, shows only its first error, so fixing one may reveal
-the next: an edit on the part (or section, such as the Shooter's) that an error is about is written when that error
+file (one error for the sections that aren't parts). A part's error is the same error wherever the part is in the
+file: its message starts with the part's place (`parts[2] 'dt'`), and adding or removing a part before it changes
+that place, not the error. A part with no name is told apart only by its place. An edit that brings a new error on
+any part, or on the rest of the file, is refused. Each part, and the rest of the file, shows only its first error, so
+fixing one may reveal the next: an edit on the part (or section, such as the Shooter's) that an error is about is written when that error
 goes away, whatever shows next. While a part has an error, some checks wait until the parts have none: the mount
 another part attaches to on it, a device two parts both bind, and the sections that use the parts (the Shooter,
 sensors, air, inspection). **Undo** and **Redo** follow the

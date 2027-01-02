@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -17,6 +18,18 @@ class FieldError:
     message: str
     code: str | None = field(default=None, compare=False)   # what the error is, for code that mustn't read its words
     detail: str | None = field(default=None, compare=False)  # the message without where it is (a scenario's errors)
+
+
+_PLACE = re.compile(r"parts\[\d+\] (?=['\"])")     # a named [[part]]'s place in a message: "parts[2] 'dt'"
+
+
+def identity(e: FieldError) -> tuple[str, str]:
+    """What an error is, for the rules that compare a file's errors before and after an edit (the Robot tab's
+    app_attach._robot_refusal, the Bench fit's shooter_edits.fit_refusal): its field and its message without the
+    places of named parts (parts[2] 'dt' -> parts[] 'dt', #405). Adding or removing a part before another moves the
+    other's place in the file, not its error. A part with no name keeps its place: it is all that tells it apart. The
+    errors carry no code to compare instead (a PartError has its words and fields only)."""
+    return e.field, _PLACE.sub("parts[] ", e.message)
 
 
 @dataclass
@@ -57,7 +70,8 @@ def _with_each_part(text: str, path, message: str, fields) -> list[FieldError]:
     file: the loader's, when it is about no part, else the parts' assembly's own tables' ([field], [range]). The
     loader's error about a part is kept only when the part's own check found nothing there (an error between parts,
     such as a device bound twice). A part's error doesn't depend on another part's, so an edit on one part leaves
-    another's as it was: the Robot tab's edit rule (app_attach._robot_refusal) compares them by (field, message).
+    another's as it was: the Robot tab's edit rule (app_attach._robot_refusal) compares them by identity (field and
+    message without the parts' places in the file).
     Each is worded now, in the Language setting: the tab checks the file again when the setting changes."""
     first = _map_error(message, fields)
     try:
