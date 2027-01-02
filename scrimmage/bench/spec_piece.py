@@ -217,6 +217,8 @@ def _preset_piece(t: _Table, preset: str) -> Piece:
     except RangeError as e:  # pragma: no cover - the shipped presets load
         raise t.err(str(e), "preset") from None
     shape = t.text("shape", kind.shape)
+    if shape == "disc" and kind.shape == "cylinder":  # a disc is a short cylinder (the 2013 Frisbee)
+        shape = "cylinder"
     if shape != kind.shape:
         raise t.err(i18n.t("{table} preset {preset} is a {own}, not a {shape}", table=t.label, preset=repr(preset),
                            own=kind.shape, shape=shape), "shape")

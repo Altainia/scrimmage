@@ -371,7 +371,7 @@ The piece decides how every contact it has is worked out.
   (the stock wheels' tread stiffness), and a rigid piece may carry its own contact `stiffness` (N/m) in series with
   the tread, so a pinch squeezes both: a soft plastic body at 3000 N/m takes most of the squeeze.
 - **A range's piece** (`preset = "2024-note"`, or any `[piece.*]` preset in `scrimmage/launcher/presets.toml`: the
-  2025 CORAL, the 2019 HATCH PANEL...) is rigid, and the bench builds it with the test range's own piece builder: the
+  2025 CORAL, the 2019 HATCH PANEL, the 2013 Frisbee...) is rigid, and the bench builds it with the test range's own piece builder: the
   same mass, size, inertia and solids as on the range. A ring's hole is open (a rod passes through it), because it is
   built from 24 slices, as on the range. `shape = "ring"` with `size = [diameter, inner_diameter, length]` and a
   `mass` builds your own ring the same way. On the bench the 2024 NOTE is a rigid stand-in unless the piece says
@@ -452,8 +452,11 @@ be ([#238](https://github.com/Altainia/scrimmage/issues/238)), so the bench show
 - On a pinch with a 1.5 in gap at 3000 and 5000 rpm (`note_pinch_flex.toml`), the flex leaves within 15% of the
   launcher model's pinch (`launcher/pinch.py`) fed the same squeeze; a test checks it.
 
-There is no disc preset on the bench ([#233](https://github.com/Altainia/scrimmage/issues/233)): the 2013 Frisbee and its flight are the disc launcher model's,
-a command of its own ([disc.md](../command-line/disc.md)). A custom rigid `shape = "disc"` (a short cylinder) works.
+The 2013 Frisbee is `preset = "2013-frisbee"`: a rigid flat disc (a cylinder 11 in across and 1.4 in tall, 180 g)
+with the disc launcher model's numbers ([disc.md](../command-line/disc.md)), its rim-heavy inertia included (an
+estimate). On the bench it flies with **drag only**: no lift and no pitching moment, so a flat throw falls sooner
+than a real Frisbee's glide ([#235](https://github.com/Altainia/scrimmage/issues/235)). For its flight with lift, use
+the disc launcher model, a command of its own. A custom rigid `shape = "disc"` (a short cylinder) works too.
 
 Ball presets come from `scrimmage/launcher/presets.toml`; their sources are in
 [docs/command-line/launcher.md](../command-line/launcher.md#presets-and-their-sources), and how to measure your own ball in
@@ -490,7 +493,7 @@ range's rigid piece, such as `2024-note`; only `name`, `stiffness`, `drag_coeffi
 
 | Key | Meaning | Default |
 |---|---|---|
-| `preset` | a ball: `2020-power-cell`, `2022-cargo`, `2026-fuel`, `2016-boulder`, `2017-fuel`, `2019-cargo`, `2025-algae`, `2014-ball`, `2010-soccer-ball` or `2012-basketball`; a range's piece: `2025-coral`, `2023-cone`, `2023-cube`, `2017-gear`, `2019-hatch-panel`, `2015-tote` or `2024-note` | none |
+| `preset` | a ball: `2020-power-cell`, `2022-cargo`, `2026-fuel`, `2016-boulder`, `2017-fuel`, `2019-cargo`, `2025-algae`, `2014-ball`, `2010-soccer-ball` or `2012-basketball`; a range's piece: `2025-coral`, `2023-cone`, `2023-cube`, `2017-gear`, `2019-hatch-panel`, `2015-tote`, `2024-note` or `2013-frisbee` | none |
 | `name` | the piece's name | the preset, or `piece` |
 | `kind` | `squishy` or `rigid` | `squishy` with a preset, else `rigid` |
 | `shape` | `sphere`, `box`, `cylinder`, `disc` (a cylinder), `ring` (hollow, built as the range builds it) or `mesh` | `sphere` with a ball preset, a piece preset's own, else required |

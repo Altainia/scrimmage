@@ -223,7 +223,8 @@ def test_display_names():
 
 def test_piece_presets_are_there_with_their_sizes():
     P = PRESETS["piece"]
-    assert set(P) == {"2025-coral", "2023-cone", "2023-cube", "2017-gear", "2019-hatch-panel", "2015-tote", "2024-note"}
+    assert set(P) == {"2025-coral", "2023-cone", "2023-cube", "2017-gear", "2019-hatch-panel", "2015-tote", "2024-note",
+                      "2013-frisbee"}
     coral = kind_preset("2025-coral")
     assert coral.hole is not None and coral.extent == pytest.approx(11.875 * IN, abs=1e-4)
     assert kind_preset("2017-gear").mass == pytest.approx(0.522, abs=0.005) and kind_preset("2017-gear").flat
