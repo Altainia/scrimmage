@@ -334,6 +334,8 @@ Robot (`/api/robot/*`):
         (subtree_com of the robot body in that body's frame: the stock chassis's origin is on the floor at the frame
         center); joints excludes the free joint, bodies excludes the world body (a count).
         part_bodies: {instance: [body names]} (attach targets "<instance>.<body>"), null when read-only/invalid.
+        errors: [{field, message}]: each [[part]]'s first error, each part checked on its own, and one for the rest
+        of the file (validate.check, #391); an edit that adds one is refused (AttachMixin._robot_refusal).
         When the scenario names a robot config that can't be read, path is null, parts [] and the robot is
         read-only with the reason. The version keeps counting up when the robot document is replaced.
         scenario_open: true when the opened file is a scenario (the page then shows the Scenario tab). range: the

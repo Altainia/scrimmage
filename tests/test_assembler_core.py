@@ -45,6 +45,62 @@ def test_toml_syntax_error_is_status_without_path(tmp_path):
     assert not res.errors[0].message.startswith(str(tmp_path))
 
 
+BAD_DRIVE = ("mass = 47.0 ", "mass = -47.0 ")
+BAD_DT = ('left = "PWM:0"', 'left = "PWM:0", extra = "PWM:5"')
+
+
+def kitbot_with(*changes):
+    text = KITBOT
+    for old, new in changes:
+        assert old in text
+        text = text.replace(old, new, 1)
+    return text
+
+
+def test_each_part_reports_its_own_first_error(tmp_path):
+    """#391: each [[part]] is checked on its own, so an error on a later part shows beside an earlier part's; dt's
+    error is there though it attaches to the broken drive."""
+    res = check(kitbot_with(BAD_DRIVE, BAD_DT), tmp_path)
+    assert not res.ok and fields(res) == ["drive/param:mass", "dt/ids:extra"]
+    assert "parts[0] 'drive': mass must be greater than 0" in res.errors[0].message
+    assert "parts[1] 'dt': ids: no slot 'extra'" in res.errors[1].message
+
+
+def test_a_part_still_stops_at_its_first_error(tmp_path):
+    res = check(kitbot_with(BAD_DRIVE, ("width = 0.6 ", "width = -0.6 "), BAD_DT), tmp_path)
+    assert fields(res) == ["drive/param:width", "dt/ids:extra"]
+
+
+def test_a_parts_error_is_the_same_whatever_the_others(tmp_path):
+    """What the Robot tab's edit rule compares (field, message): a part's error doesn't change when another part
+    gets or loses one."""
+    alone = check(kitbot_with(BAD_DT), tmp_path).errors
+    both = check(kitbot_with(BAD_DRIVE, BAD_DT), tmp_path).errors
+    assert alone == both[1:] and len(alone) == 1
+    drive = check(kitbot_with(BAD_DRIVE), tmp_path).errors
+    assert drive == both[:1]
+
+
+def test_the_rest_of_the_file_reports_one_error_beside_the_parts(tmp_path):
+    """One error for the tables that aren't parts (the first: [telemetry], not [session]): one the loader finds
+    before the parts ..."""
+    res = check(kitbot_with(BAD_DRIVE, BAD_DT, ('odometry = "/Telemetry/Field/Robot"', "odometry = 3"))
+                + '\n[session]\nstep_timeout = "x"\n', tmp_path)
+    assert fields(res) == ["status", "drive/param:mass", "dt/ids:extra"]
+    assert "odometry must be a NetworkTables topic" in res.errors[0].message
+    # ... or one the parts' assembly finds ([field]) while a part has an error
+    res = check("field = 3\n" + kitbot_with(BAD_DRIVE), tmp_path)
+    assert fields(res) == ["drive/param:mass", "status"] and "[field] must be a table" in res.errors[1].message
+    res = check("field = 3\n" + KITBOT, tmp_path)
+    assert fields(res) == ["status"] and "[field] must be a table" in res.errors[0].message
+
+
+def test_an_error_across_parts_still_shows(tmp_path):
+    """An error the parts' own checks don't cover (one device bound twice) is the loader's, as before."""
+    res = check(kitbot_with(('right = "PWM:1"', 'right = "PWM:0"')), tmp_path)
+    assert fields(res) == ["dt/ids:left", "dt/ids:right"] and "is bound by" in res.errors[0].message
+
+
 def test_unknown_slot(tmp_path):
     res = swerve_with(tmp_path, 'encoder = "CANcoder:9"', 'encoder = "CANcoder:9", turret = "TalonFX:20"')
     assert fields(res) == ["fl/ids:turret"]
