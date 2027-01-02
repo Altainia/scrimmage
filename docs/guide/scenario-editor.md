@@ -137,6 +137,9 @@ opens a chooser (Bench, Part, Test, Measure), Drive's **Save as scenario…** an
 drops it and opens the other file. A New… form asks before it makes anything, and Save as scenario… saves the
 recording either way, so after Cancel it is there to open later.
 
+The Robot tab asks the same way when its last change was refused (see
+[Opening files](assembler.md#opening-files)); when both tabs hold one, the page asks once, for both.
+
 ## Read-only cases and invalid files
 
 The Scenario tab is read-only (a banner says why, and you can still look around) when:

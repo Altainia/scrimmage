@@ -80,15 +80,15 @@ def test_opening_another_scenario_from_the_list_asks_about_an_unsaved_change(sce
     page.keyboard.press("Enter")
     page.wait_for_function("__scrimmage.scenario.lastErrors.length > 0")
     _line(page, "other.toml").click()
-    page.wait_for_selector("#sc-leave-dialog[open]")
-    page.click("#sc-leave-cancel")
-    page.wait_for_selector("#sc-leave-dialog", state="hidden")
+    page.wait_for_selector("#leave-dialog[open]")
+    page.click("#leave-cancel")
+    page.wait_for_selector("#leave-dialog", state="hidden")
     assert page.evaluate("__scrimmage.scenario.state.path").endswith("fake_pass.toml")
     assert page.input_value("#ed-duration") == "-1"
     # again, and open it
     _line(page, "other.toml").click()
-    page.wait_for_selector("#sc-leave-dialog[open]")
-    page.click("#sc-leave-go")
+    page.wait_for_selector("#leave-dialog[open]")
+    page.click("#leave-go")
     page.wait_for_function("__scrimmage.scenario.state.path.endsWith('other.toml')")
     other_id = page.evaluate("__scrimmage.scenario.batch.items.find((i) => i.name === 'other.toml').run.id")
     page.wait_for_function(f"document.querySelector('#run-report .rp-id') && "
@@ -96,7 +96,7 @@ def test_opening_another_scenario_from_the_list_asks_about_an_unsaved_change(sce
     # with nothing unsaved, a line opens its scenario without asking
     _line(page, "fake_pass.toml").click()
     page.wait_for_function("__scrimmage.scenario.state.path.endsWith('fake_pass.toml')")
-    assert not page.is_visible("#sc-leave-dialog")
+    assert not page.is_visible("#leave-dialog")
 
 
 def test_stop_stops_run_all(scenario_page, tmp_path):

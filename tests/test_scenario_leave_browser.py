@@ -35,9 +35,9 @@ def _refuse(page):
 def _asks_then_cancel(page, go):
     """`go()` asks; Cancel leaves the page as it was, the refused text still in its box."""
     go()
-    page.wait_for_selector("#sc-leave-dialog[open]")
-    page.click("#sc-leave-cancel")
-    page.wait_for_selector("#sc-leave-dialog", state="hidden")
+    page.wait_for_selector("#leave-dialog[open]")
+    page.click("#leave-cancel")
+    page.wait_for_selector("#leave-dialog", state="hidden")
     assert page.evaluate("window.__stayed === true")
     assert page.evaluate("__scrimmage.scenario.state.path").endswith("fake_pass.toml")
     assert page.input_value("#ed-duration") == "-1"
@@ -45,8 +45,8 @@ def _asks_then_cancel(page, go):
 
 def _asks_then_drop(page, go):
     go()
-    page.wait_for_selector("#sc-leave-dialog[open]")
-    page.click("#sc-leave-go")
+    page.wait_for_selector("#leave-dialog[open]")
+    page.click("#leave-go")
 
 
 def _wait_reloaded(page, condition):

@@ -68,6 +68,15 @@ folder, the team folders, a CAD file for a new part, and a folder for the Robot 
 Opening something else replaces what is open (it is refused while a drive session or a run is going). A file opened
 any way is remembered as opened lately.
 
+Every change the Robot tab accepts is already in the file, so opening another file loses nothing, unless the tab's
+last change was refused: the status bar says "Last change not saved (see the error)", or a box still holds text it
+couldn't take (such as "Enter a number."). Then every way of opening another file (**Open ▾**, a tab that opens a
+chooser, a New… form, the way back to another file) asks first: **Cancel** keeps the change and its error so you can
+fix it; **Drop it and open** opens the other file. Errors that are already in the file (see
+[Errors and warnings](#errors-and-warnings)) aren't a refused change, so they don't ask. The Scenario tab does the
+same for its refused changes, in one question with the Robot tab's
+([Opening another file](scenario-editor.md#opening-another-file)).
+
 ## The tab bar
 
 The tabs are in groups, in the order the work goes: **Bench** (an idea tried with game pieces), **Part · Setup ·

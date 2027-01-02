@@ -789,13 +789,14 @@
   </form>
 </dialog>
 
-<dialog id="sc-leave-dialog" aria-labelledby="sc-leave-title" aria-describedby="sc-leave-why">
+<!-- app.js askLeave: one question for whichever tabs hold a refused change (the spans of the others are hidden) -->
+<dialog id="leave-dialog" aria-labelledby="leave-title" aria-describedby="leave-why">
   <form method="dialog" novalidate>
-    <h2 id="sc-leave-title" data-i18n="Leave this scenario and drop the change that wasn't saved?">Leave this scenario and drop the change that wasn't saved?</h2>
-    <p id="sc-leave-why" class="hint" data-i18n="Your last change to this scenario was refused, so it isn't in the file (its error says why). Cancel to fix it first.">Your last change to this scenario was refused, so it isn't in the file (its error says why). Cancel to fix it first.</p>
+    <h2 id="leave-title"><span data-leave="scenario" data-i18n="Leave this scenario and drop the change that wasn't saved?">Leave this scenario and drop the change that wasn't saved?</span><span data-leave="robot" data-i18n="Leave this robot and drop the change that wasn't saved?" hidden>Leave this robot and drop the change that wasn't saved?</span><span data-leave="both" data-i18n="Leave this robot and scenario and drop the changes that weren't saved?" hidden>Leave this robot and scenario and drop the changes that weren't saved?</span></h2>
+    <p id="leave-why" class="hint"><span data-leave="scenario" data-i18n="Your last change to this scenario was refused, so it isn't in the file (its error says why). Cancel to fix it first.">Your last change to this scenario was refused, so it isn't in the file (its error says why). Cancel to fix it first.</span><span data-leave="robot" data-i18n="Your last change to this robot was refused, so it isn't in the file (its error says why). Cancel to fix it first." hidden>Your last change to this robot was refused, so it isn't in the file (its error says why). Cancel to fix it first.</span><span data-leave="both" data-i18n="Your last changes to this robot and to this scenario were refused, so they aren't in their files (their errors say why). Cancel to fix them first." hidden>Your last changes to this robot and to this scenario were refused, so they aren't in their files (their errors say why). Cancel to fix them first.</span></p>
     <div class="dialog-actions">
-      <button type="button" id="sc-leave-cancel" class="btn" autofocus data-i18n="Cancel">Cancel</button>
-      <button type="submit" id="sc-leave-go" class="btn btn-danger" value="go" data-i18n="Drop it and open">Drop it and open</button>
+      <button type="button" id="leave-cancel" class="btn" autofocus data-i18n="Cancel">Cancel</button>
+      <button type="submit" id="leave-go" class="btn btn-danger" value="go" data-i18n="Drop it and open">Drop it and open</button>
     </div>
   </form>
 </dialog>
