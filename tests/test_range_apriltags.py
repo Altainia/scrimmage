@@ -75,14 +75,15 @@ def test_2024_layout_reads_and_matches_the_range(tmp_path):
 
 
 def test_2024_mounted_tags_face_the_field(tmp_path):
-    """Review Focus 1: tag 7's center is 3.8 cm inside the SPEAKER wall obstacle; its drawn square is in front."""
+    """Review Focus 1: tags 7 and 8's centers are 3.8 cm inside the SPEAKER wall obstacle; their drawn squares are in
+    front."""
     rng = load(range_2024_with_tags(tmp_path))
     lay = rng.apriltags
-    assert 0.0 < lay.tag(7).face[0] <= 0.002
-    for i in (11, 12, 15, 16):      # the stage cores' tags: 7 cm inside the estimated core, drawn on its face
+    assert 0.0 < lay.tag(7).face[0] <= 0.002 and 0.0 < lay.tag(8).face[0] <= 0.002    # tag 8 on the widened wall
+    for i in range(11, 17):     # the stage cores' tags: on or within 2.5 mm of the 6-sided core's faces, drawn on them
         t = lay.tag(i)
         out = np.array(t.face) - np.array(t.pos)
-        assert 0.07 < out @ t.normal <= apriltags.MOUNT_DEPTH, i
+        assert 0.0 <= out @ t.normal <= 0.0025 + apriltags.FACE_CLEARANCE, i
         assert np.allclose(out, (out @ t.normal) * t.normal)
     assert rng.warnings == ()
 
@@ -242,6 +243,18 @@ def test_the_mount_depth_boundary(tmp_path):
     rng = _with_crate(tmp_path / "deep", [(1, 5.39, 4.0, 0.5)])
     assert rng.apriltags.tag(1).face == pytest.approx((5.39, 4.0, 0.5))
     assert len(_tag_warnings(rng)) == 1
+
+
+def test_a_tag_on_a_face_is_drawn_out_of_it(tmp_path):
+    """Issue 433: a tag whose center is on a crate's +x face, or a hair (0.3 mm) in front of it, is drawn FACE_CLEARANCE
+    out of the face, not in it; one 1 mm in front is left where it is."""
+    for k, x in enumerate((5.5, 5.5003)):
+        (tmp_path / str(k)).mkdir()
+        assert _with_crate(tmp_path / str(k), [(1, x, 4.0, 0.5)]).apriltags.tag(1).face[0] == pytest.approx(5.501)
+    (tmp_path / "out").mkdir()
+    assert _with_crate(tmp_path / "out", [(1, 5.501, 4.0, 0.5)]).apriltags.tag(1).face[0] == pytest.approx(5.501)
+    (tmp_path / "beside").mkdir()      # in front of the face's plane, beside the crate: not on it
+    assert _with_crate(tmp_path / "beside", [(1, 5.5003, 5.0, 0.5)]).apriltags.tag(1).face[0] == pytest.approx(5.5003)
 
 
 def test_a_tag_behind_a_perimeter_wall_is_not_warned_about(tmp_path):
@@ -446,3 +459,96 @@ def test_a_wpilib_2027_layout_is_checked_in_its_own_frame(tmp_path):
     assert "field-tags" in msg and "'tags'" in msg
     msg = error("no-size", {"field-tags": []})
     assert "field-dimensions" in msg
+
+
+COVER_REACH = 0.3   # m: choice: a solid or drawing this close in front of a tag's face is in a camera's way
+COVER_GRID = 11     # rays across each side of the tag's square, its white margin included
+
+
+def _covers(w, layout) -> dict[int, set[str]]:
+    """For each tag, the geoms other than its own drawing that a ray from its face out along its normal, at any of
+    COVER_GRID x COVER_GRID points across its square (the white margin included), meets within COVER_REACH (a ray
+    from inside a geom meets it too). The robot and the game pieces are left out: they move."""
+    import mujoco
+    m, d = w.model, w.data
+    robot = int(m.body_rootid[w.robot_body])
+    names = [mujoco_name(m, g) for g in range(m.ngeom)]
+    bodies = [mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, int(m.body_rootid[m.geom_bodyid[g]])) or ""
+              for g in range(m.ngeom)]
+    moving = [int(m.body_rootid[m.geom_bodyid[g]]) == robot or bodies[g].startswith(("ball.", "soft."))
+              for g in range(m.ngeom)]
+    gid = np.zeros(1, np.int32)
+    half = layout.size * apriltags.BORDER_RATIO / 2.0 - 0.001
+    out: dict[int, set[str]] = {}
+    for t in layout.tags:
+        n, q = t.normal, t.quat
+        right, up = apriltags._rotate(q, (0.0, 1.0, 0.0)), apriltags._rotate(q, (0.0, 0.0, 1.0))
+        own = (f"apriltag.{t.id}", f"apriltag.{t.id}.")
+        hit: set[str] = set()
+        for a in np.linspace(-half, half, COVER_GRID):
+            for b in np.linspace(-half, half, COVER_GRID):
+                p, gone = np.array(t.face, float) + a * right + b * up, 0.0
+                while gone < COVER_REACH:
+                    s = mujoco.mj_ray(m, d, p, n, None, 1, -1, gid)
+                    if s < 0 or gone + s > COVER_REACH:
+                        break
+                    g = int(gid[0])
+                    if not (names[g] == own[0] or names[g].startswith(own[1]) or moving[g]):
+                        hit.add(names[g] or f"geom {g}")
+                    step = s + 1e-4
+                    p, gone = p + step * n, gone + step
+        if hit:
+            out[t.id] = hit
+    return out
+
+
+@pytest.mark.parametrize("name", sorted(n for n, p in BUILTIN_RANGES.items()
+                                        if "\napriltags = " in p.read_text(encoding="utf-8")))
+def test_no_shipped_ranges_geometry_covers_a_tag(name):
+    """Issue 433: on every shipped range with tags, nothing but a tag's own drawing lies in front of its face within
+    its square (the white margin included) and COVER_REACH, so a picture shows the whole tag to a detector."""
+    w = spares_world(range_cfg(range={"file": name, "floor_balls": False}))
+    layout = w.test_range.range.apriltags
+    assert layout is not None and layout.tags
+    assert _covers(w, layout) == {}
+
+
+def test_the_cover_check_sees_a_box_in_front_of_a_tag(tmp_path):
+    """The check itself: a thin box 5 cm in front of half of tag 1, and one the tag's center lies in (deeper than a
+    mount), are both found; tag 2, clear, isn't listed."""
+    extra = ('\n[[obstacle]]\nname = "board"\npos = [8.05, 4.05, 1.0]\nsize = [0.01, 0.1, 0.1]\n'
+             '\n[[obstacle]]\nname = "crate"\npos = [8.0, 4.0, 2.0]\nsize = [1.0, 1.0, 1.0]\n')
+    path = range_with(tmp_path, tags=((1, 8.0, 4.0, 1.0), (2, 9.0, 4.0, 1.0), (3, 8.3, 4.0, 2.0)))
+    path.write_text(path.read_text(encoding="utf-8") + extra, encoding="utf-8")
+    w = spares_world(range_cfg(range={"file": str(path), "floor_balls": False}))
+    assert _covers(w, w.test_range.range.apriltags) == {1: {"board.box"}, 3: {"crate.box"}}
+
+
+def test_wpilibs_detector_reads_every_2024_tag_off_a_picture():
+    """Issue 433: a 640 x 480 picture 1.2 m in front of each 2024 tag (the app's free view) has the tag read by WPILib's
+    AprilTag detector as its own ID (before the fix, tags 3, 8, 11, 12, 15 and 16 were partly covered and not read)."""
+    robotpy_apriltag = pytest.importorskip("robotpy_apriltag")
+    from scrimmage import fieldframe
+    from scrimmage.render import Renderer, RenderUnavailable
+    w = spares_world(range_cfg(range={"file": "2024", "floor_balls": False}))
+    size = fieldframe.field_size(w)
+    det = robotpy_apriltag.AprilTagDetector()
+    assert det.add_family("tag36h11")
+    r = Renderer(w)
+    missed = []
+    try:
+        for t in w.test_range.range.apriltags.tags:
+            n = t.normal
+            camera = {"lookat": [*fieldframe.point_to_field(t.face[0], t.face[1], size), t.face[2]], "distance": 1.2,
+                      "azimuth": fieldframe.heading_to_field(math.degrees(math.atan2(-n[1], -n[0]))),
+                      "elevation": -5.0}
+            try:
+                img = r.render("free", width=640, height=480, camera=camera)
+            except RenderUnavailable as e:
+                pytest.skip(str(e))
+            gray = np.ascontiguousarray((img @ [0.299, 0.587, 0.114]).astype(np.uint8))
+            if t.id not in [d.get_id() for d in det.detect(gray)]:
+                missed.append(t.id)
+    finally:
+        r.close()
+    assert missed == []

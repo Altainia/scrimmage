@@ -859,9 +859,10 @@ apriltag_size_in = 6.5         # the tags' side in inches; default 6.5, the 2024
   `field-dimensions`), or a tag's `ID` or `pose`. It lists the tag count with the layout's name ("16 AprilTags
   (2024-crescendo)").
 - **Mounted tags:** a wall-mounted tag's center can lie a little inside the solid it hangs on: 2024's SPEAKER tags are
-  3.8 cm inside the SPEAKER wall obstacle, and the STAGE tags about 7 cm inside the estimated stage cores. The tag is
-  drawn, and a camera sees it, at its face: its center pushed out along its normal past any solid it lies at most
-  0.10 m inside. `range check` warns about a tag deeper than that in a solid, since it would be hidden. A box or
+  3.8 cm inside the SPEAKER wall obstacle. The tag is drawn, and a camera sees it, at its face: its center pushed out
+  along its normal past any solid it lies at most 0.10 m inside (or is on the face of, within 0.5 mm), and 1 mm more.
+  Give the solid a face as wide as the tag and its white margin: a solid beside a tag that reaches in front of part of
+  it covers that part in a picture. `range check` warns about a tag deeper than that in a solid, since it would be hidden. A box or
   obstacle counts as its box, and a [mesh element](../guide/terrain.md#mesh-elements-from-cad) as its convex parts' own faces,
   so a tag flush on a turned CAD face stays on it.
 - **Drawing:** each tag is drawn with its real tag36h11 pattern for its ID, in its white border, so tags can be told

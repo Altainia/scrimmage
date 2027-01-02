@@ -43,6 +43,7 @@ FIELD_MATCH = 0.05  # source: spec D5
 OUTSIDE_REACH = 0.3  # source: spec D5
 MOUNT_DEPTH = 0.10  # choice: R6
 FACE_CLEARANCE = 0.001  # m: a face point is this far out of the solid it was pushed out of
+ON_FACE = FACE_CLEARANCE / 2  # m: a tag center this near a solid's face, either side, is on it (issue 433)
 THICKNESS = 0.002  # m: a drawn tag's thickness (visual only)
 BORDER_RATIO = 10 / 8  # source: the tag36h11 family: the 8-cell tag has a 1-cell white margin on each side
 CELLS = 8              # source: the tag36h11 family: the black square is 8 x 8 cells
@@ -209,9 +210,9 @@ class Hulls:
         self.hi = np.array([v.max(axis=0) for v, _ in self.parts]).reshape(-1, 3)
         self._planes: dict[int, tuple[np.ndarray, np.ndarray]] = {}
 
-    def near(self, p: np.ndarray) -> np.ndarray:
-        """The parts whose boxes hold p."""
-        return np.flatnonzero(np.all((self.lo - 1e-9 <= p) & (p <= self.hi + 1e-9), axis=1))
+    def near(self, p: np.ndarray, slack: float = 1e-9) -> np.ndarray:
+        """The parts whose boxes hold p (or are within `slack` of it)."""
+        return np.flatnonzero(np.all((self.lo - slack <= p) & (p <= self.hi + slack), axis=1))
 
     def _faces(self, i: int) -> tuple[np.ndarray, np.ndarray]:
         if i not in self._planes:
@@ -226,11 +227,12 @@ class Hulls:
             self._planes[i] = (a, d)
         return self._planes[i]
 
-    def depth(self, i: int, p: np.ndarray, n: np.ndarray) -> float | None:
-        """How far along n the point p is from leaving part i, or None when p isn't inside it."""
+    def depth(self, i: int, p: np.ndarray, n: np.ndarray, slack: float = 1e-9) -> float | None:
+        """How far along n the point p is from leaving part i (below 0 when it is outside by at most `slack`), or
+        None when p isn't inside it (or within `slack` outside it)."""
         a, d = self._faces(i)
         gap = d - a @ p
-        if np.any(gap < -1e-9):
+        if np.any(gap < -slack):
             return None
         along = a @ n
         out = along > 1e-9
@@ -239,22 +241,23 @@ class Hulls:
 
 def _face_point(tag: Tag, boxes, hulls=()) -> tuple[float, float, float]:
     """The tag's center pushed out along its normal past each box or mesh part it lies at most MOUNT_DEPTH inside (one
-    it lies deeper in is left alone), plus FACE_CLEARANCE each."""
+    it lies deeper in is left alone), plus FACE_CLEARANCE each. A center on a face or just outside it (within
+    ON_FACE) counts as inside, so a tag whose pose is its solid's face is drawn FACE_CLEARANCE out of it, not in it."""
     n = tag.normal
     p = np.array(tag.pos, float)
     for _ in range(len(boxes) + sum(len(h.parts) for h in hulls) + 1):     # a push can land in the next solid
         moved = False
         for _, c, rot, half in boxes:
             local = rot.T @ (p - c)
-            if np.all(np.abs(local) <= half + 1e-9):
+            if np.all(np.abs(local) <= half + ON_FACE):
                 d = _depth(local, rot.T @ n, half)
-                if d <= MOUNT_DEPTH:
+                if -ON_FACE <= d <= MOUNT_DEPTH:
                     p = p + (d + FACE_CLEARANCE) * n
                     moved = True
         for h in hulls:
-            for i in h.near(p):
-                d = h.depth(i, p, n)
-                if d is not None and d <= MOUNT_DEPTH:
+            for i in h.near(p, ON_FACE):
+                d = h.depth(i, p, n, ON_FACE)
+                if d is not None and -ON_FACE <= d <= MOUNT_DEPTH:
                     p = p + (d + FACE_CLEARANCE) * n
                     moved = True
         if not moved:

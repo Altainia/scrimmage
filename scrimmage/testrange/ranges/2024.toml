@@ -81,11 +81,12 @@ yaw_deg = 149.24             # estimate: derived from the side face's two ends (
 size = [1.0678, 0.25, 0.9398]   # estimate: the side face's length between its two ends, 0.25 m deep (our choice), 37 in tall (M 5.6.1)
 
 # ------------------------------------------------------------------------------------------------ the SPEAKERS
-# The opening is the goal; the wall under it and the hood over it are obstacles a NOTE can't pass through.
+# The opening is the goal; the wall under it and the hood over it are obstacles a NOTE can't pass through. The wall's face
+# is the field's edge (6328), 1.5 in in front of the SPEAKER's tags (WPI); the tags are drawn on it.
 [[obstacle]]
 name = "speaker_blue_wall"
 pos = [-0.0500, 5.5446, 0.9947]   # source: 6328: the alliance wall under the SPEAKER opening, up to its low edge at 78.324 in
-size = [0.1, 1.0509, 1.9894]      # source: M 5.6: as wide as the opening, 3 ft 5 3/8 in (6328's corners give 41.05 in); up to 78.324 in (6328); 0.1 m thick is our choice
+size = [0.1, 1.34, 1.9894]        # source: up to 78.324 in (6328); estimate: wider than the opening (3 ft 5 3/8 in, M 5.6) to hold both the SPEAKER's tags and their white margins (the side tag's center is 0.562 m off the opening's, WPI), 0.67 m each side (issue 433); 0.1 m thick is our choice
 
 [[obstacle]]
 name = "speaker_blue_hood"
@@ -96,7 +97,7 @@ rpy_deg = [0.0, 37.25, 0.0]      # estimate: derived from the lip and the wall p
 [[obstacle]]
 name = "speaker_red_wall"
 pos = [16.5910, 5.5446, 0.9947]   # source: 6328: the alliance wall under the SPEAKER opening, up to its low edge at 78.324 in
-size = [0.1, 1.0509, 1.9894]      # source: M 5.6: as wide as the opening, 3 ft 5 3/8 in (6328's corners give 41.05 in); up to 78.324 in (6328); 0.1 m thick is our choice
+size = [0.1, 1.34, 1.9894]        # source: up to 78.324 in (6328); estimate: wider than the opening (3 ft 5 3/8 in, M 5.6) to hold both the SPEAKER's tags and their white margins (the side tag's center is 0.562 m off the opening's, WPI), 0.67 m each side (issue 433); 0.1 m thick is our choice
 
 [[obstacle]]
 name = "speaker_red_hood"
@@ -181,14 +182,31 @@ spread_position = [0.0, 0.3, 0.0]   # estimate: K1 gap 16: across the heading, a
 spread_yaw_deg = 5.0           # estimate: a human player's aim
 
 # ------------------------------------------------------------------------------------------------ the STAGES
-# The blue STAGE (M 5.5): core center derived from tags 14, 15, 16 (WPI). Its three legs and the trusses from their tops
-# to the core are measured on FIRST's field CAD (FE-2024.STEP, placed as K4's how-to says: docs/guide/test-range.md): the
-# legs are upright 12 in posts 58.6 in from the core's center, not leaning. The three CHAINS hang between the legs.
+# The blue STAGE (M 5.5): core center derived from tags 14, 15, 16 (WPI). The 6-sided core is 3 boxes turned 60 degrees
+# apart, so each face a tag is on is flat (one square box reached 17 cm past the turned faces, over tags 15 and 16: issue
+# 433). Its three legs and the trusses from their tops to the core are measured on FIRST's field CAD (FE-2024.STEP,
+# placed as K4's how-to says: docs/guide/test-range.md): the legs are upright 12 in posts 58.6 in from the core's center, not leaning. The three CHAINS hang between the legs.
 [[element]]
 name = "stage_blue_core"
 kind = "box"
 center = [4.8678, 4.1051]     # source: derived from tags 14, 15, 16 (WPI)
-size = [0.91, 0.91, 1.22]     # estimate: the 6-sided core as a box, its faces 0.454 m from center (tags); top about 76 in (MICROPHONE top 88.25 in less its 12 in, M 5.5)
+size = [0.91, 0.5254, 1.22]   # source: derived: 6 faces 0.455 m from center (the tags on them are 0.453 to 0.454 m out, WPI), each 0.5254 m wide; estimate: top about 76 in (MICROPHONE top 88.25 in less its 12 in, M 5.5)
+base_height = 0.7176          # source: M 5.5: aluminum surfaces 2 ft 4 1/4 in above the carpet
+
+[[element]]
+name = "stage_blue_core_60"   # choice: named by its turn, the core's box turned 60 degrees
+kind = "box"
+center = [4.8678, 4.1051]     # source: derived: as stage_blue_core
+yaw_deg = 60.0               # source: square to tag 16's face and the one opposite (WPI)
+size = [0.91, 0.5254, 1.22]   # source: derived: as stage_blue_core
+base_height = 0.7176          # source: M 5.5: aluminum surfaces 2 ft 4 1/4 in above the carpet
+
+[[element]]
+name = "stage_blue_core_120"   # choice: named by its turn, the core's box turned 120 degrees
+kind = "box"
+center = [4.8678, 4.1051]     # source: derived: as stage_blue_core
+yaw_deg = 120.0              # source: square to tag 15's face and the one opposite (WPI)
+size = [0.91, 0.5254, 1.22]   # source: derived: as stage_blue_core
 base_height = 0.7176          # source: M 5.5: aluminum surfaces 2 ft 4 1/4 in above the carpet
 
 [[obstacle]]
@@ -265,7 +283,23 @@ level = "ONSTAGE"
 name = "stage_red_core"
 kind = "box"
 center = [11.6732, 4.1051]    # source: derived from tags 11, 12, 13 (WPI)
-size = [0.91, 0.91, 1.22]     # estimate: the 6-sided core as a box, its faces 0.454 m from center (tags); top about 76 in (MICROPHONE top 88.25 in less its 12 in, M 5.5)
+size = [0.91, 0.5254, 1.22]   # source: derived: 6 faces 0.455 m from center (the tags on them are 0.453 to 0.454 m out, WPI), each 0.5254 m wide; estimate: top about 76 in (MICROPHONE top 88.25 in less its 12 in, M 5.5)
+base_height = 0.7176          # source: M 5.5: aluminum surfaces 2 ft 4 1/4 in above the carpet
+
+[[element]]
+name = "stage_red_core_60"   # choice: named by its turn, the core's box turned 60 degrees
+kind = "box"
+center = [11.6732, 4.1051]    # source: derived: as stage_red_core
+yaw_deg = 60.0               # source: square to tag 12's face and the one opposite (WPI)
+size = [0.91, 0.5254, 1.22]   # source: derived: as stage_red_core
+base_height = 0.7176          # source: M 5.5: aluminum surfaces 2 ft 4 1/4 in above the carpet
+
+[[element]]
+name = "stage_red_core_120"   # choice: named by its turn, the core's box turned 120 degrees
+kind = "box"
+center = [11.6732, 4.1051]    # source: derived: as stage_red_core
+yaw_deg = 120.0              # source: square to tag 11's face and the one opposite (WPI)
+size = [0.91, 0.5254, 1.22]   # source: derived: as stage_red_core
 base_height = 0.7176          # source: M 5.5: aluminum surfaces 2 ft 4 1/4 in above the carpet
 
 [[obstacle]]

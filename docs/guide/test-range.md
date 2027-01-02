@@ -363,7 +363,7 @@ its line, or says it is an estimate or our choice).
   not plates of the goal, so a NOTE's corners can't pass through the hood on the way in. `amp_blue` and `amp_red` are
   the AMP pockets, entered sideways.
 - **The elements.** The SUBWOOFERS (a box under each SPEAKER and its two angled sides), the SOURCE walls, and the
-  STAGES: a core box, three legs, the trusses from the legs' tops to the core, and three CHAINS. The legs and trusses
+  STAGES: a 6-sided core (three boxes turned 60 degrees apart, a tag on each face), three legs, the trusses from the legs' tops to the core, and three CHAINS. The legs and trusses
   are measured on FIRST's field CAD (below): each leg is an upright 12 in post. The CHAINS are `kind = "chain"`
   ([docs/guide/terrain.md](terrain.md#chains)): they hang from 1.18 m, 2.42 m apart, down to 28.25 in, and sag and swing
   under a robot. `[climb]` is `rule = "off-carpet"`: a robot touching a CHAIN and not the carpet scores ONSTAGE, and
