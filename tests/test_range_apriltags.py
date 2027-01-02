@@ -199,6 +199,15 @@ def test_the_docs_two_tag_example_loads(tmp_path):
     assert rng.apriltags.ids == [1, 2]
     assert rng.apriltags.tag(1).normal == pytest.approx([1, 0, 0]) and rng.apriltags.tag(2).normal == pytest.approx([-1, 0, 0])
     assert rng.apriltags.tag(1).face == pytest.approx(rng.apriltags.tag(1).pos)    # above the 0.5 m wall: not inside it
+    # the same two tags in WPILib 2027's form, the next json block: the same places and normals
+    block27 = re.search(r"### AprilTags.*?```json\n.*?```.*?```json\n(.*?)```", doc, re.S).group(1)
+    assert '"field-tags"' in block27
+    (tmp_path / "b").mkdir()
+    (tmp_path / "b" / "practice-tags.json").write_text(block27, encoding="utf-8")
+    rng27 = load(range_with(tmp_path / "b", layout="practice-tags.json"))
+    for t in rng.apriltags.tags:
+        got = rng27.apriltags.tag(t.id)
+        assert got.pos == pytest.approx(t.pos, abs=1e-9) and got.normal == pytest.approx(t.normal, abs=1e-9)
 
 
 def _with_crate(tmp_path, tags, rpy="[0.0, 0.0, 0.0]"):
@@ -338,3 +347,102 @@ def test_the_pattern_is_read_by_an_apriltag_detector():
         assert [d.get_id() for d in found] == [tid]
         corner = found[0].get_corner(0)
         assert corner.x < img.shape[1] / 2 and corner.y > img.shape[0] / 2, (tid, corner.x, corner.y)
+
+
+# WPILib 2027 replaced AprilTagFieldLayout with its `fields` library (org.wpilib.fields.Field): a field JSON with
+# `field-dimensions` and `field-tags`, its poses from the field's center, +x toward the blue wall (allwpilib
+# fields/README.md). The README's migration from the old blue-wall corner frame, typed here from it rather than taken
+# from scrimmage's fieldframe, so the reader is checked against WPILib's own rule.
+def wpilib_2027_field(layout_2026: dict) -> dict:
+    length, width = layout_2026["field"]["length"], layout_2026["field"]["width"]
+    tags = []
+    for t in layout_2026["tags"]:
+        tr, q = t["pose"]["translation"], t["pose"]["rotation"]["quaternion"]
+        tags.append({"ID": t["ID"], "pose": {
+            "translation": {"x": length / 2 - tr["x"], "y": width / 2 - tr["y"], "z": tr["z"]},
+            "rotation": {"quaternion": {"W": -q["Z"], "X": -q["Y"], "Y": q["X"], "Z": q["W"]}}}})
+    return {"name": "test field", "season": "2024", "game": "test", "program": "frc",
+            "field-dimensions": {"length": length, "width": width}, "field-tags": tags}
+
+
+def range_2024_with_layout(tmp_path, layout: dict | str) -> Path:
+    """The built-in 2024 range copied into tmp_path with its apriltags a file holding `layout` (a dict or JSON)."""
+    (tmp_path / "field.json").write_text(layout if isinstance(layout, str) else json.dumps(layout), encoding="utf-8")
+    text = BUILTIN_RANGES["2024"].read_text(encoding="utf-8")
+    assert 'apriltags = "2024-crescendo"' in text
+    out = tmp_path / "r.toml"
+    out.write_text(text.replace('apriltags = "2024-crescendo"', 'apriltags = "field.json"', 1), encoding="utf-8")
+    return out
+
+
+def _same_rotation(a, b):
+    """Unit quaternions a and b turn alike (q and -q are one rotation)."""
+    a, b = np.asarray(a), np.asarray(b)
+    return min(np.abs(a - b).max(), np.abs(a + b).max()) < 1e-9
+
+
+def test_a_wpilib_2027_layout_gives_the_same_tags_as_the_2026_one(tmp_path):
+    shipped = json.loads(apriltags.BUILTIN_LAYOUTS["2024-crescendo"].read_text(encoding="utf-8"))
+    ref = load_range("2024", ROOT).apriltags
+    lay = load(range_2024_with_layout(tmp_path, wpilib_2027_field(shipped))).apriltags
+    assert lay.name == "field" and lay.ids == ref.ids and (lay.length, lay.width) == (ref.length, ref.width)
+    for t in ref.tags:
+        got = lay.tag(t.id)
+        assert got.pos == pytest.approx(t.pos, abs=1e-9)
+        assert got.face == pytest.approx(t.face, abs=1e-9)
+        assert _same_rotation(got.quat, t.quat)
+        assert got.normal == pytest.approx(t.normal, abs=1e-9)
+
+
+# Tags 1, 7 and 14 as WPILib 2027 ships them: fields-java 2027.1-1.0-beta, org/wpilib/fields/frc/2024-crescendo.json.
+WPILIB_2027_CRESCENDO = {
+    1: ((-6.808971999999997, 3.8596280000000003, 1.355852), (-0.8660254037844386, -0.0, 0.0, 0.5000000000000001)),
+    7: ((8.3086, -1.4423679999999992, 1.4511020000000001), (-0.0, -0.0, 0.0, 1.0)),
+    14: ((2.949708, 0.00035200000000035203, 1.3208), (-0.0, -0.0, 0.0, 1.0)),
+}
+
+
+def test_wpilib_2027s_own_crescendo_tags_land_where_the_2026_layout_puts_them(tmp_path):
+    field = {"name": "2024 FRC Crescendo", "season": "2024", "game": "Crescendo", "program": "frc",
+             "field-image": {"path": "2024-crescendo.png", "top": 80, "left": 151, "bottom": 1477, "right": 2962},
+             "field-dimensions": {"length": 16.541, "width": 8.211},
+             "field-tags": [{"ID": i, "pose": {"translation": dict(zip("xyz", p)),
+                                               "rotation": {"quaternion": dict(zip("WXYZ", q))}}}
+                            for i, (p, q) in WPILIB_2027_CRESCENDO.items()]}
+    ref = load_range("2024", ROOT).apriltags
+    lay = load(range_2024_with_layout(tmp_path, field)).apriltags
+    assert lay.ids == [1, 7, 14]
+    for i in lay.ids:
+        assert lay.tag(i).pos == pytest.approx(ref.tag(i).pos, abs=1e-5)
+        assert lay.tag(i).normal == pytest.approx(ref.tag(i).normal, abs=1e-9)
+    assert lay.tag(7).normal == pytest.approx([1.0, 0.0, 0.0], abs=1e-9)    # the world's: facing the red wall
+
+
+def test_a_wpilib_2027_layout_is_checked_in_its_own_frame(tmp_path):
+    def field(at, length=16.541, width=8.211, **extra):
+        return {"field-dimensions": {"length": length, "width": width}, **extra,
+                "field-tags": [{"ID": i, "pose": {"translation": {"x": x, "y": y, "z": 1.0},
+                                                  "rotation": {"quaternion": {"W": 1.0, "X": 0, "Y": 0, "Z": 0}}}}
+                               for i, x, y in at]}
+
+    def error(sub, layout) -> str:
+        (tmp_path / sub).mkdir()
+        with pytest.raises(RangeError) as e:
+            load(range_2024_with_layout(tmp_path / sub, layout))
+        assert "[range]" in str(e.value)
+        return str(e.value)
+
+    # near each wall and corner of the field, in the centered frame: all inside (the corner frame's check refused these)
+    (tmp_path / "ok").mkdir()
+    corners = [(1, -8.2, -4.0), (2, 8.2, 4.0), (3, -8.2, 4.0), (4, 8.2, -4.0), (5, 0.0, 0.0)]
+    assert len(load(range_2024_with_layout(tmp_path / "ok", field(corners))).apriltags.tags) == 5
+    msg = error("out", field([(6, 8.9, 0.0)]))       # 0.63 m past the blue wall
+    assert "tag 6" in msg and "outside" in msg and "8.9" in msg
+    msg = error("size", field([(1, 0.0, 0.0)], length=16.54, width=8.07))
+    assert "16.54" in msg and "8.07" in msg and "16.541" in msg
+    msg = error("both", field([(1, 0.0, 0.0)], field={"length": 16.541, "width": 8.211}, tags=[]))
+    assert "field-tags" in msg and "tags" in msg
+    msg = error("neither", {"name": "x"})
+    assert "field-tags" in msg and "'tags'" in msg
+    msg = error("no-size", {"field-tags": []})
+    assert "field-dimensions" in msg

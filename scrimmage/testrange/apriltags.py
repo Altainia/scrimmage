@@ -1,9 +1,15 @@
 """A range's AprilTag layout (spec D5): WPILib's `AprilTagFieldLayout` JSON, read, checked and drawn.
 
 `[range] apriltags = "2024-crescendo"` names a layout scrimmage ships (BUILTIN_LAYOUTS, copied from WPILib at a pinned
-tag: see apriltags/README.md), or a path to a layout JSON file. The layout is used as it is: scrimmage's field frame is
-WPILib's (the origin at the blue alliance wall's right corner, x toward red, z up), and a tag's outward normal is its
-pose's +x.
+tag: see apriltags/README.md), or a path to a layout JSON file, in either of WPILib's two forms, told apart by their
+keys (FORMATS):
+- WPILib 2026's AprilTagFieldLayout (`field` = {length, width}, `tags`), in the 2026 corner frame (the origin at the
+  blue alliance wall's right corner, x toward red, z up). That is the world's frame (fieldframe.py), so it is used as
+  it is.
+- WPILib 2027's field (org.wpilib.fields.Field: `field-dimensions` = {length, width}, `field-tags`), in the 2027
+  field frame (the origin at the field's center, x toward blue). Its tags are turned into the world's frame
+  (fieldframe.point_to_world, quat_to_world: allwpilib fields/README.md's migration rule, run backward).
+A file with both sets of keys, or neither, is refused. A tag's outward normal is its pose's +x.
 
 `parse_apriltags` reads and checks it (the file's field must match the range's within FIELD_MATCH; every tag's center
 lies in the field or at most OUTSIDE_REACH outside it) and sets each tag's face point (R6): a wall-mounted tag's
@@ -46,6 +52,10 @@ LAYER = 0.001          # m: the white border's front is at the face point, the b
 BLACK = [0.02, 0.02, 0.02, 1.0]     # choice
 WHITE = [0.95, 0.95, 0.95, 1.0]     # choice
 IN = 0.0254
+
+# source: WPILib 2026 AprilTagFieldLayout JSON and WPILib 2027 org.wpilib.fields.Field JSON (fields-java
+# 2027.1-1.0-beta): (frame, field key, tags key)
+FORMATS = (("2026", "field", "tags"), ("2027", "field-dimensions", "field-tags"))
 
 _DIR = Path(__file__).with_name("apriltags")
 BUILTIN_LAYOUTS: dict[str, Path] = {name: _DIR / f"{name}.json"
@@ -113,21 +123,41 @@ def _layout_path(r, ref: str, base_dir: Path) -> Path:
     return path
 
 
-def _read_tags(r, path: Path) -> tuple[tuple[Tag, ...], float, float]:
-    """The layout file's tags (face = pos until placed) and its field's length and width."""
+def _format(r, path: Path, raw) -> tuple[str, str, str]:
+    """Which of FORMATS the layout file is, from its keys: (frame, field key, tags key)."""
+    found = [f for f in FORMATS if isinstance(raw, dict) and (f[1] in raw or f[2] in raw)]
+    if len(found) == 1:
+        return found[0]
+    (_, field_26, tags_26), (_, field_27, tags_27) = FORMATS
+    if found:
+        raise r.err(i18n.t("apriltags file {path} mixes WPILib 2026's keys ('{field_2026}', '{tags_2026}') with "
+                           "WPILib 2027's ('{field_2027}', '{tags_2027}'); keep one layout's keys", path=path,
+                           field_2026=field_26, tags_2026=tags_26, field_2027=field_27, tags_2027=tags_27))
+    raise r.err(i18n.t("apriltags file {path} is not an AprilTag layout: it has neither WPILib 2026's list "
+                       "'{tags_2026}' nor WPILib 2027's list '{tags_2027}'", path=path, tags_2026=tags_26,
+                       tags_2027=tags_27))
+
+
+def _read_tags(r, path: Path) -> tuple[tuple[Tag, ...], float, float, str]:
+    """The layout file's tags in the world's frame (face = pos until placed), its field's length and width, and the
+    frame the file is written in ("2026" or "2027", FORMATS)."""
+    from .. import fieldframe
+
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, ValueError) as e:
         raise r.err(i18n.t("apriltags file {path} can't be read as JSON: {why}", path=path, why=e)) from None
-    if not isinstance(raw, dict) or not isinstance(raw.get("tags"), list):
-        raise r.err(i18n.t("apriltags file {path} has no list '{key}'", path=path, key="tags"))
-    field = raw.get("field")
+    frame, field_key, tags_key = _format(r, path, raw)
+    if not isinstance(raw.get(tags_key), list):
+        raise r.err(i18n.t("apriltags file {path} has no list '{key}'", path=path, key=tags_key))
+    field = raw.get(field_key)
     if not isinstance(field, dict):
-        raise r.err(i18n.t("apriltags file {path} has no '{key}' with its length and width", path=path, key="field"))
+        raise r.err(i18n.t("apriltags file {path} has no '{key}' with its length and width", path=path,
+                           key=field_key))
     length = _number(r, path, i18n.t("the field"), field, "length")
     width = _number(r, path, i18n.t("the field"), field, "width")
     tags, seen = [], set()
-    for i, t in enumerate(raw["tags"]):
+    for i, t in enumerate(raw[tags_key]):
         if not isinstance(t, dict) or isinstance(t.get("ID"), bool) or not isinstance(t.get("ID"), int):
             raise r.err(i18n.t("apriltags file {path}: tag number {index} has no whole number '{key}'", path=path,
                                index=i + 1, key="ID"))
@@ -150,8 +180,12 @@ def _read_tags(r, path: Path) -> tuple[tuple[Tag, ...], float, float]:
         if tid in seen:
             raise r.err(i18n.t("apriltags file {path} gives tag {id} twice", path=path, id=tid))
         seen.add(tid)
-        tags.append(Tag(tid, pos, tuple(c / norm for c in quat), pos))
-    return tuple(tags), length, width
+        quat = tuple(c / norm for c in quat)
+        if frame == "2027":     # the file's field center frame, into the world's corner frame
+            pos = (*fieldframe.point_to_world(pos[0], pos[1], (length, width)), pos[2])
+            quat = fieldframe.quat_to_world(*quat)
+        tags.append(Tag(tid, pos, quat, pos))
+    return tuple(tags), length, width, frame
 
 
 def _depth(local_p: np.ndarray, local_n: np.ndarray, half: np.ndarray) -> float:
@@ -263,7 +297,7 @@ def parse_apriltags(r, base_dir: Path, field: tuple[float, float], boxes, perime
         return None, ()
     ref = r.text("apriltags")
     path = _layout_path(r, ref, base_dir)
-    tags, length, width = _read_tags(r, path)
+    tags, length, width, frame = _read_tags(r, path)
     if abs(length - field[0]) > FIELD_MATCH or abs(width - field[1]) > FIELD_MATCH:
         raise r.err(i18n.t("apriltags '{ref}' is for a {length} x {width} m field, but the range's field is "
                            "{field_length} x {field_width} m; use the layout for this field, or give the range the "
@@ -272,6 +306,9 @@ def parse_apriltags(r, base_dir: Path, field: tuple[float, float], boxes, perime
     for t in tags:
         x, y = t.pos[0], t.pos[1]
         if not (-OUTSIDE_REACH <= x <= field[0] + OUTSIDE_REACH and -OUTSIDE_REACH <= y <= field[1] + OUTSIDE_REACH):
+            if frame == "2027":     # said as the file says it
+                from .. import fieldframe
+                x, y = fieldframe.point_to_field(x, y, (length, width))
             raise r.err(i18n.t("apriltags '{ref}': tag {id} at ({x}, {y}) m is outside the {length} x {width} m "
                                "field by more than {reach} m", ref=ref, id=t.id, x=f"{x:.4g}", y=f"{y:.4g}",
                                length=f"{field[0]:g}", width=f"{field[1]:g}", reach=f"{OUTSIDE_REACH:g}"))
