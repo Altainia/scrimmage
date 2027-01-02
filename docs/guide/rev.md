@@ -100,12 +100,15 @@ position from Scrimmage's physics, with its battery voltage. REV's firmware simu
 clock, does the control modes, closed loops, filtering, limits and current: exactly what it does in REV's own
 simulation. The joint's physics (MuJoCo) takes the SPARK's output as motor voltage. Your robot code isn't changed.
 
-Because REV's simulation steps with the simulated clock, REV robots run in lockstep: faster than real time at any
-`--speed`, and repeatable: the same config gives the same log, to the last digit (robot code that reads the wall
-clock can still vary, see [Lockstep](../command-line/lockstep.md)). REVLib 2027's
-sensor noise is off unless the robot turns it on (REVLib turns it on only with its simulation GUI, which Scrimmage
-doesn't run); Scrimmage seeds it (`REVSim.noise().setSeed`) for a robot that does. One exception: a SPARK the robot
-creates mid-run (in `teleopStart`, say) can differ in the last digits from run to run on a busy computer (see
+Because REV's simulation steps with the simulated clock, REV robots run in lockstep at any `--speed`. At
+`--speed max` nothing paces them to the wall clock: they run as fast as your computer steps them. REVLib 2027's
+simulation steps every SPARK 1 ms at a time, which is heavy work: a desktop runs the test robots faster than real time
+on its fast cores, but on a slow or busy core the same run can take twice its simulated time. Lockstep runs are also
+repeatable: the same config gives the same log, to the last digit (robot code that reads the wall clock can still
+vary, see [Lockstep](../command-line/lockstep.md)). REVLib 2027's sensor noise is off unless the robot turns it on
+(REVLib turns it on only with its simulation GUI, which Scrimmage doesn't run); Scrimmage seeds it
+(`REVSim.noise().setSeed`) for a robot that does. One exception: a SPARK the robot creates mid-run (in `teleopStart`,
+say) can differ in the last digits from run to run on a busy computer (see
 [Limitations](#limitations)).
 
 If your own code calls `SparkSim.iterate` (for example in `simulationPeriodic`), those calls are ignored while
@@ -206,7 +209,7 @@ P scaled back to 0.04 / 1181 it drives smoothly, at 1.97 m/s.
 
 | | REV (SPARK) | CTRE (Phoenix 6) |
 |---|---|---|
-| Speed | Lockstep at any `--speed`, faster than real time | Real time only, not lockstep: Phoenix's simulation runs on the wall clock (CTRE confirmed that Phoenix simulation supports only real time) |
+| Speed | Lockstep at any `--speed`; at `--speed max`, as fast as the computer steps REV's simulation | Real time only, not lockstep: Phoenix's simulation runs on the wall clock (CTRE confirmed that Phoenix simulation supports only real time) |
 | Controller logic | REV's own simulated controller (`SparkSim`), driven by the agent | Phoenix's own simulation, driven through its sim state |
 | Repeatable | Yes: REV's simulation follows the simulated clock and its sensor noise is seeded, so the same config gives the same log (a SPARK created mid-run can differ in the last digits; see [Limitations](#limitations)) | No: Phoenix 6 follows the wall clock, so results are close from run to run but not identical |
 | Robot code changes | None | None |
@@ -247,5 +250,5 @@ A robot with both kinds of device runs in real time, not lockstep (the notice na
   differ in the last digits from run to run (seen in RobotPy: 2e-5 V on its first output, about one run in two, on two
   loaded cores). That happens inside REVLib 2027's own simulation. SPARKs created at the start repeat exactly.
 - Phoenix 6 devices on the same robot still force real time (not lockstep).
-- Lockstep (faster than real time, repeatable) runs on Linux and Windows x64. On macOS and Windows on ARM the REV
+- Lockstep (Scrimmage controls the clock, repeatable) runs on Linux and Windows x64. On macOS and Windows on ARM the REV
   helper still drives the SPARKs, in real time ([#206](https://github.com/Altainia/scrimmage/issues/206)).

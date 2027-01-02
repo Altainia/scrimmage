@@ -244,7 +244,7 @@ computer hasn't set, the page asks for it. (The `SCRIMMAGE_CAD` and
 | The FreeCAD add-on | tested | tested with FreeCAD 1.1 | untested |
 
 Scrimmage is untested on macOS ([#312](https://github.com/Altainia/scrimmage/issues/312)). The lockstep
-extension, which makes runs repeatable and faster than real time, isn't built for macOS or Windows on ARM
+extension, which makes runs repeatable and as fast as the computer allows, isn't built for macOS or Windows on ARM
 ([#206](https://github.com/Altainia/scrimmage/issues/206)).
 
 ## If something goes wrong

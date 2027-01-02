@@ -13,7 +13,7 @@ terminal**. From a source install, activate the venv first.
 - [Running and serving](running.md): `scrimmage edit`'s options, `scrimmage serve` for a robot program you start
   yourself, headless runs, and what a run looks like.
 - [Scenario files](scenarios.md): the file format, its checks and signals, and `scrimmage run` for CI.
-- [Lockstep](lockstep.md): the extension that makes runs repeatable and faster than real time.
+- [Lockstep](lockstep.md): the extension that makes runs repeatable and as fast as the computer allows.
 - [Agents (MCP)](agents.md): connecting an AI agent, its tools, and held sessions.
 - [The Python API](python-api.md): sessions from your own scripts.
 - [Sessions: environment and troubleshooting](sessions.md).
