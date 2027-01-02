@@ -2,7 +2,7 @@
 // hooks, the piece, the stations, the shuffle, the partner robot, the robot's weight and center of mass and the
 // mounts (test.js is the tab; test_floor.js holds the floor spread, the station boxes, leftovers and the grip).
 
-import { $, h, api, currentTab, showMeasure, readMeasure, measureError, lengthWords } from "./app.js";
+import { $, h, api, ownRobot, currentTab, showMeasure, readMeasure, measureError, lengthWords } from "./app.js";
 import { headOf, setHead, appendBlocks } from "./blocks_defs.js";
 import { units } from "./units.js";
 import { i18n, t } from "./i18n.js";
@@ -108,7 +108,7 @@ function robotEdit(make) {
     for (let tries = 0; ; tries++) {
       const body = T.robot && make(T.robot);
       if (!body) return;
-      const { status, data } = await api("POST", "/api/robot/edit", { version: T.robot.version, ...body });
+      const { status, data } = await ownRobot(api("POST", "/api/robot/edit", { version: T.robot.version, ...body }), "version");
       if (status === 409 && tries === 0) { await loadRobot(); continue; }
       T.setupError = status === 200 && data.ok ? null
         : (data.errors && data.errors[0] && data.errors[0].message) || answered(status);

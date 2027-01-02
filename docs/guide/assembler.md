@@ -342,7 +342,9 @@ Inside a text box Ctrl+Z undoes your typing in that box, as usual.
   and back. (The config file itself, and the parts the robot already uses, are watched all the time.) A folder
   outside the config's folder and its `parts/` folder shows only once you add it with **Add folder…**.
 - **"The robot changed outside this page".** The file was edited elsewhere (or in another tab), so it was
-  reloaded; look at it and redo what you wanted.
+  reloaded; look at it and redo what you wanted. The page's own changes never say this: opening a scenario with
+  another robot (a **Run all** line, **Save as scenario…**), the Scenario tab's **Robot config**, Setup's robot
+  boxes and a team folder set in Settings switch or edit the robot quietly.
 
 ## From the command line
 

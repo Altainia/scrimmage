@@ -43,8 +43,9 @@ App (`/api/app/*`; in every mode):
         (absolute, null when not set); from_env is true when SCRIMMAGE_CAD / SCRIMMAGE_CODE sets it (it wins over the
         saved one).
   POST /api/app/folders            -> body {name: cad|code, path|null}: remembers (null: forgets) where that folder
-        is on this computer (path relative to the working directory, ~ expanded); {ok: true}; 400 for another name
-        or a path that isn't an existing folder. The open robot (and scenario) are read again with it.
+        is on this computer (path relative to the working directory, ~ expanded); {ok: true}, with robot_version
+        (the robot document's version after it) when a robot or scenario is open; 400 for another name or a path
+        that isn't an existing folder. The open robot (and scenario) are read again with it.
   GET  /api/app/files?group=G      -> {group, here, files: [{path, name, folder, kind, recent}]}: what the tab bar's
         chooser for group G (bench|part|test|robot|measure) offers to open: recent files of its kinds first, then the
         working directory's (parts/ too for part; its folders of bench files for bench); the open file left out; at
@@ -568,11 +569,13 @@ Scenario (`/api/scenario/*`; 404 while no scenario is open, except /api/scenario
         set_shot        {step, shot, spec}         merges; a null value removes that field
         delete_shot     {step, shot}
         sheet           {step, spec: {frames?, view?, width?, height?} | null}   merges; null spec removes the sheet
-        Success {ok: true, version}; rejected 200 {ok: false, errors} (nothing written), as for the robot.
+        Success {ok: true, version, robot_version}: robot_version is the robot document's version once the edit
+        is in (the page knows the robot state it brings is its own); rejected 200 {ok: false, errors} (nothing
+        written), as for the robot.
         While a drive session is live, an edit that changes config away from the session's robot config is 409
         "a drive session is live" (an outside edit of the file can't be refused: the robot document follows it).
   POST /api/scenario/undo, /api/scenario/redo -> as the robot's; refused like an edit when restoring would change
-        config away from a live session's robot config.
+        config away from a live session's robot config. Success {ok: true, version, robot_version} as for edit.
   GET  /api/scenario/signals       -> signals(world) for the robot ({fixed, motors, joints, contacts, cameras, sensors,
         sensor_colors}), or {} when the robot config doesn't load.
   GET  /api/scenario/configs       -> {configs: [path, ...]}: robot configs for the header's dropdown, each as the
@@ -610,7 +613,8 @@ Scenario (`/api/scenario/*`; 404 while no scenario is open, except /api/scenario
 
   POST /api/scenario/open          -> body {path}: opens that scenario as the scenario document, as if it had been
         given to `scrimmage edit` (path relative to the server's working directory, ~ expanded); the robot
-        document follows its config, and /api/robot/state then says scenario_open. {ok: true}; 400 when it isn't a
+        document follows its config, and /api/robot/state then says scenario_open. {ok: true, robot_version: the
+        robot document's version after the open}; 400 when it isn't a
         scenario file; 409 while a run is in progress ("a scenario run is in progress"). While a drive session
         is starting, running or paused, 409 "a drive session is live" unless the scenario's config is the live
         session's robot config (compared as resolved paths, or the same file): a scenario naming another config,

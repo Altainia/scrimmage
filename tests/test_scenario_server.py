@@ -176,6 +176,23 @@ def test_open_check_says_whether_opening_a_scenario_changes_the_robot(served, re
         assert c.app.robot.path == (repo_copy / "configs" / "kitbot.toml").resolve()   # nothing opened
 
 
+def test_opens_edits_undo_and_redo_say_the_robot_version_they_left(served, repo_copy):
+    """Issue 410: the page takes the robot state these bring as its own doing (no "changed outside this page")."""
+    sdir = repo_copy / "scenarios"
+    c = served(sdir / "kitbot_auto.toml")
+    st, r = c.post("/api/scenario/edit", {"op": "top", "key": "config", "value": "../configs/swerve.toml"})
+    assert st == 200 and r["ok"] and r["robot_version"] == c.app.robot_version
+    assert c.app.robot.path.name == "swerve.toml"
+    for route in ("/api/scenario/undo", "/api/scenario/redo"):
+        st, r = c.post(route, {})
+        assert st == 200 and r["ok"] and r["robot_version"] == c.app.robot_version, (route, r)
+    other = sdir / "kitbot_again.toml"
+    other.write_text('config = "../configs/kitbot.toml"\n\n[[step]]\nname = "a"\nmode = "auto"\nduration = 1.0\n')
+    st, r = c.post("/api/scenario/open", {"path": str(other), "version": None})
+    assert st == 200 and r == {"ok": True, "robot_version": c.app.robot_version}
+    assert c.app.robot.path.name == "kitbot.toml"
+
+
 def test_configs_is_404_for_a_robot_config(served, repo_copy):
     c = served(repo_copy / "configs" / "kitbot.toml")
     assert c.get("/api/scenario/configs")[0] == 404

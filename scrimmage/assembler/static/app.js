@@ -255,6 +255,34 @@ function tabRedo() { return tab !== "robot" && tabHooks[tab] ? tabHooks[tab].red
 
 // Our own edits' versions, so a version we didn't make reads as an outside change.
 const ownVersions = new Set();
+
+// This page's own robot changes that don't go through mutate(): Setup's robot boxes (/api/robot/edit), a scenario
+// opened here (a Run all line, Drive's Save as scenario…), the Scenario tab's edits, undo and redo, which make the
+// robot the scenario's config, and a team folder set in Settings, which reads the robot again. ownRobot(request, key) waits for the request (an api() promise) and takes its
+// answer's data[key], the robot version it left, as ours. A robot state that arrives while one is under way, before
+// its answer, is held until the answers are in: the notice shows only when a version none of them made came (#410).
+let owning = 0;
+let held = [];
+export async function ownRobot(request, key = "robot_version") {
+  owning++;
+  try {
+    const res = await request;
+    const v = res.status === 200 && res.data ? res.data[key] : undefined;
+    if (typeof v === "number") ownVersions.add(v);
+    return res;
+  } finally {
+    if (--owning === 0 && held.length) {
+      const outside = held.some((v) => !ownVersions.has(v));
+      held = [];
+      if (outside) { outsideChange(); renderAll(); }
+    }
+  }
+}
+
+function outsideChange() {
+  notice(t("The robot changed outside this page (the file was edited, or another tab), so it was reloaded. Undo history starts again from here."), "info");
+  store.lastErrors = [];
+}
 let chain = Promise.resolve();
 let busy = 0;
 
@@ -385,12 +413,14 @@ function applyState(s, force = false) {
   const prev = store.state;
   if (prev && s.version === prev.version && s.path === prev.path && !force) return;
   // busy: our own edit's state can arrive by the long poll before the edit's response does; a new version with the
-  // same robot (a scenario opened from this page bumps it) isn't an outside edit
+  // same robot (a scenario opened from this page bumps it) isn't an outside edit; one that arrives during ownRobot()
+  // waits for its answer
   const robotText = (x) => JSON.stringify([x.path, x.parts, x.other_sections]);
   if (prev && s.version !== prev.version && !ownVersions.has(s.version) && !busy && robotText(s) !== robotText(prev)) {
-    notice(t("The robot changed outside this page (the file was edited, or another tab), so it was reloaded. Undo history starts again from here."), "info");
-    store.lastErrors = [];
+    if (owning) held.push(s.version);
+    else outsideChange();
   }
+  if (prev && s.path !== prev.path) store.lastErrors = [];   // another robot: the last one's refusal went with it
   store.state = s;
   const oldSelected = store.selected;
   const names = new Set(s.parts.map((p) => p.name));

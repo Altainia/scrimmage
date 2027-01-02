@@ -28,7 +28,7 @@
 // Test hook: window.__scrimmage.live = {state, frames, lastFrame: {t, poses}, connected, plots, assignments, posting,
 // startProblem, renderErrors (the redraw parts that failed, each once)}.
 
-import { $, h, api, edit, notice, registerTab, setTab, showPath, currentTab, store, showMeasure, readMeasure, measureError, convertTyped } from "./app.js";
+import { $, h, api, edit, notice, ownRobot, registerTab, setTab, showPath, currentTab, store, showMeasure, readMeasure, measureError, convertTyped } from "./app.js";
 import { units } from "./units.js";
 import { lastSep } from "./paths.js";
 import { sharedStream } from "./livestream.js";
@@ -878,7 +878,7 @@ async function openSaved(path) {
   const sc = await import("./scenario.js");
   if (!(await sc.canOpen(path))) return;   // the recording stays saved; the open scenario keeps its refused change
   sc.expectOpen();
-  const { status, data } = await api("POST", "/api/scenario/open", { path });
+  const { status, data } = await ownRobot(api("POST", "/api/scenario/open", { path }));
   if (!(status === 200 && data.ok)) {
     sc.expectOpen(false);
     notice(t("Saved, but couldn't open it in the Scenario tab: {why}", { why: (data.errors || [{}])[0].message || status }), "error");
