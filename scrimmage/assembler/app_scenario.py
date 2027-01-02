@@ -274,15 +274,35 @@ class ScenarioMixin:
             self._need_scenario()
             return self.world_view()
 
-    def open_scenario(self, path) -> dict:
-        """Make `path` the scenario document, as if it had been given to `scrimmage edit`; the robot document
-        follows its config."""
+    def _scenario_file(self, path) -> Path:
+        """The scenario file a page names (relative to the working directory, ~ expanded), resolved; 400 when it
+        isn't one."""
         if not isinstance(path, str) or not path.strip():
             raise ApiError(400, i18n.t("path must be a scenario file path"))
         p = Path(path).expanduser()
         p = (p if p.is_absolute() else self.cwd / p).resolve()
         if not p.is_file() or classify(p) != "scenario":
             raise ApiError(400, i18n.t("{path} is not a scenario file", path=self._display(p)))
+        return p
+
+    def open_check(self, path) -> dict:
+        """What opening the scenario `path` would do to the robot document, so the page can ask first (it would drop
+        a change the Robot tab refused): {robot_changes: true} when it would become another robot config, or none;
+        false when it stays the one open (as _attach_robot keeps it)."""
+        p = self._scenario_file(path)
+        try:
+            doc = ConfigDoc(p)
+        except OSError as e:
+            raise ApiError(400, i18n.t("can't read {path}: {why}", path=self._display(p), why=e.strerror or e)) from None
+        target = self._config_named(doc.doc, p)
+        with self._lock:
+            same = self.robot is not None and target is not None and self.robot.path == target and target.exists()
+        return {"robot_changes": not same}
+
+    def open_scenario(self, path) -> dict:
+        """Make `path` the scenario document, as if it had been given to `scrimmage edit`; the robot document
+        follows its config."""
+        p = self._scenario_file(path)
         if self.runs.running:
             raise ApiError(409, i18n.t("a scenario run is in progress"))
         with self._lock:

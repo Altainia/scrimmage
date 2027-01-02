@@ -210,6 +210,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return 200, app.scenario_view()
             if path == "/api/scenario/configs":
                 return 200, app.scenario_configs()
+            if path == "/api/scenario/open_check":
+                return 200, app.open_check(parse_qs(url.query).get("path", [None])[0])
             if path == "/api/scenario/runs":
                 return 200, app.wait_runs(self._since(url))
             if path == "/api/live/info":

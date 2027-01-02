@@ -159,6 +159,23 @@ def test_configs_lists_robot_configs_relative_to_the_scenario(served, repo_copy,
     assert c.get("/api/scenario/configs", token=None)[0] == 403
 
 
+def test_open_check_says_whether_opening_a_scenario_changes_the_robot(served, repo_copy):
+    """Issue 407: the page asks about the Robot tab's refused change before an open that would replace the robot."""
+    from urllib.parse import quote
+    sdir = repo_copy / "scenarios"
+    check = lambda p, **kw: c.get(f"/api/scenario/open_check?path={quote(str(p))}", **kw)  # noqa: E731
+    (sdir / "no_config.toml").write_text('[[step]]\nname = "a"\nmode = "auto"\nduration = 1.0\n')
+    for opened in (sdir / "kitbot_auto.toml", repo_copy / "configs" / "kitbot.toml"):
+        c = served(opened)
+        assert check(sdir / "kitbot_auto.toml") == (200, {"robot_changes": False})
+        assert check(sdir / "swerve_auto.toml") == (200, {"robot_changes": True})
+        assert check(sdir / "no_config.toml") == (200, {"robot_changes": True})
+        assert check(repo_copy / "configs" / "kitbot.toml")[0] == 400
+        assert c.get("/api/scenario/open_check")[0] == 400
+        assert check(sdir / "swerve_auto.toml", token=None)[0] == 403
+        assert c.app.robot.path == (repo_copy / "configs" / "kitbot.toml").resolve()   # nothing opened
+
+
 def test_configs_is_404_for_a_robot_config(served, repo_copy):
     c = served(repo_copy / "configs" / "kitbot.toml")
     assert c.get("/api/scenario/configs")[0] == 404

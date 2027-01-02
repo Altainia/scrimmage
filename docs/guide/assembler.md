@@ -73,8 +73,10 @@ last change was refused: the status bar says "Last change not saved (see the err
 couldn't take (such as "Enter a number."). Then every way of opening another file (**Open ▾**, a tab that opens a
 chooser, a New… form, the way back to another file) asks first: **Cancel** keeps the change and its error so you can
 fix it; **Drop it and open** opens the other file. Errors that are already in the file (see
-[Errors and warnings](#errors-and-warnings)) aren't a refused change, so they don't ask. The Scenario tab does the
-same for its refused changes, in one question with the Robot tab's
+[Errors and warnings](#errors-and-warnings)) aren't a refused change, so they don't ask. A line of the Scenario
+tab's Run all, or Drive's **Save as scenario…**, opens a scenario in the page and asks about the Robot tab only when
+that scenario uses another robot: with the same robot the Robot tab keeps the change and its error. The Scenario tab
+does the same for its refused changes, in one question with the Robot tab's
 ([Opening another file](scenario-editor.md#opening-another-file)).
 
 ## The tab bar

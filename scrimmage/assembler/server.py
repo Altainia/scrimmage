@@ -519,7 +519,7 @@ Robot (`/api/robot/*`):
         until the next start of its own), "failed" (restart_problem says why; else restart_problem is null). The
         version changes with the rows, settled, live or restart (not the clock alone); with `since` it long-polls
         up to 25 s.
-Scenario (`/api/scenario/*`; 404 while no scenario is open, except /api/scenario/open):
+Scenario (`/api/scenario/*`; 404 while no scenario is open, except /api/scenario/open and open_check):
   GET  /api/scenario/state[?since=N] -> {version, path, display_path, read_only, read_only_reason, robot_problem,
         top: {config, description, speed, require_lockstep, match}, steps: [{name, mode, duration, game_data,
         start_t, axes, buttons, povs, checks: [{kind, spec}], shots: [{view?, at?, width?, height?, camera?}],
@@ -579,6 +579,10 @@ Scenario (`/api/scenario/*`; 404 while no scenario is open, except /api/scenario
         scenario's `config` value would name it (relative to the scenario's folder, "/"-separated; absolute when
         no relative path exists): the *.toml files in configs/ under the server's working directory, then those
         next to the scenario that aren't scenarios themselves; sorted within each folder, each file once.
+  GET  /api/scenario/open_check?path=<scenario> -> {robot_changes}: whether POST /api/scenario/open of that file
+        would make the robot document another robot config (or none): false when its config is the robot open now.
+        So the page asks before a change the Robot tab refused is dropped. 400 as for open when it isn't a
+        scenario file. Works when the editor was opened on a robot config too.
   GET  /api/scenario/view          -> model_view(world, include_world=True) (robot geoms plus world_geoms for the
         field picker; also for hand-written robots), or {} when the robot config doesn't load.
   POST /api/scenario/run           -> body {version, speed?}: runs a snapshot of the scenario as it is now (speed

@@ -9,7 +9,7 @@
 //   scrimmage:scenario-robot     detail {}        the robot behind the scenario changed (signals reloaded); a robot
 //                                              edit can change signals or the view without a new scenario version
 
-import { $, h, api, notice, serial, registerTab, setTab, showPath, currentTab, store, askLeave } from "./app.js";
+import { $, h, api, notice, serial, registerTab, setTab, showPath, currentTab, store, askLeave, robotHoldsRefused } from "./app.js";
 import { renderTimeline } from "./steps.js";
 import { renderStepEditor, field, onCommit, markDirty, clean, badNumber, localError, guard, currentCommit } from "./step_editor.js";
 import { poseTools } from "./fieldpick.js";
@@ -477,17 +477,27 @@ export async function holdsRefused() {
   return !!(sc.lastErrors.length || $("#tab-scenario [data-dirty]"));
 }
 
-// Whether this tab may open another scenario: asks first (app.js askLeave) when holdsRefused().
-export async function canLeave() {
-  return !(await holdsRefused()) || askLeave({ scenario: true });
+// Whether this page may open the scenario `path` in place, without a reload (Run all's lines, Drive's Save as
+// scenario…): one question (app.js askLeave) when this tab holds a refused change (holdsRefused), or when the Robot
+// tab does (app.js robotHoldsRefused) and the open would make it another robot (GET /api/scenario/open_check), which
+// drops it. With the same robot the Robot tab keeps its change and its message, so nothing asks about it. A check the
+// server refuses asks nothing about the robot: the open is refused the same way and says why.
+export async function canOpen(path) {
+  const scenario = await holdsRefused();
+  let robot = false;
+  if (await robotHoldsRefused()) {
+    const { status, data } = await api("GET", `/api/scenario/open_check?path=${encodeURIComponent(path)}`);
+    robot = status === 200 && data.robot_changes === true;
+  }
+  return !(robot || scenario) || askLeave({ robot, scenario });
 }
 
 // Open another scenario file in the Scenario tab as the page's other opens do (POST /api/scenario/open, then
-// showScenario), after canLeave(). True once it is open; false when the person stayed, or the server said why not
+// showScenario), after canOpen(). True once it is open; false when the person stayed, or the server said why not
 // (a notice says it).
 export async function openScenario(path) {
   if (sc.state && sc.state.path === path) return true;
-  if (!(await canLeave())) return false;
+  if (!(await canOpen(path))) return false;
   expectOpen();
   const { status, data } = await api("POST", "/api/scenario/open", { path });
   if (!(status === 200 && data.ok)) {

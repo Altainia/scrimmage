@@ -14,6 +14,7 @@ from scrimmage.assembler import recent
 
 from test_assembler_browser import REPO, Server, browser, make_page, page_units  # noqa: F401  (fixtures)
 from browser_harness import close_context
+from test_robot_code_browser import OTHER_CLIENT_EDIT   # another tab's edit
 
 pytestmark = pytest.mark.browser
 
@@ -174,3 +175,132 @@ def test_both_tabs_holding_a_refused_change_ask_one_question(browser, tmp_path):
     finally:
         close_context(ctx)
         srv.stop()
+
+
+# -- issue 407: the robot code panel's battery boxes; Run all lines to a scenario with another robot ---------------
+
+def test_a_battery_box_that_refused_its_text_keeps_it_and_asks(make_page, tmp_path):
+    """"0.1-" in a battery box is no number: the box says so, keeps the text and its dirty mark (so a redraw, here
+    another tab's edit, doesn't put the saved value back), and leaving asks like any other inspector box's refusal."""
+    page, cfg = make_page("kitbot.toml", subdir="robot")
+    _other(tmp_path)
+    page.click("#center-code")
+    page.wait_for_function("__scrimmage.code && __scrimmage.code.state")
+    page.click("#code-more summary")
+    box = "#code-battery-voltage"
+    page.fill(box, "")
+    page.type(box, "0.1-")
+    page.keyboard.press("Enter")
+    page.locator('[data-field="battery/nominal_voltage"] .error').wait_for()
+    bad = f"document.querySelector('{box}').validity.badInput"
+    assert page.evaluate(bad)
+    assert page.evaluate("__scrimmage.lastErrors.length") == 0
+    # a redraw (another tab's edit) leaves the refused text in the box
+    page.evaluate(OTHER_CLIENT_EDIT, {"op": "battery", "resistance": 0.03})
+    page.wait_for_function("__scrimmage.code.state.battery.resistance === 0.03")
+    assert page.evaluate(bad)
+    _mark(page)
+
+    _go_recent(page)
+    page.wait_for_selector("#leave-dialog[open]")
+    assert "robot" in page.inner_text("#leave-title")
+    page.click("#leave-cancel")
+    page.wait_for_selector("#leave-dialog", state="hidden")
+    assert page.evaluate("window.__stayed === true")
+    assert page.evaluate(bad)
+    assert 'nominal_voltage = 12.5' in cfg.read_text()
+
+    _go_recent(page)
+    page.wait_for_selector("#leave-dialog[open]")
+    page.click("#leave-go")
+    _wait_reloaded(page, OPENED_OTHER)
+
+
+def _run_all_folder(folder):
+    """Two parts robots (a.toml, b.toml: the kitbot with the fake robot program) and three scenarios: first.toml and
+    same.toml on a.toml, another.toml on b.toml."""
+    tests = (REPO / "tests").as_posix()
+    robot = (REPO / "configs" / "kitbot.toml").read_text()
+    robot = robot[:robot.index("[robot_program]")] + (
+        f'[robot_program]\ncommand = ["{{python}}", "fake_robot_main.py", "--lockstep", "--drive"]\ncwd = "{tests}"\n'
+        + robot[robot.index("[telemetry]"):])
+    for name in ("a.toml", "b.toml"):
+        (folder / name).write_text(robot)
+    scn = (REPO / "tests" / "scenarios" / "fake_pass.toml").read_text()
+    for name, cfg in (("first.toml", "a.toml"), ("same.toml", "a.toml"), ("another.toml", "b.toml")):
+        (folder / name).write_text(scn.replace('"../fake_robot.toml"', f'"{cfg}"'))
+    return folder / "first.toml"
+
+
+@pytest.fixture
+def run_all_page(browser, tmp_path):  # noqa: F811
+    """A page on first.toml (robot a.toml) after Run all, with a mass the Robot tab refused; back on the Scenario
+    tab. Yields (page, logs)."""
+    srv = Server(_run_all_folder(tmp_path), cwd=tmp_path)
+    ctx = browser.new_context(viewport={"width": 1400, "height": 900})
+    logs = []
+    try:
+        page = ctx.new_page()
+        page.set_default_timeout(30000)
+        page.on("pageerror", lambda e: logs.append(f"pageerror: {e}"))
+        page.on("console", lambda m: logs.append(f"console.{m.type}: {m.text} ({m.location.get('url') or '?'})") if m.type == "error" else None)
+        page.goto(srv.url)
+        page.wait_for_selector(".step-row")
+        page.wait_for_function("__scrimmage.scenario && __scrimmage.scenario.state && __scrimmage.state")
+        page_units(page, "metric")
+        page.click("#run-all-btn")
+        page.wait_for_function("__scrimmage.scenario.batch && __scrimmage.scenario.batch.running")
+        page.wait_for_function("!__scrimmage.scenario.batch.running", timeout=120000)
+        page.click("#tab-btn-robot")
+        _refuse_on_server(page)
+        page.click("#tab-btn-scenario")
+        yield page, logs
+        assert not logs, f"browser errors: {logs}"
+    finally:
+        close_context(ctx)
+        srv.stop()
+
+
+def _line(page, name):
+    return page.locator(f"#run-all-list li[data-name='{name}'] button")
+
+
+def _mass_error_shown(page):
+    page.click("#tab-btn-robot")
+    page.evaluate("__scrimmage.select('drive')")
+    return page.is_visible(MASS_ERROR)
+
+
+def test_a_run_all_line_to_a_scenario_with_another_robot_asks_about_the_robot_tab(run_all_page):
+    """Opening another.toml makes the Robot tab b.toml, which would drop a.toml's refused mass: it asks (robot
+    wording), Cancel keeps both the scenario and the refusal, Drop it and open opens it."""
+    page, _ = run_all_page
+    _line(page, "another.toml").click()
+    page.wait_for_selector("#leave-dialog[open]")
+    title = page.inner_text("#leave-title")
+    assert "robot" in title and "scenario" not in title, title
+    page.click("#leave-cancel")
+    page.wait_for_selector("#leave-dialog", state="hidden")
+    assert page.evaluate("__scrimmage.scenario.state.path").endswith("first.toml")
+    assert page.evaluate("__scrimmage.state.path").endswith("a.toml")
+    assert page.evaluate("__scrimmage.lastErrors.length") > 0
+    assert _mass_error_shown(page)
+
+    page.click("#tab-btn-scenario")
+    _line(page, "another.toml").click()
+    page.wait_for_selector("#leave-dialog[open]")
+    page.click("#leave-go")
+    page.wait_for_function("__scrimmage.scenario.state.path.endsWith('another.toml')")
+    page.wait_for_function("__scrimmage.state.path.endsWith('b.toml')")
+    assert page.evaluate("__scrimmage.lastErrors.length") == 0
+
+
+def test_a_run_all_line_to_a_scenario_with_the_same_robot_keeps_the_refusal_without_asking(run_all_page):
+    """same.toml uses a.toml too: the Robot tab stays on it, so its refused mass stays shown and nothing asks."""
+    page, _ = run_all_page
+    _line(page, "same.toml").click()
+    page.wait_for_function("__scrimmage.scenario.state.path.endsWith('same.toml')")
+    assert not page.is_visible("#leave-dialog")
+    assert page.evaluate("__scrimmage.state.path").endswith("a.toml")
+    assert page.evaluate("__scrimmage.lastErrors.length") > 0
+    assert _mass_error_shown(page)

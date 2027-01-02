@@ -188,11 +188,13 @@ export function renderBattery(ro) {
   }
 }
 
+// Text the box refuses itself ("Enter a number.") stays in it with its dirty mark, as in the inspector's boxes: a
+// redraw doesn't put the saved value back, and leaving the page asks first (app.js robotHoldsRefused).
 export async function saveBattery(f, inp) {
   const box = inp.closest(".field").querySelector(":scope > .field-msgs");
   const say = (msg) => box.replaceChildren(...(msg ? [h("p", { class: "error", role: "alert", text: msg })] : []));
-  clean(inp);
   if (badNumber(inp)) { say(t("Enter a number.")); return; }
+  clean(inp);
   const v = inp.value.trim() === "" ? null : Number(inp.value);
   say(null);
   const r = await edit("battery", { [f.key]: v }, { ownErrors: true });

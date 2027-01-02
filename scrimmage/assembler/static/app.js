@@ -62,8 +62,8 @@ export async function mayLeave() {
 // first (its blur) and queued edits finish; then the last edit, undo or redo was refused (store.lastErrors: the
 // server's answer, not in the file), or a box still holds text it refused before sending ("Enter a number.", a unit
 // of the other system: the box stays dirty). The file's own errors (store.state.errors: a robot file with errors is
-// editable, #183) are in the file, so they don't count.
-async function robotHoldsRefused() {
+// editable, #183) are in the file, so they don't count. scenario.js canOpen asks it too.
+export async function robotHoldsRefused() {
   const act = document.activeElement;
   if (act && act !== document.body && $("#tab-robot").contains(act)) act.blur();
   await serial(async () => {});
