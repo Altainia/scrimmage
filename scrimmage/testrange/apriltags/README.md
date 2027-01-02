@@ -23,3 +23,8 @@ These files are WPILib's `AprilTagFieldLayout` JSON, copied byte for byte (not e
 3. Change the tag, commit and shas above. The commit is the tag's commit (`git rev-parse <tag>^{commit}`), not the
    tag object's sha.
 4. Run `tests/test_range_apriltags.py`: a layout's field must stay within 5 cm of the range it is used on.
+
+## The tag36h11 patterns
+
+The pattern each tag is drawn with comes from `../tag36h11.py`: AprilRobotics' tag36h11 code table (BSD 2-Clause),
+its source commit, blob sha and license in that file's header.

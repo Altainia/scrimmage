@@ -15,8 +15,8 @@ Either way the field blocks it: a wall, a goal, an obstacle, a field element or 
 it, as it would from a real beam. A pieces-only sensor that hits the field first reads nothing (a beam clear, a
 distance sensor its max_range).
 
-An AprilTag's squares (geoms named `apriltag.<id>`, visual only) are stepped past like the robot's own, so tags
-change no reading.
+An AprilTag's drawing (geoms named `apriltag.<id>` and `apriltag.<id>.*`, visual only) is stepped past like the
+robot's own, so tags change no reading.
 
 A camera (`kind = "camera"`) casts no ray of its own here: SensorRuntime hands the cameras to a CameraRuntime
 (sensors/camera.py: which tags each one sees, at its own fps), made only when the robot has a camera, and its

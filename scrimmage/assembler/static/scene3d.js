@@ -40,6 +40,28 @@ export const setPose = (obj, pos, quat) => {
   obj.quaternion.set(quat[1], quat[2], quat[3], quat[0]);   // MuJoCo quats are w, x, y, z
 };
 
+// Static boxes (view geoms: size as half sizes, pos, quat w, x, y, z in the world) as one geometry, so that many small
+// ones of one color (the AprilTags' squares and pattern cells) are one draw call.
+export function mergedBoxes(geoms) {
+  const pos = [], nrm = [], idx = [];
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+  for (const gd of geoms) {
+    const box = primitive("box", gd.size);
+    q.set(gd.quat[1], gd.quat[2], gd.quat[3], gd.quat[0]);
+    box.applyMatrix4(m.compose(p.set(gd.pos[0], gd.pos[1], gd.pos[2]), q, one));
+    const base = pos.length / 3;
+    pos.push(...box.attributes.position.array);
+    nrm.push(...box.attributes.normal.array);
+    for (const i of box.index.array) idx.push(base + i);
+    box.dispose();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
+  g.setIndex(idx);
+  return g;
+}
+
 // The standard part material; rgba is MuJoCo's [r, g, b, a] (linear-looking sRGB values as authored).
 export function geomMaterial(rgba, isMesh) {
   rgba = rgba || [0.6, 0.6, 0.6, 1];

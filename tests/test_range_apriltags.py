@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from range_fixtures import KITBOT, range_2024_with_tags, range_cfg, spares_world  # noqa: E402
 from scrimmage.assembler.view import model_view  # noqa: E402
 from scrimmage.blocks import palette  # noqa: E402
+from scrimmage.movers import movers  # noqa: E402
 from scrimmage.protocol import HalState  # noqa: E402
 from scrimmage.sensors.runtime import SensorRuntime  # noqa: E402
 from scrimmage.sensors.spec import parse_sensors  # noqa: E402
@@ -150,10 +151,13 @@ def test_tags_add_no_contacts_and_no_readings(tmp_path):
     plain = range_cfg(range={"file": str(RANGE_2026), "floor_balls": False})
     w, w0 = spares_world(base), spares_world(plain)
     m = w.model
-    for name in ("apriltag.1", "apriltag.1.border", "apriltag.2", "apriltag.2.border"):
+    cells = {tid: len(apriltags.white_cells(tid)) for tid in (1, 2)}
+    assert all(cells.values())
+    for name in ("apriltag.1", "apriltag.1.border", "apriltag.2", "apriltag.2.border",
+                 *(f"apriltag.{tid}.cell.{k}" for tid, count in cells.items() for k in range(count))):
         g = m.geom(name)
         assert int(g.contype[0]) == 0 and int(g.conaffinity[0]) == 0 and int(g.group[0]) == 1
-    assert m.ngeom == w0.model.ngeom + 4
+    assert m.ngeom == w0.model.ngeom + 4 + sum(cells.values())
 
     from test_sensors import attach, body_dir, body_point, step    # noqa: E402
     reads = []
@@ -170,6 +174,9 @@ def test_tags_add_no_contacts_and_no_readings(tmp_path):
     rng = load(range_with(tmp_path))
     assert any("2 AprilTags" in line for line in check.summary("r.toml", rng))
     assert not [n for n in palette._targets(w, set()) if n.startswith("apriltag.")]
+    # a tag's drawing (its many geoms) isn't something to move, and so no live view mover either
+    assert not [n for n in w.movable_objects() if n.startswith("apriltag.")]
+    assert not [mv for mv in movers(w) if mv.name.startswith("apriltag.")]
     assert any(n.startswith("wall_") for n in palette._targets(w, set()))
 
 
@@ -241,3 +248,93 @@ def test_a_size_without_a_layout_is_warned_about(tmp_path):
     assert rng.apriltags is None
     from scrimmage.checks import shown
     assert [w for w in map(shown, rng.warnings) if "apriltag_size_in" in w and "[range]" in w]
+
+
+# tag36h11 IDs 0 and 7 as AprilRobotics' reference images draw them (apriltag-imgs, tag36h11/tag36_11_00000.png and
+# tag36_11_00007.png, 10 x 10 pixels, top row first, as seen from the front): # black, . white. Typed from the images,
+# not made from scrimmage's table, so the table, its bit order and the drawing's turn and mirror are all checked.
+REFERENCE = {
+    0: ("..........", ".########.", ".#..#.#.#.", ".##...#.#.", ".##..####.", ".#.#.####.", ".##.#..##.",
+        ".####.###.", ".########.", ".........."),
+    7: ("..........", ".########.", ".####.###.", ".####..##.", ".##.#.###.", ".#.#...##.", ".####...#.",
+        ".##.#.###.", ".########.", ".........."),
+}
+
+
+def _drawn(world, layout, tag) -> list[str]:
+    """What a look straight at `tag` sees at each of its 10 x 10 cells' centers, top row first: the frontmost of the
+    tag's geoms (`apriltag.<id>` and `apriltag.<id>.*`) there, # for black and . for white. Seen from the front, the
+    tag's +y is to the right and +z up (its +x, the normal, points at the viewer)."""
+    m = world.model
+    names = [mujoco_name(m, g) for g in range(m.ngeom)]
+    mine = [g for g, n in enumerate(names) if n == f"apriltag.{tag.id}" or n.startswith(f"apriltag.{tag.id}.")]
+    rot = np.column_stack([apriltags._rotate(tag.quat, axis) for axis in ((1, 0, 0), (0, 1, 0), (0, 0, 1))])
+    cell = layout.size / 8.0
+    rows = []
+    for r in range(10):
+        row = ""
+        for c in range(10):
+            p = np.asarray(tag.face) + rot @ np.array([0.0, (c - 4.5) * cell, (4.5 - r) * cell])
+            best = None
+            for g in mine:
+                gr = _geom_rot(m, g)
+                local = gr.T @ (p - m.geom_pos[g])
+                half = m.geom_size[g]
+                if abs(local[1]) <= half[1] and abs(local[2]) <= half[2]:
+                    front = float(np.asarray(tag.normal) @ (m.geom_pos[g] + gr @ np.array([half[0], 0, 0])))
+                    if best is None or front > best[0]:
+                        best = (front, g)
+            assert best is not None, f"nothing drawn at row {r}, column {c}"
+            row += "#" if m.geom_rgba[best[1]][0] < 0.5 else "."
+        rows.append(row)
+    return rows
+
+
+def mujoco_name(m, g) -> str:
+    import mujoco
+    return mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, g) or ""
+
+
+def _geom_rot(m, g) -> np.ndarray:
+    import mujoco
+    out = np.zeros(9)
+    mujoco.mju_quat2Mat(out, m.geom_quat[g])
+    return out.reshape(3, 3)
+
+
+def test_a_tag_is_drawn_with_its_tag36h11_pattern(tmp_path):
+    """Tag 0 facing +x and tag 7 turned to face +y are drawn cell for cell as the reference images show them."""
+    w = spares_world(range_cfg(range={"file": str(range_with(tmp_path, tags=((0, 8.0, 4.0, 1.0),
+                                                                             (7, 9.0, 4.0, 1.0, 90.0)))),
+                                      "floor_balls": False}))
+    layout = w.test_range.range.apriltags
+    for tid in (0, 7):
+        assert _drawn(w, layout, layout.tag(tid)) == list(REFERENCE[tid]), f"tag {tid}"
+
+
+def test_the_pattern_table_is_tag36h11():
+    """The embedded table: 587 codes, and each ID's cells (pattern()) match the reference images."""
+    from scrimmage.testrange import tag36h11
+    assert len(tag36h11.CODES) == 587 and len(set(tag36h11.CODES)) == 587
+    for tid, rows in REFERENCE.items():
+        inner = [row[1:9] for row in rows[1:9]]
+        assert ["".join("." if v else "#" for v in row) for row in tag36h11.pattern(tid)] == inner
+    assert tag36h11.pattern(587) is None and tag36h11.pattern(-1) is None
+
+
+def test_the_pattern_is_read_by_an_apriltag_detector():
+    """WPILib's AprilTag detector (the apriltag library robot code uses) reads each drawn pattern as its own ID, upright:
+    the detection's first corner is the tag's bottom left."""
+    robotpy_apriltag = pytest.importorskip("robotpy_apriltag")
+    from scrimmage.testrange import tag36h11
+    det = robotpy_apriltag.AprilTagDetector()
+    assert det.add_family("tag36h11")
+    px = 20
+    for tid in (0, 1, 7, 16, 32, 586):
+        grid = np.full((14, 14), 255, np.uint8)        # 2 more white cells around the 10 x 10 tag
+        grid[3:11, 3:11] = [[255 if v else 0 for v in row] for row in tag36h11.pattern(tid)]
+        img = np.ascontiguousarray(np.kron(grid, np.ones((px, px), np.uint8)))
+        found = det.detect(img)
+        assert [d.get_id() for d in found] == [tid]
+        corner = found[0].get_corner(0)
+        assert corner.x < img.shape[1] / 2 and corner.y > img.shape[0] / 2, (tid, corner.x, corner.y)

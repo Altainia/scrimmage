@@ -371,8 +371,8 @@ its line, or says it is an estimate or our choice).
   A hook stays at the link where it catches: robots don't slide along a CHAIN ([#252](https://github.com/Altainia/scrimmage/issues/252)). The TRAP and the
   MICROPHONES aren't modeled ([#275](https://github.com/Altainia/scrimmage/issues/275)).
 - **The AprilTags.** The range has WPILib's 2024 layout (`apriltags = "2024-crescendo"`): 16 tags, drawn on the
-  walls and the STAGES, and seen by a [camera sensor](sensors.md#a-camera). `range check` lists them. They add no
-  contacts and change no other number. The worked camera example is
+  walls and the STAGES with their real tag36h11 patterns, and seen by a [camera sensor](sensors.md#a-camera).
+  `range check` lists them. They add no contacts and change no other number. The worked camera example is
   [`examples/blocks/camera`](../../examples/blocks/camera/README.md).
 - **The zones** `blue_start`, `blue_wing`, `red_start` and `red_wing` are drawn as tape.
 - **The starts.** `blue_subwoofer` (against the blue SUBWOOFER, facing the SPEAKER), `blue_amp` (1 m back from the

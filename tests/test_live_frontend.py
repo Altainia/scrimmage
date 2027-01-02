@@ -364,3 +364,33 @@ def test_a_soft_note_is_drawn_as_one(live_page, tmp_path):
         expect(live_page.locator("#soft-hidden")).to_have_text(str(expected))
     finally:
         live_page.evaluate("() => { if (window.__softView) __softView.dispose(); document.getElementById('soft-host')?.remove(); }")
+
+
+def test_live_view_merges_the_apriltags_boxes_by_color(live_page):
+    """A tag's black square, white border and white pattern cells (static `apriltag.*` boxes) are one mesh a color,
+    placed where each box is; other static geoms stay one mesh each."""
+    r = live_page.evaluate("""async () => {
+      const { LiveView } = await import('./live3d.js');
+      const host = document.createElement('div');
+      host.style.cssText = 'width:400px;height:300px';
+      document.body.append(host);
+      const lv = new LiveView(host);
+      const box = (name, pos, size, rgba) => ({ name, type: 'box', size, pos, quat: [1, 0, 0, 0], rgba, mover: -1,
+                                                lpos: [0, 0, 0], lquat: [1, 0, 0, 0] });
+      const black = [0.02, 0.02, 0.02, 1], white = [0.95, 0.95, 0.95, 1];
+      lv.setModel({ movers: [], geoms: [], world_geoms: [
+        box('apriltag.1', [8, 4, 1], [0.001, 0.08, 0.08], black),
+        box('apriltag.1.border', [7.999, 4, 1], [0.001, 0.1, 0.1], white),
+        box('apriltag.1.cell.0', [8.001, 4.05, 1.02], [0.001, 0.02, 0.01], white),
+        box('wall', [0, 0, 0.5], [0.1, 1, 0.5], [0.5, 0.5, 0.5, 1])] });
+      const meshes = lv.stat.children.filter((o) => o.isMesh);
+      const out = meshes.map((o) => { o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox;
+        return { n: o.geometry.attributes.position.count, min: b.min.toArray(), max: b.max.toArray() }; });
+      lv.dispose();
+      return out;
+    }""")
+    by_count = sorted(r, key=lambda m: m["n"])
+    assert [m["n"] for m in by_count] == [24, 24, 48]     # the wall, the black square, the border and cell (2 boxes)
+    merged = by_count[2]
+    assert merged["min"] == pytest.approx([7.998, 3.9, 0.9], abs=1e-6)
+    assert merged["max"] == pytest.approx([8.002, 4.1, 1.1], abs=1e-6)

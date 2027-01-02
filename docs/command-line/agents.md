@@ -51,7 +51,7 @@ with `attach=true`, waits for a robot program you start yourself). There is one 
 | `nt_list`, `nt_get` | List and read NetworkTables topics. |
 | `set_pose` | Teleport the robot to a pose in [field coordinates](../reference/robot-config.md#field-coordinates) (physics only; its odometry isn't told). For a parts robot the pose is where the start-pose frame goes; `get_state` reports the root body, which may be offset from it. |
 | `push` | Push the robot with a horizontal force (its direction in field coordinates) for some simulated time. |
-| `move_body` | Move a free body or a named static geom such as `obstacle` (to a place in field coordinates; its height and heading stay unless given). |
+| `move_body` | Move a free body or a named static geom such as `obstacle`, but not an AprilTag (to a place in field coordinates; its height and heading stay unless given). |
 | `screenshot` | A picture: `follow`, `top`, `camera:<name>` or `free`. |
 | `contact_sheet` | Advance and capture several frames as one grid image. |
 | `run_scenario` | Run a [scenario file](scenarios.md) and return its report and up to 6 screenshots. |

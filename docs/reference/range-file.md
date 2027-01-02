@@ -854,10 +854,12 @@ apriltag_size_in = 6.5         # the tags' side in inches; default 6.5, the 2024
   0.10 m inside. `range check` warns about a tag deeper than that in a solid, since it would be hidden. A box or
   obstacle counts as its box, and a [mesh element](../guide/terrain.md#mesh-elements-from-cad) as its convex parts' own faces,
   so a tag flush on a turned CAD face stays on it.
-- **Drawing:** each tag is a black square with a white border (the real tag36h11 pattern isn't drawn, [#272](https://github.com/Altainia/scrimmage/issues/272)) that touches
-  nothing and changes no sensor reading. The live view labels each with its ID; a MuJoCo picture (`range view --out`)
-  shows the squares only.
-- **Size:** `apriltag_size_in` (it needs `apriltags`, or it only draws a warning) sets how big the squares are drawn and, for a camera, how far away it can see them.
+- **Drawing:** each tag is drawn with its real tag36h11 pattern for its ID, in its white border, so tags can be told
+  apart in a MuJoCo picture (`range view --out`) too; the live view also labels each with its ID. Seen from the front,
+  the pattern's top is the tag's +z and its right the tag's +y. An ID outside the family (0 to 586) is drawn as a plain
+  black square. The drawing touches nothing, changes no sensor reading (a camera reads the layout, not the pattern)
+  and can't be moved with `move_body`.
+- **Size:** `apriltag_size_in` (it needs `apriltags`, or it only draws a warning) sets how big the tags are drawn and, for a camera, how far away it can see them.
 
 A hand-made practice field needs a small JSON file of its own (`practice-tags.json`, next to the range file), with
 the range's field size:
