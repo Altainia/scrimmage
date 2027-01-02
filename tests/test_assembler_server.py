@@ -397,6 +397,57 @@ def test_an_edit_adding_an_error_on_a_later_part_is_refused(served):
     assert cfg.read_bytes() == before
 
 
+ROLLER = '[[part]]\nname = "box"\nstock = "roller"\nattach = "drive.top"\nids = { spin = "PWM:7" }\n\n'
+WITH_ROLLER = KITBOT.replace('[[part]]\nname = "dt"', ROLLER + '[[part]]\nname = "dt"')
+
+
+def test_a_part_moving_up_or_down_keeps_its_error(served):
+    """#405: dt's error starts with its place in the file (parts[2] 'dt'). Removing a valid part before it, or
+    bringing one back (undo), moves dt and so its message's parts[i]; the edit rule compares the error without it,
+    so the edit is written. An edit that adds a new error is still refused."""
+    c, cfg = served(text=WITH_ROLLER.replace(DT_IDS, DT_IDS_EXTRA))
+    s = c.get("/api/robot/state")[1]
+    assert [e["field"] for e in s["errors"]] == ["dt/ids:extra"] and "parts[2] 'dt'" in s["errors"][0]["message"]
+    r = c.post("/api/robot/edit", {"op": "remove", "name": "box"})[1]
+    assert r["ok"], r
+    s = c.get("/api/robot/state")[1]
+    assert [e["field"] for e in s["errors"]] == ["dt/ids:extra"] and "parts[1] 'dt'" in s["errors"][0]["message"]
+    assert 'name = "box"' not in cfg.read_text()
+    r = c.post("/api/robot/undo")[1]           # the roller comes back before dt
+    assert r["ok"], r
+    assert cfg.read_text() == WITH_ROLLER.replace(DT_IDS, DT_IDS_EXTRA)
+    s = c.get("/api/robot/state")[1]
+    assert [e["field"] for e in s["errors"]] == ["dt/ids:extra"] and "parts[2] 'dt'" in s["errors"][0]["message"]
+    before = cfg.read_bytes()
+    r = c.post("/api/robot/edit", {"op": "params", "name": "box", "params": {"gearing": -1.0}})[1]
+    assert not r["ok"] and [e["field"] for e in r["errors"]][0] == "box/param:gearing", r
+    assert cfg.read_bytes() == before
+
+
+def test_a_part_added_before_an_erroring_one_is_taken(served):
+    """#405: a valid part added before dt (by the file's text, as the robot refusal sees a candidate) moves dt's
+    error to parts[2]: the candidate adds no error, so it is taken; one whose new part has an error is refused."""
+    c, _ = served(text=KITBOT.replace(DT_IDS, DT_IDS_EXTRA))
+    app = c.app
+    assert [e.field for e in app.result.errors] == ["dt/ids:extra"]
+    from scrimmage.assembler import validate
+    good = WITH_ROLLER.replace(DT_IDS, DT_IDS_EXTRA)
+    assert app._robot_refusal(good, validate.check(good, app.robot.path)) is None
+    bad = good.replace('spin = "PWM:7"', 'spin = "Nope:7"')
+    refused = app._robot_refusal(bad, validate.check(bad, app.robot.path))
+    assert refused is not None and "box/ids:spin" in [e["field"] for e in refused]
+
+
+def test_renaming_a_part_with_an_error_is_taken(served):
+    """#405: a part renamed keeps its error under its new name (a new field): the edit changed that part, so the
+    rule takes it, as any edit that changes the part an error is about."""
+    c, cfg = served(text=WITH_ROLLER.replace(DT_IDS, DT_IDS_EXTRA))
+    r = c.post("/api/robot/edit", {"op": "rename", "name": "dt", "new_name": "wheels"})[1]
+    assert r["ok"], r
+    s = c.get("/api/robot/state")[1]
+    assert [e["field"] for e in s["errors"]] == ["wheels/ids:extra"] and 'name = "wheels"' in cfg.read_text()
+
+
 def test_undo_on_an_invalid_robot_follows_the_same_rule(served):
     c, cfg = served(text=BAD_MASS)
     assert c.post("/api/robot/edit", {"op": "battery", "nominal_voltage": 12.5})[1]["ok"]

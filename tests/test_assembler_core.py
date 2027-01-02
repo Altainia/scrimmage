@@ -81,6 +81,18 @@ def test_a_parts_error_is_the_same_whatever_the_others(tmp_path):
     assert drive == both[:1]
 
 
+def test_an_errors_identity_leaves_out_the_parts_places():
+    """#405: what the edit rules compare (validate.identity): a named part's error is the same wherever the part is
+    in the file; a part with no name keeps its place, the only thing that tells it apart."""
+    FE = validate.FieldError
+    a = FE("dt/ids:extra", "parts[2] 'dt': ids: no slot 'extra'")
+    b = FE("dt/ids:extra", "parts[1] 'dt': ids: no slot 'extra'")
+    assert validate.identity(a) == validate.identity(b) == ("dt/ids:extra", "parts[] 'dt': ids: no slot 'extra'")
+    assert validate.identity(a) != validate.identity(FE("dt/ids:extra", "parts[2] 'dt': ids: no slot 'other'"))
+    assert validate.identity(FE("dt/ids", "parts[1] \"d't\": x")) == ("dt/ids", "parts[] \"d't\": x")
+    assert validate.identity(FE("status", "parts[3]: needs a name")) == ("status", "parts[3]: needs a name")
+
+
 def test_the_rest_of_the_file_reports_one_error_beside_the_parts(tmp_path):
     """One error for the tables that aren't parts (the first: [telemetry], not [session]): one the loader finds
     before the parts ..."""
