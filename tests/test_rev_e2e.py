@@ -23,8 +23,10 @@ import pytest
 
 from fs_helpers import gradle_build, gradlew
 
+import scrimmage.session as session_module
 from scrimmage import java_tools
 from scrimmage.session import Session
+from scrimmage.world import idle_sleep
 
 TESTS = Path(__file__).resolve().parent
 ROOT = TESTS.parent
@@ -34,6 +36,8 @@ pytestmark = pytest.mark.java
 ZERO_OFFSET = 0.1        # the probe's absoluteEncoder.zeroOffset (rotations)
 REV_STARTUP = 0.15       # s: a simulated SPARK's first status frames arrive by then (REVLib 2027 reads 0 before)
 UPPER_DEG = 110.0        # the arm's range in rev_probe.toml: the forward limit switch is pressed here
+HOLD = 2.0               # wall s: main_run's hold between steps
+STEP = 0.005             # s: rev_probe.toml's lockstep step
 REV_LINE = re.compile(r"^rev loop=(\d+) (.*)$")
 
 
@@ -72,7 +76,8 @@ class Run:
     marks: dict[str, int] = field(default_factory=dict)   # phase name -> index of its first row
     console: str = ""
     status: dict = field(default_factory=dict)
-    wall: float = 0.0       # wall seconds spent advancing (holds excluded)
+    hold: tuple[float, float, float] | None = None   # scrimmage's time before and after the hold, and its wall seconds
+    paced: list[float] = field(default_factory=list)   # the pacing waits (wall seconds) scrimmage made between steps
     warnings: list[str] = field(default_factory=list)  # scrimmage's warnings, where a fixture keeps them
     devices: list = field(default_factory=list)        # the robot's HAL devices at the end, where a fixture keeps them
     simulated: float = 0.0  # simulated seconds advanced
@@ -103,18 +108,39 @@ class Recorder:
         self.run.marks[name] = len(self.run.rows)
 
     async def advance(self, seconds: float) -> None:
-        start = time.monotonic()
         await self.s.advance(seconds, self)
-        self.run.wall += time.monotonic() - start
         self.run.simulated += seconds
 
+    async def hold(self, seconds: float) -> None:
+        """Advance nothing for `seconds` of wall time (the robot is held between steps, as between an agent's calls)."""
+        t, start = self.s.t, time.monotonic()
+        await asyncio.sleep(seconds)
+        self.run.hold = (t, self.s.t, time.monotonic() - start)
 
-def parse_prints(text: str) -> list[dict]:
+
+def record_pacing(run: Run):
+    """Record scrimmage.session's pacing waits (between lockstep steps) in run.paced; call the result to stop."""
+    async def pace(world, seconds: float) -> None:
+        if seconds > 0:
+            run.paced.append(seconds)
+        await idle_sleep(world, seconds)
+    session_module.idle_sleep = pace
+
+    def undo() -> None:
+        session_module.idle_sleep = idle_sleep
+    return undo
+
+
+def parse_prints(text: str, read_at: list[float] | None = None) -> list[dict]:
+    """The robot's `rev loop=` prints, one dict each. With `read_at` (scrimmage's time when each line of `text` arrived),
+    each print keeps its line's as "read"."""
     out = []
-    for line in text.splitlines():
+    for i, line in enumerate(text.split("\n")):
         m = REV_LINE.match(line)
         if m:
             row = {"loop": int(m.group(1))}
+            if read_at is not None:
+                row["read"] = read_at[i]
             for item in m.group(2).split():
                 k, _, v = item.partition("=")
                 row[k] = v == "true" if v in ("true", "false") else float(v)
@@ -126,8 +152,9 @@ async def finish(s: Session, run: Run) -> None:
     """Wait for the robot's prints to catch up with the simulation (Gradle forward output a little behind)."""
     last_loop = int(round(s.t / 0.02)) - 5
     for _ in range(150):
-        run.console = "\n".join(l["text"] for l in s.console()["lines"])
-        run.prints = parse_prints(run.console)
+        lines = s.console()["lines"]
+        run.console = "\n".join(l["text"] for l in lines)
+        run.prints = parse_prints(run.console, [l["t"] for l in lines])
         if run.prints and run.prints[-1]["loop"] >= last_loop:
             break
         await asyncio.sleep(0.1)
@@ -170,16 +197,12 @@ def abs_reading(arm_deg: float, inverted: bool = False) -> float:
 # ------------------------------------------------------------------ the main session
 
 
-@pytest.fixture(scope="module")
-def main_run(tmp_path_factory) -> Run:
-    """Defaults (SPARK 1 not inverted, closed loop on the built-in encoder). Disabled with a duty cycle held for 1 s;
-    teleop duty cycle 0.3 for 2 s with a 2 s hold after the first 0.4 s; zero the encoders at the top (the arm rests
-    on the forward limit); then duty cycle -0.3 for 0.5 s and 0 for 0.3 s."""
-    cfg = probe_config(tmp_path_factory.mktemp("rev_main"))
+def record_main(cfg: Path, speed: float | None = None) -> Run:
+    """main_run's session on `cfg` at `speed` (None: as fast as it goes), its pacing waits recorded."""
     run = Run()
 
     async def main():
-        s = Session(cfg, nt=False)
+        s = Session(cfg, nt=False, speed=speed)
         try:
             await s.start()
             rec = Recorder(s, run)
@@ -190,7 +213,7 @@ def main_run(tmp_path_factory) -> Run:
             rec.mark("up")
             await rec.advance(0.4)
             rec.mark("held")
-            await asyncio.sleep(2.0)       # held: the robot is paused between steps
+            await rec.hold(HOLD)
             await rec.advance(1.6)
             rec.mark("zero")
             s.set_joystick(0, axes=[-0.3, 0.0], buttons=[False, False, True])
@@ -203,8 +226,20 @@ def main_run(tmp_path_factory) -> Run:
             await finish(s, run)
         finally:
             await s.stop()
-    asyncio.run(main())
+    undo = record_pacing(run)
+    try:
+        asyncio.run(main())
+    finally:
+        undo()
     return run
+
+
+@pytest.fixture(scope="module")
+def main_run(tmp_path_factory) -> Run:
+    """Defaults (SPARK 1 not inverted, closed loop on the built-in encoder). Disabled with a duty cycle held for 1 s;
+    teleop duty cycle 0.3 for 2 s with a HOLD s hold after the first 0.4 s; zero the encoders at the top (the arm
+    rests on the forward limit); then duty cycle -0.3 for 0.5 s and 0 for 0.3 s."""
+    return record_main(probe_config(tmp_path_factory.mktemp("rev_main")))
 
 
 def test_disabled_robot_outputs_nothing_with_a_duty_cycle_held(main_run):
@@ -301,11 +336,31 @@ def test_student_iterate_is_neutralized(main_run):
     assert summary is not None and "SparkSim.iterate from frc.robot.Robot.simulationPeriodic" in summary, summary
 
 
-def test_rev_runs_in_lockstep_faster_than_real_time(main_run):
+def test_rev_runs_in_lockstep(main_run):
+    """In lockstep, not paced by the clock: the robot's clock waits for scrimmage's, and scrimmage (no --speed) never
+    waits for the wall clock. Checked without timing the run: how fast it runs is how fast this computer is (REVLib
+    2027's firmware simulation steps every SPARK 1 ms at a time), and on an i7-13700 the same kind of run took 0.8 of
+    its simulated time on the performance cores and 1.9 on the efficiency cores or beside 8 busy threads (issue 416,
+    the RobotPy twin; issue 421).
+
+    Scrimmage's clock stands still through the hold (a session out of lockstep runs on in real time, its physics
+    following the robot's clock). Each print carries the robot's own clock and is stamped with scrimmage's time when it
+    arrived. A robot on its own clock would run on through the hold: its prints then would carry robot times up to
+    HOLD ahead of scrimmage's. In lockstep it prints nothing new until scrimmage steps again, and no print is ahead of
+    the time it arrived at by more than the step the robot is running (it can print before scrimmage has its
+    acknowledgement)."""
     st = main_run.status
     assert st["lockstep"] is True and st["realtime_reason"] is None and st["rev_state"] is None
+    assert st["lockstep_released_at"] is None
     assert st["foreign_writes"] == []
-    assert main_run.wall < main_run.simulated, (main_run.wall, main_run.simulated)
+    assert main_run.simulated > 3.5
+    assert main_run.paced == [], main_run.paced[:10]           # never waited for the wall clock
+    t_hold, t_after, held = main_run.hold
+    assert held >= HOLD and t_after == t_hold                   # the wall clock ran on, scrimmage's didn't...
+    after = [p for p in main_run.prints if p["read"] >= t_hold]
+    assert len(after) >= 10, after[:3]                          # ...and the robot printed on once scrimmage stepped...
+    ahead = [(p["loop"], p["read"], p["t"]) for p in main_run.prints if p["t"] > p["read"] + STEP + 1e-3]
+    assert not ahead, ahead[:10]                                # ...in scrimmage's time
 
 
 # ------------------------------------------------------------------ an absolute encoder that starts off zero
