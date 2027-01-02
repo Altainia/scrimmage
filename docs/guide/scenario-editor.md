@@ -138,7 +138,9 @@ drops it and opens the other file. A New… form asks before it makes anything, 
 recording either way, so after Cancel it is there to open later.
 
 The Robot tab asks the same way when its last change was refused (see
-[Opening files](assembler.md#opening-files)); when both tabs hold one, the page asks once, for both.
+[Opening files](assembler.md#opening-files)); when both tabs hold one, the page asks once, for both. A line of Run
+all and Save as scenario… ask about the Robot tab only when the scenario they open uses another robot (it would
+replace the Robot tab's file); one with the same robot keeps the Robot tab's change and its error.
 
 ## Read-only cases and invalid files
 

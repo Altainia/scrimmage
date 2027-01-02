@@ -1,6 +1,7 @@
 """Browser tests of the Scenario tab's unsaved-change guard (issue 392): every way of leaving the open scenario for
-another file asks first when a change the scenario refused is still in its box (scenario.js canLeave): Cancel keeps
-it, Drop it and open opens the other file. The Run all list's lines are tested in test_scenario_run_all_browser.py.
+another file asks first when a change the scenario refused is still in its box (scenario.js holdsRefused; its opens
+in place go through canOpen): Cancel keeps it, Drop it and open opens the other file. The Run all list's lines are
+tested in test_scenario_run_all_browser.py.
 
 The fixtures (Chromium lookup, the server, `scenario_page`) live in tests/test_assembler_browser.py.
 """
