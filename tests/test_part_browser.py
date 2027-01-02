@@ -1108,19 +1108,20 @@ def test_test_it_puts_the_part_on_a_stand_in_and_opens_the_test_tab(part_page):
     # B3: no body is like a hook or a hopper, so it starts on the plain field, and the tab says so
     page.wait_for_selector("#notices .notice:has-text('starts on the plain field')")
     folder = imp.parent.parent
-    raw = tomllib.loads((folder / "climber-standin.toml").read_text(encoding="utf-8"))
+    raw = tomllib.loads(read_text_held(folder / "climber-standin.toml"))
     assert {"name": "climber", "path": "parts/climber", "attach": "drive.chassis"} in raw["part"]
     assert (folder / "climber.test.toml").is_file()
-    # Setup puts the stand-in in front of the ladder: the config says so and the blocks can name its rungs
+    # Setup puts the stand-in in front of the ladder: the config says so and the blocks can name its rungs. (The
+    # config is read with read_text_held: on Windows a read while Setup's save renames over it is refused a moment.)
     assert "range" not in raw
     page.click("#tab-btn-setup")
     page.wait_for_selector("#test-field")
     page.select_option("#test-field", "ladder")
     end = time.monotonic() + 20
-    while tomllib.loads((folder / "climber-standin.toml").read_text(encoding="utf-8")).get("range") \
+    while tomllib.loads(read_text_held(folder / "climber-standin.toml")).get("range") \
             != {"file": "ladder", "start": "below"}:
         assert time.monotonic() < end, (page.evaluate("document.getElementById('test-setup-error')?.textContent"),
-                                        (folder / "climber-standin.toml").read_text(encoding="utf-8"))
+                                        read_text_held(folder / "climber-standin.toml"))
         time.sleep(0.05)
     page.wait_for_function("__scrimmageTest.state?.palette?.bars.includes('rung1')")
     page.wait_for_function("document.querySelector('#test-setup-sum').textContent.includes('field: ladder')")
