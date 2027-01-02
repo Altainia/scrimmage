@@ -330,6 +330,10 @@ def test_invalid_config_is_editable_with_its_errors_on_their_fields(served):
 KITBOT = (ROOT / "configs" / "kitbot.toml").read_text()
 BAD_MASS = KITBOT.replace("mass = 47.0 ", "mass = -47.0 ")
 BAD_ATTACH = 'attach = "drive.nowhere"'
+DT_IDS = 'left = "PWM:0"'
+DT_IDS_EXTRA = 'left = "PWM:0", extra = "PWM:5"'
+KITBOT_DT_IDS = {"left": "PWM:0", "right": "PWM:1", "left_encoder": {"channel_a": 0, "counts_per_rev": 2048},
+                 "right_encoder": {"channel_a": 2, "counts_per_rev": 2048}}
 
 
 def test_an_invalid_robot_takes_an_edit_that_adds_no_error(served):
@@ -350,20 +354,47 @@ def test_an_invalid_robot_takes_an_edit_that_adds_no_error(served):
     assert cfg.read_bytes() == before
 
 
-def test_fixing_an_error_on_its_field_may_reveal_the_next(served):
-    """The loader stops at a robot's first error: fixing it on its own field is written though the next one shows,
-    and that one is fixed the same way."""
-    c, cfg = served(text=BAD_MASS.replace('attach = "drive.center"', BAD_ATTACH))
-    assert [e["field"] for e in c.get("/api/robot/state")[1]["errors"]] == ["drive/param:mass"]
+def test_each_part_shows_its_error_and_is_fixed_on_its_field(served):
+    """Each part is checked on its own (#391): the drive's error and dt's show together, and each is fixed on its
+    own field."""
+    c, cfg = served(text=BAD_MASS.replace(DT_IDS, DT_IDS_EXTRA))
+    s = c.get("/api/robot/state")[1]
+    assert [e["field"] for e in s["errors"]] == ["drive/param:mass", "dt/ids:extra"] and not s["read_only"]
     r = c.post("/api/robot/edit", {"op": "params", "name": "drive", "params": {"mass": 47.0}})[1]
     assert r["ok"], r
     s = c.get("/api/robot/state")[1]
-    assert [e["field"] for e in s["errors"]] == ["dt/attach"] and not s["read_only"]
-    r = c.post("/api/robot/edit", {"op": "attach", "name": "dt", "attach": "drive.center"})[1]
+    assert [e["field"] for e in s["errors"]] == ["dt/ids:extra"] and not s["read_only"]
+    r = c.post("/api/robot/edit", {"op": "ids", "name": "dt", "ids": KITBOT_DT_IDS})[1]
+    assert r["ok"], r
+    s = c.get("/api/robot/state")[1]
+    assert s["errors"] == [] and s["com"] is not None
+    assert tomllib.loads(cfg.read_text()) == tomllib.loads(KITBOT)
+
+
+def test_fixing_an_error_on_its_field_may_reveal_the_next(served):
+    """A part still stops at its own first error: fixing it on its own field is written though the part's next one
+    shows, and that one is fixed the same way."""
+    c, cfg = served(text=BAD_MASS.replace("width = 0.6 ", "width = -0.6 "))
+    assert [e["field"] for e in c.get("/api/robot/state")[1]["errors"]] == ["drive/param:width"]
+    r = c.post("/api/robot/edit", {"op": "params", "name": "drive", "params": {"width": 0.6}})[1]
+    assert r["ok"], r
+    s = c.get("/api/robot/state")[1]
+    assert [e["field"] for e in s["errors"]] == ["drive/param:mass"] and not s["read_only"]
+    r = c.post("/api/robot/edit", {"op": "params", "name": "drive", "params": {"mass": 47.0}})[1]
     assert r["ok"], r
     s = c.get("/api/robot/state")[1]
     assert s["errors"] == [] and not s["read_only"] and s["com"] is not None
     assert cfg.read_text() == KITBOT
+
+
+def test_an_edit_adding_an_error_on_a_later_part_is_refused(served):
+    """#391: the drive (the first part) has an error; an edit that breaks dt's IDs is refused and nothing is
+    written, though the loader alone would show only the drive's error."""
+    c, cfg = served(text=BAD_MASS)
+    before = cfg.read_bytes()
+    r = c.post("/api/robot/edit", {"op": "ids", "name": "dt", "ids": {**KITBOT_DT_IDS, "left": "Nope:0"}})[1]
+    assert not r["ok"] and [e["field"] for e in r["errors"]] == ["drive/param:mass", "dt/ids:left"], r
+    assert cfg.read_bytes() == before
 
 
 def test_undo_on_an_invalid_robot_follows_the_same_rule(served):
@@ -1029,12 +1060,13 @@ def test_a_robot_failing_on_its_ideas_errors_points_to_the_bench_tab(served, tmp
     cfg = write_idea_robot(tmp_path / "r")
     tray = tmp_path / "r" / "ideas" / "tray.toml"
     tray.write_text(tray.read_text() + "\n[[plate]]\nname = 3\n")
-    c, _ = served(text=_with_tray(cfg), name="r/robot.toml")
+    text = _with_tray(cfg)     # before robot.toml is written with the tray on
+    c, _ = served(text=text, name="r/robot.toml")
     s = c.get("/api/robot/state")[1]
     why = s["read_only_reason"]
     assert s["read_only"] and why.startswith("this config's Bench idea has errors; fix them on the Bench tab "), why
     assert "scrimmage edit " in why and "ideas" in why and "text editor" not in why, why
-    c2, _ = served(text=_with_tray(cfg).replace("mass = 2.0", "mass = -2.0"), name="r/other.toml")
+    c2, _ = served(text=text.replace("mass = 2.0", "mass = -2.0"), name="r/other.toml")
     s2 = c2.get("/api/robot/state")[1]     # the robot file's own error: editable, on its field (#183)
     assert not s2["read_only"] and [e["field"] for e in s2["errors"]] == ["tray/mass"], s2
 

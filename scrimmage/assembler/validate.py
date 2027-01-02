@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .. import tomltext
 from ..checks import shown
 from ..config import ConfigError, build_world, load_config_text
 from ..inspection.report import warnings
@@ -50,6 +51,40 @@ def _map_warning(message: str) -> FieldError:
     return FieldError(placed[0] if placed else "status", str(shown(message)))
 
 
+def _with_each_part(text: str, path, message: str, fields) -> list[FieldError]:
+    """The errors of a robot the loader fails on with `message` (about `fields`), each [[part]] checked on its own
+    (#391, parts.assemble.part_mistakes): each part's first error, in file order, and one error for the rest of the
+    file: the loader's, when it is about no part, else the parts' assembly's own tables' ([field], [range]). The
+    loader's error about a part is kept only when the part's own check found nothing there (an error between parts,
+    such as a device bound twice). A part's error doesn't depend on another part's, so an edit on one part leaves
+    another's as it was: the Robot tab's edit rule (app_attach._robot_refusal) compares them by (field, message).
+    Each is worded now, in the Language setting: the tab checks the file again when the setting changes."""
+    first = _map_error(message, fields)
+    try:
+        raw = tomltext.loads(text)
+        from ..parts.assemble import part_mistakes
+        own, rest = part_mistakes(raw, Path(path).resolve().parent)
+    except Exception:        # a TOML error (the loader's message says so), or a bug-shaped failure: the loader's
+        return first
+    names = {e.get("name") for e in raw.get("part", ())}
+    out: list[FieldError] = []
+
+    def add(found: list[FieldError]) -> None:
+        out.extend(f for f in found if f not in out)
+
+    about = {p for p, _ in fields if p in names}     # the parts the loader's error is about
+    if not about:
+        add(first)                                   # the rest of the file's error
+    for err in own:
+        add(_map_error(str(err), getattr(err, "fields", ())))
+    failed = {p for err in own for p, _ in getattr(err, "fields", ())}
+    if about and rest is not None:
+        add(_map_error(str(rest), getattr(rest, "fields", ())))
+    if about and not about & failed:
+        add(first)
+    return out
+
+
 def check(text: str, path) -> Result:
     """Run `text` through load_config_text and build_world; never raises for a bad config. A config with an
     [inspection] section also warns of each limit the robot is over at its start pose (inspection.report.warnings,
@@ -59,7 +94,7 @@ def check(text: str, path) -> Result:
         cfg = load_config_text(text, path)
         world = build_world(cfg)
     except ConfigError as e:
-        return Result(False, _map_error(_strip_path(str(e), path), e.fields), [], None)
+        return Result(False, _with_each_part(text, path, _strip_path(str(e), path), e.fields), [], None)
     except Exception as e:   # a bug-shaped failure still must not take the server down
         return Result(False, [FieldError("status", f"{type(e).__name__}: {e}")], [], None)
     from .overlap import idea_overlaps   # here: overlap imports FieldError from this module

@@ -171,7 +171,6 @@ def _vec3(e: dict, key: str, where: str) -> tuple[float, float, float]:
 
 
 def _instances(cfg: dict, cfg_dir: Path) -> list[Instance]:
-    from .stock import build_stock, stock_params
     entries = cfg.get("part")
     if not entries:
         raise PartError(t("no {part_table} entries", part_table="[[part]]"))
@@ -179,74 +178,7 @@ def _instances(cfg: dict, cfg_dir: Path) -> list[Instance]:
         raise PartError(t("{part_table} must be an array of tables", part_table="[[part]]"))
     out: list[Instance] = []
     for i, e in enumerate(entries):
-        name = e.get("name")
-        where = (Where(f"parts[{i}] {name!r}", name) if isinstance(name, str) else Where(f"parts[{i}]"))
-        if not isinstance(name, str) or not NAME_RE.match(name):
-            raise PartError(t("{where}: name must be letters, digits and _ (it prefixes the part's names), not {name}",
-                              where=where, name=repr(name)), where=where, field="name")
-        if any(x.name == name for x in out):
-            raise PartError(t("{where}: the part name {name} is used twice", where=where, name=repr(name)),
-                            where=where, field="name")
-        if sum(k in e for k in ("stock", "path", "bench")) != 1:
-            raise PartError(t("{where}: give exactly one of {stock_setting}, {path_setting} or {bench_setting}",
-                              where=where, stock_setting="stock = \"<stock part>\"",
-                              path_setting="path = \"<part folder>\"", bench_setting="bench = \"<Bench idea>\""),
-                            where=where)
-        params = {k: v for k, v in e.items() if k not in PLACEMENT_KEYS}
-        checked: dict = {}
-        options: dict = {}
-        if "bench" in e:
-            part, source, options = _bench_part(e, name, where, cfg_dir)
-        elif "stock" in e:
-            if "grip" in e:
-                raise PartError(t("{where}: grip is for a part folder's bodies; a stock part has its own materials",
-                                  where=where), where=where)
-            checked = stock_params(str(e["stock"]), params, where)
-            measured = checked.get("measured") if e["stock"] == "cylinder" else ""
-            provenance, notes = None, []
-            if measured:
-                from ..measure.file import MeasureError
-                from ..measure.use import apply_cylinder
-                try:
-                    params, provenance, notes = apply_cylinder(params, measured, where, base=cfg_dir,
-                                                               cylinder=checked)
-                except MeasureError as err:
-                    raise PartError(str(err), where=where, field=f"param:{err.key or 'measured'}") from None
-                checked = stock_params(str(e["stock"]), params, where)
-            part, source = build_stock(str(e["stock"]), params, where), f"stock {e['stock']}"
-            if provenance is not None:
-                part.cylinders = [dataclasses.replace(c, provenance=provenance) for c in part.cylinders]
-                part.warnings = [*part.warnings, *notes]
-        else:
-            if params:
-                raise PartError(t("{where}: {keys} isn't a key of a path part (allowed: {allowed})", where=where,
-                                  keys=", ".join(repr(k) for k in params), allowed=", ".join(PLACEMENT_KEYS)),
-                                where=where)
-            try:
-                folder = (cfg_dir / expand(str(e["path"]))).resolve()
-            except TeamFolderError as err:
-                raise PartError(f"{where}: {err}", where=where) from None
-            try:
-                part, source = load_part(folder if folder.is_file() else folder / "part.toml"), str(folder)
-            except PartError as err:
-                raise PartError(f"{where}: {err}", where=where) from None
-            if "grip" in e:     # over the folder's own (its scrimmage-edits.toml)
-                from .grip import apply_grip
-                part, _ = apply_grip(part, e["grip"], where, base=cfg_dir)
-        attach = e.get("attach")
-        if attach is not None and not (isinstance(attach, str) and attach.count(".") == 1 and all(attach.split("."))):
-            raise PartError(t("{where}: attach must be \"{part_mount_or}\", not {attach}", where=where,
-                              attach=repr(attach), part_mount_or="<part>.<mount or body>"), where=where, field="attach")
-        ids = e.get("ids", {})
-        if not isinstance(ids, dict):
-            raise PartError(t("{where}: ids must be a table of {slot_setting}, not {ids}", where=where,
-                              ids=repr(ids), slot_setting="slot = device"),
-                            where=where, field="ids")
-        if "bench" in e and attach is None:
-            raise PartError(t("{where}: a Bench idea goes on another part: give {attach_setting}", where=where,
-                              attach_setting="attach = \"<part>.<mount or body>\""), where=where, field="attach")
-        out.append(Instance(name, part, source, attach, _vec3(e, "pos", where), _vec3(e, "rot", where), ids, where,
-                            checked, options))
+        out.append(_entry(i, e, [x.name for x in out], cfg_dir))
     roots = [x for x in out if x.attach is None]
     if len(roots) != 1:
         if roots:
@@ -255,6 +187,80 @@ def _instances(cfg: dict, cfg_dir: Path) -> list[Instance]:
         raise PartError(t("exactly one part without attach is the robot's root (it gets the free joint); parts "
                           "without attach: none"))
     return out
+
+
+def _entry(i: int, e: dict, taken: list[str], cfg_dir: Path) -> Instance:
+    """The [[part]] entry `e` (the i-th) as an Instance, its own mistakes raised: its name (not one of `taken`, the
+    earlier entries' names), its part, attach's form, ids' form, pos and rot."""
+    name = e.get("name")
+    where = (Where(f"parts[{i}] {name!r}", name) if isinstance(name, str) else Where(f"parts[{i}]"))
+    if not isinstance(name, str) or not NAME_RE.match(name):
+        raise PartError(t("{where}: name must be letters, digits and _ (it prefixes the part's names), not {name}",
+                          where=where, name=repr(name)), where=where, field="name")
+    if name in taken:
+        raise PartError(t("{where}: the part name {name} is used twice", where=where, name=repr(name)),
+                        where=where, field="name")
+    from .stock import build_stock, stock_params
+    if sum(k in e for k in ("stock", "path", "bench")) != 1:
+        raise PartError(t("{where}: give exactly one of {stock_setting}, {path_setting} or {bench_setting}",
+                          where=where, stock_setting="stock = \"<stock part>\"",
+                          path_setting="path = \"<part folder>\"", bench_setting="bench = \"<Bench idea>\""),
+                        where=where)
+    params = {k: v for k, v in e.items() if k not in PLACEMENT_KEYS}
+    checked: dict = {}
+    options: dict = {}
+    if "bench" in e:
+        part, source, options = _bench_part(e, name, where, cfg_dir)
+    elif "stock" in e:
+        if "grip" in e:
+            raise PartError(t("{where}: grip is for a part folder's bodies; a stock part has its own materials",
+                              where=where), where=where)
+        checked = stock_params(str(e["stock"]), params, where)
+        measured = checked.get("measured") if e["stock"] == "cylinder" else ""
+        provenance, notes = None, []
+        if measured:
+            from ..measure.file import MeasureError
+            from ..measure.use import apply_cylinder
+            try:
+                params, provenance, notes = apply_cylinder(params, measured, where, base=cfg_dir,
+                                                           cylinder=checked)
+            except MeasureError as err:
+                raise PartError(str(err), where=where, field=f"param:{err.key or 'measured'}") from None
+            checked = stock_params(str(e["stock"]), params, where)
+        part, source = build_stock(str(e["stock"]), params, where), f"stock {e['stock']}"
+        if provenance is not None:
+            part.cylinders = [dataclasses.replace(c, provenance=provenance) for c in part.cylinders]
+            part.warnings = [*part.warnings, *notes]
+    else:
+        if params:
+            raise PartError(t("{where}: {keys} isn't a key of a path part (allowed: {allowed})", where=where,
+                              keys=", ".join(repr(k) for k in params), allowed=", ".join(PLACEMENT_KEYS)),
+                            where=where)
+        try:
+            folder = (cfg_dir / expand(str(e["path"]))).resolve()
+        except TeamFolderError as err:
+            raise PartError(f"{where}: {err}", where=where) from None
+        try:
+            part, source = load_part(folder if folder.is_file() else folder / "part.toml"), str(folder)
+        except PartError as err:
+            raise PartError(f"{where}: {err}", where=where) from None
+        if "grip" in e:     # over the folder's own (its scrimmage-edits.toml)
+            from .grip import apply_grip
+            part, _ = apply_grip(part, e["grip"], where, base=cfg_dir)
+    attach = e.get("attach")
+    if attach is not None and not (isinstance(attach, str) and attach.count(".") == 1 and all(attach.split("."))):
+        raise PartError(t("{where}: attach must be \"{part_mount_or}\", not {attach}", where=where,
+                          attach=repr(attach), part_mount_or="<part>.<mount or body>"), where=where, field="attach")
+    ids = e.get("ids", {})
+    if not isinstance(ids, dict):
+        raise PartError(t("{where}: ids must be a table of {slot_setting}, not {ids}", where=where,
+                          ids=repr(ids), slot_setting="slot = device"),
+                        where=where, field="ids")
+    if "bench" in e and attach is None:
+        raise PartError(t("{where}: a Bench idea goes on another part: give {attach_setting}", where=where,
+                          attach_setting="attach = \"<part>.<mount or body>\""), where=where, field="attach")
+    return Instance(name, part, source, attach, _vec3(e, "pos", where), _vec3(e, "rot", where), ids, where,
+                    checked, options)
 
 
 def _bench_part(e: dict, name: str, where, cfg_dir: Path) -> tuple[Part, str, dict]:
@@ -293,12 +299,7 @@ def bench_path(cfg_dir: Path, bench) -> Path:
 def _order(insts: list[Instance]) -> list[Instance]:
     names = [x.name for x in insts]
     for x in insts:
-        if x.attach is not None:
-            target = x.attach.split(".")[0]
-            if target not in names:
-                raise PartError(t("{where}: attach {attach}: no part {target}; parts: {parts}", where=x.where,
-                                  attach=repr(x.attach), target=repr(target), parts=", ".join(names)),
-                                where=x.where, field="attach")
+        _attach_target(x, names)
     placed: list[Instance] = [x for x in insts if x.attach is None]
     rest = [x for x in insts if x.attach is not None]
     while rest:
@@ -308,6 +309,16 @@ def _order(insts: list[Instance]) -> list[Instance]:
         placed += ready
         rest = [x for x in rest if x not in ready]
     return placed
+
+
+def _attach_target(x: Instance, names: list[str]) -> None:
+    """The part `x` attaches to is one of `names` (the robot's parts)."""
+    if x.attach is not None:
+        target = x.attach.split(".")[0]
+        if target not in names:
+            raise PartError(t("{where}: attach {attach}: no part {target}; parts: {parts}", where=x.where,
+                              attach=repr(x.attach), target=repr(target), parts=", ".join(names)),
+                            where=x.where, field="attach")
 
 
 def _target_frame(inst: Instance, by_name: dict[str, Instance]) -> tuple[str, np.ndarray, np.ndarray]:
@@ -619,20 +630,9 @@ def assemble(cfg: dict, cfg_dir: Path) -> Built:
     spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
     spec.option.cone = mujoco.mjtCone.mjCONE_ELLIPTIC
     spec.option.impratio = 10
-    field_cfg = cfg.get("field", {})
-    if not isinstance(field_cfg, dict):
-        raise PartError(t("{field_table} must be a table", field_table="[field]"))
-    section = None
-    timestep = model_timestep(cfg)
-    if "range" in cfg:
-        from ..testrange.build import parse_range_section
-        section = parse_range_section(cfg, cfg_dir)
-        if field_cfg.get("obstacle") is True:
-            raise PartError(t("{field_table} {obstacle_setting}: the range's field elements replace the center "
-                              "obstacle; remove the key or set it false", field_table="[field]",
-                              obstacle_setting="obstacle = true"))
-        if timestep is not None:   # the balls' contacts are built for the run's timestep
-            spec.option.timestep = timestep
+    field_cfg, timestep, section = _field_tables(cfg, cfg_dir)
+    if section is not None and timestep is not None:   # the balls' contacts are built for the run's timestep
+        spec.option.timestep = timestep
     if section is None:
         add_field(spec, field_cfg, obstacle_default=True)
     else:
@@ -643,21 +643,10 @@ def assemble(cfg: dict, cfg_dir: Path) -> Built:
     for inst in insts:
         if inst.part.idea is None:
             continue
-        if inst.idea_options.get("preload"):
-            if section is None:
-                raise PartError(t("{where}: preload needs balls, and this field has none (add a {range_table})",
-                                  where=inst.where, range_table="[range]"), where=inst.where, field="preload")
-            if not inst.part.idea.inlets:
-                raise PartError(t("{where}: preload puts balls in at the idea's first inlet, and it has none (add an "
-                                  "{inlet_table} in the Bench tab)", where=inst.where, inlet_table="[[inlet]]"),
-                                where=inst.where, field="preload")
-        from .bench_part import check_ball, check_piece
+        _check_idea(inst, section)
         if section is None:
-            check_piece(inst.name, inst.part.idea.piece, inst.where)
             idea_notes.append(worded(lambda name=inst.name: t("{part}: this field has no balls, so the idea only adds "
                                                               "its shapes", part=name)))
-        else:
-            check_ball(inst.name, inst.part.idea.piece, section.range.ball, section.range.ball_preset, inst.where)
     pose = _start(cfg, section)
     root = insts[0]
     for inst in insts:
@@ -694,10 +683,7 @@ def assemble(cfg: dict, cfg_dir: Path) -> Built:
     if "partner" in cfg:
         from .partner import add_partner, check_start, floor_pieces
         if "partner" in by_name:
-            at = by_name["partner"].where
-            raise PartError(t("{where}: the part name 'partner' is the {partner_table} robot's; rename the part",
-                              where=at, partner_table="[partner]"),
-                            where=at, field="name")
+            _not_partner(by_name["partner"])
         elements = section.range.elements if section is not None else ()
         from .. import fieldframe
         partner = add_partner(spec, cfg, elements,
@@ -754,6 +740,95 @@ def assemble(cfg: dict, cfg_dir: Path) -> Built:
         built.warnings.extend(section.range.warnings)
     _one_module_kind(built.bindings["valve"])
     return built
+
+
+def _field_tables(cfg: dict, cfg_dir: Path):
+    """The assembly's own tables, checked: ([field] as a table, [model] timestep or None, the [range] section or
+    None)."""
+    field_cfg = cfg.get("field", {})
+    if not isinstance(field_cfg, dict):
+        raise PartError(t("{field_table} must be a table", field_table="[field]"))
+    section = None
+    timestep = model_timestep(cfg)
+    if "range" in cfg:
+        from ..testrange.build import parse_range_section
+        section = parse_range_section(cfg, cfg_dir)
+        if field_cfg.get("obstacle") is True:
+            raise PartError(t("{field_table} {obstacle_setting}: the range's field elements replace the center "
+                              "obstacle; remove the key or set it false", field_table="[field]",
+                              obstacle_setting="obstacle = true"))
+    return field_cfg, timestep, section
+
+
+def _check_idea(inst: Instance, section) -> None:
+    """A Bench idea part against the field (`section`, the [range] section or None): a preload needs balls and an
+    inlet, and the idea's piece must be the field's ball (or, with no balls, a piece the idea can hold)."""
+    if inst.idea_options.get("preload"):
+        if section is None:
+            raise PartError(t("{where}: preload needs balls, and this field has none (add a {range_table})",
+                              where=inst.where, range_table="[range]"), where=inst.where, field="preload")
+        if not inst.part.idea.inlets:
+            raise PartError(t("{where}: preload puts balls in at the idea's first inlet, and it has none (add an "
+                              "{inlet_table} in the Bench tab)", where=inst.where, inlet_table="[[inlet]]"),
+                            where=inst.where, field="preload")
+    from .bench_part import check_ball, check_piece
+    if section is None:
+        check_piece(inst.name, inst.part.idea.piece, inst.where)
+    else:
+        check_ball(inst.name, inst.part.idea.piece, section.range.ball, section.range.ball_preset, inst.where)
+
+
+def _not_partner(inst: Instance) -> None:
+    """A part named 'partner' on a robot with a [partner] robot."""
+    raise PartError(t("{where}: the part name 'partner' is the {partner_table} robot's; rename the part",
+                      where=inst.where, partner_table="[partner]"), where=inst.where, field="name")
+
+
+def part_mistakes(cfg: dict, cfg_dir: Path) -> tuple[list[ValueError], PartError | None]:
+    """Each [[part]] entry checked on its own (#391), for the Robot tab, which shows every part's error and refuses
+    an edit that adds one: ([each failing entry's first mistake, in file order], the first mistake of the
+    assembly's own tables ([field], [model] timestep, [range]) or None). A part's mistake is found as assemble
+    finds it (its entry, the part it attaches to, a Bench idea against the field, its model, its mount, its name
+    beside a [partner], its ids), and it doesn't depend on the other parts' mistakes: the part it attaches to only
+    has to be named, and its mounts are checked only when that part loads. A mistake between parts (one device
+    bound twice, an attach cycle, the one root) is left to the loader's own first error. Nothing when the entries
+    aren't a list of tables (the loader says so)."""
+    entries = cfg.get("part")
+    if not entries or not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
+        return [], None
+    rest, section = None, None
+    try:
+        section = _field_tables(cfg, cfg_dir)[2]
+    except (TypeError, ValueError) as e:      # a PartError, or a ValueError of the range's
+        rest, section = e, False              # False: a field not known, so no idea is checked against it
+    names = [e.get("name") for e in entries]
+    named = [n for n in names if isinstance(n, str)]
+    found: dict[int, ValueError] = {}
+    loaded: dict[int, Instance] = {}
+    for i, e in enumerate(entries):
+        try:
+            loaded[i] = _entry(i, e, [n for n in names[:i] if isinstance(n, str)], cfg_dir)
+        except (TypeError, ValueError) as err:
+            found[i] = err
+        except Exception:     # a bug-shaped failure: left to the loader's own error, as a KeyError is
+            pass
+    by_name = {x.name: x for x in loaded.values()}
+    for i, inst in loaded.items():
+        try:
+            _attach_target(inst, named)
+            if inst.part.idea is not None and section is not False:
+                _check_idea(inst, section)
+            part_spec(inst.part, inst.where)
+            if inst.attach is not None and inst.attach.split(".")[0] in by_name:
+                _target_frame(inst, by_name)
+            if "partner" in cfg and inst.name == "partner":
+                _not_partner(inst)
+            slot_bindings(inst)
+        except (TypeError, ValueError) as err:
+            found[i] = err
+        except Exception:
+            pass
+    return [found[i] for i in sorted(found)], rest
 
 
 def not_modeled_mistakes(cfg: dict, insts, bindings: dict) -> list[str]:
