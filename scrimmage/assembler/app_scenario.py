@@ -313,8 +313,9 @@ class ScenarioMixin:
             except OSError as e:
                 raise ApiError(400, i18n.t("can't read {path}: {why}", path=self._display(p), why=e.strerror or e)) from None
             self._check_live_robot(self._scenario_config(doc))   # a live session keeps its robot document
-            if self.scenario is not None:
-                doc.version = self.scenario.version + 1   # the page's long poll sees the new document
+            # the page's long poll sees the new document. With none open (another file opened since, from another
+            # window), past every version, so a page that still shows an older scenario takes it (scenario.js apply)
+            doc.version = self.scenario.version + 1 if self.scenario is not None else self._version_floor()
             self.scenario = doc
             if self.test is not None:   # the scenario takes the test's place
                 self.test.close()

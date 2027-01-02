@@ -430,3 +430,36 @@ def test_a_step_in_test_mode_shows_as_utility(scenario_page):
     page.wait_for_selector("[data-key='mode-utility'][aria-pressed='true']")
     assert page.locator("[data-fields='step0/mode'] [aria-pressed='true']").count() == 1
     assert page.locator("text=The file says").count() == 0
+
+
+# Wraps the page's fetch so the state asked for without `since` at `path` (a forced refresh) reaches the page 3 s
+# after the server answered it (as PR #418's Robot tab test does).
+LATE_ANSWER = """(path) => {
+  const real = window.fetch;
+  window.__late = { answered: 0, delivered: 0 };
+  window.fetch = async (p, opts) => {
+    const res = await real(p, opts);
+    if (String(p) === path) {
+      window.__late.answered++;
+      await new Promise((r) => setTimeout(r, 3000));
+      window.__late.delivered++;
+    }
+    return res;
+  };
+}"""
+
+
+def test_a_scenario_state_answer_overtaken_by_a_newer_one_is_not_shown(scenario_page):
+    """A Language change asks for the scenario's state again; when the long poll brings a newer state (the file edited
+    outside) before that answer arrives, the late answer is older and is dropped, so the page doesn't show the old
+    scenario until the poll's timeout (#419, as #415 on the Robot tab)."""
+    page, scn = scenario_page("fake_pass.toml")
+    page.evaluate(LATE_ANSWER, "/api/scenario/state")
+    page.evaluate("(tag) => import('./i18n.js').then((m) => m.setLanguage(tag))", "en-GB")
+    page.wait_for_function("__late.answered > 0")     # the server answered with the scenario as it was
+    scn.write_text(scn.read_text().replace("duration = 0.5", "duration = 0.75"))
+    page.wait_for_function("__scrimmage.scenario.state.steps[0].duration === 0.75", timeout=30000)
+    v = _version(page)
+    page.wait_for_function("__late.delivered > 0", timeout=10000)
+    page.wait_for_timeout(500)                        # the late answer read and applied, if it were taken
+    assert page.evaluate("[__scrimmage.scenario.state.version, __scrimmage.scenario.state.steps[0].duration]") == [v, 0.75]

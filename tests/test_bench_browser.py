@@ -17,6 +17,7 @@ from browser_harness import page_units, close_context
 from scrimmage.bench import session
 from scrimmage.cad.settings import read_text_held
 from test_assembler_browser import REPO, Server, browser  # noqa: F401  (fixtures)
+from test_scenario_browser import LATE_ANSWER
 
 pytestmark = pytest.mark.browser
 
@@ -339,6 +340,26 @@ def test_agent_edit_appears_live(make_bench_page, tmp_path):
     page.wait_for_function("document.querySelector(\"#bench-focus input[data-key='shaft.top.target_rps']\")?.value === '55'",
                            timeout=2000)
     assert "outside this page" in page.text_content("#bench-changed")
+
+
+def test_a_bench_state_answer_overtaken_by_a_newer_one_is_not_shown(make_bench_page, tmp_path):
+    """A Language change asks for the session's state again; when the long poll brings a newer state (an idea edited
+    outside, which moves the stage) before that answer arrives, the late answer is older and is dropped, so the page
+    doesn't put the old stage back until the next change (#419, as #415 on the Robot tab)."""
+    page = make_bench_page()
+    _on_stage(page, "bounce bar")
+    page.evaluate(LATE_ANSWER, "/api/bench/state")
+    page.evaluate("(tag) => import('./i18n.js').then((m) => m.setLanguage(tag))", "en-GB")
+    page.wait_for_function("__late.answered > 0")     # the server answered with the session as it was
+    f = tmp_path / "kickoff" / "pinch_car.toml"
+    head, tail = f.read_text().split("[shaft.top]", 1)
+    f.write_text(head + "[shaft.top]" + tail.replace("target_rps = 40", "target_rps = 55", 1))
+    _on_stage(page, "pinch car", timeout=10000)
+    v = page.evaluate("__scrimmageBench.state.version")
+    page.wait_for_function("__late.delivered > 0", timeout=10000)
+    page.wait_for_timeout(500)                        # the late answer read and applied, if it were taken
+    assert page.evaluate("[__scrimmageBench.state.version, __scrimmageBench.state.stage]") == [v, "pinch_car.toml"]
+    assert page.text_content("#bench-name") == "pinch car"
 
 
 def test_agent_run_appears_live(make_bench_page, tmp_path):

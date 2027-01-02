@@ -318,6 +318,7 @@ async function run() {
 const sig = (i) => JSON.stringify([i.name, i.author, i.idea, i.focus, i.problems, i.read_only_reason]);
 let applySeq = 0;
 let loadedSeq = 0;   // the newest applyState whose idea read has been taken
+let reading = Promise.resolve();   // the newest applyState's idea read
 // The session version the values drawn are of: the idea read's own (a newer state may be on its way while an older
 // read is shown), so a value typed from them is refused as stale when the idea changed since
 export const drawnVersion = () => (bench.idea && bench.idea.file === bench.shown && Number.isInteger(bench.idea.version)
@@ -326,6 +327,12 @@ export const drawnVersion = () => (bench.idea && bench.idea.file === bench.shown
 export async function applyState(s, force = false) {
   const prev = bench.state;
   if (prev && s.version <= prev.version && !force) return;
+  // an older state than the one shown: a refresh() answer (the Language changed, an edit's reread) overtaken by the
+  // long poll's newer one. Taking it would put the old session (its stage, its ideas) back until the next change, with
+  // the poll already waiting past the newer version (#419, as app.js applyState #415). The session's version only goes
+  // up (another session opened starts past it, server.py _version_floor), and the newer state, made after this one,
+  // is in the new words too. An edit's refresh still waits on an idea read: the newer state's
+  if (prev && s.version < prev.version) return reading;
   const seq = ++applySeq;
   const own = busy > 0 || ownVersions.has(s.version);
   if (prev) {
@@ -360,7 +367,8 @@ export async function applyState(s, force = false) {
       : t("{file} was deleted or renamed outside; showing nothing (no ideas left)", { file: old }), "info", "bench-gone");
   }
   if (old !== bench.shown) { bench.errors = { file: null, list: [] }; bench.typed.clear(); bench.typedAt.clear(); bench.gif = false; }
-  await loadIdea(seq);
+  reading = loadIdea(seq);
+  await reading;
 }
 
 async function loadIdea(seq) {

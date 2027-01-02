@@ -193,6 +193,22 @@ def test_opens_edits_undo_and_redo_say_the_robot_version_they_left(served, repo_
     assert c.app.robot.path.name == "kitbot.toml"
 
 
+def test_a_scenario_opened_after_another_file_has_a_higher_version_than_the_one_before(served, repo_copy):
+    """Issue 419: a page drops a scenario state older than the one it shows (scenario.js apply), so a scenario opened
+    while none is (a robot opened since, from another window) starts past every version, not at 0: a page still
+    showing the earlier scenario takes it."""
+    sdir = repo_copy / "scenarios"
+    c = served(sdir / "kitbot_auto.toml")
+    for _ in range(3):
+        assert c.post("/api/scenario/edit", {"op": "top", "key": "description", "value": f"v{_}"})[0] == 200
+    before = c.get("/api/scenario/state")[1]["version"]
+    st, r = c.post("/api/app/open", {"path": str(repo_copy / "configs" / "kitbot.toml")})
+    assert st == 200 and r["ok"] and c.app.scenario is None
+    st, r = c.post("/api/scenario/open", {"path": str(sdir / "kitbot_auto.toml"), "version": None})
+    assert st == 200 and r["ok"]
+    assert c.get("/api/scenario/state")[1]["version"] > before
+
+
 def test_configs_is_404_for_a_robot_config(served, repo_copy):
     c = served(repo_copy / "configs" / "kitbot.toml")
     assert c.get("/api/scenario/configs")[0] == 404
