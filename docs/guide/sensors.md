@@ -386,7 +386,7 @@ inside the speaker wall) is seen at its face, in front of that solid ([test-rang
 
 **What blocks the view:** every solid but the robot's own parts and the field's four perimeter walls (which are where
 tags are mounted). The field's elements, obstacles, goals, game pieces and other robots all block it: a STAGE leg, a
-piece in the way or a partner robot hides a tag. Something that touches nothing (the tags' squares, zone tape, any
+piece in the way or a partner robot hides a tag. Something that touches nothing (the tags themselves, zone tape, any
 part drawn only for looks) isn't a solid, and never blocks it.
 
 **After a poke**, `set_pose` or `move_body`, the camera looks again at once, so the reading is of the new pose.

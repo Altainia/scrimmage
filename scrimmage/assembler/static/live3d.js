@@ -2,7 +2,9 @@
 //
 // setModel(view) builds a static group (the floor and world geoms with mover -1) and one THREE.Group per mover
 // holding that mover's geoms at their local poses. applyFrame({poses, n}) sets each mover group's pose (ignored if
-// n differs from the mover count). Scene frame is MuJoCo's: z up, quaternions w, x, y, z.
+// n differs from the mover count). Scene frame is MuJoCo's: z up, quaternions w, x, y, z. The AprilTags' boxes (world
+// geoms named `apriltag.*`: each tag's black square, white border and tag36h11 pattern cells) are merged into one mesh
+// a color, so a field of tags costs two draw calls.
 //
 // A pneumatic cylinder (view.cylinders, assembler/view.py) is drawn between its two pins instead of by its part's
 // geoms: a barrel (the bore's diameter, the retracted length long) from pin a toward pin b, and the rod (its
@@ -42,7 +44,7 @@ import * as THREE from "three";
 import { createView } from "./view_base.js";
 import { cursorOrbit } from "./orbitpivot.js";
 import { driverEye, startLook, turnLook, FOV as DRIVER_FOV } from "./driverview.js";
-import { meshGeometry, primitive, setPose, geomMaterial, buildFloor } from "./scene3d.js";
+import { meshGeometry, mergedBoxes, primitive, setPose, geomMaterial, buildFloor } from "./scene3d.js";
 import { theme } from "./theme.js";
 import { t } from "./i18n.js";
 
@@ -241,7 +243,19 @@ export class LiveView {
       parent.add(mesh);
     };
     for (const gd of view.geoms || []) add(gd);
-    for (const gd of view.world_geoms || []) add(gd);
+    const tagParts = new Map();   // an AprilTag's squares and pattern cells (static boxes), by color: merged below
+    for (const gd of view.world_geoms || []) {
+      if (gd.mover < 0 && gd.type === "box" && String(gd.name).startsWith("apriltag.")) {
+        const key = gd.rgba.join(",");
+        if (!tagParts.has(key)) tagParts.set(key, []);
+        tagParts.get(key).push(gd);
+      } else add(gd);
+    }
+    for (const parts of tagParts.values()) {   // one draw call a color, not one a cell
+      const geo = mergedBoxes(parts), mat = geomMaterial(parts[0].rgba);
+      this.disposables.push(geo, mat);
+      stat.add(new THREE.Mesh(geo, mat));
+    }
     for (const tag of view.apriltags || []) this.addTagLabel(stat, tag);
     for (const tag of view.apriltags || []) this.tagFaces.set(tag.id, tag.face);
     const tube = (radius, rgba) => {

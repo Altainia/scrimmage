@@ -12,7 +12,11 @@ tag is drawn, and seen by a camera, at its center pushed out along its normal pa
 MOUNT_DEPTH inside. A tag deeper in a solid than that is warned about. A box or obstacle is tested as its box; a mesh
 element as its convex parts, by their own faces (Hulls).
 
-`add_apriltags` draws each tag as a black square with a white border: visual-only geoms that touch nothing.
+`add_apriltags` draws each tag as its real tag36h11 pattern for its ID (tag36h11.py): a black square in a white border,
+with the pattern's white cells as white boxes 1 mm in front of it (neighboring cells joined into rectangles, about 9 a
+tag) and the border 1 mm behind it, its front at the face point. Seen from the front, the pattern's top is the tag's +z
+and its right the tag's +y. All are visual-only geoms that touch nothing. An ID outside the family (0 to 586) is drawn
+as the plain black square.
 """
 
 from __future__ import annotations
@@ -26,14 +30,19 @@ import numpy as np
 
 from .. import i18n
 from ..teamfolders import TeamFolderError, expand
+from .tag36h11 import pattern
 
 TAG_36H11_SIZE_IN = 6.5  # source: FRC 2024 and later 36h11 tags
 FIELD_MATCH = 0.05  # source: spec D5
 OUTSIDE_REACH = 0.3  # source: spec D5
 MOUNT_DEPTH = 0.10  # choice: R6
 FACE_CLEARANCE = 0.001  # m: a face point is this far out of the solid it was pushed out of
-THICKNESS = 0.002  # m: a drawn tag's thickness (visual only); the white border sits 1 mm behind the black square
+THICKNESS = 0.002  # m: a drawn tag's thickness (visual only)
 BORDER_RATIO = 10 / 8  # source: the tag36h11 family: the 8-cell tag has a 1-cell white margin on each side
+CELLS = 8              # source: the tag36h11 family: the black square is 8 x 8 cells
+LAYER = 0.001          # m: the white border's front is at the face point, the black square's this far in front of it,
+                       # and the pattern's white cells' this far in front of that: apart enough for a picture's depth
+                       # test, and the border clear of the solid the tag hangs on (FACE_CLEARANCE out of it)
 BLACK = [0.02, 0.02, 0.02, 1.0]     # choice
 WHITE = [0.95, 0.95, 0.95, 1.0]     # choice
 IN = 0.0254
@@ -280,18 +289,52 @@ def parse_apriltags(r, base_dir: Path, field: tuple[float, float], boxes, perime
     return AprilTagLayout(name, tuple(placed), length, width, size_in * IN), tuple(warnings)
 
 
+def white_cells(tag_id: int) -> list[tuple[int, int, int, int]]:
+    """The tag's white cells inside its black square as rectangles (row, column, rows, columns) on its 8 x 8 grid,
+    rows top first: each run of white cells along a row, grown down while the rows below repeat it. [] for an ID
+    outside the family."""
+    cells = pattern(tag_id)
+    if cells is None:
+        return []
+    used = [[False] * CELLS for _ in range(CELLS)]
+    out = []
+    for r in range(CELLS):
+        for c in range(CELLS):
+            if not cells[r][c] or used[r][c]:
+                continue
+            w = 1
+            while c + w < CELLS and cells[r][c + w] and not used[r][c + w]:
+                w += 1
+            h = 1
+            while r + h < CELLS and all(cells[r + h][c + k] and not used[r + h][c + k] for k in range(w)):
+                h += 1
+            for a in range(h):
+                for b in range(w):
+                    used[r + a][c + b] = True
+            out.append((r, c, h, w))
+    return out
+
+
 def add_apriltags(spec, layout: AprilTagLayout) -> None:
-    """Each tag as two thin boxes facing along its normal at its face point: `apriltag.<id>`, the black square, and
-    `apriltag.<id>.border`, the white square behind it. They touch nothing (contype and conaffinity 0, group 1, as
-    zone tape)."""
+    """Each tag as thin boxes facing along its normal at its face point: `apriltag.<id>`, the black square,
+    `apriltag.<id>.border`, the white square behind it, and `apriltag.<id>.cell.<k>`, the pattern's white rectangles
+    (white_cells) in front of it. They touch nothing (contype and conaffinity 0, group 1, as zone tape)."""
     import mujoco
 
+    cell = layout.size / CELLS
     for t in layout.tags:
         n = t.normal
         face = np.array(t.face, float)
-        for name, side, rgba, behind in ((f"apriltag.{t.id}", layout.size, BLACK, THICKNESS / 2.0),
-                                         (f"apriltag.{t.id}.border", layout.size * BORDER_RATIO, WHITE,
-                                          THICKNESS / 2.0 + 0.001)):
-            spec.worldbody.add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_BOX, pos=list(face - behind * n),
-                                    quat=list(t.quat), size=[THICKNESS / 2.0, side / 2.0, side / 2.0], rgba=rgba,
+        for name, side, rgba, out in ((f"apriltag.{t.id}", layout.size, BLACK, LAYER),
+                                      (f"apriltag.{t.id}.border", layout.size * BORDER_RATIO, WHITE, 0.0)):
+            spec.worldbody.add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_BOX,
+                                    pos=list(face + (out - THICKNESS / 2.0) * n), quat=list(t.quat),
+                                    size=[THICKNESS / 2.0, side / 2.0, side / 2.0], rgba=rgba,
+                                    contype=0, conaffinity=0, group=1)
+        for k, (r, c, h, w) in enumerate(white_cells(t.id)):
+            # in the tag's frame: +y to the right and +z up, seen from the front (its +x, the normal, toward you)
+            local = (2 * LAYER - THICKNESS / 2.0, (c + w / 2.0 - CELLS / 2.0) * cell, (CELLS / 2.0 - r - h / 2.0) * cell)
+            spec.worldbody.add_geom(name=f"apriltag.{t.id}.cell.{k}", type=mujoco.mjtGeom.mjGEOM_BOX,
+                                    pos=list(face + _rotate(t.quat, local)), quat=list(t.quat),
+                                    size=[THICKNESS / 2.0, w * cell / 2.0, h * cell / 2.0], rgba=WHITE,
                                     contype=0, conaffinity=0, group=1)

@@ -403,7 +403,8 @@ class World:
 
     def movable_objects(self) -> list[str]:
         """Bodies with a free joint (other than the robot, the range's balls and its soft pool's rings), and named
-        static geoms that aren't planes."""
+        static geoms that aren't planes or an AprilTag's drawing (`apriltag.*`: the camera sensor reads the layout,
+        not the drawing, and a tag is many geoms)."""
         m = self.model
         names = []
         for b in range(1, m.nbody):
@@ -415,7 +416,7 @@ class World:
         for g in range(m.ngeom):
             if m.geom_bodyid[g] == 0 and int(m.geom_type[g]) != int(mujoco.mjtGeom.mjGEOM_PLANE):
                 n = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, g)
-                if n:
+                if n and not n.startswith("apriltag."):
                     names.append(n)
         return sorted(names)
 
