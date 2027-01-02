@@ -22,8 +22,10 @@ import pytest
 
 pytest.importorskip("scrimmage_lockstep")
 
+import scrimmage.session as session_module  # noqa: E402
 from scrimmage.scenario import load_scenario_text  # noqa: E402
 from scrimmage.scenario_runner import Report, run_scenario  # noqa: E402
+from scrimmage.world import idle_sleep  # noqa: E402
 
 TESTS = Path(__file__).resolve().parent
 PROBE = TESTS / "rev_probe_py"
@@ -31,6 +33,8 @@ PROBE = TESTS / "rev_probe_py"
 ZERO_OFFSET = 0.1        # the probe's absoluteEncoder.zeroOffset (rotations)
 UPPER_DEG = 110.0        # the arm's range in rev_probe_py.toml: the forward limit switch is pressed here
 REV_STARTUP = 0.15       # s: a simulated SPARK's first status frames arrive by then (REVLib 2027 reads 0 before)
+HOLD = 0.5               # wall s: the main run's hold (well inside the lockstep extension's 2 s watchdog)
+HOLD_AT = 1.5            # s: when it holds (the arm rising in teleop; the robot prints every 5th loop)
 REV_LINE = re.compile(r"^\[\s*([\d.]+)\] rev loop=(\d+) (.*)$")  # a robot.log line: [scrimmage t] text
 
 
@@ -62,8 +66,9 @@ class Run:
     starts: dict[str, float] = field(default_factory=dict)  # step name -> its start time
     console: str = ""
     report: Report | None = None
-    wall: float = 0.0       # wall seconds from the first robot step to the last
-    simulated: float = 0.0  # simulated seconds over the same steps
+    simulated: float = 0.0  # simulated seconds from the first robot step to the last
+    hold: tuple[float, float] | None = None   # (scrimmage time, wall seconds) of the hold, where the run had one
+    paced: list[float] = field(default_factory=list)   # the pacing waits (wall seconds) scrimmage made between steps
     helpers: list[str] = field(default_factory=list)   # the REV helpers' SimDevice names at the last step
 
     def phase(self, name: str, until: str | None = None) -> list[dict]:
@@ -88,8 +93,9 @@ def parse_prints(log: str) -> list[dict]:
     return out
 
 
-def run_probe(tmp: Path, steps: list[str], **env) -> Run:
-    """Run the probe through `steps` (scenario [[step]] tables) and record it."""
+def run_probe(tmp: Path, steps: list[str], hold_at: float | None = None, **env) -> Run:
+    """Run the probe through `steps` (scenario [[step]] tables) and record it. With `hold_at`, scrimmage stops for
+    HOLD wall seconds at the first step from that time on (the simulation held, as between an agent's calls)."""
     cfg = probe_config(tmp, **env)
     scenario = load_scenario_text(f'config = "{Path(cfg).as_posix()}"\n' + "".join(steps), tmp / "probe_scenario.toml")
     run = Run()
@@ -97,7 +103,11 @@ def run_probe(tmp: Path, steps: list[str], **env) -> Run:
 
     def watch(s, t: float) -> None:
         if not clock:
-            clock[:] = [time.monotonic(), t]
+            clock.append(t)
+        if hold_at is not None and run.hold is None and t >= hold_at:
+            start = time.monotonic()
+            time.sleep(HOLD)
+            run.hold = (t, time.monotonic() - start)
         joints = s.world.joint_states()
         hal = s.bridge.hal.devices
         volts = {i: float(hal.get(("ScrimmageREV", f"SparkMax[{i}]"), {}).get("<motorVoltage", 0.0) or 0.0)
@@ -105,11 +115,20 @@ def run_probe(tmp: Path, steps: list[str], **env) -> Run:
         run.rows.append({"t": t, "arm": math.degrees(joints["arm.pivot"][0]),
                          "arm_v": math.degrees(joints["arm.pivot"][1]), "shooter_v": joints["shooter.spin"][1],
                          "vbus": s.world.vbatt, **{f"v{i}": v for i, v in volts.items()}})
-        run.wall, run.simulated = time.monotonic() - clock[0], t - clock[1]
+        run.simulated = t - clock[0]
         run.helpers = sorted(d for typ, d in hal if typ == "ScrimmageREV")
 
+    async def pace(world, seconds: float) -> None:   # scrimmage.session's pacing wait, recorded
+        if seconds > 0:
+            run.paced.append(seconds)
+        await idle_sleep(world, seconds)
+
     out = tmp / "out"
-    run.report = asyncio.run(run_scenario(scenario, out, watch=watch))
+    session_module.idle_sleep = pace
+    try:
+        run.report = asyncio.run(run_scenario(scenario, out, watch=watch))
+    finally:
+        session_module.idle_sleep = idle_sleep
     run.starts = {st.name: st.start_t for st in run.report.steps}
     run.console = (out / "robot.log").read_text()
     run.prints = parse_prints(run.console)
@@ -156,14 +175,14 @@ def abs_reading(arm_deg: float, inverted: bool = False) -> float:
 def main_run(tmp_path_factory) -> Run:
     """Defaults (SPARK 1 not inverted, closed loop on the built-in encoder). Disabled with a duty cycle held for 1 s;
     teleop duty cycle 0.3 for 2 s (the arm reaches the forward limit); zero the encoders at the top; then duty cycle
-    -0.3 for 0.5 s and 0 for 0.3 s."""
+    -0.3 for 0.5 s and 0 for 0.3 s. scrimmage holds for HOLD wall seconds at HOLD_AT."""
     return run_probe(tmp_path_factory.mktemp("rev_py_main"), [
         step("disabled", "disabled", 1.0, axes=(0.3, 0.0)),
         step("up", "teleop", 2.0, axes=(0.3, 0.0)),
         step("zero", "teleop", 0.02, axes=(-0.3, 0.0), buttons=(False, False, True)),
         step("down", "teleop", 0.5, axes=(-0.3, 0.0)),
         step("stop", "teleop", 0.3),
-    ])
+    ], hold_at=HOLD_AT)
 
 
 def test_the_scenario_passes_with_rev_available(main_run):
@@ -284,17 +303,27 @@ def test_student_iterate_is_neutralized(main_run):
         notes[0]), main_run.report.notes
 
 
-@pytest.mark.realtime   # times the wall clock: tools/test_local.py runs it apart from the shards
 def test_rev_runs_in_lockstep(main_run):
-    """In lockstep, not paced by the clock: on a desktop it runs faster than real time. Not on CI's runners, where
-    REVLib 2027's firmware simulation (every SPARK, 1 ms at a time) takes longer than the simulated time (4.5 s
-    for 3.8 s seen, Linux and Windows), so the wall-clock check is local only."""
+    """In lockstep, not paced by the clock: the robot's clock waits for scrimmage's, and scrimmage (speed "max") never
+    waits for the wall clock. Checked without timing the run: how fast it runs is how fast this computer is (REVLib
+    2027's firmware simulation steps every SPARK 1 ms at a time). On an i7-13700 its wall time was 0.8 of the simulated
+    time on the performance cores, 1.9 on the efficiency cores or beside 8 other busy threads; CI's runners took 4.5 s
+    for 3.8 s. So a wall-clock bound said more about the machine's load than about lockstep (issue 416).
+
+    A robot on its own clock would run on through the hold: its loops in those HOLD seconds would print robot times
+    up to HOLD ahead of the scrimmage time they were read at. In lockstep it prints nothing new until scrimmage steps
+    again, and every print is read at (or a step or so after) its own time, the hold's included."""
     rep = main_run.report
     assert rep.lockstep is True and rep.effective_speed is None
     assert any(c.check == "no foreign sim writes" and c.passed for c in rep.implicit), rep.to_dict()
+    assert any(c.check == "lockstep stayed engaged" and c.passed for c in rep.implicit), rep.to_dict()
     assert main_run.simulated > 3.5
-    if not os.environ.get("CI"):
-        assert main_run.wall < main_run.simulated, (main_run.wall, main_run.simulated)
+    assert main_run.paced == [], main_run.paced[:10]           # never waited for the wall clock
+    t_hold, held = main_run.hold
+    assert held >= HOLD                                         # the wall clock ran on...
+    after = [p for p in main_run.prints if t_hold <= p["logged"] < t_hold + 0.3]   # it prints every 5th loop (0.1 s)
+    assert len(after) >= 2, after                               # ...and the robot printed on once scrimmage stepped...
+    assert all(p["t"] <= p["logged"] + 1e-3 for p in after), [(p["logged"], p["t"]) for p in after]   # ...in its time
 
 
 # ------------------------------------------------------------------ an inverted SPARK
