@@ -5,7 +5,7 @@
 // folders…). After an open or new the server has already swapped what it holds, so the page reloads itself (see
 // /api/app/* in scrimmage/assembler/server.py).
 // Its words are written in place on a language change (live()), so a form being filled in keeps what is typed.
-import { api, h, notice, sessionToken, mayLeave } from "./app.js";
+import { api, h, notice, sessionToken, mayLeave, ownRobot } from "./app.js";
 import { baseName, dirName } from "./paths.js";
 import { t, tn, live as L } from "./i18n.js";
 
@@ -405,7 +405,8 @@ const TEAM = {
 };
 
 async function setFolder(name, path) {
-  const { status, data } = await api("POST", "/api/app/folders", { name, path });
+  // the robot read again with the folder (another robot, for a scenario naming it) is this page's doing
+  const { status, data } = await ownRobot(api("POST", "/api/app/folders", { name, path }));
   if (status === 200 && data.ok) return true;
   notice((data.errors && data.errors[0] && data.errors[0].message) || t("the server answered {status}", { status }), "error", "start");
   return false;

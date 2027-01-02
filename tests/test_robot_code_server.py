@@ -427,7 +427,8 @@ def test_open_robot_with_unset_folder_asks(tmp_path, start):
     # setting it on the start page clears the question and the robot can be edited again
     (tmp_path / "code").mkdir()
     v = r["version"]
-    assert c.call("POST", "/api/app/folders", {"name": "code", "path": "code"}) == (200, {"ok": True})
+    # the robot version it left: the page takes the robot read again as its own doing (#410)
+    assert c.call("POST", "/api/app/folders", {"name": "code", "path": "code"}) == (200, {"ok": True, "robot_version": c.app.robot_version})
     assert c.get("/api/app/state")[1]["needs_folder"] is None
     r = c.get(f"/api/robot/state?since={v}")[1]
     assert r["read_only"] is False and r["version"] > v
@@ -443,7 +444,8 @@ def test_scenario_naming_unset_folder_asks(tmp_path, start):
     assert c.get("/api/app/state")[1]["needs_folder"] == "cad"
     r = c.get("/api/robot/state")[1]
     assert r["read_only"] is True and "CAD folder" in r["read_only_reason"]
-    assert c.call("POST", "/api/app/folders", {"name": "cad", "path": "cad"}) == (200, {"ok": True})
+    # the robot version it left: the page takes the robot read again as its own doing (#410)
+    assert c.call("POST", "/api/app/folders", {"name": "cad", "path": "cad"}) == (200, {"ok": True, "robot_version": c.app.robot_version})
     r = c.get("/api/robot/state")[1]
     assert r["read_only"] is False and r["path"] == str(tmp_path / "cad" / "bot.toml")
 

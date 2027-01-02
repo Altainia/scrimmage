@@ -264,6 +264,7 @@ class FilesMixin:
                         self._robot_ver += 1
                 self._revalidate()
                 self._revalidate_scenario(bump=True)
+                return {"ok": True, "robot_version": self.robot_version}
         return {"ok": True}
 
     def chooser_files(self, group) -> dict:

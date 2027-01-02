@@ -9,7 +9,7 @@
 //   scrimmage:scenario-robot     detail {}        the robot behind the scenario changed (signals reloaded); a robot
 //                                              edit can change signals or the view without a new scenario version
 
-import { $, h, api, notice, serial, registerTab, setTab, showPath, currentTab, store, askLeave, robotHoldsRefused } from "./app.js";
+import { $, h, api, notice, serial, registerTab, setTab, showPath, currentTab, store, askLeave, robotHoldsRefused, ownRobot } from "./app.js";
 import { renderTimeline } from "./steps.js";
 import { renderStepEditor, field, onCommit, markDirty, clean, badNumber, localError, guard, currentCommit } from "./step_editor.js";
 import { poseTools } from "./fieldpick.js";
@@ -53,7 +53,7 @@ async function mutate(path, body, source = null) {
   }
   busy++; renderFooter();
   try {
-    const { status, data } = await api("POST", path, { version: sc.state.version, ...body });
+    const { status, data } = await ownRobot(api("POST", path, { version: sc.state.version, ...body }));
     if (status === 200 && data.ok) {
       ownVersions.add(data.version);
       sc.lastErrors = [];
@@ -499,7 +499,7 @@ export async function openScenario(path) {
   if (sc.state && sc.state.path === path) return true;
   if (!(await canOpen(path))) return false;
   expectOpen();
-  const { status, data } = await api("POST", "/api/scenario/open", { path });
+  const { status, data } = await ownRobot(api("POST", "/api/scenario/open", { path }));
   if (!(status === 200 && data.ok)) {
     expectOpen(false);
     const why = (data.errors && data.errors[0] && data.errors[0].message) || data.error || t("the server answered {status}", { status });

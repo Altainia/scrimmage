@@ -197,7 +197,7 @@ class ScenarioMixin:
                     for f in made:
                         f.unlink(missing_ok=True)
             self._scenario_changed(res)
-            return 200, {"ok": True, "version": sc.version}
+            return 200, {"ok": True, "version": sc.version, "robot_version": self.robot_version}
 
     def scenario_history(self, which: str, body: dict) -> tuple[int, dict]:
         with self._lock:
@@ -221,7 +221,7 @@ class ScenarioMixin:
             except OSError as e:
                 raise ApiError(500, i18n.t("can't write the file: {why}", why=e)) from None
             self._scenario_changed(res)
-            return 200, {"ok": True, "version": sc.version}
+            return 200, {"ok": True, "version": sc.version, "robot_version": self.robot_version}
 
     def robot_signals(self) -> dict:
         """signals(world) of the robot document, or {} when it doesn't load."""
@@ -323,4 +323,4 @@ class ScenarioMixin:
                 self.robot.version += 1   # the same robot: its state now says scenario_open
             self._revalidate()
             self._revalidate_scenario()
-        return {"ok": True}
+            return {"ok": True, "robot_version": self.robot_version}
