@@ -31,6 +31,11 @@ MAX_LINE = 8192  # characters kept per console line; longer lines are cut, the r
 CONSOLE_POLL = 0.02  # s between reads of a Java robot's console file
 TRUNCATED = " [line truncated]"
 RUN_TOKEN_ARG = "-Dscrimmage.runToken="   # the Gradle init script puts the run token on the robot JVM's command line
+# A folder where each robot program this process starts is listed while it may run (POSIX): an empty file named for
+# its process group (its pid: it leads a session of its own), made when it starts and removed once stop() has reaped
+# it. Run all in this folder (assembler/batch_runs.py) gives its run processes one each, and when a run has to be
+# killed it kills these groups too: on macOS nothing else would (no parent-death signal). Not passed on to the robot.
+GROUPS_DIR_ENV = "SCRIMMAGE_ROBOT_GROUPS"
 
 log = logging.getLogger("scrimmage")
 
@@ -416,6 +421,7 @@ class RobotProcess:
         self._logf = None
         self._token: str | None = None
         self._console_file: Path | None = None  # a Java robot's console, written by the Gradle init script
+        self._group_file: Path | None = None    # its entry in $SCRIMMAGE_ROBOT_GROUPS (GROUPS_DIR_ENV), if listed
 
     def agent_state(self) -> str:
         """The Java agent or RobotPy REV helper per the console: "loaded", "disabled" or "missing" (no line)."""
@@ -427,6 +433,7 @@ class RobotProcess:
         self._last_returncode = None
         self.agent_status = self.agent_summary = self.rev_state = self.grapple_state = None
         env = {**os.environ, **self.env}
+        env.pop(GROUPS_DIR_ENV, None)
         env.setdefault("PYTHONUNBUFFERED", "1")
         env["HALSIMWS_HOST"] = "127.0.0.1"  # the bridge binds 127.0.0.1; "localhost" may also resolve to ::1
         env["HALSIMWS_PORT"] = str(port)
@@ -474,6 +481,7 @@ class RobotProcess:
             raise RuntimeError(i18n.t("couldn't start the robot program ({command} in {folder}): {error}",
                                       command=" ".join(self.command), folder=self.cwd,
                                       error=e.strerror or e)) from None
+        self._list_group(self.proc.pid)
         if sys.platform == "win32":   # dies with scrimmage (asyncio can't start it suspended: assigned right after)
             assign_to_job(self.proc.pid)
             job = run_job(self.proc.pid)
@@ -627,6 +635,7 @@ class RobotProcess:
             if proc.returncode is not None:  # reaped: its pid may be reused, so a second stop() mustn't signal it
                 self._last_returncode = proc.returncode
                 self.proc = None
+                self._unlist_group()
                 _forget_token(self._token)
                 self._token = None
         elif self._token is not None:   # start() didn't finish: a process may exist that we hold no handle to
@@ -644,6 +653,27 @@ class RobotProcess:
                 reader.cancel()
             self._reader = None
         self._remove_console_file()
+
+    def _list_group(self, pid: int) -> None:
+        """List the robot program's process group in $SCRIMMAGE_ROBOT_GROUPS, when this process was given one."""
+        folder = os.environ.get(GROUPS_DIR_ENV)
+        if not folder or sys.platform == "win32":
+            return
+        self._unlist_group()
+        try:
+            path = Path(folder) / str(pid)
+            path.touch()
+        except OSError:
+            return
+        self._group_file = path
+
+    def _unlist_group(self) -> None:
+        if self._group_file is not None:
+            try:
+                self._group_file.unlink()
+            except OSError:
+                pass
+            self._group_file = None
 
     def _remove_console_file(self) -> None:
         if self._console_file is not None:

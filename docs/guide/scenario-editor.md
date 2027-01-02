@@ -120,7 +120,9 @@ afterwards. If the run ended for another reason at the same moment (the robot pr
   [Opening another file](#opening-another-file)). A line that couldn't run opens its
   scenario so you can fix it. The list stays until the next Run all.
 - **Stop** stops them all: the runs going end as a stopped Run does (the robot programs are shut down and each keeps
-  its partial report), and the ones waiting don't start. Closing the editor stops them the same way.
+  its partial report), and the ones waiting don't start. Closing the editor, or pressing Ctrl+C in the terminal it
+  runs in, stops them the same way. A run that still hasn't ended 30 s after Stop is ended at once, together with
+  its robot program and anything else it started.
 - **One at a time with Run:** while Run all goes, Run waits (the panel says so), and while a Run goes, Run all
   waits. You can keep driving in the Drive tab, and you can open the reports that are done while the others run.
 - **Reports** go where a single Run's go, `runs/<scenario>-<timestamp>/`.
